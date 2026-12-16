@@ -1,98 +1,28 @@
-!! Property-style INVARIANT suite for the vertical-coordinate target builder
-!! and for the ALE remap column, run over an ADVERSARIAL set of columns.
+!! Property-style INVARIANT suite for the vertical-coordinate target builder and the ALE remap
+!! column, swept over ADVERSARIAL columns: `H` from `2·H_VANISHED` to 5000 m (plus a land column),
+!! `η ∈ {0, ±1e-10, ±0.01·H, ±0.3·H}`, `nz ∈ {1, 2, 15, 75}` and a displaced top `z_top`.
+!! `test_ocean_vcoord_interface_depths` asks whether the stack is in the right place; this asks
+!! whether the builder ever produces a column that is not a column.
 !!
-!! **How this differs from its sibling.**
-!! `test_ocean_vcoord_interface_depths` asserts the absolute geopotential
-!! DEPTH of every target interface against a hand-derived analytic table,
-!! for three hand-picked geometries.  It answers *"is the stack in the right
-!! place?"*.  This suite answers a different question — *"does the builder
-!! ever produce a column that is not a column?"* — by sweeping properties
-!! that must hold for EVERY family on EVERY column, including the ones no
-!! shipped input has ever handed it:
-!!
-!!   * `H` from `2·H_VANISHED` (3e-4 m) to 5000 m, plus a land column;
-!!   * `η ∈ {0, ±1e-10, ±0.01·H, ±0.3·H}` — the `±1e-10` pair is the
-!!     FLIP-FLOP probe (P5 below);
-!!   * `nz ∈ {1, 2, 15, 75}`, i.e. far more layers than a shallow column can
-!!     hold;
-!!   * a displaced column top `z_top` (a rigid lid / ice base).
-!!
-!! **The column properties.**
-!!
-!!   P1  finite          — no NaN/Inf anywhere in `target_h`.
-!!   P2  conservation    — `Σ_k target_h = H + η` to round-off.  `EULERIAN_Z`
-!!                         is the documented exception: it drops `η` by
-!!                         construction, so its sum is `H`.
-!!   P3  positivity      — every thickness is STRICTLY positive.
-!!   P4  monotonicity    — the interface stack `e(0) = −b`,
-!!                         `e(K) = e(K−1) + target_h(K)` is non-decreasing.
-!!                         P3 implies it, but it is asserted separately so a
-!!                         sign failure is reported as a stack inversion
-!!                         rather than as a negative number.
-!!   P5  no flip-flop    — the LIVE/VANISHED pattern (`target_h > H_VANISHED`)
-!!                         is identical for `η` and `η ± 1e-10`.  A coordinate
-!!                         whose pattern flickers under a 0.1 nm change in sea
-!!                         level regrids a layer in and out of existence every
-!!                         step, and the ALE drain then mints and destroys
-!!                         tracer at the flicker rate.  P2 and P3 cannot see
-!!                         that: a flickering layer is positive at every
-!!                         sample and conserves at every sample.
-!!
-!! **The thin-column envelope, which P2/P3 are SCOPED to.**  The families
-!! that lay inert fillers (`VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED`, and
-!! `VCOORD_ZSTAR` — MOM6 z*, `Z_FIXED`'s fillers dilated) give every
-!! layer a floor of `zstar_h_min`, so a column with `H + η < nz·zstar_h_min`
-!! cannot hold its own stack: the floor wins and the target column MINTS
-!! thickness.  Measured here, and pinned in
-!! `documents_filler_floor_beats_a_thin_column`:
-!!
-!!   * `ZSTAR_FULL`, `H = 3e-4 m`, `nz = 15` — 14 fillers of `1e-4` plus one
-!!     layer of **exactly 0.0**, summing to `1.400000e-03` against a 3e-4 m
-!!     column: conservation out by **4.67x**, and a zero-thickness layer is
-!!     below the family's own `zstar_h_min` promise.
-!!   * `Z_FIXED`, `H = 3e-4 m`, `nz = 75` — 75 fillers of `1e-4`, summing to
-!!     `7.500000e-03`: conservation out by **25x**.
-!!
-!! Nothing downstream currently hands the builder such a column (the wet
-!! mask drops a cell long before `H` reaches `nz·zstar_h_min`), which is why
-!! no shipped case sees it — and exactly why it is worth a gate: the
-!! condition is `nz·zstar_h_min`, so it moves with the layer count, not with
-!! the physics.
+!! **Column properties**, for every family on every column:
+!!   P1  finite        — no NaN/Inf in `target_h`.
+!!   P2  conservation  — `Σ_k target_h = H + η` to round-off (`EULERIAN_Z` drops `η` by design).
+!!   P3  positivity    — every thickness strictly positive.
+!!   P4  monotonicity  — the interface stack is non-decreasing, asserted apart from P3 so an
+!!                       inversion is reported as such.
+!!   P5  no flip-flop  — the LIVE/VANISHED pattern is the same for `η` and `η ± 1e-10`; a flicker
+!!                       would regrid a layer in and out every step and mint tracer.
+!! P2 and P3 hold only above the thin-column envelope: `VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED` and
+!! `VCOORD_ZSTAR` floor each layer at `zstar_h_min`, so `H + η < nz·zstar_h_min` mints thickness.
 !!
 !! **Remap-column properties**, for every `remap_method`:
-!!
-!!   R1  identity        — `dz_new == dz_old` must reproduce `q_old`.  It
-!!                         does NOT do so bit-for-bit (pinned below).
-!!   R2  conservation    — `Σ q·dz` is preserved to round-off, including when
-!!                         vanished layers sit at the top, at the bed, or in
-!!                         the interior.  HOLDS for all five methods.
-!!   R3  no new extrema  — a limited scheme must not overshoot the old
-!!                         column's range, on a step profile.  HOLDS for all
-!!                         five methods.
-!!   R4  linear exactness— a profile linear in `z` remaps exactly.  This is
-!!                         the property that separates the methods, and the
-!!                         answer depends on whether the OLD grid is uniform:
-!!
-!!         old grid      pcm        plm        ppm        ppm_h4     pqm
-!!         uniform       2.2e-02    5.7e-14    5.0e-14    5.0e-14    5.0e-14
-!!         stretched     4.3e-02    2.3e-03    6.3e-04    5.7e-14    1.1e-13
-!!
-!!                         (worst absolute error over cells 3…nz−2 on a
-!!                         `q = 34.2 + 0.013·z` profile, 20 layers, gfortran
-!!                         15.1 Release.)  `pcm` is first order by definition
-!!                         and is not gated on R4.  `plm` and `ppm` are
-!!                         exact on a UNIFORM column and lose it on a
-!!                         stretched one — their slope / edge stencils are
-!!                         the uniform-grid forms — while `ppm_h4` and `pqm`
-!!                         carry the non-uniform h4 stencil (White & Adcroft
-!!                         2008) and stay exact.  Every ALE step in this
-!!                         model hands the remap a STRETCHED column (a sigma
-!!                         column over a slope, a z* column with fillers), so
-!!                         the shipped default `remap_method = ppm` is the
-!!                         6.3e-04 cell of that table, not the 5.0e-14 one.
-!!
-!! Anything this suite pins as `documents_*` is a defect it has MEASURED, not
-!! a bar it has chosen.  Nothing here was tuned to pass.
+!!   R1  identity          — `dz_new == dz_old` reproduces `q_old`, not bit-for-bit (pinned below).
+!!   R2  conservation      — `Σ q·dz` preserved to round-off, vanished layers anywhere.
+!!   R3  no new extrema    — limited schemes do not overshoot the old range on a step profile.
+!!   R4  linear exactness  — separates the methods. On a stretched grid, which every ALE step
+!!                           hands the remap, only `ppm_h4` and `pqm` stay exact; `plm` and `ppm`
+!!                           need a uniform grid, so the default `remap_method = ppm` is not exact.
+!!                           `pcm` is first order and not gated on R4.
 module test_ocean_vcoord_invariants
    use rdb_constants, only: wp, H_VANISHED, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
@@ -387,18 +317,11 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_no_flip_flop(error)
-      !! P5.  Build each column three times — at `η`, at `η + 1e-10` and at
-      !! `η − 1e-10` — and require the LIVE/VANISHED pattern
-      !! (`target_h > H_VANISHED`) to be identical across the three.
-      !!
-      !! **Documented thresholds.**  A family MAY legitimately change its
-      !! pattern when a nominal interface coincides with the free surface —
-      !! `Z_FIXED` at `H + η = m·h_nominal` and `ZSTAR_FULL` at a table
-      !! entry.  The sweep deliberately avoids those coincidences (the bed
-      !! set is 3e-4 / 1 / 50 / 500 / 5000 m against `h_nominal = 1000/nz`,
-      !! and the `±0.01 H` / `±0.3 H` offsets move every column off a round
-      !! number), so any pattern change this test sees is a flicker at an
-      !! arbitrary sea level and is a defect.
+!! P5.  Build each column at `η`, `η + 1e-10` and `η − 1e-10`; the LIVE/VANISHED pattern
+!! (`target_h > H_VANISHED`) must be identical across the three.  A family MAY change pattern when
+!! a nominal interface meets the free surface (`Z_FIXED` at `H + η = m·h_nominal`, `ZSTAR_FULL` at
+!! a table entry). The sweep's bed set and `±0.01 H` / `±0.3 H` offsets avoid those, so any change
+!! seen here is a flicker at an arbitrary sea level: a defect.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -518,23 +441,15 @@ contains
    end subroutine test_displaced_top
 
    subroutine test_vanish_marker(error)
-      !! `documents_*` — the ONE flip-flop threshold the P5 sweep skips,
-      !! asserted here directly so the list is machine-checked rather than
-      !! written down in a comment.
-      !!
-      !! On a column of exactly `nz·H_VANISHED` a uniform-stack family puts
-      !! every layer AT the vanish marker, and because every live test in
-      !! the solver is a strict `> H_VANISHED`, an `η` of 1e-10 m decides
-      !! whether the whole column is live or the whole column is throwaway.
-      !! Measured for `VCOORD_SIGMA` at `H = 3.0e-4`, `nz = 2`
-      !! (`h = 1.5e-4 = H_VANISHED` exactly): `η = 0` and `η = −1e-10` read
-      !! VANISHED, `η = +1e-10` reads LIVE.
-      !!
-      !! This is a property of the marker, not of a family — but it is also
-      !! the reason `zstar_h_min` must stay strictly BELOW `H_VANISHED`
-      !! (which `validate_config` enforces for `ZSTAR_FULL` and `Z_FIXED`):
-      !! a filler laid AT the marker would sit on this knife edge on every
-      !! column, every step.
+!! `documents_*` — the one flip-flop threshold the P5 sweep skips, asserted directly so the list
+!! is machine-checked. On a column of exactly `nz·H_VANISHED` a uniform-stack family puts every
+!! layer AT the vanish marker. Every live test is a strict `> H_VANISHED`, so an `η` of 1e-10 m
+!! decides whether the whole column is live or throwaway: `η = 0` and `η = −1e-10` read VANISHED,
+!! `η = +1e-10` reads LIVE (`VCOORD_SIGMA`, `H = 2·H_VANISHED`, `nz = 2`).
+!!
+!! A property of the marker, not of a family. It is why `zstar_h_min` must stay strictly BELOW
+!! `H_VANISHED` (enforced by `validate_config` for `ZSTAR_FULL` and `Z_FIXED`): a filler at the
+!! marker would sit on this knife edge on every column, every step.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -561,28 +476,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_thin_column(error)
-      !! `documents_*` — this asserts BROKEN behaviour on purpose.
-      !!
-      !! Below `nz·zstar_h_min` the filler floor of `VCOORD_ZSTAR_FULL` and
-      !! `VCOORD_Z_FIXED` is thicker than the column it is filling, and the
-      !! target grid stops being a partition of the water column.  Measured
-      !! on gfortran 15.1 Release, `zstar_h_min = 1e-4`, `H = 3e-4 m`,
-      !! `η = 0`:
-      !!
-      !!   family      nz    Σ target_h      should be   ratio   worst layer
-      !!   ZSTAR_FULL  15    1.400000e-03    3.0e-04     4.67x   0.0 (k=15)
-      !!   Z_FIXED     75    7.500000e-03    3.0e-04     25.0x   1.0e-04
-      !!
-      !! The `ZSTAR_FULL` row is the worse of the two: it mints thickness
-      !! AND emits a layer of EXACTLY ZERO, which is below the family's own
-      !! `zstar_h_min` promise and is what every `1/h` guard in the solver
-      !! is armoured against seeing.
-      !!
-      !! The intended behaviour is that the builder either (a) conserves and
-      !! lets the layers go below `zstar_h_min`, or (b) refuses the column
-      !! fail-loud at configure the way `zstar_h_min > H_VANISHED` is
-      !! refused.  Whichever lands, it must DELETE this case rather than
-      !! update it.
+!! `documents_*` — asserts BROKEN behaviour on purpose. Below `nz·zstar_h_min` the filler floor of
+!! `VCOORD_ZSTAR_FULL` and `VCOORD_Z_FIXED` is thicker than the column, so the target stops
+!! partitioning the water column: `Σ target_h` overshoots `H` by a large factor. ZSTAR_FULL also
+!! emits a layer of EXACTLY zero, below the family's own `zstar_h_min` promise, which is what every
+!! `1/h` guard in the solver is armoured against.
+!!
+!! The intended behaviour is either (a) conserve and let layers fall below `zstar_h_min`, or (b)
+!! refuse the column at configure time, as `zstar_h_min > H_VANISHED` is refused. Either way,
+!! DELETE this case rather than update it.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -628,20 +530,14 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_land(error)
-      !! A land column (`H = 0`, `η = 0`).  Nothing may be NaN and nothing
-      !! may be negative: a land column reaches the EOS, the PGF and the
-      !! remap through the same arrays as a wet one, and a NaN seeded here
-      !! propagates into the interior through the halo on the first
-      !! exchange.  That part HOLDS for all seven families.
-      !!
-      !! The column total does NOT come out at zero for the two filler
-      !! families: `ZSTAR_FULL` and `Z_FIXED` emit a full stack of
-      !! `zstar_h_min`, i.e. `nz·1e-4` m of target column on a dry cell
-      !! (measured: 1.5e-03 m at `nz = 15`).  That is the `H = 0` corner of
-      !! the same thin-column envelope pinned above, and it is bounded here
-      !! rather than asserted away: the target may not exceed the filler
-      !! budget, which is what keeps a dry cell from reaching the remap with
-      !! a metre-scale column.
+!! A land column (`H = 0`, `η = 0`). Nothing may be NaN or negative: a land column reaches the EOS,
+!! the PGF and the remap through the same arrays as a wet one, and a NaN seeded here propagates
+!! into the interior through the halo on the first exchange. This holds for all seven families.
+!!
+!! The filler families emit a full stack of `zstar_h_min` on a dry cell, so the column total is
+!! `nz·zstar_h_min`, not zero. That is the `H = 0` corner of the thin-column envelope above. It is
+!! bounded rather than asserted away: the target may not exceed the filler budget, so a dry cell
+!! never reaches the remap with a metre-scale column.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -753,33 +649,13 @@ contains
    end subroutine linear_column
 
    subroutine test_remap_identity(error)
-      !! `documents_*` — this asserts a KNOWN SHORTFALL on purpose.
-      !!
-      !! R1.  `dz_new == dz_old` OUGHT to reproduce `q_old` bit-for-bit: an
-      !! identity remap that is merely accurate to 1e-15 is a per-step
-      !! diffusion of the whole tracer field, and the ALE remap fires every
-      !! thermo step for the life of a run.
-      !!
-      !! It does not.  Every method rebuilds the interface stack by
-      !! cumulative sum and recomputes `∫q dz / dz_new` even where the two
-      !! stacks coincide, so the answer comes back one to three ulp off.
-      !! Measured (20 layers, stretched column, gfortran 15.1 Release):
-      !!
-      !!   method   cells not bit-exact (of 20)   worst |Δq|
-      !!   pcm      16                            2.84e-14
-      !!   plm      16                            2.84e-14
-      !!   ppm      16                            2.84e-14
-      !!   ppm_h4   16                            2.84e-14
-      !!   pqm      18                            8.53e-14
-      !!
-      !! against `q ~ 34`, i.e. 8e-16 to 2.5e-15 relative — 4 to 12 ulp of
-      !! `real64`.  The fix is a short circuit on `dz_new == dz_old`, which
-      !! this branch does not carry.  What IS gated here is that the error
-      !! stays at that scale: the bound below is 32 ulp relative, so a
-      !! reconstruction change that turned the identity into a real
-      !! diffusion would fail it.  32, not 20: an unoptimised build rounds
-      !! differently (nvfortran 26.9 -O0 puts pqm at 23 ulp, 2.06e-13 at
-      !! nz = 60), and the bar must hold on every toolchain and build type.
+!! `documents_*` — asserts a KNOWN SHORTFALL on purpose. R1. `dz_new == dz_old` ought to reproduce
+!! `q_old` bit-for-bit: an identity remap that is only accurate to round-off is a per-step diffusion
+!! of the tracer, and the ALE remap fires every thermo step. It is not bit-exact: every method
+!! rebuilds the stack by cumulative sum and recomputes `∫q dz / dz_new` even where the stacks
+!! coincide. The fix is a short circuit on `dz_new == dz_old`, which this branch lacks. The bar is
+!! 32 ulp relative, so a change that turned the identity into real diffusion would fail it, and it
+!! is loose enough for unoptimised builds.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ_MAX = 60
       integer, parameter :: NZR(4) = [1, 2, 15, NZ_MAX]
@@ -814,20 +690,12 @@ contains
    end subroutine test_remap_identity
 
    subroutine test_remap_conservation(error)
-      !! R2.  `Σ q·dz` preserved to round-off, on four column shapes that
-      !! between them put a vanished layer everywhere it can go:
-      !!
-      !!   1. a plain regrid (no vanished layers) — the control;
-      !!   2. vanished layers at the BED (`k = 1…3`), the `Z_FIXED` /
-      !!      `ZSTAR_FULL` shallow-column shape;
-      !!   3. vanished layers at the TOP (`k = nz−2…nz`), the shape
-      !!      `Z_FIXED` produces under an ice base;
-      !!   4. a vanished layer in the INTERIOR, which no shipped geometric
-      !!      coordinate builds today but which an isopycnal outcrop
-      !!      (`VCOORD_RHO`, `VCOORD_HYCOM`) makes routine.
-      !!
-      !! The vanished thickness used is `H_VANISHED` itself, the marker the
-      !! rest of the solver tests against.
+!! R2.  `Σ q·dz` preserved to round-off on four column shapes that together put a vanished layer
+!! everywhere it can go: (1) none, the control; (2) at the BED (`k = 1…3`), the `Z_FIXED` /
+!! `ZSTAR_FULL` shallow-column shape; (3) at the TOP (`k = nz−2…nz`), the shape `Z_FIXED` produces
+!! under an ice base; (4) in the INTERIOR, which no shipped geometric coordinate builds but an
+!! isopycnal outcrop (`VCOORD_RHO`, `VCOORD_HYCOM`) makes routine. The vanished thickness is
+!! `H_VANISHED` itself, the marker the solver tests against.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ_C = 15
       character(len=220) :: msg
@@ -872,20 +740,12 @@ contains
    end subroutine test_remap_conservation
 
    subroutine test_remap_extrema(error)
-      !! R3.  No method may create a value outside the old column's range.
-      !! Asserted on a step profile — the hardest case for a
-      !! reconstruction, and the one an overflow or a lock exchange puts in
-      !! front of the remap on every step.
-      !!
-      !! The bound carries a round-off allowance of `1e-12·range`, not a
-      !! tuned slack: an exact limiter clips AT the neighbouring cell
-      !! average, and the overlap integral that follows is a sum of products
-      !! whose last bit is not the limiter's.
-      !!
-      !! `REMAP_PQM` is INCLUDED rather than excused as "4th order, so
-      !! overshoot is expected": White & Adcroft (2008) present PQM with a
-      !! full monotonicity limiter, so an overshoot here would be a defect
-      !! and is gated as one.  Measured: all five methods hold.
+!! R3.  No method may create a value outside the old column's range, asserted on a step profile:
+!! the hardest case for a reconstruction, and the one an overflow or lock exchange puts in front of
+!! the remap. The bound allows `1e-12·range` of round-off, since an exact limiter clips at the
+!! neighbouring cell average and the overlap sum's last bit is not the limiter's. `REMAP_PQM` is
+!! included, not excused as "4th order": White & Adcroft (2008) give PQM a full monotonicity
+!! limiter, so an overshoot would be a defect.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ_C = 20
       character(len=220) :: msg
@@ -960,17 +820,11 @@ contains
    end subroutine test_remap_linear_uniform
 
    subroutine test_remap_linear_stretched(error)
-      !! R4 on a STRETCHED old column — which is what every ALE step in this
-      !! model actually hands the remap (a sigma column over a slope, a z*
-      !! column with fillers, a `pred_corr` corrector after the layers have
-      !! moved).  `ppm_h4` and `pqm` carry the non-uniform h4 edge stencil
-      !! of White & Adcroft (2008) and stay exact here; `plm` and `ppm` do
-      !! not, and are pinned separately in
-      !! `documents_plm_ppm_lose_linearity_when_stretched`.
-      !!
-      !! Boundary cells are INCLUDED in the bound: measured 8.5e-14 for
-      !! `ppm_h4` and 1.1e-13 for `pqm`, i.e. the PCM boundary closure does
-      !! not cost these two their linear exactness on this column.
+!! R4 on a STRETCHED old column, which every ALE step here hands the remap (a sigma column over a
+!! slope, a z* column with fillers, a `pred_corr` corrector after layers moved). `ppm_h4` and `pqm`
+!! carry the non-uniform h4 edge stencil of White & Adcroft (2008) and stay exact; `plm` and `ppm`
+!! do not and are pinned by `documents_plm_ppm_lose_linearity_when_stretched`. Boundary cells are
+!! in the bound: the PCM closure does not cost `ppm_h4` or `pqm` their exactness on this column.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ_C = 20
       real(wp), parameter :: SLOPE = 0.013_wp, BASE = 34.2_wp
@@ -998,34 +852,16 @@ contains
    end subroutine test_remap_linear_stretched
 
    subroutine test_remap_linear_stretched_defect(error)
-      !! `documents_*` — this asserts a KNOWN DEFECT on purpose.
-      !!
-      !! `remap_column_plm` limits with
-      !! `slope(k) = 0.5·minmod(q(k+1) − q(k), q(k) − q(k−1))`, and
-      !! `remap_column_ppm` interpolates its edge values with the matching
-      !! 4-point formula.  Both are the UNIFORM-GRID forms: on a stretched
-      !! column the two one-sided differences of a LINEAR profile are not
-      !! equal, minmod takes the smaller, and the reconstruction
-      !! under-estimates the slope.  A linear profile is then not
-      !! reproduced, so the scheme is not second order on the grids it is
-      !! actually run on.
-      !!
-      !! Measured (20 layers, `q = 34.2 + 0.013·z`, old `dz` stretched
-      !! ±20 %, gfortran 15.1 Release):
-      !!
-      !!   method   worst interior (3..nz-2)   worst boundary (1, nz)
-      !!   plm      2.25538e-03                9.48601e-04
-      !!   ppm      6.28944e-04                8.27615e-04
-      !!
-      !! against `ppm_h4`'s 5.7e-14 on the identical column.  In salinity
-      !! units that is 2.3 mPSU of error per remap on a 0.013 PSU/m
-      !! gradient, on a coordinate that regrids every thermo step — and the
-      !! shipped default is `remap_method = ppm`.
-      !!
-      !! The intended value is 0 for both.  A fix (the non-uniform PLM slope
-      !! of Colella & Woodward 1984, and the h4 edge stencil `ppm_h4`
-      !! already has) must DELETE this case and move `plm` / `ppm` into
-      !! `remap_h4_stencils_linear_exact_when_stretched`.
+!! `documents_*` — asserts a KNOWN DEFECT on purpose.
+!! `remap_column_plm` limits with `slope(k) = 0.5·minmod(q(k+1) − q(k), q(k) − q(k−1))` and
+!! `remap_column_ppm` uses the matching 4-point edge formula. Both are UNIFORM-GRID forms: on a
+!! stretched column the one-sided differences of a LINEAR profile differ, minmod takes the smaller,
+!! and the slope is under-estimated, so a linear profile is not reproduced. The shipped default is
+!! `remap_method = ppm`.
+!!
+!! The intended error is 0 for both. A fix (the non-uniform PLM slope of Colella & Woodward 1984,
+!! plus the h4 edge stencil `ppm_h4` already has) must DELETE this case and move `plm` / `ppm` into
+!! `remap_h4_stencils_linear_exact_when_stretched`.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ_C = 20
       real(wp), parameter :: SLOPE = 0.013_wp, BASE = 34.2_wp
