@@ -1,40 +1,28 @@
 !! Isopycnal (neutral) slope diagnostics for the ocean dynamical core.
 module rdb_ocean_isopycnal_slopes
    !! Neutral-density slope `S = -∇ρ/∂_zρ` and interface stratification `N²` at C-grid layer
-   !! interfaces (u-faces → `slope_x`/`n2_u`, v-faces → `slope_y`/`n2_v`).  Diagnostic only,
-   !! consumed by GM/Redi/VarMix/MLE.  Harmonic-thickness-weighted FD form (Griffies 1998).
+   !! interfaces (u-faces → `slope_x`/`n2_u`, v-faces → `slope_y`/`n2_v`). Diagnostic only, consumed
+   !! by GM/Redi/VarMix/MLE. Harmonic-thickness-weighted FD form (Griffies 1998).
    !!
-   !! Bottom-up convention (k=1 bed, k=nz_ml surface).  Interface `K` 1..nz_ml+1; K=1 bed and
-   !! K=nz_ml+1 surface are forced to zero slope.  Interior `K` straddles layer `k=K` (above,
-   !! surface side) and `k=K-1` (below, bed side).  A vert-fill pre-pass diffuses T/S into
-   !! massless layers so `T=S=0` ghosts don't corrupt gradients.
+   !! Bottom-up (k=1 bed, k=nz_ml surface). Interface `K` 1..nz_ml+1; K=1 and K=nz_ml+1 are forced
+   !! to zero slope. A vert-fill pre-pass diffuses T/S into massless layers so `T=S=0` ghosts do not
+   !! corrupt gradients.
    !!
    !! ### Geopotential interface heights (the bed datum)
    !!
-   !! The along-layer density gradient is rotated to the horizontal by the interface-tilt term
-   !! `−∂zρ·(e_W − e_E)`, so `e_int` must be the TRUE geopotential height of each interface: it
-   !! is built bed-up from `e_int(:,:,1) = −D`, with `D` the slot's own copy of the bathymetry
-   !! (`barotropic%b`, m, positive down below the `z = 0` datum, the datum the FV-MOM6 PGF builds
-   !! `e_face` from).  The column top is then `Σh − D`, i.e. `η` in open ocean and `−z_draft + η`
-   !! under an ice shelf, and a horizontally uniform stratification over ANY bathymetry reads
-   !! zero slope on every coordinate (a local-bed datum would read a bathymetry step as an
-   !! isopycnal slope `~ΔD/Δx`).  `set_bathymetry` fills the copy at setup from the wrapped +
-   !! halo-exchanged `b` (ghost-correct at periodic and MPI seams), before `enter_data`; an
-   !! enabled `ocean_slopes_compute` fails loud if it was never set.
+   !! The along-layer gradient is rotated to horizontal by `−∂zρ·(e_W − e_E)`, so `e_int` must be
+   !! the TRUE geopotential height: built bed-up from `e_int(:,:,1) = −D`, `D` the slot's copy of
+   !! `barotropic%b` (positive down below the `z = 0` datum). A uniform stratification then reads
+   !! zero slope over ANY bathymetry (a local-bed datum would read a step as slope ~ΔD/Δx).
+   !! `set_bathymetry` fills the copy at setup; an enabled `ocean_slopes_compute` fails loud if it
+   !! was never set.
    !!
    !! ### Partial-step z-level faces (`[vcoord] zfixed_closed_faces`)
    !!
-   !! The z_fixed target hangs every nominal interface at a fixed depth below `z = 0`, so with
-   !! geopotential `e_int` the tilt term is the (small, correct) free-surface tilt of the
-   !! coordinate: the general formula, no special case.  One addition, host-gated on
-   !! `metrics%use_closed_faces` (configure admits it under `z_fixed` only):
-   !!
-   !!   * **Open-column mask.**  slope / N² are zeroed at every interface that is not strictly
-   !!     inside the face's open column (`open(ka) .and. open(kb)`), so no consumer (GM, its
-   !!     `gm_src`, VarMix) reads a gradient formed against a filler.
-   !!
-   !! Default off (`[ocean.slopes] enable=false`): the slot is allocated but
-   !! `ocean_slopes_compute` no-ops => bit-identical.
+   !! Under `z_fixed` the tilt term is already the correct free-surface tilt. One addition, gated on
+   !! `metrics%use_closed_faces`: slope and N² are zeroed at every interface not strictly inside the
+   !! open column (`open(ka) .and. open(kb)`), so no consumer reads a gradient formed against a
+   !! filler.
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -365,19 +353,14 @@ contains
 
    subroutine ocean_slopes_vert_fill_ts(nx, ny, nz, h_layer, t_htr, s_htr, &
                                         kd_smooth, dt, t_fill, s_fill, c1)
-      !! Fill massless layers in T/S with sensible values via one pass of
-      !! constant-`kappa·dt` vertical diffusion — a SINGLE forward-elim +
-      !! back-sub Thomas sweep per column (no iteration).  Operates on the
-      !! stored concentrations (`T = c`) and writes the scratch
-      !! `t_fill`/`s_fill`; the prognostic tracers are untouched.
+      !! Fill massless layers in T/S via one pass of constant-`kappa*dt` vertical diffusion: a
+      !! SINGLE forward-elim + back-sub Thomas sweep per column (no iteration). Operates on the
+      !! stored concentrations (`T = c`) and writes the scratch `t_fill`/`s_fill`; the prognostic
+      !! tracers are untouched.
       !!
-      !! `kap_dt_x2 = 2·kappa·dt`; the inter-layer entrainment is
-      !! `ent(K) = kap_dt_x2 / ((h(k)+h(k+1)) + h_neglect)`.  Surface +
-      !! bed boundary rows close the tridiagonal exactly.  The sweep reads
-      !! T/S straight from the input, rolls the entrainment through two
-      !! scalars (`ent_k = ent(k)`, `ent_kp = ent(k+1)`) and keeps the
-      !! back-substitution coefficients in the `(nx,ny,nz)` scratch `c1`,
-      !! so there is no column-sized local (and no bound on `nz`).
+      !! `ent(K) = 2*kappa*dt / ((h(k)+h(k+1)) + h_neglect)`; surface and bed rows close the
+      !! tridiagonal exactly. Back-substitution coefficients live in the `(nx,ny,nz)` scratch `c1`,
+      !! so there is no column-sized local and no bound on `nz`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: t_htr(nx, ny, nz)

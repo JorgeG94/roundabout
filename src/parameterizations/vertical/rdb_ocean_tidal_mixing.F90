@@ -1,52 +1,29 @@
 !! Internal-tide-driven interior diapycnal mixing (St-Laurent/Simmons) for the ocean core.
 module rdb_ocean_tidal_mixing
-   !! Bottom-intensified internal-tide diapycnal diffusivity.  A fixed fraction of the
-   !! barotropic-to-baroclinic tidal energy conversion `E(x,y)` [W m-2] dissipates locally above
-   !! rough topography; the turbulent diffusivity decays exponentially upward from the bed with
-   !! scale `zeta` and is converted to a per-layer `Kd` through the stratification
-   !! (`1/(dz*(N^2+Omega^2))`).  An INTERIOR closure: ADDED to the other interior diffusivities
-   !! (KPP/EPBL/PP81/kappa-shear) and passed through the single `vmix_assemble` gate.
+   !! Bottom-intensified internal-tide diapycnal diffusivity: a fixed fraction of the conversion
+   !! `E(x,y)` [W m-2] dissipates locally; `Kd` decays exponentially upward from the bed with scale
+   !! `zeta` via `1/(dz*(N^2+Omega^2))`. Interior closure, added to the others through
+   !! `vmix_assemble`.
    !!
-   !! References:
-   !!   * Jayne & St Laurent (2001), GRL 28: the conversion `E = 0.5*rho*kappa*<h^2>*U_tide^2`.
-   !!   * St Laurent, Simmons & Garrett (2002), GRL 29: the local-dissipation fraction `q` and
-   !!     the bottom-anchored exponential structure F(z) with decay scale `zeta`.
-   !!   * Simmons, Jayne, St Laurent & Weaver (2004), Ocean Modelling 6: the global
-   !!     implementation combining the two.
-   !!   * Melet, Hallberg, Legg & Polzin (2013), J. Phys. Oceanogr. 43: the near-bed N^2
-   !!     averaged over the roughness height (`n2_bot_rough_avg`) and the Polzin structure.
-   !!   * Polzin (2009), Ocean Modelling 30: the algebraic WKB-stretched profile
-   !!     `eps ~ (1 + z*/z_p*)^-2` (`profile = "polzin"`).
-   !! Knob table: `docs/generated_nml_knobs.md`.
+   !! Refs: Jayne & St Laurent (2001); St Laurent et al. (2002) (`q`, F(z)); Simmons et al. (2004);
+   !! Melet et al. (2013) (near-bed N^2); Polzin (2009) (`profile = "polzin"`). Knobs:
+   !! `docs/generated_nml_knobs.md`.
    !!
-   !! Static fields: `tideamp_source`/`h2_source = "file"` read time-less 2-D fields
-   !! (`load_static_2d_field`); `tidal_mixing_fold_static_fields` folds the wet mask, `min_zbot`
-   !! and the `(frac_rough*D)^2` roughness cap into `c_e(x,y)` once at setup.
-   !! `energy_limiter = "reinject"` and `bed_share = "lump"` make the power bookkeeping exact
-   !! (OM3 parity); the defaults keep the discarding clamp and the dropped bed share.
+   !! Static fields (`*_source = "file"`) are folded with the wet mask and `min_zbot` into
+   !! `c_e(x,y)` at setup. `energy_limiter = "reinject"` with `bed_share = "lump"` makes the power
+   !! bookkeeping exact.
    !!
-   !! Polzin profile (`profile = "polzin"`): the remaining upward flux is
-   !!   Phi(z*) = P_bot * I_p * z_p* / (z_p* + z*),   I_p = 1 + z_p*/H,
-   !! in the WKB-stretched height `z*(z) = int_0^z N^2 dz' / Nbar^2` (`Nbar^2` the depth mean of
-   !! `N^2` over the live column, so `z*(H) = H`), with the stretched scale
-   !!   z_p* = f_d*nu*N_ref^2*U / (kappa^2*<h^2>*N_b*Nbar^2),
-   !! capped at `f_max*H`; U = 0, <h^2> = 0, N_b = 0, Nbar^2 = 0 or a capped scale give
-   !! `z_p* = f_max*H`.  The same deposit/limiter sweep as the exponential runs on `Phi`;
-   !! `Phi(0) - Phi(H) = P_bot`.
+   !! Polzin profile: `Phi(z*) = P_bot*I_p*z_p*/(z_p*+z*)`, `I_p = 1 + z_p*/H`, `z*` the
+   !! WKB-stretched height, `z_p* = f_d*nu*N_ref^2*U/(kappa^2*<h^2>*N_b*Nbar^2)` capped at `f_max*H`
+   !! (any zero factor gives the cap).
    !!
-   !! Discretization (conservative flux bookkeeping; St Laurent 2002): a downward TKE flux is
-   !! tracked and the power dissipated IN each layer is converted to
-   !! `Kd = TKE_lay / (rho*dz*(N^2+Omega^2))`.  With the Adcroft-reciprocal normalization
-   !! `Inv_int = 1/(1-exp(-H/zeta))` the column-integrated deposited power is exactly `q*mu*E`
-   !! to round-off.  The continuum equivalent is
-   !!   Kd(z) = [q*mu*E/(rho*(N^2+Omega^2))] * exp(-z/zeta) / (zeta*(1-exp(-H/zeta))),
-   !! z measured UPWARD from the bed.
+   !! Conservative (St Laurent 2002): the power dissipated in each layer gives
+   !! `Kd = TKE_lay/(rho*dz*(N^2+Omega^2))`, normalized by `Inv_int = 1/(1-exp(-H/zeta))` so the
+   !! deposited power is exactly `q*mu*E`.
    !!
-   !! Interface convention (as `rdb_ocean_vmix` / EPBL / kappa-shear): `kd_int(:,:,K)` lives at
-   !! the bottom interface of layer K; `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free
-   !! surface, both exactly 0.  Layers are bottom-up (k=1 bed, k=nz surface); the exp-decay
-   !! anchors at the bed and the sweep runs k=1 -> nz.  The per-layer `Kd_add(k)` is split 50/50
-   !! across the layer's two bounding interfaces (divergence note D2).
+   !! Interface convention: `kd_int(:,:,K)` is the bottom interface of layer K; `kd_int(:,:,1)`
+   !! (bed) and `kd_int(:,:,nz+1)` are exactly 0. `Kd_add(k)` is split 50/50 over its two bounding
+   !! interfaces.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY, OMEGA_EARTH, H_VANISHED, H_DIV_EPS
 #else
@@ -533,25 +510,16 @@ contains
    end subroutine column_layer_n2_l
 
    pure subroutine tidal_mixing_column_kernel(this, ms, nx, ny, nz, hT, hS, nwork, nblk, ws)
-      !! Per-column St-Laurent flux-bookkeeping sweep.  `nwork` persistent workers walk the
-      !! columns; each column is a serial upward sweep k=1(bed) -> nz(surface).  h, T and S are
-      !! read in place, the two N^2 columns live in the worker's lane of `ws`, and each layer's
-      !! Kd is deposited as the sweep reaches it.  Bottom-up indexing throughout.
+      !! Per-column St-Laurent flux-bookkeeping sweep, run by `nwork` persistent workers; each
+      !! column is a serial upward sweep from the bed.
       !!
-      !! "The bed" is `kbed = ms%k_bot(i,j)`, the first LIVE layer counting up (`1` off
-      !! `z_fixed`).  Under `z_fixed` the layers below it are inert fillers carrying the donor's
-      !! T/S, so anchoring at `k = 1` would read `N_bot = 0` across two fillers, exempt a FILLER
-      !! from deposition instead of the bed layer, and hand the fillers a TKE share.  The sweep,
-      !! the `N_bot` sample, the bed-layer exclusion and the bed end-cap all start at `kbed`;
-      !! layers below it get no `Kd`.
+      !! "The bed" is `kbed = ms%k_bot(i,j)`, the first LIVE layer (`1` off `z_fixed`). Under
+      !! `z_fixed` the layers below are inert fillers: anchoring at `k = 1` would read `N_bot = 0`
+      !! across them and hand fillers a TKE share, so every sweep step starts at `kbed`.
       !!
-      !! Pipeline per column:
-      !!   gather: h (floored), per-layer T,S = c (stored concentration).
-      !!   N^2(k): layer-centred buoyancy gradient (N2_lay, not interface N^2), clamped >= 0.
-      !!   E:      prescribed `e_in(i,j)` or state-dependent TKE_coef*N_bot (`e_compute`),
-      !!           masked where H < min_zbot.
-      !!   sweep:  Inv_int normalization, TKE flux bookkeeping, per-layer Kd_add capped at
-      !!           kd_max, deposited 50/50 at the two bounding interfaces.
+      !! Per column: N^2 from layer-centred buoyancy (clamped >= 0); E = `e_in(i,j)` or
+      !! `TKE_coef*N_bot` (`e_compute`), masked where H < min_zbot; sweep with `Inv_int`, TKE
+      !! bookkeeping, `Kd_add` capped at `kd_max`, deposited 50/50 at the bounding interfaces.
       type(ocean_tidal_mixing_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
       integer, intent(in) :: nx, ny, nz

@@ -118,16 +118,14 @@ contains
 
    pure function tracer_recon_support_status(recon_code, is_ocean, &
                                              has_multilayer_tracers) result(status)
-      !! Decide whether a parsed tracer_recon code is honoured on this config, independent of
-      !! the multilayer nghost/use_ppm_tracer quality guards (those apply only once this returns
-      !! OK for a weno rung).  A pure predicate so the fail-loud decision is unit-testable
-      !! without `error stop`.
+      !! Decide whether a parsed tracer_recon code is honoured on this config, independent of the
+      !! multilayer nghost/use_ppm_tracer quality guards (those apply only once this returns OK for
+      !! a weno rung). A pure predicate, so the fail-loud decision is unit-testable without
+      !! `error stop`.
       !!
       !! `recon_code` is the parse_tracer_recon result (may be < 0):
-      !!   * "pqm"        -> REJECT_PQM      (not implemented)
-      !!   * unrecognised -> REJECT_UNKNOWN
-      !!   * sim_type='ocean' -> REJECT_OCEAN
-      !!   * not multilayer -> REJECT_NO_ML
+      !!   * "pqm" -> REJECT_PQM (not implemented); unrecognised -> REJECT_UNKNOWN
+      !!   * sim_type='ocean' -> REJECT_OCEAN; not multilayer -> REJECT_NO_ML
       !! "ppm" is always OK (the default path; bit-identical).
       integer, intent(in) :: recon_code
          !! parse_tracer_recon(cfg%tracer_recon) result.
@@ -156,21 +154,12 @@ contains
    ! ==========================================================================
 
    pure function recon_rung_for_face(avail_up, avail_down, rung_max) result(rung)
-      !! Return the highest feasible reconstruction rung for one face.
+      !! Return the highest feasible reconstruction rung for one face (higher = more accurate):
+      !!   4 = WENO9 (avail_up >= 5, avail_down >= 4); 3 = WENO7 (4, 3); 2 = WENO5 (3, 2)
+      !!   1 = PLM (2, 1); 0 = donor (avail_up >= 1); -1 = no data (never at interior cells)
       !!
-      !! Internal rung scale (higher = more accurate):
-      !!   4 = WENO9 (needs avail_up >= 5, avail_down >= 4)
-      !!   3 = WENO7 (needs avail_up >= 4, avail_down >= 3)
-      !!   2 = WENO5 (needs avail_up >= 3, avail_down >= 2)
-      !!   1 = PLM   (needs avail_up >= 2, avail_down >= 1)
-      !!   0 = donor (needs avail_up >= 1)
-      !!  -1 = no data (should never happen at interior cells)
-      !!
-      !! rung_max is the PUBLIC TRACER_RECON_* code plus one:
-      !!   WENO5(1) → rung_max_internal = 2
-      !!   WENO7(2) → rung_max_internal = 3
-      !!   WENO9(3) → rung_max_internal = 4
-      !! The kernel maps the public code to rung_max with `recon + 1`.
+      !! `rung_max` is the public TRACER_RECON_* code plus one (WENO5(1) -> 2, WENO7(2) -> 3,
+      !! WENO9(3) -> 4); the kernel maps the public code with `recon + 1`.
       !$acc routine seq
       integer, intent(in) :: avail_up
          !! Interior cells from domain-west to face (including upwind cell c).

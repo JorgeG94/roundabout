@@ -1,59 +1,23 @@
 !! Ocean atmospheric surface-pressure loading state (inverse barometer).
 module rdb_ocean_p_surf
-   !! Surface-pressure loading for the ocean C-grid dyn-core.  An atmospheric surface pressure
-   !! `p_surf(x,y)` (Pa) adds a depth-uniform acceleration `-(1/rho0) grad(p_surf)` to the
-   !! horizontal momentum (Wunsch & Stammer 1997).  Being depth-independent it is a purely
-   !! BAROTROPIC forcing: at rest it integrates to the inverse-barometer response
-   !! `eta_ib = -p_surf/(rho0 g) + const` (~1 cm depression per hPa; Ponte 2006 for the
-   !! closed-domain mean removal).  A high depresses the surface, a low bulges it.
+   !! Surface-pressure loading for the ocean C-grid dyn-core. An atmospheric `p_surf(x,y)` (Pa)
+   !! adds a depth-uniform acceleration `-(1/rho0) grad(p_surf)` (Wunsch & Stammer 1997): a purely
+   !! BAROTROPIC forcing whose rest response is the inverse barometer
+   !! `eta_ib = -p_surf/(rho0 g) + const` (~1 cm per hPa; Ponte 2006 for the closed-domain mean).
    !!
-   !! It lands on the SAME `eta_forcing` seam the equilibrium body tide and scalar SAL compose
-   !! through: the barotropic substep drives `-g grad(eta - eta_forcing)`, so folding
-   !! `eta_ib = -p_surf/(rho0 g_bt)` into the seam gives the momentum exactly
-   !! `-g grad(eta) - (1/rho0) grad(p_surf)`.  `eta_ib` and the combined seam field
-   !! `eta_seam = eta_ib [+ eta_tide]` are cell-centred 2-D fields in metres, differenced on the
-   !! SSH's two-point stencil, so `eta = eta_ib + const` is an exact discrete steady state.
+   !! It lands on the `eta_forcing` seam shared with the equilibrium tide and scalar SAL.
+   !! `eta_ib = -p_surf/(rho0 g_bt)` folded in gives `-g grad(eta) - (1/rho0) grad(p_surf)`
+   !! exactly. Use `g_bt` from `bt_work`, not `GRAVITY`: `GRAVITY` is ~3.4e-4 off and breaks
+   !! isostatic cancellation. `eta_forcing` (`eta_eq` + `eta_sal` + `eta_ib`, metres) is refreshed
+   !! ONCE per outer step and held static across the inner loop.
    !!
-   !! Gravity is `bt_work%g_bt` (what the consuming barotropic substep runs on), NOT
-   !! `rdb_constants:GRAVITY`; the caller passes it in.
+   !! `p_surf` (assembled total, Pa, >= 0) is read-only here: the configure seed without
+   !! `ice_load`/`atm_load`, else a full overwrite each outer step (Adcroft et al. 2019).
    !!
-   !! `p_surf` (the assembled total, Pa, `>= 0`) is consumed read-only from
-   !! `ocean_surface_flux_t`; this module adds no forcing field and never writes it.  With neither
-   !! `ice_load` nor `atm_load` it is the configure-time seed (`set_p_surf_const`) and is never
-   !! rewritten; otherwise the engine rebuilds `p_surf = (seed or p_surf_atm [atm_load]) +
-   !! p_ice_load [ice_load]` once per outer step (`ocean_surface_flux_assemble_p_surf`, full
-   !! overwrite, ghosts valid).  Adcroft et al. (2019) levitating surface-load convention.
-   !!
-   !! ## The `eta_forcing` seam contract (tides + SAL + surface pressure)
-   !!
-   !! The barotropic substep drives `-g_bt*grad(eta - eta_forcing)`, where `eta_forcing` is a
-   !! cell-centred `(nx,ny)` field in METRES, valid including ghosts, device-resident, refreshed
-   !! ONCE per outer step and held static across the inner substep loop.  It is the sum of every
-   !! equilibrium-elevation forcing: `eta_eq` (body tide) + `eta_sal` (scalar SAL,
-   !! `rdb_ocean_tides`) + `eta_ib` (this module).
-   !!
-   !!   * Sign and gravity: `eta_ib = -p_surf/(eos%rho0 * dyn%bt_work%g_bt)`.  `GRAVITY` instead of
-   !!     `g_bt` mis-scales the response by ~3.4e-4 and breaks isostatic cancellation for a load.
-   !!   * At most one producer's combined array is passed per step: `ocean_p_surf_t%eta_seam`
-   !!     folds the tide in when both are on, else `ocean_tides_t%eta_forcing` (dispatch in
-   !!     `run_stage_split`).
-   !!   * A new surface load adds its own input component to `ocean_surface_flux_t` and extends
-   !!     the single overwrite that builds `sf%p_surf` (full overwrite from the pristine
-   !!     `p_surf_atm`, never `+=`); `eta_ib` is always built from the assembled total.
-   !!   * Split solver only.  Composes with `[ocean.bt] bt_halo > 0`: the wide fast loop gets
-   !!     `eta_forcing` copied in and exchanged once per solve (`bt_wide%set_eta_forcing`).
-   !!
-   !! Partition rule: the seam owns the barotropic response to a load that is NOT in the layer
-   !! PGF.  Under the default split (`[ocean.bt] bc_pgf_forcing`) the substep is forced by the
-   !! depth mean of the FULL layer PGF, shedding only the free-surface term the PGF carries at
-   !! stage entry (`set_fast_forcing_eta_pf`), so a DEPTH-UNIFORM PGF contribution reaches the
-   !! barotropic mode.  A load both in the PGF boundary condition (`[ocean.pgf] p_top_in_bc`) and
-   !! on this seam would be counted twice; `ocean_dyn_step_split` therefore hands `run_stage_split`
-   !! `eta_pf_seam = eta_ib` in exactly that case and the forcing sheds `g*grad(eta_ib)`.  A load
-   !! a DATUM already absorbs (an ice draft moved into `bt_H_ref`) must NOT also be added to
-   !! `sf%p_surf`; only the load ANOMALY belongs here.  `compute_pbce` is deliberately load-blind
-   !! (`pbce` is `dp_k/d eta`; a static load has none).  See also the `p_top` comment on
-   !! `multilayer_state_t` and the datum/partition text in `rdb_ocean_cavity`.
+   !! Partition: the seam owns the response to a load NOT in the layer PGF. With
+   !! `[ocean.pgf] p_top_in_bc` the load is in the PGF too, so `eta_pf_seam = eta_ib` is handed
+   !! over and the forcing sheds `g*grad(eta_ib)` (no double count). A load already absorbed by a
+   !! datum (ice draft in `bt_H_ref`) must NOT also enter `sf%p_surf`.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use, intrinsic :: iso_fortran_env, only: int64

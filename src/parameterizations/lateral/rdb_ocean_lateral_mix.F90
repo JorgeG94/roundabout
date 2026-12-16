@@ -512,19 +512,13 @@ contains
       ! (idxT/idyT); shear ∂v/∂x, ∂u/∂y on the corner (idxBu/idyBu).  smag_scale =
       ! (C_S·sqrt(dxT·dyT))² per cell (= (C_S·dx)² on uniform square metrics).
 
-      ! ---- u-face viscosity (i-1/2, j) ----
-      ! D_T at the face = mean of the two adjacent cell-centred values:
-      !   D_T(i-1, j) and D_T(i, j).
-      ! D_S at the face = mean of the two adjacent corner values along
-      ! the face: D_S(i, j) at SW corner of (i, j) and D_S(i, j+1) at NW.
-      !
-      ! Curvilinear D_S at corner Bu(i,j) (= SW corner of T(i,j)):
-      !   dvdx = dy_dxBu · (v(i,j)·idyCv(i,j)  - v(i-1,j)·idyCv(i-1,j))
-      !   dudy = dx_dyBu · (u(i,j)·idxCu(i,j)  - u(i,j-1)·idxCu(i,j-1))
-      !   D_S  = dvdx + dudy
-      ! On uniform SQUARE metrics dy_dxBu=dx_dyBu=1 and idyCv=idxCu=1/dx,
-      ! so this collapses to the plain-difference form bit-for-bit.
-      ! (mirrors MOM6 MOM_hor_visc shear-strain form)
+      ! ---- u-face viscosity (i-1/2, j) ---- D_T at the face: mean of D_T(i-1, j) and D_T(i, j).
+      ! D_S at the face: mean of the corner values D_S(i, j) (SW) and D_S(i, j+1) (NW). Curvilinear
+      ! D_S at corner Bu(i,j): D_S = dvdx + dudy, with
+      !   dvdx = dy_dxBu*(v(i,j)*idyCv(i,j) - v(i-1,j)*idyCv(i-1,j)),
+      !   dudy = dx_dyBu*(u(i,j)*idxCu(i,j) - u(i,j-1)*idxCu(i,j-1)).
+      ! On uniform square metrics this collapses to the plain-difference form (mirrors MOM6
+      ! MOM_hor_visc).
       do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
          local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
                strain_mag, A_raw, smag_scale)
@@ -1117,21 +1111,16 @@ contains
 
    pure function has_biharmonic_backstop(nu_4, smag_ah, smag_bi_const, code, &
                                          c_leith_bi, nu_4_bg) result(ok)
-      !! `.true.` iff the configured biharmonic dispatch will produce a STRICTLY POSITIVE
-      !! dissipation coefficient somewhere.  Drives the configure-time fail-loud guard requiring a
-      !! biharmonic backstop when MEKE backscatter is on (the negative harmonic backscatter feeds a
-      !! grid-scale mode that only a positive biharmonic can dissipate).
+      !! `.true.` iff the configured biharmonic dispatch gives a STRICTLY POSITIVE dissipation
+      !! somewhere. Drives the configure-time guard that requires a biharmonic backstop when MEKE
+      !! backscatter is on (backscatter feeds a grid-scale mode only a positive biharmonic can
+      !! dissipate).
       !!
-      !! Two cases it must get right: (1) a flow-aware closure SELECTED with a zero coefficient
-      !! (`c_leith_bi` default 0, `smag_bi_const` settable to 0) fills `nu4_face ≡ 0`, not a
-      !! backstop unless the `nu_4_bg` floor clamp is positive; (2) the flow-aware face path, when
-      !! engaged, `return`s before the scalar `nu_4` arm in
-      !! `ocean_horizontal_viscosity_compute_tendencies`, so `nu_4 > 0` is NOT a backstop whenever
-      !! the face path is taken.
+      !! Traps: a flow-aware closure with a zero coefficient (`c_leith_bi`, `smag_bi_const`) fills
+      !! `nu4_face = 0`, no backstop unless `nu_4_bg` is positive; and the face path `return`s
+      !! before the scalar `nu_4` arm, so `nu_4 > 0` is not a backstop there.
       !!
-      !! **Binding contract**: keep in lock-step with the biharmonic dispatch in
-      !! `ocean_horizontal_viscosity_compute_tendencies`; a new biharmonic arm there must extend this
-      !! predicate in the same commit.
+      !! **Binding contract**: keep in step with `ocean_horizontal_viscosity_compute_tendencies`.
       real(wp), intent(in) :: nu_4
       logical, intent(in) :: smag_ah
       real(wp), intent(in) :: smag_bi_const

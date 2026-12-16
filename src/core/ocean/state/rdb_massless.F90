@@ -1,34 +1,25 @@
 !! Massless-layer merge column helper (ocean dyn-core, D4).
 module rdb_massless
-   !! Pure column helpers that merge vanished (sub-`H_VANISHED`) layers into a
-   !! "massive" grid (`nzc <= nz`) so the column solver never divides by a
-   !! vanished thickness: thickness-weighted means onto the merged grid, plus
-   !! the inverse interpolation of an interface quantity back to the original
-   !! interfaces. Reference: Jackson, Hallberg & Legg (2008), JPO 38, 1033.
+   !! Pure column helpers that merge vanished (sub-`H_VANISHED`) layers into a "massive" grid
+   !! (`nzc <= nz`) so the column solver never divides by a vanished thickness: thickness-weighted
+   !! means onto the merged grid, and the inverse interpolation back to the original interfaces.
+   !! Reference: Jackson, Hallberg & Legg (2008), JPO 38, 1033.
    !!
-   !! ORDERING (load-bearing): LOCAL SURFACE-DOWN indices — local `k=1` =
-   !! surface, `k=nz` = bed; interfaces `K=1` (surface) ... `K=nz+1` (bed).
-   !! The consumer does the global(bed-up) <-> local(surface-down) flip; the
-   !! helper never sees global indices.
+   !! ORDERING (load-bearing): LOCAL SURFACE-DOWN indices (`k=1` surface, `k=nz` bed; interfaces
+   !! `K=1` surface to `K=nz+1` bed). The consumer does the global (bed-up) to local flip; helpers
+   !! never see global indices.
    !!
-   !! MERGE DIRECTION (do not invent a symmetric rule): walking surface-down, a
-   !! merged layer opens only when the current cluster already has mass AND the
-   !! incoming layer is massive (> h_min). So a vanished layer folds into the
-   !! preceding (surfaceward) massive layer; a leading surface run folds into
-   !! the first massive layer beneath; a trailing bed run folds into the last
-   !! massive layer above.
+   !! MERGE DIRECTION (do not invent a symmetric rule): walking surface-down, a merged layer opens
+   !! only when the cluster has mass AND the incoming layer is massive (> h_min). A vanished layer
+   !! folds into the preceding (surfaceward) massive layer; a leading surface run folds into the
+   !! first massive layer beneath; a trailing bed run folds into the last massive layer above.
    !!
-   !! GPU NOTE: `!$acc routine seq`, callable cross-module from the kappa-shear `do concurrent`
-   !! column kernel; these run once per merged column per compute (thermo cadence), so the call
-   !! cost is acceptable.
+   !! GPU: `!$acc routine seq`, callable cross-module from the kappa-shear `do concurrent` kernel.
    !!
-   !! ARRAY LAYOUT: every real column array is a `x(ld, nz)` (layer) or `x(ld, nz + 1)`
-   !! (interface) dummy read as `x(1, k)`, and the integer map is `kc(ldk, nz + 1)`, so a caller
-   !! passes either a plain 1-D column (`ld = ldk = 1`) or one lane of a warp-blocked workspace
-   !! (see `rdb_constants :: WS_LANES`): `ld` is the distance between one column's levels in the
-   !! real workspace (`WS_LANES*nslot` when the slot sits inside the level index, as in
-   !! kappa-shear) and `ldk` the same distance in the caller's integer workspace.  Nothing is
-   !! sized at compile time, and the one scratch array the merge needs (`hc_acc`) is the caller's.
+   !! ARRAY LAYOUT: real columns are `x(ld, nz)` / `x(ld, nz + 1)` dummies read as `x(1, k)`, and
+   !! the integer map is `kc(ldk, nz + 1)`, so a caller passes a plain column (`ld = ldk = 1`) or
+   !! one lane of a warp-blocked workspace (see `rdb_constants :: WS_LANES`). Nothing is sized at
+   !! compile time; `hc_acc` is the caller's.
    use rdb_constants, only: wp, H_DIV_EPS
    implicit none
    private

@@ -205,21 +205,16 @@ contains
 
    module subroutine wave_drag_roughness_proxy(b, wet_T, nx, ny, nghost, kappa, n_bot, h2_max, r_h, &
                                                has_west, has_east, has_south, has_north)
-      !! `form="roughness_proxy"` filler: a documented PLACEHOLDER for Jayne & St Laurent
-      !! (2001)'s subgrid `<h^2>`, not a substitute for it. Estimates the subgrid
-      !! topographic-height variance from the RESOLVED 2-delta bathymetry increment:
-      !!     <h^2>_proxy(i,j) = 1/4*[(b(i+1,j)-b(i-1,j))^2 + (b(i,j+1)-b(i,j-1))^2]
-      !! then `r_H = 1/2*kappa*min(<h^2>_proxy, h2_max)*N_bot`. `b` is the bed DEPTH, positive
-      !! down (`rdb_barotropic_state.F90`); differences are sign-independent. Zero on land
-      !! (`wet_T==0`) and on the ghost ring (the stencil is unavailable there, and unfilled
-      !! formula-bathymetry ghosts would manufacture a spurious cliff at the seam).
+      !! `form="roughness_proxy"` filler: a documented PLACEHOLDER for Jayne & St Laurent (2001)'s
+      !! subgrid `<h^2>`, not a substitute for it. From the resolved 2-delta bathymetry increment,
+      !! `<h^2>_proxy = 1/4*[(b_x)^2 + (b_y)^2]`, then
+      !! `r_H = 1/2*kappa*min(<h^2>_proxy, h2_max)*N_bot`. `b` is the bed DEPTH (positive down).
+      !! Zero on land (`wet_T==0`) and on the ghost ring, where the stencil is unavailable and
+      !! unfilled ghosts would make a spurious seam cliff.
       !!
-      !! MPI: the zero ghost ring is a GLOBAL-edge statement. On a rank seam (`has_* = .false.`)
-      !! the ghost cells hold the neighbour's OWNED cells, and the h->face average at the first
-      !! owned face reads the innermost of them, so that side evaluates the stencil over the
-      !! ghost cells too (index 2 to n-1; `b` and `wet_T` seam ghosts are halo-filled before
-      !! this runs and `nghost >= 3`), making every rank's value the owner's, bit for bit.
-      !! Absent flags mean "global edge" on all four sides (one rank).
+      !! MPI: the zero ghost ring is a GLOBAL-edge statement. On a rank seam (`has_* = .false.`) the
+      !! stencil reads the neighbour's owned cells in the ghost ring (`nghost >= 3`), so every rank
+      !! gets the owner's value, bit for bit. Absent flags mean "global edge" on all four sides.
       integer, intent(in) :: nx, ny, nghost
       real(wp), intent(in) :: b(nx, ny), wet_T(nx, ny)
       real(wp), intent(in) :: kappa, n_bot, h2_max
@@ -561,18 +556,15 @@ contains
          end block
       end if
 
-      ! Mode-split contract: bt_H_ref is the reference WATER-COLUMN thickness: the seeded
-      ! bathymetry (sum h_layer = b) without an ice shelf, `b - z_draft` under one, so
-      ! `bt_eta = sum h_layer - bt_H_ref` is the deviation from the LOADED equilibrium (Losch
-      ! 2008 §2.1) and every consumer of `D = bt_H_ref + bt_eta` (BT continuity face thickness,
-      ! Chapman phase speed, ALE `remap_h_ref`) needs no cavity branch.
+      ! Mode-split contract: bt_H_ref is the reference WATER-COLUMN thickness: the seeded bathymetry
+      ! (sum h_layer = b) without an ice shelf, `b - z_draft` under one. So
+      ! `bt_eta = sum h_layer - bt_H_ref` is the deviation from the LOADED equilibrium (Losch 2008
+      ! §2.1), and every consumer of `D = bt_H_ref + bt_eta` needs no cavity branch. Snapshot taken
+      ! from the UNWRAPPED `b`/`z_draft`; the engine re-wraps and halo-exchanges `bt_H_ref` right
+      ! after.
       !
-      ! The snapshot is taken from the UNWRAPPED `b`/`z_draft`; the engine re-wraps +
-      ! halo-exchanges `bt_H_ref` right after, alongside both sources.
-      !
-      ! `auto_n_inner` above derives c_ext from `b`, the BED depth, not `b - z_draft`; under a
-      ! shelf that overestimates `c_ext` and buys more substeps than the CFL needs (conservative;
-      ! exact at a calving front where the draft is 0).
+      ! `auto_n_inner` derives c_ext from the BED depth `b`, not `b - z_draft`; under a shelf it
+      ! overestimates c_ext (conservative extra substeps; exact at a calving front, draft 0).
       if (cfg%ocean%bt%n_inner >= 1) then
          if (ocean_state%metrics%use_cavity) then
             ! `cavity_datum_impl`, not the raw `b - z_draft`: a GROUNDED column has no water

@@ -1,34 +1,17 @@
-!! Ghost-band sentinel-NaN fill for exchange-coverage regression testing.
+!! Ghost-band sentinel-NaN fill for exchange-coverage regression testing. `ocean_poison_ghost_bands`
+!! runs at the TOP of each outer step when `dyn%poison_ghosts` (`[ocean.mpi] poison_ghosts`, default
+!! off).
 !!
-!! Provides `ocean_poison_ghost_bands`, called at the TOP of each outer step when
-!! `dyn%poison_ghosts = true` (`[ocean.mpi] poison_ghosts`, default `.false.`; one logical test
-!! per outer step when off).
+!! Band rule (no false positives on wall runs): an edge is poisoned iff it is exchange-owned: an MPI
+!! seam (`.not. bc%has_*`, the neighbour fills it) or periodic (`bc%periodic_x/y`, the wrap fills
+!! it). Physical wall/OBC edges are NEVER poisoned: they are BC-owned (zeros from init), read and
+!! discarded by stencils, never refilled, so poisoning gives a false-positive NaN.
 !!
-!! Band-selection rule (avoids false positives on wall runs): an edge is poisoned iff it is
-!! exchange-owned.
-!!     MPI seam:   `.not. bc%has_*`  - the neighbour rank fills it each step.
-!!     Periodic:   `bc%periodic_x/y` - the exchange/wrap fills it each step on BOTH single-rank
-!!                 (local wrap) and multi-rank (message).
-!!   Physical wall/OBC edges (has_* = .true., non-periodic) are NEVER poisoned: those ghosts are
-!!   BC-owned (zeros from init), read-and-discarded by stencils and never refilled by exchanges,
-!!   so poisoning them would give a false-positive NaN.
-!!
-!! Cell-centred band limits (nx_total = nxl + 2*ng):
-!!   west:  i = 1..ng
-!!   east:  i = ng+nxl+1..nx_total   (= ng+nx_phys+1..nx_total)
-!!   south: j = 1..ng
-!!   north: j = ng+nyl+1..ny_total
-!!
-!! X-face band limits (nx_face = nx_total+1 = nxl + 2*ng + 1):
-!!   west ghost faces:  i = 1..ng
-!!   east ghost faces:  i = ng+nxl+2..nx_face   (> ng+nx_phys+1)
-!!   NEVER poison i = ng+1 (west seam face) or i = ng+nxl+1 (east seam face): the two seam-face
-!!   copies carry ownership/wrap-direction asymmetries that make overwriting them unsafe.
-!!   Y-bands of an x-face array are centre-type (j = 1..ng and j = ng+nyl+1..ny_total).
-!!
-!! Y-face band limits (ny_face = ny_total+1):
-!!   NEVER poison j = ng+1 (south seam face) or j = ng+nyl+1 (north seam face).
-!!   X-bands of a y-face array are centre-type.
+!! Cell-centred band (nx_total = nxl + 2*ng): west `i = 1..ng`, east `i = ng+nxl+1..nx_total`, and
+!! likewise in j. X-face arrays (nx_face = nx_total+1): west ghost faces `i = 1..ng`, east
+!! `i = ng+nxl+2..nx_face`. NEVER poison the seam faces `i = ng+1` or `i = ng+nxl+1` (their copies
+!! carry ownership and wrap-direction asymmetries). Y-bands of an x-face array are centre-type.
+!! Y-faces mirror this: seam faces `j = ng+1` and `j = ng+nyl+1` are never poisoned.
 module rdb_ocean_ghost_poison
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
