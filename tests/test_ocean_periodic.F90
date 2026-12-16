@@ -947,20 +947,15 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_bathy_seam(error)
-      !! Design §1.5 (init-time wrap) bathy-seam test — shifted-domain
-      !! bit-identity WITH non-uniform-in-x bathymetry, through the real
-      !! split-driver step loop.
+      !! Bathymetry-seam test: shifted-domain bit-identity with non-uniform-in-x
+      !! bathymetry, through the real split-driver step loop.
       !!
-      !! This is the strong form of the gold shifted-domain test: a zonal
-      !! ridge in bt_H_ref AND h_layer (so the column thickness varies in x),
-      !! run twice with run B's IC circularly shifted by nx_phys/2.  After
-      !! N_STEPS the un-shifted B must equal A bit-for-bit.  The bathymetry
-      !! ghosts MUST be wrapped at init (this test seeds the physical ridge,
-      !! leaves bt_H_ref ghosts at zero, then calls the init wrap) — a stale
-      !! ghost H_ref at the seam (the formula-bathy ghost-fill gotcha: ghost
-      !! h_layer=0 → EOS ρ=ρ₀ jump) would break the seam and the diff would
-      !! be nonzero.  The ghost==partner equality is also asserted right
-      !! after the wrap.
+      !! A zonal ridge in bt_H_ref and h_layer makes the column thickness vary in x.
+      !! Run B has its IC circularly shifted by nx_phys/2; after N_STEPS the un-shifted
+      !! B must equal A bit-for-bit. The ghosts must be wrapped at init (the test seeds
+      !! only the physical ridge, then calls the init wrap): a stale seam ghost of H_ref
+      !! (h_layer=0, so EOS rho=rho0 jump) breaks the seam and makes the diff nonzero.
+      !! The ghost==partner equality is also asserted right after the wrap.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics_a, metrics_b

@@ -1,31 +1,23 @@
-!! Analytical unit tests for shortwave (SW) penetration
-!! (`ocean_surface_flux_apply_sw_penetration` in
-!! `rdb_ocean_surface_flux`).
+!! Analytical unit tests for shortwave (SW) penetration (`ocean_surface_flux_apply_sw_penetration`
+!! in `rdb_ocean_surface_flux`).
 !!
-!! The kernel is an ADDITIVE CORRECTION layered on top of the legacy
-!! surface deposition: the surface kernel first deposits the FULL
-!! `Q_heat` lump at `k = nz`, then this kernel removes the penetrating
-!! part there and redistributes it through the column as a two-band
-!! exponential (Paulson & Simpson 1977), absorbing whatever remains at
-!! the opaque bed (`k = 1`).  All tests run the kernel ON DEVICE.
+!! The kernel is an ADDITIVE CORRECTION on top of the legacy surface deposition: the surface
+!! kernel first deposits the FULL `Q_heat` at `k = nz`, then this kernel removes the penetrating
+!! part there and redistributes it as a two-band exponential (Paulson & Simpson 1977), absorbing
+!! the remainder at the opaque bed (`k = 1`). All tests run the kernel ON DEVICE.
 !!
 !! Bottom-up convention: surface = `k = nz`, bed = `k = 1`.
 !!
 !! Cases:
-!!   * ENERGY: the column-integrated SW correction is zero (it only
-!!     MOVES heat in depth); equivalently, the SW correction's own
-!!     column sum of (absorbed - I0-at-nz) = 0 to round-off.  The total
-!!     column change vs the all-at-nz baseline is therefore zero, while
-!!     the column absorbs exactly `dt/(ρ₀·cp)·sw_pen_frac·Q_heat`.
-!!   * PROFILE: per-layer correction matches the two-band formula.
-!!   * MONOTONE / TOP-WEIGHTED: surface layer gains the most below the
-!!     surface baseline-removal; deeper layers gain progressively less.
-!!   * BIT-IDENTITY: sw_pen_frac = 0 ⇒ the kernel makes no change.
-!!   * BED BAND (`sw_bed_absorb_minthick`, MOM6 PEN_SW_ABSORB_MINTHICK): in a
-!!     1.5 m column ending in a 2e-4 m live sliver over vanished fillers, the
-!!     light left at the bed is spread over the deepest >= 1 m of live water,
-!!     so the sliver warms like its neighbours (the one-layer rule heats it by
-!!     ~1e4 times more); a deep column is byte-identical to the one-layer rule.
+!!   * ENERGY: the column-integrated SW correction is zero (it only moves heat in depth), to
+!!     round-off. The column absorbs exactly `dt/(ρ₀·cp)·sw_pen_frac·Q_heat`.
+!!   * PROFILE: the per-layer correction matches the two-band formula.
+!!   * MONOTONE / TOP-WEIGHTED: the surface layer gains most; deeper layers gain progressively less.
+!!   * BIT-IDENTITY: `sw_pen_frac = 0` ⇒ the kernel makes no change.
+!!   * BED BAND (`sw_bed_absorb_minthick`, MOM6 PEN_SW_ABSORB_MINTHICK): in a 1.5 m column ending
+!!     in a 2e-4 m live sliver over vanished fillers, the light left at the bed is spread over
+!!     the deepest >= 1 m of live water, so the sliver warms like its neighbours. A deep column
+!!     is byte-identical to the one-layer rule.
 module test_ocean_sw_penetration
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

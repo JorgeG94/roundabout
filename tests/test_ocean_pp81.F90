@@ -308,18 +308,12 @@ contains
    end subroutine test_boundary_zero
 
    subroutine test_wall_symmetry(error)
-      !! Regression for the PP81 wall-fallback bug (commit 45421d4).
-      !! Under quiescent stratified conditions, kv at the wall faces
-      !! (i = 1, i = nx_total, j = 1, j = ny_total) must equal kv at
-      !! the immediately adjacent interior column to within FP
-      !! roundoff.  Pre-fix the wall block re-set kv to `pp81_nu_bg`
-      !! exactly, while the interior formula gave
-      !! `pp81_nu_bg + nu0/denom²` — a 1.6e-13 m²/s discontinuity at
-      !! every wall column.  That seeded asymmetric vertical mixing
-      !! and a 12-hr e-fold baroclinic instability in stratified
-      !! closed basins.  Post-fix the interior `do concurrent` covers
-      !! the full (i, j) extent, so walls and interior compute via
-      !! the same formula.
+      !! Regression for the PP81 wall fallback. Under quiescent stratified conditions, kv at
+      !! the wall faces (i = 1, i = nx_total, j = 1, j = ny_total) must equal kv at the adjacent
+      !! interior column to FP round-off. The wall block must not reset kv to `pp81_nu_bg`: the
+      !! interior formula gives `pp81_nu_bg + nu0/denom**2`, so the reset left a discontinuity at
+      !! every wall column that seeded asymmetric mixing. The interior `do concurrent` covers the
+      !! full (i, j) extent, so walls and interior share one formula.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

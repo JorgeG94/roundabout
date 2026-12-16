@@ -216,22 +216,14 @@ contains
    end subroutine test_ring_carries_specific_message
 
    subroutine test_ring_survives_threading_wrapper(error)
-      !! P2 error ring, the 23-sites case (P0 review F2): the missing-
-      !! supergrid-file path threads `ierr` from `metrics_fill_from_supergrid`
-      !! up through the `configure_ocean_metrics` wrapper — which, per the
-      !! ALREADY-FIXED F2 pattern, does NOT push its own generic message
-      !! when `ierr` is present (it only re-raises the callee's code). So
-      !! the ring's most recent entry must be the SPECIFIC NetCDF reason
-      !! ("NetCDF error in opening ...: No such file or directory"), not a
-      !! generic "configure_ocean_metrics failed" wrapper sentence — this
-      !! is exactly the case a single last-error SLOT would have gotten
-      !! wrong (an outer wrapper overwriting the specific inner one) and a
-      !! RING gets right.
+      !! P2 error ring (P0 review F2): the missing-supergrid-file path threads `ierr` from
+      !! `metrics_fill_from_supergrid` up through `configure_ocean_metrics`, which must NOT push
+      !! its own generic message when `ierr` is present. The ring's last entry must be the
+      !! specific NetCDF reason, not a wrapper sentence: a single last-error slot would let the
+      !! outer wrapper overwrite the inner one, and a ring keeps it.
       !!
-      !! Drives the real C-ABI (`rdb_ocean_create_from_string` +
-      !! `rdb_ocean_last_error`), not the bare Fortran routine, so this
-      !! is the actual Python-facing contract, not just the ring module in
-      !! isolation.
+      !! Drives the real C-ABI (`rdb_ocean_create_from_string` + `rdb_ocean_last_error`), not the
+      !! bare Fortran routine, so it tests the Python-facing contract.
       type(error_type), allocatable, intent(out) :: error
       type(c_ptr) :: handle
       character(len=:), allocatable :: nml

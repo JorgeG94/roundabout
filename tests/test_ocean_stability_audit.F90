@@ -394,16 +394,12 @@ contains
    end subroutine test_audit_ah_max_below_nu_h_warns_only
 
    ! -----------------------------------------------------------------
-   ! Terrain-following stiffness (rx0) — Check 5
+   ! Terrain-following stiffness (rx0), Check 5
    !
-   ! Motivating failure: ISOMIP+ Ocean0 on the idealised draft
-   ! (`validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml`)
-   ! runs clean for 3 days and then drives the barotropic free surface
-   ! below the bed at the trough sidewall, where the ISOMIP+ bathymetry
-   ! drops ~122 m across ONE 2 km cell and a 23 m water column sits
-   ! beside a 146 m one. Nothing said so at configure time. Every number
-   ! below is measured off that configuration's own `water_column`
-   ! diagnostic.
+   ! Motivating failure: ISOMIP+ Ocean0 on an idealised draft
+   ! (`validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml`) runs clean for days,
+   ! then drives the barotropic free surface below the bed at the trough sidewall (the bed drops
+   ! ~122 m across one 2 km cell beside a 23 m column). Nothing warned at configure time.
    ! -----------------------------------------------------------------
 
    subroutine test_sigma_stiffness_formula(error)

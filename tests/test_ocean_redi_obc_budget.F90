@@ -1,36 +1,18 @@
-!! Redi neutral diffusion with a Flather OPEN edge must keep the closed salt
-!! and heat budgets closed (found by the pairwise compatibility matrix, row
-!! `redi_obc_salt_budget`).
+!! Redi neutral diffusion with a Flather OPEN edge must keep the closed salt and heat budgets
+!! closed (found by the pairwise compatibility matrix, row `redi_obc_salt_budget`).
 !!
-!! ## The bug
+!! Trap: `redi_apply_flux` exchanges salt and heat across an OPEN physical face, reading the
+!! OBC-filled ghost column (as MOM6's `neutral_diffusion` does on an open segment's normal
+!! face). That exchange must be booked in `ms%salt_budget_hdiff` / `heat_budget_hdiff`, the
+!! accumulator `tracer_hdiff` uses. Otherwise the closed residual reports the Redi boundary
+!! flux as a leak. The driver must not fall back to raw drift on an open edge
+!! (`redi_with_open_edge`), since raw drift cannot subtract the advective exchange.
 !!
-!! `redi_apply_flux` lets the along-isopycnal flux cross an OPEN physical
-!! face, read against the OBC-filled ghost column (MOM6 does the same:
-!! `neutral_diffusion` gates its faces on `G%mask2dCu`, which stays 1 on an
-!! open segment's normal face).  That exchange changes the domain's salt
-!! and heat content, but it was booked in no budget accumulator, so the
-!! console's closed residual `((Q - Q0) + out - src)/Q0` would have printed
-!! the Redi boundary flux as a leak.  The driver avoided that by demoting the
-!! WHOLE Salt/Heat `Error` column to raw drift whenever Redi met an open edge
-!! (`redi_with_open_edge`).  Raw drift cannot subtract the ADVECTIVE exchange
-!! through the open face, so every such run printed a -4e-5 "leak" in 24
-!! steps.  That happened even with `khtr = 0`.
-!!
-!! Fix: `redi_apply_flux` books its realised increment into
-!! `ms%salt_budget_hdiff` / `heat_budget_hdiff` (the accumulator
-!! `tracer_hdiff` already uses), and the fall-back gate is removed.
-!!
-!! ## The test
-!!
-!! A wind-driven stratified channel over a seamount (sigma, so isopycnals
-!! cross the layers and Redi acts), open (Flather) east edge, walls
-!! elsewhere.  After `N_STEPS` it forms the closed residual exactly as the
-!! console does, from the model's own budget (`snapshot%budget`) and the salt and
-!! heat totals.  The residual must be at round-off.  Before the fix,
-!! the Redi exchange through the east face was missing from `out`. The
-!! residual was then 2.0e-6 for salt and 6e-5 to 8e-5 for heat on both
-!! schemes. Both split schemes run, because the budget stage weight differs
-!! between them.
+!! The test: a wind-driven stratified channel over a seamount (sigma, so isopycnals cross the
+!! layers and Redi acts), open (Flather) east edge, walls elsewhere. After `N_STEPS` it forms the
+!! closed residual as the console does, from `snapshot%budget` and the salt and heat totals.
+!! The residual must be at round-off. Both split schemes run, because the budget stage weight
+!! differs between them.
 module test_ocean_redi_obc_budget
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

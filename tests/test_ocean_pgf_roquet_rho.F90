@@ -1,52 +1,27 @@
-!! Tests for the factored Roquet et al. (2015) in-situ-DENSITY (ΔS = 32,
-!! "polyTEOS10_55t") kernels of the FV-MOM6 in-situ PGF: the layer
-!! integral `roquet_rho_pcm_dpa_intz` and its cross-face twin
-!! `roquet_rho_pcm_dpa_face` (`rdb_roquet_rho.inc`, PGF-side), plus the
-!! `rdb_eos` entry points `roquet_rho_ts_coeffs` / `roquet_rho_value` that
-!! share the same include. This EOS variant is independent of, and NOT
-!! bit-identical to, the already-shipped specific-volume `roquet_spv`
-!! variant (`test_ocean_pgf_eos_fast.F90`) -- same paper, ΔS = 24 vs 32,
-!! density vs specific volume.
+!! Tests for the Roquet et al. (2015) in-situ DENSITY EOS kernels (ΔS = 32,
+!! "polyTEOS10_55t") used by the FV-MOM6 in-situ PGF: `roquet_rho_pcm_dpa_intz` and its
+!! cross-face twin `roquet_rho_pcm_dpa_face` (`rdb_roquet_rho.inc`), and the `rdb_eos`
+!! entry points `roquet_rho_ts_coeffs` / `roquet_rho_value` that share the include. This is
+!! a different variant from the specific-volume `roquet_spv` (ΔS = 24), not bit-identical.
 !!
-!! The dispatch through `compute_fv_mom6_insitu_pcm_impl` /
-!! `compute_fv_mom6_reconstruct_impl` is wired (`use_insitu_pcm` admits
-!! `EOS_VARIANT_ROQUET_RHO`, both FV-MOM6 branches carry a third loop copy
-!! for it), and the configure-time refusal of `eos='roquet_rho'` with
-!! `form='fv_mom6'` is lifted (`rdb_config_validate`,
-!! `rdb_ocean_setup_lateral`) -- the combination now validates and runs this
-!! branch by default. The full-kernel, device-executing coverage of that
-!! input-driven path lives in `tests/test_ocean_pgf_insitu.F90`
-!! (`thermobaric_face_matches_insitu_oracle_roquet_rho` /
-!! `rest_partial_steps_zero_pgf_roquet_rho`); the kernels below, including
-!! the reconstruct-for-pressure twins, are tested directly against
-!! analytic/quadrature oracles instead:
+!! The dispatch through `compute_fv_mom6_insitu_pcm_impl` / `compute_fv_mom6_reconstruct_impl`
+!! is covered by `tests/test_ocean_pgf_insitu.F90` (`*_roquet_rho`). The kernels are tested
+!! here against analytic and quadrature oracles:
 !!
-!! 1. rho_layer_matches_quadrature -- `roquet_rho_pcm_dpa_intz` (5-point
-!!    Boole, the (T, S) part of the EOS evaluated once) against a composite
-!!    5-point Gauss-Legendre quadrature (64 panels) of the generic
-!!    `eos_density_point` (eos%variant = ROQUET_RHO), surface to 6000 m
-!!    (p ~ 6.1e7 Pa), 1 mm to 6000 m layers.
-!! 2. rho_matches_generic_boole -- the factored rule and its face twin
-!!    `roquet_rho_pcm_dpa_face` against the generic Boole path they
-!!    replace (`boole_dpa_intz_layer` / `boole_dpa_face_pcm` through the
-!!    `eos_t` handle), to round-off: the same five densities, weights and
-!!    order.
-!! 3. rho_pcm_face_matches_quadrature -- `roquet_rho_pcm_dpa_face` against
-!!    a 2-D Gauss-Legendre reference (16 panels across the face x 64 in
-!!    the vertical), plain linear interpolation only (see
-!!    `test_ocean_pgf_eos_fast.F90`'s twin for why mass weighting has no
-!!    quadrature to compare against).
-!! 4. rho_inc_matches_eos_point -- `roquet_rho_value(T, S, p)` against
-!!    `eos_density_point` at the Roquet et al. (2015) Sec. 5 paper check
-!!    point and on a 4x4x5 (T, S, p) grid: bitwise (the inc IS the value
-!!    half `eos_density_point` calls for this variant).
-!! 5. rho_recon_twins_match_generic_and_quadrature -- the reconstruct-for-
-!!    pressure twins `roquet_rho_recon_dpa_intz` / `roquet_rho_recon_dpa_face`
-!!    (the in-situ-density value from `rdb_roquet_rho.inc`) on PLM and PPM
-!!    profiles: against the generic Boole rule (round-off) and against
-!!    Gauss-Legendre of the generic EOS along the same profile (the Boole
-!!    truncation), mirroring `test_ocean_pgf_eos_fast.F90`'s
-!!    `test_recon_twins`.
+!! 1. rho_layer_matches_quadrature: `roquet_rho_pcm_dpa_intz` (5-point Boole, (T, S) part of
+!!    the EOS evaluated once) against a 64-panel composite 5-point Gauss-Legendre rule of
+!!    `eos_density_point`, surface to 6000 m (p ~ 6.1e7 Pa).
+!! 2. rho_matches_generic_boole: the factored rule and its face twin against the generic
+!!    Boole path they replace (`boole_dpa_intz_layer` / `boole_dpa_face_pcm`), to round-off.
+!! 3. rho_pcm_face_matches_quadrature: `roquet_rho_pcm_dpa_face` against a 2-D Gauss-Legendre
+!!    reference (16 panels across the face x 64 vertically), plain linear interpolation only.
+!! 4. rho_inc_matches_eos_point: `roquet_rho_value(T, S, p)` against `eos_density_point` at
+!!    the Roquet et al. (2015) Sec. 5 check point and on a 4x4x5 (T, S, p) grid: bitwise,
+!!    since the inc is the value half `eos_density_point` calls for this variant.
+!! 5. rho_recon_twins_match_generic_and_quadrature: `roquet_rho_recon_dpa_intz` /
+!!    `roquet_rho_recon_dpa_face` on PLM and PPM profiles, against the generic Boole rule
+!!    (round-off) and Gauss-Legendre of the generic EOS along the same profile (Boole
+!!    truncation). Mirrors `test_recon_twins` in `test_ocean_pgf_eos_fast.F90`.
 module test_ocean_pgf_roquet_rho
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
