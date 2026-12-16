@@ -46,20 +46,12 @@ module rdb_coriolis_adv
       !! resolutions.  Implemented in
       !! `coriolis_adv_compute_tendencies_hk`.
    integer, parameter, public :: PV_VARIANT_SADOURNY_ENERGY = 4
-      !! Sadourny 1975 ENERGY-conserving (MOM6's `SADOURNY75_ENERGY`).
-      !! Same stencil as the enstrophy form but the PV is grouped
-      !! per-corner with its own v-fluxes rather than averaged:
-      !!
-      !!   ENSTRO (ours, default):
-      !!     CAu = 0.5·avg(q_N, q_S) · avg(v_NW, v_NE, v_SW, v_SE)
-      !!   ENERGY (MOM6):
-      !!     CAu = 0.5·[q_N · 0.5·(v_NW + v_NE)
-      !!                + q_S · 0.5·(v_SW + v_SE)]
-      !!
-      !! Conserves total kinetic energy; enstrophy form conserves
-      !! squared vorticity instead.  ENSTRO dissipates v specifically
-      !! at asymmetric WBC fronts; ENERGY preserves it (matches MOM6
-      !! double_gyre at NK=1 within geostrophy on v).  Engaged via
+      !! Sadourny 1975 ENERGY-conserving (MOM6's `SADOURNY75_ENERGY`). Same stencil as the enstrophy
+      !! form, but the PV is grouped per corner with its own v-fluxes:
+      !!   ENSTRO: CAu = 0.5·avg(q_N, q_S) · avg(v_NW, v_NE, v_SW, v_SE)
+      !!   ENERGY: CAu = 0.5·[q_N · 0.5·(v_NW + v_NE) + q_S · 0.5·(v_SW + v_SE)]
+      !! Conserves total kinetic energy (the enstrophy form conserves squared vorticity). ENSTRO
+      !! dissipates v at asymmetric WBC fronts; ENERGY preserves it. Engaged via
       !! `ocean_coriolis_form = "sadourny_energy"`.
    integer, parameter, public :: PV_VARIANT_INVALID = -1
       !! Sentinel returned by `parse_pv_variant` for an unrecognised
@@ -67,17 +59,12 @@ module rdb_coriolis_adv
       !! rejected by `pv_variant_is_implemented`, allowing callers to
       !! distinguish an invalid name from an unsupported variant.
 
-   ! PV face-interpolation scheme (orthogonal to PV_VARIANT_*): how the
-   ! corner absolute vorticity is interpolated onto the velocity faces in
-   ! the Sadourny enstrophy path.  `centered` (default) is the classic
-   ! 2-point corner average -> bit-identical.  `weno{3,5,7}` replace it with
-   ! an essentially-non-oscillatory upwind-biased reconstruction (MOM6
-   ! CoriolisAdv WENO-VI: Large et al. WENO-Z weights) that sharpens PV
-   ! fronts without the global dissipation the centred form leaks.  The halo
-   ! must be the stencil radius + 1 (`pv_adv_required_nghost`, fail-loud at
-   ! configure): weno5/weno7 (radius 3/4) require nghost>=4/5; weno3
-   ! (radius 2) keeps the nghost>=2 baseline because every decomposed run
-   ! already floors nghost at 3 = its radius + 1.
+   ! PV face-interpolation scheme (orthogonal to PV_VARIANT_*): how the corner absolute vorticity
+   ! reaches the velocity faces in the Sadourny enstrophy path. `centered` (default) is the 2-point
+   ! corner average (bit-identical). `weno{3,5,7}` use an essentially non-oscillatory, upwind-biased
+   ! reconstruction (MOM6 CoriolisAdv WENO-VI, Large et al. WENO-Z weights). The halo must be the
+   ! stencil radius + 1 (`pv_adv_required_nghost`, fail-loud at configure); weno5/weno7 need
+   ! nghost>=4/5, while weno3 and centered keep the nghost>=2 baseline.
    integer, parameter, public :: PV_ADV_CENTERED = 0
       !! 2-point corner average (default; preserves the centered scheme).
    integer, parameter, public :: PV_ADV_WENO3 = 1
@@ -161,18 +148,12 @@ module rdb_coriolis_adv
          !! Set from `[ocean.hvisc] no_slip` (shared with the lateral
          !! strain).  All-wet ⇒ `wet_q≡1` ⇒ factor `≡1` ⇒ bit-identical.
       logical :: hk_pair_floor = .false.
-         !! Run the `sadourny_hk` PAIR-FLOORED passes (the pair coefficient inlined in passes 5f/6f) even
-         !! with `[vcoord] zfixed_closed_faces` off.  Latched at setup
-         !! for the coordinates that lay STATIC bed fillers (`z_fixed`,
-         !! `zstar`, `zstar_full`): over a stepped bed an OPEN face then
-         !! pairs a live cell with a `zstar_h_min` filler, so an HK "cross"
-         !! pair meets a corner of fillers (`h_corner ~ 1e-4 m`) against a
-         !! transport through a live face — the same unbounded
-         !! `h_face/h_corner` the floor exists for, four decades larger than
-         !! on the closed-face partial cells it was written against.  The
-         !! floor is inactive wherever no cell outweighs the other three of
-         !! its corner, so a flat bed stays bit-identical.  Off (default)
-         !! for every other coordinate ⇒ bit-identical there.
+         !! Run the `sadourny_hk` PAIR-FLOORED passes (pair coefficient inlined in passes 5f/6f)
+         !! even with `[vcoord] zfixed_closed_faces` off. Latched at setup for coordinates with
+         !! STATIC bed fillers (`z_fixed`, `zstar`, `zstar_full`): over a stepped bed an open face
+         !! pairs a live cell with a filler, so the HK cross pair meets a filler corner (`h_corner ~
+         !! 1e-4 m`). The floor is inactive where no cell outweighs the other three of its corner,
+         !! so a flat bed stays bit-identical. Off (default) for every other coordinate.
       integer :: corner_h_variant = CORNER_H_CELL_MEAN
          !! PV corner-thickness construction (energy scheme).
          !! `CORNER_H_CELL_MEAN` (default, bit-identical) — wet-area 4-cell
@@ -334,18 +315,11 @@ contains
    end subroutine coriolis_adv_exit_data_impl
 
    subroutine coriolis_adv_set_beta_plane(this, grid, f_0, beta, y_ref)
-      !! Populate `f_corner` with a beta-plane profile
-      !!   f(y) = f_0 + beta * (y - y_ref)
-      !!
-      !! The C-grid SW corner of cell (i, j) sits at physical position
-      !! `y = (j - 1 - nghost) * dy` under our convention (j=1+nghost
-      !! is the first interior corner row).  Caller picks `y_ref` —
-      !! typically the centre of the physical domain.
-      !!
-      !! Also records `f_0` and `beta` on the type for diagnostics.
-      !! Must be called *after* `init` (so `f_corner` is allocated)
-      !! and *before* `enter_data` if running on GPU (or follow with
-      !! a host→device update if already mapped).
+      !! Populate `f_corner` with a beta-plane profile `f(y) = f_0 + beta * (y - y_ref)`. The SW
+      !! corner of cell (i, j) sits at `y = (j - 1 - nghost) * dy`. The caller picks `y_ref`
+      !! (typically the domain centre). Also records `f_0` and `beta` on the type. Call after `init`
+      !! (`f_corner` allocated) and before `enter_data` on GPU (or follow with a host-to-device
+      !! update if already mapped).
       class(coriolis_adv_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: f_0, beta, y_ref
@@ -367,36 +341,11 @@ contains
    end subroutine coriolis_adv_set_beta_plane
 
    pure subroutine coriolis_adv_compute_tendencies_barotropic(grid, metrics, this, bs)
-      !! Sadourny (1975) energy-conserving Coriolis + horizontal-
-      !! momentum-advection form on the barotropic C-grid state:
-      !!
-      !!   du/dt = +(zeta + f) * v_at_u_face - d/dx(KE)
-      !!   dv/dt = -(zeta + f) * u_at_v_face - d/dy(KE)
-      !!
-      !! where zeta = dv/dx - du/dy is the relative vorticity at
-      !! cell corners (south-west corner of cell (i, j) sits at
-      !! position (i-1/2, j-1/2)) and KE = (1/2)*(u^2 + v^2) is the
-      !! kinetic energy per unit mass, averaged from the surrounding
-      !! face velocities at each cell centre.
-      !!
-      !! For spatially uniform u, v this reduces to plain Coriolis:
-      !! zeta vanishes and d/dx(KE) vanishes, leaving the f*v / -f*u
-      !! pair.
-      !!
-      !! Three passes:
-      !!   1. Relative vorticity at corners (`q_corner` buffer).
-      !!   2. KE at cell centres (ke_centre buffer), using
-      !!      KE = (1/4)*(u_W^2 + u_E^2 + v_S^2 + v_N^2) for the
-      !!      energy-consistent form.
-      !!   3. Tendencies at faces, combining the vorticity-flux and
-      !!      KE-gradient terms.
-      !!
-      !! Walls: zeta uses zero fallback at outer corners (where the
-      !! 4-point stencil falls off the grid); face tendencies at
-      !! domain walls are zeroed (closed-wall, no momentum at the
-      !! boundary).
-      !!
-      !! Loop order: j-then-i for NVHPC GPU coalescing.
+      !! Sadourny (1975) energy-conserving Coriolis + horizontal momentum advection on the
+      !! barotropic C-grid state: du/dt = +(zeta+f)·v_at_u - d/dx(KE), dv/dt = -(zeta+f)·u_at_v -
+      !! d/dy(KE), with KE at cell centres from the four surrounding face velocities (1/4 form).
+      !! Walls: zeta uses a zero fallback at outer corners; domain-wall face tendencies are zeroed.
+      !! Loop order is j-then-i for NVHPC GPU coalescing.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(coriolis_adv_t), intent(inout) :: this
@@ -417,19 +366,13 @@ contains
       ns = merge(1.0_wp, 0.0_wp, this%no_slip)
 
       ! ---- Pass 1: relative vorticity at SW corners (circulation/area) ----
-      ! Inline twin of `rdb_rvc_zeta_corner` (shared_module_utilities/
-      ! rdb_rel_vort_corner.inc, read by the `vorticity_z` diag): keep in step.
-      ! zeta_corner(i, j) sits at position (i-1/2, j-1/2).  Curvilinear
-      ! circulation form (design §2):
-      !   zeta = ( v(i,j)·dyCv(i,j) - v(i-1,j)·dyCv(i-1,j)
-      !          - (u(i,j)·dxCu(i,j) - u(i,j-1)·dxCu(i,j-1)) ) · iareaBu(i,j)
-      ! On uniform square metrics this is `(Δv)/dx - (Δu)/dy` bitwise.
-      ! Interior corners: i=2..nx, j=2..ny.  Outer corners
-      ! (i=1, j=1, i=nx+1, j=ny+1) get zero — no neighbouring cell
-      ! across the wall.  The rel-vort is multiplied by the slip factor
-      ! `(1-2·ns)·wet_q + 2·ns` (C1, MOM6 free-slip/no-slip); planetary f added
-      ! later stays UNMASKED.  Interior land corners zero exactly as the
-      ! domain-wall corners do.
+      ! Inline twin of `rdb_rvc_zeta_corner` (shared_module_utilities/rdb_rel_vort_corner.inc, read
+      ! by the `vorticity_z` diag): keep in step. Curvilinear circulation form (design §2):
+      !   zeta(i,j) = ( v(i,j)·dyCv(i,j) - v(i-1,j)·dyCv(i-1,j)
+      !               - (u(i,j)·dxCu(i,j) - u(i,j-1)·dxCu(i,j-1)) ) · iareaBu(i,j)
+      ! Interior corners i=2..nx, j=2..ny; outer corners get zero (no cell across the wall).
+      ! Multiplied by the slip factor `(1-2·ns)·wet_q + 2·ns` (C1); planetary f is added later,
+      ! unmasked. Interior land corners are zeroed like the domain-wall corners.
       do concurrent(j=2:ny, i=2:nx)
          this%q_corner%data(i, j, 1) = &
             ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
@@ -525,26 +468,13 @@ contains
 
    subroutine coriolis_adv_compute_tendencies(grid, metrics, this, ms, u_src, v_src, h_src, &
                                               use_state_fluxes)
-      !! Per-layer Coriolis + advection dispatcher.  Reads
-      !! `this%pv_variant` and routes to the matching kernel body:
+      !! Per-layer Coriolis + advection dispatcher: routes on `this%pv_variant` to `_hk`
+      !! (Arakawa-Hsu 1990), `_sadourny_energy` (MOM6 SADOURNY75_ENERGY transport form) or
+      !! `_sadourny` (enstrophy, default). Tests call the variant kernels directly.
       !!
-      !!   PV_VARIANT_SADOURNY_HK     → coriolis_adv_compute_tendencies_hk
-      !!     (Arakawa-Hsu 1990 — wider 3-corner stencil, suppresses
-      !!      the Hollingsworth-Källén instability)
-      !!   PV_VARIANT_SADOURNY_ENERGY → coriolis_adv_compute_tendencies_sadourny_energy
-      !!     (Sadourny 1975 energy-conserving transport form, q·vh —
-      !!      MOM6 SADOURNY75_ENERGY)
-      !!   otherwise                  → coriolis_adv_compute_tendencies_sadourny
-      !!     (classical Sadourny 1975 enstrophy-conserving + al81)
-      !!
-      !! Callers that want to pin to a specific variant can call
-      !! `_hk` / `_sadourny_energy` directly; tests do this.
-      !!
-      !! `use_state_fluxes` (optional, default .false.): consume the
-      !! continuity-renormalised `ms%mass_flux_*_layer` transports in
-      !! place of the kernel-internal `u·h_face` recompute — the MOM6
-      !! mass-consistent CorAdCalc.  Only the `sadourny_energy`
-      !! transport form honours it (config fail-loud enforces this).
+      !! `use_state_fluxes` (optional, default .false.): use the continuity-renormalised
+      !! `ms%mass_flux_*_layer` transports instead of the kernel's `u*h_face` recompute. Only the
+      !! `sadourny_energy` form honours it (config fail-loud enforces this).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(coriolis_adv_t), intent(inout) :: this
@@ -592,18 +522,10 @@ contains
    end subroutine coriolis_adv_compute_tendencies
 
    pure subroutine coriolis_adv_compute_tendencies_sadourny(grid, metrics, this, ms, u, v, h)
-      !! Per-layer Sadourny Coriolis + advection tendency.  Same
-      !! algorithm as the barotropic counterpart, lifted with a
-      !! k-axis on every loop.  Each k-slice is independent (ζ
-      !! stencil only reads same-k velocities; KE at centre only
-      !! reads same-k face values), so the do-concurrent kernels
-      !! parallelise over (k, j, i) for full GPU occupancy.
-      !!
-      !! The Coriolis parameter is read from `this%f_corner` (2D
-      !! field at C-grid corners, shared with the barotropic
-      !! kernel).  Uniform `f_0` is the f-plane default; call
-      !! `this%set_beta_plane(grid, f_0, beta, y_ref)` to switch to
-      !! a `f = f_0 + beta*(y - y_ref)` profile.
+      !! Per-layer Sadourny Coriolis + advection tendency: the barotropic algorithm with a k-axis on
+      !! every loop. Each k-slice is independent, so kernels parallelise over (k, j, i). f is read
+      !! from `this%f_corner` (uniform `f_0` by default; `this%set_beta_plane` switches to a
+      !! beta-plane profile).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(coriolis_adv_t), intent(inout) :: this
@@ -670,41 +592,12 @@ contains
                                         metrics%areaCv(i, j + 1)*v(i, j + 1, k)**2)
       end do
 
-      ! ---- Pass 3a: du/dt at interior east faces ----
-      ! Thickness-weighted v at the u-face:
-      !   v_at_u = Σ(v_face_y · h_at_v_face) / Σ(h_at_v_face)
-      ! over the four abutting v-faces.  For uniform `h_layer` this
-      ! reduces to the simple 4-point velocity average and is
-      ! bit-identical to the previous code.  Under variable
-      ! thickness it captures the mass-weighted advection the
-      ! centred PV-advection form requires.  We compute `v · h_face`
-      ! inline rather than reading `mass_flux_y_layer` so the kernel
-      ! is self-contained — it doesn't matter whether continuity has
-      ! run yet in this stage.
-      ! ---- Pass 3a: u-face Coriolis-advection term (ζ+f)·v_at_u ----
-      ! Writes (ζ+f)·v_at_u into pv_flux_x; the −∇KE term is subtracted
-      ! in Pass 3c BELOW.  The split keeps the −∇KE subtraction in one
-      ! place; the optional BOUND_CORIOLIS clip on `CAu` is applied right
-      ! after the term is formed, BEFORE `−KEx`.
-      !
-      ! This is the classical Sadourny (1975) ENSTROPHY-conserving form
-      ! `CAu = (zeta_at_u + f_at_u)·v_at_u` (the default `form="sadourny"`,
-      ! and `al81`).  The energy-conserving transport form
-      ! (`form="sadourny_energy"`, MOM6 SADOURNY75_ENERGY) is a separate
-      ! kernel, `coriolis_adv_compute_tendencies_sadourny_energy`.
-      ! NOTE: the natural `associate (q_corner => this%q_corner%data,
-      !       f_corner => this%f_corner)` shorthand is DELIBERATELY not used
-      !       here.  ifx (2025.0 and 2026.0) miscompiles a reference to an
-      !       ASSOCIATE name whose selector is an allocatable component of a
-      !       derived-type dummy when the reference sits inside a `do
-      !       concurrent` body that also contains a branch calling an inlined
-      !       pure module function: under `-qopenmp` (which is how ifx maps
-      !       `do concurrent` onto threads) the associate name reads as ZERO,
-      !       so `f_corner` vanished from `zeta_at_u`/`zeta_at_v` and the whole
-      !       Coriolis term silently went to 0.  gfortran 15.1 and nvfortran
-      !       26.5 are correct; standalone repro +  writeup in
-      !       the project wiki (ifx ASSOCIATE / do concurrent).  Spell the
-      !       components out until Intel fixes it.
+      ! ---- Pass 3a: u-face Coriolis-advection term (zeta+f)·v_at_u ----
+      ! v_at_u is the h-weighted mean of the four abutting v-faces. The -grad(KE) term is subtracted
+      ! in Pass 3c; the optional BOUND_CORIOLIS clip applies before it. This is the Sadourny
+      ! ENSTROPHY form (the energy form is `sadourny_energy`). Components are spelled out, not an
+      ! ASSOCIATE: ifx (2025/2026) miscompiles an ASSOCIATE on a derived-type allocatable inside
+      ! this `do concurrent` (f_corner reads as 0 under -qopenmp).
       do concurrent(k=1:nz, j=1:ny, i=2:nx) &
          local(h_vf_SW, h_vf_NW, h_vf_SE, h_vf_NE, &
                vh_sum, h_eff_sum, av_a, av_b, fv1, fv2, fv3, fv4)
@@ -876,72 +769,16 @@ contains
    end subroutine coriolis_adv_compute_tendencies_sadourny
 
    pure subroutine coriolis_adv_compute_tendencies_hk(grid, metrics, this, ms, u, v, h)
-      !! Public only for the unit-test suite (no production module imports it);
-      !! ignore when developing production code in other modules.
-      !! Per-layer PV-conserving Coriolis + horizontal-advection tendency
-      !! in the Arakawa-Hsu (1990) form ("HK correction").  The wider
-      !! 3-corner PV stencil at each face suppresses the spurious
-      !! Hollingsworth-Källén instability that biases the simpler
-      !! Sadourny 2-corner form at eddy-resolving resolutions.
+      !! Public only for the unit-test suite; ignore when developing production code. Per-layer
+      !! PV-conserving Coriolis + advection tendency, Arakawa-Hsu (1990) "HK correction": the wider
+      !! 3-corner PV stencil suppresses the Hollingsworth-Källén instability that biases the
+      !! Sadourny 2-corner form.
       !!
-      !! Algorithm — 6 passes per call:
-      !!   1. Pass 1: relative vorticity ζ at interior corners (same
-      !!      stencil as the Sadourny multilayer kernel) into `q_corner`.
-      !!      Wall corners get ζ = 0 (free-slip BC).
-      !!   2. Pass 2: per-mass PV `q = (f + ζ) / h_at_corner` rewritten
-      !!      into `q_corner`.  `h_at_corner` is the AREA-WEIGHTED 4-cell
-      !!      mean (each T thickness weighted by its `areaT`, normalised
-      !!      by the summed areas), with `min/max` clamps so wall corners
-      !!      collapse onto the available cells.  Reduces to the plain
-      !!      4-cell mean on uniform Cartesian (equal areas).
-      !!   3. Pass 3: per-face mass fluxes — `mass_flux_u = u_face_x ·
-      !!      h_at_u_face` (face-averaged thickness) and `mass_flux_v`
-      !!      symmetrically.  Wall faces fall through to the single
-      !!      available cell (velocities are zero there anyway).
-      !!   4. Pass 4: KE at cell centres — identical to Sadourny.
-      !!   5. Pass 5: u-face tendency
-      !!        CAu(i,j) = a · mass_flux_v(i,   j+1)   (NE)
-      !!                 + b · mass_flux_v(i-1, j+1)   (NW)
-      !!                 + c · mass_flux_v(i-1, j)     (SW)
-      !!                 + d · mass_flux_v(i,   j)     (SE)
-      !!                 - grad_KE_x
-      !!      where each coefficient combines the face's two end
-      !!      corners + one diagonal corner:
-      !!        a = (q(i,j+1) + q(i+1,j+1) + q(i,j))   / 12
-      !!        b = (q(i,j+1) + q(i-1,j+1) + q(i,j))   / 12
-      !!        c = (q(i,j+1) + q(i-1,j)   + q(i,j))   / 12
-      !!        d = (q(i,j+1) + q(i+1,j)   + q(i,j))   / 12
-      !!   6. Pass 6: v-face tendency — symmetric construction; overall
-      !!      minus sign on the q-stencil sum (Coriolis on v is `-f·u`):
-      !!        CAv(i,j) = -[a' · mass_flux_u(i+1, j)
-      !!                   + b' · mass_flux_u(i,   j)
-      !!                   + c' · mass_flux_u(i,   j-1)
-      !!                   + d' · mass_flux_u(i+1, j-1)]
-      !!                   - grad_KE_y
-      !!
-      !! Reduction property (uniform h, uniform v): each coefficient
-      !! evaluates to `q/4`, so the sum of 4 mass-flux terms is `q · vh`
-      !! and the kernel collapses to the Sadourny `(f+ζ)·v` form
-      !! bit-identically.  This is the basis for the regression test.
-      !!
-      !! Under `[vcoord] zfixed_closed_faces` (`metrics%use_closed_faces`)
-      !! Passes 5/6 run a PAIR-FLOORED twin: every PV in a pair coefficient
-      !! is evaluated with a corner thickness of at least half the larger of
-      !! the pair's two face thicknesses (the pair coefficient inlined in passes 5f/6f).  Without it the
-      !! "cross" pairs — a corner PV times a transport whose far cell lies
-      !! outside that corner — carry an unbounded `h_face/h_corner`, which a
-      !! z-level staircase (a live partial bottom cell as thin as
-      !! `H_VANISHED` against a full-depth neighbour) turns into a runaway
-      !! (1-degree Southern Ocean: NaN at step 11).  The floor keeps the
-      !! pair coefficients symmetric, so the energy-conserving antisymmetry
-      !! is kept, and is inactive wherever no cell outweighs the other three
-      !! of its corner.  The same twin runs with the knob OFF on the
-      !! coordinates that lay static bed fillers (`hk_pair_floor`): there
-      !! the open step face pairs a live cell with a `1e-4 m` filler, and
-      !! without the floor the matrix staircase leaves the remap a negative
-      !! thickness at step 2 (compat matrix `vcoord=zstar` x
-      !! `coriolis=sadourny_hk`).  Every other coordinate ⇒ the original
-      !! passes, bit-identical.
+      !! Uniform h and v: each PV coefficient is `q/4`, so the result is bit-identical to Sadourny.
+      !! With `[vcoord] zfixed_closed_faces` or `hk_pair_floor`, passes 5/6 use a PAIR-FLOORED twin:
+      !! each pair PV uses a corner thickness of at least half the pair's larger face thickness.
+      !! Without it, cross pairs give an unbounded `h_face/h_corner` (a thin partial cell runs
+      !! away). The floor keeps pair coefficients symmetric. Other coordinates are bit-identical.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(coriolis_adv_t), intent(inout) :: this
@@ -1020,22 +857,10 @@ contains
          ie = min(nx, i)
          js = max(1, j - 1)
          jn = min(ny, j)
-         ! Mask-weighted corner area (C1, MOM6 `Area_h = mask2dT·areaT`):
-         ! a blocked T-column contributes zero area + zero thickness, so
-         ! `h_corner` is the wet-column mean only.  All-wet ⇒ `wet_T≡1` ⇒
-         ! plain area-weighted mean (bit-identical).  `hm_den` floored at
-         ! H_DIV_EPS for a fully-land corner (zeta=0 there, mass fluxes 0).
-         !
-         ! This is the MOM6 SADOURNY75_ENERGY (transport/energy-form) land
-         ! treatment, NOT a divergence from it.  MOM6 masks corner area
-         ! UNCONDITIONALLY at land (`Area_h = mask2dT·areaT`, zero on a land
-         ! T-column) then forms `q = abs_vort·Area_q/(hArea_q + vol_neglect)`
-         ! with `Area_q = Σ Area_h` over the four corners — algebraically
-         ! `abs_vort·Σ(wet·areaT) / Σ(wet·areaT·h)`, IDENTICAL to our
-         ! `(f+ζ)/h_corner` with `h_corner = Σ(wet·areaT·h)/Σ(wet·areaT)`.
-         ! MOM6's *additional* `Area_h` area-mirroring across a boundary is
-         ! OBC-SEGMENT-ONLY (inside `if (associated(OBC))`), not a land-coast
-         ! rule — it does not apply here.  No HK-specific corner liberty.
+         ! Mask-weighted corner area (MOM6 `Area_h = mask2dT·areaT`): a blocked T-column adds zero
+         ! area and thickness, so `h_corner` is the wet-column mean (all-wet is bit-identical).
+         ! `hm_den` is floored at H_DIV_EPS for a fully-land corner (zeta=0, fluxes 0). This matches
+         ! MOM6 SADOURNY75_ENERGY land treatment; MOM6's OBC-only area mirroring does not apply.
          aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
          aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
          aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
@@ -1107,25 +932,14 @@ contains
       end do
 
       if (metrics%use_closed_faces .or. this%hk_pair_floor) then
-         ! ---- Passes 5f/6f: the same stencil, PAIR-FLOORED PV ----
-         ! `[vcoord] zfixed_closed_faces`, or an OPEN staircase of static
-         ! bed fillers (`hk_pair_floor`: z_fixed / zstar / zstar_full);
-         ! otherwise the ELSE branch, the original Passes 5/6, textually
-         ! untouched ⇒ bit-identical.  Inline,
-         ! not a call: a host-gated call handing the tendency buffers to another
-         ! procedure pessimises every loop of this routine on nvfortran.
-         ! The corner-thickness and pair-coefficient helpers are written INLINE
-         ! (any call in a do concurrent body stops nvfortran auto-collapsing the
-         ! nest and one level runs sequentially -- see Pass 5 of the energy form).
-         ! Each pair coefficient sums three corner PVs; the "cross" ones meet a
-         ! transport whose far cell lies outside the corner, so `h_face/h_corner`
-         ! is unbounded there (a thin live partial cell next to a full level).
-         ! The pair coefficient re-evaluates each PV at a corner thickness of at least
-         ! half the pair's larger face thickness — the bound `sadourny_energy`
-         ! has by construction — and the floor belongs to the PAIR, so the
-         ! u- and v-tendencies share the coefficient (HK energy antisymmetry).
-         ! See the routine docstring.
-         ! ---- Pass 5f: u-face ----
+         ! ---- Passes 5f/6f: the same stencil with PAIR-FLOORED PV ----
+         ! Used when `[vcoord] zfixed_closed_faces` or `hk_pair_floor` is set; the ELSE branch
+         ! (original Passes 5/6) is untouched, so other runs stay bit-identical. Inline, not a call
+         ! (a call in a `do concurrent` body stops nvfortran collapsing the nest). Each pair PV uses
+         ! a corner thickness of at least half the pair's larger face thickness, the bound
+         ! `sadourny_energy` has by construction. Without it, cross pairs carry an unbounded
+         ! `h_face/h_corner` on a thin partial cell. u and v tendencies share the floor. See the
+         ! routine docstring.
          do concurrent(k=1:nz, j=1:ny, i=2:nx) &
             local(q_S, q_N, q_NE, q_NW, q_SE, q_SW, &
                   a_NE, b_NW, c_SW, d_SE, ke_grad_x, &
@@ -1463,28 +1277,13 @@ contains
 
    pure subroutine coriolis_adv_compute_tendencies_sadourny_energy(grid, metrics, this, ms, &
                                                                    u, v, h, use_state_fluxes)
-      !! Faithful MOM6 SADOURNY75_ENERGY (Sadourny 1975 energy-conserving)
-      !! per-layer Coriolis + horizontal-advection tendency.  This is the
-      !! TRANSPORT form: the absolute-vorticity flux is the potential
-      !! vorticity `q = (f + ζ)/h_at_corner` times the layer MASS TRANSPORT
-      !! (`vh`/`uh`), so the discrete Coriolis term produces zero net domain
-      !! kinetic energy (energy-conserving).  The default enstrophy form
-      !! (`_sadourny`, `(f+ζ)·v`) only matches this under uniform thickness.
-      !!
-      !!   CAu(i,j) = 0.25·( q_N·(vh_NW+vh_NE) + q_S·(vh_SW+vh_SE) )·idxCu − ∂x KE
-      !!   CAv(i,j) = −0.25·( q_E·(uh_NE+uh_SE) + q_W·(uh_NW+uh_SW) )·idyCv − ∂y KE
-      !!
-      !! with q_N/q_S the north/south corner PVs of the u-face (q_E/q_W the
-      !! east/west corner PVs of the v-face) and vh/uh the per-face mass
-      !! transports.  Reduction: uniform thickness ⇒ each q·(Σvh) collapses
-      !! to `(f+ζ)·v`, bit-identical to the enstrophy form (regression test).
-      !!
-      !! Passes 1-4 (ζ at corners → PV `q = (f+ζ)/h_corner` with the
-      !! wet-area-weighted corner thickness → mass transports → centre KE)
-      !! mirror `coriolis_adv_compute_tendencies_hk` exactly; only the final
-      !! corner→face stencil differs (Sadourny 2-corner vs HK 12-point).
-      !! KEEP THE PREP PASSES IN SYNC with `_hk` (shared-prep extraction is
-      !! tracked as a follow-up cleanup).
+      !! Faithful MOM6 SADOURNY75_ENERGY (Sadourny 1975 energy-conserving) per-layer Coriolis and
+      !! horizontal-advection tendency, TRANSPORT form: the absolute-vorticity flux is `q =
+      !! (f+zeta)/h_at_corner` times the layer mass transport (`vh`/`uh`), so the discrete Coriolis
+      !! term conserves total KE. The enstrophy form (`_sadourny`) matches this only for uniform
+      !! thickness.
+      !!   CAu(i,j) = 0.25·( q_N·(vh_NW+vh_NE) + q_S·(vh_SW+vh_SE) )·idxCu − d/dx KE
+      !! Passes 1-4 (zeta, PV, mass transports, centre KE) mirror `_hk`: KEEP THEM IN SYNC.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(coriolis_adv_t), intent(inout) :: this
@@ -1688,19 +1487,11 @@ contains
                           this%mass_flux_v%data(i, j, k)))* &
                    metrics%idxCu(i, j)
          if (do_bound) then
-            ! BOUND_CORIOLIS (MOM6): clamp the PV flux into the range
-            ! of the four neighbour (f+ζ)·v velocity-form estimates — north
-            ! corner (i,j+1) × v(i-1/i,j+1); south corner (i,j) × v(i-1/i,j) —
-            ! BEFORE subtracting the KE gradient.  abs_vort = q·h_corner.
-            ! abs_vort recovery: multiply the corner PV back by the corner
-            ! thickness Pass 2 divided by -- the SAME wet-area-weighted 4-cell
-            ! hm_num/hm_den and the SAME `corner_h` variant formula (cell_mean:
-            ! floored by CORIOLIS_H_MIN_PV; mom6_area: (hm_num+PV_VOL_NEGLECT)/
-            ! hm_den), so (f+zeta) comes back to round-off.  Written inline, not
-            ! as a helper call: ANY call in this loop body (even a scalar-
-            ! argument one) stops nvfortran auto-collapsing the nest and one
-            ! loop level runs sequentially -- that made these two passes 40% of
-            ! the 2048^2 double-gyre kernel time at 12 GB/s, bound off or on.
+            ! BOUND_CORIOLIS (MOM6): clamp the PV flux into the range of the four neighbour
+            ! (f+zeta)·v estimates (north corner x v(i-1/i,j+1); south corner x v(i-1/i,j)), before
+            ! -grad(KE). abs_vort = q·h_corner must use the SAME corner thickness as Pass 2 (same
+            ! hm_num/hm_den and `corner_h` variant) so (f+zeta) returns to round-off. Keep it
+            ! inline: any call in this loop body stops nvfortran collapsing the nest.
             iw = max(1, i - 1)
             ie = min(nx, i)
             js = max(1, j)
@@ -1993,27 +1784,13 @@ contains
    end function pv_adv_scheme_is_implemented
 
    pure function pv_adv_required_nghost(code) result(ng)
-      !! Minimum `nghost` for a PV face-interp scheme: the stencil RADIUS + 1.
-      !! weno5 (radius 3) -> 4, weno7 (radius 4) -> 5; centered and weno3
-      !! (radius 2) keep the nghost>=2 baseline -- one rank has no seam, and
-      !! every decomposed run is already floored at nghost>=3 (`ocean_halo_init`),
-      !! which is weno3's radius + 1 (measured bitwise, 2x2 / 4x1).
+      !! Minimum `nghost` for a PV face-interp scheme: the stencil RADIUS + 1 (weno5 -> 4, weno7 ->
+      !! 5; centered and weno3 keep the nghost>=2 baseline).
       !!
-      !! Why + 1: at nghost = radius a decomposed run is NOT bit-identical to
-      !! one rank (weno7 at 4, weno5 at 3: last-bit drift in every owned cell
-      !! on 2x2 / 4x1, under both split schemes; compat-matrix row
-      !! `decomp_weno_pv`, now closed), and one ghost more is bitwise.  In
-      !! `coriolis_adv_compute_tendencies_sadourny` the u-face stencil reads
-      !! the corners `j-r+1 .. j+r` (`i-r+1 .. i+r` on the v-faces), so at
-      !! nghost = r the first/last owned face reaches corner 2 and corner
-      !! `ny`/`nx` -- the corners `q_corner` builds from the OUTERMOST ghost
-      !! row/column of `u`/`v` (rows 1 and `ny`).  That ring is not kept as
-      !! the neighbour's image (the end-of-step checkpoint differs there by
-      !! O(0.1 m/s) from the serial run's matching cells while every inner
-      !! ring agrees), so the corner PV at the stencil's edge is one ring
-      !! short of valid.  Radius + 1 keeps every corner the stencil reads off
-      !! that ring.  Mirrors the tracer-WENO ladder's per-rung gate;
-      !! `configure` fail-loud rejects an under-provisioned halo.
+      !! At nghost = radius a decomposed run is not bit-identical to one rank: the outermost ghost
+      !! ring of `u`/`v` is not the neighbour's image, so the edge corner the stencil reads is one
+      !! ring short. Radius + 1 keeps every corner off that ring. `configure` rejects an
+      !! under-provisioned halo (fail-loud).
       integer, intent(in) :: code
       integer :: ng
       select case (code)
@@ -2027,22 +1804,14 @@ contains
    end function pv_adv_required_nghost
 
    pure function weno3_recon(qm1, q0, qp1, qp2, adv_vel) result(qf)
-      !! 3rd-order WENO-Z reconstruction of a corner quantity onto the face
-      !! between `q0` and `qp1`, upwind-biased on the sign of the advecting
-      !! velocity `adv_vel` (MOM6 `weno_three_h_weight_reconstruction`).
-      !! Blends a central candidate `c0` (ideal weight 2/3) with an
-      !! upwind-side linear extrapolation `c1` (1/3); the WENO-Z nonlinear
-      !! factor `(1+tau/b)^2` collapses the weight of whichever candidate
-      !! straddles a PV front.  In smooth flow -> the fixed upwind-biased
-      !! 3rd-order stencil; across a jump -> the ENO (non-oscillatory)
-      !! branch.  `f`-baked absolute vorticity is passed in (rdb's
-      !! vector-invariant form multiplies the result by the thickness-
-      !! weighted face velocity, so there is no separate `h`-divide -- the
-      !! mass-weighting lives in that velocity, not in a PV*vh product).
+      !! 3rd-order WENO-Z reconstruction of a corner quantity onto the face between `q0` and `qp1`,
+      !! upwind-biased on the sign of `adv_vel` (MOM6 `weno_three_h_weight_reconstruction`). Blends
+      !! a central candidate (ideal weight 2/3) with an upwind linear extrapolation (1/3). The
+      !! WENO-Z factor `(1+tau/b)^2` suppresses the candidate that straddles a PV front (ENO).
+      !! `f`-baked absolute vorticity is passed in; thickness weighting lives in the face velocity.
       !!
-      !! Branchless apart from the upwind sign pick and MOM6's exact
-      !! divide-guard (`|b| <= eps*tau` -> degenerate factor), both scalar
-      !! per-lane predicates -- GPU-safe in `do concurrent`.
+      !! Branchless apart from the upwind sign pick and the divide guard `|b| <= eps*tau`, both
+      !! scalar per-lane predicates (GPU-safe in `do concurrent`).
       !$acc routine seq
       real(wp), intent(in) :: qm1, q0, qp1, qp2
       real(wp), intent(in) :: adv_vel
