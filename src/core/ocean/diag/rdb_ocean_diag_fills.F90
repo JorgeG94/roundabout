@@ -379,7 +379,7 @@ contains
       do concurrent(k=1:min(nz, nz_h), j=1:ny, i=1:nx)
          h = h_layer(i, j, k)
          ! a diagnostic substitutes the NaN missing-data sentinel on a vanished layer, not the
-         ! stored c it kept (see the consumer table in rdb_vanished_layer.inc).
+         ! stored c it kept (see the consumer table in docs/codebase/CONTRACTS.md).
          if (rdb_vl_is_live(h)) then
             buf(i, j, k) = c(i, j, k)
          else
