@@ -1,87 +1,27 @@
-!! BAROTROPIC CONSISTENCY of the partial-step z-level face closure
-!! (`[vcoord] zfixed_closed_faces`) — a closed-basin seiche over a
-!! STAIRCASE bed under `VCOORD_Z_FIXED`.
+!! Barotropic consistency of the partial-step z-level face closure
+!! (`[vcoord] zfixed_closed_faces`): a closed-basin seiche over a staircase bed under
+!! `VCOORD_Z_FIXED`.
 !!
-!! ### What this guards, and why a seiche
+!! Closing a face removes transport capacity, not water, so three things must agree:
+!!   1. `derive_bt_from_layers` builds `ubt` as the OPEN-column depth mean (the fast loop
+!!      transports on `ubt·FA·dy_cu_bt`, with `dy_cu_bt` narrowed by the open fraction);
+!!   2. `face_depth_mean_*` depth-averages the slow tendencies with the same open weights;
+!!   3. `apply_bt_correction` spreads Δu over the OPEN layers only, so a closed layer gets
+!!      nothing.
+!! A disagreement is a per-face velocity bias that the next step re-derives `ubt` from, and that
+!! compounds into energy growth.
 !!
-!! Closing a face removes transport CAPACITY from the column, not water.
-!! The barotropic mode therefore has to be told about it in three places
-!! at once, and they have to agree:
+!! The case is an unforced, undamped closed basin, flat in the west and stepped in the east, with
+!! `h_nominal` chosen so the step costs the shallow columns one layer. The test checks that a
+!! partially closed face exists before it asserts anything about the faces.
 !!
-!!   1. `derive_bt_from_layers` must build `ubt` as the OPEN-column depth
-!!      mean, because the fast loop transports on
-!!      `ubt·FA·dy_cu_bt` with `dy_cu_bt` narrowed by the open fraction —
-!!      so `ubt` there already MEANS "open-column mean";
-!!   2. `face_depth_mean_*` must depth-average the slow tendencies under
-!!      the SAME weights, or the `dt·F_bt` the fold subtracts back out is
-!!      not the quantity the fast loop integrated;
-!!   3. `apply_bt_correction` must distribute `Δu` over the OPEN layers,
-!!      `wt = h_face·open·vr / h_bar_o`, so the open-column mean is
-!!      shifted by exactly `Δu` and a CLOSED layer receives nothing.
-!!
-!! The throwaway spike did (3) as fold-uniformly-then-mask, which leaves
-!! the layer depth mean short of `ubt_end` by `Δu·(Σ_closed h)/(Σ_k h)`
-!! — a cancellation, not a construction, and invisible in a case that
-!! never leaves rest.  A SEICHE is the cheapest state that is not at rest
-!! and has no energy source: an unforced, undamped closed basin sloshing
-!! at `√(gH)`.  If any of the three disagrees, the disagreement is a
-!! per-face velocity bias that the next step re-derives `ubt` from, and
-!! it compounds — which shows up as energy growth even though nothing is
-!! doing work.
-!!
-!! ### The geometry
-!!
-!! A closed basin, flat-bottomed in the western half and a STEP shallower
-!! in the eastern half, run on `z_fixed` with `h_nominal` chosen so the
-!! step costs the shallow columns exactly one nominal layer.  The mask
-!! then closes the bed layer at every face inside and bordering the
-!! shallow half — the test asserts that a partially closed face exists
-!! before it asserts anything about it, so a future change that silently
-!! stops closing faces cannot make this pass vacuously.
-!!
-!! Unforced and undamped: no wind, no drag, no lateral viscosity, no
-!! tracer diffusion, no vertical mixing, no thermodynamics, uniform
-!! density.
-!!
-!! ### The assertions
-!!
-!! **`fold_preserves_open_depth_mean`** is the transport identity, and it
-!! is asserted where it is EXACT: on the fold itself.  A hand-built face
-!! column with a known mask is folded and masked, `ubt` is re-derived from
-!! the result by the very routine the next step will use, and
-!!
-!! ```
-!! Σ_k h_face·open·u_k = (Σ_k h_face·open)·ubt_end
-!! ```
-!! is checked to a DERIVED round-off bound — never bit-zero: both sides
-!! are cancellations of `nz` products, the compiler is free to contract
-!! `h*u` into an FMA on one side and not the other, and a test that
-!! asserts `== 0` across that is a test of the optimiser.  The SPIKE's
-!! combination — full-column `derive_bt_from_layers` against a
-!! uniform-then-masked fold — is then run on the SAME case, and the test
-!! asserts it MISSES by exactly `Δu·(Σ_closed h)/(Σ_k h)`: a gate that
-!! cannot discriminate is not a gate.  One further exact statement pins
-!! the constructive difference: the open-layer fold leaves a closed
-!! layer at zero BEFORE the mask runs (`wt = 0` there), where the uniform
-!! fold leaves `Δu` in it and needs the mask to take it back out.
-!!
-!! The integration cases then assert, over a real run:
-!!
-!!   * **a closed face carries exactly zero normal velocity at the end of
-!!     EVERY step** — with `==`, because that one IS exact (a multiply by
-!!     a literal 0).  It is an end-of-STEP statement, not end-of-stage:
-!!     the ALE remap runs after the last stage's mask and is itself a
-!!     velocity writer, which is why the mask is re-asserted after it.
-!!   * **no energy growth over >= 20 seiche periods**, and
-!!   * **the measured period within a few % of the analytic `2L/√(gH)`** —
-!!     the barotropic mode has to see the OPEN depth of the staircase, and
-!!     a mode that does not is a mode with the wrong phase speed.
-!!
-!! The per-step END-OF-STEP comparison of `mean_open(u)` against
-!! `bt_ubt_end` is deliberately NOT asserted: the ALE remap runs between
-!! the fold and the step boundary and redistributes momentum along the
-!! face column, so the two are not equal there to round-off and pretending
-!! otherwise would need a tolerance nobody could derive.
+!! Assertions: the transport identity, exact on the fold (`test_fold_identity`); a closed face
+!! carries exactly zero normal velocity (==) at the end of every step (a stage-end check would
+!! miss the ALE remap, which writes velocity after the last mask); no energy growth over >= 20
+!! periods (`ENERGY_GROWTH_BAR`); the period within 5% (`PERIOD_TOL`) of 2L/√(gH), since a wrong
+!! phase speed means the mode misses the open depth. The per-step `mean_open(u)` vs
+!! `bt_ubt_end` comparison is not asserted: the ALE remap sits between the fold and the step
+!! boundary and moves momentum.
 module test_ocean_zfixed_bt_seiche
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -141,23 +81,12 @@ module test_ocean_zfixed_bt_seiche
       !! At least the 20 the gate asks for, with headroom.
 
    real(wp), parameter :: ENERGY_GROWTH_BAR = 1.30_wp
-      !! Bar for `(KE+PE)_end / (KE+PE)_0` over `N_PERIODS` periods.
-      !! MEASURED on this case (gfortran 15.1 host build, 22 periods):
-      !!   `pred_corr`  0.990   — the mode propagates for the whole run
-      !!                          and is very slightly damped
-      !!   `ssp_rk2`    1.8E-07 — the SSP average damps THIS mode away
-      !!                          almost completely.  That is a property
-      !!                          of the outer scheme, not of the mask,
-      !!                          and it is why the bar is one-sided: the
-      !!                          `ssp_rk2` leg is here to prove the mask
-      !!                          does not depend on the split, not to
-      !!                          carry the energy statement.
-      !! The bar is 31 % of headroom over the `pred_corr` leg, which is
-      !! the one that actually carries the mode.  It must never be widened
-      !! to make this pass: a ratio creeping toward it means the fold,
-      !! `derive_bt_from_layers` and `face_depth_mean_*` have stopped
-      !! agreeing about what `ubt` is, and that disagreement compounds
-      !! every step.
+      !! Upper bar on (KE+PE)_end / (KE+PE)_0 over N_PERIODS periods. It is one-sided and leaves
+      !! headroom over the `pred_corr` leg, the one that carries the mode (very nearly undamped).
+      !! The `ssp_rk2` leg damps this mode almost completely, so it only checks that the mask does
+      !! not depend on the split. Never widen the bar: a ratio creeping toward it means the fold,
+      !! `derive_bt_from_layers` and `face_depth_mean_*` disagree about what `ubt` is, and that
+      !! compounds every step.
 
    real(wp), parameter :: PERIOD_TOL = 0.05_wp
       !! Fractional tolerance on the measured seiche period against the
@@ -537,38 +466,13 @@ contains
    end subroutine one_scheme
 
    subroutine test_fold_identity(error)
-      !! THE transport identity, asserted where it is exact: on the
-      !! barotropic fold itself.
-      !!
-      !! One u-face column, `nz = 4`, layer 1 CLOSED but carrying 40 m of
-      !! real water (the mask, not the thickness, is what closes a face —
-      !! a test whose closed layer was a `1e-4` filler could not see the
-      !! defect at all).  A known pre-fold profile and a known `Δu` go in,
-      !! and the identity
-      !!
-      !! ```
-      !! Σ_k h_face·open·u_k = (Σ_k h_face·open)·ubt_end
-      !! ```
-      !!
-      !! is checked by re-deriving `ubt` from the folded layers with
-      !! `derive_bt_from_layers(..., metrics)` — the very routine the next
-      !! step will use — and comparing it against the `ubt_end` the fast
-      !! loop handed over.  Round-off bound, DERIVED, never bit-zero: both
-      !! sides are cancellations of `nz` products and the compiler is free
-      !! to contract `h*u` into an FMA on one side and not the other.
-      !!
-      !! Then the SPIKE's combination is reproduced — full-column
-      !! `derive_bt_from_layers` against a uniform-then-masked fold — and
-      !! the test asserts it MISSES by exactly
-      !! `Δu·(Σ_closed h)/(Σ_k h)`.  A gate that cannot discriminate is not
-      !! a gate.
-      !!
-      !! One more exact statement, and it is the constructive difference
-      !! between the two folds: the OPEN-layer fold leaves a closed
-      !! layer's velocity at zero BEFORE the mask runs, because `wt = 0`
-      !! there.  The uniform fold leaves `Δu` in it and relies on the mask
-      !! to take it back out — preservation by cancellation, which is what
-      !! the spike write-up itself said a production version must not do.
+      !! The transport identity, asserted exactly on the barotropic fold itself. One u-face column,
+      !! nz = 4, layer 1 CLOSED but holding 40 m (the mask, not the thickness, closes a face).
+      !! After the fold, Σ_k h_face·open·u_k = (Σ_k h_face·open)·ubt_end, checked by re-deriving
+      !! ubt with `derive_bt_from_layers`. Round-off bound, derived, not bit-zero: both sides are
+      !! nz-term cancellations that the compiler may contract differently. A uniform-then-masked
+      !! fold must miss by exactly Δu·(Σ_closed h)/(Σ_k h), or the gate cannot discriminate. The
+      !! open-layer fold leaves closed layers at zero before the mask runs.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics

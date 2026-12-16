@@ -30,48 +30,14 @@ module ocean_test_metrics
 contains
 
    subroutine make_cartesian_metrics(metrics, grid, wet_mask, nz_closed, solid_walls)
-      !! Init + cartesian-fill + finalize [+ land-mask] + device-map a
-      !! metrics slot.
-      !!
-      !! Both optionals exist for the same reason and are orthogonal: each
-      !! edits the slot BEFORE the device map, which is the only order that
-      !! is correct under `-gpu=...,mem:separate`.
-      !!
-      !! `wet_mask` (optional, T-cell wet=1 / land=0, `(nx_total,
-      !! ny_total)`) is applied by `metrics_apply_land_mask` BEFORE the
-      !! device map — the ONLY order that is correct under
-      !! `-gpu=...,mem:separate`.  The mask routine is a host-loop
-      !! setup-time editor with no `!$acc update`, so a caller that maps
-      !! first and masks afterwards leaves the device holding the
-      !! ALL-WET metrics: every kernel then transports straight across
-      !! the coast on the GPU while the host-side assertions, reading
-      !! the masked host copy, look perfectly fine.  Taking the mask
-      !! here makes that ordering unskippable.
-      !!
-      !! `nz_closed` (optional) grows the z-level closed-face masks
-      !! `open_u`/`open_v` from their `(1,1,1)` placeholder to full face
-      !! size BEFORE the device map.  A test that wants them must pass it
-      !! here and must NOT call `metrics_closed_faces_alloc` itself after
-      !! this routine: that deallocates the 8-byte placeholders while
-      !! they are still mapped, so the device table keeps two stale
-      !! entries pointing into freed host memory.  Whatever the host heap
-      !! hands out next then reads as "partially present" — a FATAL
-      !! runtime error on `-gpu=mem:separate`, at an unrelated array,
-      !! whose identity depends only on the allocation order.  The
-      !! `metrics_closed_faces_alloc` docstring states the rule; this is
-      !! how a test obeys it.
-      !!
-      !! `solid_walls` (optional, default `.false.`) applies the PRODUCTION
-      !! solid-wall convention — `[ocean.bc] mask_wall_velocity`, which
-      !! defaults ON — to all four array edges: `metrics_apply_land_mask`
-      !! with `mask_wall_velocity = .true.` zeroes the wet mask in the
-      !! ghost band, so `wet_u`/`wet_v` (and the six face metrics) are 0
-      !! at the wall faces and `mask_layer_velocities` clears the
-      !! wall-normal velocity every stage.  Absent, the wall faces keep
-      !! `wet = 1` — flux-masked by continuity but carrying a free layer
-      !! velocity, which is the LEGACY convention and not what a
-      !! configured run gets.  Combines with `wet_mask` (the island mask
-      !! and the wall fill are one call).
+      !! Init, cartesian fill, finalize, optional masks, then device-map a metrics slot. Optional
+      !! edits run before the map, the only correct order under `-gpu=...,mem:separate`.
+      !! `wet_mask` (T-cell wet=1 / land=0, `(nx_total, ny_total)`) is applied by
+      !! `metrics_apply_land_mask` before the map; masking afterwards leaves the device with
+      !! all-wet metrics, so kernels cross the coast on the GPU while host-side checks pass.
+      !! `nz_closed` grows `open_u`/`open_v` to full size before the map; do not call
+      !! `metrics_closed_faces_alloc` afterwards (it leaves stale device entries).
+      !! `solid_walls` (default `.false.`): production solid-wall convention on all four edges.
       type(ocean_metrics_t), intent(inout) :: metrics
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: wet_mask(:, :)
@@ -152,28 +118,13 @@ contains
    end subroutine destroy_cartesian_metrics
 
    subroutine make_anisotropic_metrics(metrics, grid, dx0, dy, amp)
-      !! Build non-uniform metrics where dxT varies with j only:
-      !!   dxT(i,j) = dx0 * (1 + amp * (j-1) / ny)
-      !! dy is uniform.  All other staggers derived consistently; the ratio
-      !! bundle dy_dxBu / dx_dyBu is therefore non-trivial in x — on uniform
-      !! Cartesian these are both 1, which makes the D_S old and new forms
-      !! algebraically identical.  This metric fill is the regression sentinel
-      !! for the corner shear-strain ratio-bundle fix (Finding 1).
-      !!
-      !! Stagger convention (mirrors metrics_fill_spherical):
-      !!   T  at (i,j): lat = (j - 0.5)/ny, dx proportional to (1+amp·lat)
-      !!   Cu at (i,j): same latitude row as T, west face of T(i,j)
-      !!   Cv at (i,j): corner latitude row, south face of T(i,j)
-      !!   Bu at (i,j): SW corner of T(i,j), same latitude as Cv
-      !! dyCv / dyBu = dy everywhere (meridional spacing is uniform).
-      !! dxCv = dxBu = dx at the corner-latitude row
-      !!   = dx0 * (1 + amp * (j-1)/ny)  [corner j-row is between T-rows j-1 and j]
-      !! dxCu = dxT (faces share the T-row latitude).
-      !! Areas = dx * dy for each stagger.
-      !!
-      !! Caller must NOT call `metrics_finalize` — this routine does it
-      !! internally to keep the helper self-contained.  Device-map is done
-      !! via the standard enter_data path.
+      !! Non-uniform metrics with dxT varying in j only: dxT(i,j) = dx0·(1 + amp·(j-1)/ny), dy
+      !! uniform. The ratio bundle dy_dxBu / dx_dyBu is then non-trivial in x (it is 1 on uniform
+      !! Cartesian, where the old and new D_S forms coincide), so this is the regression sentinel
+      !! for the corner shear-strain ratio-bundle form.
+      !! Staggers follow `metrics_fill_spherical`: Cu and T share a row, Cv and Bu share the corner
+      !! row (dxCv = dxBu = dx at that row), dyCv = dyBu = dy, areas = dx·dy.
+      !! Calls `metrics_finalize` itself, so callers must not. Device-mapped via enter_data.
       type(ocean_metrics_t), intent(inout) :: metrics
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: dx0

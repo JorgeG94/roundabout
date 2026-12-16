@@ -160,21 +160,10 @@ contains
    end subroutine test_uniform_flow
 
    subroutine test_shear_analytic(error)
-      !! Linear shear flow u(y) = S · y_j, v = 0:
-      !!   D_T = ∂u/∂x − ∂v/∂y = 0
-      !!   D_S = ∂v/∂x + ∂u/∂y = S/dy * dy = S/dy ... wait.
-      !!
-      !! Concretely, on C-grid:
-      !!   u_face_x(i,j) = S * (j - j0)    (per-row constant)
-      !!   ∂u/∂y at a face = (u(i,j+1) - u(i,j-1)) / (2·dy)  but our
-      !!   centred kernel uses (u(i, j+1) - u(i, j-1))/dy or 1-sided
-      !!   pairs; see code for the exact stencil.  The strain
-      !!   magnitude |D| ends up being roughly |S/dy|, so
-      !!   A_4 ≈ C_b · L⁴ · |S/dy| in the interior.
-      !!
-      !! We construct the flow and check that A_4 is > NU4_BG (i.e.,
-      !! Smag actually kicked in) AND that it's a sensible scale
-      !! (within an order of magnitude of the analytical estimate).
+      !! Linear shear u_face_x(i,j) = S·(j - j0), v = 0: D_T = 0 and the centred stencil gives
+      !! strain magnitude ≈ |S/dy| (see the code for the exact stencil), so
+      !! A_4 ≈ C_b · L⁴ · |S/dy| in the interior. Checks that Smagorinsky is active
+      !! (A_4 > NU4_BG) and that A_4 is within an order of magnitude of that estimate.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -337,37 +326,13 @@ contains
    end subroutine test_hvisc_with_smag_ah
 
    subroutine test_anisotropic_corner_shear(error)
-      !! Regression gate for the ratio-bundle corner shear-strain fix
-      !! (Finding 1).  On a PURELY j-varying dx (dy uniform) the ratio
-      !! bundle dy_dxBu / dx_dyBu is non-trivial in the x-direction, so
-      !! D_S computed by the old `(v_diff)*idxCu + (u_diff)*idyCv` form
-      !! and the new ratio-bundle form are algebraically DIFFERENT.
-      !!
-      !! Setup:
-      !!   dxT(i,j) = DX0 * (1 + AMP*(j-1)/ny)   (grows with j)
-      !!   dy  = DY  (uniform)
-      !!   u_face_x(i,j) = USHEAR * j             (linear shear in j)
-      !!   v_face_y = 0
-      !!
-      !! The flow is chosen so D_T = 0 and D_S = du/dy at every corner.
-      !! The ratio-bundle D_S at interior corner Bu(ip,jp):
-      !!
-      !!   dvdx = dy_dxBu(ip,jp) * (0 - 0) = 0
-      !!   dudy = dx_dyBu(ip,jp) * (u(ip,jp)*idxCu(ip,jp) - u(ip,jp-1)*idxCu(ip,jp-1))
-      !!        = (dxBu/dyBu) * (USHEAR*jp/dxCu(ip,jp) - USHEAR*(jp-1)/dxCu(ip,jp-1))
-      !!
-      !! We hand-compute this at corners (ip=3,jp=3) and (ip=3,jp=4) using
-      !! the metric values written by make_anisotropic_metrics and compare
-      !! with the ah_face_x output from ocean_lateral_mix_compute_smag (which
-      !! calls the ratio-bundle D_S).
-      !!
-      !! Separation check: the old form would give
-      !!   D_S_old = (u(ip,jp) - u(ip,jp-1)) * idyCv(ip,jp)
-      !!           = USHEAR / dy   (uniform, independent of the dx variation)
-      !! while the new form gives a j-varying result because idxCu varies.
-      !! We assert:
-      !!   (a) new form matches hand-computed ratio-bundle reference to 1e-12
-      !!   (b) old form value differs from new form value (regression guard)
+      !! Regression gate for the ratio-bundle corner shear strain D_S (dy_dxBu / dx_dyBu). On a
+      !! j-varying dx with uniform dy, the old form `(v_diff)*idxCu + (u_diff)*idyCv` and the ratio
+      !! bundle differ, so this test separates them. Setup: dxT(i,j) = DX0·(1 + AMP·(j-1)/ny),
+      !! dy uniform, u_face_x = USHEAR·j, v = 0, so D_T = 0 and D_S = ∂u/∂y at every corner.
+      !! The ratio-bundle D_S at two interior corners Bu(ip,jp) is hand-computed and compared with
+      !! `nu4_face_x` from ocean_lateral_mix_compute_smag to 1e-8 relative (+1e-10 absolute); the
+      !! old-form value must differ by more than 1e-8 relative.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -442,18 +407,9 @@ contains
          call metrics%destroy()
 
          ! ---- Hand-compute the expected nu4_face_x at (IP, JP) ----
-         ! nu4_face_x(IP,JP,1) uses corners Bu(IP,JP) and Bu(IP,JP+1).
-         ! D_S at Bu(ip,jp) = dudy (since v=0):
-         !   dudy = dx_dyBu(ip,jp) * (u(ip,jp)*idxCu(ip,jp) - u(ip,jp-1)*idxCu(ip,jp-1))
-         ! metric values from make_anisotropic_metrics (1-ghost):
-         !   dxCu(ip,jp)  = dxT(ip,jp) = DX0*(1+AMP*(jp-1)/ny)
-         !   dxBu(ip,jp)  = DX0*(1+AMP*(jp-1)/ny)   (corner row j-1 relative to T)
-         !   dyBu(ip,jp)  = DY
-         !   dx_dyBu      = dxBu / dyBu
-         !   u(ip,jp)     = USHEAR * jp
-         !   u(ip,jp-1)   = USHEAR * (jp-1)
-         !
-         ! dx at Cu face:
+         ! nu4_face_x(IP,JP,1) uses corners Bu(IP,JP) and Bu(IP,JP+1). With v = 0, D_S at
+         ! Bu(ip,jp) is dudy = dx_dyBu * (u(ip,jp)*idxCu(ip,jp) - u(ip,jp-1)*idxCu(ip,jp-1)),
+         ! with dxCu = dxBu = DX0*(1 + AMP*(jp-1)/ny), dyBu = DY and u(j) = USHEAR*j.
          dx_cu_jp = DX0*(1.0_wp + AMP*real(JP - 1, wp)/real(ny, wp))
          dx_cu_jpm1 = DX0*(1.0_wp + AMP*real(JP - 2, wp)/real(ny, wp))
          ! dx / dy at Bu corner:
