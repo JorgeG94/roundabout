@@ -118,7 +118,7 @@ contains
       ! depth.
       ocean_state%vcoord%coord_type = parse_ocean_vcoord_type(cfg%vcoord_type)
       ocean_state%vcoord%remap_method = parse_remap_method(cfg%remap_method)
-      call configure_ocean_z_fixed_profile(cfg, ocean_state, compute_rank, log_it=.false.)
+      call configure_ocean_z_fixed_profile(cfg, ocean_state)
       ! Isopycnal (VCOORD_RHO) target densities: a uniform light->dense linspace from
       ! rho_target_light/dense (MOM6 ALE_COORDINATE_CONFIG=UNIFORM analogue). `rho_target(0)` is
       ! the lightest (surface) interface, `rho_target(nz)` the densest (bed).
@@ -284,13 +284,13 @@ contains
       ! Law-of-the-wall BBL mixing: needs the per-face viscous BBL latched by
       ! `configure_ocean_vmix` (already run).
       if (present(ierr)) then
-         call configure_ocean_bbl_mixing(cfg, ocean_state, compute_rank, ierr=local_ierr)
+         call configure_ocean_bbl_mixing(cfg, ocean_state, ierr=local_ierr)
          if (local_ierr /= 0) then
             ierr = local_ierr
             return
          end if
       else
-         call configure_ocean_bbl_mixing(cfg, ocean_state, compute_rank)
+         call configure_ocean_bbl_mixing(cfg, ocean_state)
       end if
 
       ! Convective adjustment, Brunt-Vaisala-triggered INTERIOR closure CONTRIBUTOR (max() floor
@@ -330,13 +330,13 @@ contains
       ! Fox-Kemper MLE restratification: reads epbl%mld; configured after EPBL so the enable
       ! check sees the resolved EPBL state.
       if (present(ierr)) then
-         call configure_ocean_foxkemper(cfg, ocean_state, compute_rank, ierr=local_ierr)
+         call configure_ocean_foxkemper(cfg, ocean_state, ierr=local_ierr)
          if (local_ierr /= 0) then
             ierr = local_ierr
             return
          end if
       else
-         call configure_ocean_foxkemper(cfg, ocean_state, compute_rank)
+         call configure_ocean_foxkemper(cfg, ocean_state)
       end if
 
       ! VarMix: build the STATIC f2_dx2/beta_dx2/L2 face terms once from the (filled) metrics +
@@ -350,15 +350,6 @@ contains
       call configure_ocean_meke(cfg, ocean_state, grid)
 
       if (compute_rank == 0) then
-         if (cfg%ocean%vmix%pp81_nu0 /= 1.0e-2_wp .or. cfg%ocean%vmix%pp81_nu_bg /= 1.0e-4_wp .or. &
-             cfg%ocean%vmix%pp81_kappa_bg /= 1.0e-5_wp .or. cfg%ocean%vmix%pp81_alpha /= 5.0_wp .or. &
-             cfg%ocean%vmix%shear2_floor /= 1.0e-10_wp) then
-            call logger%info("PP81 closure:     nu0="//to_string(cfg%ocean%vmix%pp81_nu0)// &
-                             "  nu_bg="//to_string(cfg%ocean%vmix%pp81_nu_bg)// &
-                             "  kappa_bg="//to_string(cfg%ocean%vmix%pp81_kappa_bg)// &
-                             "  alpha="//to_string(cfg%ocean%vmix%pp81_alpha)// &
-                             "  shear2_floor="//to_string(cfg%ocean%vmix%shear2_floor))
-         end if
          if (cfg%ocean%vmix%kpp_ri_crit /= 0.3_wp .or. cfg%ocean%vmix%kpp_cs_nonlocal /= 6.3_wp .or. &
              cfg%ocean%vmix%kpp_c_vt2 /= 1.8_wp) then
             call logger%info("KPP constants:    ri_crit="//to_string(cfg%ocean%vmix%kpp_ri_crit)// &

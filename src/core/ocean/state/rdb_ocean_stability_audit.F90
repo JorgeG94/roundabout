@@ -45,6 +45,10 @@ module rdb_ocean_stability_audit
    public :: ocean_sigma_stiffness_limit
    public :: ocean_vcoord_is_terrain_following
 
+#ifdef RDB_ENABLE_TESTING
+   public :: ocean_munk_warning_lines
+#endif
+
    real(wp), parameter :: VISCOUS_CFL_LIMIT = 0.125_wp
       !! Single-axis viscous-diffusion stability bound `nu_h*dt/dx_min^2`. It is the constant
       !! the runtime `bound_kh` per-face clamp uses (`rdb_ocean_horizontal_viscosity.F90`
@@ -84,6 +88,7 @@ module rdb_ocean_stability_audit
       !! `delta_M = (nu_h/beta)^(1/3)` must span; below this the wall carries grid-scale
       !! (2-delta) noise instead of a resolved profile (see
       !! `validation_examples/ocean/acc_channel/acc_channel.toml`).
+   integer, parameter :: MUNK_WARNING_LINE_COUNT = 7
 
 contains
 
@@ -224,6 +229,25 @@ contains
       real(wp) :: nu_h_req
       nu_h_req = beta*(n_cells*dx)**3
    end function ocean_munk_required_nu_h
+
+   pure function ocean_munk_warning_lines(nu_h, beta, dx, ratio, j, nu_h_req) result(lines)
+      !! Format the advisory without changing its resolution criterion.
+      real(wp), intent(in) :: nu_h, beta, dx, ratio, nu_h_req
+      integer, intent(in) :: j
+      character(len=256) :: lines(MUNK_WARNING_LINE_COUNT)
+
+      lines(1) = "Warning: Munk boundary layer under-resolved (run continues)"
+      write (lines(2), '("  Resolution: ", f0.2, " cells; target >= ", f0.2, &
+                        &" (risk of grid-scale noise)")') ratio, MUNK_MIN_CELLS
+      write (lines(3), '("  Layer:      ", es10.3, " m; grid spacing = ", es10.3, " m")') &
+         ocean_munk_delta_m(nu_h, beta), dx
+      write (lines(4), '("  Estimate:   nu_h = ", es10.3, " m^2/s; beta = ", es10.3, &
+                        &" 1/(m*s); local j = ", i0)') nu_h, beta, j
+      lines(5) = "              Based on background nu_h; effective viscosity may differ."
+      write (lines(6), '("  Options:    refine the grid, or increase [ocean.hvisc] nu_h to approximately ", &
+                        &es12.5, " m^2/s")') nu_h_req
+      lines(7) = "              and ensure ah_max is at least as large; check the viscous CFL."
+   end function ocean_munk_warning_lines
 
    pure subroutine ocean_stability_min_cell(metrics, grid, dx_min, i_at, j_at, is_x)
       !! Smallest actual cell edge over the WET PHYSICAL domain (excludes ghosts and land),
@@ -547,22 +571,16 @@ contains
       if (nu_h > 0.0_wp) then
          block
             real(wp) :: ratio_min, beta_at, dx_at, nu_h_req
-            integer :: j_munk
-            character(len=256) :: message
+            integer :: j_munk, line
+            character(len=256) :: messages(MUNK_WARNING_LINE_COUNT)
             call ocean_munk_worst_case(cfg, metrics, grid, nu_h, ratio_min, beta_at, dx_at, j_munk)
             if (ratio_min < MUNK_MIN_CELLS .and. ratio_min < huge(1.0_wp)) then
                nu_h_req = ocean_munk_required_nu_h(beta_at, dx_at, MUNK_MIN_CELLS)
                if (rank == 0) then
-                  call logger%warning("Munk sidewall boundary layer under-resolved (risk of grid-scale noise):")
-                  write (message, '("  delta_M=", es10.3, " m; ", f0.2, " cells (need >= ", f0.2, ")")') &
-                     ocean_munk_delta_m(nu_h, beta_at), ratio_min, MUNK_MIN_CELLS
-                  call logger%warning(trim(message))
-                  write (message, '("  dx=", es10.3, " m; beta=", es10.3, " 1/(m*s); j=", i0)') &
-                     dx_at, beta_at, j_munk
-                  call logger%warning(trim(message))
-                  write (message, '("  Raise [ocean.hvisc] nu_h above approximately ", es14.7, &
-                        &" m2/s and raise ah_max to match.")') nu_h_req
-                  call logger%warning(trim(message))
+                  messages = ocean_munk_warning_lines(nu_h, beta_at, dx_at, ratio_min, j_munk, nu_h_req)
+                  do line = 1, size(messages)
+                     call logger%warning(trim(messages(line)))
+                  end do
                end if
             end if
          end block

@@ -25,7 +25,7 @@ module rdb_ocean_setup
                       EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_ROQUET_RHO, &
                       parse_tfreeze_set, eos_apply_tfreeze_set, &
                       parse_ts_convention, parse_tfreeze_form, eos_apply_ts_convention, &
-                      TS_CONS_ABS, TFREEZE_SET_SEAICE
+                      TFREEZE_SET_SEAICE
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_EULERIAN_Z, &
                                VCOORD_RHO, VCOORD_HYCOM, VCOORD_LAGRANGIAN, &
                                VCOORD_Z_FIXED, ocean_vcoord_z_fixed_target, &
@@ -86,7 +86,7 @@ module rdb_ocean_setup
    use rdb_ocean_epbl, only: parse_epbl_mstar_scheme, parse_epbl_vstar_scheme, &
                              parse_epbl_combine, parse_epbl_lt_scheme, &
                              EPBL_COMBINE_MAX_SHEAR
-   use rdb_ocean_vmix, only: parse_kpp_sw_method, vmix_resolve_kd_min, &
+   use rdb_ocean_vmix, only: parse_kpp_sw_method, &
                              parse_vmix_interior_closure, VMIX_INTERIOR_NONE, &
                              bkgnd_henyey_conflicts_profile, &
                              parse_buoyancy_coeffs, BUOY_COEFFS_INVALID
@@ -161,13 +161,12 @@ module rdb_ocean_setup
    public :: sponge_add_band_y
 
    interface
-      module subroutine configure_ocean_metrics(cfg, ocean_state, grid, compute_rank, ierr)
+      module subroutine configure_ocean_metrics(cfg, ocean_state, grid, ierr)
             !! See submodule [[rdb_ocean_setup_grid]].
          implicit none
          type(config_t), intent(in) :: cfg
          type(ocean_state_t), intent(inout) :: ocean_state
          type(hgrid_t), intent(in) :: grid
-         integer, intent(in) :: compute_rank
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_metrics
 
@@ -191,13 +190,11 @@ module rdb_ocean_setup
          type(decomp_t), intent(in), optional :: decomp
       end subroutine configure_ocean_forcing
 
-      module subroutine configure_ocean_z_fixed_profile(cfg, ocean_state, compute_rank, log_it)
+      module subroutine configure_ocean_z_fixed_profile(cfg, ocean_state)
             !! See submodule [[rdb_ocean_setup_grid]].
          implicit none
          type(config_t), intent(in) :: cfg
          type(ocean_state_t), intent(inout) :: ocean_state
-         integer, intent(in) :: compute_rank
-         logical, intent(in) :: log_it
       end subroutine configure_ocean_z_fixed_profile
 
       module subroutine configure_ocean_k_top(cfg, ocean_state, grid, compute_rank)
@@ -280,12 +277,11 @@ module rdb_ocean_setup
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_vmix
 
-      module subroutine configure_ocean_tracers(cfg, ocean_state, compute_rank)
+      module subroutine configure_ocean_tracers(cfg, ocean_state)
             !! See submodule [[rdb_ocean_setup_vmix]].
          implicit none
          type(config_t), intent(in) :: cfg
          type(ocean_state_t), intent(inout) :: ocean_state
-         integer, intent(in) :: compute_rank
       end subroutine configure_ocean_tracers
 
       module subroutine configure_ocean_epbl(cfg, ocean_state, grid, compute_rank, ierr)
@@ -298,12 +294,11 @@ module rdb_ocean_setup
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_epbl
 
-      module subroutine configure_ocean_foxkemper(cfg, ocean_state, compute_rank, ierr)
+      module subroutine configure_ocean_foxkemper(cfg, ocean_state, ierr)
             !! See submodule [[rdb_ocean_setup_vmix]].
          implicit none
          type(config_t), intent(in) :: cfg
          type(ocean_state_t), intent(inout) :: ocean_state
-         integer, intent(in) :: compute_rank
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_foxkemper
 
@@ -327,12 +322,11 @@ module rdb_ocean_setup
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_tidal_mixing
 
-      module subroutine configure_ocean_bbl_mixing(cfg, ocean_state, compute_rank, ierr)
+      module subroutine configure_ocean_bbl_mixing(cfg, ocean_state, ierr)
             !! See submodule [[rdb_ocean_setup_vmix]].
          implicit none
          type(config_t), intent(in) :: cfg
          type(ocean_state_t), intent(inout) :: ocean_state
-         integer, intent(in) :: compute_rank
          integer, intent(out), optional :: ierr
       end subroutine configure_ocean_bbl_mixing
 

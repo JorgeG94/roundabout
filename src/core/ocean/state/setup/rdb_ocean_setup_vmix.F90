@@ -50,10 +50,6 @@ contains
                                    cfg%ocean%eos%tfreeze_sat_frac)
       ocean_state%eos%c_p = cfg%ocean%eos%c_p
       if (compute_rank == 0) then
-         if (ocean_state%eos%ts_convention == TS_CONS_ABS) then
-            call logger%info("T/S convention:   cons_abs (T = Conservative Temperature, "// &
-                             "S = Absolute Salinity)")
-         end if
          if (parse_tfreeze_set(cfg%ocean%eos%tfreeze_set) /= TFREEZE_SET_SEAICE) then
             call logger%info("Liquidus set:     "//trim(cfg%ocean%eos%tfreeze_set)// &
                              " (ISOMIP+ / Asay-Davis et al. 2016 Table 4; the "// &
@@ -308,28 +304,6 @@ contains
                    "background would flatten to a uniform bkgnd_kd_min", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
-      if (compute_rank == 0) then
-         if (cfg%ocean%vmix%bkgnd_profile) then
-            call logger%info("Background mixing: Bryan-Lewis profile (Kd_sfc="// &
-                             to_string(cfg%ocean%vmix%bkgnd_kd_sfc)//" Kd_deep="// &
-                             to_string(cfg%ocean%vmix%bkgnd_kd_deep)//" z0="// &
-                             to_string(cfg%ocean%vmix%bkgnd_z0)//" m)")
-         end if
-         if (cfg%ocean%vmix%bkgnd_henyey) then
-            call logger%info("Background mixing: Henyey IGW latitude factor on the "// &
-                             "scalar background (N0_2Omega="// &
-                             to_string(cfg%ocean%vmix%bkgnd_henyey_n0_2omega)// &
-                             " max_lat="//to_string(cfg%ocean%vmix%bkgnd_henyey_max_lat)// &
-                             " degN Kd_min="// &
-                             to_string(vmix_resolve_kd_min(cfg%ocean%vmix%bkgnd_kd_min, &
-                                                           cfg%ocean%vmix%pp81_kappa_bg))// &
-                             " m^2/s)")
-            ! `pp81_kappa_bg` (not `ocean_state%vmix%kt_bg`) because `seed_backgrounds`, which
-            ! re-derives kt_bg from it, runs later in this routine; reading the slot here would
-            ! log the stale type default whenever the user retuned kappa_bg.
-         end if
-      end if
-
       ! smooth_scratch is allocated ONLY when smoothing is requested: here, after
       ! kd_smooth_iterations is known, before enter_data (which guards on allocated()).
       if (cfg%ocean%vmix%kd_smooth_iterations > 0) then
@@ -338,21 +312,6 @@ contains
                allocate (ocean_state%vmix%smooth_scratch( &
                          size(kv, 1), size(kv, 2), size(kv, 3)), source=0.0_wp)
             end associate
-         end if
-      end if
-
-      if (compute_rank == 0) then
-         if (cfg%ocean%vmix%kd_max < huge(1.0_wp) .or. cfg%ocean%vmix%kv_max < huge(1.0_wp)) then
-            call logger%info("Vmix assembly:    kv_max="//to_string(cfg%ocean%vmix%kv_max)// &
-                             " kd_max="//to_string(cfg%ocean%vmix%kd_max)//" m²/s")
-         end if
-         if (cfg%ocean%vmix%kd_smooth_iterations > 0) then
-            call logger%info("Vmix assembly:    "// &
-                             to_string(cfg%ocean%vmix%kd_smooth_iterations)// &
-                             " 1-2-1 smoothing pass(es) on kv/kt (wet-mask aware)")
-         end if
-         if (cfg%ocean%vmix%vmix_guard) then
-            call logger%info("Vmix assembly:    negative/NaN guard ON")
          end if
       end if
 
@@ -476,9 +435,6 @@ contains
       ! Batched windowed drain (ppm_h3): pack buffers sized now that the scheme is known.
       call continuity_batch_setup(ocean_state%continuity, ocean_state%multilayer, &
                                   cfg%ocean%vmix%drain_tracer_batch)
-      if (compute_rank == 0 .and. ocean_state%continuity%tracer_h3) then
-         call logger%info("Tracer advection: ppm_h3 (Huynh 3rd-order edges + CW84 limiter)")
-      end if
       ocean_state%continuity%tracer_recon = &
          parse_tracer_recon(trim(cfg%ocean%vmix%tracer_recon))
       if (compute_rank == 0 .and. &
@@ -489,26 +445,15 @@ contains
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_vmix
 
-   module subroutine configure_ocean_tracers(cfg, ocean_state, compute_rank)
+   module subroutine configure_ocean_tracers(cfg, ocean_state)
       !! `[ocean.tracers]` scalar knobs: the ideal-age Dirichlet surface value and its
       !! vintage-mode exponential growth rate. `enable_ideal_age` itself is latched earlier by
       !! `ocean_state_copy_config` (before `init(grid)`, since it gates tracer-slot allocation);
       !! these two scalars gate nothing, so they land here in the post-init configure pass.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
-      integer, intent(in) :: compute_rank
-
       ocean_state%dyn%ideal_age_young_val = cfg%ocean%tracers%ideal_age_young_val
       ocean_state%dyn%ideal_age_sfc_growth_rate = cfg%ocean%tracers%ideal_age_sfc_growth_rate
-      if (compute_rank == 0 .and. cfg%ocean%tracers%enable_ideal_age) then
-         call logger%info("Ideal age:        surface reset after rk2_average + remap")
-         if (cfg%ocean%tracers%ideal_age_sfc_growth_rate /= 0.0_wp) then
-            call logger%info("Ideal age:        vintage mode, young_val="// &
-                             to_string(cfg%ocean%tracers%ideal_age_young_val)// &
-                             " growth_rate="// &
-                             to_string(cfg%ocean%tracers%ideal_age_sfc_growth_rate)//" 1/s")
-         end if
-      end if
    end subroutine configure_ocean_tracers
 
    module subroutine configure_ocean_epbl(cfg, ocean_state, grid, compute_rank, ierr)
@@ -633,12 +578,6 @@ contains
             epbl%lt_lac3 = ecfg%lt_lac3
             epbl%lt_lac4 = ecfg%lt_lac4
             epbl%lt_lac5 = ecfg%lt_lac5
-            if (compute_rank == 0) then
-               call logger%info("EPBL Langmuir:    LF17 wind-only, scheme="// &
-                                trim(ecfg%lt_scheme)//"  coef="// &
-                                to_string(ecfg%lt_enhance_coef)//"  exp="// &
-                                to_string(ecfg%lt_enhance_exp))
-            end if
          end if
 
          ! EOS hookup: the EPBL energy weights use the SAME EOS handle the dyn-core runs (shared
@@ -691,26 +630,17 @@ contains
             end if
          end if
 
-         if (compute_rank == 0) then
-            call logger%info("EPBL:             mstar="//trim(ecfg%mstar_scheme)// &
-                             "  nstar="//to_string(ecfg%nstar)// &
-                             "  tke_decay="//to_string(ecfg%tke_decay)// &
-                             "  rivermix_depth="//to_string(ecfg%rivermix_depth)// &
-                             "  vstar="//trim(ecfg%vel_scale_scheme)// &
-                             "  combine="//trim(ecfg%combine))
-         end if
          epbl%enable = .true.
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_epbl
 
-   module subroutine configure_ocean_foxkemper(cfg, ocean_state, compute_rank, ierr)
+   module subroutine configure_ocean_foxkemper(cfg, ocean_state, ierr)
       !! Copy the `[ocean.foxkemper]` knobs onto the MLE slot. Validates that EPBL is enabled
       !! (the MLE reads `epbl%mld`) and that the `resolution_taper` hook is not requested (a
       !! hard error).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
-      integer, intent(in) :: compute_rank
       integer, intent(out), optional :: ierr
          !! Non-zero on a Fox-Kemper MLE configuration conflict when
          !! present; absent behaves as today (`error stop`).
@@ -753,16 +683,6 @@ contains
             return
          end if
 
-         if (compute_rank == 0) then
-            if (fcfg%use_bodner) then
-               call logger%info("Fox-Kemper MLE:   restratification enabled  "// &
-                                "Bodner-2023 frontogenesis arrest  Cr="//to_string(fcfg%cr))
-            else
-               call logger%info("Fox-Kemper MLE:   restratification enabled  Ce="// &
-                                to_string(fcfg%ce)//"  timescale="// &
-                                merge("FK11-mixrate", "bare Ce/|f| ", fcfg%use_mom_mixrate))
-            end if
-         end if
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_foxkemper
@@ -894,12 +814,6 @@ contains
             end if
          end if
 
-         if (compute_rank == 0) then
-            call logger%info("Kappa-shear:      interior closure enabled "// &
-                             "(ri_crit="//to_string(kcfg%ri_crit)// &
-                             "  prandtl_turb="//to_string(kcfg%prandtl_turb)// &
-                             trim(merge("  at_vertex", "           ", kcfg%at_vertex))//")")
-         end if
          ks%enable = .true.
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
@@ -1081,7 +995,7 @@ contains
       end subroutine load_tide_field
    end subroutine configure_ocean_tidal_mixing
 
-   module subroutine configure_ocean_bbl_mixing(cfg, ocean_state, compute_rank, ierr)
+   module subroutine configure_ocean_bbl_mixing(cfg, ocean_state, ierr)
       !! Copy the `[ocean.bbl_mixing]` knobs onto `vdiff%bbl_mix`, allocate its fields and
       !! validate. Fails loud when enabled without the per-face viscous BBL (no face friction
       !! velocity exists), with a zero drag coefficient, without thermodynamics or the interior
@@ -1089,7 +1003,6 @@ contains
       !! `configure_ocean_vmix` (which latches `vdiff%bbl_per_face` / `bbl_cd`).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
-      integer, intent(in) :: compute_rank
       integer, intent(out), optional :: ierr
       associate (bm => ocean_state%vdiff%bbl_mix, bcfg => cfg%ocean%bbl_mixing, &
                  vd => ocean_state%vdiff)
@@ -1140,11 +1053,6 @@ contains
                       size(ocean_state%multilayer%h_layer, 2), &
                       size(ocean_state%multilayer%h_layer, 3))
          bm%enable = .true.
-         if (compute_rank == 0) then
-            call logger%info("BBL mixing:       law-of-the-wall diffusivity enabled "// &
-                             "(effic="//to_string(bm%effic)//"  max_decay="// &
-                             to_string(bm%max_decay)//"  kd_max="//to_string(bm%kd_max)//")")
-         end if
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_ocean_bbl_mixing
