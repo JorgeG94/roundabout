@@ -1,35 +1,25 @@
 !! Flat kernels of the ocean-ice flux accumulators (roundabout-original).
 module rdb_ice_flux
-   !! Explicit-shape `do concurrent` bodies behind `ice_flux_zero`,
-   !! `ice_flux_merge_categories` and `ice_save_init` (the type-aware shims live in
-   !! `rdb_ice_flux_state`).  Nothing here needs the ocean grid: every array
-   !! arrives as an explicit-shape dummy, device-present on an offload build.
+   !! Explicit-shape `do concurrent` bodies behind `ice_flux_zero`, `ice_flux_merge_categories` and
+   !! `ice_save_init` (type-aware shims live in `rdb_ice_flux_state`). Nothing here needs the ocean grid;
+   !! every array is an explicit-shape dummy, device-present on an offload build.
    !!
-   !! **Why a per-category set exists.**  The vertical thermodynamics, shortwave
-   !! and atmosphere kernels run category-parallel, `do concurrent (n, j, i)`;
-   !! different `n` would add into one `(nx, ny)` cell (a race, and atomics would
-   !! make the sum order non-reproducible).  They therefore write the
-   !! per-category outputs `(nx, ny, ncat)` and `ice_flux_merge_impl` folds them
-   !! into the cell accumulators in ONE per-cell kernel with the category loop
-   !! INLINE in the fixed order `n = 1..ncat` (a reproducible sum), each
-   !! category weighted by its start-of-step area `aicen_init` (the weight is the
-   !! PRE-thermodynamics area: a category that melts out is still weighted).
+   !! **Why a per-category set exists.** Thermodynamics, shortwave and atmosphere kernels run
+   !! category-parallel; different `n` would add into one cell (a race, and atomics make the sum order
+   !! non-reproducible). They write per-category outputs `(nx, ny, ncat)`, and `ice_flux_merge_impl` folds
+   !! them into the cell accumulators in ONE per-cell kernel, the category loop inline in the fixed order
+   !! `n = 1..ncat`, each weighted by its start-of-step area `aicen_init` (a category that melts out is
+   !! still weighted).
    !!
-   !! **Kernels.**
-   !! - `ice_flux_zero_impl`: every accumulator and every per-category output,
-   !!   ghosts included, in ONE launch (a single `do concurrent (j, i)` with the
-   !!   category loop inside).
-   !! - `ice_flux_merge_impl`: ADDS `sum_n aicen_init*xn` into the twelve cell (and the three history extras `thx`)
-   !!   accumulators over the cells `is:ie, js:je`; pre-existing cell values are
-   !!   kept.  A non-finite contribution propagates into the cell fields (no
-   !!   clamp can launder it) and ORs `ICE_ERR_NONFINITE` into `ice_err`.
-   !! - `ice_snap_thermo_impl`: the post-thermodynamics `aice, vice` snapshot the history
-   !!   tendency diagnostics difference (copy, ghosts included, ONE launch).
-   !! - `ice_save_init_impl`: the start-of-step snapshots
-   !!   `aicen/vicen/vsnon/Tsfcn/aice -> *_init`, ghosts included, ONE launch.
+   !! **Kernels.** `ice_flux_zero_impl`: every accumulator and per-category output, ghosts included, one launch.
+   !! `ice_flux_merge_impl`: ADDS `sum_n aicen_init*xn` into the twelve cell accumulators (and the history
+   !! extras `thx`) over `is:ie, js:je`; existing values are kept. A non-finite contribution propagates
+   !! (no clamp can launder it) and ORs `ICE_ERR_NONFINITE` into `ice_err`.
+   !! `ice_snap_thermo_impl`: post-thermodynamics `aice, vice` snapshot for the history tendencies.
+   !! `ice_save_init_impl`: start-of-step `aicen/vicen/vsnon/Tsfcn/aice -> *_init`, ghosts included.
    !!
-   !! No kernel here calls a procedure with a loop index, so the by-value index
-   !! rule (nvfortran 26.5 `do concurrent` bug) is satisfied by construction.
+   !! No kernel calls a procedure with a loop index, so the by-value index rule (nvfortran 26.5
+   !! `do concurrent` bug) holds by construction.
    use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

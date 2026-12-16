@@ -20,29 +20,11 @@ module rdb_ice_itd_params
    ! Physics: Lipscomb (2001, JGR 106 13989); Bitz et al. (2001, JGR 106 2441);
    ! Thorndike et al. (1975, JGR 80 4501).
    !
-   !! **Category limits.**  `itd_category_bounds` fills `hin_max(0:ncat)`, the
-   !! UPPER edges of the thickness categories (`hin_max(0)` the lower edge of
-   !! category 1), by one of five formulas selected by `kcatbound`:
-   !!
-   !! * `-1`  single category (`ncat = 1` only), edges `0` and `100` m (the top
-   !!         edge is `999.9` m once `kitd = 1` applies the rule below);
-   !! * ` 0`  the original Lipscomb (2001) tanh spacing,
-   !!         `H(n) = H(n-1) + cc1 + cc2*(1 + tanh(cc3*((n-1)/ncat - 1)))`,
-   !!         with `cc1 = 3/ncat, cc2 = 15*cc1, cc3 = 3, H(0) = 0` for the
-   !!         linear remapping (`kitd = 1`) and `cc1 = max(1.1/ncat, hi_min),
-   !!         cc2 = 25*cc1, cc3 = 2.25, H(0) = hi_min` for the delta-function
-   !!         distribution (`kitd = 0`);
-   !! * ` 1`  `H(n) = n*(d1 + (n-1)*d2)`, `d1 = 3/ncat`, `d2 = 0.5/ncat`
-   !!         (round numbers; the upstream default);
-   !! * ` 2`  World Meteorological Organization classes (`ncat` = 5, 6 or 7);
-   !! * ` 3`  asymptotic widths `b1*(n + b3*n*(n+1)/(2*ncat*(ncat-1)))`,
-   !!         `b1 = 0.1`, `b2 = 3`, `b3 = max(ncat*(ncat-1), 2*b2/b1)`
-   !!         (`ncat >= 2`: the formula divides by `ncat*(ncat-1)`).
-   !!
-   !! With `kitd = 1` the top edge is then set to the arbitrary large `999.9` m.
-   !! The routine is host/setup code (it calls `tanh`, through the safe-math
-   !! facade).  Inconsistent selections return a status instead of aborting;
-   !! the configuration validator turns a non-zero status into a refusal.
+   !! **Category limits.** `itd_category_bounds` fills `hin_max(0:ncat)`, the UPPER category edges (`hin_max(0)`
+   !! the lower edge of category 1), by the `kcatbound` formula: `-1` one category (edges `0`, `100` m); `0`
+   !! Lipscomb (2001) tanh spacing (`kitd` picks the constants); `1` `H(n) = n*(d1 + (n-1)*d2)`, `d1 = 3/ncat`,
+   !! `d2 = 0.5/ncat` (default); `2` WMO classes (`ncat` = 5, 6, 7); `3` asymptotic widths (`ncat >= 2`).
+   !! `kitd = 1` sets the top edge to `999.9` m. Bad selections return a status (the validator refuses them).
    use rdb_constants, only: wp
    use rdb_safe_math, only: safe_tanh
    use rdb_ice_dims, only: ICE_NCAT_MAX

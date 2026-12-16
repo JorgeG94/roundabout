@@ -19,98 +19,30 @@ module rdb_ice_itd_cleanup
    ! Elizabeth C. Hunke (LANL), C. M. Bitz (UW).
    ! Physics: Lipscomb (2001, JGR 106 13989); Bitz et al. (2001, JGR 106 2441).
    !
-   !! **What the clean-up does, in order** (per cell; the order is the upstream
-   !! one, so the answers match bitwise on CPU builds):
+   !! **Order, per cell** (Icepack order, so CPU answers match bitwise): (1) `aice = sum_n aicen` in
+   !! `[-puny, 1 + puny]` (else `ICE_ERR_AICE_RANGE`); (2) if `dorebin` and `aice > puny`, `itd_rebin_cell` moves
+   !! categories out of their bin; (3) `zap_small_areas` removes categories with `|aicen| <= puny` (all of them when the
+   !! cell is almost ice-free), scales a round-off excess `1 < aice < 1 + puny` by `1/aice`, and refuses `aicen < -puny`
+   !! (`ICE_ERR_AICEN_NEG`); (4) `zap_snow_temperature` removes snow of a category with `aicen > puny` colder than
+   !! `-100 degC` or above the round-off melting limit; (5) zap fluxes ADD to the cell accumulators; (6) aggregates refreshed.
    !!
-   !! 1. the cell ice area `aice = sum_n aicen` is formed; outside
-   !!    `[-puny, 1 + puny]` the cell is refused (`ICE_ERR_AICE_RANGE`);
-   !! 2. if `dorebin` and `aice > puny`, `itd_rebin_cell` moves every category
-   !!    whose mean thickness left its bin (the partner of the remapping: when
-   !!    the remapping is abandoned for a cell it leaves the state untouched and
-   !!    this step rebins);
-   !! 3. `zap_small_areas`: a category with `|aicen| <= puny` that still carries
-   !!    area, ice volume or snow volume is removed, and ALL categories are
-   !!    removed when the cell is almost ice-free (`aice < max(itd_area_min,
-   !!    puny)` or `aice*rhoi < max(itd_mass_min, puny)`).  A category with
-   !!    `aicen < -puny` is refused (`ICE_ERR_AICEN_NEG`).  A round-off excess
-   !!    `1 < aice < 1 + puny` scales every category's area, ice volume and snow
-   !!    volume by `1/aice` (tracers unchanged), removing the excess to the ocean;
-   !! 4. `zap_snow_temperature`: the snow of a category with `aicen > puny` is
-   !!    removed when any snow layer is colder than `-100 degC` or warmer than
-   !!    the melting point allowed by round-off (`Tmax`, a function of the layer
-   !!    enthalpy; a snow cover thinner than `hs_min` is judged on the reference
-   !!    enthalpy `-rhos*Lfresh` against `Tmax = puny`);
-   !! 5. the zap fluxes are ADDED to the cell flux accumulators;
-   !! 6. the cell aggregates are refreshed (`itd_aggregate_cell`).
+   !! **What reaches the ocean.** Removed mass, salt and heat go to the ocean per unit CELL area (not weighted by
+   !! `aicen_init`): `fresh += rhoi*vicen/dt` (+ snow), `fsalt += rhoi*vicen*ice_ref_salinity*0.001/dt`,
+   !! `fhocn += sum qice*vicen/nilyr/dt` (+ snow), NEGATIVE because enthalpies are negative. So removed mass, salt
+   !! and energy equal `dt` times the increments of `fresh`, `fsalt`, `fhocn`. Rebin and remap emit nothing.
    !!
-   !! **What reaches the ocean.**  A removed category hands its mass, salt and
-   !! heat to the ocean, per second and per unit CELL area (a zap is a per-cell
-   !! term: not weighted by `aicen_init`), with the Icepack signs of the flux
-   !! slot: `fresh += rhoi*vicen/dt` (+ snow `rhos*vsnon/dt`), positive into the
-   !! ocean; `fsalt += rhoi*vicen*ice_ref_salinity*0.001/dt`, positive
-   !! salinifying (`saltflux_option = "constant"`, the only form the
-   !! configuration accepts); `fhocn += sum_k qice(k)*vicen/nilyr/dt` (+ snow
-   !! `qsno*vsnon/nslyr/dt`), NEGATIVE because the enthalpies are negative (the
-   !! ocean spends heat melting what was removed).  Hence the closure the tests
-   !! pin: mass, salt and energy removed from the state equal `dt` times the
-   !! increments of `fresh`, `fsalt`, `fhocn`.  The remapping and the rebin move
-   !! quantities between categories and emit nothing.
+   !! **Quirks kept verbatim.** (a) `zap_small_areas` updates `aice0`, not `aice`, for a removed category; its round-off
+   !! test reads the entry `aice`; true aggregates are recomputed from the final state. (b) An empty cell
+   !! (`aice < itd_area_min`) is zapped in all categories: no flux, tracers normalised. (c) The round-off scaling
+   !! passes `aice - 1` and the entry `aice`.
    !!
-   !! **Quirks kept verbatim.**  (a) Upstream's `zap_small_areas` updates the open
-   !! water `aice0` for a removed category but NOT `aice`; its round-off-excess test
-   !! reads the `aice` of the entry (before the rebin).  The port keeps that
-   !! decision on the entry `aice` and then recomputes the TRUE aggregates from the
-   !! final state (the intermediate `aice`, `aice0` of the packed form are
-   !! upstream's).  (b) An empty cell (`aice < itd_area_min`) is "zapped" in all
-   !! categories: no flux (the removed quantities are zero) but the category
-   !! tracers are normalised (`Tsfc = Tf`, `qice = qsno = sice = 0`).  (c) The
-   !! round-off scaling passes `aice - 1` and the entry `aice` of the cell to
-   !! every category.
+   !! **Errors.** Non-finite state, `Tf` or `dt`, or `ncat > ICE_NCAT_MAX`: `ICE_ERR_NONFINITE`, nothing touched.
+   !! `ICE_ERR_AICE_RANGE` and `ICE_ERR_AICEN_NEG` add no flux. All three are FATAL and UNRECOVERABLE: the kernel
+   !! works in place, so the state is written and aggregates are stale.
    !!
-   !! **Errors.**  Non-finite state or tracer, a non-finite `Tf`, `dt` not finite
-   !! and positive, or `ncat > ICE_NCAT_MAX`: `ICE_ERR_NONFINITE`, nothing is
-   !! touched, nothing is zapped (a comparison with NaN is false, so a NaN
-   !! category would otherwise be neither "small" nor out of range: it is caught
-   !! up front instead).  `ICE_ERR_AICE_RANGE` and `ICE_ERR_AICEN_NEG` leave the
-   !! state as the rebin left it and add no flux.  All three are FATAL and
-   !! UNRECOVERABLE: the kernel works in place, so it cannot "not commit" -- after
-   !! a fatal bit the rebinned state is already written, the aggregates are stale
-   !! (not refreshed) and the fluxes are not incremented.  The run must stop; the
-   !! cell is not to be used.  `aicen < -puny` is checked for every category
-   !! BEFORE any zap (upstream interleaves check and zap, and aborts anyway).
-   !! The re-check of `aice > 1 + puny` inside upstream's `zap_small_areas` is
-   !! unreachable (the entry check used the same `aice`) and is not ported.
-   !!
-   !! **Forms.**  `itd_cleanup` works on one packed column (`aicen(ncat)`,
-   !! `trcrn(ldt, ncat)`; host reference and tests) and returns upstream's
-   !! intermediate `aice`, `aice0`.  `ice_cleanup_itd_cell` is the GPU form: cell
-   !! `(i, j)` of the SoA state, IN PLACE, no column gathered (a category is
-   !! zeroed where it lies), the fluxes added into `fresh(nx,ny)`, `fsalt`,
-   !! `fhocn`, the true aggregates refreshed through `itd_aggregate_cell` when
-   !! `do_aggregate` is true.  Upstream's clean-up does NOT aggregate (the step
-   !! driver aggregates once after the thermodynamics and once after the ridging):
-   !! a driver that does so passes `do_aggregate = .false.` and the aggregate
-   !! outputs are then left untouched.
-   !!
-   !! **Two exact shortcuts of the cell form** (bitwise equal to the general path; the packed
-   !! form has none, it is the reference). (1) A cell whose every category area, ice volume and
-   !! snow volume is exactly 0 (with `limit_aice`) is "zapped" in all categories by the general
-   !! path with zero quantities: no flux except `x + 0` (a `-0` flux becomes `+0`), tracers
-   !! normalised. The shortcut writes each normalised value only where its bit pattern differs,
-   !! and the known aggregates directly. (2) `itd_rebin_cell` is not called when no category is
-   !! out of its bin by the very predicates the rebin uses (its gather and write-back would be
-   !! an identity). `ice_cleanup_itd_step` is the host shim of the one `do concurrent` over the
-   !! owned cells. Packed and cell forms run the same arithmetic in the same order (bitwise
-   !! equal on CPU builds).
-   !!
-   !! Upstream branches dropped as inert (BL99 `ktherm = 1`, no ponds, aerosols, isotopes,
-   !! floe-size distribution or BGC): the pond water flux (`tr_pond_topo`, `fpond`), aerosol and
-   !! isotope fluxes and zeroing (`tr_aero`, `tr_iso`), the skeleton and layer BGC zaps
-   !! (`skl_bgc`, `z_tracers`), `first_ice`, the brine-height reset (`tr_brine`), the
-   !! snow-density and snow-grain tracer resets (`snwredist`, `snwgrain`), and
-   !! `saltflux_option = "prognostic"` (refused by the configuration; the salt flux uses the
-   !! reference salinity). Deviation: the optional-argument defaults (`limit_aice`, `dorebin`)
-   !! are explicit logical arguments.
+   !! **Forms.** `itd_cleanup` is the packed-column reference; `ice_cleanup_itd_cell` is the GPU cell form, calling
+   !! `itd_aggregate_cell` when `do_aggregate`. Dropped as inert: ponds, aerosols, isotopes, FSD, BGC, and
+   !! `saltflux_option = "prognostic"` (refused).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp

@@ -19,66 +19,31 @@ module rdb_ice_itd_linear
    ! Elizabeth C. Hunke (LANL), C. M. Bitz (UW).
    ! Physics: Lipscomb (2001, JGR 106 13989); Bitz et al. (2001, JGR 106 2441).
    !
-   !! **Remapping.**  After the vertical thermodynamics every category `n` has
-   !! changed its mean thickness from `hicen_init(n) = vicen_init/aicen_init`
-   !! to `hicen(n)` by `dhicen(n)`.  `itd_linear_plan` moves the category
-   !! boundaries `hbnew(n) = hin_max(n) + (growth rate at the boundary)` by
-   !! interpolating `dhicen` linearly in the initial thickness between the two
-   !! neighbouring categories (Lipscomb 2001), fits `g(h)` (area per unit
-   !! thickness; `itd_fit_line`) in every category on the NEW boundaries, and
-   !! integrates `g` and `h*g` over the part of each new category that now lies
-   !! across a FIXED boundary `hin_max(n)`: that is the area `daice(n)` and
-   !! volume `dvice(n)` handed from `donor(n)` to the other side.  The
-   !! category-1 treatment is the one of upstream: a melting category 1
-   !! (`dhicen(1) < 0`) loses the area of the sliver of `g(h)` below `|dh0|`
-   !! (volume conserved, so the remaining ice thickens; no flux), a growing one
-   !! lifts the lower edge `hbnew(0) = min(dh0, hin_max(1))`.  The transfers are
-   !! trimmed (nothing for increments below `puny` of the donor, the whole
-   !! category above `1 - puny`) and applied by `itd_shift_ice` with the snow
-   !! enthalpy offset `rhos*Lfresh`.  Last, `hi_min`: a category 1 thinner than
-   !! `hi_min` gives up area (volume conserved) until its thickness is `hi_min`.
+   !! **Remapping.** After thermodynamics each category `n` has changed its mean thickness from `hicen_init(n)` to
+   !! `hicen(n)`. `itd_linear_plan` moves the boundaries `hbnew(n)` by interpolating `dhicen` linearly in the initial
+   !! thickness (Lipscomb 2001), fits `g(h)` per category (`itd_fit_line`) on the NEW boundaries, and integrates `g` and
+   !! `h*g` across each FIXED boundary `hin_max(n)`: the area `daice(n)` and volume `dvice(n)` handed from `donor(n)`.
+   !! Category 1 follows upstream (a melting category 1 loses the sliver below `|dh0|`, volume conserved, no flux). Transfers
+   !! are trimmed and applied by `itd_shift_ice` with the snow enthalpy offset `rhos*Lfresh`. Last, a category 1 thinner
+   !! than `hi_min` gives up area (volume conserved) until it reaches `hi_min`.
    !!
-   !! **Fallback.**  The remap is abandoned for the cell (state untouched,
-   !! `ICE_ERR_REMAP_FALLBACK` counted) when a new boundary no longer lies between the
-   !! mean thicknesses of its two categories or outside `[hin_max(n-1),
-   !! hin_max(n+1)]` (very fast growth or melt), or when the initial mean
-   !! thicknesses of two populated neighbours are not increasing
-   !! (`ICE_ERR_ITD_HBNEW_ORDER`, which upstream aborts on; counted unless the
-   !! fatal knob folds it in).  The caller then rebins (`itd_rebin`) -- the
-   !! post-thermo cleanup does that for every cell -- or asks for it here with
+   !! **Fallback.** The remap is abandoned for the cell (state untouched, `ICE_ERR_REMAP_FALLBACK` counted) when a new
+   !! boundary leaves its neighbours' mean thicknesses, or when populated neighbours are not increasing
+   !! (`ICE_ERR_ITD_HBNEW_ORDER`, which upstream aborts on). The caller then rebins (`itd_rebin`), or asks with
    !! `rebin_fb = .true.`.
    !!
-   !! **Validity of the output.**  The remapped state is valid only AFTER the post-thermo
-   !! cleanup.  A category drained by a transfer carries an ill-conditioned intensive tracer
-   !! (a small difference of two large extensive products divided by a small area) until the
-   !! small-area zap removes it, and a fallback cell may have categories outside their bins
-   !! until it is rebinned.  The therm2 driver (`rdb_ice_therm2`) therefore tests that a fallback cell ends
-   !! inside its bins after the cleanup.  An emptied category's snow enthalpy is `-rhos*Lfresh`
-   !! after a remap (upstream's offset) but 0 after a rebin.  An out-of-range `ncat` (`< 1` or
-   !! `> ICE_NCAT_MAX`) is reported under `ICE_ERR_NONFINITE`, like every other invalid input.
+   !! **Validity.** The remapped state is valid only AFTER the post-thermo cleanup: a drained category carries an
+   !! ill-conditioned intensive tracer until the small-area zap removes it. `rdb_ice_therm2` tests that a fallback cell
+   !! ends inside its bins after cleanup. An emptied category's snow enthalpy is `-rhos*Lfresh` after a remap, 0 after a rebin.
    !!
-   !! **Errors and state.**  A non-finite input (area, volume, tracer, `Tf`)
-   !! ORs `ICE_ERR_NONFINITE` and leaves the state untouched.  A refused shift
-   !! (`ICE_ERR_ITD_SHIFT_RANGE`, fatal) leaves the cell UNSPECIFIED (the cell
-   !! form happens to leave it untouched, the packed form may already carry the
-   !! category-1 melt loss; callers must not rely on either) and `aice`, `aice0`
-   !! NaN.  No output is double-buffered.
+   !! **Errors.** A non-finite input, or `ncat` outside `1..ICE_NCAT_MAX`, ORs `ICE_ERR_NONFINITE` and leaves the state
+   !! untouched. A refused shift (`ICE_ERR_ITD_SHIFT_RANGE`, fatal) leaves the cell UNSPECIFIED and `aice`, `aice0` NaN.
    !!
-   !! **Forms.**  `itd_linear_itd` works on one packed column
-   !! (`aicen(ncat)`, `trcrn(ldt, ncat)`; host reference and tests).
-   !! `ice_linear_itd_cell` is the GPU form: cell `(i, j)` of the SoA state
-   !! arrays, in place, tracers through `ice_trcr_get/set`, three `ncat`
-   !! vectors (`aicen, vicen, vsnon`) of per-thread scratch plus the plan
-   !! (`ICE_NCAT_MAX`-sized locals, no automatic arrays); both are
-   !! `pure` and `!$acc routine seq`.  `ice_linear_itd_step` is the host shim
-   !! of the flat `do concurrent` over the owned cells.  The two forms run the
-   !! same operations in the same order (bitwise equal on CPU builds).
+   !! **Forms.** `itd_linear_itd` is the packed-column host reference; `ice_linear_itd_cell` is the GPU cell form, in place.
+   !! Both are `pure`, `!$acc routine seq` and run the same operations in the same order (bitwise equal on CPU builds).
    !!
-   !! Upstream branches dropped as inert (BL99 `ktherm = 1`, no ponds (`fpond`, `dpnd_melt`), no
-   !! snow-density tracer (`snwredist`, `rhosmin`), no brine height, no strata tracers) and the
-   !! optional `conserv_check` (reproduced as test ledgers). Deviation: upstream leaves
-   !! `hbnew(n)` undefined when the order check aborts; here it is `hin_max(n)` and the remap is
-   !! abandoned.
+   !! Dropped as inert (BL99 `ktherm = 1`, no ponds, snow-density or strata tracers, no brine height), and the optional
+   !! `conserv_check`. Deviation: `hbnew(n)` is `hin_max(n)` where upstream leaves it undefined.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
