@@ -1,38 +1,22 @@
 !! Pre-create initial-STATE injection (h / u / v / tracer concentrations).
 module rdb_ocean_ic_inject
-   !! A caller building an initial condition in memory (Python's
-   !! `Model.stage_h` / `stage_u` / `stage_v` / `stage_tracer`, or a Fortran
-   !! caller filling `ocean_engine_t%staged_*` directly) hands the library
-   !! interior-sized arrays in the pending-create window.  `engine_setup`
-   !! calls `ocean_ic_apply_staged` ONCE, right after the built-in IC seed and
-   !! BEFORE the sponge reference snapshot, so every setup-time snapshot and
-   !! derivation (sponge `ref_tracer`/`u_ref`/`v_ref`, land-face masking,
-   !! tidal-mixing fold, wet/dry mask, the init-time seam exchange and
-   !! `enter_data`) sees the user's fields instead of the built-in ones.
-   !!
-   !! Everything here is HOST-side plain `do` loops: the call precedes
-   !! `ocean_state_enter_data`, so no device copies exist yet and none are
-   !! made (`mem:separate` safe by construction).
+   !! A caller's in-memory initial state (Python `Model.stage_h`/`stage_u`/`stage_v`/
+   !! `stage_tracer`, or `ocean_engine_t%staged_*`) is applied by `ocean_ic_apply_staged`
+   !! ONCE in `engine_setup`, after the built-in IC seed and BEFORE the sponge snapshot, so
+   !! every setup-time snapshot and derivation sees the user's fields. The loops are HOST-side
+   !! and run before `ocean_state_enter_data`, so no device copies exist.
    !!
    !! ## Order (load-bearing)
-   !! 1. `h` first — validated (finite, `h > 0` on wet cells; column sum
-   !!    within `IC_H_COLUMN_RTOL` of the water column).  Tracers NOT staged
-   !!    keep their CONCENTRATION (stored directly; untouched).
-   !! 2. Staged tracers: `c = conc` (the value `rdb_ocean_set_tracer`
-   !!    forms), against the NEW `h`, so staging order is irrelevant.
-   !! 3. `u` / `v` on the interior faces.
-   !! 4. Ghosts: periodic wrap on a periodic axis, zero-gradient at every
-   !!    other edge (never `h = 0` ghosts: the EOS would fall back to rho0 and
-   !!    manufacture a density jump at wall-adjacent faces).
-   !! 5. Pseudo-salt re-seeded from S unless pseudo-salt itself was staged.
-   !! 6. EOS, gated by `thermo_active` exactly as the step gates it, so
-   !!    `rho_layer` is current for the sponge snapshot while a prescribed
-   !!    `layer_rho_init` is left alone when thermodynamics are off.
+   !! 1. `h` first, validated (finite, `h > 0` on wet cells, column sum within `IC_H_COLUMN_RTOL`).
+   !!    Unstaged tracers keep their stored concentration.
+   !! 2. Staged tracers: `c = conc` against the NEW `h`, so staging order is irrelevant.
+   !! 3. `u` / `v` on interior faces.
+   !! 4. Ghosts: periodic wrap on periodic axes, zero-gradient elsewhere (never `h = 0`
+   !!    ghosts, which fake a density jump at walls).
+   !! 5. Pseudo-salt re-seeded from S unless staged.
+   !! 6. EOS gated by `thermo_active`, as the step gates it.
    !!
-   !! Nothing staged => the first statement returns: bit-identical to the
-   !! ordinary create.
-   !!
-   !! Single-rank only: staged arrays are the whole (global) interior.
+   !! Nothing staged returns at once: bit-identical to an ordinary create. Single-rank only.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_error_ring, only: fail

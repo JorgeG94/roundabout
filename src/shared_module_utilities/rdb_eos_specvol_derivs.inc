@@ -1,25 +1,9 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_eos_specvol_derivs.inc -- the specific-volume sensitivities dSV/dT and dSV/dS of the
-! active equation of state at a point (`rdb_eos :: eos_specvol_derivs`) and the fused Roquet
-! points it dispatches to, as inlinable bodies.
-!
-! `#include` in the `contains` section of a module that evaluates them inside a `do concurrent`
-! kernel, AFTER `#include "rdb_teos10_ct.inc"` (the Roquet points call
-! `rdb_ct_from_pt_derivs`).  `rdb_eos` includes it (`eos_specvol_derivs`,
-! `roquet_model_ct_derivs`, `roquet_spv_point` and `roquet_rho_point` are thin wrappers over
-! these bodies), as does the kappa-shear column solve (`rdb_ocean_kappa_shear`), which calls it
-! at every interface of every column.  Measured there (nvfortran, V100, benchmark_ale_large):
-! the out-of-line `rdb_eos` routine and the `rdb_teos10_convert` call under it stayed real device
-! calls with stack frames, ~11 % of the kernel's stall samples.
-!
-! The consuming module must already have in scope: `wp`; `eos_t`, `EOS_VARIANT_ROQUET_SPV`,
-! `EOS_VARIANT_ROQUET_RHO`, `EOS_VARIANT_WRIGHT_97`, `TS_CONS_ABS`, `WRIGHT_A1`, `WRIGHT_A2`,
-! `WRIGHT_B0 .. WRIGHT_B5`, `WRIGHT_C0 .. WRIGHT_C5`; the Roquet SpV table `SPV*` with its
-! derivative tables `ALP*` and `BET*`; the density table `RHO*` with `RALP*` and `RBET*`;
-! `ROQ_V00 .. ROQ_V05`, `ROQ_RHO_R00 .. ROQ_RHO_R05`, `ROQ_RDELTAS`, `ROQ_RHO_RDELTAS`,
-! `ROQ_R1_S0`, `ROQ_SR_FACTOR` (all from `rdb_eos`); and `rdb_teos10_ct.inc`.  Everything here
-! is `pure` and device-callable.  Do NOT add state, logging, or anything impure.
+! rdb_eos_specvol_derivs.inc: dSV/dT and dSV/dS of the active EOS at a point (`eos_specvol_derivs`)
+! and the fused Roquet points it dispatches to, as inlinable bodies. `#include` in a module's
+! `contains`, AFTER `rdb_teos10_ct.inc`, with the `rdb_eos` tables in scope. Pure and
+! device-callable: do NOT add state, logging or impure code.
 
    pure subroutine rdb_svd_model_ct_derivs(T_pt_svd, S_sp_svd, SR_svd, CT_svd, dct_dpt_svd, dct_dsr_svd, cons_svd)
       !$acc routine seq
