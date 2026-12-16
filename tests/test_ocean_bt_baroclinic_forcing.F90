@@ -4,54 +4,28 @@
 module test_ocean_bt_baroclinic_forcing
    !! ### The defect this gates
    !!
-   !! The split solver built the barotropic substep's frozen forcing as
-   !! `F_bt_fast = F_bt - <PGF>_h`: the WHOLE thickness-weighted depth mean
-   !! of the layer pressure force was taken out, on the reading that the
-   !! substep's own `-g*grad(eta)` replaces it.  That is only true for a
-   !! barotropic pressure field.  The layer PGF of a sloping density field
-   !! has a depth mean of its own — the bottom-pressure gradient, whose
-   !! curl over topography is JEBAR — and `apply_bt_correction` subtracts
-   !! `dt*F_bt` from every layer, so it was removed from the layers too:
-   !! the depth mean ended every stage at `u_bt^end`, which never felt it.
-   !! Every baroclinic test still passed (the layer SHEAR was right) and
-   !! every flat-bottom rest test still passed (no density gradient, no
-   !! depth-mean PGF).  On the global 1-degree WOA13 spin-up it held Drake
-   !! Passage at 0.2 Sv on day 1 where MOM6, forced by the same density
-   !! field alone, surges to -188 Sv and settles near 160 Sv.
+   !! A split solver that freezes `F_bt_fast = F_bt - <PGF>_h`, which removes the whole depth
+   !! mean of the layer PGF. That holds only for a barotropic pressure field. A sloping density
+   !! field has a depth-mean PGF of its own (the bottom-pressure gradient, whose curl over
+   !! topography is JEBAR), and `apply_bt_correction` then removed it from the layers too. The
+   !! baroclinic-shear and flat-bottom rest tests passed regardless.
    !!
-   !! MOM6 keeps the full `PFu` in `BT_force` (`BT_force_u += wt_u*
-   !! bc_accel_u`, where the slow-step acceleration `bc_accel` sums the
-   !! Coriolis, pressure-gradient and horizontal-viscosity terms,
-   !! `CAu + PFu + diffu`) and lets the barotropic loop see only
-   !! the ANOMALY `-gtot*grad(eta - eta_PF)` about the free surface the
-   !! slow PGF was built on (`btloop_find_PF`).  `[ocean.bt]
-   !! bc_pgf_forcing` (default on) is that split: the forcing sheds only
-   !! the free-surface term the slow PGF itself carries (none for the
-   !! surface-relative Montgomery / FV-lite forms, `g*grad(eta_PF)` for
-   !! FV-MOM6), see `set_fast_forcing_eta_pf`.
+   !! The fix follows MOM6: the full PFu stays in the barotropic forcing, and the barotropic loop
+   !! sees only the anomaly about the free surface the slow PGF was built on (`[ocean.bt]
+   !! bc_pgf_forcing`, default on; see `set_fast_forcing_eta_pf`).
    !!
-   !! ### The case, and the analytic answer
+   !! ### The case and the analytic answer
    !!
-   !! A flat-bottomed (H = 1000 m) re-entrant channel, periodic in x,
-   !! walled in y, f = 0, no wind, no drag, no viscosity, at rest with
-   !! `eta = 0`, sigma layers, and a temperature
-   !! `T = T_ref + dT*cos(2*pi*x/L)` that is UNIFORM IN DEPTH — so the
-   !! density anomaly `rho'(x)` is the same in every layer and there is no
-   !! vertical stratification for anything to adjust against.  The
-   !! hydrostatic pressure anomaly is `p'(z) = -g*rho'*z` and its depth
-   !! mean gradient
+   !! Flat-bottomed (H = 1000 m) periodic re-entrant channel, walled in y, f = 0, no wind, drag or
+   !! viscosity, at rest with `eta = 0`. `T = T_ref + dT*cos(2 pi x/L)` is uniform in depth, so the
+   !! density anomaly is the same in every layer. The depth-mean acceleration at t = 0 is
    !!
-   !!     dU/dt = -(1/rho_0) (1/H) int_{-H}^{0} d(p')/dx dz
-   !!           = -(g H / (2 rho_0)) d(rho')/dx
+   !!     dU/dt = -(g H / (2 rho_0)) d(rho')/dx
    !!
-   !! is the barotropic acceleration at t = 0, evaluated here on the
-   !! model's own discrete `rho_layer` (face difference over `dx`).  After
-   !! ONE outer step of `dt` the depth-mean face velocity is `a*dt` up to
-   !! the free surface the acceleration itself raises: `eta ~ -H*da/dx*dt^2/2`
-   !! pushes back with `g*grad(eta)*dt/2`, a relative `(c*k*dt)^2/4` with
-   !! `c = sqrt(g H)` and `k = 2*pi/L` (0.14 % here).  The asserted
-   !! tolerance is `(c*k*dt)^2 + 1e-3`; the legacy split gives a ratio of
-   !! ZERO to round-off, which is the fails-before half, kept as a control.
+   !! evaluated on the model's discrete `rho_layer`. After one step `dt` the depth-mean face
+   !! velocity is `a*dt`, less the free-surface feedback: a relative `(c*k*dt)^2/4`, where
+   !! `c = sqrt(gH)` and `k = 2 pi/L`. The asserted tolerance is `(c*k*dt)^2 + 1e-3`. The legacy
+   !! split gives a ratio of zero, which is kept as the control.
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -254,11 +228,9 @@ contains
    end subroutine run_case
 
    pure function ratio_tol() result(tol)
-      !! `(c*k*dt)^2 + 1e-3`: the free surface the acceleration raises
-      !! within the step pushes back by a relative `(c*k*dt)^2/4`; the
-      !! factor 4 and the 1e-3 cover the scheme's own O(dt^2) stage
-      !! weighting.  5.6e-3 + 1e-3 = 6.6e-3 here; measured |1 - ratio| is
-      !! 9.4e-4 (pred_corr) and 3.7e-3 (ssp_rk2), both PGF forms.
+      !! `(c*k*dt)^2 + 1e-3`: the free surface the acceleration raises within the step pushes back
+      !! by a relative `(c*k*dt)^2/4`. The factor 4 and the 1e-3 cover the scheme's own O(dt^2)
+      !! stage weighting.
       real(wp) :: tol
       tol = (sqrt(GRAVITY*H_BED)*(TWO_PI/(real(NX_PHYS, wp)*DXY))*DT)**2 + 1.0e-3_wp
    end function ratio_tol
@@ -308,8 +280,8 @@ contains
    subroutine test_legacy_control(error)
       !! The defect, kept as a control: `bc_pgf_forcing = .false.` removes
       !! the whole depth-mean PGF from the barotropic forcing and the depth
-      !! mean does not move (measured ratio 4e-7, second-order advection,
-      !! where the analytic answer is 1).  This arm runs the pre-fix code
+      !! mean does not move (a ratio near zero, from second-order
+      !! advection, where the analytic answer is 1).  This arm runs the pre-fix code
       !! path verbatim, so it is the fails-before half of the gate.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: rmin, rmax, amax

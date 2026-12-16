@@ -1,32 +1,18 @@
-!! MPI integration test for the ocean staggered halo exchange.
+!! MPI integration test for the ocean staggered halo exchange. Branches on the launched rank count:
+!!   nprocs == 4 : 2x2 non-periodic grid. The global-index signature fill
+!!     (value = gi*10000 + gj*100 + k) makes every ghost's expected value independent of the rank
+!!     that supplied it, so any index-map error in pack/unpack fails. Covers side ghost bands,
+!!     corner ghost blocks (the two-pass invariant) and duplicated seam faces.
+!!   nprocs == 2 : px=2, periodic_x. The signature field is built once as a single-rank periodic
+!!     reference and once as rank-local arrays exchanged via `ocean_halo_*`. The full local window,
+!!     ghosts included, must match the reference bit-exactly.
+!!   nprocs == 1 : D0 gate. Periodic exchanges must be bit-identical to the matching
+!!     `ocean_periodic_wrap_*` kernel; non-periodic exchanges must leave the array unchanged.
+!!   other       : skip and pass.
 !!
-!! Branches on the launched rank count:
-!!   nprocs == 4 : 2x2 non-periodic grid.  GLOBAL-INDEX-SIGNATURE fills
-!!     (value = gi*10000 + gj*100 + k) so every ghost's expected value is
-!!     computable independently of which rank supplied it — any index-map
-!!     error in a pack/unpack fails loudly.  Covers centre_2d, centre_3d,
-!!     face_x_2d/3d, face_y_2d/3d, bt_group_2d; asserts side ghost bands,
-!!     CORNER ghost blocks (the D2 two-pass invariant), and the duplicated
-!!     seam faces.
-!!   nprocs == 2 : px=2, periodic_x.  Strongest check: the same signature
-!!     field is built once as a full-domain single-rank array wrapped with
-!!     the ocean_periodic_wrap_* kernels (the 1-rank reference), and once
-!!     as rank-local arrays exchanged via ocean_halo_*; the rank's FULL
-!!     local window (ghosts included) must match the reference window
-!!     BIT-EXACTLY.  Uses a periodic-consistent fill (signature of
-!!     mod(gi-1, NXG)+1) so the two identified copies of the wrap face
-!!     hold equal values regardless of ownership direction.
-!!   nprocs == 1 : D0 gate.  Periodic: each ocean_halo_* exchange must be
-!!     bit-identical to calling the matching ocean_periodic_wrap_* kernel
-!!     directly.  Non-periodic: every exchange must leave the array
-!!     bit-unchanged (no-op).
-!!   other       : skip + pass.
-!!
-!! All exchanges here pass `device_resident=.false.` (host mode): the test
-!! arrays are plain host locals with no `!$acc enter data` mapping, so on a
-!! GPU+MPI build the default device path would abort on `present(fld)`.
-!! The device-resident path is covered end-to-end on the GPU+MPI build by
-!! test_ocean_dyn_mpi's per-step exchanges (state device-mapped there).
+!! Exchanges use `device_resident=.false.` (host mode): the arrays are plain host locals with no
+!! `!$acc enter data` mapping, so the default device path would abort on `present(fld)` on a
+!! GPU+MPI build. The device-resident path is covered by `test_ocean_dyn_mpi`.
 #ifdef RDB_ENABLE_MPI
 program test_halo_ocean_mpi
    use rdb_constants, only: wp

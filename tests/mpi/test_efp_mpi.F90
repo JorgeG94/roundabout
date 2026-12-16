@@ -1,11 +1,11 @@
-!! MPI integration test for the PR-32 EFP reproducing-sum combine
+!! MPI integration test for the EFP reproducing-sum combine
 !! (`halo_allreduce_efp_list`).  Run with: mpirun -np 4 ./test_efp_mpi
 !!
 !! The ocean C-grid multi-rank halo is not production (CLAUDE.md: "Deferred:
 !! MPI multi-rank halo on the C-grid layout"), so this test does NOT drive a
 !! 4-rank ocean step and diff console text.  It tests the REDUCTION LAYER
 !! directly, which is what the roadmap's "reproduces across rank count /
-!! decomposition" criterion is actually about (plan SS9.4):
+!! decomposition" criterion is about:
 !!
 !!   Each of the 4 ranks builds its slab of a GLOBALLY-KNOWN field (a
 !!   deterministic closed form of the global (i,j,k) index spanning ~14
@@ -126,29 +126,14 @@ program test_efp_mpi
       if (rank == 0) write (*, *) "FAIL: i-split and j-split 4-rank combines disagree (bins differ)"
    end if
 
-   ! ---- Control (c): a plain double allreduce_sum over the SAME i-split
-   ! local partial sums SHOULD differ measurably from the EFP answer --
-   ! evidence that the adversarial ~14-decade field genuinely defeats naive
-   ! FP combination, i.e. that checks (a) and (b) above are not passing
-   ! vacuously.
+   ! ---- Control (c): a plain double allreduce_sum over the same i-split partials should differ
+   ! measurably from the EFP answer. That shows the ~14-decade field defeats naive FP
+   ! combination, so checks (a) and (b) are not vacuous.
    !
-   ! KNOWN FAILURE / FIXME: this control does NOT bite on the gfortran +
-   ! OpenMPI build on the DGX -- the naive sum lands within 1e-6 of the EFP
-   ! reference, so the field has lost its teeth for this rank layout and
-   ! compiler.  It is a statement about the TEST INPUT, not about EFP: the
-   ! two real correctness assertions above (4-rank EFP combine bit-identical
-   ! to the single-rank sum, and i-split vs j-split agreement) both pass.
-   !
-   ! Downgraded to a WARNING rather than silenced, because the alternatives
-   ! are worse:
-   !   * CTest `WILL_FAIL` would count ANY failure as success and would
-   !     therefore mask a genuine EFP regression -- the exact opposite of
-   !     what this test is for;
-   !   * `DISABLED` would throw away checks (a) and (b), which are live and
-   !     valuable.
-   ! The real fix is to make the adversarial field adversarial again
-   ! (scale it off the rank count / summation width so naive combination
-   ! provably cancels), then restore this to a hard failure.
+   ! KNOWN FAILURE: on the gfortran + OpenMPI build the naive sum lands within 1e-6 of the EFP
+   ! reference for this rank layout. That is a property of the test input, not of EFP. It is a
+   ! WARNING, not silenced: CTest `WILL_FAIL` would mask an EFP regression and `DISABLED` would
+   ! drop checks (a) and (b). Fix: scale the field off the rank count, then make this a failure.
    call halo_allreduce_sum(local_fp_sum, global_fp_sum)
    if (abs(real(global_fp_sum, real64) - ref_real) < 1.0e-6_real64) then
       if (rank == 0) write (*, *) "WARNING (known, see FIXME above): naive FP allreduce_sum " &

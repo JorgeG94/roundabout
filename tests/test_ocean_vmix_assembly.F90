@@ -315,9 +315,8 @@ contains
       !!
       !! The guard runs BEFORE the clip (guard → clip → smooth) so a
       !! negative raw-closure value trips the guard regardless of the
-      !! background floor.  The old test set kv_bg = -1 to force the
-      !! negative through the clip — that hack is no longer needed and
-      !! was masking the ordering bug it was trying to work around.
+      !! background floor. Setting kv_bg = -1 to force a negative value through the clip would
+      !! mask an ordering bug, so this test does not do that.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -356,7 +355,7 @@ contains
       !! Minimal ocean_state_t setup shared by the PP81/KPP config-wiring
       !! tests below: grid + full ocean_state%init (allocates every slot,
       !! including vmix%kv/kt/ks/kd_bg — required BEFORE
-      !! configure_ocean_lateral's seed_backgrounds() re-derive, §2E) +
+      !! configure_ocean_lateral's seed_backgrounds() re-derive) +
       !! cartesian metrics (configure_ocean_lateral's ah_bg branch reads
       !! metrics_dx_min).  Mirrors `setup_state` in test_ocean_diag.F90.
       type(hgrid_t), intent(inout) :: grid
@@ -370,17 +369,12 @@ contains
    end subroutine setup_ocean_state
 
    subroutine test_pp81_knobs_reach_slot(error)
-      !! PR-9 §9.9.  All eight `[ocean.vmix]` pp81_*/kpp_* keys reach
-      !! `ocean_state%vmix` via the PRODUCTION `configure_ocean_lateral`
-      !! entry point — not by poking the slot directly (the exact gap the
-      !! audit found: `grep -rn "%vmix%rho0\|vmix%pp81\|vmix%ri_crit..."
-      !! src/` returned nothing outside tests/).  Also proves the
-      !! structural invariant (§2E trap) survives the copy: kv_bg tracks
-      !! the NEW pp81_nu_bg, kt_bg/ks_bg track the NEW pp81_kappa_bg, and
-      !! the seeded interior kv/kt arrays equal the NEW background — a
-      !! naive field-only copy without the `seed_backgrounds()` re-derive
-      !! would leave these at the OLD type-default, silently raising the
-      !! assembly floor above what the user asked for.
+      !! Every `[ocean.vmix]` pp81_*/kpp_* key must reach `ocean_state%vmix` through the
+      !! production `configure_ocean_lateral` path, not by setting the slot directly.
+      !! Also checks that `kv_bg` tracks `pp81_nu_bg`, `kt_bg`/`ks_bg` track `pp81_kappa_bg`,
+      !! and the seeded interior `kv`/`kt` equal the new background. A field-only copy that
+      !! skips `seed_backgrounds()` would leave them at the type default and silently raise
+      !! the assembly floor.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: ocean_state
@@ -425,7 +419,7 @@ contains
          call check(error, ocean_state%vmix%c_vt2 == C_VT2, "kpp_c_vt2 must reach vmix%c_vt2")
          if (allocated(error)) exit checks
 
-         ! Structural invariant (§2E).
+         ! Structural invariant.
          call check(error, ocean_state%vmix%kv_bg == NU_BG, &
                     "kv_bg must track the NEW pp81_nu_bg")
          if (allocated(error)) exit checks
@@ -445,11 +439,9 @@ contains
    end subroutine test_pp81_knobs_reach_slot
 
    subroutine test_pp81_defaults_bit_identical(error)
-      !! PR-9 §9.10.  A default `config_t` routed through
-      !! `configure_ocean_lateral` leaves every relevant `ocean_vmix_t`
-      !! field — including the seeded `kv`/`kt` arrays — bit-identical to
-      !! a bare `vmix%init()`.  House bit-identity contract in its
-      !! cheapest testable form: no default moved.
+      !! A default `config_t` routed through `configure_ocean_lateral` leaves every relevant
+      !! `ocean_vmix_t` field, including the seeded `kv`/`kt` arrays, bit-identical to a bare
+      !! `vmix%init()`. No default may move.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid_plain, grid_cfg
       type(ocean_state_t) :: state_plain, state_configured
@@ -498,14 +490,11 @@ contains
    end subroutine test_pp81_defaults_bit_identical
 
    subroutine test_pp81_alpha_changes_answer(error)
-      !! PR-9 §9.11 (analytical).  A single interface with a KNOWN N² and
-      !! KNOWN shear: assert `kv = pp81_nu_bg + pp81_nu0/(1+alpha*Ri)^2`
-      !! for two DIFFERENT alpha values set THROUGH THE CONFIG, against
-      !! the closed form (`rdb_ocean_vmix.F90:vmix_compute_pp81`).  Proves
-      !! the knob is not merely stored — PP81's Ri response tracks it.
-      !! (The existing `test_ocean_pp81.F90` suite sets vmix%pp81_* slot
-      !! fields directly; that is exactly why nobody noticed the
-      !! `[ocean.vmix]` keys did not exist — see PR-9 §2E.)
+      !! Analytical check: a single interface with known N² and shear. `kv = pp81_nu_bg +
+      !! pp81_nu0/(1+alpha*Ri)^2` is asserted for two different alpha values set through the config,
+      !! against the closed form (`rdb_ocean_vmix.F90:vmix_compute_pp81`). This shows the knob is
+      !! read, not merely stored. The slot-level suite `test_ocean_pp81.F90` sets `vmix%pp81_*`
+      !! directly and does not exercise these keys.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid1, grid2
       type(ocean_state_t) :: state1, state2
@@ -589,17 +578,14 @@ contains
       call state1%destroy(); call state2%destroy()
    end subroutine test_pp81_alpha_changes_answer
    subroutine test_split_derives_ks(error)
-      !! `vmix_split_kd_heat_salt` (PR-20) unconditionally overwrites `ks`
-      !! with `kt` over the FULL (nx, ny, nz+1) extent, including the
-      !! boundary interfaces k=1 and k=nz+1.  Seed `kt` with a recognisable
-      !! non-uniform interior field and `ks` with deliberate garbage so
-      !! the check proves an unconditional overwrite, not a merge.
+      !! `vmix_split_kd_heat_salt` must overwrite `ks` with `kt` over the full
+      !! (nx, ny, nz+1) extent, including the boundary interfaces k=1 and k=nz+1, not merge
+      !! into it. `kt` is seeded with a non-uniform interior field and `ks` with garbage,
+      !! so an unconditional overwrite is visible.
       !!
-      !! This is a strengthening of the existing gate tests, not a new
-      !! feature test: `test_defaults_passthrough` / `test_kd_max_clamps`
-      !! / `test_floor_applies` above seed `ks` INDEPENDENTLY of `kt` and
-      !! must stay green unmodified — that is itself proof the split
-      !! landed OUTSIDE `vmix_assemble` (§6.1 of the PR-20 plan).
+      !! The gate tests above (`test_defaults_passthrough`, `test_kd_max_clamps`,
+      !! `test_floor_applies`) seed `ks` independently of `kt`; the split runs outside
+      !! `vmix_assemble`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -630,12 +616,9 @@ contains
    end subroutine test_split_derives_ks
 
    subroutine test_smooth_ks_matches_kt(error)
-      !! Regression gate for the bit-identity trap: `kd_smooth_iterations
-      !! > 0` must smooth `ks` identically to `kt`, or a real config with
-      !! smoothing on would silently see `ks != kt` for no physical
-      !! reason (§2.3 / §9.5 of the PR-20 plan) — invisible at the
-      !! default `kd_smooth_iterations = 0`, so this is the one test
-      !! that would catch a forgotten third `vmix_smooth_121_impl` call.
+      !! Regression gate: `kd_smooth_iterations > 0` must smooth `ks` identically to `kt`, otherwise
+      !! a config with smoothing on sees `ks != kt`. The default `kd_smooth_iterations = 0` hides
+      !! this, so this test catches a missing third `vmix_smooth_121_impl` call.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

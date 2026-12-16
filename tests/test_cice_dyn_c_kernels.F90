@@ -1,41 +1,26 @@
-!! Coupling kernels of the C-grid EVP dynamics under the SIS2-derived ice state
-!! (CICE6 port D9.2): `rdb_ice_dyn_c` (sea-surface height, the forcing at E and
-!! N, the face-stress post-processing, `strocnT`) and the face blend of
-!! `rdb_ice_ocean_coupler` (`ice_ocean_stress_face_impl`).
+!! Coupling kernels of the C-grid EVP dynamics under the SIS2-derived ice state (CICE6 port D9.2):
+!! `rdb_ice_dyn_c` (sea-surface height, forcing at E and N, face-stress post-processing,
+!! `strocnT`) and the face blend of `rdb_ice_ocean_coupler` (`ice_ocean_stress_face_impl`).
 !!
-!! All cases run on a NON-UNIFORM lon-lat sector (dx varies with latitude, the
-!! areas differ face to face), so a kernel that secretly uses a uniform spacing
-!! or `dx*dy` fails here.  Every array a kernel touches is device-mapped
-!! (`mem:separate`) and results are pulled back with `update self` on the
-!! component arrays.
+!! All cases run on a non-uniform lon-lat sector (dx varies with latitude, areas differ face to
+!! face), so a kernel that assumes uniform spacing or `dx*dy` fails. Arrays are device-mapped
+!! (`mem:separate`), and component arrays are pulled back with `update self`.
 !!
 !! Cases:
-!!   * `tilt_closed_form`        the sea-surface slope of a field that is linear
-!!                               in the along-face distance is its coefficient
-!!                               (x from E, y from N), and a field that depends
-!!                               on the other axis only has zero slope; closed
+!!   * `tilt_closed_form`        slope of a field linear along the face is its coefficient; closed
 !!                               faces carry zero slope.
-!!   * `ocean_velocity_layers`   uniform per-layer ocean velocity: the face
-!!                               takes the first layer live in BOTH abutting
-!!                               columns (a vanished top layer is skipped), the
-!!                               along component and the tangential mean.
-!!   * `coriolis_wind_weight`    Coriolis mean of the two face end points on a
-!!                               field linear in latitude; the wind stress on
-!!                               the ice is the snapshot times the face mean
-!!                               concentration, equal to the preparation's `aiE`.
-!!   * `inputs_reference`        every output on every owned cell against an
-!!                               independent host transcription, on a random
-!!                               state with vanished layers.
-!!   * `post_and_strocnT`        `strocn/ai` where `ai > puny`, the mask
-!!                               mirrors, and `strocnT`: closed form for a
-!!                               uniform face stress, flux conservation
-!!                               `sum(A_T strocnT) = sum(A_E w_E)` for a random
-!!                               one with the wall faces empty.
-!!   * `stress_handoff_exact`    with no wind the ocean stress is exactly
-!!                               `-strocn` and `sum(area tau) = -sum(area
-!!                               strocn)` bitwise; with wind the ice part
-!!                               matches to rounding; faces outside the ice get
-!!                               the pure wind.
+!!   * `ocean_velocity_layers`   uniform ocean velocity: the face takes the first layer live in both
+!!                               columns (vanished top layers are skipped).
+!!   * `coriolis_wind_weight`    Coriolis mean of the face end points; wind stress on the ice is the
+!!                               snapshot times the face mean concentration (`aiE`).
+!!   * `inputs_reference`        every output on every owned cell matches an independent host
+!!                               transcription, on a random state with vanished layers.
+!!   * `post_and_strocnT`        `strocn/ai` where `ai > puny`; `strocnT` in closed form for a
+!!                               uniform face stress, and flux conservation
+!!                               `sum(A_T strocnT) = sum(A_E w_E)`.
+!!   * `stress_handoff_exact`    with no wind the ocean stress is exactly `-strocn`, bitwise; with
+!!                               wind it matches to rounding; faces outside the ice get the pure
+!!                               wind.
 module test_cice_dyn_c_kernels
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

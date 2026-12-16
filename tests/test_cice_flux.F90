@@ -52,8 +52,8 @@ module test_cice_flux
       !! Owned range.
 #ifdef RDB_GPU_OFFLOAD
    real(wp), parameter :: TOL_REL = 1.0e-12_wp
-      !! Offload build: FMA contraction on host and device (bounded by the measured
-      !! worst deviation, reported with `RDB_CICE_BENCH=1`).
+      !! Offload build: FMA contraction on host and device. The deviation is bounded by the
+      !! tolerance; the worst value is reported with `RDB_CICE_BENCH=1`.
 #else
    real(wp), parameter :: TOL_REL = 0.0_wp
       !! CPU build: exact (fixed summation order, no contraction).
@@ -283,7 +283,8 @@ contains
                  "per-category shape (nx,ny,ncat)")
       if (allocated(error)) goto 900
       call check(error, all(pt2(fx, 1) == 0.0_wp) .and. all(fx%snoicen == 0.0_wp), "inited to zero")
-      ! +2 aice_th, vice_th and +3 the history extras thx (cell) / 3*ncat thxn (per category): none zeroed by ice_flux_zero's canary loop
+      ! +2 aice_th, vice_th and +3 the history extras thx (cell) / 3*ncat thxn (per category): none
+      ! zeroed by ice_flux_zero's canary loop
       want = int(NX*NY, int64)*8_int64*(int(NCELL + 2 + 3, int64) + int((NCATF + 3)*NCAT, int64))
       if (allocated(error)) goto 900
       call check(error, fx%bytes() == want, "bytes() counts every array (closed form)")
@@ -742,13 +743,13 @@ contains
    end subroutine report
 
    subroutine synthetic_step(st, fx, led, area, seed, dt, kind, error)
-      !! One ice step the TEST applies: it perturbs the category state and sets the
-      !! cell flux accumulators so that the C.5 identities hold exactly (to
-      !! round-off) on the OWNED cells, with the external sources it also hands to
-      !! the ledger.  Ghost cells get unrelated garbage.  `kind` injects an
-      !! imbalance: 0 none, 1 water (`fresh += d`), 2 salt (`fsalt += d`),
-      !! 3 heat (`fhocn += d`), 4 NaN in `fresh`, 5 `evap += d`, 6 `fswthru += d`,
-      !! 7 `fsens += d` (an atmosphere term), 8 `flat += d` (must change NOTHING).  `d = DINJ(kind)` on cell (IS+1, JS+1).
+      !! One ice step the TEST applies: it perturbs the category state and sets the cell flux
+      !! accumulators so that the C.5 identities hold exactly (to round-off) on the OWNED cells,
+      !! with the external sources it also hands to the ledger.  Ghost cells get unrelated garbage.
+      !! `kind` injects an imbalance: 0 none, 1 water (`fresh += d`), 2 salt (`fsalt += d`), 3 heat
+      !! (`fhocn += d`), 4 NaN in `fresh`, 5 `evap += d`, 6 `fswthru += d`, 7 `fsens += d` (an
+      !! atmosphere term), 8 `flat += d` (must change NOTHING).  `d = DINJ(kind)` on cell (IS+1,
+      !! JS+1).
       type(ice_cice_state_t), intent(inout) :: st
       type(ice_flux_t), intent(inout) :: fx
       type(ice_ledger_mirror_t), intent(inout) :: led
@@ -831,7 +832,8 @@ contains
             s = lcg_next(s)
             flw_c = 100.0_wp + 200.0_wp*lcg_unit(s)
             he = he + dt*st%aice(i, j)*flw_c   ! incoming longwave on the ice fraction
-            ! flat is not in the heat line; the vapour leaves with its own enthalpy: + Lvap*evap (upstream's final energy)
+            ! flat is not in the heat line; the vapour leaves with its own enthalpy: + Lvap*evap
+            ! (upstream's final energy)
             atm = ((fx%fswabs(i, j) + fx%flwout(i, j)) + fx%fsens(i, j)) + st%p%c%Lvap*fx%evap(i, j)
             fx%fsalt(i, j) = -(s1 - s0)/dt
             fx%fresh(i, j) = (we - (m1 - m0))/dt + fx%evap(i, j)
@@ -919,10 +921,9 @@ contains
       real(wp) :: area(NX, NY)
       real(wp), parameter :: DT = 900.0_wp
       real(wp), parameter :: TOL = 1.0e-11_wp
-         !! Measured worst 3.1e-13 (CPU): the line scale is built from NET totals, and
-         !! cell changes of both signs cancel in them, so round-off of the per-cell
-         !! values (1e-16 of the state) shows up at ~1e-13 of the scale; 1e-11 leaves
-         !! a factor 30.  An injected imbalance is ~1e-6 of the scale.
+          !! The line scale is built from NET totals, and cell changes of both signs cancel in them,
+          !! so round-off of the per-cell values (1e-16 of the state) reaches ~1e-13 of the scale;
+          !! 1e-11 leaves a factor 30. An injected imbalance is ~1e-6 of the scale.
       real(wp) :: cf, cs, ch, cw, worst
       integer :: step, i, j
 
@@ -988,7 +989,8 @@ contains
          if (allocated(error)) return
          do line = 1, 3
             if (line == LINE_OF(kind) .or. (kind == 5 .and. line == 3)) then
-               ! an injected `evap` (kind 5) is also vapour enthalpy: it lands on the heat line as -Lvap*d*A*dt
+               ! an injected `evap` (kind 5) is also vapour enthalpy: it lands on the heat line as
+               ! -Lvap*d*A*dt
                want_res = real(SGN_OF(kind), wp)*inj
                if (kind == 5 .and. line == 3) want_res = -st%p%c%Lvap*inj
                if (.not. ieee_is_finite(led%res(line))) then
@@ -1065,18 +1067,16 @@ contains
    end subroutine test_ledger_refusals
 
    subroutine test_ledger_icepack(error)
-      !! Hand-built Icepack-sign columns, closed with the UPSTREAM expressions and
-      !! not with the ledger's own equation.  Per category and cell:
-      !!   mass:   d(rhoi*hi + rhos*hs) = (fsnow + evapn - freshn)*dt   (snow takes it),
-      !!           with pure sublimation (`evapn < 0`, `freshn = 0`) in a third of the cells;
-      !!   energy: dE_state = einp + Lvap*evapn*dt, einp = (fsurfn - flatn + fswint - fhocnn - fsnow*Lfresh)*dt,
-      !!           (upstream's final energy carries the vapour at -Lvap*evapn*dt),
-      !!           fsurfn = fswsfc + emis*flw + flwoutn + fsensn + flatn   (flwoutn < 0,
-      !!           fsensn, flatn positive downward), fswabsn = fswsfc + fswint + fswthrun.
-      !! The cell fluxes come from the real merge (`flw` reflected part included);
-      !! the caller-side sources are `W_ext = dt*A*aice*fsnow` and
-      !! `H_ext = dt*A*aice*(flw - Lfresh*fsnow)`.  ICE_NSLYR_MAX = 1, so the
-      !! energy sum with more than one snow layer cannot be exercised yet.
+      !! Hand-built Icepack-sign columns, closed with the UPSTREAM expressions (not the ledger's
+      !! own equation). Per category and cell:
+      !!   mass:   d(rhoi*hi + rhos*hs) = (fsnow + evapn - freshn)*dt (snow takes it), with pure
+      !!           sublimation (`evapn < 0`, `freshn = 0`) in a third of the cells;
+      !!   energy: dE_state = einp + Lvap*evapn*dt, einp = (fsurfn - flatn + fswint - fhocnn
+      !!           - fsnow*Lfresh)*dt; fsurfn = fswsfc + emis*flw + flwoutn + fsensn + flatn;
+      !!           fswabsn = fswsfc + fswint + fswthrun.
+      !! Cell fluxes come from the real merge (reflected `flw` included). `W_ext = dt*A*aice*fsnow`
+      !! and `H_ext = dt*A*aice*(flw - Lfresh*fsnow)`. ICE_NSLYR_MAX = 1: the energy sum with
+      !! more than one snow layer is not yet exercised.
       type(error_type), allocatable, intent(out) :: error
       type(ice_cice_state_t) :: st
       type(ice_flux_t), target :: fx
@@ -1084,9 +1084,9 @@ contains
       real(wp) :: area(NX, NY), flw(NX, NY)
       real(wp), parameter :: DT = 900.0_wp
       real(wp), parameter :: TOL = 1.0e-9_wp
-         !! Measured worst 2.6e-11: the snow enthalpy is rebuilt as (E + dE)/v, so the
-         !! round-off of E (1e8 J/m3 scale) is amplified by E/dE ~ 1e3 against the
-         !! line scale.  A wrong sign or a stray `flat` term is ~1e-1 of the scale.
+         !! The snow enthalpy is rebuilt as (E + dE)/v, so round-off of E (1e8 J/m3 scale) is
+         !! amplified by E/dE ~ 1e3 against the line scale; that is why TOL is 1e-9. A wrong sign or
+         !! a stray `flat` term is ~1e-1 of the scale.
       integer(int64) :: sd
       integer :: i, j, n, ierr, ierr_m
       real(wp) :: emis, lf, rhos, fsnow, ai, w_ext, h_ext, u
@@ -1158,8 +1158,8 @@ contains
                dm = (fsnow + evapn - freshn)*DT          ! per ice area [kg m-2]
                e_n = st%qsnon(i, j, n, 1)*vs0
                st%vsnon(i, j, n) = vs0 + aicen_n*dm/rhos
-               ! upstream: the energy check closes ice + vapour, efinal = -evap*Lvap + sum(h*q), so the STORED
-               ! enthalpy changes by einp + Lvap*evap*dt (evap = evapn*dt in kg m-2)
+               ! upstream: the energy check closes ice + vapour, efinal = -evap*Lvap + sum(h*q), so
+               ! the STORED enthalpy changes by einp + Lvap*evap*dt (evap = evapn*dt in kg m-2)
                st%qsnon(i, j, n, 1) = (e_n + aicen_n*(einp + st%p%c%Lvap*evapn*DT))/st%vsnon(i, j, n)
                fx%freshn(i, j, n) = freshn
                fx%evapn(i, j, n) = evapn

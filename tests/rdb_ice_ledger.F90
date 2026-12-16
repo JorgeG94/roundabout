@@ -1,68 +1,30 @@
 !! Single-rank test mirror of the sea-ice conservation ledger (roundabout-original; tests only).
 module rdb_ice_ledger
-   !! `ice_ledger_mirror_t` pulls, at a diagnostic cadence, the global sums of the
-   !! conserved ice quantities and of the accumulated ocean/atmosphere fluxes, and
-   !! reports the per-step closure residual of each line of the water, salt and heat balances.  It
-   !! holds scalars only; the sums are small `reduce(+)` kernels over the OWNED
-   !! cells (`rdb_ice_ledger_sums`), so the only host<-device traffic is a
-   !! handful of scalars, and only when `open`/`close` are called.  It never
-   !! changes the state or the fluxes.
+   !! `ice_ledger_mirror_t` holds scalars only: the sums are `reduce(+)` kernels over the
+   !! OWNED cells (`rdb_ice_ledger_sums`), read back in `open`/`close`.
    !!
-   !! **Quantities** (area-weighted totals over the owned cells, cell areas `A`
-   !! supplied by the caller):
-   !! `M = sum A*(rhoi*vice + rhos*vsno)` [kg], `Ssalt = sum A*rhoi*vice*Sref*1e-3`
-   !! [kg], `E = sum A*sum_n( sum_k qicen*vicen/nilyr + sum_k qsnon*vsnon/nslyr )`
-   !! [J].
+   !! **Quantities** (area-weighted over owned cells, areas `A` from the caller):
+   !! `M = sum A*(rhoi*vice + rhos*vsno)` [kg], `Ssalt = sum A*rhoi*vice*Sref*1e-3` [kg],
+   !! `E = sum A*sum_n(sum_k qicen*vicen/nilyr + sum_k qsnon*vsnon/nslyr)` [J].
    !!
-   !! **Lines** (Icepack signs, see `rdb_ice_flux_state`; the fluxes are the cell
-   !! accumulators, so the start-of-step `aicen_init` weight is already inside
-   !! them and is not applied again).  With `evap > 0` = condensation (mass
-   !! gain), `fsens`, `flat` positive downward, `flwout` negative and the
-   !! `flwout` merge already net of the reflected incoming longwave:
-   !! - water: `M1 - M0 = W_ext + dt*sum A*(evap - fresh)` (`fresh` already
-   !!   contains `evap`: pure sublimation, `evap < 0`, has `fresh = 0` and loses
-   !!   mass);
-   !! - salt:  `S1 - S0 = -dt*sum A*fsalt`;
-   !! - heat:  `E1 - E0 = H_ext + dt*sum A*(fswabs - fswthru + flwout + fsens - fhocn + Lvap*evap)`.
-   !! `flat` is NOT in the heat line: it cancels in upstream's `einp = (fsurfn - flatn
-   !! + fswint - fhocnn - fsnow*Lfresh)*dt` (`fsurfn` contains `flatn`; `fswabs =
-   !! fswsfc + fswint + fswthru`).  The latent term is `+Lvap*evap` because upstream's
-   !! final column energy carries the vapour at `-Lvap*evap*dt` and the energy check
-   !! closes ice plus vapour, so the STORED-state enthalpy changes by `einp +
-   !! Lvap*evap*dt` (`evap > 0` condensation; sublimation, `evap < 0`, lowers it).  `W_ext` and `H_ext` [kg, J] are the external sources the caller
-   !! integrates over the step:
-   !! `W_ext = dt*sum A*(fsnow*aice_init + frain*aice)` (snowfall on ice plus the
-   !! rain that passes through `fresh`);
-   !! `H_ext = dt*sum A*(aice_init*flw - Lfresh*fsnow*aice_init) - E_frz`, where
-   !! `aice_init*flw` is the incoming longwave weighted by the start-of-step area
-   !! (the merge stores `flwout - (1-emis)*flw` per area, so `sum_n aicen_init*
-   !! (emis*flw + flwoutn) = flwout_cell + aice_init*flw`), `-Lfresh*fsnow*aice_init`
-   !! is the falling-snow enthalpy and `E_frz = dt*sum A*frzmlt_pos` the bank energy
-   !! spent by new ice.  **The sign is MINUS** (settled in D11.5): new ice is the pure
-   !! latent enthalpy `-rhoi*Lfresh` per volume (Bitz and Lipscomb, 1999), so freezing a
-   !! bank of `E_frz` lowers the stored ice energy by `E_frz` (the ocean kept the heat: the
-   !! frazil clamp warmed the water back to freezing); an earlier version of this text said
-   !! `+ E_frz`.  The named-term ledger (`rdb_ice_ledger_terms`) books this as the `newice`
-   !! term `-rhoi*Lfresh*dt*sum A*frazil_vol`.  Upstream's form is followed (no second `aice_init` weight on the
-   !! atmosphere terms, no `flat` in the heat line, a vapour term, `- E_frz`).
-   !! The residual of a line is `LHS - RHS` (signed); its scale is the sum of the
-   !! absolute values of every term, and `rel_residual` is `|res|/scale`.  There
-   !! are no dropped-flux terms: this port conserves, so a non-zero residual is a
-   !! bug, never an accounted loss.
+   !! **Lines** (Icepack signs; fluxes are cell accumulators, so `aicen_init` is not
+   !! reapplied; `evap > 0` is condensation):
+   !! - water: `M1 - M0 = W_ext + dt*sum A*(evap - fresh)`, `fresh` already containing `evap`.
+   !! - salt:  `S1 - S0 = -dt*sum A*fsalt`.
+   !! - heat:  `E1 - E0 = H_ext + dt*sum A*(fswabs - fswthru + flwout + fsens - fhocn
+   !!          + Lvap*evap)`; `flat` is NOT here (it cancels against `fsurfn`).
+   !! `W_ext = dt*sum A*(fsnow*aice_init + frain*aice)`,
+   !! `H_ext = dt*sum A*(aice_init*flw - Lfresh*fsnow*aice_init) - E_frz`,
+   !! `E_frz = dt*sum A*frzmlt_pos`. The minus is deliberate: new ice is pure latent enthalpy
+   !! `-rhoi*Lfresh` per volume (Bitz and Lipscomb, 1999), so freezing lowers stored ice energy
+   !! by `E_frz`. The named-term ledger books it as `newice`.
    !!
-   !! **Cumulative interface sums.**  `cum_fresh/fsalt/fhocn/fswthru`
-   !! accumulate `dt*sum A*flux` over every closed step: the left-hand side of the
-   !! interface closure (what the ocean must have received).
+   !! Residual of a line is `LHS - RHS`; `rel_residual = |res|/scale`. Nothing is dropped, so a
+   !! non-zero residual is a bug. `cum_fresh/fsalt/fhocn/fswthru` accumulate `dt*sum A*flux`
+   !! over closed steps.
    !!
-   !! **Reproducibility / multi-rank.**  This whole-step MIRROR is a single-rank tool of the unit tests (plain `reduce(+)`
-   !! sums over the local tile: round-off accurate, not order-reproducible).  `open` takes the rank count; with more than
-   !! one rank the mirror is INVALID (`close` leaves `valid = .false.`, NaN residuals, `closed` false) because the tile
-   !! sums would silently under-count.  The MODEL's ledger is `rdb_ice_ledger_terms`, which runs on any rank count: its
-   !! sums are EFP values combined over the ranks in one collective per step and bitwise the one-rank numbers.  There is
-   !! no MPI here.
-   !!
-   !! **Non-finite input** propagates through the sums; `finite` is then
-   !! `.false.`, every residual is NaN and `closed` is `.false.`.
+   !! **Multi-rank:** single-rank only. With more than one rank `open` marks it invalid
+   !! (`valid = .false.`, NaN residuals): tile sums would under-count. Non-finite input is NaN too.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_ice_cice_state, only: ice_cice_state_t

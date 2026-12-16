@@ -1,37 +1,24 @@
-!! Unit tests for the BT-substep multiplicative drag damping
-!! (MOM6 `bt_rem_u` / `bt_rem_v`).
+!! Unit tests for the BT-substep multiplicative drag damping (MOM6 `bt_rem_u` / `bt_rem_v`).
 !!
-!! The damping factor is computed by `compute_bt_rem` (in
-!! `rdb_barotropic_coupling`) as
-!!     bt_rem_face = Htot_face / (Htot_face + r·HBBL·dt_inner)
-!! and is applied INSIDE the BT substep loop as
-!!     ubt_new = bt_rem · (ubt_old + dt·forces)
-!! Per substep this contributes a small drag; cumulative over many
-!! substeps it gives an exponential-like decay of the BT mode.
+!! `compute_bt_rem` (in `rdb_barotropic_coupling`) gives `bt_rem_face = Htot_face / (Htot_face +
+!! r·HBBL·dt_inner)`, applied inside the BT substep loop as
+!! `ubt_new = bt_rem · (ubt_old + dt·forces)`. Cumulated over substeps this is an exponential-like
+!! decay of the BT mode.
 !!
 !! Tests:
-!!   1. `bt_rem_unity_init` — fresh bt_work has bt_rem_u/v = 1.0
-!!      everywhere (so the substep multiplication is a no-op without
-!!      the knob fired).
-!!   2. `compute_bt_rem_formula` — given (r, HBBL, dt, h) the per-face
-!!      bt_rem matches the closed form `Htot/(Htot+r·HBBL·dt)`.
-!!   3. `compute_bt_rem_zero_drag` — r=0 ⇒ bt_rem = 1 everywhere
-!!      (no-op).
-!!   4. `compute_bt_rem_walls_unity` — wall faces (i=1, i=nx+1) keep
-!!      1.0 (no damping where velocity is zeroed).
-!!   5. `substep_applies_bt_rem` — drives the REAL
-!!      `barotropic_substep_nonlinear_interior` (not just the coefficient
-!!      formula): hand-set `bt_rem_u/v = 0.5`, one substep from a nonzero
-!!      rest-column IC with zero forcing must give EXACTLY u = 0.5*u0.
-!!      Closes the "both ends pass, the wire is never exercised" gap the
-!!      first four cases share (PR-29 plan §2.4) — for the ORIGINAL
-!!      `bt_substep_drag` knob too, not only the newer wave-drag one.
-!!   6. `warns_when_bdrag_not_linear` — `compute_bt_rem` reads only the
-!!      LINEAR coefficient `r`, so `substep_drag` under
-!!      `[ocean.bdrag] form /= "linear"` is a no-op (r = 0) or a drag
-!!      the slow step never applies.  `validate_config` WARNS (does not
-!!      refuse); this pins the predicate behind that warning and that the
-!!      configuration still validates.
+!!   1. `bt_rem_unity_init`           fresh `bt_rem_u/v` are 1 everywhere: a no-op without the knob.
+!!   2. `compute_bt_rem_formula`      per-face `bt_rem` matches `Htot/(Htot+r·HBBL·dt)`.
+!!   3. `compute_bt_rem_zero_drag`    r = 0 gives `bt_rem = 1` everywhere.
+!!   4. `compute_bt_rem_walls_unity`  wall faces keep 1: no damping where the velocity is zeroed.
+!!   5. `substep_applies_bt_rem`      drives the real `barotropic_substep_nonlinear_interior` with
+!!                                    `bt_rem = 0.5`; one substep with zero forcing gives exactly
+!!                                    `u = 0.5*u0`. Cases 1-4 check only the coefficient, so this
+!!                                    closes the wiring gap.
+!!   6. `warns_when_bdrag_not_linear` `compute_bt_rem` reads only the linear `r`, so `substep_drag`
+!!                                    with a non-linear `[ocean.bdrag] form` is a no-op, or its drag
+!!                                    is never applied.
+!!                                    `validate_config` warns and does not refuse; this pins the
+!!                                    predicate behind that warning.
 module test_ocean_bt_substep_drag
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
