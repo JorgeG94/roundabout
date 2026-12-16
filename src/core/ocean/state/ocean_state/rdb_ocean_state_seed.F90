@@ -788,17 +788,13 @@ contains
    end subroutine apply_layer_rho_init
 
    module subroutine seed_eady_ic(state, grid, cfg, ierr)
-      !! Eady-front overlay IC, on the flat-bottom, uniform-layer-split state from
-      !! `ocean_state_seed_from_cfg`. Sets `T(i,j,k) = T_ref + dT_dz·z(k) + dT_dy·(y_phys(j) −
-      !! y_mid)
-      !! + ε` and `u_face_x(i,j,k) = dU/dz·(z(k) − z_mid)`, with thermal wind
-      !! `dU/dz = g·alpha_T/(rho_0·f)·dT_dy`. k=1 is the bed, k=nz the surface (`z(1) = -H + dz/2`).
-      !! The perturbation `ε` is a uniform ±`eady_pert_amp`/2 hash of (`eady_pert_seed`, GLOBAL i,
-      !! GLOBAL j, k), applied to global interior rows 2 .. ny_global-1 so wall rows stay clean. It
-      !! is
-      !! the same on every compiler and rank layout, ghosts included. Requires `coriolis_f /= 0` and
-      !! `topo_config = "flat"`. MPI: `y_mid` uses the GLOBAL `grid%ny_global` and
-      !! `grid%j_offset_global`; local extents would put the front in the middle of each tile.
+      !! Eady-front overlay IC on the flat-bottom, uniform-layer-split state from
+      !! `ocean_state_seed_from_cfg`: `T = T_ref + dT_dz·z(k) + dT_dy·(y_phys(j) − y_mid) + ε`,
+      !! `u_face_x = dU/dz·(z(k) − z_mid)`, thermal wind `dU/dz = g·alpha_T/(rho_0·f)·dT_dy`.
+      !! `ε` is a uniform ±`eady_pert_amp`/2 hash of (`eady_pert_seed`, GLOBAL i, GLOBAL j, k) on
+      !! interior rows 2 .. ny_global-1 (wall rows stay clean), the same on every rank layout.
+      !! Requires `coriolis_f /= 0` and `topo_config = "flat"`. MPI: `y_mid` uses the GLOBAL
+      !! `grid%ny_global` and `grid%j_offset_global`; local extents would put the front mid-tile.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -931,20 +927,15 @@ contains
    end function eady_mul32
 
    module subroutine seed_balanced_vortex_ic(state, grid, cfg, ierr)
-      !! Isolated, balanced warm/cold-core vortex IC (`ic_config = "balanced_vortex"`) on a
-      !! flat-bottom cartesian beta-plane. Boussinesq, hydrostatic, linear EOS; layers k = 1 bed
-      !! .. nz surface, rest thickness `dz = H/nz`, layer-centre depth `d_k = (nz - k + 1/2) dz`:
-      !!   T = T_bg(d_k) + dT·G(r)·E_k,  G = exp(-r²/R²),  E_k = exp(-d_k²/Hv²),
-      !!   T_bg = T_surf - dT_dz·d_k,    rho' = -alpha_T·dT·G·E_k   (S uniform)
-      !! `phi_k = p'/rho_0` is the hydrostatic integral of rho' from the surface, plus `g·eta`.
-      !! SSH makes the bottom pressure anomaly vanish (no net bed load, no deep flow):
-      !!   eta = (alpha_T dT / rho_0) S_all G(r),  with S_all the sum of the layer weights.
-      !! Faces: `u = -(1/f_u)·Δphi/dy`, `v = (1/f_v)·Δphi/dx` on corner-averaged potentials, with
-      !! the
-      !! local `f = f0 + beta (y - y_ref)` at each face. `vortex_balance = "gradient"` scales the
-      !! speed by the cyclostrophic factor `c = 2/(1 + sqrt(1 + 4 G_r/(f² r)))` (McWilliams & Flierl
-      !! 1979), which has no real root where `1 + 4 G_r/(f² r) < 0`. `"none"` seeds zero velocity.
-      !! Barotropic face velocity = thickness-weighted depth mean. Host-side, before `enter_data`.
+      !! Isolated balanced warm/cold-core vortex (`ic_config = "balanced_vortex"`) on a flat-bottom
+      !! beta-plane (Boussinesq, hydrostatic, linear EOS). Layer-centre depth
+      !! `d_k = (nz - k + 1/2) dz`: `T = T_bg(d_k) + dT·G(r)·E_k`, `G = exp(-r²/R²)`,
+      !! `E_k = exp(-d_k²/Hv²)`. The SSH `eta = (alpha_T dT / rho_0) S_all G(r)` cancels the
+      !! bottom pressure anomaly (no bed load). Faces: `u = -(1/f_u)·Δphi/dy`,
+      !! `v = (1/f_v)·Δphi/dx`, local `f = f0 + beta (y - y_ref)`. `vortex_balance = "gradient"`
+      !! scales the speed by the cyclostrophic factor (McWilliams & Flierl 1979), which has no real
+      !! root where `1 + 4 G_r/(f² r) < 0`; `"none"` seeds zero velocity. Barotropic velocity is the
+      !! thickness-weighted depth mean. Host-side, before `enter_data`.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -1192,19 +1183,14 @@ contains
    end subroutine seed_balanced_vortex_ic
 
    module subroutine seed_baroclinic_jet_ic(state, grid, cfg, ierr)
-      !! Two-layer reduced-gravity baroclinic-instability IC: a geostrophically balanced tanh jet
-      !! in the surface layer of a spherical re-entrant channel, plus a front-localised sech²
-      !! meander seed. Reproduces the `bc_inst` spec (SIM_DETAILS.md §5), layers flipped to
-      !! Roundabout's bottom-up order: spec upper layer 1 (jet) is k=2 (surface); spec lower
-      !! layer 2 (at rest) is k=1 (bed). With `y = R·(φ − φ₀)`, `xm = R·cosφ₀·(λ − λ_west)`:
-      !!   ξ = Δξ·tanh(y/L) + A_pert·sech²(y/L)·cos(k_x·xm),   η = −(g'/g_FS)·ξ
-      !!   h_layer(:,:,1) = H_bed + ξ,   h_layer(:,:,2) = H_surf + (η − ξ)
-      !!   u_face_x_layer(:,:,2) = (g'/f)·(Δξ/L)·sech²(y/L)  (base tanh only); other velocities 0
-      !! `g'`, `g_FS` are the gprime PGF's own parameters, so IC and PGF share one balance.
-      !! `f = 2Ω·sin(φ)` is the full variable Coriolis at the u-face latitude, not `coriolis_f`.
-      !! Requires `nz_layers == 2`, `[ocean.pgf] form="gprime"`, and a spherical grid. Fills ghost
-      !! rows analytically (periodic-x wraps exactly as `k_x·L_x = 2π·pert_nx`). Host-compute,
-      !! RNG-free, before `enter_data` (a `do concurrent` would round-trip unmapped arrays).
+      !! Two-layer reduced-gravity baroclinic-instability IC: a geostrophically balanced tanh jet in
+      !! the surface layer of a spherical re-entrant channel, plus a front-localised sech² meander
+      !! (the `bc_inst` spec, SIM_DETAILS.md §5). Layers flipped to bottom-up: jet k=2 (surface),
+      !! rest k=1 (bed). `h_layer(:,:,1) = H_bed + ξ`, `h_layer(:,:,2) = H_surf + (η − ξ)`.
+      !! `u_face_x_layer(:,:,2)` is geostrophic with `f = 2Ω·sin(φ)` at the u-face latitude (not
+      !! `coriolis_f`), base tanh only; `g'`, `g_FS` are the gprime PGF's own parameters.
+      !! Requires `nz_layers == 2`, `[ocean.pgf] form="gprime"`, a spherical grid. Host-compute,
+      !! RNG-free, before `enter_data`; ghost rows are filled analytically.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -1369,17 +1355,13 @@ contains
    end subroutine seed_baroclinic_jet_ic
 
    module subroutine seed_geostrophic_adjustment_ic(state, grid, cfg, ierr)
-      !! Rossby's geostrophic-adjustment problem: a Gaussian SSH bump on a flat-bottom,
-      !! single-layer state at rest, `η = A·exp(-r²/L²)`, `h = b + η`, `u = v = 0`.
-      !! `L/Rd` with `Rd = √(gH)/f` sets the split between radiated inertia-gravity waves and a
-      !! retained balanced ring (`L >> Rd`: mostly retained; `L << Rd`: bump flattens). The centre
-      !! `η` oscillates at period `2π/f`; IG fronts move at `c = √(gH)`. Growing amplitude means
-      !! instability (PGF sign, continuity); a period != 2π/f means wrong Coriolis coupling; energy
-      !! drift after the IG transient means spurious sources in the barotropic step or
-      !! Coriolis-advection.
-      !! Requires `topo_config = "flat"`. Single layer (nz=1) isolates the barotropic adjustment.
-      !! MPI: the default bump centre uses GLOBAL `nx_global`/`ny_global` and `i_offset_global`/
-      !! `j_offset_global`; local extents would drop a full-amplitude bump in each rank's tile.
+      !! Rossby's geostrophic-adjustment problem: a Gaussian SSH bump on a flat-bottom, single-layer
+      !! state at rest, `η = A·exp(-r²/L²)`, `h = b + η`, `u = v = 0`. `L/Rd` (`Rd = √(gH)/f`) sets
+      !! the split between radiated inertia-gravity waves and a retained balanced ring. The centre
+      !! `η` oscillates at period `2π/f`; another period means wrong Coriolis coupling, and growing
+      !! amplitude means a PGF sign or continuity error. Requires `topo_config = "flat"`; nz=1
+      !! isolates the barotropic adjustment. MPI: the bump centre uses GLOBAL `nx_global`,
+      !! `ny_global` and `i/j_offset_global`; local extents would drop a bump in each tile.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -1539,23 +1521,12 @@ contains
    end subroutine seed_wet_mask_impl
 
    module subroutine ocean_state_seed_land_cells(state, grid)
-      !! Hold land T-cells (`wet_mask==0`) at FINITE reference values so
-      !! the masked dyn-core never evaluates `0*NaN` (a zeroed face metric
-      !! times a NaN land contribution is still NaN).  Spec §13.3 /
-      !! `land_mask_final_resolution.md` R-land-state:
-      !!   * `h_layer` floored to `H_VANISHED` (never 0 — avoids 1/0);
-      !!   * tracer concentration zeroed (`c = 0`, so `T = S = 0` — finite);
-      !!   * layer + barotropic face velocities zeroed at land faces.
-      !!
-      !! The `(h, c) = (H_VANISHED, 0)` pair is the LAND-STATE CONTRACT:
-      !! it is what every vanished-gated operator already holds a land
-      !! column at, so a land column looks the same to the budget at the
-      !! latch and at every later step.  `seed_land_tracer_hold_impl`
-      !! carries the full statement and the history.
-      !!
-      !! Runs at SETUP, after `metrics_apply_land_mask` has derived
-      !! `wet_u/wet_v`, BEFORE `ocean_state_enter_data`.  Plain host loops
-      !! (pre-enter_data).  No-op for an all-wet domain (`wet_mask≡1`).
+      !! Hold land T-cells (`wet_mask==0`) at FINITE reference values so the masked dyn-core never
+      !! evaluates `0*NaN` (Spec §13.3, `land_mask_final_resolution.md` R-land-state): `h_layer`
+      !! floored to `H_VANISHED` (never 0), tracer `c = 0`, layer and barotropic face velocities
+      !! zeroed at land faces. The `(h, c) = (H_VANISHED, 0)` pair is the LAND-STATE CONTRACT (see
+      !! `seed_land_tracer_hold_impl`). Runs at SETUP after `metrics_apply_land_mask`, BEFORE
+      !! `ocean_state_enter_data`; plain host loops; no-op for an all-wet domain.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
 
@@ -1680,24 +1651,13 @@ contains
    end subroutine seed_land_face_vel_2d_impl
 
    module subroutine seed_cavity_draft(state, grid, cfg, ierr)
-      !! Fill `metrics%z_draft` (and its `cover_frac` companion) from
-      !! `[ocean.cavity_dyn]`, then cross-validate the geometry against
-      !! the seeded bathymetry.  Runs from `ocean_state_seed_from_cfg`
-      !! IMMEDIATELY after the bathymetry and BEFORE the layer split and
-      !! the wet-mask seed, which both read `b − z_draft`.
-      !!
-      !! Non-`pure` on purpose (the only cavity routine that is): it
-      !! reports the grounded / over-land column counts through the
-      !! logger and fails loud through the error ring.  The arithmetic it
-      !! drives is in `rdb_ocean_cavity`, where every routine IS `pure`.
-      !!
-      !! UNITS.  The input carries metres; the setters work in GRID
-      !! coordinate units (metres on Cartesian, DEGREES on
-      !! spherical/curvilinear), so the box corners are converted with
-      !! `topo_length_to_grid_units` and the dimensionless slope is
-      !! converted the inverse way — the same trap `[ocean.topo]
-      !! slope_scale` documents, where a metres length against a degrees
-      !! position collapsed a seamount to a flat basin.
+      !! Fill `metrics%z_draft` (and its `cover_frac` companion) from `[ocean.cavity_dyn]`, then
+      !! cross-validate the geometry against the seeded bathymetry. Runs right after the bathymetry
+      !! and BEFORE the layer split and wet-mask seed, which read `b − z_draft`. Non-`pure` on
+      !! purpose: it logs grounded and over-land counts and fails loud via the error ring.
+      !! UNITS: input is metres, the setters take GRID units (DEGREES on spherical), so box corners
+      !! go through `topo_length_to_grid_units` and the slope the inverse way. Trap: a metres length
+      !! against degree positions flattened a seamount (see `[ocean.topo] slope_scale`).
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg

@@ -351,21 +351,15 @@ contains
 
    module subroutine configure_ocean_sponge(cfg, ocean_state, grid, compute_rank)
       !! Populate `ocean_state%sponge`'s per-cell `idamp_h`/`idamp_u`/`idamp_v` maps from
-      !! `cfg%ocean%sponge` (`[ocean.sponge]`) + the configured `ocean_state%bc` edge tags. Run
-      !! AFTER `configure_ocean_bc` and BEFORE `ocean_state_enter_data`.
+      !! `[ocean.sponge]` and the `ocean_state%bc` edge tags. Run AFTER `configure_ocean_bc`,
+      !! BEFORE `ocean_state_enter_data`.
       !!
-      !! `damp_source = "band"` (the only value implemented): cosine ramp from every
-      !! `OBC_SPONGE`-tagged edge, at the cell/u-face/v-face offsets the
-      !! `rdb_ocean_sponge::ocean_sponge_apply{,_tracers}` kernels use. Overlapping edges
-      !! (corners) SUM their rates, the continuation of the legacy kernel's sequential per-edge
-      !! decay (`exp(-a*dt)*exp(-b*dt) = exp(-(a+b)*dt)`). Per-edge
-      !! `west_width`/`west_strength` etc. (sentinel `< 0` => inherit the global
-      !! `[ocean.bc] sponge_width`/`sponge_strength` fanned out onto `bc%<edge>%sponge_*` by
-      !! `configure_ocean_bc`).
+      !! `damp_source = "band"` (the only value implemented): cosine ramp from every `OBC_SPONGE`
+      !! edge. Overlapping corner edges SUM their rates. A per-edge `west_width`/`west_strength`
+      !! below 0 inherits the global `[ocean.bc]` sponge knobs.
       !!
-      !! Does NOT snapshot the reference state: `ocean_sponge_snapshot_reference` does, called
-      !! from the driver right after the IC seed and before any restart read (see its docstring
-      !! for why the order is load-bearing). No-op when `.not. ocean_state%sponge%enable`.
+      !! Does NOT snapshot the reference (`ocean_sponge_snapshot_reference`, called by the driver
+      !! after the IC seed and before any restart read: load-bearing order).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
