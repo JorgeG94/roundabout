@@ -1,34 +1,18 @@
-!! Bit-exact restart roundtrip gate for the ocean dynamical core
-!! (ROADMAP A1).  The acceptance gate (contract): a write/kill/read
-!! cycle must reproduce step (N+1) bit-for-bit.
-!!
-!! Strategy:
-!!   1. Build a full `ocean_state_t` (state A), seed it, run N steps.
-!!   2. Write a per-rank restart from A via the registry.
-!!   3. Build a FRESH `ocean_state_t` (state B), seed it (cold), then
-!!      read the restart into B (overwriting the seed).
-!!   4. Advance BOTH A and B one more step.
-!!   5. Assert every prognostic field (h_layer, u/v_face_x/y_layer,
-!!      every tracers(:)%c, barotropic h/u_face_x/v_face_y) is
-!!      byte-identical between A and B.
+!! Bit-exact restart round-trip gate for the ocean dynamical core. Contract: after N steps, write
+!! a restart from state A, read it into a fresh state B, then advance A and B one step. Every
+!! prognostic field (h_layer, u/v faces, tracers(:)%c, barotropic h/u/v faces) must be
+!! byte-identical.
 !!
 !! Variants:
-!!   * closed-wall (default) — full-local-array semantics: the read
-!!     restores the WHOLE local array (interior + wall ghosts), so the
-!!     post-restart step matches bit-for-bit with no wall-mirror op.
-!!   * periodic-x — seam ghost-refresh proof: the driver's wrap
-!!     re-establishes the redundant seam ghosts from the restored
-!!     interior so the post-restart step still matches.
-!!   * physics-rich — KPP overlay ON (lagged bl_depth), nonzero surface
-!!     heat flux, dt_therm_ratio=2 (rho_layer carried across thermo-skip
-!!     steps).  This variant exercises vmix_bl_depth + ml_rho_layer +
-!!     the closure transient checkpoints — it FAILS if any of those is
-!!     dropped from the registry.
+!!   * closed-wall (default): the read restores the whole local array (interior and wall ghosts).
+!!   * periodic-x: the driver's wrap re-establishes the seam ghosts from the restored interior.
+!!   * physics-rich: KPP overlay on (lagged bl_depth), nonzero surface heat flux, dt_therm_ratio
+!!     = 2 (rho_layer carried across thermo-skip steps). Fails if vmix_bl_depth, ml_rho_layer or
+!!     the closure transient checkpoints are dropped from the registry.
 !!
-!! Negative test: a decomposition-metadata mismatch is detected both via
-!! the status-returning check path AND through the production read
-!! wrapper (`ocean_state_restart_read` with `ierr` present returns
-!! non-zero rather than error-stopping).
+!! Negative test: a decomposition-metadata mismatch is caught both by the status-returning check
+!! path and by `ocean_state_restart_read` with `ierr` present, which returns non-zero rather than
+!! error-stopping.
 module test_ocean_restart
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
@@ -148,24 +132,13 @@ contains
    end subroutine make_cfg
 
    subroutine setup_state(cfg, grid, state, sf, periodic_x, physics_rich, wetdry, viscous)
-      !! Mirror the driver's ocean init path: init, seed, metrics, wrap
-      !! (when periodic), enter_data.  Leaves the state device-resident.
-      !!
-      !! wetdry variant: after seed, overwrites the 2x2 interior patch
-      !! (WD_PATCH_LO:WD_PATCH_HI square) to b = WD_B_PATCH = 0.01 m,
-      !! rescaling h_layer to b/NZ and each tracer's hTr by the thickness
-      !! ratio (concentrations unchanged — no EOS surprises).  Sets
-      !! bt_H_ref = b (what configure_ocean_bt_split does) so the
-      !! bed-blocking gate sees real bed elevations, and gives the PGF its
-      !! bathymetry copy (what configure_ocean_pressure does) so the
-      !! patched b is not misread as a 0.29 m SSH jump under the default
-      !! flat-bed assumption.  Then mirrors configure_ocean_wetdry:
-      !! allocates the wd_* workspaces, seeds wd_wet_dyn from depth
-      !! (patch D = 0.01 < dry_depth = 0.05 ⇒ 0), and sets
-      !! continuity%use_ppm_limit_pos.  With eta_wet ≈ ga_eta_amp =
-      !! 0.001 m < zb_patch + dry_depth = 0.04 m the patch faces stay
-      !! CLOSED, so the dry patch survives N_STEPS — the hysteresis mask
-      !! is genuinely nontrivial at restart-write time.
+      !! Mirror the driver's init path: init, seed, metrics, wrap (when periodic), enter_data.
+      !! Leaves the state device-resident. wetdry variant: after seed, the 2x2 patch
+      !! (WD_PATCH_LO:WD_PATCH_HI) is set to b = WD_B_PATCH = 0.01 m, h_layer rescaled to b/NZ and
+      !! each hTr by the thickness ratio. bt_H_ref = b and the PGF gets its bathymetry copy, so
+      !! the patch is not read as an SSH jump. Then mirrors configure_ocean_wetdry (wd_* workspaces,
+      !! wd_wet_dyn seeded from depth, use_ppm_limit_pos). eta_wet < zb_patch + dry_depth keeps the
+      !! patch faces closed.
       type(config_t), intent(in) :: cfg
       type(hgrid_t), intent(inout) :: grid
       type(ocean_state_t), intent(inout) :: state
@@ -705,39 +678,15 @@ contains
    end subroutine test_bit_exact_closed
 
    subroutine test_bit_exact_wetdry(error)
-      !! Bit-exact restart round-trip with dynamic wet/dry enabled.
-      !!
-      !! Geometry: 8x8x3, max_depth=0.3 m (wetdry cfg override).  A 2x2
-      !! interior patch is overwritten to b=0.01 m < dry_depth=0.05 m so
-      !! wd_wet_dyn seeds 0 there.  With bt_H_ref=b the bed-blocking gate
-      !! keeps the patch faces closed (eta_wet ~ 0.001 m < zb_patch +
-      !! dry_depth = 0.04 m), so the patch stays dry through N_STEPS=5
-      !! and the hysteresis mask is genuinely nontrivial at write time
-      !! (asserted).
-      !!
-      !! Fix-6 adversarial probe cells (mask values a naive re-seed-from-D
-      !! would MISCLASSIFY, so the round-trip must carry the saved value):
-      !!   * HELD-WET-IN-BAND (b=0.07 m, dry<D<rewet): A saves wd_wet_dyn=1
-      !!     (history holds it wet); B cold-seeds 0 ⇒ read must restore 1.
-      !!   * EMERGED (b=-0.5 m<0, h_layer floored to 2·H_VANISHED): A saves
-      !!     wd_wet_dyn=0; B cold-seeds 1 ⇒ read must restore 0.
-      !! Both are covered by the interior-wide wd_wet_dyn bit-exact compare.
-      !!
-      !! Gates:
-      !!   1. Nontrivial front: >=1 interior wd_wet_dyn==0 after N_STEPS.
-      !!   2. wd_wet_dyn round-trip: B%wd_wet_dyn == A%wd_wet_dyn (interior)
-      !!      bit-for-bit immediately after the restart read (covers the dry
-      !!      patch + both adversarial probe cells).
-      !!   3. Bit-exact continuation: step (N+1) from B equals step (N+1)
-      !!      from A for all prognostics (h_layer, u/v faces, tracers,
-      !!      barotropic).
-      !!
-      !! Precision verdict: BIT-EXACT.  wd_wet_dyn holds 0.0/1.0 values
-      !! (exactly representable in IEEE 754 double precision), and the
-      !! restart file carries the full local double-precision array for
-      !! every registered optional field.  Any drift would indicate the
-      !! field was dropped from the registry or the float representation
-      !! was corrupted — both are hard bugs to fix, not tolerances to loosen.
+      !! Bit-exact restart round-trip with dynamic wet/dry on an 8x8x3 grid. A 2x2 patch set to
+      !! b = 0.01 m (below dry_depth) stays dry through N_STEPS, so the wd_wet_dyn mask is
+      !! nontrivial at write time (asserted). Probe cells that a re-seed from depth would
+      !! misclassify must come back from the saved value: HELD-WET-IN-BAND (b = 0.07 m) and
+      !! EMERGED (b = -0.5 m). Gates: some interior wd_wet_dyn == 0 after N_STEPS; wd_wet_dyn equal
+      !! after the read; step N+1 from the restored state equals step N+1 from the original, bit
+      !! for bit.
+      !! BIT-EXACT: wd_wet_dyn holds 0.0 or 1.0 and restart files store full doubles, so any drift
+      !! means a dropped registry field or corrupt data. Fix the bug; do not loosen the check.
       type(error_type), allocatable, intent(out) :: error
       call roundtrip(error, periodic_x=.false., wetdry=.true.)
    end subroutine test_bit_exact_wetdry

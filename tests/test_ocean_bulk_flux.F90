@@ -1,44 +1,24 @@
-!! Unit tests for the Large & Yeager bulk air-sea flux kernel
-!! (`rdb_ocean_bulk_flux`) — C3 of the OM3 forcing plan.
+!! Unit tests for the Large & Yeager bulk air-sea flux kernel (`rdb_ocean_bulk_flux`), C3 of the
+!! OM3 forcing plan.
 !!
 !! Cases:
-!!   * T1 neutral stability — a hand-constructed case with
-!!     `SST == T_air` and `q_air == q_sat(SST)` (so `dtemp = dqr = 0`
-!!     identically) and `z_wind = 10 m` (so the height-adjustment log
-!!     terms vanish): the whole Monin-Obukhov iteration collapses to a
-!!     fixed point on its very first pass, and the converged `cd/ch/ce`
-!!     must equal the NEUTRAL 10 m coefficients computed directly from
-!!     `bulk_flux_cdn10_neutral` to round-off. Also exercises "SST ==
-!!     air T and saturation => sensible ~= 0" (here: exactly 0).
-!!   * T2 zero relative wind — wind equals the surface current exactly:
-!!     `taux`/`tauy` are EXACTLY zero (the stress is proportional to the
-!!     un-floored relative-wind component), while `sensible` stays
-!!     non-zero whenever `SST /= T_air` — the free-convection floor.
-!!   * T3 minimum-wind floor — relative wind of exactly 0 and of exactly
-!!     `BULK_WIND_MIN` give IDENTICAL transfer coefficients/sensible/
-!!     latent (both evaluate the bulk formulae at the SAME floored wind
-!!     speed) but DIFFERENT stress (only the second case has a non-zero
-!!     relative-wind vector to project the stress onto).
-!!   * T4 latent-heat sign — a sub-saturated air column over a warm sea
-!!     evaporates: `latent < 0` (cooling the ocean) and the column
-!!     function's raw `evap > 0` (meteorological convention, mass
-!!     leaving upward), while the driver's `evap_massflux < 0` (MOM6
-!!     convention, after the sign flip).
-!!   * T5 stability ordering — an unstable (warm sea, `SST > T_air`)
-!!     column has a LARGER final `ch` than an otherwise-identical stable
-!!     (`SST < T_air`) column at the same `|SST - T_air|`.
-!!   * T6 driver == column — `bulk_flux_driver_2d` on a small 2D grid
-!!     reproduces `bulk_flux_column` cell-by-cell, including through a
-!!     `!$acc` device data region (inert on a non-OpenACC build) —
-!!     the `mem:separate` GPU parity gate.
-!!   * T7 land cells — a land cell whose raw inputs are a mix of 0 and
-!!     NaN (`ieee_value(..., ieee_quiet_nan)`) must produce ALL EIGHT
-!!     driver outputs exactly 0.0 and finite (`bulk_flux_column` is
-!!     never even called there), while an adjacent wet cell's outputs
-!!     are unaffected.
-!!   * T8 longwave — `bulk_flux_longwave_up` at `SST = 300 K`,
-!!     `emissivity = 1` matches `sigma*300**4` to 1e-12 relative, and
-!!     the result scales linearly with `emissivity`.
+!!   * T1 neutral: SST == T_air and q_air == q_sat(SST), z_wind = 10 m. The converged cd/ch/ce
+!!     match the neutral 10 m coefficients to round-off, and sensible is exactly 0.
+!!   * T2 zero relative wind: taux/tauy are exactly 0 (stress is proportional to the un-floored
+!!     relative wind), while sensible stays non-zero when SST /= T_air (the free-convection floor).
+!!   * T3 minimum-wind floor: relative wind 0 and BULK_WIND_MIN give identical coefficients and
+!!     fluxes but different stress, since only the second has a relative-wind vector to project
+!!     onto.
+!!   * T4 latent sign: a sub-saturated column over a warm sea gives latent < 0 and raw evap > 0
+!!     (meteorological convention); the driver's evap_massflux < 0 (MOM6 convention).
+!!   * T5 stability: an unstable column (SST > T_air) has a larger final ch than the stable column
+!!     at the same |SST - T_air|.
+!!   * T6 driver == column: `bulk_flux_driver_2d` reproduces `bulk_flux_column` cell by cell,
+!!     inside an `!$acc` data region (the mem:separate GPU parity gate).
+!!   * T7 land: a land cell with 0 and NaN inputs gives all eight driver outputs exactly 0.0 and
+!!     finite, while adjacent wet cells are unaffected.
+!!   * T8 longwave: `bulk_flux_longwave_up` at SST = 300 K, emissivity = 1 matches sigma*300**4 to
+!!     1e-12 relative, and scales linearly with emissivity.
 module test_ocean_bulk_flux
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -85,34 +65,15 @@ contains
    ! T1 — neutral stability reproduces the hand-computed neutral coeffs
    ! -----------------------------------------------------------------
    subroutine test_neutral_matches_hand_computed(error)
-      !! Two sub-cases, both built on `dtemp = SST_K - T_air = 0`
-      !! exactly (bit-identical subtraction of equal values):
-      !!
-      !!   (1) `n_iter = 0`: the Monin-Obukhov loop never runs, so
-      !!       `cd/ch/ce` are exactly the PRE-LOOP neutral-at-10m values
-      !!       (`bulk_flux_cdn10_neutral` + the fixed 18.0/32.7 Stanton
-      !!       and 34.6 Dalton multipliers).  `stab` at this point is
-      !!       `merge(0.0_wp, 1.0_wp, dtemp > 0.0_wp)` -- `dtemp` is
-      !!       exactly `+0.0` here (`x - x`), which is NOT `> 0`, so
-      !!       `stab = 1.0` deterministically on every compiler, landing
-      !!       on the "18.0" branch (see the comment at the call site) —
-      !!       the "hand-computed case with neutral stability" the work
-      !!       package asks for.
-      !!       NOT testing this at the knife-edge of the FULL iteration:
-      !!       `dqr` is not pinned to exact zero there (no closed-form,
-      !!       bit-exact saturation humidity is available), and at true
-      !!       neutrality the buoyancy term is itself ~0, so ITS sign
-      !!       (and hence which of the 18.0/32.7 branches a later pass
-      !!       takes) is a coin-flip on round-off — a genuine property
-      !!       of this empirical stability split, not a test bug.
-      !!   (2) `n_iter = N_ITER` (5, the OM3 value): `tstar =
-      !!       (ctn/sqrt(cdn))*(-dtemp)` is `(...)*0 = 0` on every pass
-      !!       (multiplying by an EXACT zero is exact regardless of the
-      !!       other factor), so `ta_use` never moves off `T_air` and
-      !!       `dtemp` STAYS exactly 0 through all 5 iterations —
-      !!       independent of humidity. Hence `sensible = -rho_air*cp*
-      !!       ch*dtemp*wv` is exactly 0 too, for ANY `q_air`: the
-      !!       robust form of "SST == air T => sensible ~= 0".
+      !! Two sub-cases, both with dtemp = SST_K - T_air = 0 exactly:
+      !!   (1) n_iter = 0: the Monin-Obukhov loop does not run, so cd/ch/ce are the pre-loop neutral
+      !!       10 m values (`bulk_flux_cdn10_neutral` with the fixed Stanton and Dalton
+      !!       multipliers).
+      !!       dtemp is +0.0, which is not > 0, so stab = 1 and the 18.0 branch is taken on every
+      !!       compiler. The full iteration is not tested at its knife edge: dqr has no bit-exact
+      !!       closed form, and the buoyancy sign there is round-off.
+      !!   (2) n_iter = N_ITER (5): tstar is exactly 0 on every pass, so ta_use stays at T_air and
+      !!       dtemp stays 0, making sensible exactly 0 for any q_air.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: U10 = 8.0_wp
       real(wp), parameter :: SST = 20.0_wp

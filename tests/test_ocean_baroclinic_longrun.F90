@@ -259,24 +259,14 @@ contains
    end subroutine locate_nan
 
    subroutine test_stommel_realistic_betaS(error)
-      !! Wind-driven Stommel gyre with realistic `β_S = 0.78`,
-      !! 2-layer uniform S/T, Lagrangian + ALE-remap path.
-      !! Complements `test_baroclinic_longrun` (geostrophic-
-      !! adjust IC) by stressing the salt feedback under a real
-      !! circulation — wind-driven Ekman pumping interacting
-      !! with the multilayer tracer flux.
-      !!
-      !! Note: layer S is uniform (= eos%S_ref) so the sigma-coord
-      !! ALE remap is a no-op for tracer.  Any drift in
-      !! `max|hTr_S/h - S_ref|` then comes from the multilayer
-      !! continuity pipeline — exactly the path the salt-feedback
-      !! bug lived in.
-      !!
-      !! Catches:
-      !!   * Phase 1/2 regression (per-column S preservation
-      !!     under multilayer continuity).
-      !!   * Phase 3 regression (barotropic-substep wall closure under
-      !!     a developing wind-driven barotropic mode).
+      !! Wind-driven Stommel gyre with realistic `β_S = 0.78`, 2-layer uniform S/T, Lagrangian and
+      !! ALE-remap path. It complements `test_baroclinic_longrun` (geostrophic-adjust IC) by
+      !! stressing the salt feedback under a real circulation: wind-driven Ekman pumping acting on
+      !! the multilayer tracer flux. Layer S is uniform (= eos%S_ref), so the sigma-coordinate ALE
+      !! remap is a no-op for tracer, and any drift in `max|hTr_S/h - S_ref|` comes from the
+      !! multilayer continuity pipeline.
+      !! Catches a loss of per-column S preservation under multilayer continuity, and a
+      !! barotropic-substep wall closure that fails under a developing wind-driven barotropic mode.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -441,21 +431,13 @@ contains
    end subroutine test_stommel_realistic_betaS
 
    subroutine test_budget_conservation(error)
-      !! Phase D v1 end-to-end check: closed-wall stratified rest IC
-      !! under realistic β_S + Lagrangian + ALE remap.  The dyn-core
-      !! conserves mass, salt and heat by construction (continuity is
-      !! flux-form, ALE remap is conservative); the budget machinery
-      !! should detect FP-level drift, no more.
-      !!
-      !! IC: uniform layers, stable S stratification (denser bottom).
-      !! No wind, no surface flux, no horizontal viscosity.  Vertical
-      !! diffusion off so tracer-T/S can't trade between layers.
-      !! Bottom drag off.
-      !!
-      !! The test directly calls `state%budgets%init_snapshot(ms)`
-      !! before the loop and `state%budgets%evaluate(ms)` after, so
-      !! the cadence-fire path is bypassed (cadence is for
-      !! production logging; here we just want a final residual).
+      !! Closed-wall stratified rest IC (stable S stratification, denser bottom) under realistic
+      !! β_S, Lagrangian and ALE remap. No wind, surface flux, horizontal viscosity or bottom drag,
+      !! and vertical diffusion is off so tracers cannot trade between layers. Flux-form continuity
+      !! and the conservative ALE remap conserve mass, salt and heat by construction, so the budget
+      !! residual should be FP-level drift and no more. The test calls
+      !! `state%budgets%init_snapshot(ms)` before the loop and `evaluate(ms)` after, bypassing the
+      !! cadence to get a final residual.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics

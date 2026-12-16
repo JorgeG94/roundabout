@@ -118,18 +118,11 @@ contains
    end subroutine test_zero_velocity
 
    subroutine test_inertial_oscillation(error)
-      !! Inertial oscillation over a quarter period.  Initial state:
-      !! uniform u = U0, v = 0.  Continuous solution:
-      !!   u(t) =  U0 * cos(f*t)
-      !!   v(t) = -U0 * sin(f*t)
-      !! At t = pi/(2f), u -> 0 and v -> -U0.
-      !!
-      !! Forward Euler is unstable for the oscillator (eigenvalues
-      !! 1 ± i*f*dt have magnitude > 1), so we set f*dt = 0.01 to
-      !! keep per-step amplitude growth at sqrt(1 + (f*dt)^2) ≈ 1 +
-      !! 5e-5.  Over N=157 steps that's a ~0.8% amplitude rise.
-      !! Tolerances allow up to 2% magnitude error and ±3% angle
-      !! error (the latter is essentially zero for FE at f*dt << 1).
+      !! Inertial oscillation over a quarter period from uniform u = U0, v = 0: u = U0 cos(f t),
+      !! v = -U0 sin(f t), so u -> 0 and v -> -U0 at t = pi/(2f).
+      !! Forward Euler is unstable for this oscillator, so f*dt = 0.01 keeps the per-step growth
+      !! sqrt(1 + (f*dt)^2) small (about 0.8% over N = 157 steps). Tolerances: 2% on magnitude,
+      !! +/-3% on angle; the angle error is essentially zero for FE at f*dt << 1.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(barotropic_state_t) :: bs
@@ -195,31 +188,15 @@ contains
    end subroutine test_inertial_oscillation
 
    subroutine test_sadourny_solid_body(error)
-      !! Solid-body rotation about cell-centre (i_c, j_c) provides a
-      !! clean signal that distinguishes Sadourny from plain Coriolis:
-      !!
-      !!   u_face_x(i, j) = -omega * (j - j_c)
-      !!   v_face_y(i, j) = +omega * (i - i_c)
-      !!
-      !! With this IC the discrete corner-vorticity is uniform
-      !! zeta = 2*omega and the discrete KE at cell centres reduces
-      !! to (omega^2/2) * ((i-i_c)^2 + (j-j_c)^2).  The Sadourny
-      !! tendency at a v-face displaced (j - j_c - 1/2) cells from
-      !! the rotation centre is
-      !!
-      !!   dv/dt|_Sadourny = (omega^2 + f*omega) * (j - j_c - 1/2)
-      !!
-      !! whereas plain Coriolis (Phase 3a) gives only
-      !!
-      !!   dv/dt|_plain = omega * (j - j_c - 1/2)
-      !!
-      !! For omega = f = 1, Sadourny is exactly 2x plain.  The test
-      !! probes a v-face well inside the domain (so the corner
-      !! stencil sees the full 4 cells and the zeta-fallback at
-      !! outer corners doesn't pollute the result) and asserts:
-      !!   (a) observed dv/dt matches Sadourny to ~1e-12
-      !!   (b) observed dv/dt is far from plain Coriolis (factor 2),
-      !!       i.e. the kernel actually does Sadourny.
+      !! Solid-body rotation about cell centre (i_c, j_c) separates Sadourny from plain Coriolis:
+      !!   u_face_x = -omega*(j - j_c), v_face_y = +omega*(i - i_c).
+      !! The corner vorticity is uniform (2*omega). At a v-face (j - j_c - 1/2) cells from the
+      !! centre, dv/dt is (omega^2 + f*omega)*(j - j_c - 1/2) for Sadourny and
+      !! omega*(j - j_c - 1/2) for plain Coriolis, so for omega = f = 1 they differ by exactly 2x.
+      !! The probe is well inside the domain, so the corner stencil sees four full cells and the
+      !! outer-corner zeta fallback is not involved. Asserts: (a) dv/dt matches Sadourny to
+      !! 1e-10 (round-off for these O(1) values); (b) it is far from plain Coriolis, so the
+      !! kernel really does Sadourny.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(barotropic_state_t) :: bs
