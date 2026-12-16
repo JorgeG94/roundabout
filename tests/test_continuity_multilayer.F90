@@ -785,17 +785,13 @@ contains
 
    subroutine run_step_face_renorm(along_x, consistent, target_frac, h_deep, h_shallow, &
                                    u0, sum_flux, target, gap)
-      !! Finding-B fixture: a two-level bathymetric STEP (every layer
-      !! `h_deep` on one side, `h_shallow` on the other — sigma layers over
-      !! a step), a uniform NEGATIVE layer velocity `u0`, and a barotropic
-      !! target transport of the OPPOSITE sign, `target = target_frac·gap`,
-      !! at the step face.  `gap` is the jump of the historical flux model
-      !! `flux0 + du·h_face(new donor)` where the correction flips every
-      !! donor: `Σ_k |u0|·(h_face_old_donor_side − h_face_new_donor_side)·w`
-      !! evaluated from the PPM edge buffers the renormaliser itself
-      !! reads (the limiter flattens both edges at the step, so the donor
-      !! thicknesses are the two cell thicknesses).  Returns the
-      !! renormalised `Σ_k flux` at the step face.
+      !! Finding-B fixture: a two-level bathymetric STEP (sigma layers over a step: `h_deep` on
+      !! one side, `h_shallow` on the other), uniform NEGATIVE layer velocity `u0`, and a barotropic
+      !! target of the OPPOSITE sign, `target = target_frac·gap`, at the step face. `gap =
+      !! Σ_k |u0|·(h_face_old_donor − h_face_new_donor)·w`, the jump of the flux when the correction
+      !! flips every donor, from the PPM edge buffers the renormaliser reads (limiter-flattened, so
+      !! the donor thicknesses are the cell thicknesses). Returns the renormalised `Σ_k flux` at the
+      !! step face.
       logical, intent(in) :: along_x, consistent
       real(wp), intent(in) :: target_frac, h_deep, h_shallow, u0
       real(wp), intent(out) :: sum_flux, target, gap
@@ -1162,34 +1158,11 @@ contains
    end subroutine run_land_channel
 
    subroutine test_renorm_land_face(error)
-      !! The `uhbt`/`vhbt` renormalisers bracket `du` by a CFL limit
-      !! `RENORM_CFL/(dt*idxCu)`.  `metrics_apply_land_mask` multiplies
-      !! `idxCu` by `wet_u`, so on a land face that divisor is EXACTLY
-      !! zero — and these loops visit land faces: they skip the array edges
-      !! and the two physical walls, never an interior coastline.
-      !!
-      !! Unguarded the division is `0.25/0`: it traps under
-      !! `-ffpe-trap=zero`, and without a trap it yields `u_lim = +Inf`,
-      !! which propagates into `du_hi`/`du_lo`.  Once an Inf is in the
-      !! bracket, `min`/`max` against it are no longer a bound, and an
-      !! `Inf - Inf` anywhere downstream is a NaN that a clamp will then
-      !! LAUNDER into a plausible extreme velocity (the documented
-      !! `-fast` NaN-blind-select behaviour).  So the assertion is not
-      !! cosmetic: it is that no non-finite value leaves the kernel.
-      !!
-      !! WHICH assertion carries the case depends on where the kernel
-      !! runs.  The `1/0` is observable ONLY through the floating-point
-      !! environment (on this fixture the Inf is confined to `u_lim` and
-      !! the `du_hi`/`du_lo` bracket, which the masked face never spends:
-      !! `w = dy_cu = 0` there, so `sum_h = 0` and no flux is written) —
-      !! and an FP environment is a HOST thread property.  On the offload
-      !! build the division happens on the device, whose exception state
-      !! the host cannot read, so the flag assertion below is skipped
-      !! rather than left to pass vacuously; what the GPU build gates is
-      !! the land-mask contract on DEVICE data — the masked face carrying
-      !! exactly zero transport and every flux finite.  The divide-by-zero
-      !! gate itself is therefore a CPU-toolchain gate, which is also
-      !! where the trapping builds live.
+      !! The `uhbt`/`vhbt` renormalisers bound `du` by `RENORM_CFL/(dt*idxCu)`, and `idxCu` is
+      !! EXACTLY zero on land faces, which these loops visit. Unguarded, that divide gives `+Inf`
+      !! (or traps under `-ffpe-trap=zero`); an Inf in the bracket becomes a NaN that a clamp can
+      !! launder into a plausible velocity. So no non-finite value may leave the kernel; on the GPU
+      !! the masked face must carry exactly zero transport and every flux must be finite.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1211,21 +1184,12 @@ contains
                  "the fixture must actually produce a zeroed idyCv face")
       if (allocated(error)) go to 100
 
-      ! The primary assertion ON A HOST-KERNEL BUILD: run the two
-      ! renormalisers with the IEEE divide-by-zero flag CLEARED and require
-      ! it still clear afterwards.  That is the defect itself rather than a
-      ! downstream symptom — the Inf `u_lim` happens not to reach
-      ! `mass_flux` here (the masked face has `sum_h = 0`, so the Newton
-      ! correction is multiplied by zero), which is exactly why the bug
-      ! survived: a value test cannot see it, and a build with
-      ! `-ffpe-trap=zero` simply dies.  `ieee_set_flag` is the portable,
-      ! non-fatal equivalent of that trap.
-      !
-      ! `KERNEL_IN_HOST_FPENV` is what keeps it honest: with the kernel on
-      ! the device this reads the HOST's flag, which the device arithmetic
-      ! never touches, so a green result would mean only "nothing on this
-      ! thread divided by zero" — a gate that passes just as happily with
-      ! the guard reverted.  Skipped, not trusted.
+      ! The primary assertion on a host-kernel build: run both renormalisers with the IEEE
+      ! divide-by-zero flag cleared and require it still clear. This is the defect itself, not a
+      ! downstream symptom (a value test cannot see it: the masked face has `sum_h = 0`).
+      ! `ieee_set_flag` is the non-fatal equivalent of the trap. `KERNEL_IN_HOST_FPENV` skips it
+      ! when the kernel runs on the device: the flag read is the host's and the device arithmetic
+      ! never touches it, so a green result would prove nothing.
       flag_supported = ieee_support_flag(ieee_divide_by_zero, 1.0_wp)
       call ieee_set_flag(ieee_divide_by_zero, .false.)
       call run_land_channel(grid, metrics, ms, ct, uhbt, vhbt, DT)

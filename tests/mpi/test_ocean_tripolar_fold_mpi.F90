@@ -1,49 +1,26 @@
-!! Tripolar north fold under MPI: 1-rank vs decomposed bit-identity through
-!! the production engine.
+!! Tripolar north fold under MPI: 1-rank vs decomposed bit-identity through the production engine.
 !!
-!! The fold is applied by the ranks that own the north edge (`bc%north_fold`
-!! is rank-local).  Before that gate existed, every rank of a px = 1, py > 1
-!! run folded its OWN north ghosts — overwriting, with a mirror of its own
-!! tile, the rows the MPI exchange had just filled — and the analytic
-!! tripolar generator built every tile as a whole globe of the tile's size.
-!! Neither failed loud; the answers were simply wrong.
+!! The fold is applied only by the ranks that own the north edge (`bc%north_fold` is rank-local); a
+!! fold on every rank would overwrite MPI-exchanged ghost rows silently. Tripolar tiles must be cut
+!! from the global grid, not generated per tile at tile size.
 !!
-!! On EACH launch (ctest runs np = 1, 2, 3, 4) the binary:
-!!   1. runs the SERIAL reference (px = py = 1, compute_size = 1) on every
-!!      rank — deterministic, no collective that could differ — through
-!!      `engine_setup` -> seeded structure -> `engine_step` x N_STEPS;
-!!   2. runs every DECOMPOSED case of the launched rank count on the same
-!!      input: the north-south split (px = 1, py = nprocs) and the
-!!      east-west splits through the distributed fold exchange (2x1; 3x1;
-!!      4x1 and 2x2);
-!!   3. compares, BITWISE, each rank's whole storage window (ghost rows and
-!!      columns included) of h, u, v, every tracer hTr (S, T) and the BT
-!!      end-of-step eta against the matching window of the reference, plus
-!!      the tripolar metrics at configure time (the generator gate);
-!!   4. on np >= 2, asserts that an east-west split is ACCEPTED at
-!!      configure, and that one whose tiles are narrower than nghost+1
-!!      columns is REFUSED (the tile-width rule).
+!! Each launch (np = 1..4 under ctest) runs the serial reference (px = py = 1) on every rank, then
+!! each decomposed case (north-south px = 1, py = nprocs; east-west 2x1, 3x1, 4x1, 2x2 through the
+!! distributed fold exchange) on the same seeded input, and compares BITWISE each rank's whole
+!! storage window (ghosts included) of h, u, v, S, T, the BT eta and the tripolar metrics. On
+!! np >= 2 an east-west split must be ACCEPTED at configure, and tiles narrower than `nghost+1`
+!! REFUSED.
 !!
-!! Two grids:
-!!   * "spanning": ny = 24 from 59N at 1 deg, phi_join = 74 — the bipolar
-!!     cap (rows 16-24) crosses the 4-rank seam at row 18 (an even split:
-!!     12/12 on 2 ranks, 6/6/6/6 on 4);
-!!   * "north_tile": ny = 23 from 47N at 1.5 deg, phi_join = 76 — the cap
-!!     lies inside the north rank's tile, and the split is uneven (the
-!!     remainder goes to the southern ranks, so the north tile is the
-!!     SHORTEST: 12/11, 6/6/6/5).
-!! Both caps are kept at >= 73N on purpose: a larger analytic cap on this
-!! 32-column grid goes non-finite within two steps even single-rank (on the
-!! V100 build from ~72N, on gfortran from ~66N) — a property of the analytic
-!! generator's pole meridian, not of the decomposition — and a NaN
-!! trajectory is trivially "bit-identical", so the reference is also
-!! required to stay finite.
+!! Grids: "spanning" (ny = 24 from 59N, phi_join = 74: the bipolar cap crosses the 4-rank seam at
+!! row 18) and "north_tile" (ny = 23 from 47N, phi_join = 76: the cap lies inside the north tile,
+!! which is the shortest under the uneven split). Caps stay at >= 73N: a larger analytic cap on
+!! this 32-column grid goes non-finite within two steps (a generator property, not the
+!! decomposition), and a NaN trajectory is trivially bit-identical, so the reference must also
+!! stay finite.
 !!
-!! The seeded state (after `engine_setup`, before the device map) puts a
-!! structured u, v and T/S anomaly across the whole grid — the fold row
-!! included — then refills the ghosts the way `engine_setup` does (halo
-!! exchange, then the fold), so the first step starts from a
-!! fold-consistent state on every decomposition.
+!! The seeded state (after `engine_setup`, before the device map) puts a structured u, v and T/S
+!! anomaly across the whole grid, fold row included, then refills ghosts as `engine_setup` does
+!! (halo exchange, then fold), so step one starts fold-consistent on every decomposition.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_tripolar_fold_mpi
    use, intrinsic :: iso_fortran_env, only: int64
@@ -371,28 +348,12 @@ contains
    end subroutine take_snapshot
 
    subroutine compare_2d(name, tile, whole, d, is_vface, nbad_phys, nbad_ghost, is_uface)
-      !! Bitwise tile-vs-reference-window comparison.  The window is
-      !! `whole(i + io, j + jo)`; a mismatch is counted as PHYSICAL when it
-      !! lies in the tile's own rows (for a v array, its south faces plus its
-      !! north face — on the north tile, the fold row), otherwise as a GHOST
-      !! mismatch.  BOTH fail the test.  One row is exempt: the OUTERMOST v
-      !! row beyond an MPI y seam (`j = 1` above a south seam,
-      !! `j = ny_total+1` below a north seam).  The face-y halo exchanges
-      !! `nghost` rows, and a south-face v array has `nghost + 1` rows past
-      !! the last owned face on the north side and `nghost` + the array-edge
-      !! row on the south side: that one row is outside every stencil and is
-      !! never refreshed on ANY decomposed run (fold or not), so it holds
-      !! whatever the previous stage left there.  Its x twin is exempt too:
-      !! the OUTERMOST u column (`i = 1`, `i = nx_total+1`) of an x-split run
-      !! (px > 1; the periodic wrap link is an MPI seam as well).  On the tile
-      !! that column is an ARRAY-EDGE face with no cell beyond it, on the
-      !! serial run an interior face, and two one-sided writers treat it as
-      !! an edge: the ALE face remap (`remap_face_velocity_ws`, `I = 1:nx+1`)
-      !! gives it the adjacent cell's thickness AFTER the stage-end exchange
-      !! (u; refreshed at the next stage entry before any owned value reads
-      !! it), and the static land mask's face product `wet_T(i-1)*wet_T(i)`
-      !! has no `i-1` there, so the masked width `dy_cu` is 0 (no stencil of
-      !! an owned point reaches that face).
+      !! Bitwise tile-vs-reference-window comparison: `whole(i + io, j + jo)`. A mismatch is
+      !! PHYSICAL if it lies in the tile's own rows (a v array's south faces plus its north face,
+      !! the fold row on the north tile), else a GHOST mismatch; both fail. Exempt: the OUTERMOST
+      !! v row beyond an MPI y seam (never refreshed on any decomposed run, outside every stencil)
+      !! and the OUTERMOST u column of an x-split run (an array-edge face on the tile, an interior
+      !! face in serial; no owned point's stencil reaches it).
       character(len=*), intent(in) :: name
       real(wp), intent(in) :: tile(:, :), whole(:, :)
       type(snap_t), intent(in) :: d

@@ -1,52 +1,28 @@
-!! The partial-step z-level FACE-CLOSURE mask builder
-!! (`[vcoord] zfixed_closed_faces`; Adcroft, Hill & Marshall 1997;
-!! Losch 2008 §2.1 for the ice-shelf cavity).
+!! The partial-step z-level FACE-CLOSURE mask builder (`[vcoord] zfixed_closed_faces`;
+!! Adcroft, Hill & Marshall 1997; Losch 2008 §2.1 for the ice-shelf cavity).
 !!
-!! `ocean_vcoord_closed_face_masks` is a `pure` procedure over explicit
-!! arrays, so it can be tested against a HAND-BUILT staircase with no
-!! grid, no state and no engine — which is the point of owning it in the
-!! vcoord module rather than inlining it into a `configure_*`.
+!! `ocean_vcoord_closed_face_masks` is `pure` over explicit arrays: tested on a hand-built
+!! staircase with no grid, state or engine.
 !!
-!! What each case pins:
-!!
-!!   * `staircase_three_columns` — the rule itself, on a 3-column bed
-!!     staircase carrying a LEDGE (an isolated live cell whose four
-!!     own-layer faces are all closed).  Every u- and v-face of the
-!!     interior is enumerated by hand.
-!!   * `periodic_wrap_seam` — the seam of a periodic axis is an INTERIOR
-!!     index (`nghost+1`), not the array edge, so it is covered by the
-!!     builder's `2:nx` sweep PROVIDED the caller filled the ghosts.
-!!     This asserts exactly that: a ghost column carrying the wrapped
-!!     partner's target closes the seam face iff the partner is a filler.
-!!   * `array_edge_faces_stay_open` — `I = 1` / `I = nx+1` are left at 1,
-!!     the same convention the porous kernel uses; their `dy_cu` is
-!!     already zero and the continuity wall zeroing owns them.
-!!   * `all_live_is_all_open` — a column with no fillers anywhere leaves
-!!     every interior face open, i.e. the mask is inert where the
-!!     coordinate has no staircase (this is what makes the knob
-!!     bit-identical on a deep-water configuration).
-!!   * `mask_matches_the_z_fixed_target` — the mask is built from the
-!!     SAME `ocean_vcoord_z_fixed_target` the ALE regrid and the IC seed
-!!     use, so "live" has one definition.  A stepped bed under a flat lid
-!!     is laid with that kernel and the mask cross-checked against the
-!!     target it came from.
-!!   * `refuses_correction_bc_pgf` — the barotropic path that still
-!!     weights by the FULL column (`compute_pbce` + `compute_gtot_faces` +
-!!     the bc-PGF `du_bc` block) is FAIL-LOUD at configure under the knob,
-!!     and the SAME request with the knob off is accepted (so the refusal
-!!     is the knob's, not the path's).  `substep_drag` and `wave_drag`
-!!     were refused here too until `compute_bt_rem` /
-!!     `compute_bt_rem_wave_drag` were ported to the OPEN column; their
-!!     open-column depth is asserted in `test_ocean_bt_upstream_zfixed`.
-!!   * `open_staircase_stepped_bed_refused` /
-!!     `open_staircase_flat_bed_accepted` /
-!!     `closed_faces_stepped_bed_accepted` — the knob OFF over a STEPPED
-!!     bed (a face whose two columns' bed sits in different nominal
-!!     layers) is refused at configure through the API with a status and
-!!     a message naming the knob and the fix; a flat bed with the knob off,
-!!     and the stepped bed with the knob on, both configure.
-!!   * `bed_step_count` — the `pure` counter behind that refusal, on a
-!!     hand-built target: only owned faces, only wet faces, bed side only.
+!! Cases:
+!!   * `staircase_three_columns`: the rule on a 3-column bed staircase with a LEDGE (an
+!!     isolated live cell with all own-layer faces closed). Every interior u- and v-face
+!!     is enumerated by hand.
+!!   * `periodic_wrap_seam`: the seam is an interior index (`nghost+1`), covered by the
+!!     `2:nx` sweep only if the ghosts are filled. A ghost carrying the wrapped partner's
+!!     target closes the seam face iff the partner is a filler.
+!!   * `array_edge_faces_stay_open`: `I = 1` and `I = nx+1` stay 1 (continuity owns them).
+!!   * `all_live_is_all_open`: no fillers, so every interior face is open (bit-identical on
+!!     deep water).
+!!   * `mask_matches_the_z_fixed_target`: the mask uses the same
+!!     `ocean_vcoord_z_fixed_target` as the ALE regrid and IC seed.
+!!   * `refuses_correction_bc_pgf`: under the knob the full-column bc-PGF path fails loud at
+!!     configure; the same request with the knob off is accepted.
+!!   * `open_staircase_stepped_bed_refused`, `open_staircase_flat_bed_accepted`,
+!!     `closed_faces_stepped_bed_accepted`: a stepped bed (faces joining columns in different
+!!     nominal layers) with the knob off is refused at configure, naming the knob; a flat
+!!     bed off and a stepped bed on both configure.
+!!   * `bed_step_count`: the `pure` counter behind that refusal: owned, wet, bed-side faces only.
 module test_ocean_zfixed_closed_faces
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr
    use rdb_constants, only: wp, H_VANISHED
@@ -92,11 +68,7 @@ contains
    end subroutine collect_ocean_zfixed_closed_faces_tests
 
    subroutine test_staircase(error)
-      !! A hand-built 3-column × 3-row × 3-layer staircase.
-      !!
-      !! Liveness by layer (`k = 1` is the BED, `k = 3` the top), on the
-      !! middle row `j = 2`:
-      !!
+      !! 3x3x3 staircase, middle row `j = 2`; `k = 1` is the BED, `k = 3` the top:
       !! ```
       !!            i = 1      i = 2      i = 3
       !!   k = 3    live       live       live
@@ -104,10 +76,8 @@ contains
       !!   k = 1    FILLER     FILLER     live      <- the deeper step
       !! ```
       !!
-      !! plus a LEDGE at `(2,2,1)`: that cell is made live while all four
-      !! of its own-layer neighbours stay fillers, so the mask isolates
-      !! it.  Rows `j = 1` and `j = 3` are all-filler at `k <= 2`, which
-      !! is what closes the ledge's v-faces.
+      !! plus a LEDGE at `(2,2,1)`, live while its four own-layer neighbours are fillers.
+      !! Rows `j = 1` and `j = 3` are all-filler at `k <= 2`, closing the ledge's v-faces.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 3, NY = 3, NZ = 3
       real(wp) :: tgt(NX, NY, NZ)
@@ -185,17 +155,12 @@ contains
    end subroutine test_staircase
 
    subroutine test_periodic_seam(error)
-      !! PERIODIC wrap.  `nghost = 1`, `nx_phys = 3`, so the array is
-      !! `nx_total = 5` and the physical seam u-face is `I = nghost+1 = 2`
-      !! — an INTERIOR index, covered by the builder's `2:nx` sweep.  The
-      !! west ghost column `i = 1` carries the EAST physical column's
-      !! target (that is what `ocean_periodic_wrap_centre_2d` +
-      !! `ocean_halo_centre` leave behind before this runs).
-      !!
-      !! Case: the east physical column is a FILLER at `k = 1`, the west
-      !! physical column is live.  Across the seam that face must CLOSE —
-      !! which it only does if the ghost was filled.  The same face with
-      !! a live ghost must stay open.
+      !! PERIODIC wrap: `nghost = 1`, `nx_phys = 3`, `nx_total = 5`; the physical seam u-face
+      !! is `I = nghost+1 = 2`, an interior index covered by the `2:nx` sweep. The west ghost
+      !! `i = 1` carries the EAST physical column's target, as `ocean_periodic_wrap_centre_2d`
+      !! and `ocean_halo_centre` leave it.
+      !! Case: east column a FILLER at `k = 1`, west live. The seam face must CLOSE, which
+      !! only happens if the ghost was filled. With a live ghost it must stay open.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 5, NY = 1, NZ = 2
       real(wp) :: tgt(NX, NY, NZ)
@@ -392,19 +357,12 @@ contains
    end subroutine check_refusal
 
    subroutine test_bed_step_count(error)
-      !! `ocean_vcoord_count_bed_steps` on a hand-built 4 x 3 target with
-      !! one ghost on each side (owned cells `i, j = 2:3` / `j = 2`):
+      !! `ocean_vcoord_count_bed_steps` on a hand-built 4x3 target, one ghost per side (owned
+      !! `i, j = 2:3`); bed layer by column (`j = 2`), `i = 1..4`: 1 1 2 2.
       !!
-      !! ```
-      !!   bed layer by column (j = 2):   i = 1   2   3   4
-      !!                                      1   1   2   2
-      !! ```
-      !!
-      !! Owned u-faces are `I = 2` (cells 1|2, same bed) and `I = 3`
-      !! (cells 2|3, a STEP) — one step.  `I = 4` (3|4) is the next
-      !! tile's face and is not counted.  A top-side filler (layer 3 dead
-      !! in column 2) is not a bed step.  Rows `j = 1, 3` are dry
-      !! (`total_h = 0`), so the owned v-faces pair with nothing.  Then a
+      !! Owned u-faces `I = 2` (same bed) and `I = 3` (a STEP) give one step. `I = 4` is the
+      !! next tile's face and is not counted. A top-side filler (layer 3 dead in column 2) is
+      !! not a bed step. Rows `j = 1, 3` are dry, so owned v-faces pair with nothing. A
       !! land-masked width (`dy_cu = 0`) removes the step.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 4, NY = 3, NZ = 3
