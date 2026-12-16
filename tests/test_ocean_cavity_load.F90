@@ -1,140 +1,26 @@
-!! THE P5.2 PHYSICS GATE: a stratified cavity under a SLOPING ice shelf,
-!! initialised at rest, stays at rest.
+!! Cavity load partition and resting sloping-shelf tests for the legacy and
+!! MOM6 barotropic splits.
 module test_ocean_cavity_load
-   !! ### What this slice wired, and what has to be true afterwards
+   !! Tests the cavity load partition:
+   !! `p_top = p_ice_ref + p_surf`, `bt_H_ref = b-z_draft`, and
+   !! `eta_ib = -p_surf/(rho0*g_bt)` (atmospheric anomaly only).
    !!
-   !! P5.2 completes the load partition:
+   !! For a flat bed, sigma layers and a linearly sloping draft with
+   !! `D = slope*dx`, the FV_MOM6 baroclinic truncation is
+   !! `PFu(k)-<PFu>_h = N^2*D^3*(3*sigma_k^2-1)/(12*dx*Hbar)`.
+   !! Its peak `N^2*D^3/(6*dx*Hbar)` bounds the spurious velocity by
+   !! `a_peak*t`; uniform density removes this truncation.
    !!
-   !! ```
-   !! ms%p_top   = metrics%p_ice_ref + sf%p_surf     (the pressure)
-   !! bt_H_ref   = b - z_draft                       (the barotropic datum)
-   !! eta_ib     = -sf%p_surf/(rho0*g_bt)            (the seam: ANOMALY only)
-   !! ```
+   !! The raw-PGF control compares the same resting state with and without
+   !! the top load: the load removes the large `g*grad(z_draft)` term, while
+   !! its reference-density approximation leaves a stratification-dependent
+   !! depth-mean residual. A depth-uniform load does not change the
+   !! baroclinic deviation.
    !!
-   !! so `pa(nz+1) = rho_ref*g*eta_geo + p_top` is `0` at rest (the two
-   !! terms are the same product with opposite signs), the barotropic mode
-   !! sees `bt_eta = 0` and a seam of zero, and the only thing left that
-   !! can move the water is the PGF's own TRUNCATION ERROR.
-   !!
-   !! ### The residual, derived rather than tolerated
-   !!
-   !! Writing `Pi(z) = P(z) + rho_ref*g*z` for the pressure anomaly
-   !! potential, the FV_MOM6 Pass-3 numerator telescopes exactly:
-   !!
-   !! ```
-   !!   numer(k) = G(k) - G(k+1),
-   !!   G(K) = integral_{e_L(K)}^{e_R(K)} Pi dz  -  De(K)*intx_pa(K)
-   !! ```
-   !!
-   !! i.e. `G(K)` is the TRAPEZOID error of the face pressure over the
-   !! vertical gap `De(K) = e_R(K) - e_L(K)` between the two columns'
-   !! K-th interfaces.  It vanishes iff `Pi` is linear there, i.e. iff the
-   !! density is constant across the gap; for smooth density
-   !! `G(K) = -(De(K)^3/12)*Pi'' = -(De(K)^3/12)*rho_0*N^2`.
-   !!
-   !! Flat bed + `VCOORD_SIGMA` makes `De(K) = sigma_K*D` with
-   !! `D = z_draft,R - z_draft,L = slope*dx`, and what survives the split
-   !! solver's depth-mean replacement is
-   !!
-   !! ```
-   !!   PFu(k) - <PFu>_h  =  N^2 * D^3 * (3*sigma_k^2 - 1) / (12*dx*Hbar)
-   !! ```
-   !!
-   !! — SECOND order in `dx`, CUBIC in the draft slope, independent of
-   !! `nz`, peaking at the ice base (`sigma = 1`) at
-   !! `a_peak = N^2*D^3/(6*dx*Hbar)`.  On an f-plane at `f = 0` the
-   !! spurious velocity is then bounded by `a_peak * t`, and THAT is the
-   !! bound asserted below.  It is a formula, so a future PGF change that
-   !! alters the order of accuracy is caught rather than absorbed.
-   !!
-   !! ### Measured, gfortran 15.1 Release, 2026-09-20
-   !!
-   !! ```
-   !!   END TO END (40 steps x 300 s = 12000 s, f = 0, no forcing)
-   !!     stratified sloping lid   max|u| = 7.083e-08 m/s
-   !!                              max|v| = 1.17e-31 m/s  (draft varies in x only)
-   !!                              A_PEAK (derived)        8.681e-12 m/s^2
-   !!                              A_PEAK*T_TOTAL          1.042e-07 m/s
-   !!                              bound (x4)              4.166e-07   -> 5.9x margin
-   !!     uniform density          max|u| = 2.578e-13 m/s  (5 decades below)
-   !!
-   !!   AT THE PGF (unit, D = 2 m, dx = 1000 m)
-   !!     residual deviation       -1.1559e-11 m/s^2
-   !!     formula prediction        1.1421e-11 m/s^2      -> 1.2 % agreement
-   !!     raw |PFu|, load OFF       1.9619e-02 m/s^2  = g*slope (0.03 % off)
-   !!     raw |PFu|, load ON        5.8128e-06 m/s^2  = N^2*z_draft*slope
-   !! ```
-   !!
-   !! For scale: the (mis-attributed, see below) literature figure the
-   !! Phase-5 design quotes for quiet linear-stratification cavity cases
-   !! WITH the sloping-coordinate PGF corrections is `O(1e-9 m/s)`; this
-   !! build, with NO such correction, sits at `7.1e-8 m/s` over 12000 s of
-   !! a 1e-3 draft slope.  The correction family (top mass-weighting,
-   !! reference-interface reset, flattest-interface fallback) is the NEXT
-   !! phase's work, and this number is its baseline.  NOTE the design's
-   !! own citation correction: `papers/19b_yung2026_isomip2_results.pdf`
-   !! is Yung, Asay-Davis, Adcroft et al. (2026), *Results of the second
-   !! Ice Shelf-Ocean Model Intercomparison Project*, The Cryosphere 20,
-   !! 2053-2088 — an intercomparison with NO PGF equations in it.  The
-   !! `1e-9` figure is quoted here because the task asked for it recorded
-   !! next to the measurement, not because this file could verify it.
-   !!
-   !! ### The uniform-density case
-   !!
-   !! With `N^2 = 0` every `G(K)` is identically zero, so the truncation
-   !! residual is not merely small, it is absent: what is left is the
-   !! rounding of the geopotential interface stack that closes
-   !! `pa(nz+1)`.  That is the case which isolates the LOAD, and it lands
-   !! at `2.6e-13 m/s` — five decades under the stratified case, which is
-   !! the statement that the O(D^3) term really is what the stratified
-   !! number is made of.
-   !!
-   !! ### The control, and why it lives at the PGF and not end to end
-   !!
-   !! `load_off_control_at_the_pgf` evaluates the SAME resting state twice,
-   !! with `p_top_in_bc` on and off.  With the load off the raw face force
-   !! is `g*grad(z_draft) = 1.96e-2 m/s^2` — the design's
-   !! `Delta u ~ -g*grad(d)*dt` prediction, exactly, and what the unsplit
-   !! driver or any consumer of the raw `pa` stack would feel.  With it on
-   !! the raw force falls by `g/(N^2 z_draft) ~ 3.4e3` to `5.81e-6 m/s^2`
-   !! — NOT to the truncation floor, and deliberately so: the
-   !! Boussinesq-isostatic load is the displaced weight at the REFERENCE
-   !! density, and against a stratified column it is short by
-   !! `-g*integral(rho_hat - rho_0)`, whose gradient is `N^2 z_draft s`.
-   !! The design picks that load anyway (its §3.1, R1 vs R2) because it is
-   !! the one that makes the DISCRETE BAROTROPIC state exactly at rest,
-   !! and ISOMIP+ prescribes the same constant-density form.
-   !!
-   !! The same test then asserts the half that makes all of the above
-   !! safe: the DEVIATION of `PFu` from its thickness-weighted depth mean
-   !! is the same with the load on and off, to 1e-10 relative.  A
-   !! depth-uniform top load is baroclinically inert (the theorem in
-   !! `compute_fv_mom6_impl`'s docstring) and the split solver replaces
-   !! the depth mean with the barotropic solution, so BOTH the missing
-   !! load (control (a)) and the load's own `rho_hat` approximation
-   !! (control (b)) are annihilated there.  That is why the end-to-end
-   !! gate sees `7e-8 m/s` and not `5.8e-6 * 12000 = 7e-2 m/s`, and why
-   !! an end-to-end "load off" control would NOT blow up either: the
-   !! split path is protected by construction and would only lose 5.4
-   !! decades of conditioning (which is what
-   !! `test_ocean_cavity_equivalence` measures).  The configure-time
-   !! refusal therefore protects the raw stack, the unsplit driver and
-   !! any non-uniform barotropic-correction weight, not the default
-   !! path's stability.
-   !!
-   !! ### Under the MOM6 split (`[ocean.bt] bc_pgf_forcing`, default)
-   !!
-   !! Everything in the previous paragraph that says "the split solver
-   !! replaces the depth mean" describes the LEGACY split
-   !! (`bc_pgf_forcing = .false.`).  The default now forces the barotropic
-   !! mode with the depth mean of the full layer PGF, as MOM6 does, so the
-   !! load's reference-density shortfall (control (b), `N^2 z_draft s`)
-   !! is no longer annihilated: it is a real depth-mean bottom-pressure
-   !! gradient the initial state does not balance, and the barotropic mode
-   !! adjusts to it (`cavity_sloping_lid_load_shortfall_drives_bt`,
-   !! 4.5e-4 m/s).  The truncation gate `cavity_resting_sloping_lid_
-   !! stratified` therefore pins the legacy split — the quantity its
-   !! formula describes is the deviation from the depth mean.
+   !! The truncation test uses the legacy split (`bc_pgf_forcing=false`),
+   !! which replaces the depth mean. The default MOM6 split instead forces
+   !! the barotropic mode with the full PGF depth mean, so the load shortfall
+   !! drives a real adjustment; its separate test covers that behavior.
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check

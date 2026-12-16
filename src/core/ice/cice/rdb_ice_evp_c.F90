@@ -1,151 +1,34 @@
 module rdb_ice_evp_c
-   !! Sea-ice C-grid elastic-viscous-plastic dynamics: the subcycle kernels,
-   !! the strain-rate diagnostics (`divu`, `shear`, `vort`, `rdg_conv`,
-   !! `rdg_shear`) and the driver `ice_evp_c_step`.
+   !! C-grid elastic-viscous-plastic sea-ice dynamics, strain diagnostics and
+   !! `ice_evp_c_step`. Normal stresses are at T, shear stress at corners,
+   !! and velocities at E/N faces. The rheology follows Hibler (1979) and
+   !! EVP relaxation follows Hunke and Dukowicz (1997), with the revised
+   !! option of Bouillon et al. (2013). Metric terms: Hunke and Dukowicz
+   !! (2002); tensile strength: Konig Beatty and Holland (2010); regularization
+   !! and caps: Hunke (2001), Kreyscher et al. (2000); C-grid discretization:
+   !! Kimmritz et al. (2016), Lemieux et al. (2024). See NOTICE for CICE6
+   !! attribution.
    !!
-   !! Metric terms of the C-grid strain rates: Hunke and Dukowicz (2002).
-   !! Rheology: Hibler (1979) viscous-plastic law with the elliptical yield
-   !! curve and plastic potential, Konig Beatty and Holland (2010) tensile
-   !! strength (`Ktens`), regularised by `deltaminEVP` (Hunke 2001) and the
-   !! Hibler or Kreyscher et al. (2000) capping of the viscosities; elastic
-   !! relaxation of the stresses following Hunke and Dukowicz (1997), in the
-   !! classic form of Hunke (2001) or the revised form of Bouillon et al.
-   !! (2013) (`revised_evp`).  Discretisation: Arakawa C grid, with the
-   !! normal stresses (`sigma_1 = sigma_11 + sigma_22`, `sigma_2 = sigma_11 -
-   !! sigma_22`) at T and the shear stress `sigma_12` at the corners (Kimmritz
-   !! et al. 2016; Lemieux et al. 2024).  The momentum equation is solved for
-   !! `u` at E and `v` at N, the Coriolis term using the other component
-   !! interpolated to the point, the ice-ocean drag semi-implicitly in the
-   !! new velocity (Hunke and Dukowicz 1997, sec. 3); no seabed stress.
+   !! Each subcycle computes corner strain, T stresses, corner stress, then
+   !! stress divergence and momentum. Face velocity pairs ping-pong; kernels
+   !! use masks, explicit-shape arrays and no host data motion.
    !!
-   !! Roundabout port of the CICE6 `grid_ice = 'C'` dynamics (BSD-3, see
-   !! `NOTICE`).  The index convention of `rdb_ice_evp_c_prep` applies
-   !! (`E(i,j) = u(i+1,j)`, `N(i,j) = v(i,j+1)`, `U(i,j) = stress12U(i+1,j+1)`).
+   !! Refresh the latest face pair after preparation and every subcycle:
+   !! duplicate owned seam faces, exchange, periodic-wrap, then fold. T and
+   !! corner stresses are recomputed from haloed faces, not exchanged. At the
+   !! tripolar fold vectors negate and scalars (including shear stress and
+   !! vorticity) copy; the east half of the duplicated north-face row owns
+   !! the values and the west half is projected (the odd self-mirror is zero).
+   !! East/north faces of the last owned cell are authoritative; west/south
+   !! seam faces are duplicates. At least three halo cells are required.
+   !! Ghost images are bitwise, but independently computed
+   !! corner stresses can differ by round-off, so symmetry tests use tolerance.
    !!
-   !! **One subcycle** (4 launches, all `do concurrent`, explicit-shape
-   !! dummies, scalars by value, no host data motion):
-   !!
-   !! | launch | kernel | writes |
-   !! |--------|--------|--------|
-   !! | K1 | corner strain rate (`shearU`, `deltaU` for `avg_strength`) | `shearU`, `deltaU` |
-   !! | K2 | T strain rates, viscosities, replacement pressure, T stresses | `zetax2T`, `etax2T`, `stresspT`, `stressmT` |
-   !! | K3 | corner viscosity (T average or strength average), corner stress | `stress12U` |
-   !! | K4 | stress divergence + momentum at E and N | `un`, `vn` |
-   !!
-   !! The velocity is PING-PONGED between two face pairs: every kernel reads the old pair
-   !! `(uo, vo)` and K4 writes the new pair `(un, vn)` at the ice faces only. The tangential and
-   !! corner velocity components are interpolated INLINE, with the `evp_average_impl`
-   !! expressions, by K1 (corner) and K4 (face), so the old pair is the only velocity read. The
-   !! ice masks are packed in one byte per point (`imask`, built once per step), the ice-free
-   !! corners' `shearU`/`deltaU` are zeroed once per step in the preparation, and the kernels
-   !! skip every point off its mask. A step is the preparation, 2 face copies, `4 ndte` launches
-   !! (+ the wraps), the averages once and the finish kernel.
-   !!
-   !! **Halo.** Between K4 and the next K1 of EVERY subcycle, and once after `ice_evp_c_prep`,
-   !! the face pair holding the latest velocity must be refreshed with `ice_halo_faces`
-   !! (`rdb_ice_cgrid_metrics`: exchange on split axes, periodic wrap, tripolar fold); nothing
-   !! else is exchanged: the T stresses and viscosities and the corner shear and stress are
-   !! recomputed in the ghost rings (width 3, see `rdb_ice_evp_c_prep`) from the haloed faces.
-   !! Under the fold every stress component is invariant (a 180 degree rotation flips both
-   !! axes), so the ghost value computed from the folded velocities is the rotated image.
-   !! `ice_evp_c_step` shows the sequence (wrap, `ice_evp_c_copy_faces`, then
-   !! `ice_evp_c_substep` with the two pairs swapped each subcycle, a wrap of the new pair after
-   !! each, and a copy back when `ndte` is odd); a multi-rank caller replaces the wrap by the
-   !! halo exchange. `ice_evp_c_average` runs once after the loop because `ice_evp_c_finish`
-   !! reads its `uvelN`/`vvelE`. Single rank periodic: `wrap_x`, `wrap_y`. The engine's
-   !! decomposed path is `ice_halo_faces` (D9.4, any rank count).
-   !!
-   !! **Tripolar fold (D9.3 on one rank; D9.4 on any rank count, through the ocean's px-aware
-   !! fold).** The fold line is the north edge of
-   !! T row `nj` (storage row `ng + nj`); the maps are those of `rdb_ocean_fold`
-   !! (a 180-degree rotation `(x, y) -> (ni - x, 2 nj - y)`, so both unit vectors
-   !! reverse: a vector NEGATES, a scalar and the pseudoscalars (`f`, `sigma_12`,
-   !! vorticity) COPY).  With the ice names (`E(i,j) = u(i+1,j)`, `N(i,j) =
-   !! v(i,j+1)`, `U(i,j)` the NE corner) every field the scheme carries is handled
-   !! as follows; "recomputed" means NOT exchanged: the ghost ring takes the value
-   !! the local stencil gives from the folded faces and the folded T state.
-   !!
-   !! Field -> stagger -> sign across the fold -> rule on the fold line:
-   !!
-   !!   * `u` (E faces), x-face: vector, NEGATE; `ice_evp_c_fold_faces` after EVERY wrap.
-   !!     No fold-line row (an x-face never lies on the fold).
-   !!   * `v` (N faces), y-face: vector, NEGATE, same call.  Storage row `ng+nj+1` is the N face
-   !!     of the last T row, stored twice (slots `i` and `i' = 2ng+ni+1-i`): the EAST half is
-   !!     authoritative, the WEST half is overwritten by `-v(i')` every call; the self-conjugate
-   !!     column of an odd `ni` is zeroed.
-   !!   * `aice, vice, vsno, aice0, aicen, vicen`, `hm` and the T masks, T: scalar, COPY; folded
-   !!     by the CALLER (engine: the ice halo; harness: its own fold).  No fold-line row.
-   !!   * `strength, tmass, zetax2T, etax2T, stresspT, stressmT`, T: scalar (a 180-degree rotation
-   !!     maps `sigma_11` and `sigma_22` to themselves), RECOMPUTED in the ghost ring, never
-   !!     exchanged.  No fold-line row.
-   !!   * `stress12U`, `(nx+1, ny+1)` SW-corner storage (`U(i,j) = stress12U(i+1,j+1)`): scalar
-   !!     (`sigma_12` is invariant, both axes flip), recomputed.  Mirror of storage `(c, r)`:
-   !!     `c' = 2ng+ni+2-c`, `r' = 2ng+2nj+2-r`; the fold-line row is `r = ng+nj+1` (the NE
-   !!     corners of the last T row), whose two slots `c`, `c'` are computed from mirrored data
-   !!     and agree to round-off (about 1e-16 relative, measured); not projected.
-   !!   * `shearU`, `deltaU`, `(nx, ny)` NE-corner storage (`U(i,j)` at `(i,j)`): scalar,
-   !!     recomputed.  Mirror of `(i, j)`: `i' = 2ng+ni-i`, `j' = 2ng+2nj-j`; the fold-line row
-   !!     is `j = ng+nj` (the SAME physical corners as `stress12U` row `ng+nj+1`, one index
-   !!     lower because the storage is shifted by one).  Not projected either.
-   !!   * `uvelN, vvelE, uvelU, vvelU`, N/E/U: vectors, DERIVED by interpolation of the haloed
-   !!     faces, never stored across the fold.
-   !!   * `aiE, aiN, emassdti, nmassdti, fmE, fmN`, `iceEmask, iceNmask`, E/N: scalars (the
-   !!     Coriolis parameter is a scalar function of position), built by `ice_evp_c_prep` on the
-   !!     owned faces from the folded T state; the two N slots of the fold row carry equal values.
-   !!   * `forcexE, forceyN, strairxE/yN, ss_tltxE/yN, uocnE/N, vocnE/N`, E/N: vectors supplied on
-   !!     the owned faces by the caller; the fold-row slots must be negatives of each other (a
-   !!     folded wind stress and ocean velocity are; the tilt `ssh(i,je+1) - ssh(i,je)` over a
-   !!     folded `ssh` ghost row is antisymmetric by construction).
-   !!   * metrics (`dxE ... uarea`, `ratio*`, `epm, npm, uvm`), all staggers: scalar lengths, areas
-   !!     and masks, COPY; the ocean fills their fold ghosts (`test_cice_cgrid_metrics`).
-   !!
-   !! Order of every refresh: duplicate seam face -> (exchange) -> periodic wrap of the columns ->
-   !! fold (the fold reads wrapped ghost columns).  One launch per subcycle (4 + 1 with the fold).
-   !!
-   !! **Symmetry of the solution.** The ghost values are exact IMAGES (bitwise) after every
-   !! projection, which decomposition bit-identity needs. The SOLUTION is rotation symmetric to
-   !! round-off only (about 1e-16 relative per subcycle): the two fold-row slots of `stress12U`,
-   !! `shearU` and `deltaU` are computed independently from mirrored data (a 4-point sum in the
-   !! opposite operand order) and are not projected, and the fold-row `v` east half is
-   !! authoritative. A whole-step tripole symmetry test must therefore use a tolerance.
-   !!
-   !! **Multi-rank contract (D9.4).**
-   !!   1. Face ownership. The ice treats `u(ie+1)`, `v(je+1)` (the east / north face of the last
-   !!      owned cell) as the authoritative computed faces and `u(is)`, `v(js)` as duplicates. The
-   !!      ocean halo's D1 ownership is the SAME (every rank owns its east / north face, the
-   !!      periodic wrap pair included), so no shifted exchange is needed: the exchange delivers
-   !!      the sender's computed face to the receiver's duplicate. Only the ocean's SINGLE-RANK
-   !!      local wrap kernel goes the other way (`u(ie+1) := u(is)`), which is why
-   !!      `ice_halo_faces` first copies the computed face onto its duplicate on every axis that
-   !!      is not split. The fold's sender lists are the owned faces `is+1 .. ie+1`, so it reads
-   !!      the authoritative ones. Met in `ice_halo_faces`.
-   !!   2. The fold-row projection takes the east-half owner over every storage column, x ghosts
-   !!      included (the receiver writes the west-half slots, ghost columns by their mirror
-   !!      class). Met by the ocean's owner-routed fold (`rdb_ocean_fold_plan`), reached through
-   !!      `ocean_fold_wrap_face_pair`.
-   !!   3. All `nghost` ghost rows are filled (`avg_strength` reads `v` up to `je+3`). Met by the
-   !!      exchange (`ng` rows/columns) and the fold; `nghost >= 3` is a configure-time check.
-   !!   4. Order duplicate -> exchange -> wrap -> fold. Met in `ice_halo_faces`.
-   !!   5. Any corner projection added must run identically at `px = 1`; none exists (the corner
-   !!      fold-row slots are recomputed on every rank from identical data).
-   !! **Sphere.**  A solid-body rotation has zero stress only with metric-consistent corner
-   !! lengths (`dxU` the `earea`-weighted mean of the two `dxE` it sits between).  With the natural
-   !! lon-lat lengths the corner shear residual is O(h^2) and the viscous-plastic stress is O(P):
-   !! `sigma = P eps / Delta` does not depend on `|eps|` above `Delta_min` (Hibler 1979; the metric
-   !! terms are those of Hunke and Dukowicz 2002).  That is a property of the discretisation, not
-   !! of this port.
-   !!
-   !! **Two copies of the fold.** `evp_fold_faces_impl` duplicates the ocean face-fold kernels
-   !! (`rdb_ocean_fold`) and serves only `ice_evp_c_step(fold=)` and the tests; the engine path
-   !! goes through the ocean kernels (`ice_halo_faces`). `test_cice_cgrid_metrics` pins them
-   !! bitwise against each other (all columns but `u(nx+1, ghost rows)`, which the solver never
-   !! reads and this copy leaves alone).
-   !!
-   !! **Errors.**  A face speed that is non-finite or above `vel_cap` raises
-   !! `ICE_ERR_DYN_VEL` in the error word of the owning cell, after the loop;
-   !! nothing is clamped.  Non-finite input propagates (every max/min on the
-   !! viscosity path is `ieee_is_finite`-guarded so a NaN is never turned into
-   !! a plausible number).
+   !! The engine uses the ocean fold through `ice_halo_faces`; the standalone
+   !! `evp_fold_faces_impl` is checked against it by `test_cice_cgrid_metrics`.
+   !! Metric-consistent corner lengths are required for zero solid-body
+   !! strain on a sphere. Non-finite or over-cap face velocity sets
+   !! `ICE_ERR_DYN_VEL`; non-finite viscosity inputs are not silently clamped.
    use, intrinsic :: iso_fortran_env, only: int8, int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

@@ -21,111 +21,43 @@ module rdb_ice_ridge_shift
    ! Physics: Thorndike et al. (1975, JGR 80 4501); Hibler (1980, MWR 108 1943);
    ! Flato and Hibler (1995, JGR 100 18611); Lipscomb et al. (2007, JGR 112 C03S91).
    !
-   !! **What one call does** (`ice_ridge_ice_cell`, cell `(i, j)` of the SoA state, IN PLACE).
+   !! `ice_ridge_ice_cell` redistributes one cell in place. Net closing is
+   !! `Cs*rdg_shear + rdg_conv` (`Cs = 0.25`; Flato and Hibler 1995),
+   !! adjusted for `divu_adv = (1-asum)/dt`; opening removes the remaining
+   !! area misfit. Up to `itermax` passes limit losses so no participating
+   !! category or open water loses more area than it holds, then redistribute
+   !! ridge area and volume. Open-water area below `-puny` is
+   !! `ICE_ERR_RIDGE_AICE0`; a smaller negative is clipped to zero.
+   !! `krdg_redist = 0` uses the uniform Hibler
+   !! (1980) distribution; `= 1` uses the negative-exponential Lipscomb
+   !! et al. (2007) form (exponent capped at 100, top-category tail).
+   !! Half the ridged snow is retained (`fsnowrdg = 0.5`); the rest is
+   !! booked as positive `fresh` and negative `fhocn`. Ridging does not
+   !! change `fsalt`. Tracers follow their extensive area, ice-volume or
+   !! snow-volume carriers, then intensive values are rederived.
    !!
-   !! 1. *Closing and opening rates.*  `asum = aice0 + sum_n aicen(n)` (it differs from 1 after
-   !!    transport).  The net closing rate is `closing_net = Cs rdg_shear + rdg_conv` (Flato and
-   !!    Hibler 1995; `Cs = 0.25`); the advective divergence `divu_adv = (1 - asum)/dt`; for
-   !!    `divu_adv < 0` the closing is raised to `-divu_adv`; the opening `opning = closing_net +
-   !!    divu_adv` is then non-negative by construction and `(opning - closing_net) dt = 1 - asum`.
-   !! 2. *One pass* (repeated up to `itermax`, production 20): `ridge_itd_cell` (participation
-   !!    `apartic`, ridge geometry, `aksum`), the gross closing `closing_gross = closing_net/aksum`,
-   !!    cut (together with the opening) so that no participating category, nor the open water, loses
-   !!    more area than it has; the open water becomes `aice0 - apartic(0) closing_gross dt +
-   !!    opning dt` (`< -puny`: `ICE_ERR_RIDGE_AICE0`, a smaller negative is clipped to 0).  Each
-   !!    ridging category `n` (`aicen > puny`, `apartic(n) > 0`, `closing_gross > 0`) loses the area
-   !!    `ardg1n = apartic(n) closing_gross dt` (more than `aicen + puny`: `ICE_ERR_RIDGE_OVERSHOOT`),
-   !!    the proportional ice volume `virdgn` and snow volume `vsrdgn`; the ridge area is
-   !!    `ardg2n = ardg1n/krdg(n)`.  Receiving category `m` gets the fractions `farea(n,m)`,
-   !!    `fvol(n,m)` of the new ridge area and volume (`krdg_redist = 0` Hibler 1980: uniform
-   !!    between `hrmin` and `hrmax`; `= 1` Lipscomb et al. 2007: negative exponential beyond
-   !!    `hrmin`, exponent clamped at 100, the top category taking the tail), and the fraction
-   !!    `fsnowrdg = 0.5` of the ridged snow volume.  The other half of the snow is thrown into the
-   !!    ocean (`msnow_mlt = sum rhos vsrdgn (1 - fsnowrdg)`, `esnow_mlt = sum (1 - fsnowrdg)
-   !!    vsrdgn qsno/nslyr`).  Tracers move with their extensive carriers (area tracer `Tsfc`:
-   !!    `ardg1n` out, `ardg2n farea` in, so it is not conserved; ice-volume tracers `qice`, `sice`:
-   !!    `virdgn` out, `virdgn fvol` in, conserved exactly; snow tracer `qsno`: `vsrdgn` out,
-   !!    `vsrdgn fvol fsnowrdg` in), and EVERY category's intensive tracers are then rederived
-   !!    from the new extensive content (empty area tracer: `Tf`; empty volume tracer: 0), exactly as
-   !!    upstream does, so a category the pass did not touch still moves by round-off (`x a/a`).
-   !! 3. *Convergence.*  `asum` is recomputed; within `puny` of 1 the cell is done, else the closing
-   !!    and opening are reset from the remaining misfit (`max(0, -divu_adv)`, `max(0, divu_adv)`) and
-   !!    the next pass runs on the UPDATED state.  Still not converged after `itermax` passes:
-   !!    `ICE_ERR_RIDGE_NOCONV`.  Typical: one pass; two when a limiter fired.
-   !! 4. *Booking* (on success only): `fresh += msnow_mlt/(ndtd dt)` (positive into the ocean, kg
-   !!    m-2 s-1, per unit CELL area), `fhocn += esnow_mlt/(ndtd dt)` (negative: the ocean cools to
-   !!    melt the snow), and the diagnostics `dardg1dt += ardg1/dt`, `dardg2dt += ardg2/dt`,
-   !!    `dvirdgdt += virdg/dt` (m/s), `opening += aopen/dt` where `aopen` is the opening of the
-   !!    LAST pass and `ardg1, ardg2, virdg, msnow_mlt, esnow_mlt` accumulate over passes.  Upstream
-   !!    ASSIGNS the four diagnostics; the flux slot is zeroed once per thermodynamic step and every
-   !!    producer adds, which is the same for `ndtd = 1` (the only supported value).  `fsalt` is not
-   !!    touched (snow carries no salt, ice salt moves inside the pack).  Everything else reaching the
-   !!    ocean after ridging comes from the clean-up that `ice_step_ridge` runs next.
+   !! On success, `fresh` and `fhocn` are accumulated per cell area and
+   !! `ndtd*dt`; `dardg1dt`, `dardg2dt`, `dvirdgdt` (m/s), and `opening`
+   !! (1/s) accumulate over passes. Only `ndtd = 1` is supported. A cell
+   !! converges when `abs(asum-1) <= puny`; otherwise the updated state is
+   !! retried up to `itermax` and failure returns `ICE_ERR_RIDGE_NOCONV`.
+   !! Quiescent and exactly ice-free cells return unchanged with `niter=0`
+   !! (the ice-free case may book `opening`); these early-outs do not read
+   !! tracers. `ICE_NCAT_MAX` is 8.
    !!
-   !! **Exact early-outs** (the only places that differ from upstream in the state).  (a) A QUIESCENT
-   !! cell -- `closing_net == 0` and `opning == 0` after step 1, i.e. `asum == 1` exactly and no
-   !! deformation -- returns with the state bit for bit unchanged, `niter = 0`; upstream runs one
-   !! empty pass there, which only rederives the tracers (a round-off `x a/a` on every category and the
-   !! normalisation of empty categories).  (b) An ICE-FREE cell -- every `aicen`, `vicen`, `vsnon` exactly 0
-   !! and `asum == 1` exactly -- returns unchanged, `niter = 0`; upstream would move `aice0` by
-   !! `aice0 - c dt + c dt`, one ulp.  Only the OPENING diagnostic is booked, formed as upstream does
-   !! (net to gross closing through the open-water participation, the open-water limiter, the opening cut in
-   !! step).  In a quiescent cell the tracers of an exactly empty category keep their stale values (upstream
-   !! normalises them): every consumer weights a tracer by its zero area or volume, and the clean-up zaps
-   !! anything in `(0, puny]`.  The supported `ndtd` is 1: the diagnostics are added once per call, so the
-   !! driver refuses `ndtd /= 1`.  Both save the divergent 20-pass loop on the open
-   !! ocean.  Neither reads the tracers.
    !!
-   !! **Reordering of the redistribution** (`ridge_shift`).  Upstream loops source `n` outer and
-   !! destination `nr` inner into a `(ntrcr, ncat)` extensive array.  Here, per destination `m`, the
-   !! extensive value starts from its own old content and visits the sources `n = 1..ncat` in the same
-   !! order (`n == m`: subtract the removal first, then add the receipt), so every destination sees the
-   !! very same sequence of floating-point operations: the result is bitwise the upstream one
-   !! (arithmetic only; the exponentials come from `rdb_sm_exp` and agree with libm to a few ulp, see the
-   !! test).  The new tracer of destination `m` is written straight into the state, which would destroy
-   !! the donor value a later destination needs; so the tracers are processed ONE AT A TIME: all donor
-   !! values of that tracer are gathered first (`xd(1:ncat)`), then every destination written.  The
-   !! `farea(n,m)`, `fvol(n,m)` fractions (one exponential pair each) are evaluated once into two
-   !! `(ICE_NCAT_MAX, ICE_NCAT_MAX)` tables and reused by every tracer.  `hin_max` is `intent(in)`:
-   !! upstream overwrites the top bound with `1e8`; here the top category's bound is a local `RIDGE_BIG`
-   !! (the redistribution `krdg_redist = 1` never reads it; the clean-up's rebin never reads it either).
    !!
-   !! **Errors.**  Non-finite `aice0`, `Tf`, `dt`, `rdg_conv`, `rdg_shear`, any `aicen`, `vicen`, `vsnon`
-   !! (checked first, state untouched), or any tracer of a cell that is not an early-out (checked next,
-   !! state untouched): `ICE_ERR_NONFINITE`.  A comparison with NaN is false, so these would otherwise
-   !! be skipped silently.  A bad dimension (`ncat` outside `1..ICE_NCAT_MAX`, `nilyr`, `nslyr < 1`,
-   !! `itermax < 1`, `dt <= 0`) is also `ICE_ERR_NONFINITE`.  `ICE_ERR_RIDGE_AICE0`,
-   !! `ICE_ERR_RIDGE_OVERSHOOT`, `ICE_ERR_RIDGE_DEGENERATE` (new: `aksum <= 0` with `closing_net > 0`, an
-   !! inconsistent empty cell where upstream divides by zero) and `ICE_ERR_RIDGE_NOCONV` are FATAL and
-   !! UNRECOVERABLE: the fluxes and diagnostics are not booked and the state is that of the last
-   !! COMPLETED pass (the first three are detected before the pass writes anything, so the state is not
-   !! half updated; NOCONV leaves the state of the last pass), but no consumer may use the cell.  With
-   !! `closing_net <= 0` and `aksum <= 0` (opening only, an empty cell) the closing is taken as 0.
+   !! Redistribution keeps the upstream per-destination source accumulation
+   !! order for bitwise-equivalent arithmetic. Donor tracer values are gathered
+   !! before each tracer is written; `farea`/`fvol` are reused for all tracers.
    !!
-   !! **`ICE_ERR_RIDGE_OVERSHOOT` is unreachable through this interface** (kept as upstream's guard):
-   !! the limiter loop cuts `closing_gross` until `apartic(n) closing_gross dt <= aicen(n)` for every
-   !! participating category (and only decreases it afterwards), so `ardg1n` exceeds `aicen + puny`
-   !! only by a few ulp of `aicen`, never by `puny`; the ridging test (`aicen > puny`) is the limiter's
-   !! own.  Non-finite input never gets that far.  There is no input that sets it, hence no test.
+   !! Non-finite inputs/tracers or invalid dimensions return
+   !! `ICE_ERR_NONFINITE` before state changes. `ICE_ERR_RIDGE_AICE0`,
+   !! `ICE_ERR_RIDGE_OVERSHOOT`, `ICE_ERR_RIDGE_DEGENERATE` (`aksum <= 0`
+   !! with positive closing), and `ICE_ERR_RIDGE_NOCONV` are fatal: fluxes
+   !! and diagnostics are not booked, and callers must not use the resulting
+   !! cell state. A non-positive `aksum` with opening only takes zero closing.
    !!
-   !! **Per-thread memory** (fixed `ICE_NCAT_MAX = 8` locals, no automatic arrays): 6 working vectors
-   !! of 8, the ridge geometry (`apartic` 9, `hrmin`, `hrmax`, `hrexp`, `krdg` 8 each), 4 donor-amount
-   !! vectors, the two 8 x 8 fraction tables, one tracer-donor vector, one `ridge_itd_cell` work vector
-   !! (10) and a flag vector: about 270 doubles.  See the test for the measured stack.
-   !!
-   !! **Upstream branches dropped, and why they are inert.**  The conservation-check block
-   !! (`conserv_check`, `column_sum`, `column_conservation_check`; OM3 sets `conserv_check = .false.`;
-   !! the tests carry the same closure instead); the `opening`/`closing` argument branch (EAP dynamics
-   !! only); the optional per-category diagnostics (`aparticn`, `krdgn`, `aredistn`, `vredistn`,
-   !! `dardg*ndt`, `dvirdgndt`, `araftn`, `vraftn`, `mraftn`) which the flux slot does not carry; level-ice
-   !! tracers (`alvl`, `vlvl`: `tr_lvl` is off, so the `nt_alvl`/`nt_vlvl` exclusion is vacuous) and
-   !! melt ponds (`tr_pond_*`, `mpond`, `fpond`, `dpnd_ridge`: ponds are not set in the OM3 configuration,
-   !! default off), the brine-height tracer (`tr_brine`) and the extra tracer strata
-   !! (`n_trcr_strata`, none without `tr_brine`/ponds), aerosols (`tr_aero`, `maero`), isotopes
-   !! (`tr_iso`, `miso`), biogeochemistry (`z_tracers`, `nbtrcr`, `mbio`), the snow-density and grain
-   !! tracers (`snwredist`, `snwgrain`), and the final `abs(asum - 1) > puny` abort (unreachable: the loop
-   !! only leaves through the test that makes it false).  The `fiso_ocn`, `faero_ocn`, `flux_bio`
-   !! arguments go with them.  Deviation: `aksum <= 0` is an error bit (upstream divides by zero).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

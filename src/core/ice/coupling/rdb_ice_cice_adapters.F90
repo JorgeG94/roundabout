@@ -1,126 +1,48 @@
 !! Ice -> ocean adapters of the CICE-port sea ice: surface-flux fields (roundabout-original).
 module rdb_ice_cice_adapters
-   !! Turn the ice's window-mean cell fluxes (`ice_flux_avg_t`, or the fluxes of one
-   !! step handed over directly) into the ocean's surface forcing fields
-   !! in the ocean's units and signs.  Each adapter is ONE small
-   !! device kernel over the OWNED cells (ghosts keep their seed); the ice-side
-   !! signs are Icepack's (`rdb_ice_flux_state`).
+   !! Adapt the CICE-port ice's window-mean or single-step cell fluxes using
+   !! Icepack signs. Kernels write owned cells only; `ice_cice_apply_window`
+   !! exchanges the written centre-field halos before ocean application.
    !!
-   !! | ice flux (cell, per s) | ocean field | formula | sign / unit on the ocean side |
-   !! |---|---|---|---|
-   !! | `fhocn` [W m-2, + into ocean] | `heat_ice` (comp. on) / `Q_heat` (off) | `fhocn`; `Q_heat_const + fhocn + fswthru` when off | + warms, W m-2 |
-   !! | `fswthru` [W m-2, + down] | `sw_ice` (comp. on) / `Q_heat` (off) | `fswthru` | + warms, W m-2; `Q_heat` CONTAINS the shortwave; `sw_ice` enters `sw_net` (penetrates) |
-   !! | `fsalt`, `fresh` [kg m-2 s-1] | `salt_ice` (comp. on) / `Q_salt` (off) | `1000*fsalt - S_surf*fresh` (+ `Q_salt_const` when off) | + salinifies, psu kg m-2 s-1 |
-   !! | `fresh` | optional output of `ice_cice_apply_window` | `fresh` | + into ocean, kg m-2 s-1 |
-   !! | `fswthru_vis` | not adapted (no visible-band consumer); the averager does not carry it | | |
+   !! `fhocn` [W m-2, positive into ocean] maps to `heat_ice` (components on)
+   !! or `Q_heat` (off); `fswthru` [W m-2, positive down] maps to `sw_ice`
+   !! or is included in `Q_heat`. `fsalt` and `fresh` [kg m-2 s-1] map to
+   !! `salt_ice` or `Q_salt`, with the virtual-salt formula below. `fresh`
+   !! is also returned by `ice_cice_apply_window`; visible shortwave is not
+   !! adapted. With components enabled, write only the shared ice slots
+   !! `heat_ice`, `sw_ice`, `salt_ice` so other ocean forcing survives; the
+   !! assembler sums these with open-water forcing. `sw_ice` contributes to
+   !! `sw_net`. The validated CICE scheme requires components; the off branch
+   !! remains for adapter equivalence tests. Inputs are grid-cell means,
+   !! already weighted by ice area.
    !!
-   !! **Write order and ownership of the ocean slots (components on).**  Per outer step the
-   !! ocean's shared components are written by `engine_step` (data forcing, atm state, bulk
-   !! forcing: `q_sw`, `q_lw`, `q_lat`, `q_sens`, `evap`, `heat_added` by a reader), every
-   !! step, as FULL overwrites; the ice hand-off runs at the thermo step (after them);
-   !! `ocean_surface_flux_assemble` (`engine_step_finalize`, thermo step) sums them.  An
-   !! adapter writing `q_sw`/`heat_added`/`salt_flux` would therefore erase the open-water
-   !! shortwave and a reader's heat at every hand-off.  So the ice hand-off writes the SHARED
-   !! sea-ice components `heat_ice`, `sw_ice`, `salt_ice` of `ocean_surface_flux_t` (the same slots
-   !! the SIS2-derived coupler writes; the two schemes never run together), overwritten at each
-   !! hand-off and summed by the assembler next to `heat_added`/`q_sw`/`salt_flux`; nobody else
-   !! writes them, nothing needs zeroing.  `sw_ice` also forms `sw_net = q_sw + sw_ice`, so under
-   !! `sw_source = "q_sw"` the shortwave through the ice penetrates like any other.  The values are
-   !! grid-cell means (`fhocn`, `fswthru`, `fsalt` are already weighted by the ice area), and the
-   !! only assembler variant that scales them, the ice-shelf cover twin (`1 - cover_frac`), runs
-   !! only under `[ocean.cavity_dyn] enable`, which this scheme refuses.  The scheme requires
-   !! `enable_components`; the components-off branch below (`Q_heat`/`Q_salt` overwrite, the SIS2
-   !! couplers' form) is not reachable from a validated input and is kept for the equivalence
-   !! test of the adapters.  Under it the shortwave sits inside `Q_heat` and does not penetrate.
+   !! For `freshwater = "none"` or `"virtual"`, volume is conserved and
+   !! `Q_salt = 1000*fsalt - S_surf*fresh`, where `S_surf` is the first
+   !! live ocean layer's salinity (`ice_ocean_in_t%sss_ocn`) at hand-off.
+   !! Positive `fresh` dilutes and negative `fresh` concentrates; ice growth
+   !! rejects brine and melt freshens: for growth `dhi > 0`,
+   !! `fresh = -rhoi*dhi/dt`, `fsalt = -Sref*1e-3*rhoi*dhi/dt`, and
+   !! `Q_salt = rhoi*dhi*(S_surf-Sref)/dt`. Dilution uses the ocean's own
+   !! salinity variable; equivalence to the SIS2 expression holds only for
+   !! Practical Salinity, not under `cons_abs`. Water is not separately
+   !! added to the ocean and is returned as `fresh_mass_out`. With
+   !! `[ocean.forcing] freshwater = "mass"`, write `fresh` as `seaice_melt`
+   !! for the real volume change and use `salt_ice = 1000*fsalt` (no
+   !! duplicate dilution term); the ocean's surface pressure must carry the
+   !! ice load (`[ocean.psurf] ice_load`; Campin et al. 2008). These forms
+   !! are mutually exclusive. `update_ocn_f` is not interpreted here: the
+   !! adapters pass emitted `fresh`/`fsalt` unchanged.
    !!
-   !! **Seam ghosts.**  The adapters write OWNED cells; the ocean's surface-flux application
-   !! reads a seam ghost, so `ice_cice_apply_window` ends with the centre-field halo
-   !! exchange (`ocean_halo_exchange_centre_field`: two-pass, periodic wrap, tripolar fold)
-   !! of every field it wrote (needs `ocean_halo_init`; a no-op on one non-periodic rank).
-   !!
-   !! **Real-mass form (`[ocean.forcing] freshwater = "mass"`).**  The ice's fresh water is REAL
-   !! volume: `seaice_melt = fresh` [kg m-2 s-1, window mean, + into the ocean] is written next to the
-   !! ocean's other mass fluxes and `ocean_surface_flux_assemble` sums it into `fw_net`, which
-   !! `ocean_surface_fw_mass_step` spends as a thickness change of the first live layer (ice growth
-   !! and frazil, `fresh < 0`, take water out; melt puts it in), diluting or concentrating the
-   !! dissolved tracers.  The dilution term is therefore GONE from the salt hand-off:
-   !! `salt_ice = 1000*fsalt` alone (the ice's own salt, kg salt -> psu kg, which the Boussinesq
-   !! ocean takes as concentration with no volume; the water is not double counted through
-   !! `-S*fresh`).  The boundary-layer buoyancy forcing still sees the fresh water: `fw_virtual_step`
-   !! carries `seaice_melt` in its `salt_fw` under mass, and the tracer deposit reads
-   !! `Q_salt_tracer = Q_salt - salt_fw`, so the virtual term reaches the tracers never.  The ice's
-   !! weight rides the surface pressure (`[ocean.psurf] ice_load`, required with it), so the
-   !! water the ice takes leaves from under the ice WITHOUT a sea-surface step (Campin et al. 2008).
-   !! The two forms never mix in one run; the rest of this paragraph describes the virtual form.
-   !!
-   !! **Virtual-salt form (`freshwater = "none"` or `"virtual"`).**  The ocean is
-   !! volume conserving, so a fresh-water flux enters as a salt flux that has the
-   !! same effect on the surface salinity: `dS/dt = Q_salt/(rho0*h)` with
-   !! `Q_salt = 1000*fsalt - S_surf*fresh`.  `1000*fsalt` is the salt the ice
-   !! moved (kg salt -> psu kg), `S_surf*fresh` the dilution (`fresh > 0`) or
-   !! concentration (`fresh < 0`) of the ocean's own surface salinity by the water
-   !! the ice moved.  `S_surf` is the FIRST LIVE layer's salinity in the OCEAN
-   !! convention (`ice_ocean_in_t%sss_ocn`) at the hand-off, one ice step old: the
-   !! averager carries fluxes, not salinities, so with the window mean the
-   !! identity `applied*window = 1000*sum(fsalt*dt) - S_surf*sum(fresh*dt)`
-   !! holds for the `S_surf` of the hand-off.  It also equals the SIS2 virtual-salt form
-   !! `(m*S_surf - m*S_ice)/dt` ONLY when the ocean carries Practical Salinity: under the
-   !! absolute-salinity option (`cons_abs`) the dilution uses the ocean's own salinity
-   !! variable (right for the ocean's salt CONTENT), which differs from the Practical value by
-   !! the Reference-Salinity factor, so that identity is off there.  Signs by construction: ice growth
-   !! (`dhi > 0`): `fresh = -rhoi*dhi/dt`, `fsalt = -Sref*1e-3*rhoi*dhi/dt`, so
-   !! `Q_salt = rhoi*dhi*(S_surf - Sref)/dt > 0` (brine rejection salinifies);
-   !! melt (`dhi < 0`): `Q_salt = -rhoi*|dhi|*(S_surf - Sref)/dt < 0` (freshens).
-   !! The water itself is NOT given to the ocean (no sea-level change; `fresh`
-   !! enters only through the dilution term); it is returned as `fresh_mass_out`.
-   !! The ocean's `seaice_melt`/`lprec` mass components are
-   !! deliberately NOT written in this form (it would count the water twice); under
-   !! `freshwater = "mass"` the same water is written as `seaice_melt` instead and the
-   !! dilution term is dropped (see above).
-   !!
-   !! **`update_ocn_f`.**  The frazil mass and salt reach `fresh`/`fsalt` only when
-   !! the ice runs with `update_ocn_f = .true.` (the OM3 value); the adapters are
-   !! agnostic and pass whatever the ice emitted.  With `.false.` the ice gains
-   !! mass and salt the ocean does not lose: the coupling does NOT compensate (the
-   !! knob stays legal and documented), and the ledger reports the
-   !! unpaid `rhoi*frazil_vol` as the water/salt residual.  The HEAT side is
-   !! independent of the knob: frazil heat never enters `fhocn` (the ocean paid it
-   !! when the bank was filled).
-   !!
-   !! **Open-water weighting of the ocean's own fluxes** is not an adapter: the
-   !! ocean's bulk forcing already weights by `ocean_sea_ice_t%aice0`
-   !! (D1.6), and `ice_aggregates_fill` copies the CICE aggregates into it when
-   !! `ocean_sea_ice_t%cice` is initialised (the open-fraction hook, inert under
-   !! `scheme = "sis2"`).
-   !!
-   !! **Precipitation through the ice (limits, stated plainly).**  `fresh` contains the rain that falls on
-   !! the ice-covered fraction (`frain*aice`, booked by the ice step so its own water ledger closes).  The
-   !! ocean's own precipitation on the open fraction (`lprec`, `fprec`: weight `aice0`) is enthalpy-only
-   !! under `[ocean.forcing] freshwater = "none"` (no mass, no salt term), so under a prescribed atmosphere
-   !! the engine hook removes the rain-through term from the window mean of `fresh` before the hand-over:
-   !! RAIN is then treated alike on both shares (no dilution).  It is NOT alike for SNOW: snow on open water
-   !! never freshens the ocean, while snow that falls on ice is stored and freshens the ocean when it melts
-   !! (through `fresh`).  Under `freshwater = "virtual"` the open share dilutes through `salt_fw`
-   !! (`ocean_surface_flux_fw_virtual_step`), the hook therefore KEEPS the rain-through term, and both shares
-   !! of the rain dilute (the two weights, `aice0` and `aice_init`, add to the whole precipitation); snow on
-   !! open water freshens too, without the latent heat of melting.  Under `freshwater = "mass"` the hook also
-   !! KEEPS the rain-through term (`.not. (fw_virtual .or. fw_mass)`): the open share arrives as `lprec` (weight
-   !! `aice0`, real volume), the covered share (`aice_init`) as `seaice_melt = fresh`, and the two shares add to
-   !! the whole precipitation exactly once (`rain_split_sums_to_total`).  The enthalpy of rain on the ice-covered
-   !! fraction (`~cp*SST*frain*aice`, below 1 W m-2 near freezing) is not delivered, whereas the open-water
-   !! share's `heat_content_lprec` is under `"none"` (under `"virtual"` no precipitation enthalpy is added).
-   !! `test_cice_closure` and `test_ocean_surface_freshwater` close the ice ledger and the hand-over; the
-   !! `tau` the ocean diagnoses / mirrors after the ice step is the HAND-OFF blend (the ice state of the
-   !! step just finished), not the top-of-step blend the ocean dynamics consumed.
-   !!
-   !! **Stress.**  Not adapted here.  The face stress of the CICE ice is blended on the C-grid by
-   !! the ice hooks (`rdb_ice_cice_hooks`), from the unweighted wind stress and the ice's stress on the
-   !! ocean, and rides the ocean's own restart entries.
-   !!
-   !! **Hand-off order, every outer step:** ice step; `ice_flux_avg_accumulate`; and at
-   !! `is_thermo_step()` only: `ice_cice_apply_window` (adapters, then `ice_flux_avg_reset`).
-   !! `ice_cice_apply_window` refuses an EMPTY window (`n_acc = 0`) instead of
-   !! zeroing the ocean's forcing.
+   !! Rain on the covered fraction is included in `fresh`; the forcing hook
+   !! removes its rain-through part only for prescribed `freshwater="none"`.
+   !! For virtual and mass forms, open and covered shares are handled through
+   !! `salt_fw` or `lprec`/`seaice_melt` exactly once. Snow on open water
+   !! differs from snow stored on ice. Stress is blended on the C-grid by
+   !! `rdb_ice_cice_hooks`, not here. Each outer step accumulates ice fluxes;
+   !! `ice_cice_apply_window` adapts and resets them only at the thermo step,
+   !! refusing an empty window rather than zeroing ocean forcing. The ocean's
+   !! diagnosed/mirrored `tau` is the hand-off blend after the ice step, not
+   !! the top-of-step blend consumed by ocean dynamics.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t

@@ -1,109 +1,43 @@
-!! Ice-shelf basal-melt interface thermodynamics for the ocean cavity.
-!! Pure scalar solvers are called by `rdb_ocean_cavity_flux` and tested
-!! against a 17-significant-digit reference.
+!! Pure scalar solvers used by `rdb_ocean_cavity_flux`, checked against a
+!! 17-significant-digit reference. Given far-field (T,S), interface pressure
+!! and friction velocity, they return interface state, melt mass flux and
+!! heat/salt fluxes. `m_mass` is canonical ice mass leaving per unit area
+!! [kg/m^2/s]: positive melts, negative freezes. This avoids ambiguity among
+!! ice, freshwater and seawater density-based melt rates; conversion helpers
+!! report ice- or seawater-equivalent rates only.
 !!
-!! For one water column, given far-field (T, S), interface pressure, and
-!! friction velocity, return interface state (T_b, S_b), melt mass flux,
-!! and heat/salt fluxes for the tracer budgets.
+!! Pressure `p_b=g*rho_i*h_ice` is always Pa. The equations are
+!! `T_b=lambda1*S_b+lambda2+lambda3*p_b` (liquidus),
+!! `m_mass*L_eff(T_b)=q_ocean-q_ice`, with
+!! `q_ocean=rho_w*c_w*gamma_t*(T_w-T_b)`, and
+!! `m_mass*(S_b-S_i)=rho_w*gamma_s*(S_w-S_b)`.
+!! Holland & Jenkins (1999) eqs. (1)-(5),(9)-(10); Jenkins, Nicholls & Corr
+!! (2010) eq. (4); Asay-Davis et al. (2016) eqs. (24)-(26).
 !!
-!! UNIT AND SIGN CONVENTIONS (the one table that matters — get a sign or a
-!! density wrong here and everything downstream is plausible and wrong):
+!! The liquidus comes from `eos_freezing_point(eos,S,p)` and shared `eos_t`
+!! coefficients, selected by `[ocean.eos] tfreeze_set` (`"seaice"` or
+!! `"isomip"`); no coefficient is duplicated here. The sets differ enough
+!! near S=34.5 to reverse melt sign, so cavity runs must choose deliberately.
+!! Every solver returns a `CAVITY_MELT_*` status, not `error stop`. On
+!! failure its safe outputs are exactly `m_mass=0`, `S_b=S_w`,
+!! `T_b=T_f(S_w,p_b)`; callers count/report failures. Non-finite inputs are
+!! never hidden by relaxed-FP clamps or comparisons: each clamp/threshold is
+!! guarded by `ieee_is_finite`.
 !!
-!! | symbol | meaning | unit | sign |
-!! |---|---|---|---|
-!! | `m_mass` | **canonical** ICE mass leaving the ice per unit area | kg/m^2/s | **>0 MELTING**, <0 freezing |
-!! | `T_b`, `S_b` | interface temperature / salinity (on the liquidus) | degC, g/kg | — |
-!! | `T_w`, `S_w` | far-field ("mixed layer") temperature / salinity | degC, g/kg | — |
-!! | `p_b` | interface pressure `g*rho_i*h_ice` (the undiluted ice load) | **Pa** | >= 0 |
-!! | `gamma_t`, `gamma_s` | exchange VELOCITIES | m/s | > 0 |
-!! | `u_star` | interface friction velocity | m/s | > 0 |
-!! | `T_star` | thermal driving `T_w - T_f(S_w, p_b)` | degC | > 0 ⇒ melting |
-!! | `q_ocean` | turbulent heat flux ocean → interface | W/m^2 | > 0 warms the interface (the ocean cools) |
-!! | `q_ice` | conductive + ice-warming flux interface → ice | W/m^2 | > 0 into the ice |
-!! | `q_latent` | latent heat consumed by the phase change | W/m^2 | > 0 when melting |
-!! | `b_flux` | interfacial buoyancy flux | m^2/s^3 | **< 0 STABILISING** (melting) |
-!! | `l_plus` | viscous Obukhov scale `L/delta_nu` | — | **> 0 stabilising** |
+!! References: Holland, D. M. & Jenkins, A. (1999), "Modeling thermodynamic
+!! ice-ocean interactions at the base of an ice shelf," J. Phys. Oceanogr. 29,
+!! 1787-1800; Jenkins, A., Nicholls, K. W. & Corr, H. F. J. (2010),
+!! "Observation and parameterization of ablation at the base of Ronne Ice
+!! Shelf, Antarctica," J. Phys. Oceanogr. 40, 2298-2312; Asay-Davis, X. S. et
+!! al. (2016), "Experimental design for three interrelated marine ice sheet
+!! and ocean model intercomparison projects," Geosci. Model Dev. 9, 2471-2497;
+!! McPhee, M. G., Maykut, G. A. & Morison, J. H. (1987), J. Geophys. Res.
+!! 92(C7), 7017-7031; Yung, C. K. et al. (2025), The Cryosphere 19, 5827-5861.
 !!
-!! `m_mass` is canonical because the literature uses FOUR incompatible
-!! densities for the same physical melt rate (ice 916/918/920, freshwater
-!! 1000, seawater 1025/1027).  A 30 m/yr ISOMIP+ melt rate is 32.7 m/yr of
-!! solid ice and 29.2 m/yr of seawater-equivalent.  The mass flux is the
-!! only convention-free number, so it is what this kernel returns;
-!! `cavity_m_ice_from_mass` / `cavity_m_weq_from_mass` are reporting-only.
-!!
-!! **Pressure is in Pa, always.**  Three of the source papers work in dbar
-!! and one in metres of depth; the liquidus pressure coefficient differs by
-!! 1e4 between Pa and dbar, which is the kind of error that produces a
-!! plausible-looking answer.
-!!
-!! THE THREE EQUATIONS solved here, in `m_mass` form:
-!!
-!!   (E1) liquidus  `T_b = lambda1*S_b + lambda2 + lambda3*p_b`
-!!   (E2) heat      `m_mass*L_eff(T_b) = q_ocean - q_ice`,
-!!                  `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b)`
-!!   (E3) salt      `m_mass*(S_b - S_i) = rho_w*gamma_s*(S_w - S_b)`
-!!
-!! (E1) Holland & Jenkins (1999) eq. (1) p. 1788; Jenkins, Nicholls & Corr
-!! (2010) eq. (4) p. 2300; Asay-Davis et al. (2016) eq. (25) p. 2485.
-!! (E2) Holland & Jenkins (1999) eqs. (2), (3), (9) pp. 1788-1791;
-!! Asay-Davis et al. (2016) eq. (24) p. 2485.
-!! (E3) Holland & Jenkins (1999) eqs. (4), (5), (10) pp. 1788-1791;
-!! Asay-Davis et al. (2016) eq. (26) p. 2485.
-!!
-!! **THE LIQUIDUS IS NOT DUPLICATED HERE.**  (E1) is evaluated by
-!! `eos_freezing_point(eos, S, p)` and its three coefficients are read off
-!! the shared `eos_t` handle (`tfr_s`/`tfr_0`/`tfr_p`), selected as a named
-!! set by `[ocean.eos] tfreeze_set` (`"seaice"` — the SIS2 form — or
-!! `"isomip"`).  The two sets are 0.03 degC apart at S = 34.5, which is
-!! enough to flip the SIGN of the melt rate over a 0.03 degC band of
-!! far-field temperature, so a cavity run configures the set deliberately.
-!! No liquidus coefficient is hard-coded in this module.
-!!
-!! FAIL-LOUD WITHOUT SPEAKING.  Every solver returns a `CAVITY_MELT_*`
-!! status instead of `error stop`: a `pure` `!$acc routine seq` procedure
-!! can neither log nor abort, and a column kernel must not take the whole
-!! run down for one bad column.  On any non-OK status the outputs are set
-!! to the documented SAFE STATE — `m_mass = 0` exactly, `S_b = S_w`,
-!! `T_b = T_f(S_w, p_b)` — and the status is returned so the caller can
-!! count the failures and fail loud itself.  Zero melt is safe; a
-!! finite-but-wrong melt is not.
-!!
-!! NaN IS NEVER LAUNDERED.  Under nvfortran's relaxed-FP default (`-fast`,
-!! no `-Kieee`) an `if (x > hi) x = hi` clamp lowers to a NaN-blind min/max
-!! select, so a NaN comes OUT as the clamp bound — corruption silently
-!! becomes a plausible extreme value.  Every clamp in this module
-!! (`u_star`'s floor, the Yung et al. (2025) `min()` caps, the H&J99
-!! `eta* := 1` switch) is therefore preceded by an `ieee_is_finite` test of
-!! its own input.  Comparisons with NaN are FALSE, so `if (x > thresh)`
-!! guards also silently SKIP a NaN — every one here is paired with the
-!! finite test.
-!!
-!! The scalar formulation was checked against a Python reference;
-!! citations below identify the source equations.
-!!
-!!   * Holland, D. M. and Jenkins, A. (1999): "Modeling thermodynamic
-!!     ice-ocean interactions at the base of an ice shelf."  J. Phys.
-!!     Oceanogr. 29, 1787-1800.
-!!   * Jenkins, A., Nicholls, K. W. and Corr, H. F. J. (2010):
-!!     "Observation and parameterization of ablation at the base of Ronne
-!!     Ice Shelf, Antarctica."  J. Phys. Oceanogr. 40, 2298-2312.
-!!   * Asay-Davis, X. S. et al. (2016): "Experimental design for three
-!!     interrelated marine ice sheet and ocean model intercomparison
-!!     projects."  Geosci. Model Dev. 9, 2471-2497.  (ISOMIP+)
-!!   * McPhee, M. G., Maykut, G. A. and Morison, J. H. (1987): "Dynamics
-!!     and thermodynamics of the ice/upper ocean system in the marginal ice
-!!     zone of the Greenland Sea."  J. Geophys. Res. 92(C7), 7017-7031.
-!!   * Yung, C. K. et al. (2025): "Sensitivity of Antarctic ice shelf melt
-!!     to the ice-ocean boundary layer parameterisation."  The Cryosphere
-!!     19, 5827-5861.
-!!
-!! Under NVHPC `-acc=gpu`, do not instantiate default-initialised derived
-!! types inside device routines in this long module; `fort2` can crash.
-!! The `*_f` variants pass the per-column Coriolis parameter as a scalar
-!! rather than constructing a modified exchange bundle.
-!!
-!! **Reproducibility.** Transcendentals use `rdb_sm_*`; configuration
-!! constants are precomputed and passed through the solve.
+!! Under NVHPC `-acc=gpu`, avoid default-initialized derived types in device
+!! routines (`fort2` can crash); `*_f` variants pass Coriolis as a scalar.
+!! Transcendentals use `rdb_sm_*`, and configuration constants are precomputed
+!! and passed through the solve.
 module rdb_ocean_cavity_melt
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64

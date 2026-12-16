@@ -25,102 +25,41 @@ module rdb_ice_remap_flux
    ! the four-point cubic formula of Stroud (1971, Approximate Calculation of
    ! Multiple Integrals, section 8.8, formula 3.1).
    !
-   !! **What this module does.**  Given the departure geometry
-   !! (`rdb_ice_remap_geom`: per edge and triangle slot a signed area, a source
-   !! cell and three vertices in that cell's frame) and the limited linear
-   !! reconstruction of the area and of the tracer hierarchy
-   !! (`rdb_ice_remap_recon`), it
-   !!  1. integrates the reconstructed fields over every departure triangle and
-   !!     accumulates them into one flux per edge, category and field
-   !!     (`remap_flux_east_impl`, `remap_flux_north_impl`);
-   !!  2. updates the area and the tracers from the flux divergence
-   !!     (`remap_update_impl`);
-   !!  3. (`remap_advect`) runs geometry, reconstruction and both of those, a
-   !!     category batch at a time.
+   !! This module integrates the limited linear reconstruction over each
+   !! departure triangle, forms one flux per edge/category/field, and updates
+   !! area and tracers from flux divergence. For an edge,
+   !! `F_e(i,j) = sum_s area_e(i,j,s)*<R_(i+di,j+dj), triangle_s>`;
+   !! north edges are analogous, and
+   !! `delta(field*area) = -(F_e(i,j)-F_e(i-1,j)+F_n(i,j)-F_n(i,j-1))`.
+   !! Triangle areas remain signed, including negative inflow areas, and each
+   !! edge flux is stored once and shared by its two cells.
    !!
-   !! **The flux rule** (the geometry module's header, restated).  With
-   !! `<R_c, T>` the MEAN of the reconstruction of cell `c` over triangle `T`
-   !! at the stored vertices, in `c`'s own frame, UNCLIPPED:
-   !! `F_e(i,j) = sum_s area_e(i,j,s) <R_(i+di, j+dj), triangle s>`, the same
-   !! for the north edge, and for each field
-   !! `delta(field*area)(i,j) = -(F_e(i,j) - F_e(i-1,j) + F_n(i,j) - F_n(i,j-1))`.
-   !! The signed area is never replaced by its modulus: a triangle in the cell
-   !! the edge leads into carries a negative area (inflow), and a pair of
-   !! opposite-sign triangles in one source cell (the "rare" branches of the
-   !! case table) may reach a cell beyond its own, where the linear
-   !! reconstruction is evaluated by extrapolation; the two contributions
-   !! cancel to round-off wherever the extrapolation is the same polynomial.
-   !! Each edge's flux is computed ONCE and stored; both cells it joins read
-   !! the same number, which is what makes the update conservative.
+   !! Triangle means use Stroud's four-point cubic rule (Stroud 1971,
+   !! section 8.8, formula 3.1): centroid weight `-9/16`, and points
+   !! `C + (2/5)*(P_k-C)` with weight `25/48` each. It is exact through
+   !! degree three, covering mass, type-1 `m*T`, and type-2 `m*P*T`.
+   !! Tracers are integrated in hierarchy order using their parent from the
+   !! same source cell; no tracer-count-sized per-thread workspace is needed.
    !!
-   !! **The integrals and the quadrature rule.**  Per triangle with vertices
-   !! `P1, P2, P3` and centroid `C`, the rule evaluates at the four points `C`
-   !! (weight `-9/16`) and `Q_k = C + (2/5)(P_k - C)` (weight `25/48` each; the
-   !! weights sum to 1, so the rule gives the MEAN over the triangle and the
-   !! signed triangle area is applied outside).  It is exact for polynomials
-   !! up to degree THREE (Stroud 1971; the reference's `integral_order = 3`).
-   !! The reconstruction is `m = mc + mx x + my y` and `T = tc + tx x + ty y`,
-   !! so with `<.>` the mean over the triangle:
+   !! The update uses `m_new = m - div(F)/A`: values in `[-puny,0)` clip
+   !! to zero, values below `-puny` are counted (`nneg`) and make the driver
+   !! refuse the step. For positive `m_new`, type 1 recovers
+   !! `T_new = (m*T-div(F_T)/A)/m_new`; type 2 recovers
+   !! `T_new = (m*P*T-div(F_T)/A)/(m_new*P_new)` when `abs(P_new) > 0`,
+   !! otherwise zero. Non-finite results are counted.
+   !! Exactly zero field/base flux copies the old value, preserving bitwise
+   !! no-op behavior. Area tracers in `(0,puny]` are retained for cleanup.
+   !! Conservation is to round-off; monotonicity comes from the limited
+   !! reconstruction and is checked by `transport_check`.
    !!
-   !! | product | polynomial degree | integrals formed | exact? |
-   !! |---|---|---|---|
-   !! | mass `m` | 1 | the six moments `<m>`, `<m x>`, `<m y>`, `<m x^2>`, `<m x y>`, `<m y^2>` | exact (`m` times degree `<= 2`, so degree 3 at most) |
-   !! | `m T` (type 1: `depend = 0`) | 2 | `<m T> = tc <m> + tx <m x> + ty <m y>` | quadratic: exact |
-   !! | `m P T` (type 2, parent `P`) | 3 | `<m P T> = tc <m P> + tx <m P x> + ty <m P y>` | cubic: exact |
-   !!
-   !! with, for the parent `P = pc + px x + py y`: `<m P> = pc <m> + px <m x> + py <m y>`,
-   !! `<m P x> = pc <m x> + px <m x^2> + py <m x y>` and the `y` analogue.
-   !!
-   !! The tracer fluxes are formed in hierarchy order (a type-2 tracer reads its
-   !! parent's `tc, tx, ty`, never a neighbour's value), so no `ntrace`-sized
-   !! per-thread array exists: the six mass moments of one slot at a time are the only per-thread
-   !! storage.  The tests compare every flux against an independent host integration by exact
-   !! monomial formulas in barycentric coordinates.
-   !!
-   !! **The update** (`remap_update_impl`, the reference's guards).  Per
-   !! category `n = 0..ncat`: `m_new = m - (F_e(i,j) - F_e(i-1,j) + F_n(i,j) -
-   !! F_n(i,j-1))/A`; a `m_new` in `[-puny, 0)` is set to 0 (round-off), one
-   !! below `-puny` is COUNTED (`nneg`; the value stays as computed and the
-   !! driver refuses the step; the reference aborts).  A tracer is recovered
-   !! where `m_new > 0`: type 1 `T_new = (m T - div F_T/A)/m_new`; type 2
-   !! `T_new = (m P T - div F_T/A)/(m_new P_new)` where `|P_new| > 0` (else 0);
-   !! everywhere else 0 (the reference's `tm = 0`, which in the packed frame is
-   !! the melting point for the snow enthalpy).  Where the net flux of the field
-   !! and of its base are exactly zero the OLD value is copied, so an empty
-   !! domain and a zero velocity are bitwise no-ops of the packed fields (the
-   !! quotient `(m T)/m` is not `T` in the last bit; for a type-2 tracer also where its
-   !! parent is zero, so the packed snow enthalpy of a snow-free category is not reset).  Non-finite new values are
-   !! counted (`nbad`).  Note the area-tracer of a cell with `0 < m_new <=
-   !! puny` is NOT zeroed (as the reference; the upwind kernel zeroes it): such
-   !! a sliver is removed by the ridging step's clean-up.
-   !!
-   !! **Conservation** is to round-off, not bitwise: one division by the cell
-   !! area per update and the quadrature rounding in the flux, which both
-   !! neighbours share.  **Monotonicity** is the property of the limited
-   !! reconstruction (`rdb_ice_remap_recon`), checked by the driver under
-   !! `transport_check` with the 5x5 bound of `rdb_ice_transport_checks`.
-   !!
-   !! **GPU shape (category-batched buffers).**  The geometry is
-   !! category-independent and built once per step.  The reconstruction
-   !! (`rdb_ice_remap_recon_batch`, no stored masks) and the fluxes of a BATCH of
-   !! `nb` category indices (`nlo..nhi`, `0` = open water) live in
-   !! `mflx_{e,n}(nx, ny, nb)` and `mtflx_{e,n}(nx, ny, ntrace, nb)`; per batch
-   !! there are FIVE launches: the reconstruction, east edges `do concurrent (b, j, i)` over
-   !! `E(is-1:ie, js:je)`, north edges over `N(is:ie, js-1:je)` (two launches,
-   !! not one over the union, so no edge guard sits in the loop body), then the
-   !! update and the ledger (what the guards create or drop) over the owned cells.  The face routine is `pure` +
-   !! `!$acc routine seq` with every index `integer, value`.  With `nb = ncat+1`
-   !! (the default while it fits) one batch does everything; a smaller `nb`
-   !! gives bit-identical results with a flux buffer `nb/(ncat+1)` the size
-   !! (the category-batched fallback for a 16 GB card at 1440 x 1152 x
-   !! 5 categories: see `bytes` and the driver's `remap_flux_bytes_max`); the budget counts the reconstruction too.
-   !!
-   !! **Ranges and halos.**  Owned window `is:ie, js:je`; the packed input
-   !! valid on `is-2:ie+2, js-2:je+2` (two rings), the geometry's inputs on
-   !! its documented windows (three ghost cells), the reconstruction on
-   !! `is-1:ie+1, js-1:je+1`, the fluxes on the edges of the owned window, the
-   !! output on the owned cells only.  `is >= 4`, `ie <= nx - 3` (likewise in
-   !! `j`) is therefore the minimum (`REMAP_CFG_RANGE`).
+   !! Geometry is built once; reconstruction, edge fluxes, update, and clip
+   !! ledger run by category batches (`0` is open water). Edge kernels cover
+   !! east `E(is-1:ie,js:je)` and north `N(is:ie,js-1:je)` separately.
+   !! `nb = ncat+1` is the one-batch default; smaller batches preserve
+   !! bitwise results while reducing flux-buffer memory. Owned inputs require
+   !! two packed-data ghost rings, the reconstruction uses one ring, geometry
+   !! requires three, and outputs cover owned cells only; the minimum window
+   !! is `is >= 4`, `ie <= nx-3` (likewise in `j`, `REMAP_CFG_RANGE`).
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

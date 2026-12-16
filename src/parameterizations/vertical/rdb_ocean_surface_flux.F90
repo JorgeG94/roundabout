@@ -1,177 +1,37 @@
-!! Surface heat + salt fluxes for the ocean dynamical core.  Sister
-!! module to `rdb_ocean_surface_stress` — same 2D-field shape, applies
-!! a tracer flux at the surface layer (`k = nz` under the ROMS-style
-!! k=1-bed convention).
+!! Ocean surface heat and salt fluxes act on the surface live layer.
+!! Heat is positive downward, `dT/dt = Q_heat/(rho_0*cp*h)`;
+!! salt is positive salinifying, `dS/dt = Q_salt/(rho_0*h)`.
+!! KPP and EPBL also read these fields for buoyancy forcing.
 !!
-!! Heat: `dT/dt|_surface = Q_heat / (rho_0 * cp * h_top)` with
-!! Q_heat in W/m^2 (positive downward into the ocean).  Salt:
-!! `dS/dt|_surface = +Q_salt / (rho_0 * h_top)` with `Q_salt` the net
-!! virtual salt flux (PSU.kg m-2 s-1, POSITIVE SALINIFIES — evaporation
-!! excess, or sea-ice brine rejection via `rdb_ice_ocean_coupler`).
+!! With `[ocean.forcing] enable_components`, the assembler alone writes
+!! `Q_heat`, `Q_salt` and derived mass-enthalpy fields. Fillers own their
+!! individual components, update device data before assembly, set the
+!! appropriate `has_*` flags and provide enthalpy for mass inputs. Runoff
+!! instead enters at the layer temperature in mass mode and is refused in
+!! freshwater `"none"` mode.
+!! Time-varying input components belong in the restart registry; assembled
+!! outputs do not, except the mass-mode snapshots documented below. The
+!! engine refreshes assembled flux and `sw_net` ghosts after formation.
 !!
-!! The 2D fields `Q_heat(:,:)` / `Q_salt(:,:)` are seeded from the
-!! `[ocean.thermo] q_heat / q_salt` scalars via `set_surface_flux_const`.
-!! Data-override and restoring may update them after seeding.
+!! The assembler masks atmospheric and sea-ice contributions by ice-shelf
+!! cover before they reach the tracer and boundary-layer schemes, but never
+!! masks the cavity's heat and salt. Shortwave penetration and restoring apply their
+!! own cover mask; when components are off, setup masks the static flux.
 !!
-!! `Q_heat_const` / `Q_salt_const` are kept as the fill-path scalars
-!! (mirroring `set_wind_stress_const` on the stress side) so
-!! `set_surface_flux_const` produces identical arithmetic to the old
-!! scalar broadcast — existing nmls and tests are bit-identical.
+!! Component ownership is exclusive: data-override or bulk forcing supplies
+!! atmospheric and freshwater inputs; the selected ice coupler supplies ice
+!! fluxes; the cavity supplies `heat_cavity` and `salt_cavity`; the virtual
+!! freshwater step supplies `salt_fw`. Frozen precipitation/runoff also
+!! carries its fusion heat in `q_fus`/`q_fus_rof`. No filler writes an
+!! assembler-owned sum. For the individual fields and source conventions,
+!! see `ocean_surface_flux_t` and `ocean_surface_flux_assemble`.
 !!
-!! KPP and EPBL read the per-column heat/salt fluxes to compute `B_0`.
-!!
-!! These static forcing fields are not restart state; engine setup
-!! seeds them from the input scalars on each resume.
-!!
-!! **Component set (`[ocean.forcing] enable_components`).**
-!! `Q_heat` / `Q_salt` are the derived views every downstream kernel
-!! keeps reading; when `use_components` is on, `ocean_surface_flux_assemble`
-!! rebuilds them every thermo step from `Q_heat_const`/`Q_salt_const`
-!! plus the per-component fields below.  Fill contract for any future
-!! filler (a reader, the ice coupler, a rivers PR, ...):
-!!   (a) write your OWN component(s) — NEVER `Q_heat` / `Q_salt` directly
-!!       (those are assembler-owned; a second writer is a review-rejectable
-!!       error, see `ocean_surface_flux_assemble`'s docstring);
-!!   (b) `!$acc update device(...)` your write (or write on-device) before
-!!       the assembler's next call — components are device-resident between
-!!       `enter_data`/`exit_data`;
-!!   (c) set `has_heat`/`has_salt` (existing contract) and, as needed,
-!!       `has_mass_flux` (after any mass-flux write) / `has_q_sw` (after a
-!!       `q_sw` write) host-side — never from a device reduction;
-!!   (d) fill `heat_content_<flux>` for every mass flux you fill (the
-!!       source owns the enthalpy of the mass it injects; the ocean can
-!!       only compute the enthalpy of mass it loses, `heat_content_massout`,
-!!       which the assembler derives from SST — never write it yourself);
-!! **Ice-shelf cover (`[ocean.cavity_dyn]`).**  Under a shelf there
-!! is no atmosphere, so every ATMOSPHERIC contribution must be zero in a
-!! covered cell and unchanged everywhere else, while the cavity's own
-!! `heat_cavity` / `salt_cavity` must NOT be masked.  The mask is an
-!! OPTIONAL `cover_frac` argument (absent ⇒ the original kernel,
-!! byte-identical) and it is applied in the **assembler**, not at apply
-!! time.  That choice is load-bearing, for two reasons:
-!!
-!!   1. `Q_heat` / `Q_salt` are not only the apply kernel's input — they
-!!      are what KPP and EPBL read to build `B_0`.  Masking at apply
-!!      time would leave both boundary-layer schemes forced by an
-!!      atmosphere that is not there, with the tracer deposit correct
-!!      and the mixing wrong: a plausible, publishable, wrong answer.
-!!   2. The assembler is the ONE place where the atmospheric bands and
-!!      the cavity bands are still distinguishable.  After it, `Q_heat`
-!!      is a sum, and any factor applied to the sum would also scale
-!!      `heat_cavity` — i.e. mask away the melt flux the cover is
-!!      supposed to admit.
-!!
-!! The two surface kernels that do NOT route through `Q_heat`/`Q_salt`
-!! carry the same optional argument and mask themselves:
-!! `ocean_surface_flux_apply_sw_penetration` (it reads `q_sw`, a
-!! pristine INPUT component, on the `sw_source="q_sw"` branch — and even
-!! on the `net_heat` branch it must not *move* heat that the masked
-!! deposit never added) and `ocean_surface_restore_apply_tracers` (it
-!! forms its flux in-kernel from the live SST/SSS).  With the component
-!! set OFF there is no assembler, so the static `Q_heat`/`Q_salt` fill is
-!! masked once at configure by `ocean_surface_flux_apply_cover_const`.
-!!
-!!   (e) register your component in the restart registry if it is
-!!       time-varying (`registry_register_2d`, `optional=.true.`,
-!!       `device_mapped=.true.`) — the assembler's own outputs
-!!       (`Q_heat`/`Q_salt`, `heat_content_massin/massout`) are never
-!!       registered (derived-field rule, `ocean_state_build_restart_registry`
-!!       in `ocean_state/rdb_ocean_state_restart.F90`).
-!!   (f) the assembled `Q_heat`/`Q_salt` (and `sw_net`) are what the boundary-layer
-!!       schemes read, over the FULL array, so in the ghost columns too.  A filler
-!!       that writes its components on PHYSICAL cells only (the bulk consumer, a
-!!       data-override reader, the ice-shelf cavity bands) leaves the assembled
-!!       ghost band stale.  The engine therefore exchanges `Q_heat` and `Q_salt`
-!!       after every thermo-step assembly and `sw_net` after every formation
-!!       (`ocean_seam_refresh_surface_flux` / `ocean_seam_refresh_sw_net`: MPI,
-!!       periodic wrap, tripolar fold, scalar copy), whenever the component set is
-!!       on, with no per-filler flag: where every ghost already equals its
-!!       neighbour's value (sea ice alone, constants) the exchange rewrites
-!!       identical bits (measured: ghost change 0 in the sea-ice and closure
-!!       groups and every unit test), so a new filler cannot forget it.  The
-!!       refresh sits on the assembled sums, not on each component: the sums are
-!!       the only flux ghosts any shipped kernel reads.
-!!
-!! **Component ownership: exactly ONE legal writer per field.**  A second
-!! writer on any row is a silent clobber, not a merge.
-!!
-!!   * `q_sw`, `q_lw`, `q_lat`, `q_sens` (W/m^2, positive DOWN): a forcing
-!!     reader (`rdb_ocean_data_forcing`) OR the bulk-flux consumer
-!!     (`rdb_ocean_bulk_forcing`), mutually exclusive by `validate_config`
-!!     (`[ocean.atm_forcing] enable` conflicts with any
-!!     `[ocean.dataovr] tau_x/tau_y/heat/evap/lprec` file).  `q_sw` also
-!!     gates `has_q_sw`.
-!!   * `q_fus` (W/m^2, <= 0, positive DOWN): the latent heat of FUSION of
-!!     frozen mass landing on open water, `-L_f*fprec`; written by whoever
-!!     writes `fprec` (today the bulk-flux consumer, which weights it by the
-!!     open-water fraction), nobody else.  Kept apart from
-!!     `heat_content_fprec` (the sensible enthalpy of the mass).  Inert (all
-!!     zero) unless that writer fills it, so no other configuration moves.
-!!   * `q_fus_rof` (W/m^2, <= 0, positive DOWN): the same latent heat for FROZEN
-!!     RUNOFF / calving, `-L_f*frunoff`; written by the `[ocean.dataovr]
-!!     frunoff` consumer (`ocean_data_forcing_apply`), nobody else; summed by the
-!!     assembler like `q_fus`.  Zero unless a `frunoff` file is registered.
-!!   * `heat_added` (either sign) and `salt_flux` (positive SALINIFIES): the
-!!     `[ocean.dataovr] heat`/`salt` reader, and no one else.
-!!   * `heat_ice`, `salt_ice`, `sw_ice`: the sea-ice hand-off of WHICHEVER
-!!     scheme is on, never both in one run: the SIS2-derived coupler
-!!     (`ice_ocean_{heat,brine,sw}_flux`, `[ocean.ice] scheme="sis2"`) or the
-!!     CICE-port adapters (`ice_cice_to_surface_flux`, `scheme="cice"`; `fhocn`,
-!!     `1000*fsalt - S_surf*fresh`, `fswthru`).  A FULL OVERWRITE at every
-!!     thermo hand-off, right before the assembler sums them next to
-!!     `heat_added`/`salt_flux`/`q_sw`.  Separate slots, so the ice never
-!!     clobbers the reader/bulk writers and vice versa.  Both schemes' values
-!!     are per-CELL means, and `sw_ice` enters `sw_net`, so the shortwave
-!!     transmitted through the ice penetrates under `sw_source="q_sw"` for
-!!     either scheme.  The cover-aware assembler twin scales them by the
-!!     ice-SHELF open fraction `1 - cover_frac`; that twin runs only under
-!!     `[ocean.cavity_dyn] enable`, which `scheme="cice"` refuses (no ice
-!!     under a shelf), so the CICE-port fluxes are never scaled.
-!!   * `heat_cavity` (`= -q_ocean`, melting cools) and `salt_cavity`
-!!     (`= -m_mass*(S_far - s_ice)`, melting freshens): the ice-shelf cavity
-!!     (`ocean_cavity_flux_step`) and nothing else.  They are separate from
-!!     `heat_added`/`salt_flux` precisely because the ice coupler overwrites
-!!     those.  Under `[ocean.cavity_melt] freshwater="mass"`,
-!!     `salt_cavity` stays assembled UNCHANGED as the `B_0` buoyancy forcing
-!!     and `ocean_cavity_mass_step` removes it again from the tracer.
-!!   * mass fluxes (`evap`, `lprec`, `fprec`, `vprec`, `lrunoff`, `frunoff`,
-!!     `seaice_melt`) and their `heat_content_*` twins: a forcing reader OR
-!!     the bulk-flux consumer; a mass flux owes its enthalpy companion.  Today
-!!     only `evap`, `lprec`, `fprec` (+ `heat_content_lprec/fprec`) have a
-!!     writer, plus the `[ocean.dataovr] lrunoff/frunoff` reader (which writes no
-!!     `heat_content_*`: runoff enters at the layer temperature under `"mass"` and is
-!!     refused under `"none"`); nothing writes `vprec`, and `seaice_melt` is written only by the
-!!     CICE-port hand-off under `freshwater = "mass"` (`ice_cice_to_surface_flux`).
-!!   * `salt_fw` (positive SALINIFIES): `ocean_surface_flux_fw_virtual_step`
-!!     (`[ocean.forcing] freshwater = "virtual"` or `"mass"`) and nothing else.  The
-!!     virtual salt flux `-S_surf*F` of the open-ocean fresh-water mass flux
-!!     `F = lprec + fprec + evap + lrunoff + frunoff`; a FULL OVERWRITE of the
-!!     owned cells right before the assembler, so not restart state.  Under it
-!!     the assembler drops the mass enthalpy of those fluxes from `Q_heat`
-!!     (no mass enters the column).  Under `"virtual"`, `vprec`, `seaice_melt` and
-!!     the cavity are NOT part of `F` (their consumers own them); under `"mass"`
-!!     `F` also carries `seaice_melt + vprec` (the cavity never).  See the step's
-!!     docstring.
-!!     A frozen flux additionally owes its latent heat of fusion in `q_fus`.
-!!   * `heat_content_massin`/`massout`, `Q_heat`, `Q_salt`: the assembler
-!!     (`ocean_surface_flux_assemble`) ONLY.  A filler writing these is a bug.
-!!   * `fw_net` (kg m-2 s-1, positive INTO the ocean) and `Q_salt_tracer` (`Q_salt`
-!!     without the virtual `salt_fw`): the assembler ONLY, and only under
-!!     `[ocean.forcing] freshwater = "mass"`.  `fw_net` is the one assembled
-!!     snapshot of `lprec + fprec + evap + lrunoff + frunoff + (seaice_melt + vprec)`
-!!     that `ocean_surface_fw_mass_step` spends as REAL volume; `Q_salt_tracer` is what
-!!     the tracer deposit reads in place of `Q_salt` (which keeps the virtual term for
-!!     the KPP/EPBL buoyancy forcing).  Both are carried between thermo steps (restart
-!!     state) and seam-exchanged with `Q_heat`/`Q_salt`.  Under that mode `heat_content_*`
-!!     of every mass flux is superseded by the layer-temperature enthalpy rule of the mass
-!!     step (`massin = massout = 0` in `Q_heat`).
-!!   * `p_surf_atm` (Pa): a reader, a configure seed, or the bulk consumer
-!!     (`= psl`); `p_surf` is the assembled total and is NOT open-water
-!!     weighted (a pressure-loading term, not a flux).  `p_surf` joins `p_surf_atm`
-!!     ONLY under `[ocean.psurf] atm_load`; otherwise its atmospheric part is the
-!!     configure seed `p_surf_seed` whatever the bulk forcing writes into `p_surf_atm`.
-!!
-!! Which of these change real column MASS is in `docs/codebase/CONTRACTS.md`.
+!! Under freshwater `"mass"`, assembled `fw_net` and `Q_salt_tracer` are
+!! restartable, seam-exchanged snapshots for the real-volume and tracer
+!! steps. `Q_salt` retains the virtual term for KPP/EPBL. Cavity mass mode
+!! similarly retains `salt_cavity` for buoyancy and undoes it for the tracer.
+!! Atmospheric pressure joins `p_surf` only with `[ocean.psurf] atm_load`.
+
 module rdb_ocean_surface_flux
    !! **Reproducibility.**  In this module the shortwave transmission `exp` and the Manizza opacity power (`sw_opacity_manizza`, `sw_transmission`,
    !! `sw_transmission_nb`, `sw_pe_cost_shape`) use the module-local `rdb_sm_exp`/`rdb_sm_pow`
