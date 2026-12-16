@@ -108,29 +108,15 @@ module rdb_barotropic_workstate
          !! forcing_visc_rem`).
       logical :: bt_renorm_visc_rem = .false.
          !! MOM6 continuity-inversion parity: gamma-weighted transport-matching renormaliser
-         !! (`[ocean.bt] renorm_visc_rem`); `visc_rem_u/v` are forwarded into the slow continuity
-         !! so `u_cor = u + du*gamma_k` and the fluxes carry the same weights.
+         !! (`[ocean.bt] renorm_visc_rem`); `visc_rem_u/v` feed the slow continuity so `u_cor = u +
+         !! du*gamma_k` and the fluxes carry the same weights.
          !!
-         !! **Call-point / dt mapping to MOM6's three `vertvisc_remnant` call sites** (all at the
-         !! OUTER step's `dt`; `VISC_REM_TIMESTEP_BUG` defaults `.false.`, so none use
-         !! `dt_pred`):
-         !!   * The pre-predictor call maps to `visc_rem_precompute`'s pre-substep refresh in
-         !!     `run_stage_split`, which runs at the stage's `dt` (gated `is_pc .or.
-         !!     bt_forcing_visc_rem .or. bt_renorm_visc_rem .or. bt_rem_from_visc_rem`, i.e.
-         !!     once per `pred_corr` stage).
-         !!   * The post-predictor call (full `dt`, NOT `dt_pred`) maps to
-         !!     `vmix_apply_in_stage`'s stage-end producer called with `dt_remnant=dt` at the
-         !!     PREDICTOR stage, decoupled from the predictor's velocity-apply `dt_vel = pc_be*dt`
-         !!     so the remnant matrix is built at the full step. It builds the SAME linear matrix
-         !!     as the pre-predictor call (visc_rem depends on dt/h/kv/drag, not velocity), so
-         !!     they agree exactly, as in MOM6.
-         !!   * The corrector call (`dt`) maps to the stage-end producer's fused call at the
-         !!     CORRECTOR stage, where `dt_vel = dt`.
-         !! `ssp_rk2`: one refresh per stage, before that stage's barotropic step (the
-         !! pre-substep `visc_rem_precompute`, gated on `bt_forcing_visc_rem .or.
-         !! bt_renorm_visc_rem .or. bt_rem_from_visc_rem`) plus the stage-end producer when
-         !! `bt_visc_rem_producer` is on; `dt_vel = dt` on both stages, so the split `dt_remnant`
-         !! path is never taken.
+         !! All three MOM6 `vertvisc_remnant` call sites run at the OUTER step's `dt`, not `dt_pred`
+         !! (`VISC_REM_TIMESTEP_BUG` is off). `ssp_rk2`: one refresh per stage before its barotropic
+         !! step, plus the stage-end producer when `bt_visc_rem_producer` is on; `dt_vel = dt`, so
+         !! the split `dt_remnant` path is never taken. `pred_corr`: the pre-substep refresh (gated
+         !! on any of the `bt_*visc_rem` flags) and the predictor-stage producer build the same
+         !! linear matrix, so they agree.
 
       logical :: bt_rem_from_visc_rem = .false.
          !! `[ocean.bt] bt_rem_from_visc_rem`: `compute_bt_rem_from_visc_rem` builds
@@ -145,18 +131,13 @@ module rdb_barotropic_workstate
          !! MOM6 `RESCALE_STRONG_DRAG`. Requires `bt_strong_drag`.
 
       integer :: frhat_scheme = FRHAT_ARITHMETIC
-         !! `[ocean.bt] frhat_scheme` (`rdb_constants::FRHAT_*`, `parse_frhat_scheme`; default
-         !! `FRHAT_ARITHMETIC`). `FRHAT_HYBRID` ports MOM6's `btcalc` HVEL_SCHEME=HYBRID
-         !! face-thickness closure into every barotropic depth mean that reads a layer's face
-         !! thickness: `derive_bt_from_layers`, `face_depth_mean_u/v`, `face_depth_mean_rem_u/v`,
-         !! `apply_bt_correction`'s open/visc_rem folds, and (through `face_depth_mean_u/v`)
-         !! `compute_bt_rem_from_visc_rem`'s `av_rem`. Read on the host before each
-         !! `do concurrent` (a plain scalar dispatch flag, never dereferenced from `bt_work`
-         !! inside a kernel, so it needs no `enter_data` map). See
-         !! `rdb_barotropic_coupling::frhat_h_face_step`
-         !! (`src/shared_module_utilities/rdb_frhat_face.inc`) for the bottom-up port of MOM6's
-         !! `e_u`/`D_shallow_u` sweep, and `derive_bt_from_layers`'s docstring for the one site
-         !! (`use_upstream_h_face`) with no MOM6 frhat counterpart, left untouched.
+         !! `[ocean.bt] frhat_scheme` (`rdb_constants::FRHAT_*`; default `FRHAT_ARITHMETIC`).
+         !! `FRHAT_HYBRID` ports MOM6's `btcalc` HVEL_SCHEME=HYBRID face-thickness closure into
+         !! every barotropic depth mean that reads a layer face thickness (`derive_bt_from_layers`,
+         !! `face_depth_mean_*`, `apply_bt_correction`, `compute_bt_rem_from_visc_rem`). Read on the
+         !! host before each `do concurrent` as a plain dispatch flag (no `enter_data` map needed).
+         !! Port of the `e_u`/`D_shallow_u` sweep: `rdb_barotropic_coupling::frhat_h_face_step`
+         !! (`src/shared_module_utilities/rdb_frhat_face.inc`).
 
       logical :: bt_correction_bc_pgf = .false.
          !! When `.true.`, `apply_bt_correction` adds the per-layer baroclinic-PGF
@@ -254,17 +235,12 @@ module rdb_barotropic_workstate
          !! reads in Pass 1 stay race-free under `do concurrent` semantics.
 
       ! ---- Coriolis/advection reference velocity (MOM6 `ubt_Cor`) ----
-      ! The barotropic velocity at which `subtract_fast_cor_ref` evaluates the reference
-      ! `(zeta+f)*v - grad KE` it removes from the substep forcing. It MUST be the depth mean of
-      ! the SAME layer velocity the slow `cor%pv_flux_*` in `F_bt` was evaluated on, or the
-      ! uncancelled residual `f x (vbar_ref - vbar_slow)` is injected into every barotropic
-      ! substep as a near-constant forcing and pumps the basin's gravest Poincare seiche.
-      !   * `ssp_rk2`: slow tendencies are evaluated on the prognostic `u^n`, so this is a copy
-      !     of the stage-entry `bt_ubt/bt_vbt`.
-      !   * `pred_corr`: slow tendencies are evaluated on `u_av/v_av`, so this is the depth mean
-      !     of `u_av/v_av` under the SAME weights the forcing depth-mean used (h, or h*visc_rem
-      !     when `[ocean.bt] forcing_visc_rem`). MOM6 `MOM_barotropic` builds `Cor_ref_u` from
-      !     `ubt_Cor = sum_k wt_u*U_Cor` with `U_Cor = u_av`, the velocity `CorAdCalc` used.
+      ! The barotropic velocity at which `subtract_fast_cor_ref` evaluates its reference
+      ! `(zeta+f)*v - grad KE`. It MUST be the depth mean of the SAME layer velocity the slow
+      ! `cor%pv_flux_*` in `F_bt` used, or `f x (vbar_ref - vbar_slow)` is injected into every
+      ! substep and pumps the gravest Poincare seiche.
+      !   * `ssp_rk2`: a copy of the stage-entry `bt_ubt/bt_vbt` (slow tendencies use `u^n`).
+      !   * `pred_corr`: depth mean of `u_av/v_av` under the SAME weights as the forcing depth mean.
       real(wp), allocatable :: cor_ref_u(:, :)
          !! u-face Coriolis/advection reference velocity, shape (nx+1, ny).
       real(wp), allocatable :: cor_ref_v(:, :)

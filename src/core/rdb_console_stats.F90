@@ -50,17 +50,11 @@ module rdb_console_stats
       real(wp) :: mass_out0 = 0.0_wp, salt_out0 = 0.0_wp, heat_out0 = 0.0_wp
       real(wp) :: mass_src0 = 0.0_wp, salt_src0 = 0.0_wp, heat_src0 = 0.0_wp
       type(efp_t) :: mass0_efp, salt0_efp, heat0_efp
-         !! Extended-fixed-point (EFP) reference snapshots, latched
-         !! alongside `mass0`/`salt0`/`heat0` on the first report when the
-         !! caller supplies `mass_efp`/`salt_efp`/`heat_efp` (the ocean
-         !! `reproducing_sums = .true.` path).  Their sole purpose is
-         !! `efp_real_diff(current_efp, mass0_efp)` -- a difference formed
-         !! in FIXED POINT, not `current - mass0` in double.  This is the
-         !! The reason: latching the reference as a `real(wp)` alone (as
-         !! `mass0` does) already quantises it to ~1 ulp of a ~1e21 total
-         !! (~1.3e5 kg) before any subtraction happens, so an exact SUM
-         !! feeding an unchanged double-difference would not move the
-         !! drift floor at all.
+         !! EFP reference snapshots, latched alongside `mass0`/`salt0`/`heat0` on the first report
+         !! when the caller supplies `mass_efp`/`salt_efp`/`heat_efp` (the ocean `reproducing_sums`
+         !! path). Their sole use is `efp_real_diff(current_efp, mass0_efp)`, a difference formed in
+         !! FIXED POINT. Latching the reference as a `real(wp)` alone quantises it to ~1 ulp of the
+         !! total before any subtraction, so an exact sum would not move the drift floor.
       logical :: exact_sums = .false.
          !! `.true.` once `mass_efp`/`salt_efp`/`heat_efp` have been
          !! latched (the ocean EFP path is active); gates whether
@@ -73,19 +67,13 @@ module rdb_console_stats
    end type console_stats_t
 
    type :: conservation_budget_t
-      !! Cumulative (time-integrated, since t=0) budget terms that CLOSE the
-      !! domain integral of each extensive quantity, so the reported `Error`
-      !! is a true numerical-leak residual even with open boundaries + surface
-      !! forcing.  For quantity Q the residual is
-      !!
-      !!   leak_Q = (Q_total − Q0) + out_Q − src_Q
-      !!
-      !! (change in the domain integral, plus what left through the open
-      !! boundaries, minus what the surface added), which should stay
-      !! ~round-off for a conservative scheme.  Same units as the matching
-      !! total.  A quantity whose `*_active` flag is `.false.` falls back to
-      !! raw drift `(Q_total − Q0)/Q0` — byte-identical to the pre-budget
-      !! behaviour (used for the not-yet-instrumented quantities/paths).
+       !! Cumulative (time-integrated since t=0) budget terms that close the domain integral of each
+       !! extensive quantity, so the reported `Error` is a true numerical-leak residual with open
+       !! boundaries and surface forcing. For quantity Q, `leak_Q = (Q_total − Q0) + out_Q − src_Q`
+       !! (change in the domain integral, plus what left through the open boundaries, minus what the
+       !! surface added), which should stay ~round-off for a conservative scheme. Same units as the
+       !! total. A quantity whose `*_active` flag is `.false.` falls back to raw drift `(Q_total −
+       !! Q0)/Q0`, byte-identical to the pre-budget behaviour.
       real(wp) :: mass_out = 0.0_wp
       real(wp) :: salt_out = 0.0_wp
       real(wp) :: heat_out = 0.0_wp
@@ -328,24 +316,16 @@ contains
    end function any_nan
 
    subroutine emit_drift_line(label, total, ref, q_out, q_src, budget_on, residual_exact)
-      !! One `<Label> : <total>  Error <residual>` conservation line.  With
-      !! `budget_on` the residual closes the budget — `(total − ref) + out −
-      !! src` — and the cumulative outflux / surface source are appended;
-      !! without it the residual is raw drift `total − ref` and the line is
-      !! byte-identical to the pre-budget format.  `label` is a 4-char tag
-      !! (Mass / Salt / Heat) so the colons align.
+      !! One `<Label> : <total>  Error <residual>` line. With `budget_on` the residual closes the
+      !! budget, `(total − ref) + out − src`, and the cumulative outflux and source are appended;
+      !! otherwise it is raw drift `total − ref` in the pre-budget format. `label` is a 4-char tag
+      !! so the colons align.
       !!
-      !! Robustness note: when `budget_on = .false.` the `out`/`src` arguments
-      !! are zeroed locally before the residual is formed, so a caller that
-      !! passes non-zero accumulators for an inactive quantity cannot silently
-      !! corrupt the raw-drift line with the budget correction.
+      !! With `budget_on = .false.` the `out`/`src` arguments are zeroed first, so stray
+      !! accumulators for an inactive quantity cannot corrupt the raw-drift line.
       !!
-      !! `residual_exact`: when present, the caller has already formed
-      !! `(total − ref)` in FIXED POINT (`efp_real_diff`) rather than double
-      !! subtraction — used in place of `(total - ref)` here.  The
-      !! `budget_on` out/src correction, the format strings, and
-      !! `relative_drift`'s guard are otherwise UNCHANGED.
-      !! Absent ⇒ plain double subtraction.
+      !! `residual_exact` (optional): `(total − ref)` was formed in FIXED POINT (`efp_real_diff`).
+      !! Absent means plain double subtraction.
       character(len=*), intent(in) :: label
       real(wp), intent(in) :: total, ref, q_out, q_src
       logical, intent(in) :: budget_on

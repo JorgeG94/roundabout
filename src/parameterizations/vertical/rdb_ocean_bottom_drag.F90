@@ -215,18 +215,15 @@ contains
    end subroutine ocean_bdrag_exit_data_impl
 
    pure subroutine ocean_bottom_drag_compute_tendencies(grid, this, ms, dt)
-      !! Fill `du_drag` / `dv_drag` with the bottom-layer drag acceleration on each face's first
-      !! LIVE layer `k_bot_u/v` (`≡ 1` off `z_fixed`); every other layer gets zero in the bed-only
-      !! mode (default).  When `hbbl > 0` the stress is distributed across the bottom-most `hbbl`
-      !! metres: every layer with `cumulative_depth_from_bed_top ≤ hbbl` gets a proportional share.
+      !! Fill `du_drag`/`dv_drag` with the bottom-layer drag acceleration on each face's first LIVE
+      !! layer `k_bot_u/v` (`≡ 1` off `z_fixed`); other layers get zero in bed-only mode (default).
+      !! With `hbbl > 0` the stress is spread over the bottom-most `hbbl` metres.
       !!
-      !! `implicit=.true.` makes the drag BACKWARD-EULER in the dragged velocity: a per-face/-layer
-      !! rate `λ` (= `c_d·|U|/h` etc.) gives `u^{n+1} = u/(1+dt·λ)`, formed by the tendency
-      !! `-λ·u/(1+dt·λ)` so the standalone `u += dt·du_drag` apply reproduces it exactly.
-      !! Unconditionally stable for ANY h; the explicit form is conditionally unstable on thin bottom
-      !! layers (`λ·dt > 1`).  `dt` is unused in the explicit branch.
+      !! `implicit=.true.` makes the drag backward-Euler in the dragged velocity (`u^{n+1} =
+      !! u/(1+dt·λ)`, formed as the tendency `-λ·u/(1+dt·λ)`), unconditionally stable for any `h`;
+      !! the explicit form needs `λ·dt ≤ 1`.
       !!
-      !! Wall faces (i=1, i=nx+1 for u; j=1, j=ny+1 for v) get a zero tendency.
+      !! Wall faces (i=1, i=nx+1 for u; j=1, j=ny+1 for v) get zero tendency.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bottom_drag_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -441,36 +438,16 @@ contains
                                             variant, r, c_d, hbbl, bg_vel, bbl_min, &
                                             bed_factor, dt_imp, zlevel_faces, &
                                             nx_u, ny_u, nx_v, ny_v, nx, ny, nz)
-      !! HBBL-distributed bottom drag.  Mirrors MOM6's LINEAR_DRAG and quadratic-with-HBBL
-      !! formulations: the drag stress is spread across the bottom `hbbl` metres rather than dumped
-      !! into the bed-most layer.
-      !!
-      !! Linear branch (`variant == BDRAG_LINEAR, r > 0`):
-      !!   du_k/dt = -r · u_k · (h_in_bbl_k / h_face_k) · f_k
-      !! Each layer overlapping the BBL band gets a damping rate proportional to its fractional BBL
-      !! coverage; integrating over k recovers the bulk MOM6 result `r · U_bbl`.
-      !!
-      !! Quadratic branch (`variant == BDRAG_QUADRATIC, c_d > 0`):
-      !!   1. First pass per face: BBL-mean velocity
-      !!      `U_bbl = Σ_k u_k · h_in_bbl_k / max(Σ_k h_in_bbl_k, bbl_min)`.
-      !!   2. Effective speed `|U_eff| = max(bg_vel, |U_bbl|)`.
-      !!   3. Per-layer apply:
-      !!      du_k/dt = -c_d · |U_eff| · u_k · (h_in_bbl_k / h_face_k) · f_k /
-      !!                 max(h_in_bbl_total, bbl_min)
-      !!
-      !! The band walk starts at `kb_live`, the first LIVE layer at/above the static bed index
-      !! `kb = k_bot_u/v` (`≡ 1` off `z_fixed`).  A free-surface drawdown can vanish the nominal bed
-      !! sliver `kb` points at, and the per-face loop `exit`s at `h_face_k <= 0` at `k = kb`, which
-      !! would zero the WHOLE band.  The `kb_live` search uses the shared `rdb_blf_is_live`
-      !! criterion (`rdb_bed_live_face.inc`), the same one `diffuse_velocity_columns_impl` and the
-      !! bed-only branches use; it falls back to `kb` when every row at/above it is vanished.
-      !! Under `z_fixed` the inert fillers below `kb_live` neither take a share of the drag nor count
-      !! toward the band thickness.
-      !!
-      !! `f_k = bed_factor` for `k = kb_live` and `f_k = 1` otherwise, so the bed layer can carry
-      !! stronger drag than the rest of the BBL.  Default `bed_factor = 1.0` => `f_k ≡ 1`.
-      !!
-      !! Flat-impl: explicit-shape dummies, no derived-type derefs in the device kernels.
+      !! HBBL-distributed bottom drag (MOM6 LINEAR_DRAG and quadratic-with-HBBL): the stress is
+      !! spread over the bottom `hbbl` metres, not dumped into the bed-most layer. Linear
+      !! (`BDRAG_LINEAR`): `du_k/dt = -r·u_k·(h_in_bbl_k/h_face_k)·f_k`. Quadratic
+      !! (`BDRAG_QUADRATIC`): `U_bbl = Σ_k u_k·h_in_bbl_k / max(Σ_k h_in_bbl_k, bbl_min)`, `|U_eff|
+      !! = max(bg_vel, |U_bbl|)`, and `du_k/dt = -c_d·|U_eff|·u_k·(h_in_bbl_k/h_face_k)·f_k /
+      !! max(h_in_bbl_total, bbl_min)`. `f_k = bed_factor` at the bed layer, else 1. The band walk
+      !! starts at `kb_live`, the first LIVE layer at or above the static bed `kb = k_bot_u/v`: a
+      !! free-surface drawdown can vanish the bed sliver, and exiting there would zero the whole
+      !! band. `kb_live` uses the `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`), falling
+      !! back to `kb`. Flat-impl: explicit-shape dummies, no derived-type derefs in device kernels.
       integer, intent(in) :: nx_u, ny_u, nx_v, ny_v, nx, ny, nz, variant
       real(wp), intent(in) :: r, c_d, hbbl, bg_vel, bbl_min, bed_factor
       real(wp), intent(in) :: dt_imp
@@ -712,19 +689,13 @@ contains
    ! =================================================================
 
    pure subroutine ocean_channel_drag_compute_tendencies(grid, metrics, this, ms)
-      !! Per-layer lateral side-wall (channel) Rayleigh RATE
-      !! (`lambda_side_u/v`, 1/s) for every velocity face whose
-      !! cross-stream perimeter is partially blocked by land or a vanished
-      !! (sloping-bathymetry) neighbour layer — fires at EVERY layer k that
-      !! intersects the obstruction, not just the bed.
-      !!   `f_blocked` = perimeter fraction blocked, summed over the two
-      !!     flanking `wet_q` corners (each weighted 0.5), with a corner
-      !!     also counted blocked when its two cross-stream cells' min
-      !!     `h_layer < SIDE_H_VANISH`.
-      !!   `lambda = cdrag_side·|U_face|·f_blocked/max(W, eps)`, W the
-      !!     cross-stream face length (`dyCu` u-face, `dxCv` v-face).
-      !! All-wet / flat-bottom ⇒ `f_blocked ≡ 0` ⇒ `lambda ≡ 0` (no-op);
-      !! `channel_drag=.false.` or `cdrag_side=0` short-circuits to zero.
+      !! Per-layer lateral side-wall (channel) Rayleigh RATE (`lambda_side_u/v`, 1/s) for every
+      !! velocity face whose cross-stream perimeter is partly blocked by land or a vanished
+      !! neighbour layer. It fires at EVERY layer that intersects the obstruction, not just the bed.
+      !! `f_blocked` is the blocked perimeter fraction over the two flanking `wet_q` corners (each
+      !! 0.5; a corner also counts as blocked when its cross-stream min `h_layer < SIDE_H_VANISH`).
+      !! `lambda = cdrag_side·|U_face|·f_blocked/max(W, eps)`, `W` the cross-stream face length.
+      !! All-wet or flat gives `lambda ≡ 0`; `channel_drag=.false.` or `cdrag_side=0` gives zero.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_bottom_drag_t), intent(inout) :: this
