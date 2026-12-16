@@ -10,7 +10,9 @@ A comment block is a run of consecutive full-line comments: `!` comments and
 `!!` FORD docstrings alike, so a `!` header that runs straight into a `!!`
 docstring is one block. Blank lines, code, preprocessor lines (`#...`) and
 directives (`!$acc`, `!$omp`, `!$` conditional code, `!DIR$`, `!GCC$`, ...)
-end a block. Trailing comments after code are not counted.
+end a block. Trailing comments after code are not counted, and neither is a
+license / provenance preamble (a run of plain `!` lines naming
+`SPDX-License-Identifier` or `Copyright`): it must stay verbatim.
 
 The limit is --max-lines (default 10), except for a module header -- a block
 before the first `module` / `submodule` / `program` statement, or directly
@@ -43,6 +45,7 @@ SKIP_DIRS = {'.git', 'tmp_local_artifacts'}
 # Compiler directives and OpenMP/OpenACC conditional-compilation sentinels: code, not comments.
 DIRECTIVE_RE = re.compile(r'^!(\$|dir\$|dec\$|gcc\$|nec\$|pgi\$|ibm\*|ocl\b)', re.IGNORECASE)
 BARE_COMMENT_RE = re.compile(r'^!+\s*$')
+LICENSE_RE = re.compile(r'SPDX-License-Identifier|\bCopyright\b')
 UNIT_RE = re.compile(r'^(module(?!\s+procedure\b)|submodule|program)\b', re.IGNORECASE)
 
 
@@ -78,6 +81,24 @@ def comment_blocks(lines: list[str], paragraphs: bool):
             start = None
     if start is not None:
         yield start, len(lines)
+
+
+def license_lines(lines: list[str], start: int, end: int) -> int:
+    """Lines of the block that are a license / provenance preamble, which no limit counts.
+
+    A preamble is a run of plain `!` lines (not `!!` docstrings) that names a
+    licence or a copyright (`SPDX-License-Identifier`, `Copyright`).
+    """
+    exempt, run = 0, []
+    for n in range(start, end + 2):
+        stripped = lines[n - 1].strip() if n <= end else ''
+        if n <= end and stripped.startswith('!') and not stripped.startswith('!!'):
+            run.append(stripped)
+            continue
+        if any(LICENSE_RE.search(r) for r in run):
+            exempt += len(run)
+        run = []
+    return exempt
 
 
 def header_blocks(lines: list[str], blocks) -> set[tuple[int, int]]:
@@ -122,7 +143,7 @@ def main(argv: list[str]) -> int:
         blocks = list(comment_blocks(lines, args.paragraphs))
         headers = header_blocks(lines, blocks)
         for start, end in blocks:
-            length = end - start + 1
+            length = end - start + 1 - license_lines(lines, start, end)
             is_header = (start, end) in headers
             if length > (args.header_lines if is_header else args.max_lines):
                 hits.append((f.as_posix(), start, end, length, is_header))
