@@ -63,26 +63,16 @@ module rdb_ocean_stability_audit
       !! `kappa_h*dt_therm*(1/dx^2+1/dy^2) <= 0.5`, evaluated at the real per-cell metric
       !! minimum, not nominal `dx`/`dy`.
    real(wp), parameter :: SIGMA_STIFFNESS_LIMIT = 0.2_wp
-      !! Terrain-following STIFFNESS (slope) parameter bound
-      !! `rx0 = |H_a - H_b| / (H_a + H_b) <= 0.2` over every face joining two wet columns,
-      !! where `H` is the COLUMN the sigma coordinate divides into `nz` layers (under an ice
-      !! shelf the WATER column `b - z_draft`, not the bathymetry).
-      !!
-      !! The classical sigma-coordinate criterion: Beckmann & Haidvogel (1993), J. Phys.
-      !! Oceanogr. 23, 1736-1753, §2c (`r = |dh|/(2 hbar)`, the same number); the "hydrostatic
-      !! consistency" condition of Haney (1991), J. Phys. Oceanogr. 21, 610-619. It bounds the
-      !! sigma pressure-gradient truncation, whose amplitude goes as the CUBE of the interface
-      !! offset `de` between neighbouring columns (`a_peak = N^2*de^3/(6*dx*Hbar)`, derived in
-      !! `validation_examples/ocean/ice_shelf_cavity/README.md`).
-      !!
-      !! WARNING, never an error: a violated `rx0` is not an instability on its own (with
-      !! `N^2 = 0` the truncation is zero at any `rx0`); it says the spurious PGF force is NOT
-      !! small, so a quiescent or long integration there measures the truncation rather than the
-      !! physics. It fires on healthy shipped cases by design (the `double_gyre` "spoon" slope,
-      !! `neverworld2`'s shelf), which run because their `nu_h = 10000 m^2/s` floor arrests a
-      !! steady spurious force. A real failure it flags:
-      !! `validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml` has `rx0 = 0.73` at
-      !! the trough sidewall (23 m water column beside a 146 m one across one 2 km face).
+      !! Terrain-following STIFFNESS bound `rx0 = |H_a - H_b| / (H_a + H_b) <= 0.2` over every
+      !! face joining two wet columns, `H` the water column the sigma coordinate divides into
+      !! `nz` layers (under an ice shelf, `b - z_draft`). Beckmann & Haidvogel (1993) and Haney
+      !! (1991): it bounds the sigma PGF truncation, which grows with the interface offset.
+      !! WARNING, never an error: with `N^2 = 0` the truncation is zero at any `rx0`, but a
+      !! violated value means the spurious PGF force is not small, so a quiescent or long run
+      !! measures the truncation. Healthy shipped cases trip it (`double_gyre`, `neverworld2`)
+      !! and run only because their `nu_h` floor holds the spurious force steady. A real
+      !! failure: `validation_examples/ocean/isomip_plus/ocean0_idealised_draft.toml`
+      !! (`rx0 = 0.73` at the trough sidewall).
    real(wp), parameter :: MUNK_MIN_CELLS = 2.0_wp
       !! Minimum number of grid cells the Munk sidewall boundary layer
       !! `delta_M = (nu_h/beta)^(1/3)` must span; below this the wall carries grid-scale

@@ -1,60 +1,29 @@
 !! One device-resident pool of whole-field scratch, held by one owner for one call.
 module rdb_field_pool
-   !! Most of a slot's 3-D work arrays are SCRATCH at the scale of one call of their owner: the
-   !! owner writes every element it later reads before it returns, and nothing survives to its
-   !! next call.  Each slot owning its own copy for the whole run makes the footprint the SUM of
-   !! every owner's scratch; the step runs the owners one after another on one device queue, so
-   !! the MAXIMUM is enough.  This module owns that memory: one `real(wp)` array `fld_pool` and
-   !! one integer array `fld_ipool`, sized to the largest single request and device-mapped once.
+   !! Most of a slot's 3-D work arrays are SCRATCH for one call of their owner: the owner writes
+   !! every element it reads before it returns. Owners run one after another on one device queue,
+   !! so one shared pool of the MAXIMUM request serves all: `fld_pool` (`real(wp)`) and
+   !! `fld_ipool` (integer), device-mapped once.
    !!
-   !! How it differs from `rdb_column_pool`: a column-pool region lives for ONE kernel launch
-   !! (the pool may be regrown or poisoned before every launch).  A field-pool region lives for
-   !! one call of its owner, across as many launches as that call makes, so the owner can fill
-   !! a field in one kernel and read it in the next.  The two pools are separate allocations
-   !! and an owner may use both at once.
+   !! Unlike `rdb_column_pool` (one kernel launch), a region lives for one call of its owner,
+   !! across as many launches as that call makes, so a field can be filled in one kernel and
+   !! read in the next.
    !!
    !! Protocol:
-   !!   * At setup an owner calls `field_pool_reserve(nreal, nints)` with its largest request
-   !!     (elements), so the pool is allocated once and the memory report counts all of it.  It
-   !!     records a size only: nothing is allocated or mapped before the device is bound.
-   !!   * At the top of a call the owner calls `field_pool_acquire(nreal, nints, owner)`, lays
-   !!     its fields out at offsets of its own choosing inside `fld_pool` / `fld_ipool`, and
-   !!     passes `fld_pool(off)` to the kernels' explicit-shape dummies (sequence association,
-   !!     so the kernels do not change).  Kernels open `!$acc data present(...)` as usual.
-   !!   * An owner whose fields are reached through its slot (a halo exchange that takes the
-   !!     slot's rank-4 array, a type-bound target builder) may instead keep `pointer,
-   !!     contiguous` components and remap them onto the pool for the call
-   !!     (`x(1:n1, 1:n2, 1:n3) => fld_pool(o:o + n - 1)`), nullifying them before the release
-   !!     (`rdb_continuity` drain, `rdb_ocean_vcoord` remap).  Such a component is only ever
-   !!     handed to an explicit-shape dummy: never read through the slot inside a `do
-   !!     concurrent` (the device copy of the slot holds a stale descriptor for it).
-   !!   * Before it returns, the owner calls `field_pool_release(owner)`.  Nothing it wrote may
-   !!     be read after that, by it or by anyone else.
-   !!   * Only one owner holds the pool at a time.  `field_pool_acquire` while it is held stops
-   !!     the run (it would hand two owners the same memory); so does a release by an owner
-   !!     that does not hold it.  The check is a host-side flag, no device work.
+   !!   * Setup: `field_pool_reserve(nreal, nints)` with the largest request (sizes only).
+   !!   * Top of a call: `field_pool_acquire(nreal, nints, owner)`, lay fields out at offsets, and
+   !!     pass `fld_pool(off)` to explicit-shape dummies.
+   !!   * A pointer component remapped onto the pool must be nullified before release, and never
+   !!     read inside `do concurrent` (the device copy of the slot holds a stale descriptor).
+   !!   * End of call: `field_pool_release(owner)`. Nothing written may be read after it.
+   !!   * One owner holds the pool at a time, and owners never nest. Acquire while held, or
+   !!     release by a non-holder, stops the run.
+   !!   * Only an array written and last read within one call can be pooled. A field read in a
+   !!     later call stays in its slot.
    !!   * `field_pool_cleanup` releases both arrays (engine exit-data path).
-   !!   * What CAN be pooled: an array written and last read inside one call of its owner.  A
-   !!     field read in a later call (a tendency applied at the end of the stage, a restart field,
-   !!     a diagnostic, a test that reads it after the call) stays in its slot.  Owners never
-   !!     nest: no owner calls another while it holds the pool.
    !!
-   !! Owners: Redi (`redi_apply_flux`), vertical diffusion (momentum, tracers, BBL), the
-   !! windowed tracer drain, the ALE remap, the FV_MOM6 pressure gradient, the horizontal
-   !! viscosity, tracer diffusion, vertical tracer advection, isopycnal slopes, GM, and the
-   !! CICE-port ice transport (`ice_step_transport`, owner `"ice_transport"`, through the
-   !! workspace's `pool_hold` / `pool_drop`).  A test that reads or writes a pooled workspace's
-   !! buffers between calls holds the pool itself around that access, under its own owner name
-   !! (`test_cice_closure` `clip_booked`).
-   !! `fld_ipool` has no owner yet (every acquire asks for 0 integers); it is kept so an owner
-   !! with integer scratch (index maps, per-cell counts) can pool it the same way.
-   !!
-   !! Debug: with the environment variable `RDB_DEBUG_POISON_FIELD_POOL` set to a non-empty
-   !! value other than `0`, every `field_pool_acquire` fills the pool with quiet NaN (the integer
-   !! pool with `-huge(0)`), so an owner that reads a field it did not write in the same call
-   !! fails instead of silently reading the previous owner's data.  `tests/test_field_pool.F90`
-   !! checks the fill lands on the device; the owners' tests run again poisoned as
-   !! `rdb_<test>_poison` (`RDB_COLUMN_POOL_POISON_TESTS` in `tests/CMakeLists.txt`).
+   !! Debug: `RDB_DEBUG_POISON_FIELD_POOL` (non-empty, not `0`) fills the pool with NaN on every
+   !! acquire, so a read of an unwritten field fails instead of reading the previous owner's data.
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan

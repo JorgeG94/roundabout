@@ -142,17 +142,13 @@ contains
    end function ct_from_pt
 
    pure elemental subroutine ct_from_pt_derivs(sa, pt, ct, dct_dpt, dct_dsa)
-      !! CT (bit-identical to `ct_from_pt`) plus its ANALYTIC derivatives `dct_dpt` = dCT/dPT and
-      !! `dct_dsa` = dCT/dSA, from the SAME surface polynomial `ct_from_pt` evaluates (McDougall &
-      !! Barker 2011; GSW `gsw_ct_from_pt`) regrouped into explicit coefficients of y = 0.025*PT,
-      !! `c_k(x)` (x = sqrt(CT_SFAC*SA)).  dCT/dPT is a plain Horner-in-y derivative and dCT/dSA
-      !! follows the chain rule through dCT/dx and dx/dSA = CT_SFAC/(2x).  Checked against
-      !! `ct_from_pt` to < 5e-11 and against centred finite differences to <= 1e-7 relative
-      !! (`tests/test_ocean_teos10_convert.F90`).
+      !! CT (bit-identical to `ct_from_pt`) plus its ANALYTIC derivatives `dct_dpt` and
+      !! `dct_dsa`, from the same surface polynomial (McDougall & Barker 2011; GSW
+      !! `gsw_ct_from_pt`). `tests/test_ocean_teos10_convert.F90` checks them against finite
+      !! differences.
       !!
-      !! `sa` is floored at a tiny positive value (not 0) only for the `dct_dsa` chain factor
-      !! `CT_SFAC/(2x)`, a removable 0/0 at SA=0 (`dh_dx` is proportional to x near 0, so the ratio
-      !! has a finite limit).  `ct` itself comes from `ct_from_pt` (own sa>=0 clamp, no floor).
+      !! `sa` is floored at a tiny positive value only in the `dct_dsa` factor `CT_SFAC/(2x)`,
+      !! a removable 0/0 at SA=0. `ct` itself comes from `ct_from_pt` (own sa>=0 clamp, no floor).
       !$acc routine seq
       real(wp), intent(in) :: sa  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt  !! Potential temperature, p_ref=0 (degC).

@@ -4,21 +4,12 @@
 ! BEFORE this file in the same `contains`.  Contract: see rdb_safe_math_core.inc.
 
    pure function rdb_sm_pow(x_sm, y_sm) result(r_sm)
-      !! `x**y` for real x, y with the IEEE-754 / C99 `pow` special-value table EXCEPT
-      !! that NaN in ANY argument gives NaN: C99's `pow(NaN, 0) = pow(1, NaN) = 1` is
-      !! deliberately NOT followed, because the project rule is that non-finite input
-      !! must propagate, never be laundered into a finite result.  `pow(x, +-0) = 1`
-      !! and `pow(1, y) = 1` for every non-NaN argument; a negative base with a non-integer
-      !! exponent is NaN; a negative base with
-      !! an integer exponent takes the sign (-1)**y; `pow(+-0, y)` and the infinite
-      !! bases and exponents as in C99 F.9.4.4.  For finite x > 0 the result is
-      !! exp(y log x) with the logarithm carried as a head + tail pair and the
-      !! product y*log x formed exactly (Dekker 1971; Muller 2016 ch. 14), so the
-      !! logarithm's rounding is not multiplied by y: <= ~2 ulp for |y log x| <= 32,
-      !! growing by about 1 ulp per 100 beyond (the series tail is plain double;
-      !! 4.2 ulp measured at |y log x| = 345).
-      !! Overflow -> `+Inf`; a result below `tiny` (2.2e-308) is exactly 0 (see
-      !! `rdb_sm_exp`).
+      !! `x**y` for real x, y with the IEEE-754 / C99 `pow` special-value table, EXCEPT that NaN in
+      !! ANY argument gives NaN (C99's `pow(NaN, 0) = 1` is deliberately not followed). `pow(x, +-0)
+      !! = 1`; a negative base with a non-integer exponent is NaN, with an integer exponent it takes
+      !! the sign. For finite x > 0: `exp(y log x)` with the logarithm as a head + tail pair and
+      !! `y*log x` formed exactly (Dekker 1971; Muller 2016), so <= ~2 ulp for |y log x| <= 32.
+      !! Overflow -> `+Inf`; a result below `tiny` is exactly 0 (see `rdb_sm_exp`).
       !$acc routine seq
       real(wp), intent(in) :: x_sm, y_sm
       real(wp) :: r_sm

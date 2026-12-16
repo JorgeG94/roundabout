@@ -1,36 +1,10 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_roquet_spv.inc -- the VALUE of the Roquet et al. (2015) specific-volume polynomial, split
-! into its (T, S) part and its pressure part, as inlinable bodies.
-!
-! `#include` in the `contains` section of any module evaluating Roquet SpV inside a
-! `do concurrent` kernel.  `rdb_eos` includes it (`roquet_spv_ts_coeffs` / `roquet_spv_value` are
-! these bodies), as do the FV-MOM6 in-situ PGF kernels (`rdb_ocean_pressure_force`), whose
-! vertical Boole rules evaluate one parcel at five pressures.  A module-local copy is used
-! because the out-of-line `rdb_eos` routine was not inlined across the module boundary on
-! nvfortran (a real `call` in the PTX).
-!
-!   SV(T, S, p) = (sv0 + p*(sv1 + p*(sv2 + p*sv3))) + SV00p(p),
-!   SV00p(p)    = p*(ROQ_V00 + p*(ROQ_V01 + ... + p*ROQ_V05)),
-!
-! `sv0..sv3` from `rdb_roq_ts_coeffs` (model variables: potential temperature degC, practical
-! salinity PSU -> SR -> CT inside), `SV(p)` from `rdb_roq_spv_p`.  Term for term the value half
-! of `rdb_eos`'s `roquet_spv_point`, so the pair reproduces its `sv` exactly.
-!
-! The consuming module must already `use rdb_constants, only: wp` and have the coefficient
-! table in scope: `rdb_eos` declares it; other consumers import from it the `SPV*` coefficients
-! plus `ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_RDELTAS, ROQ_SR_FACTOR` and `ROQ_V00 .. ROQ_V05`.
-! Everything here is `pure` and device-callable.  Do NOT add state, logging, or anything impure.
-!
-! The PT->CT surface polynomial `rdb_roq_ct_of` is ONE of THREE copies of the same TEOS-10
-! polynomial; the others are `rdb_ct_from_pt` and `rdb_ct_from_pt_derivs` in `rdb_teos10_ct.inc`
-! (`rdb_teos10_convert`'s `ct_from_pt` / `ct_from_pt_derivs` are thin wrappers over them, and
-! `rdb_eos_specvol_derivs.inc`'s Roquet points call them).  Change one, change all three:
-! `test_ocean_eos_roquet :: roquet_3d_fill_matches_point` ties this copy to the point routine
-! (1e-9) and `roquet_model_ct_pins_gsw` ties that to TEOS-10.  `rdb_roq_ts_coeffs` and
-! `rdb_roquet_rho.inc`'s `rdb_roq_rho_ts_coeffs` (dS = 32 instead of 24) both call
-! `rdb_roq_ct_of`, so a consumer of the density inc must `#include` this SpV inc FIRST in the
-! same module `contains`.
+! rdb_roquet_spv.inc: VALUE of the Roquet et al. (2015) specific-volume polynomial, split into a
+! (T, S) part and a pressure part, as inlinable bodies. `#include` in `contains` of a
+! `do concurrent` kernel with `wp` and the `SPV*`/`ROQ_V*` tables in scope. Pure, device-callable.
+! `rdb_roq_ct_of` is one of THREE copies of the TEOS-10 PT->CT polynomial (with
+! `rdb_teos10_ct.inc`): change all together. Include this before `rdb_roquet_rho.inc`.
 
    pure function rdb_roq_ct_of(t_roq, s_roq, cons_roq) result(ct_roq)
       !$acc routine seq

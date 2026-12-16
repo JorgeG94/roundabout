@@ -1,34 +1,22 @@
 !! One device-resident scratch pool shared by every per-column kernel workspace.
 module rdb_column_pool
-   !! The warp-blocked column workspaces (`rdb_constants :: WS_LANES`) of the ALE remap, the
-   !! density targets, kappa-shear, Redi, GM, the wave speed, tidal and BBL mixing, the
-   !! minimum-thickness borrow and the diagnostic remaps are SCRATCH: each kernel writes every
-   !! slot it reads in the same call, and nothing survives to the next launch.  The kernels run
-   !! one after another on one device queue, so they can all use the same memory.  This module
-   !! owns it: one `real(wp)` array `col_pool` and one integer array `col_ipool`, sized to the
-   !! largest single request and device-mapped once.
-   !!
-   !! Footprint it replaces, computed from the workspace array shapes (one rank, every closure
-   !! on, worker caps reached):
-   !! 3.6 GiB of separate workspaces at `nz = 75` (largest single one 1.4 GiB, kappa-shear),
-   !! 9.6 GiB at `nz = 200` (largest 3.6 GiB).
+   !! Scratch workspaces (`rdb_constants :: WS_LANES`) shared by the column kernels (ALE remap,
+   !! density targets, kappa-shear, Redi, GM, wave speed, tidal and BBL mixing, min-thickness
+   !! borrow, diagnostic remaps). Kernels write every slot they read in the same call and run in
+   !! order on one device queue, so one pool serves all: `col_pool` (`real(wp)`) and `col_ipool`
+   !! (integer), sized to the largest request and device-mapped once.
    !!
    !! Protocol:
-   !!   * An owner MUST call `column_pool_reserve` at setup with its largest request (elements),
-   !!     computed by the same function its `column_pool_ensure` calls, so the pool is allocated
-   !!     once at the first launch and the setup memory report counts all of it.  It records a
-   !!     size only: nothing is allocated or mapped before the device is bound.
-   !!   * Before EVERY launch the owner calls `column_pool_ensure(nreal, nints)` (a size compare
-   !!     when nothing has to grow) and passes `col_pool` / `col_ipool` (or an element of them,
-   !!     for a second region of the same kernel) to the kernel's explicit-shape `ws` dummies,
-   !!     which map onto the pool by sequence association.  Kernels open `!$acc data
-   !!     present(ws)`.
+   !!   * An owner calls `column_pool_reserve` at setup with its largest request (elements), so
+   !!     the setup memory report counts the pool. It records a size only; nothing is mapped
+   !!     before the device is bound.
+   !!   * Before EVERY launch: `column_pool_ensure(nreal, nints)` (a size compare unless it must
+   !!     grow), then pass `col_pool` / `col_ipool` (or an element) to the explicit-shape `ws`
+   !!     dummies, inside `!$acc data present(ws)`.
    !!   * `column_pool_cleanup` releases both arrays (engine exit-data path).
    !!
-   !! Debug: with the environment variable `RDB_DEBUG_POISON_COLUMN_POOL` set to a non-empty
-   !! value other than `0`, every `column_pool_ensure` fills the pool with quiet NaN (the
-   !! integer pool with `-huge(0)`) before the launch, so a kernel that reads a slot it did not
-   !! write in the same call fails instead of silently reading another kernel's data.
+   !! Debug: `RDB_DEBUG_POISON_COLUMN_POOL` (non-empty, not `0`) fills the pool with NaN (integer
+   !! pool `-huge(0)`) on every ensure, so a read of an unwritten slot fails loudly.
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan

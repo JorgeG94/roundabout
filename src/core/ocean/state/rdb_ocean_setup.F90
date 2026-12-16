@@ -618,22 +618,13 @@ contains
    pure subroutine bt_cfl_dt_wet(nx, ny, i0, i1, j0, j1, b, wet, dxT, dyT, &
                                  cfl_safety, dt_bt, h_at, l_at, n_wet)
       !! Per-WET-CELL external-gravity-wave CFL limit (MOM6 `set_dtbt`):
-      !!
-      !!     dt_bt = min over wet (i,j) of  cfl_safety * l(i,j) / c(i,j),
-      !!     l(i,j) = 1/sqrt(1/dxT(i,j)^2 + 1/dyT(i,j)^2),
-      !!     c(i,j) = sqrt(g * max(b(i,j), 1 m)),
-      !!
-      !! i.e. the LOCAL depth with the LOCAL cell size, over OCEAN only (MOM6 evaluates
-      !! `gtot*dt^2*(1/dx^2+1/dy^2)` per wet point). Combining the deepest depth anywhere with
-      !! the smallest cell anywhere would pair a 6000 m ocean with a land cell and overcount
-      !! substeps by ~60x on the 1-degree tripolar grid.
-      !!
-      !! Each point is evaluated as `1/sqrt(inv_l2)`, `sqrt(g*max(b,1))`, `safety*l/c`, in that
-      !! order, so where the deepest wet column and the smallest wet cell coincide (flat-bottomed
-      !! uniform grid, wall basin) the result equals the global-extremes estimate bit-for-bit.
-      !!
-      !! No wet cell in the window => `dt_bt = huge`, `n_wet = 0`, the identity of the
-      !! cross-rank `min` reduction. Host-side, configure time: plain loops.
+      !!   dt_bt = min over wet (i,j) of cfl_safety * l(i,j) / c(i,j),
+      !!   l = 1/sqrt(1/dxT^2 + 1/dyT^2), c = sqrt(g * max(b, 1 m)).
+      !! Each cell uses its LOCAL depth and size, over OCEAN only: pairing the deepest depth
+      !! with the smallest cell would overcount substeps by ~60x on the 1-degree tripolar grid.
+      !! The result matches the global-extremes estimate bit-for-bit on a uniform grid.
+      !! No wet cell in the window: `dt_bt = huge`, `n_wet = 0`, the identity of the `min`
+      !! reduction. Host-side, configure time: plain loops.
       integer, intent(in) :: nx
          !! First extent of the centre arrays (ghosts included).
       integer, intent(in) :: ny
