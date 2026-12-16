@@ -1,55 +1,28 @@
-!! Analytical unit tests for `[ocean.pgf] p_top_in_bc` — the
-!! top-of-column load `multilayer_state_t%p_top` (Pa) in the FV_MOM6
-!! pressure-stack surface boundary condition,
+!! Analytical unit tests for `[ocean.pgf] p_top_in_bc`: the top-of-column load
+!! `multilayer_state_t%p_top` (Pa) in the FV_MOM6 pressure-stack surface BC,
 !! `pa(nz+1) = rho_ref*g*eta_geo + p_top`.
 !!
-!! The knob exists because under an ice-shelf draft the load is `O(5e6 Pa)`
-!! while `pa` is an ANOMALY stack about `rho_ref*g*z`: cancel the two
-!! inside `pa(nz+1)` and the whole stack stays `O(1e4 Pa)`, which shrinks
-!! every downstream `h_neglect` divisor leak by the same 500x.  What makes
-!! that legitimate — and not a double count of the barotropic
-!! `eta_forcing` seam — is the theorem the tests below pin down.
+!! The knob exists because under an ice-shelf draft the load is O(5e6 Pa) while `pa` is an
+!! anomaly stack about `rho_ref*g*z`. Cancelling the two inside `pa(nz+1)` keeps the stack at
+!! O(1e4 Pa). That is legitimate only because the theorem below holds: a depth-uniform
+!! perturbation of the top BC leaves the layer shears unchanged, so the barotropic
+!! `eta_forcing` seam keeps sole ownership of the barotropic response.
 !!
-!! **Theorem.** Perturb the top BC only, `pa(.,nz+1) -> pa(.,nz+1) + dp`
-!! with `dp(i,j)` independent of `k`.  Every `dpa`, `intz_dpa` and
-!! `intx_dpa` is unchanged and `intx_pa(K) -> intx_pa(K) + 0.5*(dp_L+dp_R)`
-!! for EVERY `K`, so the Pass-3 numerator moves by
-!! `0.5*(h_L+h_R)*(dp_L-dp_R)` and
-!!
+!! **Theorem.** With `pa(.,nz+1) -> pa(.,nz+1) + dp`, `dp(i,j)` independent of `k`:
 !!    dPFu(k) = -(1/rho_0)*d(dp)/dx * (h_L+h_R)/(h_L+h_R+h_neglect)
-!!
-!! — the SAME acceleration in every layer, up to the `h_neglect` divisor.
-!! The split solver replaces the depth mean of the layer PGF with the
-!! barotropic solution, so a depth-uniform `dPFu` is annihilated in the
-!! baroclinic part and the seam keeps sole ownership of the barotropic
-!! response.
+!! is the same in every layer, and the split solver's depth-mean replacement annihilates it.
 !!
 !! Cases:
-!!   1. `uniform_p_top_bit_identical` — a constant has no gradient: a
-!!      uniform 5e6 Pa load over a stratified column set leaves the face
-!!      PGF BIT-identical to `p_top = 0`.
-!!   2. `theorem_depth_uniform_pfu` — the theorem itself, on a stratified,
-!!      non-uniform-thickness stack with flat isopycnals and flat eta:
-!!      `PFu(k)` equals `-(1/rho_0)*grad p_top` at EVERY layer, and the
-!!      layer PGF minus its thickness-weighted depth mean is zero to
-!!      round-off.  Also asserts the `h_neglect` leak bound.
-!!   3. `theorem_depth_uniform_pfu_reconstruct` — case 2 through the
-!!      `reconstruct_for_pressure` branch, which seeds the SAME `pa(nz+1)`
-!!      and reuses the same face assembly.
-!!   4. `isostatic_rest_sloping_load` — the physics gate.  Flat bed,
-!!      uniform density, a SLOPING draft with `sum(h) = b - z_draft` and
-!!      `p_top = (rho_ref*GRAVITY)*z_draft` built with the same product as
-!!      the `pa` seed: the column is in discrete hydrostatic balance and
-!!      every face force is zero to the rounding of `p_top`.  With the `+ p_top` line removed the
-!!      residual is `g*grad(z_draft)` ~ 0.1 m/s^2 — the step-1 blow-up the
-!!      knob exists to prevent.
-!!   5. `knob_off_ignores_p_top` — a ramped, non-zero `p_top` with the knob
-!!      OFF is bit-identical to `p_top = 0` (the default-off contract).
-!!   6. `pa_sign_and_monotone` — `pa(nz+1) = p_top >= 0` at `eta = 0`, and
-!!      `pa` increases DOWNWARD (toward `k = 1`, the bed) for water denser
-!!      than `rho_ref`.
-!!   7. `validate_config_p_top_in_bc` — the envelope: fv_mom6 accepted
-!!      (with and without the reconstruction), every other form refused.
+!!   1. `uniform_p_top_bit_identical`: a uniform load has no gradient; PGF bit-identical to
+!!      `p_top = 0`.
+!!   2. `theorem_depth_uniform_pfu` (and its `reconstruct_for_pressure` twin, 3): `PFu(k)` is
+!!      `-(1/rho_0)*grad p_top` at every layer; the layer PGF minus its depth mean is round-off.
+!!   4. `isostatic_rest_sloping_load`: physics gate, a sloping draft in discrete hydrostatic
+!!      balance; every face force is zero to the rounding of `p_top`. Without the `+ p_top` term
+!!      the residual is `g*grad(z_draft)` ~ 0.1 m/s^2, the step-1 blow-up the knob prevents.
+!!   5. `knob_off_ignores_p_top`: with the knob off, any `p_top` is bit-identical to `p_top = 0`.
+!!   6. `pa_sign_and_monotone`: `pa(nz+1) = p_top >= 0`; `pa` grows toward the bed (denser water).
+!!   7. `validate_config_p_top_in_bc`: fv_mom6 accepted (with/without reconstruction), rest refused.
 module test_ocean_pgf_p_top_bc
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -266,17 +239,12 @@ contains
    end subroutine test_theorem_recon
 
    subroutine theorem_body(error, use_reconstruct)
-      !! Flat isopycnals, flat eta, a linear-in-x `p_top`.  Asserts, at
-      !! every interior u-face and every layer:
-      !!
+      !! Flat isopycnals, flat eta, linear-in-x `p_top`. At every interior u-face and layer:
       !!   (a) `PFu(k)` equals the analytic `-(1/rho_0)*dp_top/dx`;
-      !!   (b) the LOAD-INDUCED part `PFu_on - PFu_off` equals it to the
-      !!       `h_neglect` bound `h_neglect/(h_L+h_R)` — a *formula* check
-      !!       on the leak, not just a tolerance;
-      !!   (c) that part is DEPTH-UNIFORM: its deviation from its own
-      !!       thickness-weighted depth mean is zero to round-off, which
-      !!       is exactly what the split solver's depth-mean replacement
-      !!       annihilates.
+      !!   (b) the load-induced part `PFu_on - PFu_off` matches it to the `h_neglect` bound
+      !!       `h_neglect/(h_L+h_R)`, a formula check on the leak;
+      !!   (c) that part is depth-uniform (zero deviation from its depth mean to round-off), which
+      !!       is what the split solver's depth-mean replacement annihilates.
       type(error_type), allocatable, intent(out) :: error
       logical, intent(in) :: use_reconstruct
       type(multilayer_state_t) :: ms
@@ -390,19 +358,11 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_isostatic_rest(error)
-      !! Flat bed `b`, uniform density `rho = rho_ref`, a draft sloping in
-      !! x, the water column thinned to `b - z_draft` so
-      !! `eta_geo = e_face(nz+1) = -z_draft` exactly, and the load built
-      !! with the SAME product as the `pa` seed,
-      !! `p_top = (rho_ref*GRAVITY)*z_draft`.  Then
-      !!
-      !!   pa(nz+1) = (rho_ref*GRAVITY)*(-z_draft) + (rho_ref*GRAVITY)*z_draft
-      !!            = 0   when the product is rounded before the add; under
-      !!                FMA contraction, the rounding error of `p_top`
-      !!
-      !! and `dpa = (rho - rho_ref)*g*h = 0`, so the WHOLE `pa` stack is
-      !! zero to that rounding and every face force is at round-off.  Without the
-      !! `+ p_top` term `pa(nz+1) = -rho_ref*g*z_draft` varies across the
+      !! Flat bed, uniform density `rho_ref`, a draft sloping in x with the column thinned to
+      !! `b - z_draft` (so `eta_geo = -z_draft` exactly), and the load built with the SAME product
+      !! as the `pa` seed, `p_top = (rho_ref*GRAVITY)*z_draft`. Then `pa(nz+1)` is zero to the
+      !! rounding of `p_top` and `dpa = 0`, so the whole stack and every face force sit at
+      !! round-off. Without the `+ p_top` term, `pa(nz+1) = -rho_ref*g*z_draft` varies across the
       !! face and the PGF is `g*grad(z_draft)` ~ 1e-1 m/s^2.
       type(error_type), allocatable, intent(out) :: error
       type(multilayer_state_t) :: ms
@@ -445,17 +405,12 @@ contains
 
          pgf_max = max(maxval(abs(pgf%dpdx_face%data)), &
                        maxval(abs(pgf%dpdy_face%data)))
-         ! NOT `== 0`: the cancellation `(rho_ref*g)*(-z_draft) + p_top` is
-         ! bit-exact only when the product is ROUNDED before the add.  A
-         ! toolchain that contracts the kernel's `rho_ref*g*eta + p_top` into
-         ! a fused multiply-add (nvfortran on the device; any `-mfma` host
-         ! build) keeps the product exact, so what survives is the rounding
-         ! error of the HOST-built `p_top` itself: |pa| <= ulp(p_top)/2.
-         ! That is the honest bound -- ~2e-10 Pa on a 2.6e6 Pa load, a face
-         ! force ~1e-16 m/s^2 against the 1e-1 m/s^2 of the un-loaded stack
-         ! -- so assert THAT, on every toolchain, rather than a bit-zero only
-         ! some code generators can deliver.  (Verified: gfortran gives
-         ! exactly 0; the V100 build gives a non-zero value inside the bound.)
+         ! Not `== 0`: the cancellation `(rho_ref*g)*(-z_draft) + p_top` is bit-exact only when
+         ! the product is rounded before the add. Under FMA contraction the product stays exact and
+         ! what survives is the rounding of the host-built `p_top`: |pa| <= ulp(p_top)/2, about
+         ! 2e-10 Pa on a 2.6e6 Pa load, a face force ~1e-16 m/s^2 against the 1e-1 m/s^2 of the
+         ! un-loaded stack. The test asserts that bound on every toolchain, not a bit-zero some
+         ! code generators miss.
          pa_tol = spacing(maxval(ms%p_top))
          call check(error, maxval(abs(pgf%pa%data)) <= pa_tol, &
                     "the whole pa stack must vanish to the rounding of p_top "// &
@@ -703,21 +658,15 @@ contains
    end subroutine parse_bc_pgf
 
    subroutine test_p_top_producer(error)
-      !! WHO WRITES `ms%p_top` — the predicate behind the `p_top_in_bc`
-      !! inert-knob warning.
+      !! Who writes `ms%p_top`: the predicate behind the `p_top_in_bc` inert-knob warning.
       !!
-      !! `p_top = metrics%p_ice_ref + sf%p_surf` has TWO producers.  The
-      !! warning used to name only the `[ocean.psurf]` seam, so a
-      !! configuration with an ice-shelf cavity — where `p_top` carries
-      !! the full `rho_ref*g*z_draft` ice load, and where `p_top_in_bc`
-      !! is not merely live but REQUIRED for a varying draft — was told
-      !! its load was being ignored.  That is worse than a missing
-      !! warning: it invites the user to turn OFF the knob that is
-      !! carrying the physics.
+      !! `p_top = metrics%p_ice_ref + sf%p_surf` has TWO producers. The warning must not name only
+      !! the `[ocean.psurf]` seam: with an ice-shelf cavity, `p_top` carries the full
+      !! `rho_ref*g*z_draft` load and `p_top_in_bc` is REQUIRED, so the warning would invite
+      !! turning off the knob that carries the physics.
       !!
-      !! The predicate is tested rather than the log line because the
-      !! predicate is the thing with a contract; the sentence is its
-      !! rendering.
+      !! The predicate is tested rather than the log line, because the predicate is the thing with
+      !! a contract; the sentence is its rendering.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
 

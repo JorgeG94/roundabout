@@ -1,35 +1,23 @@
-!! The CICE-port incremental-remapping transport on several ranks IS the serial run, bitwise
-!! (D10.6; I3 part (c): a blob through the tripolar fold seam, decomposed == serial).
+!! CICE-port incremental-remapping transport on several ranks must reproduce the serial run
+!! bitwise (I3 part (c): a blob through the tripolar fold seam, decomposed == serial).
 !!
-!! On EACH launch (ctest runs np = 1, 2, 4), for every case below the program
-!!   1. builds the geometry through the production engine (`engine_setup`: grid, metrics, land
-!!      mask, the C-grid ice metrics, the halo, the fold exchange), once as the SERIAL reference
-!!      (`compute_size = 1` on every rank, a private self-communicator for the collectives of
-!!      the test itself) and once per px x py factorisation of the launched rank count
-!!      (np = 2: 2x1, 1x2; np = 4: 4x1, 1x4, 2x2);
-!!   2. seeds a category state and a face velocity from FUNCTIONS OF THE GLOBAL INDEX (so every
-!!      layout holds the same physical state), then runs `NSTEP` transport steps through
-!!      `ice_step_transport` exactly as the engine's hooks sequence them: the face velocity pair
-!!      through `ice_halo_faces`, the category state through `ice_halo_category_state` before every
-!!      step, the transport seam bound by `ice_transport_seam_bind`, `transport_check` on (EFP
-!!      conservation sums, monotonicity bounds);
-!!   3. compares, bitwise, every owned cell of the final category state, the step result (`ierr`,
-!!      `worst_rel`: the conservation EFP sums reduced over the ranks), and, on the fold cases, that
-!!      the north fluxes of the fold row are exactly antisymmetric under the fold mirror (the paired
-!!      face: what leaves one cell enters the other in the same bits).
+!! Each launch (ctest runs np = 1, 2, 4) and each case below:
+!!   1. builds the geometry through `engine_setup` once as the SERIAL reference (`compute_size = 1`,
+!!      private self-communicator) and once per px x py factorisation of the rank count;
+!!   2. seeds the category state and face velocity from functions of the GLOBAL index, then runs
+!!      `NSTEP` steps through `ice_step_transport` as the engine's hooks sequence them;
+!!   3. compares bitwise every owned cell of the final state, the step result (`ierr`, `worst_rel`
+!!      with EFP sums reduced over ranks), and on fold cases that the fold-row north fluxes are
+!!      exactly antisymmetric under the fold mirror.
 !!
-!! Cases: `channel` (periodic x, walls south and north, a seamount: the blob crosses the wrap seam
-!! and every rank seam); `island` (a closed basin with an interior land block: land across seams);
-!! `fold` (the tripolar cap, a blob in the east half driven north through the fold row into the west
-!! half; `px = 1` runs the local pairing, `px > 1` the distributed fold exchange); `fold_upwind`
-!! (the same with `advection = "upwind"`: its fold-row flux is not paired, so the transport REFUSES the step with
-!! `TRANSPORT_CFG_FOLD` on the serial run and on every layout, with the same word).
+!! Cases: `channel` (periodic x, walls south and north, a seamount), `island` (closed basin with an
+!! interior land block), `fold` (tripolar cap, blob driven through the fold row; `px > 1` uses the
+!! distributed fold exchange), `fold_upwind` (its fold-row flux is unpaired, so the transport
+!! REFUSES the step with `TRANSPORT_CFG_FOLD` on every layout).
 !!
-!! Negative controls (each must FAIL its comparison, so the comparison can fail): the category state
-!! fold skipped, the face velocity fold skipped, the seam's reductions off (the EFP conservation
-!! numbers of a tile are then not the global ones), and, on the fold cases, the flux pairing off (the
-!! fold row is then NOT exactly antisymmetric).  The `fold` case is also checked non-vacuous: the
-!! reference has ice in the west half of the top rows that started empty.
+!! Negative controls (each must FAIL its comparison): category fold skipped, face-velocity fold
+!! skipped, seam reductions off, and on fold cases the flux pairing off. The `fold` case is also
+!! checked non-vacuous: the reference has ice in the west half of the top rows, which started empty.
 #ifdef RDB_ENABLE_MPI
 program test_cice_remap_decomp_mpi
    use, intrinsic :: iso_fortran_env, only: int32, int64
