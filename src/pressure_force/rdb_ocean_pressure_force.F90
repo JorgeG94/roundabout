@@ -96,57 +96,16 @@ module rdb_ocean_pressure_force
 
    ! Pressure-force variant tags.
    integer, parameter, public :: OPGF_VARIANT_MONT = 1
-      !! Boussinesq Montgomery-potential form (cheapest, layered, no EOS
-      !! calls along the integration path, and no pressure stack at all).
-      !!
-      !! For a layer of horizontally uniform density the Boussinesq
-      !! Montgomery potential
-      !!   M = p/rho0 + rho_star*z,      rho_star = g*rho_layer/rho0
-      !! is CONSTANT through the layer (moving up by `dz` costs
-      !! `-g*rho*dz/rho0` of `p/rho0` and gains exactly `rho_star*dz`), and
-      !!   -(1/rho0) * dp/dx|_z  ==  -dM/dx  along the layer.
-      !! That is what makes ONE horizontal difference of `M` legitimate:
-      !! `M` already carries the geopotential.
-      !!
-      !! Built by a vertical recursion, BOTTOM-UP here (k=1 bed, k=nz
-      !! surface — MOM6 runs the same recursion top-down).  Seeded at the
-      !! free surface, where the surface-relative interface height and the
-      !! pressure are both zero:
-      !!
-      !!   e_edge(k)  = z_centre(k) + 0.5*h_layer(k)   ! TOP of layer k
-      !!   M(nz)      = 0
-      !!   M(k)       = M(k+1)
-      !!              + (rho_star(k) - rho_star(k+1)) * e_edge(k+1)
-      !!
-      !! (`e_edge(k+1)` is the interface SHARED by layers k and k+1, where
-      !! `p` and `z` agree, so the whole jump in `M` is the jump in
-      !! `rho_star`.)  Then, per face,
-      !!
-      !!   PGF_x = -(M_R - M_L)*idxCu + (rho_star_R - rho_star_L)*z_eff*idxCu
-      !!   z_eff = (e_L*h_R + e_R*h_L - h_L*h_R) / (h_L + h_R)
-      !!
-      !! There is NO `1/rho0` multiplying `dM`: `M` already has units of
-      !! geopotential (m^2 s^-2), so its horizontal gradient IS an
-      !! acceleration.  The `1/rho0` lives inside `rho_star`.
-      !!
-      !! The second term is load-bearing, not a refinement.  `-dM/dx` is
-      !! the PGF only where `rho_layer` is horizontally uniform *within the
-      !! layer*; where it is not, the exact relation picks up
-      !! `+ z * d(rho_star)/dx`, and `z_eff` is the thickness-weighted
-      !! height at which to evaluate it.  Drop it and the scheme gets the
-      !! SIGN of a horizontal density contrast wrong.  On aligned columns
-      !! (h_L == h_R) `z_eff` collapses to the arithmetic mean layer centre
-      !! and the whole expression reduces ALGEBRAICALLY to FV_LITE.
-      !!
-      !! Exact at rest in an isopycnal (VCOORD_LAGRANGIAN) column over ANY
-      !! bathymetry as long as the layer is present on both sides of the
-      !! face: flat isopycnals make every `e_edge` horizontally uniform and
-      !! every `rho_star` difference zero, so `M` is uniform and the PGF is
-      !! zero to round-off.  Where an isopycnal layer has GROUNDED on one
-      !! side the two columns share no common depth for that layer and the
-      !! residual returns — `skip_nonoverlap` gates exactly that face, and
-      !! honours `mont` for the same geometric reason it honours the FV
-      !! variants.
+      !! Boussinesq Montgomery-potential PGF: cheapest (no EOS calls on the path,
+      !! no pressure stack). M = p/rho0 + rho_star*z with rho_star = g*rho_layer/rho0,
+      !! so one horizontal difference of M is the PGF; M carries the geopotential.
+      !! Built bottom-up by a vertical recursion seeded at the free surface (k=1 bed,
+      !! k=nz surface; MOM6 runs it top-down). Per face:
+      !!   PGF_x = -(M_R - M_L)*idxCu + (rho_star_R - rho_star_L)*z_eff*idxCu.
+      !! The z_eff term is load-bearing: dropping it flips the sign of the PGF for a
+      !! horizontal density contrast. Exact at rest over any bathymetry while the layer
+      !! is present on both sides of a face; where an isopycnal layer grounds on one
+      !! side, `skip_nonoverlap` gates that face.
    integer, parameter, public :: OPGF_VARIANT_FV_LITE = 2
       !! Finite-volume PGF with the z-position correction
       !!   PGF_x = -(1/rho_0) * [(p_R - p_L)/dx + g*rho_face*(z_R - z_L)/dx]
@@ -176,25 +135,14 @@ module rdb_ocean_pressure_force
       !! `EOS_VARIANT_WRIGHT_97` first (the Picard seed is the nonlinear
       !! surface ρ, not a Boussinesq constant).
    integer, parameter, public :: OPGF_VARIANT_FV_MOM6 = 5
-      !! Faithful layer-integrated FV-Bouss PGF (Boussinesq, per-layer
-      !! `Rlay` density). Unlike FV_LITE (layer-centre pressure with a
-      !! z-correction), uses layer-integrated pressure differences divided
-      !! by face-averaged thickness:
-      !!
-      !!   PFu(I,j,k) = [ (pa·h + intz_dpa)_L − (pa·h + intz_dpa)_R
-      !!                + (h_R − h_L) · intx_pa
-      !!                − (e_bot_R − e_bot_L) · intx_dpa ]
-      !!               · (2 · I_Rho0 · IdxCu) / (h_L + h_R + h_neglect)
-      !!
-      !! `pa` is the pressure anomaly stack relative to `rho_ref·g·z`,
-      !! `intz_dpa` the in-layer vertical integral, `intx_pa/intx_dpa` the
-      !! horizontal face integrals. The face-thickness divisor self-
-      !! regulates bed-layer force at thin shelf-break cells (the mechanism
-      !! FV_LITE+rho_init lacked, driving a 33× WBC bed overshoot).
-      !!
-      !! Density per layer from `ms%rho_layer`. `rho_ref` defaults to
-      !! `rho0` so the surface layer's anomaly contribution vanishes.
-      !! per-cell convention: our `k=1` is bed, MOM6's is surf.
+      !! Faithful layer-integrated FV-Bouss PGF (Boussinesq, per-layer `Rlay`
+      !! density). Unlike FV_LITE (layer-centre pressure with a z-correction), it
+      !! differences layer-integrated pressure over the face-averaged thickness:
+      !!   PFu = [ (pa*h + intz_dpa)_L - (pa*h + intz_dpa)_R + (h_R - h_L)*intx_pa
+      !!           - (e_bot_R - e_bot_L)*intx_dpa ] * (2*I_Rho0*IdxCu) / (h_L+h_R+h_neglect)
+      !! `pa` is the anomaly stack relative to `rho_ref*g*z`. The thickness divisor
+      !! self-regulates bed-layer force at thin shelf-break cells (FV_LITE+rho_init
+      !! lacked this). `rho_ref` defaults to `rho0`. Our k=1 is bed; MOM6's is surface.
 
    type :: ocean_pressure_force_t
       logical :: is_init = .false.
@@ -210,49 +158,22 @@ module rdb_ocean_pressure_force
          !! Convenience flag — re-evaluate density at each integration
          !! sample rather than at layer centres.
       logical :: scratch_gated = .false.
-         !! ALLOCATION GATE for the variant-specific scratch buffers.
-         !!
-         !! `.false.` (default): `init` allocates all 16 buffers, whatever
-         !! `variant` is — the historical behaviour every direct
-         !! `pgf%init(grid, nz_ml=...)` call site (tests, benchmarks) relies
-         !! on, since those set `variant` AFTER `init`.
-         !!
-         !! `.true.`: `init` allocates ONLY the buffers the active
-         !! `variant` / `reconstruct_for_pressure` actually touch (see the
-         !! per-buffer gate comments in `ocean_pressure_force_init`), saving
-         !! up to 11 of the 16 (~3.5 GB at 1000x800x50).  Latched together
-         !! with `variant` + `reconstruct_for_pressure` BEFORE `init(grid)`
-         !! by `ocean_state_init_from_config` — the same conditional-
-         !! allocation contract as the default-off closures and
-         !! `continuity_t%windowed_advection`.
-         !!
-         !! Safety contract: every gated-off buffer is unreachable on its
-         !! gated-off path because `ocean_pressure_force_compute` dispatches
-         !! on `variant` at the TOP and `return`s out of each branch, and the
-         !! one external `pgf%e_face` consumer (`compute_pbce`) `error stop`s
-         !! unless `variant == OPGF_VARIANT_FV_MOM6`.  `enter_data` /
-         !! `exit_data` / `bytes` all key off `allocated(...)`, so a gated-off
-         !! buffer is neither mapped nor counted.
+          !! ALLOCATION GATE for the variant-specific scratch buffers. `.false.`
+          !! (default): `init` allocates all 16 buffers whatever `variant` is, as direct
+          !! `pgf%init` call sites (tests, benchmarks) rely on. `.true.`: `init` allocates
+          !! only the buffers the active `variant` / `reconstruct_for_pressure` touch
+          !! (up to 11 of 16 skipped). Latched with those before `init(grid)` by
+          !! `ocean_state_init_from_config`. Safe because each gated-off buffer is
+          !! unreachable on its path (`ocean_pressure_force_compute` returns per variant
+          !! branch; `compute_pbce` `error stop`s unless FV_MOM6), and `enter_data` /
+          !! `exit_data` / `bytes` key off `allocated`.
       real(wp) :: rho0 = 1035.0_wp
-         !! BOUSSINESQ reference density (kg/m³) — the `ρ₀` that divides the
-         !! pressure gradient into an acceleration, `du/dt = −(1/ρ₀)·∂p/∂x`.
-         !! Read by EVERY variant (it is `inv_rho0` in the face passes and
-         !! `g_over_rho0` in the Montgomery recursion), and by
-         !! `compute_pbce` in the barotropic coupling.
-         !!
-         !! ASSIGNED FROM CONFIG by `configure_ocean_pgf`
-         !! (`[ocean.ic] rho_0` → `eos%rho0`, the single ρ₀ of record —
-         !! the EOS, the `eta_ib` surface-pressure seam, EPBL, kappa-shear,
-         !! tidal mixing, MEKE/GM and the isopycnal slopes all take the same
-         !! scalar).  The literal here is only the pre-configure default for
-         !! direct `pgf%init(...)` call sites (tests, benchmarks) that never
-         !! run the configure pass; it matches the `[ocean.ic] rho_0`
-         !! default so a state built either way agrees.
-         !!
-         !! Host scalar: every read is host-side (into a local `inv_rho0`,
-         !! or passed by value into a `*_impl`), so `configure_ocean_pgf`
-         !! needs no `!$acc update device` — nothing reads it through the
-         !! device-mapped `pgf` handle.
+          !! BOUSSINESQ reference density (kg/m^3): the rho_0 that turns the pressure
+          !! gradient into an acceleration, du/dt = -(1/rho_0) dp/dx. Read by every
+          !! variant and by `compute_pbce`. Assigned from `[ocean.ic] rho_0` by
+          !! `configure_ocean_pgf` (the single rho_0 of record); the literal is only the
+          !! pre-configure default for direct `pgf%init` call sites, matching the
+          !! `[ocean.ic] rho_0` default so both agree. Host scalar: no device update.
 
       ! ---- gprime / reduced-gravity knobs (OPGF_VARIANT_GPRIME) ----
       real(wp) :: gprime_gfs = 9.81_wp
@@ -265,70 +186,35 @@ module rdb_ocean_pressure_force
 
       ! ---- FV_MOM6 reference state (OPGF_VARIANT_FV_MOM6) ----
       real(wp) :: rho_ref = 1035.0_wp
-         !! ANOMALY reference density (kg/m³) subtracted from layer densities
-         !! when building the `pa` pressure-anomaly stack (FV_MOM6), and the
-         !! surface-layer `g·ρ_ref/ρ₀` in `compute_pbce`.
-         !! `rho_ref = rho0 = ρ_surf` makes the surface layer's anomaly
-         !! vanish; only denser bed layers contribute.
-         !!
-         !! A DISTINCT ROLE from `rho0` — `rho0` scales the gradient into an
-         !! acceleration, `rho_ref` only shifts the baseline the anomaly is
-         !! measured from — kept as a separate member so the two are never
-         !! silently interchanged (MOM6 carries the same pair, `GV%Rho0` vs
-         !! the `PressureForce_FV` `rho_ref`).  Both are nonetheless SOURCED
-         !! FROM THE SAME CONFIGURED ρ₀ by `configure_ocean_pgf`
-         !! (`[ocean.ic] rho_0` → `eos%rho0`): roundabout has no separate
-         !! anomaly-reference knob, and `rho_ref ≠ rho0` would put a constant
-         !! `g·(ρ_ref−ρ₀)/ρ₀` offset in `pa(top)` that the Boussinesq
-         !! divisor no longer cancels.  Same host-scalar note as `rho0` —
-         !! no device update needed.
+          !! ANOMALY reference density (kg/m^3) subtracted from layer densities when
+          !! building the `pa` stack (FV_MOM6) and the surface-layer `g*rho_ref/rho_0`
+          !! in `compute_pbce`. Distinct from `rho0`, which scales the gradient; `rho_ref`
+          !! only shifts the baseline (`rho_ref = rho0` makes the surface anomaly vanish).
+          !! Both are sourced from the same configured rho_0, because `rho_ref != rho0`
+          !! would leave a constant `g*(rho_ref-rho_0)/rho_0` offset in `pa(top)` that the
+          !! Boussinesq divisor does not cancel. Host scalar: no device update.
       real(wp) :: h_neglect = 1.0e-10_wp
          !! Face-thickness floor in the FV_MOM6 denominator
          !! `(h_L + h_R + h_neglect)`. Prevents division by zero when both
          !! adjacent cells have vanishing bed layers.
       logical :: skip_nonoverlap = .false.
-         !! Grounded-layer PGF gate (`[ocean.isopycnal] pgf_skip_nonoverlap`,
-         !! set by the driver ONLY under VCOORD_LAGRANGIAN).  When `.true.` the
-         !! face PGF is zeroed wherever the layer's z-extents in the two
-         !! abutting columns do NOT overlap — a layer that has wedged out
-         !! against the bed on one side, where the two-point Jacobian
-         !! `Δp_centre + g·ρ_layer·Δz_centre` has no common depth to difference
-         !! across and leaves `g·(ρ_layer − ρ̄_ambient)·∂z/∂x` of acceleration on
-         !! a RESTING ocean.  `.false.` ⇒ the gate branch is never taken ⇒
-         !! bit-identical.
-         !!
-         !! Honoured by `mont`, `fv_lite`, `fv_wright` and `fv_mom6`.  The gate
-         !! reads `z_centre`; `ocean_pressure_force_init`'s allocation gate
-         !! provides that buffer unconditionally for MONT and the two
-         !! FV_LITE-family variants (all three also use it in the face passes)
-         !! and, for FV_MOM6, exactly when this flag is set — so it MUST be
-         !! latched before `init` (the ocean path does that in
-         !! `ocean_state_init_from_config`, and `configure_ocean_pgf`
-         !! re-checks that the latch did not drift).  `gprime` differences
-         !! interface positions directly and has no such Jacobian, so it is
-         !! the one variant left N/A (the driver warns).
-         !!
-         !! `mont` needs the gate for the SAME geometric reason the FV forms
-         !! do, even though its face expression is not a two-point Jacobian:
-         !! a grounded layer sits at the bed on the shallow side and at its
-         !! flat-isopycnal height on the deep side, so the two `e_edge`
-         !! values entering the `M` recursion are hundreds of metres apart
-         !! and `M` stops being horizontally uniform at rest.
+          !! Grounded-layer PGF gate (`[ocean.isopycnal] pgf_skip_nonoverlap`; set by the
+          !! driver only under VCOORD_LAGRANGIAN). When `.true.` the face PGF is zeroed
+          !! where the layer's z-extents in the two columns do not overlap, i.e. where a
+          !! layer has wedged out against the bed and the Jacobian has no common depth to
+          !! difference across. `.false.` is bit-identical. Honoured by `mont`, `fv_lite`,
+          !! `fv_wright`, `fv_mom6`; `gprime` is N/A. Reads `z_centre`, so it must be
+          !! latched before `init` (`ocean_state_init_from_config`; `configure_ocean_pgf`
+          !! re-checks). Even `mont` needs the gate: a grounded layer's two `e_edge`
+          !! values sit hundreds of metres apart, so `M` is not horizontally uniform.
       real(wp) :: nonoverlap_vanish_tol = 2.0_wp*H_VANISHED
-         !! Thickness (m) at or below which a layer counts as GROUNDED for the
-         !! `skip_nonoverlap` gate: a face is zeroed only where the layer's
-         !! z-extents do not overlap AND the layer is this thin on at least
-         !! one side.  Non-overlap alone is not grounding — a layer that is
-         !! MASSIVE on both sides but sits at different depths (a
-         !! sigma-seeded stack over a bathymetric step, where a 10 m layer at
-         !! 90-100 m faces a 25 m layer at 225-250 m) is a steep coordinate
-         !! surface the FV forms are built for, exactly as under
-         !! `vcoord_type="sigma"`.  Zeroing its PGF while continuity keeps
-         !! moving its mass across the face breaks the PGF-work / PE
-         !! exchange and grows energy without bound (the compat-matrix
-         !! staircase, MaxCFL panic at step 178).  Set by the driver from
-         !! `nonoverlap_vanish_tol_for(angstrom_h)`; the default matches
-         !! `angstrom_h = 0`.
+          !! Thickness (m) at or below which a layer counts as GROUNDED for the
+          !! `skip_nonoverlap` gate. A face is zeroed only where the z-extents do not
+          !! overlap AND the layer is this thin on one side. Non-overlap alone is not
+          !! grounding: a layer massive on both sides at different depths is a steep
+          !! coordinate surface, and zeroing its PGF while continuity moves mass across
+          !! the face breaks the PGF-work / PE exchange. Set by the driver from
+          !! `nonoverlap_vanish_tol_for(angstrom_h)`; the default matches `angstrom_h = 0`.
       logical :: mass_weight = .false.
          !! FV_MOM6 shelf-break `hWght` mass-weighting toggle. When `.true.`
          !! Pass-2's horizontal pressure integral biases the face density
@@ -346,44 +232,26 @@ module rdb_ocean_pressure_force
          !! In-layer reconstruction scheme: 1 = PLM, 2 = PPM. Only consulted
          !! when `reconstruct_for_pressure = .true.`.
       logical :: insitu_density = .true.
-         !! FV_MOM6 constant-by-layer (PCM) density at its IN-SITU pressure
-         !! (`[ocean.pgf] insitu_density`, MOM6 parity).  `.true.`
-         !! (default): each layer's `dpa`/`intz_dpa` and the cross-face
-         !! `intx_dpa`/`inty_dpa` integrate `EOS(T, S, p = -g·rho0·z)` with
-         !! the layer-mean T/S (`compute_fv_mom6_insitu_pcm_impl`).  Under
-         !! Wright the vertical integral is ANALYTIC (MOM6
-         !! `int_density_dz_wright`: one polynomial evaluation per layer and
-         !! per lateral sub-column); under Roquet the 5-point Boole rule of
-         !! MOM6 `int_density_dz_generic_pcm` with the (T, S) part of the
-         !! EOS hoisted out of the pressure points (`roquet_pcm_dpa_intz`: 1
-         !! T/S polynomial + 5 pressure Horners per layer, 3 + 15 per face).
-         !! `.false.`: the legacy PCM integral of `ms%rho_layer`, a
-         !! POTENTIAL density at the single `[ocean.eos] p_ref`, which
-         !! drops the pressure dependence of the horizontal density
-         !! gradient below the reference level.  Consulted only by FV_MOM6
-         !! with `reconstruct_for_pressure = .false.`, an EOS handle and
-         !! T/S, and only for a PRESSURE-DEPENDENT EOS (Wright, Roquet):
-         !! for the linear EOS in-situ and potential density coincide, so
-         !! the legacy path runs and answers are bit-identical.
+          !! FV_MOM6 constant-by-layer (PCM) density at IN-SITU pressure (MOM6 parity,
+          !! `[ocean.pgf] insitu_density`). `.true.` (default): each layer's `dpa` /
+          !! `intz_dpa` and the cross-face `intx_dpa` / `inty_dpa` integrate
+          !! `EOS(T, S, p = -g*rho0*z)` at the layer-mean T/S (Wright analytically in z,
+          !! Roquet by a 5-point Boole rule). `.false.`: legacy PCM integral of
+          !! `ms%rho_layer`, a potential density at `[ocean.eos] p_ref`, which drops the
+          !! pressure dependence of the horizontal density gradient below the reference
+          !! level. Consulted only by FV_MOM6 with `reconstruct_for_pressure = .false.`
+          !! and a pressure-dependent EOS (Wright, Roquet); for a linear EOS both coincide
+          !! and the legacy path is bit-identical.
       logical :: p_top_in_bc = .false.
-         !! FV_MOM6 top-of-column pressure in the surface boundary
-         !! condition (`[ocean.pgf] p_top_in_bc`). `.false.` (default):
-         !! `pa(nz+1) = rho_ref·g·eta_geo`, bit-identical. `.true.`: the
-         !! load `multilayer_state_t%p_top` (Pa) is ADDED there, so the
-         !! pressure stack measures down from the loaded surface —
-         !! `pa(nz+1) = rho_ref·g·eta_geo + p_top`. Only consulted by
-         !! FV_MOM6 (both the PCM and the `reconstruct_for_pressure`
-         !! branch); fail-loud at configure for any other variant, which
-         !! carries no injectable `pa` stack.
-         !!
-         !! A DEPTH-UNIFORM `p_top` perturbs every layer's `PFu` by the
-         !! SAME `−(1/ρ₀)∇p_top` (Theorem 1 in the Pass-1 docstring
-         !! below), and the split solver replaces the depth mean of the
-         !! layer PGF with the barotropic solution, so the baroclinic
-         !! operator does not see it and this does NOT double-count the
-         !! `eta_forcing` seam. See the `p_top` seam contract on
-         !! `multilayer_state_t%p_top` and the `eta_forcing` contract in
-         !! `rdb_ocean_p_surf`.
+          !! FV_MOM6 top-of-column pressure in the surface BC (`[ocean.pgf] p_top_in_bc`).
+          !! `.false.` (default): `pa(nz+1) = rho_ref*g*eta_geo`. `.true.`: the load
+          !! `multilayer_state_t%p_top` (Pa) is added, so the stack measures from the
+          !! loaded surface. Only FV_MOM6 consults it; configure fails for any other
+          !! variant, which has no injectable `pa` stack. A depth-uniform `p_top` gives
+          !! every layer the same -(1/rho_0) grad(p_top), which the split solver's
+          !! barotropic solution absorbs, so it does not double-count the `eta_forcing`
+          !! seam. See the `p_top` contract on `multilayer_state_t%p_top` and the
+          !! `eta_forcing` contract in `rdb_ocean_p_surf`.
       real(wp) :: gfs_scale = 1.0_wp
          !! Free-surface gravity scaling (= GFS / G_EARTH). Default 1.0 ⇒
          !! pure FV_MOM6, bit-identical. When < 1, Pass 5 applies the
@@ -686,20 +554,15 @@ contains
    end subroutine ocean_pressure_force_exit_data_impl
 
    subroutine ocean_pressure_force_compute(grid, metrics, pgf, ms, eos)
-      !! Compute the hydrostatic pressure-gradient acceleration at every
-      !! C-grid face. Variants (see the OPGF_VARIANT_* / GPRIME / FV_MOM6
-      !! constants for the per-variant formulas): MONT (layer-mean ρgh),
-      !! FV_LITE (+ z-correction), FV_WRIGHT (+ in-situ Wright density),
-      !! GPRIME, FV_MOM6.
-      !!
-      !! Pass layout: (1b) z_centre from h_layer (MONT + FV variants);
-      !! then either (M1) the Montgomery column recursion and (M2/M3) its
-      !! face passes, or (1) the column pressure sweep filling p_edge
-      !! (+ rho_insitu for FV_WRIGHT) and (2/3) the FV east/north-face
-      !! acceleration; finally (4) the grounded-layer gate.
-      !!
-      !! `ms%rho_layer` must be up to date — call the EOS kernel first.
-      !! FV_WRIGHT needs `EOS_VARIANT_WRIGHT_97` for a good Picard seed.
+       !! Hydrostatic pressure-gradient acceleration at every C-grid face. Variants (see
+       !! the OPGF_VARIANT_* constants): MONT, FV_LITE, FV_WRIGHT, GPRIME, FV_MOM6.
+       !!
+       !! Pass layout: (1b) z_centre from h_layer; then either the Montgomery recursion
+       !! and its face passes (MONT), or the column pressure sweep and FV face
+       !! accelerations; finally (4) the grounded-layer gate.
+       !!
+       !! `ms%rho_layer` must be up to date (call the EOS kernel first). FV_WRIGHT needs
+       !! `EOS_VARIANT_WRIGHT_97` for a good Picard seed.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics. The u-face gradient divides by
@@ -737,23 +600,15 @@ contains
          return
       end if
 
-      ! ---- Pass 1b: per-column z_centre from h_layer ----
-      ! z_centre(:, :, k) = physical z of the layer-k mid-depth,
-      ! measured from the free surface downward (z=0 at surface,
-      ! z negative below).  Computed by summing h_layer top-down so
-      ! the surface is the reference point regardless of column
-      ! bathymetry.  This is the load-bearing change that makes the
-      ! FV_LITE / FV_WRIGHT Jacobian cancel the cross-bathymetry
-      ! pressure gradient: a bed-relative z_centre would inject a
-      ! spurious `-g·ρ·dH/dx` residual at every shelf-break face.
-      !
-      ! Hoisted AHEAD of the variant branches because it depends on nothing
-      ! but `h_layer`.  FV_LITE / FV_WRIGHT consume it in Passes 2/3; MONT
-      ! recovers the layer-TOP interface height `z_centre + h/2` from it for
-      ! both the `M` recursion and the face `z_eff`.  FV_MOM6's own face
-      ! assembly never touches it, so on that path it is filled ONLY to feed
-      ! the Pass-4 grounded-layer gate — which is also exactly when
-      ! `ocean_pressure_force_init`'s allocation gate provides the buffer.
+       ! ---- Pass 1b: per-column z_centre from h_layer ----
+       ! z_centre(:, :, k) is the physical z of the layer-k mid-depth, measured down from the
+       ! free surface (z=0 at surface), summed top-down so the surface is the reference for any
+       ! bathymetry. A bed-relative z_centre would inject a spurious -g*rho*dH/dx residual at
+       ! every shelf-break face, and the FV_LITE/FV_WRIGHT Jacobian would not cancel it.
+       !
+       ! Hoisted ahead of the variant branches (depends only on `h_layer`). FV_LITE/FV_WRIGHT
+       ! use it in Passes 2/3; MONT derives the layer-top height `z_centre + h/2` from it.
+       ! FV_MOM6 fills it only to feed the Pass-4 gate.
       if (pgf%variant == OPGF_VARIANT_MONT .or. &
           pgf%variant == OPGF_VARIANT_FV_LITE .or. &
           pgf%variant == OPGF_VARIANT_FV_WRIGHT .or. &
@@ -1009,49 +864,15 @@ contains
          end do
       end if
 
-      ! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----
-      ! Passes 2/3 form a two-point Jacobian: the `Δp_centre` and
-      ! `g·ρ_layer·Δz_centre` terms cancel AT REST only while the two abutting
-      ! layer centres lie in a common z-interval whose ambient density IS
-      ! `ρ_layer`.  Where an isopycnal layer has wedged out against the bed on
-      ! one side, the centres are hundreds of metres apart, the interval
-      ! between them holds OTHER density classes, and what survives is
-      ! `g·(ρ_layer − ρ̄_ambient)·∂z/∂x` — a pressure gradient on a motionless
-      ! ocean.  There is no common depth to difference the pressure across
-      ! there, so the honest face value is ZERO; the layer is still free to be
-      ! re-wetted by continuity's upwind flux and the barotropic correction.
-      !
-      ! FV_MOM6 is gated by the SAME test.  Its face assembly is not the
-      ! two-point Jacobian but the layer-integrated FV-Bouss form, yet the
-      ! defect is the geometry, not the quadrature: where the layer occupies
-      ! disjoint z-intervals in the two columns the layer-integrated pressure
-      ! difference is likewise being taken between depths that share no water
-      ! of that density class, and the `1/(h_L + h_R + h_neglect)` divisor
-      ! does NOT suppress it — the deep side keeps the thickness up while the
-      ! grounded side contributes the whole `e_bot` offset.  Measured on
-      ! `seamount_conservative_floor.toml` (form='fv_mom6'): En 2.17e-03 →
-      ! 1.39e-26 at day 2.
-      !
-      ! MONT is gated by the same test for the same reason.  Its face
-      ! expression is neither the two-point Jacobian nor the layer-integrated
-      ! form, but a grounded layer still puts the two columns' `e_edge` values
-      ! hundreds of metres apart, so the `M` recursion stops producing a
-      ! horizontally uniform potential at rest and the residual reappears.
-      !
-      ! GROUNDED, not merely non-overlapping: the face is zeroed only where
-      ! the layer is also vanished (`<= nonoverlap_vanish_tol`) on at least
-      ! one side.  A layer massive on BOTH sides that merely sits at different
-      ! depths (a sigma-seeded stack over a step) carries real mass flux
-      ! across the face; its FV PGF is the ordinary steep-coordinate one
-      ! (`vcoord_type="sigma"` runs the same geometry), and zeroing it breaks
-      ! the PGF-work / PE exchange — see `nonoverlap_vanish_tol`.
-      !
-      ! A separate guarded pass on purpose: when the gate is off (every vcoord
-      ! but LAGRANGIAN) not one extra load is issued ⇒ bit-identical.
-      ! Reads `z_centre`, so the driver only ever sets the flag for the four
-      ! variants whose allocation gate provides it (MONT / FV_LITE /
-      ! FV_WRIGHT, and FV_MOM6 — where `z_centre` is allocated + filled for
-      ! this gate alone).
+       ! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----
+       ! Passes 2/3 form a two-point Jacobian that cancels at rest only while both layer
+       ! centres share a z-interval of density rho_layer. Where an isopycnal layer has
+       ! grounded on one side, the surviving g*(rho_layer - rho_ambient)*dz/dx is a PGF on a
+       ! motionless ocean with no common depth to difference across: zero the face. Continuity
+       ! and the barotropic correction may re-wet it. FV_MOM6 and MONT are gated by the same
+       ! test (the 1/(h_L+h_R+h_neglect) divisor does not suppress it). GROUNDED, not merely
+       ! non-overlapping: zero only where the layer is vanished (<= nonoverlap_vanish_tol) on
+       ! one side. Separate guarded pass, so gate-off issues no extra load.
       if (pgf%skip_nonoverlap) then
          vtol = pgf%nonoverlap_vanish_tol
          do concurrent(k=1:nz, j=1:ny, i=2:nx)
@@ -1118,25 +939,15 @@ contains
 
    pure subroutine compute_gprime_impl(h_layer, b, dpdx_face, dpdy_face, &
                                        gfs, gint, idxCu, idyCv, nx, ny, nz)
-      !! Reduced-gravity / gprime PGF for NK = 2.
-      !!
-      !! Convention: k = 1 bottom (heavier), k = nz = 2 surface (lighter).
-      !! `b(i, j)` is bathymetric depth (positive-down), used to recover ∇η:
-      !!   sum_h = h_1 + h_2 = b + η;  η = sum_h - b;  ∇η = ∇(h_1+h_2) - ∇b.
-      !! The ∇b subtraction matters: without it ∇H_bathy dominates ∇η by
-      !! 10³–10⁴ on shelf-break/spoon configs, over-driving the gyre.
-      !!
-      !!   a_top = -g_FS · ∇η
-      !!   a_bot = -g_FS · ∇η - g'_int · ∇e,   e = h_1 - b
-      !!
-      !! `e` is the interface height (above the `-b` bed).  The same `∇b`
-      !! subtraction applies here: over a sloping bed a FLAT resting
-      !! interface has `∇h_1 = ∇b`, so differencing `h_1` alone pushes the
-      !! bed layer with a spurious `g'_int · ∇b` (the double-gyre spoon
-      !! spun up ~2e-3 m²/s² of En from rest with no wind).
-      !!
-      !! u-face gradient `(f(i,j) - f(i-1,j)) · idxCu(i,j)`, mirror for
-      !! v-face. Higher k stays zero ⇒ no-op on NK > 2.
+       !! Reduced-gravity / gprime PGF for NK = 2. k = 1 is the bottom (heavier), k = nz = 2
+       !! the surface. `b(i, j)` is bathymetric depth (positive down), and grad(eta) =
+       !! grad(h_1 + h_2) - grad(b): without the grad(b) term the bathymetry gradient
+       !! dominates on shelf-break configurations.
+       !!   a_top = -g_FS * grad(eta);  a_bot = -g_FS * grad(eta) - g'_int * grad(e), e = h_1 - b
+       !! The same grad(b) subtraction applies to `e`: over a sloping bed a flat resting
+       !! interface has grad(h_1) = grad(b), so differencing h_1 alone spins up a spurious
+       !! g'_int * grad(b). u-face gradient `(f(i,j) - f(i-1,j)) * idxCu(i,j)`, mirror for v.
+       !! Higher k stays zero, so a no-op for NK > 2.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: gfs, gint
       real(wp), intent(in)    :: idxCu(nx + 1, ny), idyCv(nx, ny + 1)
@@ -1193,95 +1004,16 @@ contains
                                         gfs_scale, mass_weight, &
                                         p_top, p_top_in_bc, &
                                         idxCu, idyCv, nx, ny, nz)
-      !! Faithful port of MOM6's `PressureForce_FV_Bouss` per-layer PGF
-      !! for the Boussinesq + per-layer Rlay path.
-      !!
-      !! Pass layout (matches MOM6's `PressureForce_FV_Bouss`):
-      !!
-      !!   Pass 1 (per column):
-      !!     e_face(i, j, k_face) — interface heights, positive up.
-      !!       e_face(1) = -b (bed); e_face(k+1) = e_face(k) + h_layer(k);
-      !!       e_face(nz+1) = -b + sum(h_layer) = η (free surface).
-      !!     pa(i, j, nz+1) = rho_ref · g · η  (surface BC), plus
-      !!       `p_top(i, j)` when `p_top_in_bc` (see the theorem below).
-      !!     pa(i, j, k) = pa(i, j, k+1) + (rho_layer(k) − rho_ref) · g · h(k)
-      !!       (marching down).
-      !!     intz_dpa(i, j, k) = 0.5 · (rho_layer(k) − rho_ref) · g · h(k)²
-      !!       (mid-point rule).
-      !!
-      !!   Pass 2 (per face, march down):
-      !!     intx_pa(i, j, nz+1) = 0.5 · (pa(i-1, ., nz+1) + pa(i, ., nz+1))
-      !!       (surface BC).
-      !!     intx_dpa(i, j, k) = 0.5 · g · ((rho(i-1, k) − rho_ref) · h(i-1, k)
-      !!                                    + (rho(i, k) − rho_ref) · h(i, k))
-      !!       (generalised to per-cell rho).
-      !!     intx_pa(i, j, k) = intx_pa(i, j, k+1) + intx_dpa(i, j, k)
-      !!       (face pressure recurrence).
-      !!     Symmetric on v-face.
-      !!
-      !!     When `mass_weight = .true.`, at hydrostatically-inconsistent
-      !!     unequal-depth faces (`hWght > 0`,
-      !!     `hWght = max(0, e_bed_R − e_top_L,k, e_bed_L − e_top_R,k)`)
-      !!     the layer density entering `dpa_L`/`dpa_R` is replaced by
-      !!     the MOM6 `hWt_LL/LR/RR/RL` blend biased toward the
-      !!     thinner column, AND the integral uses the face-interpolated
-      !!     thickness `dz = 0.5·(h_L + h_R)` for BOTH samples (MOM6
-      !!     `dz_x · rho_anom`).  The interpolated
-      !!     thickness is load-bearing: the plain per-cell form
-      !!     `0.5·g·(ρ_L'·h_L + ρ_R'·h_R)` is invariant under the
-      !!     (Σρh-conserving) hWt blend, so the shelf-break cancellation
-      !!     only appears when one `dz` multiplies both blended
-      !!     densities.  `hWght = 0` (aligned / equal-depth) ⇒ the exact
-      !!     per-cell layer-midpoint average ⇒ bit-identical.
-      !!
-      !!   Pass 3 (PFu/PFv assembly):
-      !!     numer = ((pa(L, k+1) · h(L, k) + intz_dpa(L, k))
-      !!              − (pa(R, k+1) · h(R, k) + intz_dpa(R, k)))
-      !!           + (h(R, k) − h(L, k)) · intx_pa(face, k+1)
-      !!           − (e_face(R, k) − e_face(L, k)) · intx_dpa(face, k)
-      !!     denom = h(L, k) + h(R, k) + h_neglect
-      !!     PFu(face, k) = numer · (2 · I_Rho0 · IdxCu) / denom
-      !!
-      !! Convention map (MOM6 → Roundabout):
-      !!   MOM6 K (top of layer k_mom6)        → ours k+1 (top of layer k)
-      !!   MOM6 K+1 (bottom of layer k_mom6)   → ours k   (bottom of layer k)
-      !!   MOM6 i (left of u-face I)           → ours i-1 (west of u-face i)
-      !!   MOM6 i+1 (right of u-face I)        → ours i   (east of u-face i)
-      !!   MOM6 k_mom6 = 1 (surface layer)     → ours k = nz
-      !!   MOM6 k_mom6 = nz_mom6 (bed layer)   → ours k = 1
-      !!
-      !! Wall faces (face index 1 and N+1) get zero by convention — the
-      !! BT-substep / slow continuity already enforces u=0 there.
-      !!
-      !! ## Theorem — a depth-uniform top load is baroclinically inert here
-      !!
-      !! Perturb the TOP boundary condition only: `pa(·,nz+1) → pa(·,nz+1)
-      !! + δp` with `δp(i,j)` independent of `k`. Every `dpa`, `intz_dpa`
-      !! and `intx_dpa` is unchanged, and the Pass-2 recurrence shifts
-      !! `intx_pa(K) → intx_pa(K) + ½(δp_L + δp_R)` for EVERY `K`. The
-      !! Pass-3 numerator therefore moves by
-      !!
-      !!   δnumer = δp_L·h_L − δp_R·h_R + (h_R − h_L)·½(δp_L + δp_R)
-      !!          = ½(h_L + h_R)·(δp_L − δp_R)
-      !!   δPFu(k) = −(1/ρ₀)·(δp_R − δp_L)·IdxCu · (h_L+h_R)/(h_L+h_R+h_neglect)
-      !!
-      !! — i.e. exactly `−(1/ρ₀)·∂δp/∂x`, **the same in every layer**, up
-      !! to the `h_neglect` divisor (a relative `h_n/h_k ≈ 1e-10` for a
-      !! metre-thick layer, `≈7e-7` for one at `H_VANISHED`).
-      !!
-      !! Consequence for the SPLIT solver (`[ocean.bt] bc_pgf_forcing`,
-      !! default, MOM6 `BT_force`): the depth mean of the layer PGF FORCES
-      !! the barotropic substep, so a depth-uniform `δPFu` reaches the
-      !! barotropic mode.  The part of `p_top` that is the atmospheric /
-      !! anomaly load `sf%p_surf` is ALSO on the `eta_forcing` seam, and
-      !! `set_fast_forcing_eta_pf` sheds `g·∇η_ib` from the forcing so it
-      !! is counted once; the static ice load `p_ice_ref` cancels inside
-      !! `pa(nz+1)` against the datum-shifted `η_geo`, and what survives
-      !! of it is the physical reference-density shortfall.  (The legacy
-      !! split, `bc_pgf_forcing = .false.`, subtracted the whole depth
-      !! mean, so there a depth-uniform `δPFu` cancelled identically.)
-      !! The UNSPLIT driver has no seam, so there this term is the load's
-      !! only path into the momentum.
+       !! Hydrostatic per-layer PGF, a port of MOM6's `PressureForce_FV_Bouss` (Boussinesq,
+       !! per-layer Rlay). Pass 1 (per column): `e_face` interface heights (positive up), the
+       !! surface seed `pa(nz+1) = rho_ref*g*eta` (plus `p_top` when `p_top_in_bc`), then `pa`
+       !! and `intz_dpa` marching down. Pass 2 (per face): `intx_pa` / `intx_dpa`. Pass 3: PFu/PFv
+       !! with divisor `h_L + h_R + h_neglect`. Our k=1 is the bed; MOM6's k_mom6 = 1 is the
+       !! surface, so ours is k = nz + 1 - k_mom6. Wall faces get zero. With `mass_weight`,
+       !! unequal-depth faces need the face-interpolated `dz = 0.5*(h_L+h_R)` for both samples,
+       !! or the shelf-break cancellation vanishes. A depth-uniform `p_top` acts as
+       !! -(1/rho_0)*grad(dp) in every layer; the split barotropic solve absorbs it, so do not
+       !! double-count it on the `eta_forcing` seam.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: rho_layer(nx, ny, nz)
@@ -1482,17 +1214,12 @@ contains
          dpdy_face(i, ny + 1, k) = 0.0_wp
       end do
 
-      ! ---- Pass 5: Montgomery dM correction (MOM6 GFS_scale) ----
-      ! Subtracts `(1 - gfs_scale)·(g/ρ₀)·ρ_surf·∇η` from every layer's
-      ! PGF so the slow tendency only carries `gfs_scale · g · ∇η`.
-      ! The BT substep evolves η with `g_bt = gfs_scale · GRAVITY`
-      ! (set by the driver); combined they reproduce the physical
-      ! surface-gravity coupling at the chosen reduced value.
-      ! Depth-independent → BT mass-flux invariant intact.  Mirrors
-      ! MOM6's Boussinesq non-EOS branch
-      ! (`rho_surf = Rlay(top)`).  No-op when `gfs_scale = 1`
-      ! (modulo the small tolerance below) so the default
-      ! configuration is bit-identical to the pre-knob FV_MOM6 port.
+       ! ---- Pass 5: Montgomery dM correction (MOM6 GFS_scale) ----
+       ! Subtracts `(1 - gfs_scale)*(g/rho_0)*rho_surf*grad(eta)` from every layer's PGF
+       ! (rho_surf = Rlay(top), as in MOM6), so the slow tendency carries only
+       ! `gfs_scale*g*grad(eta)`; the BT substep uses `g_bt = gfs_scale*GRAVITY`.
+       ! Depth-independent, so BT mass-flux invariance holds. No-op at `gfs_scale = 1`
+       ! (within tolerance), so the default is bit-identical.
       if (gfs_scale < 1.0_wp - 1.0e-12_wp) then
          dM_coeff = (gfs_scale - 1.0_wp)*GRAVITY*inv_rho0
          do concurrent(k=1:nz, j=1:ny, i=2:nx) local(ddM_dx)
@@ -1519,55 +1246,15 @@ contains
                                                     gfs_scale, recon_scheme, &
                                                     p_top, p_top_in_bc, &
                                                     idxCu, idyCv, nx, ny, nz)
-      !! FV_MOM6 pressure-gradient with in-layer T/S reconstruction.
-      !!
-      !! Same Pass 3-5 face assembly as `compute_fv_mom6_impl`, but the
-      !! two integrals that assembly consumes are BOTH taken from the
-      !! reconstructed sub-layer T/S profile rather than a layer mean:
-      !!
-      !!   * Pass 1 replaces the PCM `dpa(k)` / `intz_dpa(k)` with the
-      !!     5-point VERTICAL Boole quadrature of the monotone PLM/PPM
-      !!     profile (edges from Pass 0) — the side integrals of the
-      !!     control volume.
-      !!   * Pass 2 (per face) replaces the two-column trapezoid
-      !!     `0.5*(dpa_L + dpa_R)` with the 5-point HORIZONTAL Boole
-      !!     quadrature `boole_dpa_face` — the top/bottom (tilted) edges.
-      !!
-      !! Passes 0-2 each run one GPU thread per CELL (3-D `do concurrent`
-      !! over k, j, i, plus a cheap per-column scan for the `pa` / `intx_pa`
-      !! / `inty_pa` recurrences) with every per-EOS helper inlined: the
-      !! same operations in the same order as the column-serial form they
-      !! replaced, so bit-identical to it.  Global 1-degree PPM, 5 days, one
-      !! V100: `ocean_pgf` 5.97 -> 3.45 s under Wright, 12.42 -> 6.55 s under
-      !! Roquet (`[stats]` identical to the digit).
-      !!
-      !! Both are required for the defining property: with a linear EOS
-      !! and T/S linear in z, the PGF then vanishes to round-off for ANY
-      !! layer geometry (Adcroft, Hallberg & Harrison 2008; Yung,
-      !! Hallberg, Adcroft & Morrison 2026 §2.4).  Correcting the vertical
-      !! integral alone leaves the horizontal trapezoid's curvature
-      !! residual `g*(-drho/dz)*Delta_e^2/12` at every tilted interface,
-      !! which is the sigma "second-kind" pressure-gradient error.
-      !!
-      !! `mass_weight` (hWght blend) is NOT applied here: it needs a
-      !! per-cell density, whereas reconstruction works on column T/S
-      !! edges.  Boundary layers take the linear-exact one-sided edge pair
-      !! in the edge helper (`boundary_edges_linear`).
-      !!
-      !! `p_top_in_bc` injects the top load into the SAME Pass-1 surface
-      !! BC as the PCM twin, and the Theorem in `compute_fv_mom6_impl`
-      !! carries over verbatim: the reconstruction only changes `dpa` /
-      !! `intz_dpa`, never the `pa(nz+1)` seed or the `intx_pa`
-      !! recurrence, so a depth-uniform `p_top` still perturbs every
-      !! layer's `PFu` by the same `−(1/ρ₀)∇p_top`. NOTE that this branch
-      !! builds its OWN in-layer EOS pressure inside
-      !! `boole_dpa_intz_layer` (`p = −g·ρ₀·z` from the surface-relative
-      !! interface height) and that one is NOT offset by `p_top` — which
-      !! is exactly why `validate_config` refuses
-      !! `[ocean.psurf] in_eos` together with
-      !! `reconstruct_for_pressure`. The BC injection here is a PRESSURE
-      !! boundary condition, not an EOS argument; the two are independent
-      !! seams.
+       !! FV_MOM6 PGF with in-layer T/S reconstruction: the Pass 3-5 face assembly of
+       !! `compute_fv_mom6_impl`, with both integrals from the reconstructed sub-layer T/S profile.
+       !! Pass 1: 5-point vertical Boole quadrature of the PLM/PPM profile. Pass 2: 5-point
+       !! horizontal Boole (`boole_dpa_face`) in place of the two-column trapezoid. Both are
+       !! needed: with a linear EOS and T/S linear in z the PGF vanishes to round-off for any
+       !! geometry (Adcroft, Hallberg & Harrison 2008). `mass_weight` is not applied (it needs a
+       !! per-cell density); boundary layers use `boundary_edges_linear`. `p_top_in_bc` enters the
+       !! same surface BC, but this branch's in-layer EOS pressure (`p = -g*rho_0*z`) is not
+       !! offset by `p_top`; that is why `validate_config` refuses `[ocean.psurf] in_eos` here.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: hS(nx, ny, nz)
@@ -1613,25 +1300,13 @@ contains
       eos_variant = eos%variant
       cons = eos%ts_convention == TS_CONS_ABS
 
-      ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
-      ! The stored `T` on a live layer and, on a vanished one, its DONOR's:
-      ! the nearest live layer above it, or for a run of fillers reaching
-      ! the top of the column the topmost live layer; 0 in a column with
-      ! no live layer.  The per-column form of `rdb_vl_column_conc`.  A
-      ! filler keeps its last concentration, which is only safe where it is
-      ! multiplied by the filler's OWN thickness (the vertical `pa` stack);
-      ! the cross-face Boole
-      ! integral interpolates T/S over the INTERPOLATED -- live --
-      ! thickness and the PLM/PPM stencil reads its neighbours, so at an
-      ! OPEN z-like step (`zstar`, closed-faces-off `z_fixed`, a `z_fixed`
-      ! cell whose liveness flipped with eta under a static closed-face
-      ! mask) it integrated the wrong salinity over tens of metres of live
-      ! water: 2.9e-3 m/s^2 at rest on a live|filler face against 1.4e-6
-      ! (`test_ocean_pgf_insitu :: open_step_filler_faces_*`).  One O(nz)
-      ! sweep per column, the shape of Pass 1a: a per-cell donor walk made
-      ! `ocean_pgf` 4x slower on the global 1-degree grid (long bed-filler
-      ! runs).  A live layer reads its own T exactly (bit-identical
-      ! on a column without fillers).
+       ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
+       ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the
+       ! nearest live layer above, or the topmost live layer for a run reaching the column
+       ! top, and 0 in a column with no live layer. A filler keeps its last concentration,
+       ! which is only safe multiplied by the filler's own thickness. The cross-face Boole
+       ! integral interpolates over the live thickness, so using a filler's own value there
+       ! integrates the wrong salinity over live water at an open z-like step.
       do concurrent(j=1:ny, i=1:nx) local(k, k_top_c, k_don_c)
          k_top_c = 0
          do k = nz, 1, -1
@@ -1697,33 +1372,12 @@ contains
          end if
       end do
 
-      ! ---- Pass 1: e_face, pa, intz_dpa via Boole quadrature ----
-      ! e_top = e_face(k+1) is the shallower interface of layer k.  The
-      ! reconstructed dpa(k) marches the pa stack; intz_dpa(k) is the
-      ! first-moment piece.  Both replace the PCM forms.
-      !
-      ! Pass 1a (per column): interface heights and the surface seed of the
-      ! pressure-anomaly stack.  Pass 1b (3-D `do concurrent` over k, j, i):
-      ! every layer's `dpa` / `intz_dpa`, `dpa` parked in `pa(i, j, k)`.
-      ! Pass 1c (per column): the stack sum, top down, in place.  The same
-      ! operations in the same order as the column-serial march, so
-      ! bit-identical to it, but one GPU thread per CELL -- the per-column
-      ! form ran one thread per column through nz layers x 5 EOS
-      ! evaluations (115k threads on the global 1-degree grid).  Pass 2
-      ! likewise: 3-D face integrals, then a per-column scan.
-      !
-      ! Passes 1b and 2 come in one loop copy per EOS, selected here, outside
-      ! the loops (same sub-points, weights and summation order in every
-      ! copy): Wright calls its Boole twins (density inline, no `eos_t`
-      ! handle); Roquet SpV calls this module's twins `roquet_recon_dpa_intz`
-      ! / `roquet_recon_dpa_face`, whose value comes from the included
-      ! `rdb_roquet_spv.inc`; Roquet in-situ density (`EOS_VARIANT_ROQUET_RHO`)
-      ! calls the sibling twins `roquet_rho_recon_dpa_intz` /
-      ! `roquet_rho_recon_dpa_face` (`rdb_roquet_rho.inc`, no `1/SV`
-      ! reciprocal) -- both inlined into the kernel, where the generic
-      ! chain's out-of-line `eos_density_point` calls were this path's
-      ! device cost; anything else (the linear EOS) takes the generic
-      ! `eos_density_point` rule.
+       ! ---- Pass 1: e_face, pa, intz_dpa via Boole quadrature ----
+       ! The reconstructed `dpa(k)` marches the pa stack; `intz_dpa(k)` is the first-moment
+       ! piece. Passes 1b and 2 have one loop copy per EOS, selected outside the loops, with
+       ! the same sub-points, weights and summation order in each copy so the copies stay
+       ! bit-identical. Wright and Roquet use their Boole twins; the linear EOS takes the
+       ! generic `eos_density_point` rule.
       do concurrent(j=1:ny, i=1:nx) local(k)
          e_face(i, j, 1) = -b(i, j)
          do k = 1, nz
@@ -2054,20 +1708,13 @@ contains
    end subroutine compute_fv_mom6_reconstruct_impl
 
    pure function use_insitu_pcm(pgf, ms, eos) result(yes)
-      !! Does the FV_MOM6 constant-by-layer branch take the IN-SITU
-      !! density path (`compute_fv_mom6_insitu_pcm_impl`)?  Only when it
-      !! can change the answer: the knob is on, there is an EOS handle and
-      !! T/S to evaluate it on, and the EOS depends on pressure.  For the
-      !! linear EOS `ms%rho_layer` already IS the in-situ density, so the
-      !! legacy path runs, bit-identical. Admits Wright (`EOS_VARIANT_WRIGHT_97`)
-      !! and both Roquet et al. (2015) fits -- specific volume
-      !! (`EOS_VARIANT_ROQUET_SPV`) and in-situ density (`EOS_VARIANT_ROQUET_RHO`).
-      !! All three are accepted at configure time with the default
-      !! `insitu_density = .true.`; only `configure_ocean_pgf`
-      !! (`rdb_ocean_setup_lateral`, so also `--validate-only`) refuses
-      !! `EOS_VARIANT_ROQUET_RHO` / `EOS_VARIANT_ROQUET_SPV` combined with
-      !! PGF form `fv_wright` (its Picard sweep re-evaluates Wright
-      !! internally, not this path).
+       !! Does the FV_MOM6 constant-by-layer branch take the in-situ density path
+       !! (`compute_fv_mom6_insitu_pcm_impl`)? Only when it changes the answer: the knob is on,
+       !! an EOS handle and T/S are present, and the EOS depends on pressure. For a linear EOS
+       !! `ms%rho_layer` already is the in-situ density (legacy path, bit-identical).
+       !! Accepted: Wright (`EOS_VARIANT_WRIGHT_97`) and both Roquet et al. (2015) fits
+       !! (`EOS_VARIANT_ROQUET_SPV`, `EOS_VARIANT_ROQUET_RHO`). `configure_ocean_pgf` refuses
+       !! Roquet with `fv_wright`, which re-evaluates Wright internally.
       type(ocean_pressure_force_t), intent(in) :: pgf
       type(multilayer_state_t), intent(in) :: ms
       type(eos_t), intent(in), optional :: eos
@@ -2091,87 +1738,16 @@ contains
                                                    eos_variant, cons, &
                                                    p_top, p_top_in_bc, &
                                                    idxCu, idyCv, nx, ny, nz)
-      !! FV_MOM6 pressure gradient, constant-by-layer (PCM) T/S, density at
-      !! the IN-SITU pressure — MOM6 `PressureForce_FV_Bouss` with
-      !! `RECONSTRUCT_FOR_PRESSURE = False` (`int_density_dz_generic_pcm`).
-      !!
-      !! The PCM twin `compute_fv_mom6_impl` integrates `ms%rho_layer`, a
-      !! POTENTIAL density at the one horizontally uniform `p_ref`.  Its
-      !! horizontal difference at depth is then the difference at the
-      !! REFERENCE pressure, not at the local one: the thermal expansion
-      !! coefficient roughly doubles between the surface and 4000 dbar
-      !! (thermobaricity), so with `p_ref = 0` the deep baroclinic
-      !! pressure gradient — the bottom-pressure gradient that forces the
-      !! barotropic mode over topography — is systematically too weak.
-      !! On the global 1-degree WOA13 spin-up it held Drake Passage at
-      !! ~80 Sv where MOM6 on the same protocol adjusts to ~155 Sv, and
-      !! the transport tracked `p_ref` (0 / 2000 / 4000 dbar: 83 / 143 /
-      !! 203 Sv) — the tell of a reference-pressure artefact.
-      !!
-      !! Here every density is `EOS(T, S, p = −g·rho0·z)` at the point it
-      !! is used, integrated (Roquet; Wright takes the closed form below)
-      !! by the same 5-point Boole rules as the reconstruction branch, with
-      !! the sub-layer profile flat:
-      !!
-      !!   * Pass 1 (per column): `dpa(k)`, `intz_dpa(k)` from
-      !!     `boole_dpa_intz_layer` with top = bottom = mean T/S.
-      !!   * Pass 2 (per face): `intx_dpa` / `inty_dpa` from
-      !!     `boole_dpa_face_pcm` — end points are the columns' own `dpa`,
-      !!     the three interior sub-columns interpolate `z` linearly and
-      !!     T/S with MOM6's near-bottom mass weighting (`hWght`, the same
-      !!     measure and blend as `compute_fv_mom6_impl`) when
-      !!     `mass_weight`.
-      !!   * Passes 3–5: the face assembly, identical to the other two
-      !!     FV_MOM6 branches.
-      !!
-      !! Under Wright (`eos_variant == EOS_VARIANT_WRIGHT_97`) Passes 1–2
-      !! replace each vertical Boole rule by the closed-form integral
-      !! `wright_pcm_dpa_intz` (MOM6
-      !! `int_density_dz_wright`), keeping the 5-point cross-face Boole
-      !! rule and the same sub-columns (`wright_pcm_dpa_face`).  The
-      !! vertical Boole rule it replaces is accurate to
-      !! `(g·rho0·dz/(p + p0 + lambda/alpha0))^6` — round-off for any
-      !! realistic layer — so the answers move at round-off, but each layer
-      !! costs one polynomial evaluation instead of 5 generic-EOS calls and
-      !! each face 3 instead of 15.  Measured on the global 1° run (5
-      !! days, one V100): `ocean_pgf` 10.26 s → 1.90 s, against 1.09 s for
-      !! `insitu_density = .false.`.
-      !!
-      !! Under Roquet SpV (`EOS_VARIANT_ROQUET_SPV`) the vertical rule stays
-      !! 5-point Boole (no closed form for `int dz/SV(p)`), factored:
-      !! `roquet_pcm_dpa_intz` evaluates the (T, S) part of the SpV
-      !! polynomial once per sub-column and only the pressure Horner per
-      !! point — the same five densities as `boole_dpa_intz_layer`, so
-      !! answers are unchanged (to the digit on the global 1° run's
-      !! `[stats]` and En).  `ocean_pgf` 10.73 s → 3.64 s on the same run,
-      !! → 2.55 s (1.36x Wright) with the SpV value from the module-local
-      !! include `rdb_roquet_spv.inc`: as a call into `rdb_eos` the (T, S)
-      !! part was NOT inlined on the device (a real `call`, its four
-      !! results through the stack, 130+ registers in the face kernels
-      !! against 88 inlined).
-      !!
-      !! Under Roquet in-situ density (`EOS_VARIANT_ROQUET_RHO`, the final
-      !! `else` copies) the same reasoning applies with ONE difference: this
-      !! fit's polynomial already IS density, so `roquet_rho_pcm_dpa_intz`
-      !! / `roquet_rho_pcm_dpa_face` pay no `1/SV` reciprocal per pressure
-      !! point. `eos='roquet_rho'` with `form='fv_mom6'` and the default
-      !! `insitu_density=.true.` now validates and runs this branch by
-      !! default; gated by `tests/test_ocean_pgf_roquet_rho.F90` and the
-      !! full-kernel twins in `tests/test_ocean_pgf_insitu.F90`.
-      !!
-      !! Pass 1 and Pass 2 each run their integrals as a 3-D `do concurrent`
-      !! over (k, j, i) — every layer's and every face's integral is
-      !! independent — followed by a cheap per-column scan for the `pa` /
-      !! `intx_pa` / `inty_pa` recurrences (Pass 1 parks `dpa` in `pa(k)`
-      !! and sums it in place).  Same operations in the same order, so
-      !! bit-identical to the column-serial form; one GPU thread per CELL
-      !! instead of per column.
-      !!
-      !! The trapezoid `0.5·(dpa_L + dpa_R)` of the potential-density twin
-      !! is NOT kept: an in-situ density carries the compressibility
-      !! gradient (`~4.4e-3 kg m⁻⁴`), and the trapezoid's curvature
-      !! residual `g·(∂ρ/∂z)·Δe²/12` at a tilted interface (a partial-cell
-      !! bed step) would be of the size of the signal.
+       !! FV_MOM6 PGF, constant-by-layer (PCM) T/S, density at the IN-SITU pressure (MOM6
+       !! `PressureForce_FV_Bouss` with `RECONSTRUCT_FOR_PRESSURE = False`). The potential-density
+       !! twin `compute_fv_mom6_impl` differences density at one reference pressure, which
+       !! understates the deep baroclinic gradient under thermobaricity. Here every density is
+       !! `EOS(T, S, p = -g*rho0*z)` at its point of use, integrated by 5-point Boole rules over
+       !! a flat sub-layer profile: Pass 1 `dpa` / `intz_dpa` (`boole_dpa_intz_layer`); Pass 2
+       !! `intx_dpa` / `inty_dpa` (`boole_dpa_face_pcm`, `hWght` blend when `mass_weight`).
+       !! Wright takes the closed-form vertical integral (`wright_pcm_dpa_intz`); the Roquet forms
+       !! factor the (T, S) part out of the pressure points. Do not swap in the potential-density
+       !! trapezoid: its curvature residual at a tilted interface is the size of the signal.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: hS(nx, ny, nz)
@@ -2194,22 +1770,13 @@ contains
       logical, intent(in)    :: mass_weight
          !! MOM6 `MASS_WEIGHT_IN_PRESSURE_GRADIENT` (near-bottom `hWght`).
       integer, intent(in)    :: eos_variant
-         !! `eos%variant`, selected ONCE here, outside the loops -- each
-         !! variant has its own loop copies with its integrals inlined, no
-         !! generic `eos_t` dispatch in the hot loop.  `use_insitu_pcm`
-         !! admits exactly three:
-         !!   * `EOS_VARIANT_WRIGHT_97`: the ANALYTIC Wright layer integral
-         !!     (`wright_pcm_dpa_intz` / `wright_pcm_dpa_face`, MOM6
-         !!     `int_density_dz_wright`).
-         !!   * `EOS_VARIANT_ROQUET_SPV`: the 5-point Boole rule of MOM6
-         !!     `int_density_dz_generic_pcm` over Roquet et al. (2015)
-         !!     specific volume, with the (T, S) part of the EOS evaluated
-         !!     once per sub-column (`roquet_pcm_dpa_intz` /
-         !!     `roquet_pcm_dpa_face`).
-         !!   * `EOS_VARIANT_ROQUET_RHO` (the final `else` copies): the same
-         !!     5-point Boole rule over Roquet et al. (2015) in-situ density
-         !!     (ΔS = 32, no `1/SV` reciprocal), same (T, S) hoist
-         !!     (`roquet_rho_pcm_dpa_intz` / `roquet_rho_pcm_dpa_face`).
+          !! `eos%variant`, selected once outside the loops (each variant has its own inlined
+          !! loop copies). `use_insitu_pcm` admits exactly three:
+          !!   * `EOS_VARIANT_WRIGHT_97`: analytic Wright layer integral (`wright_pcm_dpa_intz`).
+          !!   * `EOS_VARIANT_ROQUET_SPV`: 5-point Boole over Roquet (2015) specific volume,
+          !!     with the (T, S) part hoisted per sub-column (`roquet_pcm_dpa_intz`).
+          !!   * `EOS_VARIANT_ROQUET_RHO`: the same over Roquet (2015) in-situ density, no `1/SV`
+          !!     (`roquet_rho_pcm_dpa_intz`).
       logical, intent(in)    :: cons
          !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): the Roquet
          !! branches skip the SR factor and PT->CT conversion.
@@ -2231,25 +1798,13 @@ contains
 
       inv_rho0 = 1.0_wp/rho0
 
-      ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
-      ! The stored `T` on a live layer and, on a vanished one, its DONOR's:
-      ! the nearest live layer above it, or for a run of fillers reaching
-      ! the top of the column the topmost live layer; 0 in a column with
-      ! no live layer.  The per-column form of `rdb_vl_column_conc`.  A
-      ! filler keeps its last concentration, which is only safe where it is
-      ! multiplied by the filler's OWN thickness (the vertical `pa` stack);
-      ! the cross-face Boole
-      ! integral interpolates T/S over the INTERPOLATED -- live --
-      ! thickness and the PLM/PPM stencil reads its neighbours, so at an
-      ! OPEN z-like step (`zstar`, closed-faces-off `z_fixed`, a `z_fixed`
-      ! cell whose liveness flipped with eta under a static closed-face
-      ! mask) it integrated the wrong salinity over tens of metres of live
-      ! water: 2.9e-3 m/s^2 at rest on a live|filler face against 1.4e-6
-      ! (`test_ocean_pgf_insitu :: open_step_filler_faces_*`).  One O(nz)
-      ! sweep per column, the shape of Pass 1a: a per-cell donor walk made
-      ! `ocean_pgf` 4x slower on the global 1-degree grid (long bed-filler
-      ! runs).  A live layer reads its own T exactly (bit-identical
-      ! on a column without fillers).
+       ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
+       ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the nearest
+       ! live layer above, or the topmost live layer for a run reaching the column top, and 0
+       ! in a column with no live layer. A filler keeps its last concentration, which is only
+       ! safe multiplied by the filler's own thickness. The cross-face Boole integral
+       ! interpolates over the live thickness, so using a filler's own value there integrates
+       ! the wrong salinity over live water at an open z-like step.
       do concurrent(j=1:ny, i=1:nx) local(k, k_top_c, k_don_c)
          k_top_c = 0
          do k = nz, 1, -1
@@ -2550,34 +2105,13 @@ contains
 
    pure subroutine wright_pcm_dpa_intz(t, s, e_top, dz, rho0, rho_ref, dpa, intz_dpa)
       !$acc routine seq
-      !! ANALYTIC vertical integral of the Wright (1997) in-situ density
-      !! anomaly over one constant-T/S (PCM) layer — MOM6
-      !! `int_density_dz_wright` (reduced-range coefficients, MOM6
-      !! `EQN_OF_STATE = "WRIGHT"` / `"WRIGHT_RED"`, the set `rdb_eos`
-      !! carries).  Replaces the 5-point Boole quadrature of
-      !! `boole_dpa_intz_layer` (5 generic-EOS evaluations) with one
-      !! polynomial evaluation, one division pair and a short series.
-      !!
-      !! With `P = p + p0(T,S)`, `L = lambda/alpha0` and the Boussinesq
-      !! pressure `p = -g*rho0*z`, Wright's density is
-      !!   rho = P/(lambda + alpha0*P) = (1/alpha0)*(1 - L/(P + L)),
-      !! so along the layer (T, S fixed)
-      !!   int rho dz = dz/alpha0 - (lambda/alpha0^2)/(g*rho0) * ln((1+eps)/(1-eps)),
-      !! `eps = (g*rho0*dz/2)/(P_mid + L)` the half-layer pressure change
-      !! over the layer-mean `P + L`.  Expanding the log about the
-      !! layer midpoint, `ln((1+eps)/(1-eps)) = 2*(eps + eps^3/3 + eps^5/5
-      !! + ...)`, the leading term is exactly `dz*rho(P_mid)`, leaving the
-      !! remainder `rem = (lambda/alpha0^2)/rho0 * eps^2*(1/3 + eps^2/5 +
-      !! eps^4/7 + eps^6/9)`:
-      !!   dpa      = g*(rho(P_mid) - rho_ref)*dz - 2*eps*rem
-      !!   intz_dpa = 0.5*g*(rho(P_mid) - rho_ref)*dz^2 - dz*(1 + eps)*rem
-      !! (`intz_dpa` = the layer integral of the pressure anomaly relative
-      !! to its value at the layer TOP — the same moment
-      !! `boole_dpa_intz_layer` returns).  The series is truncated after
-      !! `eps^8` inside `rem`: `P + L >= ~8e8 Pa` for sea water, so even a
-      !! 6000 m layer has `eps < 0.04` and the dropped `eps^10/11` term is
-      !! ~1e-15 of `rem` — round-off.  MOM6 states the truncation valid for
-      !! `|eps| < 0.34`.
+          !! ANALYTIC vertical integral of the Wright (1997) in-situ density anomaly over one
+          !! constant-T/S (PCM) layer (MOM6 `int_density_dz_wright`, reduced-range
+          !! coefficients). Replaces the 5-point Boole rule of `boole_dpa_intz_layer` with one
+          !! polynomial evaluation. With `P = p + p0(T,S)` and `L = lambda/alpha0`, Wright gives
+          !! rho = (1/alpha0)*(1 - L/(P + L)). The log expansion is truncated after eps^8: valid
+          !! for |eps| < 0.34, with `eps = (g*rho0*dz/2)/(P_mid + L)`, and sea water gives
+          !! eps < 0.04. `intz_dpa` is the layer integral of the anomaly relative to the layer top.
       real(wp), intent(in)  :: t
          !! Layer temperature (degC), constant through the layer.
       real(wp), intent(in)  :: s
@@ -2629,21 +2163,13 @@ contains
                                        hwt_ll, hwt_lr, hwt_rr, hwt_rl, &
                                        rho0, rho_ref, dpa_face)
       !$acc routine seq
-      !! Cross-face 5-point Boole quadrature of the layer `dpa` for a PCM
-      !! column pair with the ANALYTIC Wright vertical integral at every
-      !! lateral sub-column (MOM6 `int_density_dz_wright`, `intx_dpa` /
-      !! `inty_dpa`).  The Wright twin of `boole_dpa_face_pcm`, with the
-      !! same sub-column definition: the end points are the columns' own
-      !! `dpa_l` / `dpa_r`; the three interior sub-columns interpolate the
-      !! interface height and thickness linearly in the cross-face
-      !! fraction and T/S with the near-bottom mass-weighted fractions
-      !! `wtT_L = wl*hwt_ll + wr*hwt_rl`, `wtT_R = wl*hwt_lr + wr*hwt_rr`.
-      !!
-      !! (MOM6 interpolates the Wright polynomial TERMS `alpha0, p0,
-      !! lambda` rather than T and S.  Interpolating T/S keeps the
-      !! sub-column identical to the Boole path's, so switching the vertical
-      !! rule is the only change; the two differ by the polynomials'
-      !! curvature, `O(wl*wr*dT^2)`, which is zero on a resting column.)
+          !! Cross-face 5-point Boole quadrature of the layer `dpa` for a PCM column pair, with
+          !! the analytic Wright vertical integral at every lateral sub-column (`intx_dpa` /
+          !! `inty_dpa`). The Wright twin of `boole_dpa_face_pcm`: end points are the columns' own
+          !! `dpa_l` / `dpa_r`; interior sub-columns interpolate height and thickness linearly and
+          !! T/S with the near-bottom mass-weighted fractions `wtT_L`, `wtT_R`. Interpolating T/S
+          !! (not the Wright polynomial terms, as MOM6 does) keeps the sub-column identical to the
+          !! Boole path, so only the vertical rule changes.
       real(wp), intent(in)  :: e_top_l, e_top_r
          !! Shallower-interface heights in the left / right column (m).
       real(wp), intent(in)  :: dz_l, dz_r
@@ -2687,42 +2213,16 @@ contains
    pure subroutine roquet_pcm_dpa_intz(t, s, e_top, dz, rho0, rho_ref, dpa, intz_dpa, cons)
       !$acc routine seq
       logical, intent(in) :: cons
-         !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
-         !! PT->CT conversion in the EOS.
-      !! Vertical integral of the Roquet et al. (2015) SpV in-situ density
-      !! anomaly over one constant-T/S (PCM) layer: the 5-point Boole rule
-      !! of `boole_dpa_intz_layer` (MOM6 `int_density_dz_generic_pcm`, which
-      !! is also what MOM6 runs for `ROQUET_SPV` under a Boussinesq PGF),
-      !! with the EOS FACTORED.
-      !!
-      !! WHY NOT A CLOSED FORM.  The Boussinesq FV PGF integrates DENSITY in
-      !! height, `int rho dz` with `p = -g*rho0*z`.  Roquet's polynomial is
-      !! in SPECIFIC VOLUME, `SV(T, S, p)` -- a degree-6 polynomial in `p`
-      !! -- so the integrand is `1/SV(p)`, a rational function of `z` with
-      !! no useful antiderivative (partial fractions over six complex
-      !! roots).  The integral that IS exact in closed form, `int SV dp`, is
-      !! the NON-Boussinesq one (MOM6 `int_spec_vol_dp`); roundabout does not
-      !! integrate it.  MOM6 sets `EOS_QUADRATURE = True` by default for
-      !! every Roquet/TEOS-10 form for the same reason.
-      !!
-      !! WHAT IS FACTORED.  In a PCM layer T and S are the same at all five
-      !! Boole points, so everything expensive in the EOS -- two sqrt, the
-      !! PT->CT polynomial, the ~50-term (T, S) sums -- is the same at all
-      !! five.  `rdb_roq_ts_coeffs` computes it ONCE; each point then
-      !! costs the degree-6 pressure Horner and one division.  The five
-      !! densities are the numbers `boole_dpa_intz_layer` evaluates (up to
-      !! its `wt_t*t + wt_b*t` blend of equal edge values, which can move
-      !! T by an ulp), and the Boole weights and moment are its own, so
-      !! `dpa` / `intz_dpa` agree with the generic path to round-off.
-      !! Cost per layer: 1 T/S polynomial + 5 pressure Horners, against 5
-      !! full `roquet_spv_point` calls (each also computing the derivatives
-      !! the density throws away) through the generic `eos_t` dispatch.
-      !!
-      !! ACCURACY.  The rule's truncation error is set by the pressure
-      !! curvature of `1/SV` over the layer: at most 1.1e-13 of `g*rho0*dz`
-      !! for any layer up to 1000 m thick and 8e-10 for the whole 6000 m
-      !! column as one layer (`test_ocean_pgf_eos_fast`, against 64-panel
-      !! Gauss-Legendre of the generic EOS).
+          !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
+          !! PT->CT conversion in the EOS.
+       !! Vertical integral of the Roquet et al. (2015) SpV in-situ density anomaly over one
+       !! constant-T/S (PCM) layer: the 5-point Boole rule of `boole_dpa_intz_layer`, with the
+       !! EOS factored. No closed form: the Boussinesq PGF integrates density in height, but
+       !! Roquet's polynomial is in specific volume, so the integrand is 1/SV(p), with no useful
+       !! antiderivative. The (T, S) part of the EOS is computed once per layer
+       !! (`rdb_roq_ts_coeffs`), leaving one pressure Horner and one division per Boole point.
+       !! Truncation error is at most 1.1e-13 of g*rho0*dz for a 1000 m layer
+       !! (`test_ocean_pgf_eos_fast`).
       real(wp), intent(in)  :: t
          !! Layer potential temperature (degC), constant through the layer.
       real(wp), intent(in)  :: s
@@ -2818,28 +2318,14 @@ contains
    pure subroutine roquet_rho_pcm_dpa_intz(t, s, e_top, dz, rho0, rho_ref, dpa, intz_dpa, cons)
       !$acc routine seq
       logical, intent(in) :: cons
-         !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
-         !! PT->CT conversion in the EOS.
-      !! Vertical integral of the Roquet et al. (2015) in-situ-DENSITY
-      !! (polyTEOS10_55t, ΔS = 32) anomaly over one constant-T/S (PCM)
-      !! layer: the 5-point Boole rule of `boole_dpa_intz_layer` (Adcroft,
-      !! Hallberg & Harrison 2008 analytic-FV PGF; MOM6
-      !! `int_density_dz_generic_pcm`, also what MOM6 runs for
-      !! `ROQUET_RHO` under a Boussinesq PGF), with the EOS FACTORED.
-      !!
-      !! UNLIKE `roquet_pcm_dpa_intz` (the SpV twin), this fit returns
-      !! density directly -- no `1/SV` reciprocal per pressure point, since
-      !! the polynomial IS density, not specific volume. `rdb_roq_rho_ts_coeffs`
-      !! computes the (T, S)-dependent Horner coefficients ONCE per layer;
-      !! each of the five Boole points then costs one degree-3 (T, S)
-      !! Horner plus the shared degree-6 reference profile, no division.
-      !!
-      !! WHY NOT A CLOSED FORM. Same reasoning as `roquet_pcm_dpa_intz`:
-      !! the Boussinesq FV PGF integrates DENSITY in height
-      !! (`p = -g*rho0*z`), and this fit's density is a degree-6 polynomial
-      !! in `p` with no exact antiderivative advantage over 5-point Boole
-      !! at this order -- quadrature, not a closed form, same as MOM6's
-      !! `EOS_QUADRATURE = True` default for every Roquet/TEOS-10 form.
+          !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
+          !! PT->CT conversion in the EOS.
+       !! Vertical integral of the Roquet et al. (2015) in-situ-DENSITY (polyTEOS10_55t,
+       !! dS = 32) anomaly over one constant-T/S (PCM) layer: the 5-point Boole rule of
+       !! `boole_dpa_intz_layer` with the EOS factored. Unlike the SpV twin there is no `1/SV`
+       !! reciprocal, since the polynomial is density itself; `rdb_roq_rho_ts_coeffs` gives the
+       !! (T, S) Horner coefficients once per layer. No closed form, for the same reason as the
+       !! SpV twin: the Boussinesq PGF integrates density in height and this fit is degree 6 in p.
       real(wp), intent(in)  :: t
          !! Layer potential temperature (degC), constant through the layer.
       real(wp), intent(in)  :: s
@@ -2940,30 +2426,15 @@ contains
 
    pure subroutine boundary_edges_linear(h_self, h_nbr, q_self, dq_up, q_t, q_b)
       !$acc routine seq
-      !! Linear-exact one-sided edge pair for a BOUNDARY layer (k=1 or
-      !! k=nz), where a centred slope has no second neighbour.
-      !!
-      !! `dq_up` is the layer-mean increment toward the SURFACE across the
-      !! two cell centres (`q(2)-q(1)` at the bed, `q(nz)-q(nz-1)` at the
-      !! surface).  The centres are `(h_self + h_nbr)/2` apart, so the
-      !! per-metre slope is `dq_up/((h_self+h_nbr)/2)` and the half-jump
-      !! across this layer is
-      !!
-      !!     d = dq_up * h_self / (h_self + h_nbr)
-      !!
-      !! giving `q_t = q + d` (shallower edge) and `q_b = q - d`.  For a
-      !! profile that is linear in z this reproduces the true edge values
-      !! EXACTLY, for any thickness pair — which is the property the FV
-      !! pressure-gradient quadrature needs (Adcroft, Hallberg & Harrison
-      !! 2008; White, Adcroft & Hallberg 2009 §2): a PCM flatten here
-      !! leaves the full terrain-following truncation error in the layers
-      !! next to the tilted boundary.
-      !!
-      !! Limiter: `|d| <= |dq_up|`, i.e. the edge never leaves the
-      !! interval the two cell means span on the other side.  Since
-      !! `h_self/(h_self+h_nbr) < 1` it never bites on a real thickness
-      !! pair — it is armour against a degenerate `h_nbr <= 0`, and it
-      !! keeps the extrapolation from manufacturing a density inversion.
+       !! Linear-exact one-sided edge pair for a BOUNDARY layer (k=1 or k=nz), where a
+       !! centred slope has no second neighbour. `dq_up` is the layer-mean increment toward the
+       !! surface across the two cell centres, which lie `(h_self + h_nbr)/2` apart, so the
+       !! half-jump across this layer is `d = dq_up * h_self / (h_self + h_nbr)`; the edges are
+       !! `q + d` (shallower) and `q - d`. Exact for linear profiles at any thickness pair, as
+       !! the FV PGF quadrature needs (Adcroft, Hallberg & Harrison 2008; White, Adcroft &
+       !! Hallberg 2009). A PCM flatten here leaves the full truncation error next to the tilted
+       !! boundary. The limiter `|d| <= |dq_up|` guards a degenerate `h_nbr <= 0` and prevents a
+       !! manufactured density inversion.
       real(wp), intent(in)  :: h_self
          !! Thickness of the boundary layer itself (m).
       real(wp), intent(in)  :: h_nbr
@@ -2989,17 +2460,11 @@ contains
 
    pure subroutine plm_edges_layer(k, nz, h_dn, h_c, h_up, q_dn, q_c, q_up, q_t, q_b)
       !$acc routine seq
-      !! PLM top/bottom edge values of ONE layer `k` of a layer-mean field
-      !! `q`, via a two-stage h-weighted van-Leer slope (White, Adcroft &
-      !! Hallberg 2009 §2).  Returns the SHALLOWER edge in `q_t` (toward
-      !! k+1) and the DEEPER edge in `q_b` (toward k-1), bottom-up.
-      !! Boundary layers (k=1, k=nz) -> `boundary_edges_linear`, the
-      !! linear-exact one-sided pair.
-      !!
-      !! Every layer's edges depend on its two neighbours only, so the
-      !! caller runs this one thread per CELL (the FV-MOM6 reconstruct
-      !! kernel's Pass 0 is a 3-D `do concurrent`); the neighbour arguments
-      !! of a boundary layer that has none are not referenced.
+       !! PLM top/bottom edge values of ONE layer `k` of a layer-mean field `q`, via a
+       !! two-stage h-weighted van-Leer slope (White, Adcroft & Hallberg 2009). Returns the
+       !! SHALLOWER edge in `q_t` and the DEEPER in `q_b`. Boundary layers (k=1, k=nz) use
+       !! `boundary_edges_linear`. Each layer depends only on its neighbours, so the caller runs
+       !! one thread per cell; neighbour arguments of a boundary layer are not referenced.
       integer, intent(in) :: k
          !! Layer index (1 = bed, nz = surface).
       integer, intent(in) :: nz
@@ -3065,24 +2530,13 @@ contains
    pure subroutine ppm_interface_values(m, nz, h0, h1, h2, h3, s0, s1, s2, s3, &
                                         t0, t1, t2, t3, edge_s, edge_t)
       !$acc routine seq
-      !! The PPM estimates of salinity and temperature at the interface
-      !! between layer `m` (deeper) and `m+1` (shallower), `1 <= m <= nz-1`,
-      !! from the four-layer stencil `m-1 .. m+2` (thicknesses `h0..h3`,
-      !! layer means `s0..s3`, `t0..t3`).  Interior interfaces
-      !! (`2 <= m <= nz-2`) take the implicit-h4 estimate in its explicit
-      !! form (White & Adcroft 2008 non-uniform stencil, exactly 4th-order
-      !! on non-uniform layers; matches `remap_column_ppm_h4` Step 1 to
-      !! round-off).  The two near-boundary interfaces (`m = 1`,
-      !! `m = nz-1`) take the thickness-weighted (h2) estimate — the
-      !! linear-exact value at the shared face of two piecewise-linear
-      !! cells, `(q_m h_{m+1} + q_{m+1} h_m)/(h_m + h_{m+1})` (a plain mean
-      !! biases the thick interior layer's edge on non-uniform
-      !! thicknesses); layer `m-1` (resp. `m+2`) is then not referenced.
-      !!
-      !! Both tracers at once: the stencil's thickness factors (five of the
-      !! six divisions) are the same for S and T, so they are formed once.
-      !! Each tracer's value is the single-tracer expression, operation for
-      !! operation.
+       !! PPM salinity and temperature estimates at the interface between layer `m` (deeper)
+       !! and `m+1`, `1 <= m <= nz-1`, from the stencil `m-1 .. m+2`. Interior interfaces use the
+       !! implicit-h4 estimate in explicit form (White & Adcroft 2008, 4th order on non-uniform
+       !! layers). The two near-boundary interfaces use the thickness-weighted estimate
+       !! `(q_m h_{m+1} + q_{m+1} h_m)/(h_m + h_{m+1})`, since a plain mean biases the thick
+       !! layer's edge on non-uniform thicknesses. Both tracers share the thickness factors, and
+       !! each result equals the single-tracer expression operation for operation.
       integer, intent(in) :: m
          !! Interface index: between layers m and m+1.
       integer, intent(in) :: nz
@@ -3180,26 +2634,13 @@ contains
                                    t_m2, t_m1, t_c, t_p1, t_p2, &
                                    s_top, s_bot, t_top, t_bot)
       !$acc routine seq
-      !! PPM top/bottom edge values of salinity and temperature in ONE layer
-      !! `k`: the implicit-h4 interface estimates (`ppm_interface_values`)
-      !! + the Colella & Woodward (1984) limiter (`ppm_limit_edges`).
-      !! Returns the SHALLOWER edges in `*_top`, the DEEPER in `*_bot`
-      !! (bottom-up).
-      !!
-      !! NOTE the PGF integrand on top of these edges is PARABOLIC (see
-      !! `boole_dpa_intz_layer`): q6 = 3*(2*q_mean - (q_t + q_b)) is the
-      !! in-layer curvature — why PPM differs from PLM at the density
-      !! integral even at identical edge values.
-      !!
-      !! Boundary layers (k=1, k=nz) -> `boundary_edges_linear`.  The pair
-      !! is symmetric about the layer mean, so `q6 = 3*(2*q - (q_t+q_b))`
-      !! is identically zero there: the boundary layer carries a straight
-      !! line, which is the exact profile whenever `q(z)` is linear.
-      !!
-      !! A layer's edges depend on the five layers `k-2 .. k+2` only, so the
-      !! caller runs this one thread per CELL (the FV-MOM6 reconstruct
-      !! kernel's Pass 0 is a 3-D `do concurrent`); arguments of layers
-      !! outside the column are not referenced.
+       !! PPM top/bottom edge values of salinity and temperature in ONE layer `k`: implicit-h4
+       !! interface estimates (`ppm_interface_values`) plus the Colella & Woodward (1984) limiter
+       !! (`ppm_limit_edges`). Returns the SHALLOWER edges in `*_top`, the DEEPER in `*_bot`.
+       !! The PGF integrand on these edges is parabolic (see `boole_dpa_intz_layer`), so PPM
+       !! differs from PLM at the density integral even at identical edge values. Boundary layers
+       !! use `boundary_edges_linear` (a straight line). Each layer depends on `k-2 .. k+2`; one
+       !! thread per cell, and out-of-column arguments are not referenced.
       integer, intent(in) :: k
          !! Layer index (1 = bed, nz = surface).
       integer, intent(in) :: nz
@@ -3427,17 +2868,12 @@ contains
                                          parabolic, dpa, intz_dpa, cons)
       !$acc routine seq
       logical, intent(in) :: cons
-         !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
-         !! PT->CT conversion in the EOS.
-      !! `boole_dpa_intz_layer` (the reconstruct-for-pressure in-layer 5-point
-      !! Boole rule over a PLM / PPM T/S profile) specialised to Roquet SpV:
-      !! the same five sub-points, weights and summation order, with the
-      !! density `1/SV` from this module's copy of the SpV value
-      !! (`rdb_roq_ts_coeffs` + `rdb_roq_spv_p`, `rdb_roquet_spv.inc`) -- no
-      !! `eos_t` handle, no per-point variant dispatch, and a body the
-      !! compiler inlines into the kernel.  T and S vary through the layer,
-      !! so unlike `roquet_pcm_dpa_intz` there is no (T, S) hoist: each point
-      !! is a full EOS evaluation.
+          !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
+          !! PT->CT conversion in the EOS.
+       !! `boole_dpa_intz_layer` specialised to Roquet SpV: same sub-points, weights and
+       !! summation order, density `1/SV` from this module's inlined copy of the SpV value.
+       !! T and S vary through the layer, so there is no (T, S) hoist: each point is a full
+       !! EOS evaluation.
       real(wp), intent(in)  :: rho0, rho_ref
          !! Pressure-estimate density / anomaly reference (kg/m^3).
       real(wp), intent(in)  :: e_top, dz
@@ -3541,20 +2977,12 @@ contains
                                              parabolic, dpa, intz_dpa, cons)
       !$acc routine seq
       logical, intent(in) :: cons
-         !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
-         !! PT->CT conversion in the EOS.
-      !! `boole_dpa_intz_layer` (the reconstruct-for-pressure in-layer
-      !! 5-point Boole rule over a PLM / PPM T/S profile) specialised to
-      !! Roquet et al. (2015) in-situ density (ΔS = 32, "polyTEOS10_55t"):
-      !! the same five sub-points, weights and summation order, with the
-      !! density from this module's copy of the in-situ-density value
-      !! (`rdb_roq_rho_ts_coeffs` + `rdb_roq_rho_p`, `rdb_roquet_rho.inc`) --
-      !! no `eos_t` handle, no per-point variant dispatch, and a body the
-      !! compiler inlines into the kernel.  T and S vary through the layer,
-      !! so unlike `roquet_rho_pcm_dpa_intz` there is no (T, S) hoist: each
-      !! point is a full EOS evaluation.  UNLIKE `roquet_recon_dpa_intz`
-      !! (the SpV twin), this fit returns density directly -- no `1/SV`
-      !! reciprocal per pressure point.
+          !! `.true.` = (T, S) are (CT, SA) (`TS_CONS_ABS`): no SR factor, no
+          !! PT->CT conversion in the EOS.
+       !! `boole_dpa_intz_layer` specialised to Roquet et al. (2015) in-situ density
+       !! (polyTEOS10_55t, dS = 32): same sub-points, weights and summation order, density from
+       !! this module's inlined copy. T and S vary through the layer, so there is no (T, S)
+       !! hoist. Unlike the SpV twin there is no `1/SV` reciprocal: the fit returns density.
       real(wp), intent(in)  :: rho0, rho_ref
          !! Pressure-estimate density / anomaly reference (kg/m^3).
       real(wp), intent(in)  :: e_top, dz
