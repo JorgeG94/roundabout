@@ -1036,28 +1036,16 @@ contains
    end subroutine meke_ku_closure
 
    pure subroutine meke_backscatter_apply(grid, metrics, this, dt, ah_face_x, ah_face_y)
-      !! Inject the MEKE harmonic backscatter into the per-face resolved harmonic viscosity:
-      !! subtracts a face-average of the cell-centred `ku` from `ah_face_x`/`ah_face_y` so the NET
-      !! coefficient `A_net = A_resolved − Ku` can go NEGATIVE, the energy return into the momentum
-      !! tendency (the hvisc Laplacian kernel reads these same face fields).
+      !! Inject the MEKE harmonic backscatter: subtracts a face average of `ku` from
+      !! `ah_face_x`/`ah_face_y`, so `A_net = A_resolved - Ku` can go NEGATIVE (energy return).
+      !! A negative Laplacian is unstable, so the net is floored at the forward-Euler bound
+      !! `A_floor = -backscatter_cfl*0.5/(dt*(idx^2+idy^2))` (`backscatter_cfl = 0.8`), which
+      !! bounds the growth rate. A positive biharmonic (`Smag_AH`/`nu_4`/`leith_biharm`) is
+      !! MANDATORY with `backscatter` on (fail-loud in `validate_config`).
       !!
-      !! STABILITY: a pure negative explicit Laplacian viscosity is unconditionally unstable
-      !! (`g = 1 + |A|·dt·k² > 1`).  The floor does NOT make the operator stable; it bounds the
-      !! negative mode's GROWTH RATE so a co-present POSITIVE biharmonic (Smag_AH / `nu_4` /
-      !! `leith_biharm`) can dissipate the grid-scale mode.  The net is floored at the forward-Euler
-      !! bound `A_floor = −backscatter_cfl·0.5/(dt·(idx²+idy²))` per face (`backscatter_cfl = 0.8`;
-      !! MOM6 `BACKSCATTER_UNDERBOUND` analogue): `ah_face <- max(A_resolved − Ku, A_floor)`.  A
-      !! biharmonic backstop is therefore MANDATORY when `backscatter` is on (fail-loud at configure,
-      !! `validate_config`).
-      !!
-      !! No-op (bit-identical) when `backscatter` is off or the slot is uninitialised.  GPU-resident
-      !! explicit-shape flat-impl dispatch.  Run AFTER `ocean_lateral_mix_compute` (which fills
-      !! `ah_face_*`) and BEFORE `ocean_horizontal_viscosity_compute_tendencies` consumes them.
-      !! Uses the PREVIOUS thermo step's `ku` (one-step lag, like the kh→KhTh feedback).
-      !!
-      !! REQUIRES a flow-aware lateral closure (`[ocean.hvisc] lateral_closure` = `leith`/`smag`):
-      !! the hvisc Laplacian reads `ah_face_*` only when `closure /= LMIX_NONE`; with the scalar
-      !! `nu_h` path backscatter has no effect.
+      !! No-op when `backscatter` is off or the slot is uninitialised. Run AFTER
+      !! `ocean_lateral_mix_compute` and BEFORE the hvisc tendencies, using the PREVIOUS thermo
+      !! step's `ku`. Needs a flow-aware `[ocean.hvisc] lateral_closure` (`leith`/`smag`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_meke_t), intent(in) :: this

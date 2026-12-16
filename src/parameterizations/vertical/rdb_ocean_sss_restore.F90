@@ -2,36 +2,24 @@
 !! optional global net-zero adjustment.
 module rdb_ocean_sss_restore
    !! Surface salinity restoring toward a time-varying 2-D target (`surface_flux%sss_target`,
-   !! blended from `[ocean.restore] sss_file` by `ocean_data_forcing_apply`) in the salt-flux
-   !! form of Griffies et al. (2009, CORE, sec. 4.1); the net-zero adjustment is the CORE-II
-   !! practice.  Per wet cell, with `S` the surface-layer salinity:
-   !!
+   !! blended from `[ocean.restore] sss_file`), in the salt-flux form of Griffies et al. (2009,
+   !! CORE). The net-zero adjustment is the CORE-II practice. Per wet cell, with `S` the
+   !! surface-layer salinity:
    !!   1. `dS = clamp(S_tgt - S, +-max_delta)`
-   !!   2. `F  = rho0 * w * dS * open`        (`w` = piston velocity, m/s)
-   !!   3. optional global net removal over PHYSICAL cells, weighted by cell area `A`:
-   !!        scaling:  `P = sum A max(F,0)`, `N = sum A min(F,0)`; if `P > 0 > N` the
-   !!                  larger-magnitude side is scaled by `min(P,-N)/max(P,-N)`, so
-   !!                  `sum A F = 0` and no cell changes sign;
-   !!        mean:     `F <- F - (sum A F / sum A open) * open`.
-   !!   4. deposit `d(hS_top) = (dt/rho0) F` into the first live layer (`k_top`) and mirror it
-   !!      into `salt_budget_surface`, as `apply_surface_src_2d_impl` does for `Q_salt`.
+   !!   2. `F  = rho0 * w * dS * open` (`w` = piston velocity, m/s)
+   !!   3. optional net removal over PHYSICAL cells, area-weighted: either scale the larger
+   !!      side of `P = sum A max(F,0)` / `N = sum A min(F,0)` so `sum A F = 0` with no cell
+   !!      changing sign, or subtract the area-mean.
+   !!   4. deposit `d(hS_top) = (dt/rho0) F` into `k_top`, mirrored into `salt_budget_surface`.
    !!
-   !! **Units.**  `F` is in the model's `Q_salt` convention, `dS/dt = Q_salt/(rho0 h)`:
-   !! salinity in g/kg times kg/m^2/s.  The tendency is the piston law `dS/dt = w dS / h`,
-   !! identical to the scalar-target path.
+   !! `F` is in the `Q_salt` convention (g/kg times kg/m^2/s); the tendency is `dS/dt = w dS / h`.
+   !! `F` is never stored: each pass recomputes it from live state.
    !!
-   !! **`F` is never stored.**  It is a pure function of the live surface salinity, the target
-   !! and scalars, so each of the (at most) three passes (two global sums, the deposit)
-   !! recomputes it, avoiding a persistent workspace.
+   !! Decomposition independence: `P`, `N` and the open area are summed in EFP fixed point
+   !! (Hallberg & Adcroft 2014) in ONE `halo_allreduce_efp_list`, so the result is bit-identical
+   !! for any rank count. The caller exchanges the target's seam ghosts.
    !!
-   !! **Decomposition independence.**  `P`, `N` and the open area are accumulated in EFP fixed
-   !! point (Hallberg & Adcroft 2014) and combined in ONE `halo_allreduce_efp_list`, so the
-   !! scaling is bit-identical for any rank count.  The caller exchanges the target's seam
-   !! ghosts so the full-array deposit matches the neighbour tile.
-   !!
-   !! A cell whose target is non-finite (masked file value) or whose open fraction is zero
-   !! takes no part: `F = 0` and it is excluded from every sum.  `mem:separate`: every array
-   !! is owned and mapped by `ms` / `sf` / `metrics`.
+   !! A cell with a non-finite target or zero open fraction takes no part (`F = 0`).
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp

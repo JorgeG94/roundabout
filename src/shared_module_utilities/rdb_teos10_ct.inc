@@ -1,21 +1,10 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_teos10_ct.inc -- Conservative Temperature from potential temperature (McDougall & Barker
-! 2011; GSW `gsw_ct_from_pt`), its value and its analytic derivatives dCT/dPT and dCT/dSA, as
-! inlinable bodies.
-!
-! `#include` in the `contains` section of any module that evaluates the conversion inside a
-! `do concurrent` kernel.  `rdb_teos10_convert` includes it (`ct_from_pt` / `ct_from_pt_derivs`
-! are thin wrappers over these bodies, so the tree keeps ONE text of the polynomial for them);
-! `rdb_eos` and `rdb_ocean_kappa_shear` include it under `rdb_eos_specvol_derivs.inc`, which
-! calls `rdb_ct_from_pt_derivs`.  A module-local copy is used because the out-of-line
-! `rdb_teos10_convert` routine stayed a real device `call` (with a stack frame) in the
-! kappa-shear column kernel on nvfortran.
-!
-! The consuming module must already have `wp` (`rdb_constants`) and `CT_SFAC`, `CP0`
-! (`rdb_teos10_convert`) in scope.  Everything here is `pure` and device-callable.  Do NOT add
-! state, logging, or anything impure.  `rdb_roquet_spv.inc`'s `rdb_roq_ct_of` is a separate
-! copy of the value polynomial (see its header); change one, change both.
+! rdb_teos10_ct.inc: Conservative Temperature from potential temperature (McDougall & Barker
+! 2011; GSW `gsw_ct_from_pt`), its value and analytic derivatives dCT/dPT and dCT/dSA, as
+! inlinable bodies. `#include` in the `contains` of a `do concurrent` kernel, with `wp`, `CT_SFAC`
+! and `CP0` (`rdb_teos10_convert`) in scope. Pure and device-callable. `rdb_roq_ct_of` in
+! `rdb_roquet_spv.inc` is a separate copy of the polynomial: change one, change both.
 
    pure function rdb_ct_from_pt(sa_ct, pt_ct) result(ct_ct)
       !$acc routine seq

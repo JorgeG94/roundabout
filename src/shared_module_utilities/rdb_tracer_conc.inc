@@ -1,34 +1,11 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_tracer_conc.inc -- tracer-concentration source deposits.
-!
-! `#include` this file in the `contains` section of any module whose kernels
-! deposit a tracer SOURCE into a layer.  Like `rdb_vanished_layer.inc` you get
-! a module-LOCAL, `private` copy of each body, which NVHPC's device codegen
-! inlines into a `do concurrent` kernel.
-!
-! The tracer prognostic is the CONCENTRATION `c` (Griffies, Adcroft &
-! Hallberg 2020), so a reader loads `c(i,j,k)` directly and no accessor is
-! needed.  What stays here are the two deposits whose divide must be written
-! once and written right: an extensive source `src` (content, `h*dc`) added to
-! a layer that either keeps its thickness or changes it in the SAME operator.
-!
-!   rdb_conc_add_source(c, h, src)               c + src/(h + h_neglect)
-!   rdb_conc_accepted_source(h, src)             the part of src the layer takes
-!   rdb_conc_add_source_mass(c, hb, ha, src)     (c*hb + src)/ha
-!
-! **Deposit rule.**  A layer at or below `H_VANISHED` holds no water to take a
-! source: dividing the source by its thickness would turn a finite content
-! into an arbitrarily large concentration (and the next remap would drain it).
-! `rdb_conc_add_source` therefore REFUSES such a deposit (returns `c`
-! unchanged), and a caller that books the deposit in a budget books
-! `rdb_conc_accepted_source(h, src)` -- `src` on a live layer, `0` otherwise --
-! so the budget records only what the tracer actually received.
-!
-! `h_neglect` is `H_DIV_EPS` (1e-20 m): far below any thickness that carries
-! content we care about and above `tiny()`.  The consuming module must already
-! `use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED`.  Everything here is `pure` and
-! device-callable.  Do NOT add state, logging or anything impure to this file.
+! rdb_tracer_conc.inc: tracer-concentration SOURCE deposits (`c` is the concentration, Griffies
+! et al. 2020). `#include` in `contains` for a module-LOCAL `private` copy, as with
+! `rdb_vanished_layer.inc`. `rdb_conc_add_source(c, h, src)` is `c + src/(h + H_DIV_EPS)`, and is
+! REFUSED (returns `c`) on a layer at or below `H_VANISHED`. A budget must book
+! `rdb_conc_accepted_source(h, src)` (`src` on a live layer, else 0). `rdb_conc_add_source_mass`
+! is `(c*hb + src)/ha`. Needs `wp`, `H_DIV_EPS`, `H_VANISHED`. Pure, no state.
 
    pure real(wp) function rdb_conc_add_source(c, h, src)
       !$acc routine seq

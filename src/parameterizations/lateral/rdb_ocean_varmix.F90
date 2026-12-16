@@ -1,71 +1,20 @@
 !! Spatially-varying GM/Redi lateral-diffusivity coefficients (VarMix).
 module rdb_ocean_varmix
-   !! Produces the spatially-varying thickness- and tracer-diffusion coefficient face fields
-   !! (`khth_u/khth_v`, `khtr_u/khtr_v`, m^2/s) that GM (`rdb_ocean_gm`) and Redi
-   !! (`rdb_ocean_redi`) consume in place of their constant `khth`/`khtr`.
-   !! Two ingredients, from the literature:
-   !!
-   !!   * A **resolution function** `Res_fn in [0,1]` (Hallberg 2013) that
-   !!     turns the parameterization OFF where the deformation radius is
-   !!     well resolved (`Ld >> dx`) and ON where it is not.  In the
-   !!     divide-free form for power `p`:
-   !!
-   !!        f2_dx2   = (dx^2 + dy^2) * max(f^2, eps^2)
-   !!        beta_dx2 = oneOrTwo * (dx^2 + dy^2) * |grad f|
-   !!        dx_term  = f2_dx2 + cg1 * beta_dx2
-   !!        Res_fn   = dx_term^(p/2) / (dx_term^(p/2) + (alpha*cg1)^p)
-   !!
-   !!     where `cg1` is the first baroclinic gravity-wave speed (the
-   !!     where `cg1` is the first baroclinic gravity-wave speed (the `wavespeed` slot),
-   !!     `|grad f|` the FULL discrete 2D Coriolis-gradient magnitude (so the equatorial
-   !!     `f -> 0` limit stays finite via the beta term), `oneOrTwo = 2` under the Gill (1982)
-   !!     equatorial-Ld convention (default).  `f2_dx2` and `beta_dx2` are STATIC (metrics + f
-   !!     only), precomputed once at init with host loops; only `Res_fn` is rebuilt per thermo
-   !!     step from the slowly varying `cg1`.  `eps = VERY_SMALL_FREQUENCY`.
-   !!
-   !!   * A **Visbeck (1997) / Eady (1949)** baroclinicity scaling
-   !!     `KhTh += khth_slope_cff * L2 * SN` where `SN` is the Eady growth
-   !!     rate (thickness-weighted vertical average of `sqrt(S^2 N^2)`) and
-   !!     `L2 = visbeck_l_scale^2` (or `visbeck_l_scale^2 * areaCu` if the
-   !!     knob is negative ⇒ a nondimensional scale times the cell area).
-   !!
-   !! `SN_u` (calc_Visbeck_coeffs thickness-weighted path):
-   !!
-   !!     SN_u = sum_k sqrt(S2 * N2) * H_geom / sum_k H_geom    (k = 2..nz)
-   !!     H_geom = sqrt( sqrt(h(i,k)*h(i+1,k)) * sqrt(h(i,k-1)*h(i+1,k-1)) )
-   !!     S2     = slope_x(i,k)^2 + (h-weighted avg of the 4 corner slope_y^2)
-   !!     N2     = max(0, n2_u(i,k))
-   !!     (optional S2 limit S2 = S2*S2max/(S2+S2max) only if visbeck_max_slope>0)
-   !! The orthogonal slope is already folded into S2 (the h-weighted 4-corner slope_y^2 term), so
-   !! SN_u is FINAL after the thickness-weighted sum, with no separate SN_v combine (MOM6
-   !! calc_Visbeck_coeffs_old; the SN_v 4-corner combine belongs to the distinct
-   !! calc_Eady_growth_rate_2D path).
-   !!
-   !! **Assembly order (Res_fn BEFORE the clamp)** per face:
-   !!     Kh  = khth
-   !!     Kh += khth_slope_cff * L2 * SN
-   !!     Kh *= Res_fn                              (when resoln_scaled_khth)
-   !!     Kh  = max(khth_min, min(Kh, khth_max))    (min only when khth_max>0)
-   !! This is the **pre-CFL base** KhTh face field.  The diffusive-CFL cap is
-   !! owned by GM (it holds dt + the native face metrics): GM does
-   !! `KH = min(KH_CFL, base)`.  When VarMix is OFF, GM falls back to its
-   !! constant `khth` ⇒ byte-identical.
-   !!
-   !! Bottom-up convention (k=1 bed, k=nz surface; interface K=1 bed,
-   !! K=nz+1 surface — both carry zero slope from the slopes slot).
-   !!
-   !! Not implemented: EBT/SQG vertical-structure functions (KhTh stays 2D), the MEKE additive
-   !! term here (MEKE adds into the base after this), depth tapering, the
-   !! `calc_Eady_growth_rate_2D` outcrop-cropping filter, and OBC-aware face interpolation
-   !! (interior straddle-average only).
-   !!
-   !! Default off (`[ocean.varmix] enable = false`) ⇒ `varmix_compute`
-   !! is never called and GM keeps its constant `khth` ⇒ bit-identical.
-   !!
-   !! References: Visbeck, Marshall, Haine & Spall (1997) JPO 27, 381-402;
-   !! Hallberg (2013) Ocean Modelling 72, 92-103; Eady (1949) Tellus 1, 33-52;
-   !! Chelton, deSzoeke, Schlax, El Naggar & Siwertz (1998) JPO 28, 433-460;
-   !! Gill (1982) "Atmosphere-Ocean Dynamics".  No source ported.
+   !! Spatially varying thickness- and tracer-diffusion face coefficients (`khth_u/khth_v`,
+   !! `khtr_u/khtr_v`, m^2/s) that GM and Redi use in place of constant `khth`/`khtr`:
+   !!   * A **resolution function** `Res_fn in [0,1]` (Hallberg 2013): OFF where the deformation
+   !!     radius is resolved, ON where it is not. `cg1` is the first baroclinic wave speed; the
+   !!     Coriolis-gradient term keeps the equatorial `f -> 0` limit finite (Gill 1982 convention).
+   !!     Static parts are precomputed at init; only `Res_fn` is rebuilt per thermo step.
+   !!   * A **Visbeck (1997) / Eady (1949)** scaling `KhTh += khth_slope_cff * L2 * SN`, with `SN`
+   !!     the Eady growth rate and `L2 = visbeck_l_scale^2`.
+   !! Assembly order (`Res_fn` BEFORE the clamp), per face: `Kh = khth + khth_slope_cff*L2*SN`,
+   !! `Kh *= Res_fn` (when `resoln_scaled_khth`), then `Kh = max(khth_min, min(Kh, khth_max))`.
+   !! This is the pre-CFL base; GM owns the diffusive-CFL cap. With VarMix off, GM keeps its
+   !! constant `khth`, bit-identical. `SN_u` is thickness-weighted (MOM6 `calc_Visbeck_coeffs_old`).
+   !! Not implemented: EBT/SQG vertical structure, depth tapering, the outcrop filter, OBC-aware
+   !! face interpolation. Default off (`[ocean.varmix] enable = false`). Refs: Visbeck et al.
+   !! (1997); Hallberg (2013); Eady (1949); Chelton et al. (1998); Gill (1982).
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t

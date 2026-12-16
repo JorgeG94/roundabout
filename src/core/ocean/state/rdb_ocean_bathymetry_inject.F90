@@ -1,32 +1,21 @@
 !! Pre-create bathymetry ARRAY injection (in-memory geometry for the runtime API).
 module rdb_ocean_bathymetry_inject
-   !! Geometry construction hands bathymetry to the library as an interior-sized array instead of
-   !! a `topo_config` formula or a NetCDF file.  Two pieces live here, deliberately in a
-   !! NetCDF-FREE module (unlike `rdb_bathymetry`, which needs `RDB_ENABLE_NETCDF=ON` because it
-   !! also contains the NetCDF reader): sign normalisation/validation, and ghost fill.  A caller
-   !! building a grid in memory and handing it straight to `create()` must not be forced onto a
-   !! NetCDF build just to get its ghosts filled.
+   !! Geometry hands bathymetry to the library as an interior-sized array. This module is
+   !! NetCDF-FREE (unlike `rdb_bathymetry`), so a caller building a grid in memory need not
+   !! have a NetCDF build. It holds sign normalisation/validation and ghost fill.
    !!
-   !! **Sign is the single most dangerous argument in this API.**  Roundabout's `%barotropic%b` is
-   !! a POSITIVE-DOWN depth (a 4000 m-deep cell is `+4000`); GEBCO/ETOPO/Oceananigans
-   !! `GridFittedBottom` ship a NEGATIVE-DOWN height (the same cell is `-4000`).  Passing a GEBCO
-   !! array un-flipped makes every cell read as land (`b < 2.0 = LAND_DEPTH_THRESHOLD`), giving a
-   !! clean, crash-free, entirely-wrong quiescent run that would look like a passing validation.
-   !! The guard:
-   !!   1. `convention` is REQUIRED, with no default (`bathymetry_normalise_sign` has no default
-   !!      branch; an unrecognised value is `OCEAN_STATUS_ERR_SETUP`, not a silent fall-through).
-   !!   2. after normalising to positive-down, the WET FRACTION is checked (`b >
-   !!      LAND_DEPTH_THRESHOLD`): zero wet cells is `OCEAN_STATUS_ERR_BATHYMETRY_SIGN`, naming the
-   !!      array's median and the convention that was asked for.
-   !!   3. this is NOT a "no negatives" test: `b < 0` is legal under wet/dry (`[ocean.wetdry]`),
-   !!      so the check is on the wet fraction, never on the presence of a negative value.
+   !! **Sign is the most dangerous argument.** Roundabout's `%barotropic%b` is POSITIVE-DOWN;
+   !! GEBCO/ETOPO/`GridFittedBottom` ship NEGATIVE-DOWN. Un-flipped, every cell reads as land
+   !! (`b < LAND_DEPTH_THRESHOLD`): crash-free, entirely wrong. The guard:
+   !!   1. `convention` is REQUIRED with no default; an unknown value is `OCEAN_STATUS_ERR_SETUP`.
+   !!   2. After normalising, the WET FRACTION (`b > LAND_DEPTH_THRESHOLD`) must be non-zero,
+   !!      else `OCEAN_STATUS_ERR_BATHYMETRY_SIGN`.
+   !!   3. Not a "no negatives" test: `b < 0` is legal under wet/dry (`[ocean.wetdry]`).
    !!
-   !! Ghost fill (`bathymetry_fill_ghosts_array`) mirrors
-   !! `rdb_bathymetry::fill_bathymetry_ghosts_array` (constant extrapolation from the nearest
-   !! interior cell), as every formula bathymetry must fill ghost rows: an unfilled ghost row
-   !! leaves `b=0` there, the EOS falls back to `rho=rho_0`, and the spurious density jump at the
-   !! wall-adjacent face e-folds the basin in ~12 h.  Deliberately duplicated rather than `use`d
-   !! from `rdb_bathymetry`, which would pull in the NetCDF-gated module.
+   !! Ghost fill (`bathymetry_fill_ghosts_array`) is constant extrapolation from the nearest
+   !! interior cell, as in `rdb_bathymetry::fill_bathymetry_ghosts_array`. Unfilled ghosts
+   !! (`b=0`) let the EOS fall back to `rho_0` and fake a density jump that e-folds the basin
+   !! in ~12 h. The copy is duplicated, not `use`d, to avoid the NetCDF-gated module.
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD
    use rdb_grid, only: hgrid_t
    use rdb_error_ring, only: fail
