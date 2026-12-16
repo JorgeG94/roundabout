@@ -391,17 +391,14 @@ contains
    end subroutine test_bed_factor_unity
 
    subroutine test_bed_factor_scales_bed(error)
-      !! With h_face_k > hbbl on the bed layer alone, the linear
-      !! distributed drag reduces to `du/dt = -r · (hbbl/h_face) · u`
-      !! on k=1 (bed gets full BBL coverage, k>=2 is outside the band
-      !! and stays at zero tendency).  Scaling by `bed_factor = 3`
-      !! multiplies the bed tendency by 3 exactly; nothing else.
+      !! With h_face_k > hbbl on the bed layer alone, the linear distributed drag reduces to
+      !! `du/dt = -r (hbbl/h_face) u` on k=1. Layers k>=2 lie outside the bottom boundary layer band
+      !! and have zero tendency. `bed_factor = 3` multiplies the bed tendency by 3, and nothing
+      !! else.
       !!
-      !! Two runs from identical IC: `bf=1` and `bf=3`.  After one
-      !! step the relative |Δu| change on the bed must be
-      !! `3·R·DT·(hbbl/h_face)` — and layers k>=2 must remain at U0
-      !! (drag never reaches them through the BBL band) so the diff
-      !! is exactly zero there.
+      !! Two runs from the same initial state, `bf=1` and `bf=3`. After one step the relative change
+      !! on the bed must be `3 R DT (hbbl/h_face)`, and layers k>=2 must stay at U0, so the
+      !! difference there is exactly zero.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms_one, ms_three

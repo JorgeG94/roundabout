@@ -1,39 +1,23 @@
-!! The CICE-port sea ice (`[ocean.ice] scheme = "cice"`) across the tripolar north fold, ONE RANK, through the
-!! production engine path: the fold is right, not merely self-consistent (stage B; Murray 1996 for the grid, Hunke et
-!! al. for the scheme).
+!! The CICE-port sea ice (`[ocean.ice] scheme = "cice"`) across the tripolar north fold, one rank,
+!! through the production engine path. The fold must be correct, not merely self-consistent
+!! (Murray 1996 for the grid; Hunke et al. for the scheme).
 !!
-!! **The fold as a symmetry.**  The folded domain (`NJ` rows, the north edge glued to itself by
-!! `(x, y) -> (ni - x, 2 nj - y)`) is the quotient of a DOUBLED domain (`2 NJ` rows, walls south and north, periodic in
-!! x) by the 180-degree rotation about `(ni/2, nj)`: scalars copy, true vectors negate.  A state and a forcing that are
-!! invariant under the rotation must STAY invariant, and the folded run must reproduce the lower half of the doubled run.
-!! A decomposed run equals the serial one even when a sign is wrong everywhere (both apply the same wrong fold); this is
-!! the independent statement.  The map indices below are a host re-derivation from the continuous coordinates, not a call
-!! of the code under test.
-!!
-!! The forcing is a wind that is ODD under the rotation (`u = A sin(kx (x-xc)) cos(ky (y-yc))`,
-!! `v = A cos(kx (x-xc)) sin(ky (y-yc))`), set on the engine's per-cell atmosphere arrays, ghosts included.  The ocean is on
-!! a flat f-plane at rest, so the ocean (currents, sea-surface tilt, the blended ice-ocean stress, the surface fluxes of the
-!! hand-off) is symmetric too and enters the comparison.  Cases:
-!!   * `doubled_domain_is_symmetric`   the doubled run's upper half is the rotated lower half (round-off bound), over the
-!!                                     ice state, the ice velocity, the ocean layers and the surface fluxes and stress.
-!!   * `fold_equals_doubled_lower_half`  the folded run (`north = tripolar_fold`) equals the lower half of the doubled run
-!!                                     (same fields), including the fold-line row of the v faces.
-!!   * `asymmetry_is_detected`         the comparison itself fails on a deliberately wrong sign / a displaced cell.
-!!   * `fold_faults_are_detected`      the folded run with ONE fold fault injected (`ice_mr_test_skip`: the stress pair folded
-!!                                     as a scalar, or its fold skipped) no longer equals the doubled lower half.  (The
-!!                                     transport's fold-row flux pairing is NOT visible here: on one rank both sides compute
-!!                                     the same flux to round-off, so unpairing changes the answer by 1e-12; the pairing is
-!!                                     what makes a split fold row agree, and `test_ocean_decomp_bitid_mpi` detects its removal.)
-!!   * `real_cap_fold_row_consistent`  the REAL tripolar cap (30 x 24, land on the fold line, grid rotation, a non-symmetric
-!!                                     geographic wind and an ocean wind, ~24 steps): every fold-row slot `i` and its mirror
-!!                                     `i' = 2 ng + ni + 1 - i` carry antisymmetric vectors (`strairyN`, `ss_tltyN`, `uocnN`,
-!!                                     `vocnN`, the fold-row `v_ice` and ocean `v`) and symmetric scalars (`fcorN`, `aiN`, `npm`),
-!!                                     and the T-pair ghost rows are exact negated images of the owned rows; the scalar-rule
-!!                                     fault (`ICE_SKIP_FOLD_SIGN`) is detected.  What the f-plane doubled domain cannot see:
-!!                                     real metrics, a rotated wind, land on the fold.
-!!   * `upwind_across_fold_refused_at_run_time`  the backstop of the configure-time refusal: a caller that skips
-!!                                     `validate_config` gets `TRANSPORT_CFG_FOLD` from the transport, not unpaired fluxes.
-!!   * `fold_seam_conservation`        the ice ledger of the folded run (water and salt; the heat line is not checked here) closes at round-off every step.
+!! **The fold as a symmetry.** The folded domain is the quotient of a doubled domain (`2 NJ` rows,
+!! walls south and north, periodic in x) by the 180-degree rotation about `(ni/2, nj)`: scalars
+!! copy, vectors negate. An invariant state and forcing must stay invariant, and the folded run must
+!! reproduce the lower half of the doubled run. The map indices are a host re-derivation, not a call
+!! of the code under test. The forcing is an odd wind under the rotation; the ocean is a flat
+!! f-plane at rest. Cases:
+!!   * `doubled_domain_is_symmetric` the doubled run's upper half is the rotated lower half
+!!   * `fold_equals_doubled_lower_half` the folded run equals the lower half, v fold row included
+!!   * `asymmetry_is_detected` the comparison fails on a wrong sign or a displaced cell
+!!   * `fold_faults_are_detected` one injected fold fault (`ice_mr_test_skip`) breaks the match.
+!!         Transport fold-row pairing needs MPI to show.
+!!   * `real_cap_fold_row_consistent` real tripolar cap (land on the fold line, grid rotation,
+!!         geographic wind): fold-row vectors antisymmetric
+!!   * `upwind_across_fold_refused_at_run_time` a caller skipping `validate_config` gets
+!!         `TRANSPORT_CFG_FOLD`
+!!   * `fold_seam_conservation` water and salt ledgers of the folded run close every step
 module test_cice_tripole
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

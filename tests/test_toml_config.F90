@@ -672,19 +672,12 @@ contains
    end subroutine sweep_check
 
    subroutine test_key_position_sweep(error)
-      !! An array (and an inline table) is accepted at EVERY key position of a
-      !! table of 1..80 keys, at the root and under a `[table]` header, and with
-      !! every key an array out to 140 keys.
-      !!
-      !! This is the gate on how toml-f is COMPILED, not on our reader: at -O2
-      !! and above nvfortran (26.5) miscompiles toml-f's `add_array_to_table`
-      !! (the key-length argument of the lookup that follows the insert is not
-      !! loaded), so the array that lands on a growth step of the table's
-      !! ordered list -- key 17, 26, 39, 59, 89, 134 -- is "not found", the
-      !! parser is handed a null pointer and `toml_load` SEGFAULTS on a valid
-      !! file (e.g. `[ocean.thermo]` with every key written out).
-      !! `cmake/Findtoml-f.cmake` builds toml-f at -O1 under nvfortran for
-      !! that reason; this sweep fails (crashes) if that is ever undone.
+      !! An array and an inline table are accepted at every key position of a table of 1..80
+      !! keys, at the root and under a `[table]` header, and with every key an array out to 140.
+      !! This gates how toml-f is compiled, not the reader: nvfortran at -O2 and above
+      !! miscompiles `add_array_to_table` when the array lands on a growth step of the ordered
+      !! key list (keys 17, 26, 39, 59, 89, 134). A failure means the segfault is back, so
+      !! `cmake/Findtoml-f.cmake` must keep building toml-f at -O1 under nvfortran.
       type(error_type), allocatable, intent(out) :: error
       integer :: nkeys, pos
 
@@ -723,16 +716,11 @@ contains
    subroutine test_dirty_stack(error)
       !! Parsing does not depend on what the caller left on the stack.
       !!
-      !! nvfortran (26.5, every optimisation level) passes its runtime an
-      !! UNINITIALISED descriptor for some `move_alloc` / assignment sources
-      !! (a BLOCK-local allocatable, an allocatable component of a local, a
-      !! derived-type function result), and the runtime copies an "array
-      !! descriptor" of garbage rank whenever the stale slot holds 35, the
-      !! array-descriptor tag: heap corruption or a segfault in `toml_load`
-      !! on a valid file.  Unmodified toml-f has three such statements on the
-      !! load path; `cmake/patches/toml-f-nvfortran-descriptors.patch` rewrites
-      !! them.  Filling the stack with the tag (and with other non-zero
-      !! patterns) before each call makes the hazard deterministic: this test
+      !! nvfortran passes its runtime an uninitialised descriptor for some `move_alloc` and
+      !! assignment sources. The runtime then copies garbage as an array descriptor when the
+      !! stale slot holds the descriptor tag 35. Three such statements on the toml-f load path
+      !! are rewritten by `cmake/patches/toml-f-nvfortran-descriptors.patch`. Filling the stack
+      !! with the tag and other non-zero patterns makes the hazard deterministic: this test
       !! crashes on nvfortran if the patch is dropped.
       type(error_type), allocatable, intent(out) :: error
       integer(int64), parameter :: PATTERNS(5) = [35_int64, int(z'0000002300000023', int64), &

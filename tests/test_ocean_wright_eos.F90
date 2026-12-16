@@ -1,30 +1,15 @@
-!! Unit tests for the Wright (1997) rational equation of state
-!! (rdb_eos with `variant = EOS_VARIANT_WRIGHT_97`).
+!! Unit tests for the Wright (1997) rational equation of state (rdb_eos, with
+!! `variant = EOS_VARIANT_WRIGHT_97`).
 !!
-!! Wright is *nonlinear* in (T, S): unlike the linear EOS that's
-!! exercised by `test_ocean_eos`, Wright captures cabbeling
-!! (mixing two equal-density water masses produces denser water),
-!! thermobaric effects, and the realistic seawater density at the
-!! standard reference state.  These tests check the things that
-!! linear would get wrong.
+!! Wright is nonlinear in (T, S), so it captures cabbeling, thermobaric effects and the realistic
+!! seawater density. The linear EOS in `test_ocean_eos` gets these wrong.
 !!
 !! Cases:
-!!   * Reference seawater density — ρ(T=10°C, S=35 PSU, P=0) must
-!!     fall within ~0.1 kg/m^3 of 1027 kg/m^3 (the well-known
-!!     surface seawater density also reported by MOM6's reference
-!!     output).
-!!   * Pure-water reference — ρ(T=0, S=0, P=0) ≈ 999.7 kg/m^3.
-!!   * Monotonicity — increasing T at fixed S decreases ρ (thermal
-!!     expansion); increasing S at fixed T increases ρ (haline
-!!     contraction).  Both signs.
-!!   * Cabbeling discriminator — initialise two water masses with
-!!     equal density but different (T, S), then evaluate ρ at the
-!!     blended (T_mean, S_mean).  Wright reports ρ_blend > ρ_orig
-!!     (the cabbeling signature).  Linear gives ρ_blend == ρ_orig
-!!     identically — this test is the cleanest discriminator
-!!     between the two closures.
-!!   * Vanishing-layer fallback — h_layer <= 0 returns rho_0
-!!     verbatim (matches the linear branch's defensive guard).
+!!   * Reference density: ρ(T=10°C, S=35 PSU, P=0) within 0.1 kg/m^3 of 1027 kg/m^3.
+!!   * Pure water: ρ(T=0, S=0, P=0) ≈ 999.7 kg/m^3.
+!!   * Monotonicity: ρ decreases with T at fixed S and increases with S at fixed T.
+!!   * Cabbeling: a blend of two equal-density water masses is denser than either (see below).
+!!   * Vanishing layer: h_layer <= 0 returns rho_0 verbatim.
 module test_ocean_wright_eos
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -173,18 +158,11 @@ contains
    end subroutine test_monotonic_ts
 
    subroutine test_cabbeling(error)
-      !! Cabbeling discriminator.  Choose two water masses with
-      !! *equal* density but distinct (T, S):
-      !!   parcel A: cold + fresh, parcel B: warm + salty.
-      !! Adjust S_B until ρ_A ≈ ρ_B (linear search by hand at the
-      !! Wright values used below).  Then evaluate the EOS at the
-      !! midpoint (T_mean, S_mean): Wright reports a *higher*
-      !! density (the cabbeling signature, ~0.1-0.3 kg/m^3 for
-      !! these realistic parcels).
-      !!
-      !! Linear EOS gives ρ_mean == 0.5*(ρ_A + ρ_B) identically by
-      !! construction, so any nonzero cabbeling signal certifies
-      !! the rational form is wired correctly.
+      !! Cabbeling discriminator: parcels A (cold, fresh) and B (warm, salty) with equal density.
+      !! S_B is chosen so that rho_A ≈ rho_B at the Wright values used below. Wright gives a higher
+      !! density at the midpoint (T_mean, S_mean), typically 0.1-0.3 kg/m^3 for these parcels.
+      !! A linear EOS gives 0.5*(rho_A + rho_B) by construction, so any nonzero signal confirms
+      !! the rational form.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

@@ -1,43 +1,19 @@
-!! Unit + analytical tests for the first-baroclinic wave speed (B1,
-!! `rdb_ocean_wave_speed`).  Golden values come from the verified
-!! prototype `local_archive/prototypes/b1_wavespeed_prototype.py`
-!! (run `--report` for the nz=4 worked example); spec is
-!! `local_archive/specs/b1_wavespeed_spec.md`.
+!! Unit and analytical tests for the first-baroclinic wave speed (B1, `rdb_ocean_wave_speed`).
+!! Golden values come from the prototype `local_archive/prototypes/b1_wavespeed_prototype.py`
+!! (spec: `local_archive/specs/b1_wavespeed_spec.md`).
 !!
 !! Cases:
-!!   T1 — two-layer reduced gravity: cg1 = sqrt(g' H1 H2 / H) < 1%
-!!        across an H1/H2, H, drho sweep.
-!!   T2 — flat-N^2 WKB limit: cg1 -> N H / pi as nz grows.
-!!   T3 — monotone cg1/Rd in stratification + depth; equatorial Rd
-!!        finite and == sqrt(cg1/(2 beta)).
-!!   T4 — degenerate columns (homogeneous + statically unstable +
-!!        single layer): cg1 = 0 exactly.
-!!   T5 — golden nz=4 column == prototype's 3.266407 m/s to ~1e-6.
-!!   T6 — partial mid-column inversion: cg1 matches the MOM6 merged
-!!        value (2.574131), NOT 0 and NOT 1e10 — the backtracking-merge
-!!        regression gate for the closed CRITICAL defect.
-!!   T7 — wavespeed_compute (the wire): fills cg1 over a stratified
-!!        Cartesian column to the T5 golden, cg1=0 at a land cell.  Runs
-!!        the DEVICE kernel via the shim; the mem:separate canary.
-!!   T8 — rd_over_dx uses metrics%dxT (metres), NOT grid%dx (which is
-!!        degrees on spherical) — metric bug 1.
-!!   T9 — f_centre / beta_centre from the planetary Coriolis path on an
-!!        equator-crossing spherical sector; equatorial Rd matches the
-!!        Gill form — metric bug 2 + its tail.
-!!   T10 — beta-plane build_static is bit-identical to the legacy
-!!        set_f_centre; beta_centre == the input beta in the interior.
-!!   T11 — EBT, constant N: c_ebt = 2NH/pi (and = 2 cg1), O(dz^2) in nz;
-!!        phi = cos(pi*depth/(2H)); phi(surface) = 1, monotone, >= 0.
-!!   T12 — EBT, exponential N = N0 exp(z/d): Bessel-function mode.
-!!   T13 — EBT on a column with a welded (merged) stack: PLM remap to the
-!!        raw layers keeps phi(surface) = 1, monotone, within [0,1].
-!!   T14 — use_ebt = .false.: cg1 bit-identical to the pre-EBT routine,
-!!        ebt_struct == 1, cg1_ebt == 0; use_ebt = .true. leaves cg1 alone.
-!!   T15 — degenerate columns (homogeneous, kc < 2, land): cg1_ebt = 0 and
-!!        structure 0 (not 1).
-!!   T16 — wavespeed_compute with use_ebt on the device kernel
-!!        (mem:separate template) matches the host column solve.
-!!   T17 — validate_config refuses mono_n2 >= 0 together with use_ebt.
+!!   T1-T4   reduced-gravity limit (within 1%), WKB limit, monotonicity in N and depth,
+!!           degenerate columns (cg1 = 0 exactly).
+!!   T5-T6   golden nz=4 column (3.266407 m/s), and partial mid-column inversion
+!!           (MOM6 merged value 2.574131), not 0 or 1e10.
+!!   T7, T16 device kernels via the shim (mem:separate) match the host column solve.
+!!   T8-T9   `rd_over_dx` uses metrics%dxT (metres), not grid%dx (degrees on spherical);
+!!           f and beta come from the planetary Coriolis path.
+!!   T10     beta-plane build_static is bit-identical to the legacy set_f_centre.
+!!   T11-T15 EBT: constant-N and exponential-N analytic modes, welded columns,
+!!           use_ebt on and off, degenerate columns (structure 0).
+!!   T17     validate_config refuses mono_n2 >= 0 together with use_ebt.
 module test_ocean_wave_speed
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -827,16 +803,12 @@ contains
    end subroutine test_ebt_constant_n
 
    ! -----------------------------------------------------------------
-   ! T12 — EBT, exponential stratification N = N0 exp(z/d) (z <= 0).
-   ! With lambda = 1/c^2, p(z) = exp(z/d) u and u'' + (lambda N^2 - d^-2) u = 0;
-   ! t = k exp(z/d), k = sqrt(lambda) N0 d turns it into Bessel's equation of
-   ! order 1 (Abramowitz & Stegun 9.1.1):
-   !   p(z) = exp(z/d) [ J1(t) Y0(k) - Y1(t) J0(k) ].
-   ! Surface Neumann (p'(0) = 0, using (t J1)' = t J0) is satisfied by that
-   ! combination; bed Dirichlet p(-H) = 0 gives the eigen-condition
-   !   J1(k e^{-H/d}) Y0(k) - Y1(k e^{-H/d}) J0(k) = 0
-   ! and c_ebt = N0 d / k_1 (smallest root).  Reference: Killworth & Blundell
-   ! (2003) use the same family for exponential N.
+   ! T12 — EBT, exponential stratification N = N0 exp(z/d) (z <= 0): Bessel-function mode.
+   ! Mode p(z) = exp(z/d) [ J1(t) Y0(k) - Y1(t) J0(k) ], with t = k exp(z/d),
+   ! k = sqrt(lambda) N0 d, lambda = 1/c^2 (Abramowitz & Stegun 9.1.1). The surface Neumann
+   ! condition holds by construction. The bed condition p(-H) = 0 gives the eigenvalue
+   ! equation, and c_ebt = N0 d / k_1 for its smallest root. Same family as
+   ! Killworth & Blundell (2003) for exponential N.
    ! -----------------------------------------------------------------
    subroutine test_ebt_exponential_n(error)
       type(error_type), allocatable, intent(out) :: error
@@ -1147,12 +1119,10 @@ contains
       integer, parameter :: NX = 6, NY = 5, NZD = 200
       integer, parameter :: NW(2) = [1, 7]
       real(wp), parameter :: HOST_TOL = 1.0e-11_wp
-         !! Kernel vs host solve.  Bitwise on a CPU build; on the GPU build the
-         !! device contracts to FMA differently from the host, and through the
-         !! fixed bisection one flipped sign test moves cg1 / c_ebt by one
-         !! bracket: measured (V100, nvfortran 26.9) at most 2.3e-13 relative
-         !! in cg1 / c_ebt and 3e-14 in the structure.  The worker-count
-         !! comparison below stays bitwise.
+         !! Kernel vs host solve. Bitwise on a CPU build. On the GPU build the device contracts to
+         !! FMA differently from the host, and through the fixed bisection one flipped sign test
+         !! moves cg1 / c_ebt by one bracket, which is round-off-sized relative to the values. The
+         !! worker-count comparison below stays bitwise.
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
       real(wp), allocatable :: c0(:, :), e0(:, :), s0(:, :, :), c1(:, :), e1(:, :), s1(:, :, :)

@@ -1,53 +1,25 @@
-!! MPI bit-identity gate for the JRA55-do-style atmospheric-state provider
-!! (`rdb_atm_state`) + the ocean bulk-flux consumer (`rdb_ocean_bulk_forcing`),
-!! OM3 forcing wave-3 C2c-3b -- PLAN_C2c.md §5 test 6.
+!! MPI bit-identity gate for the JRA55-do-style atmospheric-state provider (`rdb_atm_state`) and
+!! the ocean bulk-flux consumer (`rdb_ocean_bulk_forcing`), for `atm%tas`, `ss%tau_x/tau_y` and
+!! `sf%q_sens`.
 !!
-!! Same bit-identity contract as `test_ocean_decomp_bitid_mpi`: a decomposed
-!! run IS the serial run, cell-for-cell, bitwise -- but scoped to the three
-!! fields this chunk's brief names (`atm%tas`, `ss%tau_x/tau_y`,
-!! `sf%q_sens`) through the LOWER-LEVEL building blocks
-!! (`atm_state_configure`/`atm_state_update` + hand-built `bulk_forcing_t`/
-!! `multilayer_state_t`/`ocean_surface_stress_t`/`ocean_surface_flux_t`,
-!! exactly as `tests/test_ocean_atm_state.F90` and
-!! `tests/test_ocean_bulk_forcing.F90` already exercise them at single rank)
-!! rather than the full production engine -- no bathymetry/EOS/time
-!! integration is needed to reach any of the three decomposition-sensitive
-!! code paths this test exists for:
-!!   1. `atm_state_configure`'s per-rank regrid-weight build
-!!      (`regrid_weights_bilinear`/`_conservative`), which depends on THIS
-!!      rank's own `metrics%geolonT/geolatT` range;
-!!   2. `atm_state_update`'s per-rank windowed file read (the reader's
-!!      `win_i0/win_j0/win_nx/win_ny` override, C2c-1) + blend + regrid +
-!!      scatter into the physical interior;
-!!   3. `bulk_forcing_apply`'s cell-centred stress -> scalar halo -> face
-!!      average -> REAL vector seam refresh (`ocean_seam_refresh_surface_
-!!      stress`) -- the one path here that genuinely crosses an MPI rank
-!!      seam (interior tile-tile faces), as opposed to 1-2 which are
-!!      per-rank-local once each rank's own window is correct.
+!! A decomposed run must equal the serial run cell for cell, bitwise. The test drives the
+!! lower-level building blocks (`atm_state_configure`, `atm_state_update`, `bulk_forcing_apply`)
+!! rather than the full engine, because three decomposition-sensitive paths need no bathymetry,
+!! EOS or time stepping:
+!!   1. the per-rank regrid-weight build (`regrid_weights_bilinear` / `_conservative`), which
+!!      depends on this rank's `metrics%geolonT/geolatT` range;
+!!   2. the per-rank windowed file read, blend, regrid and scatter into the interior;
+!!   3. the stress -> scalar halo -> face average -> vector seam refresh, the only path here that
+!!      crosses an MPI rank seam.
 !!
-!! On EACH launch (ctest runs np = 1, 4):
-!!   1. every physical rank independently builds the SERIAL reference
-!!      (px = py = 1, the whole 12x12 global sector on one logical tile --
-!!      no cross-rank communication, same "run compute_size=1 on every
-!!      rank" trick `test_ocean_decomp_bitid_mpi::run_one` uses);
-!!   2. at nprocs = 4 only, every physical rank ALSO builds the real
-!!      2x2-decomposed run (px = py = 2, crank = this rank) and the four
-!!      ranks genuinely exchange halos;
-!!   3. the decomposed run's owned window (ghosts excluded; the two face
-!!      fields' owned window includes both of the tile's edge faces, same
-!!      convention as `test_ocean_decomp_bitid_mpi::compare`) is compared,
-!!      BITWISE, against the matching slice of the reference.
-!! At nprocs = 1 there is nothing to decompose -- the run is a smoke test
-!! (serial reference built and sane) matching the `_1rank` leg's role for
-!! every other MPI test in this suite that needs >= 2 ranks for real teeth.
+!! Each launch: every rank builds the serial reference (px = py = 1, the whole 12x12 sector on one
+!! tile). At np = 4 each rank also builds the 2x2 decomposed run and exchanges halos. The owned
+!! window is compared bitwise with the reference, and face fields include both edge faces of the
+!! tile. At np = 1 the run is only a smoke test.
 !!
-!! Spatially-varying synthetic JRA-like fields (affine in lon/lat/time,
-!! `tests/test_ocean_atm_state.F90`'s own convention) are written to ONE
-!! shared NetCDF file (all nine CMOR variable names) by rank 0 before either
-!! run, so `uas`/`vas`/`tas`/... -- and hence the bulk-flux outputs -- vary
-!! across the sector and across the rank seam, giving the comparison real
-!! teeth (a spatially UNIFORM field, as the single-rank unit tests use,
-!! would pass even with a broken per-rank window).
+!! Synthetic JRA-like fields (affine in lon, lat and time) are written to one shared NetCDF file by
+!! rank 0 before either run. The field must vary across the sector: a uniform field would pass
+!! even with a broken per-rank window.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_atm_state_mpi
    use, intrinsic :: iso_fortran_env, only: int64

@@ -60,17 +60,12 @@ contains
    end function geo_to_xyz
 
    ! ---- T1: below-join identity vs metrics_fill_spherical ----
-   ! Domain whose TOP corner latitude is still below phi_join => the whole
-   ! grid is plain lon-lat; tripolar metrics must MATCH spherical metrics.
-   !
-   ! Caveat (honest): the tripolar generator builds lengths by GREAT-CIRCLE
-   ! distance (supergrid-reuse path), whereas metrics_fill_spherical uses the
-   ! analytic-derivative form dx = R*cos(lat)*dlon.  A constant-latitude line
-   ! is NOT a great circle, so dxT/areaT differ by the great-circle-vs-rhumb
-   ! discretization (~2-3e-4 relative at dlon=45 deg, shrinking as dlon->0).
-   ! dyT is a meridian (a true great circle) so it matches to roundoff, and
-   ! geography matches EXACTLY (same lon-lat formula).  We assert dyT +
-   ! geography to <1e-12 and dxT/areaT within the great-circle band.
+   ! The domain's top corner lies below phi_join, so the grid is plain lon-lat and the tripolar
+   ! metrics must match the spherical ones. Caveat: the tripolar generator builds lengths as
+   ! great-circle distances, while metrics_fill_spherical uses dx = R*cos(lat)*dlon. A constant-
+   ! latitude line is not a great circle, so dxT and areaT differ by ~2-3e-4 relative at dlon = 45
+   ! deg, shrinking as dlon -> 0. dyT (a meridian) and geography match to round-off. Asserted:
+   ! dyT and geography to <1e-12; dxT and areaT within the great-circle band.
    subroutine test_below_join(error)
       type(error_type), allocatable, intent(out) :: error
       type(ocean_metrics_t) :: mt, ms

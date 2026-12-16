@@ -1,8 +1,6 @@
-!! Unit tests for the C-grid barotropic continuity step
-!! (rdb_continuity Phase 2b — PPM face reconstruction with the
-!! Colella-Woodward monotonic limiter, plus the per-face mass-flux
-!! + flux-divergence + forward-Euler update pipeline).  See
-!! `docs/ROADMAP_OCEAN.md` Phase 2.
+!! Unit tests for the C-grid barotropic continuity step (`rdb_continuity`): PPM face reconstruction
+!! with the Colella-Woodward monotonic limiter, plus the per-face mass-flux, flux-divergence and
+!! forward-Euler update pipeline.
 !!
 !! Cases:
 !!   * Uniform lake at rest — uniform h, zero velocity, h preserved
@@ -175,19 +173,13 @@ contains
    end subroutine test_nonuniform_lake_at_rest
 
    subroutine test_gaussian_hump(error)
-      !! Advect a Gaussian hump rightward by ~its own width over N
-      !! steps, then check (a) the peak amplitude is preserved
-      !! within 5% (PPM has minimal diffusion; 1st-order upwind
-      !! would lose 30-50%), and (b) the peak has moved by
-      !! u*N*dt cells within ±1.
+      !! Advect a Gaussian hump rightward by about its own width over N steps. Check (a) the peak
+      !! amplitude stays within 5% (PPM diffuses little; first-order upwind would lose 30-50%), and
+      !! (b) the peak has moved `u*N*dt` cells within ±1.
       !!
-      !! The kernel uses closed walls + uniform interior u, so the
-      !! right wall accumulates mass and the left depletes (the
-      !! domain is a "pipe with closed ends, fluid flowing inside").
-      !! That accumulation is not what we're testing.  Both peak
-      !! amplitude and peak location are measured in an interior
-      !! window centred on the expected final-peak location, well
-      !! clear of the wall pile-up + drain zones.
+      !! Closed walls with uniform interior u make the right wall pile up mass and the left deplete,
+      !! so amplitude and location are measured in an interior window around the expected peak,
+      !! clear of the wall zones.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(barotropic_state_t) :: bs

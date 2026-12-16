@@ -1,77 +1,22 @@
-!! SERIAL (real single-rank, no MPI) regression for the periodic-seam /
-!! sponge-seam-ghost bug: a periodic axis relaxed by a sponge on the
-!! orthogonal edge must complete on ONE rank with a finite, bounded
-!! closed-budget `mass_out`.  It is a completes-and-finite smoke test
-!! only: it does NOT fail with the fix reverted.  The regression gate is
-!! the MPI-enabled twin (`tests/mpi/test_ocean_decomp_bitid_mpi.F90 ::
-!! periodic_sponge`, `check_periodic_sponge_serial_out`) -- see "Why this
-!! file is a smoke test, not a tight regression" below.
+!! Serial (single-rank, no MPI) smoke test for the periodic-seam / sponge-seam-ghost bug: a periodic
+!! axis relaxed by a sponge on the orthogonal edge must complete on one rank with a finite, bounded
+!! closed-budget `mass_out`. It does not fail with the fix reverted. The regression gate is the MPI
+!! twin (`tests/mpi/test_ocean_decomp_bitid_mpi.F90 :: periodic_sponge`,
+!! `check_periodic_sponge_serial_out`), which compares the single-rank reference with every
+!! decomposed run bit for bit.
 !!
-!! ## The bug
+!! The bug: the post-sponge seam-ghost refresh in `rdb_ocean_dyn.F90` was gated on
+!! `ocean_halo_is_decomposed_x/y()`. On one rank with a periodic axis that gate is false, so the
+!! periodic ghost copies of the relaxed physical cells kept their un-relaxed values, which the
+!! corrector's advection then read. The refresh now runs unconditionally: the halo calls no-op where
+!! nothing is needed and re-wrap a single-rank periodic axis.
 !!
-!! `rdb_ocean_dyn.F90`'s post-sponge seam-ghost refresh used to be gated on
-!! `ocean_halo_is_decomposed_x() .or. ocean_halo_is_decomposed_y()`.  Both
-!! sponges (legacy band + map-driven) relax a tile's PHYSICAL cells only;
-!! the periodic-seam ghost copies of those same physical cells keep the
-!! UN-relaxed value until something refreshes them, and the corrector's
-!! advection reads them before the stage-end exchange.  On a real MPI
-!! decomposition this refresh is unconditionally needed and the old gate
-!! provided it (any valid `px x py` factorization of `nprocs >= 2` has
-!! `px > 1 .or. py > 1`, so the gate was always true there).  On a
-!! genuinely single-rank run with a periodic axis, the gate was FALSE -- no
-!! MPI seam exists, so `ocean_halo_is_decomposed_x/y()` are both false --
-!! and the refresh never ran, even though the periodic axis still needs its
-!! LOCAL wrap redone after the sponge touched only the physical columns.
-!! Measured on the Southern Ocean 1-degree cut: console `Salt out` 1.6e8 on
-!! 1 rank vs -81 on 2 ranks, while `Error` (the closed-budget residual)
-!! stayed at round-off on BOTH -- the stale-ghost flux is self-consistently
-!! integrated into both the real state and the `out` accumulator, so the
-!! closed-budget identity still balances; only the raw `out` term itself is
-!! orders of magnitude off.
-!!
-!! Fix: the refresh in `rdb_ocean_dyn.F90` (~line 4948, guarded by
-!! `sponge_seam`) now runs D0-unconditionally -- `ocean_halo_face_x`/`_y`
-!! and `refresh_tracer_ghosts` already no-op on a single-rank non-periodic
-!! axis, locally re-wrap a single-rank periodic one, and exchange messages
-!! when decomposed, so there is nothing left for a decomposed-only gate to
-!! usefully skip.
-!!
-!! ## Why this file is a smoke test, not a tight regression
-!!
-!! At the Southern Ocean's scale the bug is unmistakable (orders of
-!! magnitude).  On THIS file's toy grid (26x18, `N_STEPS = 48`) it is not:
-!! `mass_out` here is dominated by ordinary discretization noise that is
-!! itself large enough, and platform/compiler-sensitive enough, to swamp
-!! the bug's own signature.  Measured directly while calibrating this file
-!! (gfortran default flags vs nvfortran `-gpu=cc70`, otherwise IDENTICAL
-!! input and step count, EFP-reduced `mass_out` via
-!! `ocean_console_stats_report`'s `snapshot%budget`):
-!!
-!! | build              | fixed        | broken       |
-!! |--------------------|-------------:|-------------:|
-!! | gfortran (host)    | -1.445E-04   | -1.038E-04   |
-!! | nvfortran (GPU)    | -7.900E-06   |  1.103E-04   |
-!!
-!! Neither the MAGNITUDE nor even the SIGN of "fixed vs broken" is stable
-!! across toolchains at this scale, so no fixed threshold here can both (a)
-!! pass on every toolchain this suite runs on and (b) reliably fail without
-!! the fix -- a tight bound would be flaky CI, not a regression gate.  The
-!! MPI-enabled companion case has no threshold to calibrate: it compares
-!! the single-rank reference's closed-budget totals BIT FOR BIT against
-!! every decomposed `px x py` run of the same problem (EFP reproducing
-!! sums make that an exact identity), so the stale-ghost reference
-!! differs from the decomposed runs whenever the fix is reverted.  It can
-!! only do that with something to compare against, i.e. on its 2- and
-!! 4-rank ctest legs (`rdb_test_ocean_decomp_bitid_mpi`, `..._4rank`;
-!! `RDB_ENABLE_MPI=ON` only).  This file exists so the
-!! `RDB_ENABLE_MPI=OFF` build (the default (MPI=OFF) build)
-!! still runs the configuration.
-!!
-!! `periodic_sponge_seam_out_is_finite_and_bounded` therefore only asserts
-!! the run completes and `mass_out` stays finite and under a generous,
-!! toolchain-portable ceiling (`MASS_OUT_CEILING`, comfortably above every
-!! value in the table above).  It catches a NaN or a crash, not the seam
-!! bug itself.
+!! Why only a smoke test: on this 26x18, 48-step toy grid, `mass_out` is dominated by discretisation
+!! noise that varies with the toolchain, so the sign and size of the fixed-versus-broken difference
+!! are not stable, and no fixed threshold can both pass everywhere and reliably fail without the
+!! fix. `periodic_sponge_seam_out_is_finite_and_bounded` therefore asserts only that the run
+!! completes and `mass_out` stays finite and under `MASS_OUT_CEILING`. It catches a NaN or a crash,
+!! not the seam bug itself. The `RDB_ENABLE_MPI=OFF` build still runs this configuration.
 module test_ocean_budget_periodic_sponge_serial
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -96,9 +41,8 @@ module test_ocean_budget_periodic_sponge_serial
    integer, parameter :: N_STEPS = 48
    real(wp), parameter :: DT = 900.0_wp
    real(wp), parameter :: MASS_OUT_CEILING = 1.0e-2_wp
-      !! Generous, toolchain-portable ceiling -- see the module docstring's
-      !! measured noise-floor table (both builds' fixed AND broken values
-      !! sit two-plus orders of magnitude below this).
+      !! Generous and toolchain-portable: well above the discretisation noise of this toy grid, so
+      !! it catches a NaN or a runaway, not the seam bug.
 
    logical :: comm_inited = .false.
 

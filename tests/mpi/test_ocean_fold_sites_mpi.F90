@@ -1,41 +1,22 @@
-!! Distributed tripolar fold (`px > 1`) at the baroclinic / continuity /
-!! stress seam sites, on a real decomposed engine state, vs the serial run.
+!! Distributed tripolar fold (`px > 1`) at the baroclinic, continuity, stress and ice seam sites,
+!! on a real decomposed engine state, compared with the serial run.
 !!
-!! A COMPONENT test, through the production entry points, of every
-!! baroclinic / continuity / stress fold site in isolation, each on a
-!! field whose fold-line row is deliberately NOT projected, so a site that
-!! skipped its fold or its projection fails here even if a stepped run
-!! would mask it (stepped bit-identity: test_ocean_tripolar_fold_mpi and
-!! test_ocean_decomp_bitid_mpi).  On each launch (np 2, 3, 4) and each
-!! factorisation with px > 1 (2x1; 3x1; 4x1 = 8/8/7/7 and 2x2), the binary
-!! runs the same sequence twice — SERIAL reference (px = py = 1, every
-!! rank) and DECOMPOSED —
-!! snapshots every compared field after every operation, and compares each
-!! rank's WHOLE storage window (ghost rows and columns) of the decomposed
-!! run bitwise against the matching window of the reference:
+!! A component test through the production entry points. Each fold site runs on a field whose
+!! fold-line row is deliberately not projected, so a site that skips its fold or its projection
+!! fails here even when a stepped run would mask it. Stepped bit-identity is covered by
+!! `test_ocean_tripolar_fold_mpi` and `test_ocean_decomp_bitid_mpi`. Launches use np 2, 3 and 4
+!! with px > 1 factorisations. The serial reference (px = py = 1) and the decomposed run
+!! snapshot every compared field after every operation, and each rank's whole storage window,
+!! ghosts included, must match the reference bitwise.
 !!
-!!   E   `engine_setup` (cold start): b, bt_H_ref, h, u, v, every hTr —
-!!       the init-time folds, deferred after the host halo on px > 1.
-!!   S   a structured seed + host halo + `ocean_fold_wrap_state`
-!!       (`device_resident=.false.`): the host path of D1/D2/D4.
-!!   then, on the DEVICE-MAPPED state (after `engine_enter_data`), every
-!!   field filled from an index-encoded global function (north ghosts NaN,
-!!   fold-line row unprojected) and pushed to the device before each site:
-!!   D   `ocean_fold_wrap_state`            h, u, v, hTr  (D1, D2, D4)
-!!   C   `ocean_fold_wrap_centre_3d_state`  h, hTr        (C1, D5)
-!!   M   `ocean_fold_wrap_time_means`       u_av, v_av, h_av (D3)
-!!   F   `ocean_fold_north_v_face`          mass_flux_y_layer (C2)
-!!   H   `ocean_seam_refresh_surface_stress` tau_x, tau_y, stress_mag (H1)
-!! and, with sea ice live on the same cap (A7, #143), the ice fold sites:
-!!   I   `ocean_halo_exchange_ice_state`     part_size, m_ice, m_snow,
-!!       enth_ice, sal_ice, enth_snow (T-centre copy, up to ncat*nk_ice slabs)
-!!   T   `ocean_halo_exchange_ice_transport` mca_ice, mca_snow + the above
-!!   X   `ocean_halo_exchange_ice_fluxes`    salt/heat/sw_thru diagnostics
-!!   V   `ocean_fold_wrap_evp_stress` (str_d, str_t T-copy; str_s corner copy)
-!!       + `ocean_fold_wrap_face_pair` (u_ice, v_ice: negate + v fold-row
-!!       projection) -- the EVP pre-loop stress hygiene and subcycle folds
-!! On the GPU build the D..H legs run the device pack/unpack and hand MPI
-!! device buffers, exactly as at step time.
+!!   E        `engine_setup`: init-time folds of b, bt_H_ref, h, u, v and every hTr.
+!!   S        seeded state + host halo + `ocean_fold_wrap_state` (host path, D1/D2/D4).
+!!   D..H     device-mapped state folds: wrap_state (D1, D2, D4), centre_3d (C1, D5),
+!!            time means (D3), north v face (C2), surface stress seam (H1).
+!!   I, T, X  sea-ice fold sites: ice state, transport and flux exchanges.
+!!   V        EVP stress and face-pair folds (`ocean_fold_wrap_evp_stress`,
+!!            `ocean_fold_wrap_face_pair`).
+!! On a GPU build the device legs use the device pack/unpack, as at step time.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_fold_sites_mpi
    use, intrinsic :: iso_fortran_env, only: int64
