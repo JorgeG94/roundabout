@@ -1,72 +1,29 @@
 !! CICE-named sea-ice history diagnostics of the CICE/Icepack-port scheme (roundabout-original).
 module rdb_ocean_diag_ice_cice
-   !! The fills behind the CICE history names under `[ocean.ice] scheme = "cice"`.  They are STEP
-   !! quantities: each fill reads what the LAST ice step left in the flux slot (`ice_flux_t`: the
-   !! merged fluxes, the per-step `[m per step]` thickness bookkeeping, and the post-thermodynamics
-   !! aggregate snapshot `aice_th, vice_th`), the radiation slot (albedo partial sums) and the
-   !! end-of-step category state, and converts it to the CICE history unit.  The WINDOW MEAN over the
-   !! output interval is the diagnostic manager's own `DIAG_OP_MEAN` fold (every fill runs every outer
-   !! step, weighted by the step), so there is no second accumulator: nothing here is state, nothing is
-   !! restart-carried, and nothing is written but the diagnostic buffer (the slots are read only).
-   !! The ice steps every outer step (`ndtd = 1`, ice step = outer step), so the mean over the output
-   !! window is the exact time mean of the per-step values.
+   !! The fills behind the CICE history names under `[ocean.ice] scheme = "cice"`: STEP quantities
+   !! read from the LAST ice step (`ice_flux_t`, the radiation slot, the end-of-step category
+   !! state), converted to the CICE unit. The window mean is the diagnostic manager's
+   !! `DIAG_OP_MEAN`; nothing here is state or restart-carried.
    !!
-   !! **Restart.**  The first output window after a resume is built from the steps taken after the
-   !! resume only (the diagnostic manager's accumulators are not checkpointed, as for every `mean`
-   !! diagnostic).  Each per-step value is a pure function of restart state, so the values themselves
-   !! continue bitwise (`test_cice_diags`, `restart_fills_equal`).
+   !! Per unit GRID-CELL area, as CICE's `congel`/`meltt`/`dvidtt`. Rates are cm/day of thickness
+   !! (`[m per step]*8.64e6/dt`). Flux sums are cell sums, named `_ai` (CICE's un-suffixed fields
+   !! are per ICE area and cannot be divided on a window mean).
    !!
-   !! **Normalisation (the convention of every field here and of the SIS2 path's rates).**  Per unit
-   !! GRID-CELL area, as CICE reports `congel`, `meltt`, `dvidtt` ...: a category quantity is weighted by
-   !! the category's start-of-step area when the cell is merged (`ice_flux_merge_categories`).  The rates
-   !! are in `cm/day` of ice (or snow/water) thickness per cell area, `[m per step] * 8.64e6 / dt`.
-   !! The heat and mass fluxes are the cell sums.  CICE names the cell-weighted flux fields with the
-   !! `_ai` suffix (its un-suffixed `fsens`, `flat`, ... are per unit ICE area, a divide by `aice` that
-   !! cannot be taken on a window mean), so the flux diagnostics carry the `_ai` names.
+   !! Rates (cm/day of thickness): `congel`, `frazil`, `snoice`, `meltt`, `melts` (snow), `meltb`,
+   !! `meltl` (all >= 0); `dvidtt` (thermodynamic volume tendency), `dvidtd` (dynamic),
+   !! `daidtt`/`daidtd` (`aice`, %/day). `Tsfc`: ICE-AREA mean surface temperature (degC). Fluxes (W
+   !! m-2, + down unless noted): `fswdn_ai`, `fswabs_ai`, `fswthru_ai`, `flwup_ai` (net, NEGATIVE),
+   !! `fsens_ai`, `flat_ai`, `fhocn_ai` (+ into the ocean, never frazil), `fresh_ai` (cm/day water,
+   !! + into the ocean), `fsalt_ai` (kg m-2 s-1), `evap_ai` (cm/day, + CONDENSATION) with ice and
+   !! snow parts `evapi_ai`/`evaps_ai`, `albsni` (%, ice-area weighted).
    !!
-   !! **Definitions** (Hunke et al., CICE documentation, "History"; Icepack documentation, "Thermodynamics"):
-   !! | name | definition | unit, sign |
-   !! |---|---|---|
-   !! | `congel` | basal congelation ice growth | cm/day, >= 0 |
-   !! | `frazil` | new ice made from the frazil bank in open water (`frazil_vol`) | cm/day, >= 0 |
-   !! | `snoice` | snow-ice (flooding) formation | cm/day, >= 0 |
-   !! | `meltt` | top ice melt | cm/day, >= 0 (melt is positive) |
-   !! | `melts` | top snow melt, snow thickness | cm/day, >= 0 |
-   !! | `meltb` | basal ice melt | cm/day, >= 0 |
-   !! | `meltl` | lateral ice melt | cm/day, >= 0 |
-   !! | `dvidtt` | `(vice_after_thermo - vice_init)/dt`: thermodynamic ice-volume tendency | cm/day |
-   !! | `dvidtd` | `(vice_end - vice_after_thermo)/dt`: dynamic (advection, ridging, rebin) tendency | cm/day |
-   !! | `daidtt`, `daidtd` | the same for the cell ice area `aice` | %/day |
-   !! | `Tsfc` | ICE-AREA mean of the category snow/ice surface temperature, the freezing point only where there is no ice | degC |
-   !! | `fswdn_ai` | incoming shortwave on the ice, `sw_down*aice_init` (the weight of the merged fluxes) | W m-2, + down |
-   !! | `fswabs_ai` | shortwave absorbed by snow, ice AND the part passed to the ocean (`fswsfc + fswint + fswthru`) | W m-2, + down |
-   !! | `fswthru_ai` | shortwave through the ice into the ocean | W m-2, + down |
-   !! | `albsni` | `sum_n aicen (f_vis alvn + (1-f_vis) alin)`, ice-area weighted, `f_vis = sw_vis_frac` | % |
-   !! | `flwup_ai` | outgoing longwave net of the reflected incoming part (`-eps sigma T^4` form, NEGATIVE) | W m-2, + down |
-   !! | `fsens_ai`, `flat_ai` | sensible and latent heat, atmosphere to surface | W m-2, + down |
-   !! | `fhocn_ai` | heat from ice to ocean (never frazil: that is the ocean's bank) | W m-2, + into the ocean |
-   !! | `fresh_ai` | fresh-water flux ice to ocean, water equivalent (`rhofresh = 1000`); contains `evap` and the rain that falls through the ice | cm/day, + into the ocean |
-   !! | `fsalt_ai` | salt flux ice to ocean | kg m-2 s-1, + into the ocean |
-   !! | `evap_ai` | evaporative water flux of snow plus ice, water equivalent | cm/day, + CONDENSATION (`< 0` is sublimation) |
-   !! | `evapi_ai`, `evaps_ai` | the ICE part and the SNOW part of `evap_ai` | cm/day, same sign |
+   !! Identity, exact to round-off:
+   !! `dvidtt = congel + frazil + snoice - meltt - meltb - meltl + evapi_ai/rhoi` (`evapi_ai` in
+   !! cm/day water, `*1000/rhoi`). Net `evap_ai` is NOT a substitute: snow-covered categories
+   !! condense while snow-free ones sublimate.
    !!
-   !! **The thermodynamic volume identity**, exact to round-off on every cell:
-   !! `dvidtt = congel + frazil + snoice - meltt - meltb - meltl + evapi_ai/rhoi` (the last term with `evapi_ai` in kg m-2 s-1,
-   !! so in cm/day `evapi_ai[cm/day water] * 1000/rhoi`).  The net `evap_ai` is NOT a substitute: a snow-covered category
-   !! takes condensation on its snow while a snow-free one sublimates ice, so `|evap_ai|` neither bounds nor equals the
-   !! ice term (the snapshot tests measured the ice term at 1.9 times `|evap_ai|`).  `dvidtt` also contains whatever the
-   !! ITD cleanup zaps (vanishing categories, the `aice > 1` excess); no rate books that, and `test_cice_diags` asserts
-   !! the identity to round-off so it is zero in the budget cases.  Snow likewise:
-   !! `dvsno_thermo = snowfall - melts + evaps/rhos - snoice*rhoi/rhos` (not diagnosed).
-   !!
-   !! **Albedo from the shortwave fields.**  `albsni` is a snapshot of the scheme's broadband albedo whatever the sun does
-   !! (it reads 69 % with the sun below the horizon), so a window mean of it is not a physical albedo.  The honest, shortwave
-   !! weighted albedo of the ice-covered fraction is formed AFTER averaging, `1 - mean(fswabs_ai)/mean(fswdn_ai)`
-   !! (absorbed by snow, ice and the ocean under it: with `fswthru_ai` the ice-only absorption is
-   !! `mean(fswabs_ai) - mean(fswthru_ai)`).  The diagnostic manager has no per-diagnostic weight, so no daylight-masked
-   !! `albsni` is offered.
-   !!
-   !! **Not provided**: `albice` (needs the bare-ice albedo split).
+   !! Albedo: `albsni` is a snapshot (69 % with the sun down), so its window mean is not physical;
+   !! use `1 - mean(fswabs_ai)/mean(fswdn_ai)`, formed after averaging. Not provided: `albice`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_TH_EVAPI, ICE_TH_EVAPS, ICE_TH_MELTS

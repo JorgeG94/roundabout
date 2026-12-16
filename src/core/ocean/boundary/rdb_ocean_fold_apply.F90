@@ -1,36 +1,24 @@
 !! State-level tripolar north-fold seam application for the ocean dyn-core.
 module rdb_ocean_fold_apply
    !! Orchestration over the pure seam operators in `rdb_ocean_fold`: dereferences the state slots
-   !! (outer-shim per-tracer loop) and calls the explicit-shape fold kernels.
+   !! and calls the explicit-shape fold kernels.
    !!
-   !! Ordering contract: periodic-x is wrapped FIRST, fold SECOND; every fold routine is called AFTER
-   !! the matching periodic wrap so it reads the already cyclically-wrapped corner columns.
+   !! Ordering: periodic-x is wrapped FIRST, fold SECOND; each fold reads the already wrapped corner
+   !! columns.
    !!
-   !! Stagger map:
-   !!   * h_layer, η, tracer c  → centre fold (copy, no sign flip)
-   !!   * a true-vector pair held at centres (the ice's T-cell wind stress) → `ocean_fold_wrap_centre_vector_pair`
-   !!     (centre fold, both components negated)
-   !!   * u_face_x_layer, bt_ubt  → u-face fold (negate — true vector)
-   !!   * v_face_y_layer, bt_vbt  → v-face fold (negate + on-row
-   !!     antisymmetric projection of the fold line, storage row
-   !!     nghost+ny_phys+1 — see the `rdb_ocean_fold` header)
+   !! Stagger map: `h_layer`, `eta`, tracer `c`: centre fold (copy). True-vector pairs held at
+   !! centres (ice T-cell wind stress): `ocean_fold_wrap_centre_vector_pair` (both negated).
+   !! `u_face_x_layer`, `bt_ubt`: u-face fold (negate). `v_face_y_layer`, `bt_vbt`: v-face fold
+   !! (negate, plus the on-row antisymmetric projection of the fold line at storage row
+   !! `nghost+ny_phys+1`; see `rdb_ocean_fold`).
    !!
-   !! Every routine no-ops when `bc%north_fold` is .false. ⇒ non-tripolar
-   !! runs stay bit-identical.  `bc%north_fold` is RANK-LOCAL: true only on
-   !! the rank that owns the physical north edge (`has_north`), so on a
-   !! north-south split the other ranks leave their north ghosts to the MPI
-   !! exchange that precedes every call here (exchange → periodic wrap →
-   !! fold).  See the `rdb_ocean_fold` header for the decomposition limits.
+   !! Every routine no-ops when `bc%north_fold` is false, so non-tripolar runs stay bit-identical.
+   !! `bc%north_fold` is RANK-LOCAL (true only on the rank owning the north edge); the other ranks
+   !! take their north ghosts from the MPI exchange that precedes every call.
    !!
-   !! ## px dispatch
-   !!
-   !! `px = 1` (`ocean_fold_is_distributed()` false): the local kernels,
-   !! textually unchanged.  `px > 1`: every routine becomes ONE collective
-   !! group of the owner-routed exchange (`rdb_ocean_fold_exchange`) over
-   !! the north rank row — all its ranks have `north_fold` set and reach the
-   !! same call — with the same fields, signs and fold-line projection.  The
-   !! optional `device_resident` only matters on that path (host-side setup
-   !! calls pass `.false.`, as for the halo primitives).
+   !! `px = 1` runs the local kernels. `px > 1` makes each routine ONE collective group of the
+   !! owner-routed exchange (`rdb_ocean_fold_exchange`) over the north rank row, with the same
+   !! fields, signs and projection. The optional `device_resident` only matters on that path.
    use rdb_constants, only: wp
    use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_grid, only: hgrid_t

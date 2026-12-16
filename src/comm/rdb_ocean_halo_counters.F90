@@ -1,36 +1,21 @@
-!! Ocean halo-exchange counters — backend-agnostic bookkeeping module.
+!! Ocean halo-exchange counters: backend-agnostic bookkeeping. Deterministic per-category counters,
+!! incremented at SEMANTIC call sites (not inside primitives), a load-independent gate for halo
+!! profiling and tests. Host-side integer scalars (never inside a `do concurrent` or OpenACC
+!! region); no MPI dependency.
 !!
-!! Deterministic per-category exchange counters, incremented at SEMANTIC call sites (not inside
-!! primitives): a load-independent gate for halo-exchange profiling and testing. Host-side
-!! integer scalars (never inside a do concurrent / OpenACC region); no MPI dependency, so they
-!! compile in MPI and single-process configs.
+!! DOUBLE-COUNT PREVENTION: the 3d wrappers do batched single-message exchanges; the grouped
+!! `bt_group_2d` and `ocean_halo_exchange_ml_state` wrappers call the primitives internally.
+!! Suppression is NESTING-SAFE via the depth counter `oh_suppress_depth`
+!! (`oh_count_suppress_on/off`, floored at 0); increments check `oh_suppress_depth > 0` before
+!! bumping.
 !!
-!! DOUBLE-COUNT PREVENTION
-!! =======================
-!! The 3d wrappers (`centre_3d`, `face_x_3d`, `face_y_3d`) do batched single-message exchanges.
-!! The grouped `bt_group_2d` and `ocean_halo_exchange_ml_state` wrappers call the primitives
-!! internally. Suppression is NESTING-SAFE via a depth counter (`oh_suppress_depth`):
-!! `oh_count_suppress_on()` increments it, `oh_count_suppress_off()` decrements it (floored at
-!! 0), and increment routines check `oh_suppress_depth > 0` before bumping. Inside ml_state the
-!! depth stays positive, so inner 3d counters stay suppressed.
+!! CATEGORIES: 10 disjoint, additive counters: `oh_cnt_bt_packed` (one X + one Y round for the whole
+!! set), `oh_cnt_bt_group`, `oh_cnt_bt_u_mid` (mid-substep face_x, BT Pass-2b to 2c),
+!! `oh_cnt_ml_state`, and one per standalone primitive (`oh_cnt_{centre,face_x,face_y}_{2d,3d}`).
 !!
-!! CATEGORIES (10 semantic counters, disjoint and additive):
-!!   oh_cnt_bt_packed   -- packed BT exchange (`ocean_halo_packed_wide`, wide or at the model's
-!!                         own width; the bt_halo = 0 fast loop uses it per substep): ONE X
-!!                         round + ONE Y round for the whole array set
-!!   oh_cnt_bt_group    -- ocean_halo_bt_group_2d grouped exchange
-!!   oh_cnt_bt_u_mid    -- mid-substep bt_ubt face_x exchange (BT Pass-2b→2c)
-!!   oh_cnt_ml_state    -- ocean_halo_exchange_ml_state whole-ML-state exchange
-!!   oh_cnt_centre_2d   -- standalone centre_2d primitive
-!!   oh_cnt_centre_3d   -- standalone centre_3d primitive (batched)
-!!   oh_cnt_face_x_2d   -- standalone face_x_2d primitive
-!!   oh_cnt_face_x_3d   -- standalone face_x_3d primitive (batched)
-!!   oh_cnt_face_y_2d   -- standalone face_y_2d primitive
-!!   oh_cnt_face_y_3d   -- standalone face_y_3d primitive (batched)
-!!
-!! MESSAGE COUNTER (oh_cnt_msgs): total MPI ISENDs posted by the ocean halo MPI backend. NOT
-!! subject to the suppress depth (physical MPI operations). Incremented in `rdb_ocean_halo` on
-!! the decomposed axes only, so it stays zero in non-MPI builds.
+!! MESSAGE COUNTER `oh_cnt_msgs`: total MPI ISENDs posted by the MPI backend. NOT subject to the
+!! suppress depth (physical operations). Incremented in `rdb_ocean_halo` on decomposed axes only, so
+!! zero in non-MPI builds.
 module rdb_ocean_halo_counters
    use, intrinsic :: iso_fortran_env, only: int64
    use pic_strings, only: to_string
