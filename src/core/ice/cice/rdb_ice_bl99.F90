@@ -23,83 +23,29 @@ module rdb_ice_bl99
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and Untersteiner
    ! (1971, JGR 76 1550); Pringle et al. (2007, JGR 112 C04017).
    !
-   !! **Column and rows.**  Rows are top-down: row 1 is the surface/snow dummy,
-   !! rows `2..nslyr+1` the snow layers, rows `nslyr+2..nslyr+nilyr+1` the ice
-   !! layers (`k = 1` the TOP ice layer, the documented exception to the
-   !! ocean's bottom-up rule).  `kh(1:nmat)`, `nmat = nilyr + nslyr + 1`, are the
-   !! interface conductances [W/m2/K]: `kh(1)` snow top, `kh(1+nslyr)` the
-   !! snow/ice interface (or the ice top without snow), `kh(nmat)` the ice
-   !! base.  They are evaluated once per step from the start-of-step
-   !! temperatures and held fixed over the iteration.
+   !! **Column and rows.** Rows are top-down: row 1 is the surface/snow dummy, rows `2..nslyr+1` snow, then ice
+   !! (`k = 1` the TOP ice layer, the documented exception to the bottom-up rule). `kh(1:nmat)`, `nmat = nilyr + nslyr + 1`,
+   !! are interface conductances [W/m2/K], evaluated once per step and held fixed over the iteration.
    !!
-   !! **Conductivity.**  `ICE_CONDUCT_MU71`:
-   !! `kice + betak*S/min(-puny, T)` (Maykut and Untersteiner 1971 with the
-   !! Wettlaufer 1991 constants, `betak = 0.13`); `ICE_CONDUCT_BUBBLY`
-   !! (Pringle et al. 2007): `(2.11 - 0.011*T + 0.09*S/min(-puny, T))*rhoi/917`;
-   !! both floored at `ICE_KIMIN = 0.10`.  Interface values are harmonic means
-   !! `2*k1*k2/((k1+k2)*h)` of equal-thickness layers; the ends are `2*k/h`.
+   !! **Conductivity.** `ICE_CONDUCT_MU71`: `kice + betak*S/min(-puny, T)` (Maykut and Untersteiner 1971; `betak = 0.13`).
+   !! `ICE_CONDUCT_BUBBLY` (Pringle et al. 2007): `(2.11 - 0.011*T + 0.09*S/min(-puny, T))*rhoi/917`. Both floored at
+   !! `ICE_KIMIN = 0.10`. Interfaces are harmonic means `2*k1*k2/((k1+k2)*h)`.
    !!
-   !! **Matrix rows** (backward Euler, `etai = dt/(rhoi*ci*hilyr)`):
-   !! `-etai*kh(k)*T(k-1) + (1 + etai*(kh(k)+kh(k+1)))*T(k) - etai*kh(k+1)*T(k+1)
-   !! = Tinit + etai*Iswabs`, the bottom row adding `etai*kh*Tbot`.  A COLD
-   !! surface adds the Newton-linearised surface balance as row 1 (or as the
-   !! ice-top row without snow): `(dfsurf_dT - kh)*Tsf + kh*T1 = dfsurf_dT*Tsf_old
-   !! - fsurfn`.  A MELTING surface (`l_cold = .false.`) pins `Tsf` and moves the
-   !! `kh*Tsf` term to the right-hand side of the top layer, zeroing its
-   !! sub-diagonal.  Properties the scheme guarantees (tested): the sum of a
-   !! row's three coefficients is `1` for every layer row whose two interfaces
-   !! both couple to unknown neighbours (a uniform temperature is a fixed point
-   !! of the interior), `1 + etai*kh(nmat)` for the bottom ice row and
-   !! `1 + etai*kh(top)` for a layer whose top neighbour is the pinned `Tsf`
-   !! (the excess is exactly the coupling moved to the right-hand side), and
-   !! `dfsurf_dT` for the cold surface row; the layer rows are strictly
-   !! diagonally dominant, so the Thomas solve needs no pivoting.
-   !! The `nslyr > 1` branches (interior snow interfaces and rows) cannot run while
-   !! `ICE_NSLYR_MAX = 1`, so they are untested. The `calc_Tsfc = .false.` builder is not
-   !! provided (the configuration refuses it).
+   !! **Matrix.** Backward Euler, `etai = dt/(rhoi*ci*hilyr)`. Interior rows sum to 1; rows next to the pinned `Tsf` or the
+   !! bottom carry the excess `etai*kh`. A cold surface adds the Newton-linearised balance as row 1; a melting surface
+   !! (`l_cold = .false.`) pins `Tsf`. Layer rows are strictly diagonally dominant, so the Thomas solve needs no pivoting.
+   !! The `nslyr > 1` branches are untested (`ICE_NSLYR_MAX = 1`); `calc_Tsfc = .false.` is refused by configuration.
    !!
-   !! **The iteration** (`ice_temperature_changes`, `calc_Tsfc = .true.`).
-   !! Conductances are evaluated once from the start-of-step temperatures.
-   !! Each pass (at most `nitermax = 100`) updates the brine heat capacity
-   !! `ci = cp_ice - Lfresh*Tmlt/(T*T_init)` from the latest iterate and the
-   !! start value (the energy-conserving trick of BL99, their eq. 6-7), evaluates
-   !! the bulk surface flux and its derivative at `Tsf`, the conductive flux
-   !! `fcondtopn = kh_top*(Tsf - T_top)`, resets `Tsf = -puny` when a
-   !! non-negative `Tsf` would need `fsurfn < fcondtopn` (the surface wants to
-   !! cool, so the cold branch is re-entered), builds the rows of the COLD
-   !! (`Tsf < 0`, an unknown) or MELTING (`Tsf = 0`, a pinned boundary value)
-   !! branch and solves.  The result is then limited and tested against five
-   !! conditions: (1) `Tsf > puny` is reset to 0 (and the interior averaged
-   !! with its start values), (2) an oscillating `Tsf` (`-dTsf/dTsf_prev > 0.5`)
-   !! halves `dTsf` and averages, (3) `|dTsf| <= 5e-4`, (4) `Tsf >= 0` needs
-   !! `fsurfn >= fcondtopn`, (5) the energy error `ferr <= 0.9*ferrmax`
-   !! (`ferrmax = 1e-3 W/m2`; with brine the scheme conserves only to this bound,
-   !! not to round-off).  With brine, layer and snow temperatures are limited at
-   !! their melting temperatures (snow at 0), the excess enthalpy `dqmat`
-   !! leaves through the bottom flux (`fcondbot += einex_sfc_calc/dt`) and the
-   !! conductance of limited layers is reduced when condition (5) fails.
-   !! After convergence the fluxes are corrected for the last `Tsf` update
-   !! (`flwoutn += dTsf_prev*dflwout_dT`, likewise sensible and latent).
-   !! `sw_redist` first moves shortwave absorbed in a layer beyond `sw_frac`
-   !! of what warms it to melting up into `fswsfc` (bounded by `fswint`).
-   !! Not converged after `nitermax` passes sets `ICE_ERR_TSFC_NOCONV` and returns the last
-   !! iterate (with the post-loop flux correction applied; NOCONV is fatal, so that is not
-   !! observable). `zqin`, `zqsn` and the flux outputs are written, never read. Non-finite
-   !! INPUT sets `ICE_ERR_NONFINITE` before anything is written; a non-finite intermediate sets
-   !! it and returns with the outputs unspecified (the caller does not commit a column with a
-   !! fatal bit). The solver works on its in/out arguments in place; constants are validated
-   !! once at configure, not per call. Scope: `calc_Tsfc = .true.`,
-   !! `semi_implicit_Tsfc = .false.`.
+   !! **Iteration** (`ice_temperature_changes`, `calc_Tsfc = .true.`): at most `nitermax = 100` passes. Each pass updates
+   !! the brine heat capacity `ci = cp_ice - Lfresh*Tmlt/(T*T_init)` (Bitz and Lipscomb 1999, eq. 6-7), evaluates the surface
+   !! flux at `Tsf`, and solves the COLD (`Tsf < 0`) or MELTING (`Tsf = 0`) rows. Five tests follow: (1) `Tsf > puny`
+   !! resets to 0; (2) an oscillating `Tsf` (`-dTsf/dTsf_prev > 0.5`) halves `dTsf`; (3) `|dTsf| <= 5e-4`; (4) `Tsf >= 0`
+   !! needs `fsurfn >= fcondtopn`; (5) energy error `ferr <= 0.9*ferrmax` (`ferrmax = 1e-3 W/m2`; with brine the scheme
+   !! conserves only to this bound). Not converged after `nitermax` sets `ICE_ERR_TSFC_NOCONV` (fatal). Non-finite input
+   !! sets `ICE_ERR_NONFINITE` before any write.
    !!
-   !! **Kernel contract.**  Every procedure is `pure` with `!$acc routine seq`,
-   !! explicit-shape dummies sized by the layer counts (callers pass arrays of
-   !! at least that size, typically `ICE_NMAT_MAX`), no allocation.  Constants
-   !! arrive in the `ice_constants_t` bundle.  `ierr` is only OR-ed into: a
-   !! non-finite input, a layer count outside `1..ICE_NILYR_MAX`
-   !! (`1..ICE_NSLYR_MAX` for snow), a non-positive layer thickness where it is
-   !! divided by, or a singular pivot sets `ICE_ERR_NONFINITE` (the registry has
-   !! no better-fitting bit) and the output arrays are left untouched.  The
-   !! entry checks are what stop NaN from being laundered by `min`/comparisons.
+   !! **Kernel contract.** Every procedure is `pure` with `!$acc routine seq`, explicit-shape, no allocation. Constants come
+   !! from `ice_constants_t`. `ierr` is only OR-ed into; the entry checks stop NaN from being laundered by `min`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
@@ -510,20 +456,12 @@ contains
                                            fswsfc, fswint, Sswabs, Iswabs, zqin, zTin, zqsn, zTsn, Tsf, &
                                            fsensn, flatn, flwoutn, fsurfn, fcondtopn, fcondbot, &
                                            einex_sfc_flux, diag, ierr)
-      !! New snow/ice temperatures, surface temperature and the conductive
-      !! fluxes of one column over `dt` (see the module header).  Layers are
-      !! top-down.  Inputs: atmosphere `rhoa, flw, potT, Qa, shcoef, lhcoef`,
-      !! `emissivity`, the surface balance selector `sfc_kind` (`sf_0, dsf_dT`
-      !! only for the linear test surface), `conduct`, `l_brine`, the
-      !! `sw_redist` switch and its `sw_frac, sw_dtemp`, `nitermax`, the layer
-      !! thicknesses, salinities, `Tbot` (ice base temperature) and `einit`
-      !! (initial column enthalpy, J/m2).  In/out: absorbed shortwave `fswsfc,
-      !! fswint, Sswabs, Iswabs` (changed only by `sw_redist`), enthalpies
-      !! `zqin, zqsn` [J/m3], temperatures `zTin, zTsn` and `Tsf` (the start
-      !! value on entry).  Outputs: `fsensn, flatn, flwoutn` (downward
-      !! positive, as the surface flux), `fsurfn` (net surface flux excluding
-      !! the conduction), `fcondtopn, fcondbot` [W/m2], `einex_sfc_flux`
-      !! (zero for `calc_Tsfc`).  `diag = (iterations, ferr, dTsf_prev)`.
+      !! New snow/ice temperatures, surface temperature and conductive fluxes of one column over `dt`
+      !! (layers top-down). Inputs: atmosphere forcing, `sfc_kind`, `Tbot`, `einit` [J/m2], `nitermax`.
+      !! In/out: `fswsfc, fswint, Sswabs, Iswabs` (changed only by `sw_redist`), enthalpies `zqin, zqsn`
+      !! [J/m3], temperatures `zTin, zTsn`, `Tsf` (start value on entry). Outputs: `fsensn, flatn, flwoutn`
+      !! (downward positive), `fsurfn` (net surface flux excluding conduction), `fcondtopn, fcondbot`
+      !! [W/m2], `einex_sfc_flux` (zero for `calc_Tsfc`). `diag = (iterations, ferr, dTsf_prev)`.
       !$acc routine seq
       integer, intent(in) :: nilyr, nslyr
       real(wp), intent(in) :: dt, rhoa, flw, potT, Qa, shcoef, lhcoef
@@ -857,17 +795,10 @@ contains
                                                 fswsfc, fswint, Sswabs, Iswabs, zqin, zTin, zqsn, zTsn, Tsf, &
                                                 fsensn, flatn, flwoutn, fsurfn, fcondtopn, fcondbot, &
                                                 einex_sfc_flux, niter, ierr)
-      !! The category `(i, j, n)` of grid-shaped state arrays through
-      !! `ice_temperature_changes`: the driver shape
-      !! `do concurrent (n = 1:ncat, j = js:je, i = is:ie)`.  The column is
-      !! gathered ONCE into column-sized locals (the layer arrays are strided
-      !! `(nx, ny, ncat, nlyr)`, the core wants contiguous layers), solved with
-      !! the whole iteration inside, and scattered once.  State arrays are
-      !! updated in place; the atmosphere and the controls are scalars (the
-      !! caller reads its per-cell fields at `(i, j)`).  `niter` (integer) receives the
-      !! pass count; `ierr(i, j, n)` is OR-ed into.  On an error the state
-      !! arrays are untouched (non-finite input) or hold the last iterate
-      !! (`ICE_ERR_TSFC_NOCONV`), as for the core routine.
+      !! The category `(i, j, n)` of grid-shaped state arrays through `ice_temperature_changes`, driven
+      !! by `do concurrent (n, j, i)`. The column is gathered once into contiguous column locals, solved,
+      !! and scattered once. `niter` receives the pass count; `ierr(i, j, n)` is OR-ed into. On an error the
+      !! state arrays are untouched (non-finite input) or hold the last iterate (`ICE_ERR_TSFC_NOCONV`).
       !$acc routine seq
       integer, value :: i, j, n
          !! Loop indices BY VALUE: by reference, nvfortran -stdpar=gpu reads the wrong cells.

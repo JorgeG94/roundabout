@@ -25,41 +25,26 @@ module rdb_ice_remap_flux
    ! the four-point cubic formula of Stroud (1971, Approximate Calculation of
    ! Multiple Integrals, section 8.8, formula 3.1).
    !
-   !! This module integrates the limited linear reconstruction over each
-   !! departure triangle, forms one flux per edge/category/field, and updates
-   !! area and tracers from flux divergence. For an edge,
-   !! `F_e(i,j) = sum_s area_e(i,j,s)*<R_(i+di,j+dj), triangle_s>`;
-   !! north edges are analogous, and
-   !! `delta(field*area) = -(F_e(i,j)-F_e(i-1,j)+F_n(i,j)-F_n(i,j-1))`.
-   !! Triangle areas remain signed, including negative inflow areas, and each
-   !! edge flux is stored once and shared by its two cells.
+   !! This module integrates the limited linear reconstruction over each departure triangle, forms one flux per edge,
+   !! category and field, and updates area and tracers from flux divergence. For an edge,
+   !! `F_e(i,j) = sum_s area_e(i,j,s)*<R_(i+di,j+dj), triangle_s>`; north edges are analogous, and
+   !! `delta(field*area) = -(F_e(i,j)-F_e(i-1,j)+F_n(i,j)-F_n(i,j-1))`. Triangle areas are signed; each edge
+   !! flux is stored once and shared by its two cells.
    !!
-   !! Triangle means use Stroud's four-point cubic rule (Stroud 1971,
-   !! section 8.8, formula 3.1): centroid weight `-9/16`, and points
-   !! `C + (2/5)*(P_k-C)` with weight `25/48` each. It is exact through
-   !! degree three, covering mass, type-1 `m*T`, and type-2 `m*P*T`.
-   !! Tracers are integrated in hierarchy order using their parent from the
-   !! same source cell; no tracer-count-sized per-thread workspace is needed.
+   !! Triangle means use Stroud's four-point cubic rule (1971, section 8.8, formula 3.1): centroid weight `-9/16`,
+   !! points `C + (2/5)*(P_k-C)` with weight `25/48`. Exact through degree three (mass, `m*T`, `m*P*T`).
+   !! Tracers are integrated in hierarchy order from their parent in the same source cell.
    !!
-   !! The update uses `m_new = m - div(F)/A`: values in `[-puny,0)` clip
-   !! to zero, values below `-puny` are counted (`nneg`) and make the driver
-   !! refuse the step. For positive `m_new`, type 1 recovers
-   !! `T_new = (m*T-div(F_T)/A)/m_new`; type 2 recovers
-   !! `T_new = (m*P*T-div(F_T)/A)/(m_new*P_new)` when `abs(P_new) > 0`,
-   !! otherwise zero. Non-finite results are counted.
-   !! Exactly zero field/base flux copies the old value, preserving bitwise
-   !! no-op behavior. Area tracers in `(0,puny]` are retained for cleanup.
-   !! Conservation is to round-off; monotonicity comes from the limited
-   !! reconstruction and is checked by `transport_check`.
+   !! Update: `m_new = m - div(F)/A`. Values in `[-puny,0)` clip to zero; below `-puny` they are counted (`nneg`)
+   !! and the driver refuses the step. For `m_new > 0`: type 1 gives `T_new = (m*T-div(F_T)/A)/m_new`; type 2 gives
+   !! `T_new = (m*P*T-div(F_T)/A)/(m_new*P_new)` when `abs(P_new) > 0`, else zero. Non-finite results are counted.
+   !! Exactly zero flux copies the old value (bitwise no-op). Area tracers in `(0,puny]` are kept for cleanup.
+   !! Conservation is to round-off; monotonicity comes from the limited reconstruction (`transport_check`).
    !!
-   !! Geometry is built once; reconstruction, edge fluxes, update, and clip
-   !! ledger run by category batches (`0` is open water). Edge kernels cover
-   !! east `E(is-1:ie,js:je)` and north `N(is:ie,js-1:je)` separately.
-   !! `nb = ncat+1` is the one-batch default; smaller batches preserve
-   !! bitwise results while reducing flux-buffer memory. Owned inputs require
-   !! two packed-data ghost rings, the reconstruction uses one ring, geometry
-   !! requires three, and outputs cover owned cells only; the minimum window
-   !! is `is >= 4`, `ie <= nx-3` (likewise in `j`, `REMAP_CFG_RANGE`).
+   !! Geometry is built once; reconstruction, edge fluxes, update and clip ledger run by category batches (`0` is
+   !! open water). `nb = ncat+1` is the one-batch default; smaller batches keep results bitwise. Owned inputs need
+   !! two packed ghost rings (geometry three); the minimum window is `is >= 4`, `ie <= nx-3` (likewise `j`,
+   !! `REMAP_CFG_RANGE`).
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -594,17 +579,12 @@ contains
    pure subroutine remap_ledger_cell(i, j, n, b, nx, ny, ncat, ntrace, nb, nq1, nq2, nqs, puny, tracer_type, depend, &
                                      tarea, aim, trm, mflx_e, mflx_n, mtflx_e, mtflx_n, &
                                      nclip, clip_area, d_vi, d_vs, d_ei, d_es)
-      !! What the guards of `remap_update_impl` create or drop in category `n` (batch slot `b`) of cell
-      !! `(i, j)`: `nclip` (1 if the new area fell in `[-puny, 0)` and was set to 0), the area created, and the
-      !! content (ice and snow volume, ice enthalpy `nq1..nq2`, snow enthalpy `nqs`: `trm` indices) of the tracer
-      !! products left behind where the new area is 0 or a type-2 tracer's parent is 0, times the cell area.  It
-      !! re-forms the new area from the fluxes the update read (the same expression).  THE FRAME OF THE ENERGY: the ice
-      !! enthalpy is summed over the `nq2 - nq1 + 1 = nilyr` layer tracers and divided by `nilyr` (each layer holds
-      !! `1/nilyr` of the volume), i.e. it is `sum_k q_k V/nilyr`, the SAME frame as the ledger's state energy; the
-      !! snow enthalpy is the one tracer `nqs` (`nslyr = 1`, the transport refuses more) in the packed frame (shifted
-      !! by `rhos Lfresh`).  With more than one snow layer the snow sum would need the same `1/nslyr`.  The ONE statement of the
-      !! arithmetic, shared by the reducing kernel (`remap_ledger_impl`) and the per-cell record
-      !! (`remap_ledger_cells_impl`).
+      !! What the guards of `remap_update_impl` create or drop in category `n` (batch slot `b`) of cell `(i, j)`:
+      !! `nclip` (1 if the new area fell in `[-puny, 0)` and was set to 0), the area created, and the content
+      !! (volumes, ice enthalpy `nq1..nq2`, snow enthalpy `nqs`) left where the new area or a type-2 parent is 0,
+      !! times cell area. Ice enthalpy is `sum_k q_k V/nilyr` (the ledger's energy frame); snow is the one tracer
+      !! `nqs` (`nslyr = 1`; more would need `1/nslyr`, and transport refuses them), shifted by `rhos Lfresh`.
+      !! One statement of the arithmetic, shared by `remap_ledger_impl` and `remap_ledger_cells_impl`.
       !$acc routine seq
       integer, value :: i, j, b
       integer, intent(in) :: n
@@ -852,20 +832,13 @@ contains
 
    subroutine remap_advect(ws, wso, gw, rb, fw, is, ie, js, je, dt, puny, u, v, dxU, dyU, HTE, HTN, tarea, earea, narea, &
                            epm, npm, uvm, hm, ice_err, nbad, nneg, ngeo, nrecon, nlaunch, ledger, cfg, seam)
-      !! Advect the packed fields of `ws` into `wso` over the owned cells
-      !! `is:ie, js:je`: geometry (six launches plus the error fold), the input check (one), then
-      !! per category batch the fluxes (two), the update (one) and the ledger (one).  `wso` is
-      !! written on the owned cells only.  `cfg /= REMAP_CFG_OK`: nothing was
-      !! run.  `ngeo(1:3)` counts the cells whose geometry raised
-      !! `ICE_ERR_TRANSPORT_CFL`, `ICE_ERR_NONFINITE`, `ICE_ERR_TRANSPORT_CONSERV`
-      !! on the windows the geometry writes, `is-1:ie, js-1:je` (the bits are also ORed into `ice_err`); when any is nonzero the run
-      !! stops after the geometry (nothing else is formed, `wso` untouched).
-      !! `nrecon` is the non-finite count of the reconstruction's read ring (the
-      !! caller turns it into `ICE_ERR_NONFINITE`; `wso` untouched; the ring has no cell of its
-      !! own, so the driver marks the FIRST OWNED cell, not the offender).  `ledger` is what the update's
-      !! guards create or drop (`remap_ledger_t`).  `nbad`,
-      !! `nneg` as the upwind kernel.  `nlaunch` counts the launches issued.
-      !! Every array must be device-present on an offload build.
+      !! Advect the packed fields of `ws` into `wso` over owned cells `is:ie, js:je`: geometry (six launches and
+      !! the error fold), the input check, then per category batch the fluxes, update and ledger. `cfg /= REMAP_CFG_OK`:
+      !! nothing runs. `ngeo(1:3)` counts geometry cells raising `ICE_ERR_TRANSPORT_CFL`, `ICE_ERR_NONFINITE`,
+      !! `ICE_ERR_TRANSPORT_CONSERV` on `is-1:ie, js-1:je` (also ORed into `ice_err`); any nonzero stops the run
+      !! after the geometry. `nrecon` counts non-finite reconstruction reads: `wso` is untouched and the first owned
+      !! cell is marked `ICE_ERR_NONFINITE`. `ledger` is `remap_ledger_t`; `nbad`, `nneg` as the upwind kernel.
+      !! All arrays are device-present on offload builds.
       type(transport_workspace_t), intent(in) :: ws
       type(transport_workspace_t), intent(inout) :: wso
       type(remap_geom_workspace_t), intent(inout) :: gw

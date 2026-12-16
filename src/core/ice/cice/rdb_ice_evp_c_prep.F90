@@ -1,39 +1,24 @@
 module rdb_ice_evp_c_prep
-   !! Sea-ice C-grid EVP dynamics: the per-step preparation (masses, ice-free
-   !! masks, forcing terms at the E/N points, ice strength), the all-scalar
-   !! constants derived from `ice_dyn_params_t`, and the persistent work/state
-   !! type of the solver in `rdb_ice_evp_c`.  Hunke and Dukowicz (1997), Hunke
-   !! (2001), Bouillon et al. (2013) for the revised EVP, Lemieux et al. (2024)
-   !! for the C-grid discretisation.
+   !! Sea-ice C-grid EVP dynamics: the per-step preparation (masses, ice-free masks, forcing at E/N, ice
+   !! strength), the all-scalar constants from `ice_dyn_params_t`, and the persistent work/state type of the
+   !! solver in `rdb_ice_evp_c`. Hunke and Dukowicz (1997), Hunke (2001), Bouillon et al. (2013) for the
+   !! revised EVP, Lemieux et al. (2024) for the C-grid. Roundabout port of the CICE6 `grid_ice = 'C'`
+   !! preparation (BSD-3, see `NOTICE`).
    !!
-   !! Roundabout port of the CICE6 `grid_ice = 'C'` preparation
-   !! (BSD-3, see `NOTICE`).
-   !!
-   !! **Index convention.**  Everything is addressed by the ice names of
-   !! `rdb_ice_cgrid_metrics`: an `(nx, ny)` array holds, at `(i, j)`, the value
-   !! at the T cell `T(i,j)`, its EAST face `E(i,j)`, its NORTH face `N(i,j)` or
-   !! its NE corner `U(i,j)`.  Only three arrays are shifted, because they ARE
-   !! the ocean's staggered arrays: `u(nx+1, ny)` (`E(i,j) = u(i+1,j)`),
-   !! `v(nx, ny+1)` (`N(i,j) = v(i,j+1)`) and the persistent corner stress
+   !! **Index convention.** Each `(nx, ny)` ice-name array holds at `(i, j)` the value at `T(i,j)`, `E(i,j)`,
+   !! `N(i,j)` or `U(i,j)`. Three arrays are shifted, because they ARE the ocean's staggered arrays:
+   !! `u(nx+1, ny)` (`E(i,j) = u(i+1,j)`), `v(nx, ny+1)` (`N(i,j) = v(i,j+1)`), and the persistent corner stress
    !! `stress12U(nx+1, ny+1)` (`U(i,j) = stress12U(i+1,j+1)`).
    !!
-   !! **Ranges.**  The owned T cells are `is:ie x js:je`.  The solver needs the
-   !! ghost ring of the T-cell state to be valid out to 3 cells and the face
-   !! pair `(u, v)` to be valid out to 3 faces beyond the owned ones (the
-   !! corner stress `stress12U(U(is-1,.))` needs the T viscosity of `T(is-1,.)`,
-   !! whose Delta needs the shear of the corner `U(is-2,.)`): `nghost >= 3`
-   !! (`is >= 4`), which is also the multi-rank minimum of the ocean.
-   !! Every derived quantity of the ghost rings is recomputed locally from the
-   !! haloed faces; nothing but `(u, v)` is exchanged, once per subcycle
-   !! (see `rdb_ice_evp_c`).
+   !! **Ranges.** Owned T cells are `is:ie x js:je`. The solver needs the T-cell ghost ring valid out to 3 cells
+   !! and `(u, v)` valid out to 3 faces beyond the owned ones: `nghost >= 3` (`is >= 4`), the multi-rank minimum
+   !! of the ocean. Derived ghost quantities are recomputed locally from the haloed faces; only `(u, v)` is
+   !! exchanged, once per subcycle (see `rdb_ice_evp_c`).
    !!
-   !! **Masks and means.**  Concentration, mass, Coriolis-scaled mass and the
-   !! drag factor at E, N and U are the masked, area-weighted means of the
-   !! neighbouring T cells (weights `hm * tarea`); the ice-free mask is
-   !! `mask .and. a > dyn_area_min .and. m > dyn_mass_min`; the T mask is the
-   !! 3x3 dilation of the cells that pass it (so a stress is computed one cell
-   !! beyond the ice edge).  A face that becomes ice-covered starts at the
-   !! ocean velocity.
+   !! **Masks and means.** Concentration, mass and drag at E, N and U are masked, area-weighted means of the
+   !! neighbouring T cells (weights `hm * tarea`). The ice-free mask is `mask .and. a > dyn_area_min .and.
+   !! m > dyn_mass_min`; the T mask is its 3x3 dilation (a stress is computed one cell beyond the ice edge).
+   !! A face that becomes ice-covered starts at the ocean velocity.
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use rdb_constants, only: wp
    use rdb_ice_params, only: ice_params_t, ice_constants_t, ice_ridge_params_t, &
@@ -387,24 +372,14 @@ contains
                              tarea, epm, npm, &
                              fcorE, fcorN, strairxE, strairyN, ss_tltxE, ss_tltyN, &
                              uocnE, vocnN, u, v, ice_err)
-      !! Once-per-step preparation: masses, ice-free masks, strength, the
-      !! forcing at E and N, the new-ice start velocity.  Call BEFORE the face
-      !! halo of `(u, v)`.
-      !!
-      !! Inputs at T (`hm` = the wet-T mask, real 0/1, ghost band included,
-      !! `aice_init` = concentration at the START of the thermodynamic step,
-      !! the one the CICE dynamics averages; `aice` the current one, which
-      !! decides the dilated mask): see the argument comments.  At E and N:
-      !! `epm/npm` the open masks (the corner ice mask is built from `hm`, see `prep_corner_impl`), `fcorE/fcorN` the Coriolis parameter,
-      !! `strairxE` the x wind stress on the ice at E, `strairyN` the y one at
-      !! N, `ss_tltxE/ss_tltyN` the sea-surface slope along the face,
-      !! `uocnE` (x) / `vocnN` (y) the ocean surface velocity component ALONG
-      !! the face (the new-ice start; the tangential components enter only the
-      !! drag and are read by `ice_evp_c_substep`).  `u`, `v` are updated in place (zero
-      !! where the face carries no ice).  Strength is `ice_compute_strength`
-      !! (Rothrock 1975 / Hibler 1979, D6.1) over the dilated mask.
-      !! The sea-surface tilt force is `-gravit * mass * slope` (`ssh_stress =
-      !! "coupled"`).
+      !! Once-per-step preparation: masses, ice-free masks, strength, forcing at E and N, the new-ice start
+      !! velocity. Call BEFORE the face halo of `(u, v)`. `aice_init` is the concentration at the START of the
+      !! thermodynamic step (the one the dynamics averages); `aice` (current) decides the dilated mask.
+      !! At E/N: `epm/npm` open masks; `fcorE/fcorN` Coriolis; `strairxE/strairyN` wind stress; `ss_tltxE/ss_tltyN`
+      !! sea-surface slope; `uocnE`/`vocnN` ocean velocity ALONG the face (tangential parts enter only the drag,
+      !! read by `ice_evp_c_substep`). `u, v` are updated in place (zero where no ice). Strength is
+      !! `ice_compute_strength` (Rothrock 1975; Hibler 1979) over the dilated mask. Sea-surface tilt is
+      !! `-gravit * mass * slope` (`ssh_stress = "coupled"`).
       type(ice_evp_c_work_t), intent(inout) :: w
       type(ice_evp_c_const_t), intent(in) :: k
       integer, intent(in) :: nx, ny, ncat, is, ie, js, je

@@ -1,37 +1,27 @@
 !! Radiation state slot of the CICE-port sea ice (roundabout-original).
 module rdb_ice_rad_state
-   !! `ice_rad_state_t` holds the per-step OUTPUTS of the CCSM3 shortwave driver
-   !! (`rdb_ice_radiation`; Briegleb et al. 2004, NCAR/TN-463+STR), laid out as
-   !! structure-of-arrays with the horizontal indices FIRST:
+   !! `ice_rad_state_t` holds the per-step OUTPUTS of the CCSM3 shortwave driver (`rdb_ice_radiation`;
+   !! Briegleb et al. 2004), structure-of-arrays, horizontal indices FIRST:
    !!
    !! | array | shape | unit | role |
    !! |---|---|---|---|
-   !! | `alvn, alin` | (nx,ny,ncat) | 1 | category albedo, visible / near-IR (direct == diffuse here: ONE value per band; the four coupler names are aliases at the seam) |
-   !! | `fswsfcn, fswintn, fswthrun` | (nx,ny,ncat) | W m-2 of category area | absorbed at the surface / in the interior / transmitted to the ocean |
+   !! | `alvn, alin` | (nx,ny,ncat) | 1 | category albedo, visible / near-IR (direct == diffuse: one value per band) |
+   !! | `fswsfcn, fswintn, fswthrun` | (nx,ny,ncat) | W m-2 of category area | absorbed at surface / interior / transmitted to ocean |
    !! | `Iswabsn` | (nx,ny,ncat,nilyr) | W m-2 | absorbed in ice layer k (`k = 1` TOP) |
-   !! | `alv_ai, ali_ai` | (nx,ny) | 1 | partial sums `sum_n aicen*albedo_n` over the ice categories: not divided by the ice area, no open water (see below) |
+   !! | `alv_ai, ali_ai` | (nx,ny) | 1 | partial sums `sum_n aicen*albedo_n` over ice categories (not divided by ice area; no open water) |
    !! | `errn` | int32 (nx,ny,ncat) | | per-category error word, merged into the cell word by the aggregate sweep |
    !!
-   !! **Aggregate.**  A grid-cell albedo is `alv_ai + aice0*(ocean albedo)`; an ice-only mean is `alv_ai/aice`.
+   !! **Aggregate.** Grid-cell albedo is `alv_ai + aice0*(ocean albedo)`; ice-only mean is `alv_ai/aice`.
+   !! There is no snow absorption array: `Sswabs` is identically zero under CCSM3.
    !!
-   !! There is no snow-layer absorption array: `Sswabs` is identically zero under CCSM3 and the
-   !! shortwave wiring (`rdb_ice_sw_wiring`) passes a zero snow absorption to the thermodynamics.
+   !! **Not restart state.** With `sw_lag = .false.` (the only mode) every array is recomputed from the current
+   !! state at the start of each step, before therm1; nothing is registered with the restart registry.
    !!
-   !! **Not restart state.** With `sw_lag = .false.` (the only mode) every array is RECOMPUTED
-   !! from the current ice state and shortwave at the start of each step, before therm1 reads
-   !! it; no previous-step value is consumed. Nothing here is registered with the restart
-   !! registry, and the slot is composed into the CICE run slot (`ice_cice_run_t%rad`).
+   !! **Device lifecycle** (`mem:separate`): `enter_data` copies in the COMPONENT arrays (host zeros, never
+   !! `create`); `exit_data` deletes them (inspect with `!$acc update self` first). The aggregate type is never mapped.
    !!
-   !! **Device lifecycle** (`mem:separate`): `enter_data` `copyin`s the COMPONENT
-   !! arrays (host zeros: defined device contents, never `create`d garbage);
-   !! `exit_data` deletes them (per-step scratch; inspect with `!$acc update self`
-   !! first).  The aggregate type is never mapped.
-   !!
-   !! **Setup.**  `init` then `configure(ahmax, snowpatch)` (once), then `enter_data`.
-   !!
-   !! **Ice core.**  The slot takes explicit extents (not an `hgrid_t`) so that it
-   !! lives in `rdb_ice_core_objs`; its `bytes()` therefore counts with
-   !! `storage_size` rather than the main library's `arr_bytes`.
+   !! **Setup.** `init`, then `configure(ahmax, snowpatch)` (once), then `enter_data`.
+   !! **Ice core.** Explicit extents (not `hgrid_t`), so it lives in `rdb_ice_core_objs`; `bytes()` uses `storage_size`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
