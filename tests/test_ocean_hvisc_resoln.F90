@@ -1,33 +1,22 @@
-!! Gap 1 — resolution-function scaling of the momentum horizontal
-!! viscosity (MOM6 RESOLN_SCALED_KH analogue, Hallberg 2013).
+!! Resolution-function scaling of the momentum horizontal viscosity (MOM6
+!! RESOLN_SCALED_KH analogue, Hallberg 2013).
 !!
-!! The dynamic LAPLACIAN lateral-viscosity coefficient `A_h` (Leith /
-!! Smagorinsky_KH) is multiplied, BEFORE the `ah_max` clamp, by the
-!! VarMix resolution function `Res_fn ∈ [0,1]` interpolated onto each
-!! u/v face.  This turns the closure OFF where the deformation radius is
-!! well resolved (`Res_fn → 0`) and leaves it ON where it is not
-!! (`Res_fn → 1`).  The BIHARMONIC `nu_4` (Smagorinsky_AH / Leith_AH) is
-!! deliberately NOT scaled — strict MOM6 parity: the resolution function
-!! suppresses only the scale-non-selective Laplacian, while the ∝k⁴
-!! biharmonic already spares the resolved scales.
+!! The dynamic LAPLACIAN coefficient `A_h` (Leith / Smagorinsky_KH) is multiplied, before
+!! the `ah_max` clamp, by the VarMix resolution function `Res_fn ∈ [0,1]` interpolated to
+!! each u/v face: off where the deformation radius is resolved (`Res_fn → 0`), on where
+!! not (`→ 1`). The BIHARMONIC `nu_4` is deliberately NOT scaled (strict MOM6 parity; the
+!! ∝k⁴ term already spares resolved scales).
 !!
 !! Covers:
-!!   1. Knob OFF + res_fn passed ⇒ coefficient UNCHANGED from the
-!!      no-scaling baseline (bit-identity; default off is byte-identical).
-!!   2. Knob ON + Res_fn ≡ 1 (coarse / unresolved) ⇒ coefficient
-!!      bit-identical to baseline (the identity scaling).
-!!   3. Knob ON + Res_fn ≡ 0.3 (partially resolved) ⇒ the DYNAMIC part
-!!      is suppressed: at faces where the baseline exceeds `ah_bg`, the
-!!      scaled coefficient is strictly smaller and floors at `ah_bg`.
-!!   4. Knob ON + Res_fn ≡ 0 (fully resolved) ⇒ coefficient suppressed
-!!      all the way to the background floor `ah_bg` everywhere.
-!!   5. Smagorinsky_AH biharmonic `nu_4` is NOT resolution-scaled —
-!!      toggling the knob leaves it bit-identical (strict MOM6 parity).
+!!   1. Knob OFF with `res_fn` passed: coefficient unchanged from the baseline.
+!!   2. Knob ON with Res_fn ≡ 1: bit-identical to the baseline (identity scaling).
+!!   3. Knob ON with Res_fn ≡ 0.3: where the baseline exceeds `ah_bg`, the scaled
+!!      coefficient is strictly smaller and floors at `ah_bg`.
+!!   4. Knob ON with Res_fn ≡ 0: coefficient at the background floor `ah_bg` everywhere.
+!!   5. Smagorinsky_AH `nu_4` is bit-identical with the knob toggled.
 !!
-!! GPU/host pattern (mirrors test_ocean_leith): all state mapped to the
-!! device via `enter_data` before the kernel; the per-face arrays are
-!! `update self`'d back before assertion.  The `res_fn_*` arrays are
-!! plain local copyins (they are dummy `intent(in)` to the kernel).
+!! GPU/host pattern (mirrors test_ocean_leith): state mapped via `enter_data`; per-face
+!! arrays `update self`'d before assertion. `res_fn_*` are plain local copyins.
 module test_ocean_hvisc_resoln
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t

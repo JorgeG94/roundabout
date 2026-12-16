@@ -142,19 +142,11 @@ contains
    end subroutine test_zero_flow
 
    subroutine test_analytic_del2vort(error)
-      !! Construct a flow whose corner vorticity ζ is QUADRATIC in i
-      !! (uniform in j), so ∇²ζ is a known constant, and check the
-      !! per-face nu4 against the closed-form Leith-biharm coefficient.
-      !!
-      !! With u=0 and v(i,j) = C·i³, on uniform square metrics
-      !! (dyCv=dx, iareaBu=1/dx²):
-      !!     ζ(i,j) = (v(i)-v(i-1))/dx = C·(3i²-3i+1)/dx
-      !! whose discrete x-Laplacian is the second i-difference of a
-      !! quadratic, = 6C/dx, divided by dx2q=dx²:
-      !!     ∇²ζ = 6C/dx³   (constant, j-independent).
-      !! Hence
-      !!     nu4_face = C_lb · dx⁶ · inv_PI6 · |∇²ζ|
-      !!              = 6·C_lb·inv_PI6·|C|·dx³.
+      !! Flow whose corner vorticity ζ is QUADRATIC in i (uniform in j), so ∇²ζ is a known
+      !! constant, checked against the closed-form Leith-biharm coefficient per face. With u = 0
+      !! and v(i,j) = C·i³ on uniform square metrics (dyCv = dx, iareaBu = 1/dx²):
+      !!     ζ(i,j) = C·(3i²-3i+1)/dx,  ∇²ζ = 6C/dx³  (constant, j-independent).
+      !! Hence nu4_face = C_lb · dx⁶ · inv_PI6 · |∇²ζ| = 6·C_lb·inv_PI6·|C|·dx³.
       !! Holds at interior faces away from the zeroed wall corners.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

@@ -1,38 +1,22 @@
 !! Tests for the Roquet et al. (2015) specific-volume EOS variant (Capability 2).
 module test_ocean_eos_roquet
-   !! Locks the `EOS_VARIANT_ROQUET_SPV` branch added to the shared EOS
-   !! handle:
+   !! Locks the `EOS_VARIANT_ROQUET_SPV` branch of the shared EOS handle:
    !!
-   !!   (1) DENSITY checkvalues — `eos_density_point` reproduces the
-   !!       verified prototype oracles (roquet_spv_eos.py, 128/128
-   !!       identical to the published MOM6 transcription) at four
-   !!       (CT, SA, p) points to ~1e-9.  The production branch works in
-   !!       MODEL variables (PT, SP) and applies SR = SP·(35.16504/35)
-   !!       plus CT = ct_from_pt(SR, PT) internally, so to hit a given
-   !!       (CT_target, SA_target) we feed SP = SA_target/(35.16504/35)
-   !!       and Newton-solve PT so the branch's own ct_from_pt recovers
-   !!       CT_target.  This exercises the FULL production conversion
-   !!       path (not a bypass) — the inversion uses the same Horner
-   !!       polynomial the branch evaluates, so the round-trip is exact
-   !!       to root-find tolerance.
+   !!   (1) DENSITY checkvalues: `eos_density_point` matches the verified prototype
+   !!       oracles (roquet_spv_eos.py, as the published MOM6 transcription) at four
+   !!       (CT, SA, p) points to ~1e-9. The branch works in model variables (PT, SP),
+   !!       with SR = SP*(35.16504/35) and CT = ct_from_pt(SR, PT). Targets are hit by
+   !!       feeding SP = SA/(35.16504/35) and Newton-solving PT, so the full production
+   !!       conversion is exercised; the round trip is exact to root-find tolerance.
+   !!   (2) CHAIN RULE: analytic dSV/dT and dSV/dS (w.r.t. PT, SP, including dCT/dPT and
+   !!       the SR factor) agree with a central difference of SV = 1/rho to ~1e-7. This
+   !!       catches a dropped chain factor (e.g. dCT/dPT ~ 1).
+   !!   (3) DEFAULT OFF: the linear and Wright branches are byte-unchanged.
+   !!   (4) FAIL LOUD: roquet_spv with fv_wright is refused at configure. Asserted as a
+   !!       predicate that mirrors the `error stop` in `configure_ocean_pgf`, without
+   !!       aborting the test process.
    !!
-   !!   (2) CHAIN-RULE derivative regression — analytic dSV/dT, dSV/dS
-   !!       (w.r.t. the MODEL variables PT, SP, including the dCT/dPT and
-   !!       SR-factor chain factors) agree with a central finite
-   !!       difference of `eos_density_point`'s SV = 1/rho as a function
-   !!       of (model T, model S) to ~1e-7.  This is the regression that
-   !!       would catch a dropped chain factor (e.g. dCT/dPT≈1).
-   !!
-   !!   (3) DEFAULT-OFF bit-identity — the linear and Wright branches are
-   !!       byte-unchanged by adding the Roquet case.
-   !!
-   !!   (4) FAIL-LOUD — roquet_spv + fv_wright is rejected at configure;
-   !!       asserted here in the harness-compatible predicate form
-   !!       (mirrors the `error stop` guard in configure_ocean_pgf
-   !!       without aborting the test process).
-   !!
-   !! Runs host-side under NVHPC so the `!$acc routine seq` device
-   !! codegen path is compiled and the values locked.
+   !! Host-side runs compile the `!$acc routine seq` device path and lock the values.
    use rdb_constants, only: wp
    use rdb_eos, only: eos_t, eos_density_point, eos_specvol_derivs, &
                       EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97, &

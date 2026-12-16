@@ -1,31 +1,16 @@
-!! Bit-exact restart roundtrip gate for the ice->ocean EVP momentum
-!! mediation (PR 63).  Closes the F4 hole the old configure-time
-!! resume-fold routine (deleted by this PR) documented: the blended stress
-!! `ocean_surface_stress_t%tau_x/tau_y` the ocean actually consumes did
-!! NOT round-trip bit-exactly, because the old resume path RECONSTRUCTED
-!! it from the checkpoint's POST-thermo ice concentration `ci`, while the
-!! uninterrupted run's blend used the PRE-thermo/pre-transport `ci` of
-!! that same step.  This PR carries the blend's own OUTPUT
-!! (`ice%tau_ocn_x/y` + the `ice%tau_ocn_valid` presence scalar) instead
-!! of recomputing it, so the resume is formula-agnostic by construction.
+!! Bit-exact restart round-trip gate for the ice->ocean EVP momentum mediation. The
+!! blended stress `ocean_surface_stress_t%tau_x/tau_y` must round-trip exactly. The ice
+!! coupler carries the blend's own output (`ice%tau_ocn_x/y` plus the `ice%tau_ocn_valid`
+!! presence scalar) rather than recomputing it from the post-thermo concentration, which the
+!! uninterrupted run did not use, so the resume is formula-agnostic.
 !!
-!! Harness: `roundtrip_ice`, modelled on `test_ocean_restart.F90`'s
-!! `roundtrip` (cold-seeded B, `==` not tolerance, the same
-!! write/kill/read/advance-both/compare shape), composed with the ice
-!! EVP chain the way the driver orders it:
-!!   ocean_dyn_step_split (reads tau_x) -> ice_evp_step -> &
-!!   ice_ocean_stress_flux (writes tau_x + mirrors tau_ocn_x/y) -> &
-!!   [scripted_thermo]  (stand-in for the freeze/melt/transport chain
-!!                        that mutates ci AFTER the blend — the causal
-!!                        role F4 names, isolated without dragging the
-!!                        whole thermo/transport chain into a restart
-!!                        test)
+!! Harness `roundtrip_ice`, modelled on `test_ocean_restart.F90`'s `roundtrip` (cold-seeded B,
+!! exact `==`, write/kill/read/advance-both/compare), with the ice chain in driver order:
+!! `ocean_dyn_step_split` -> `ice_evp_step` -> `ice_ocean_stress_flux` -> `[scripted_thermo]`
+!! (stands in for the freeze/melt/transport chain that mutates `ci` after the blend).
 !!
-!! GPU discipline (mem:separate, commit 72152870's exact hazard on these
-!! exact two arrays): every host re-fill gets `!$acc update device`,
-!! every host assertion pulls `!$acc update self` on the COMPONENT
-!! arrays (`ice%tau_ocn_x`, `ice%tau_ocn_y`) — NEVER the aggregate
-!! `update self(ice)` / `update self(stress)`.
+!! mem:separate: host re-fills get `!$acc update device`; assertions pull `!$acc update self`
+!! on the COMPONENT arrays `ice%tau_ocn_x` and `ice%tau_ocn_y`, never the aggregate.
 module test_ocean_ice_restart
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

@@ -1,54 +1,27 @@
-!! Tripolar north-fold regression tests for C-grid EVP sea-ice dynamics
-!! (A6, #164).
+!! Tripolar north-fold regression tests for C-grid EVP sea-ice dynamics.
 !!
-!! **What this guards.**  Before A6, `ice_evp_step` pinned the north ghost
-!! band to land under EVERY edge policy including a tripolar fold
-!! (`land_n = bc%has_north .and. .not. bc%periodic_y`, true under a fold)
-!! -- `evp_build_masks_impl` walled the fold row off, so EVP's ice
-!! momentum never crossed the seam even though the category state (mass,
-!! concentration) WAS folded (`ocean_fold_wrap_centre_flat`).  A6 (a) lets
-!! the fold row flow (`land_n` now excludes `bc%north_fold`) and (b) folds
-!! `ui`/`vi` (true-vector, `ocean_fold_wrap_face_pair`) every subcycle
-!! plus the restart-carried stresses once before the loop
-!! (`fold_north_centre`/`fold_north_corner`).
+!! EVP ice momentum must cross the tripolar fold. `land_n` must exclude `bc%north_fold`,
+!! otherwise the fold row is walled off although the category state is folded. `ui`/`vi`
+!! are folded as true vectors each subcycle, and the restart-carried stresses once before
+!! the loop (`fold_north_centre`/`fold_north_corner`).
 !!
-!! Harness: `ocean_test_metrics::make_tripolar_metrics` (Murray bipolar
-!! cap, periodic west/east, `phi_join=60`) + raw test-allocated EVP
-!! arrays, mirroring `test_ocean_ice_evp`'s harness.  No land (`wet_T`
-!! defaults all-wet) -- "uniform ice over all wet cells" below means
-!! every cell.  GPU mem:separate discipline throughout: unconditional
-!! `!$acc enter data copyin(...)` before every kernel call, `!$acc update
-!! self` before every host assertion, `exit data` at teardown (canonical
-!! template: `test_open_boundary_out_closes`,
-!! `test_ocean_conservation_salt_heat.F90`).
+!! Harness: `ocean_test_metrics::make_tripolar_metrics` (Murray bipolar cap, periodic
+!! west/east, `phi_join=60`) with raw EVP arrays, as `test_ocean_ice_evp`. No land, so
+!! "uniform ice" means every cell. mem:separate: `enter data copyin` before each kernel,
+!! `update self` before each host assertion, `exit data` at teardown.
 !!
 !! Cases:
-!!   * `evp_fold_halo_mirrors_exactly` -- one outer EVP step; assert the
-!!     north-halo `ui`/`vi` rows are the EXACT (bitwise) fold image of
-!!     their physical source; the stresses (`str_d`/`str_t` in the halo,
-!!     `str_s` on the fold row) are fold-symmetric to round-off.
-!!   * `evp_fold_seam_row_antisymmetric` -- the on-line `vi` projection at
-!!     the fold row is bitwise antisymmetric, and the cross-seam ice mass
-!!     flux (uniform `mi_v`, true-vector `vi`, fold-symmetric `dx_cv`)
-!!     telescopes to round-off -- the EVP analogue of the ocean's B1 leak
-!!     check.
-!!   * `evp_fold_run_no_seam_stripe` -- 48 outer steps; every entry stays
-!!     finite, bounded, no more CFL truncation than the wall run, and
-!!     no seam-row stripe artifact
-!!     (the fold-row inter-row |u| jump is not an outlier against the
-!!     rest of the domain).  Then the LIVE-change proof: an identical
-!!     setup with `north="wall"` instead of the fold must give
-!!     `max|vi|` == 0 on the boundary face (walled), while the fold run
-!!     gives > 0 (the row actually flows) -- confirms `land_n`'s flip is
-!!     what is under test, not a vacuous no-op.
-!!   Deviation from the plan: no `ice_transport_step` leg here (transport
-!!   across the fold is already gated by
-!!   `test_ocean_ice_fold::ice_fold_seam_conserves_and_bounded`; wiring a
-!!   full `ocean_sea_ice_t` category-state transport run into this raw-
-!!   array EVP harness would roughly double the file for no new seam
-!!   coverage). The coarse test grid's near-pole cells trip the CFL clip
-!!   under either north boundary, so truncation is compared against the
-!!   wall run rather than asserted zero.
+!!   * `evp_fold_halo_mirrors_exactly`: after one outer EVP step the north-halo `ui`/`vi`
+!!     are the bitwise fold image of their physical source; stresses are fold-symmetric
+!!     to round-off.
+!!   * `evp_fold_seam_row_antisymmetric`: the fold-row `vi` projection is bitwise
+!!     antisymmetric and the cross-seam ice mass flux telescopes to round-off.
+!!   * `evp_fold_run_no_seam_stripe`: 48 outer steps stay finite and bounded, with no
+!!     seam-row stripe in |u|. Live-change proof: `north="wall"` gives `max|vi|` == 0 on
+!!     the boundary face, the fold run gives > 0, so `land_n`'s flip is what is tested.
+!!
+!! Transport across the fold is covered by `test_ocean_ice_fold`. Near-pole cells trip
+!! the CFL clip under either boundary, so truncation is compared with the wall run.
 module test_ocean_ice_evp_fold
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

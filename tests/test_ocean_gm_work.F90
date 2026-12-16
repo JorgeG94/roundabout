@@ -1,42 +1,27 @@
-!! Analytical + device tests for MEKE's GM energy source from the work of the
-!! FINAL bolus transports, `[ocean.gm] gm_src_form = "work"`
-!! (`rdb_ocean_gm :: gm_work_source`, the inverse of MOM6 `MEKE_GM_SRC_ALT`).
+!! Analytical and device tests for MEKE's GM energy source from the FINAL bolus
+!! transports, `[ocean.gm] gm_src_form = "work"` (`rdb_ocean_gm :: gm_work_source`,
+!! the inverse of MOM6 `MEKE_GM_SRC_ALT`). Layer k lies between interfaces k and k+1;
+!! `U_K = Sum_{k>=K} uhD_k` is the bolus transport above interface K.
 !!
-!! Bottom-up convention: layer k lies between interfaces k (bed side) and
-!! k+1; `U_K = Sum_{k>=K} uhD_k` is the bolus transport ABOVE interface K.
+!! Two-column fixture (nx = 2, nz = 2, one face at i = 2), tests 1-3: a tilted interface
+!! (e_2 = -20 m left, -16 m right), flat bed, level surface, linear EOS, bolus +F in the
+!! top layer and -F in the bed layer (U_2 = F).
 !!
-!! The two-column fixture (nx=2, nz=2, one face at i=2) is shared by tests 1-3:
-!! a tilted interface (e_2 = -20 m left, -16 m right), flat bed, level
-!! surface, linear EOS, a prescribed bolus transport +F in the top layer and
-!! -F in the bed layer (U_2 = F).
-!!
-!!  1. gm_work_two_column     — gm_src equals the hand-evaluated
-!!                              W = g [F dRho_2 ebar_2 - F dRho_1 ebar_1
-!!                                     + F (D_R - D_L)] to 1e-12 (relative),
-!!                              the same value in both cells (0.5 W / A).
-!!  2. gm_work_pe_budget      — W equals -dPE/dt of an independent
-!!                              conservative advance of the same two columns
-!!                              (central difference of the PE) to 3e-3 (the
-!!                              linear EOS' (rho/rho0)^2 factor in drho/dT is
-!!                              ~2e-4 here; a wrong sign or a missing term is
-!!                              O(1)); and reversing the transport reverses
-!!                              the sign of W exactly.
-!!  3. gm_work_zero_transport — uhD = 0 gives gm_src = 0 exactly.
-!!  4. gm_work_sign_front     — real GM (`gm_compute_transports`) on a tilted
-!!                              stable front: interior gm_src > 0.
-!!  5. gm_work_vs_local_small — uniform N^2, small slope, uniform KH, no
-!!                              limiter: "work" = 2 x "local" to 3 %.  The
-!!                              local form's 1/4 averages the four faces'
-!!                              rho0 KH S^2 N^2 h, i.e. HALF the full release
-!!                              rho0 KH (Sx^2+Sy^2) N^2 h that test 2 verifies
-!!                              against dPE/dt; the residual 0.3 % is the
-!!                              stencil difference (one-sided interface vs
-!!                              centred layer, 6 layers, 20 m).
-!!  6. gm_work_fgnv_sensitive — with use_fgnv the "work" source changes
-!!                              (> 1e-3 relative) while the "local" one is
-!!                              bit-identical to the non-FGNV run.
-!!  7. gm_work_config         — gm_src_form accepts local/work and refuses "work" without GM (an unknown
-!!                              spelling stops at the schema parse).
+!!  1. gm_work_two_column: gm_src equals W = g[F dRho_2 ebar_2 - F dRho_1 ebar_1
+!!     + F (D_R - D_L)] to 1e-12 relative, the same in both cells (0.5 W / A).
+!!  2. gm_work_pe_budget: W equals -dPE/dt of an independent conservative advance to
+!!     3e-3 (the linear EOS' (rho/rho0)^2 factor, ~2e-4 here, is the slack; a wrong sign
+!!     or missing term is O(1)). Reversing the transport flips W exactly.
+!!  3. gm_work_zero_transport: uhD = 0 gives gm_src = 0 exactly.
+!!  4. gm_work_sign_front: real GM (`gm_compute_transports`) on a tilted stable front:
+!!     interior gm_src > 0.
+!!  5. gm_work_vs_local_small: uniform N^2, small slope, uniform KH, no limiter: "work"
+!!     = 2 x "local" to 3 %. The local form's 1/4 averages the four faces, i.e. half the
+!!     full release rho0 KH (Sx^2+Sy^2) N^2 h that test 2 checks; the 0.3 % residual is
+!!     the stencil difference.
+!!  6. gm_work_fgnv_sensitive: with use_fgnv, "work" changes (> 1e-3 relative); "local"
+!!     is bit-identical to the non-FGNV run.
+!!  7. gm_work_config: `gm_src_form` accepts local/work and refuses "work" without GM.
 module test_ocean_gm_work
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

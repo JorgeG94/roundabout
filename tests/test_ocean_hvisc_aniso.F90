@@ -222,17 +222,13 @@ contains
    end subroutine run_aniso_case
 
    subroutine test_aniso_direction(error)
-      !! Direction-dependent dissipation.  For a pure i-tension flow
-      !! (sh_xx /= 0, sh_xy = 0):
-      !!   - grid-i `(1,0)`: tension coefficient gains kh_aniso ⇒ the
-      !!     viscous tendency magnitude RISES above the isotropic
-      !!     baseline.
-      !!   - diagonal `(1,1)`: n1n2 = 1, n1²−n2² = 0 ⇒ tension gains 0,
-      !!     only the shear coefficient gains kh_aniso, and the cross
-      !!     term is zero — but the shear strain is zero for this flow,
-      !!     so the tendency stays at the isotropic baseline.
-      !! Hence dissipation along i > dissipation along the diagonal:
-      !! the closure is genuinely anisotropic.
+      !! Direction-dependent dissipation. For a pure i-tension flow (sh_xx /= 0, sh_xy = 0):
+      !!   - grid-i `(1,0)`: the tension coefficient gains kh_aniso, so the viscous tendency
+      !!     RISES above the isotropic baseline.
+      !!   - diagonal `(1,1)`: n1n2 = 1 and n1²−n2² = 0, so the tension gains nothing. The shear
+      !!     coefficient gains kh_aniso, but the shear strain is zero here, so the tendency stays
+      !!     at the isotropic baseline.
+      !! Dissipation along i therefore exceeds that along the diagonal: the closure is anisotropic.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

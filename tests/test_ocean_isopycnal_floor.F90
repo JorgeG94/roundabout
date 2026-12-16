@@ -248,18 +248,14 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_floor_leak_bound(error)
-      !! After a floor fires on N layer-cells the mass injected satisfies
+      !! The floor leak bound: after the floor fires on N layer-cells, the injected mass obeys
       !!   sum(h_floored - h_unfloored) <= N * angstrom_h * areaT    (R2 bound)
-      !! This is tested by starting with h_layer = 0 (flux_h_layer = 0 so
-      !! h_new = 0 < angstrom_h, floor fires to angstrom_h).  The injection
-      !! per floored cell is exactly angstrom_h (since h_unfloored = 0),
-      !! which equals the per-cell bound.
+      !! Starting from h_layer = 0 (so the floor fires to angstrom_h), the injection per cell is
+      !! exactly angstrom_h, the per-cell bound. On a benign run (h >> angstrom_h) the floor never
+      !! fires and the injection is exactly zero.
       !!
-      !! On a benign (non-grounding, h >> angstrom_h) run the floor never
-      !! fires and injection == 0 exactly.
-      !!
-      !! Note: we assert the BOUND, not conservation (the floor is
-      !! deliberately not conservative — see SPEC §2.1 R2).
+      !! Asserts the BOUND, not conservation: the floor is deliberately non-conservative
+      !! (SPEC §2.1 R2).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms_floor, ms_unfloored

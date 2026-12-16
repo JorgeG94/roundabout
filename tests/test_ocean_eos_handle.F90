@@ -1,35 +1,22 @@
 !! Tests for the shared-EOS-handle refactor (Capability 1).
 module test_ocean_eos_handle
-   !! Locks the behavior-preserving claim of the EOS shared-handle
-   !! refactor:
+   !! Locks the behavior-preserving claim of the EOS shared-handle refactor:
    !!
-   !!   (a) Consumer-consistency — every interior/boundary-layer
-   !!       closure (vmix/KPP, kappa-shear, EPBL) carries a value copy
-   !!       of the SAME flat-POD `eos_t` handle, so the specific-
-   !!       volume derivatives and surface α/β they consume are bit-
-   !!       identical to what `eos_specvol_derivs(eos, …)` returns.
-   !!       This is the regression for the old vmix latent bug (a
-   !!       private α/β pair that was never refreshed from the eos
-   !!       slot).
+   !!   (a) Consumer consistency: every interior and boundary-layer closure (vmix/KPP,
+   !!       kappa-shear, EPBL) carries a value copy of the SAME flat-POD `eos_t` handle, so the
+   !!       specific-volume derivatives and surface α/β they use equal
+   !!       `eos_specvol_derivs(eos, …)`. This is the regression for the old vmix bug (a
+   !!       private α/β pair never refreshed from the eos slot).
+   !!   (b) Numeric lock: `eos_density_point` and `eos_specvol_derivs` reproduce linear and
+   !!       Wright (1997) at sample (T, S, p) to ~1e-13, against an independent inline
+   !!       evaluation of the published formulas.
+   !!   (c) Fail loud: `eos_validate` accepts only the device-callable variant set. The
+   !!       unsupported branch `error stop`s at configure (by construction in `eos_init`), not
+   !!       under the harness.
    !!
-   !!   (b) Numeric lock — the re-signatured point routines
-   !!       (`eos_density_point(eos, …)`, `eos_specvol_derivs(eos, …)`)
-   !!       reproduce the pre-refactor linear AND Wright (1997) values
-   !!       at sample (T, S, p) to ~1e-13, computed against an
-   !!       independent inline evaluation of the published formulas.
-   !!
-   !!   (c) Fail-loud — `eos_validate` aborts (or, in the
-   !!       harness-compatible guarded form here, is asserted to accept
-   !!       only the device-callable variant set) for an unknown
-   !!       variant.  We do NOT run the raw `error stop` under the
-   !!       test harness; instead we assert that the supported variants
-   !!       pass and document that the unsupported branch `error stop`s
-   !!       at configure (verified by construction in `eos_init`).
-   !!
-   !! The specvol-derivative paths are exercised on-device through the
-   !! consumer kernels' `!$acc routine seq` point calls; this suite
-   !! drives the same routines host-side under NVHPC so the device
-   !! codegen path is compiled and the values are locked.
+   !! Device paths run through the consumer kernels' `!$acc routine seq` calls; this suite
+   !! drives the same routines host-side under NVHPC so the device codegen is compiled and
+   !! the values are locked.
    use rdb_constants, only: wp
    use rdb_eos, only: eos_t, eos_density_point, eos_specvol_derivs, &
                       EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97, &

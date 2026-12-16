@@ -526,18 +526,10 @@ contains
    end subroutine test_ice_speed_zero_when_ice_off
 
    subroutine test_ice_conc_thick_ghost_nan_excluded(error)
-      !! Regression for the ghost-ring dilution bug: a fully ice-covered
-      !! domain (every wet cell at conc=1) used to read `ice_conc`/
-      !! `ice_thick` as a plain 0.0 on the ghost ring (`fill_ice_conc_
-      !! thick_impl` had no NaN-sentinel branch for `wet_T <= 0.5`, unlike
-      !! every other diag fill), so `diag_field_stats`'s mean counted the
-      !! ghost ring as "0% ice" ocean and the console/NetCDF mean read
-      !! `nphys/ntotal` instead of 1.0 (e.g. 1200/1496 = 0.802139 on a
-      !! 40x30/nghost=2 all-wet grid; 400/576 = 0.694444 on 20x20).  This
-      !! pins (1) the ghost ring is the IEEE NaN missing-data sentinel,
-      !! matching `fill_tracer_impl`'s convention, and (2) `diag_field_
-      !! stats`'s finite-cell mean is exactly 1.0 over N_phys cells, not
-      !! diluted by the N_total - N_phys ghost ring.
+      !! Regression: a fully ice-covered domain (every wet cell conc = 1) must not dilute the ice
+      !! means with the ghost ring. `ice_conc`/`ice_thick` on ghost cells must be the IEEE NaN
+      !! missing-data sentinel (as `fill_tracer_impl`), and `diag_field_stats`'s finite-cell mean
+      !! over the N_phys cells must be exactly 1.0, not `nphys/ntotal`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state

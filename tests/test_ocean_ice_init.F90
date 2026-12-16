@@ -1,37 +1,27 @@
-!! Analytic tests for the sea-ice ANALYTIC initial-condition path (PR 24):
-!! `rdb_ice_init` (`ice_ic_parse_conc_config`/`ice_ic_params_from_config`/
-!! `ice_ic_target_category`/`ice_init_apply`).
+!! Analytic tests for the sea-ice ANALYTIC initial-condition path (PR 24): `rdb_ice_init`
+!! (`ice_ic_parse_conc_config`, `ice_ic_params_from_config`, `ice_ic_target_category`,
+!! `ice_init_apply`).
 !!
-!! Harness mirrors `test_ocean_ice_itd.F90` (grid + `multilayer_state_t`
-!! + `ocean_sea_ice_t` built the "driver way": `enable`/`ncat`/`nk_ice` set
-!! BEFORE `ice%init`) plus `ocean_test_metrics` for the `ocean_metrics_t`
-!! slot (`geolatT`, needed by `"latitudes"`).  `ice_init_apply` itself is
-!! HOST-side pure code — never mapped, never called after `enter_data` — so
-!! most cases need no `!$acc` discipline at all.  The two cases that DO
-!! touch a device kernel (case 4: `ice_adjust_categories`; case 10:
-!! `ice_evp_step`) follow the `mem:separate` template
-!! (`test_open_boundary_out_closes`, `test_ocean_conservation_salt_heat.F90`):
-!! unconditional `!$acc enter data copyin(...)` before the kernel, `!$acc
-!! update self` before any host assertion, `exit data` at teardown.
+!! Harness as `test_ocean_ice_itd.F90`, built the driver way (`enable`/`ncat`/`nk_ice` set
+!! BEFORE `ice%init`), plus `ocean_test_metrics` for `geolatT` (needed by `"latitudes"`).
+!! `ice_init_apply` is host-only. Cases 4 and 10 call device kernels and follow the
+!! mem:separate template (`test_open_boundary_out_closes`).
 !!
-!! `ice%mh_lim` is filled by `ice%init` (`ice_itd_category_bounds`) —
-!! PR-58's `[ocean.ice] hlim` override is NOT merged on this branch, so
-!! case 3 hand-seeds a non-default `ice%mh_lim` after `init` and re-runs the
-!! binning to prove `ice_ic_target_category`/`ice_init_apply` read the LIVE
-!! `ice%mh_lim` field, never a hardcoded/re-derived table (the PR-58 seam,
-!! §13.2 of the plan).
+!! `ice%mh_lim` is filled by `ice%init`. Case 3 hand-seeds a non-default `ice%mh_lim` and
+!! re-bins, proving the IC reads the LIVE field and not a re-derived table (the PR-58 seam,
+!! plan §13.2).
 !!
 !! Cases (PLAN_PR24_ice_ic_path.md §9):
-!!   1  ic_disabled_bitident         — conc_config="zero" touches nothing.
-!!   2  ic_uniform_mass_and_area     — mass/area unit conversion, ncat>1.
-!!   3  ic_category_binning          — ITD binning + the mh_lim seam.
-!!   4  ic_is_itd_fixed_point        — ice_adjust_categories is a no-op.
-!!   5  ic_enthalpy_roundtrip        — exact T<->E inversion + liquid guard.
-!!   6  ic_land_and_ghosts           — land untouched, ghosts DO seed.
-!!   7  ic_ncat1_lumped              — legacy per-cell mode, part_size frozen.
-!!   8  ic_latitudes                 — SIS2 polar-cap 0/1 step.
-!!   9  ic_restart_roundtrip_uniform — bit-exact restart round-trip.
-!!  10  ic_nansen_free_drift_from_ic — IC -> ice_evp_step -> Nansen golden.
+!!   1  ic_disabled_bitident         - conc_config="zero" touches nothing.
+!!   2  ic_uniform_mass_and_area     - mass/area unit conversion, ncat>1.
+!!   3  ic_category_binning          - ITD binning and the `mh_lim` seam.
+!!   4  ic_is_itd_fixed_point        - `ice_adjust_categories` is a no-op.
+!!   5  ic_enthalpy_roundtrip        - exact T<->E inversion and liquid guard.
+!!   6  ic_land_and_ghosts           - land untouched, ghosts seeded.
+!!   7  ic_ncat1_lumped              - legacy per-cell mode, part_size frozen.
+!!   8  ic_latitudes                 - SIS2 polar-cap 0/1 step.
+!!   9  ic_restart_roundtrip_uniform - bit-exact restart round-trip.
+!!  10  ic_nansen_free_drift_from_ic - IC -> `ice_evp_step` -> Nansen golden.
 module test_ocean_ice_init
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

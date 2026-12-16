@@ -1,58 +1,28 @@
 !! Tests for the Roquet et al. (2015) in-situ-density EOS variant.
 module test_ocean_eos_roquet_rho
-   !! Locks the `EOS_VARIANT_ROQUET_RHO` branch added to the shared EOS
-   !! handle — the polyTEOS10_55t IN-SITU DENSITY fit (ΔS = 32 g/kg),
-   !! an INDEPENDENT fit of the Roquet et al. (2015) paper from the
-   !! already-shipped polyTEOS10_75t SPECIFIC-VOLUME fit
-   !! (`EOS_VARIANT_ROQUET_SPV`, ΔS = 24 g/kg):
+   !! Locks the `EOS_VARIANT_ROQUET_RHO` branch of the shared EOS handle: the
+   !! polyTEOS10_55t IN-SITU DENSITY fit (ΔS = 32 g/kg), an independent fit of Roquet
+   !! et al. (2015) from the SPECIFIC-VOLUME fit `EOS_VARIANT_ROQUET_SPV` (ΔS = 24 g/kg).
    !!
-   !!   (1) PAPER CHECK VALUE — rho(SA=30, CT=10, p=1000 dbar) =
-   !!       1027.45140 kg/m^3 (Roquet et al. 2015 Sec. 5), to 1e-5.
-   !!       The production branch works in MODEL variables (PT, SP), so
-   !!       (as `test_ocean_eos_roquet` already does for the SpV branch)
-   !!       we Newton-solve the model PT that makes the branch's own
-   !!       ct_from_pt(SR, PT) recover CT=10 exactly, exercising the
-   !!       FULL production conversion path.
+   !!   (1) PAPER CHECK: rho(SA=30, CT=10, p=1000 dbar) = 1027.45140 kg/m^3 (Roquet et
+   !!       al. 2015, Sec. 5) to 1e-5. Model PT is Newton-solved so the branch's own
+   !!       `ct_from_pt` recovers CT, exercising the full production conversion.
+   !!   (2) GSW CROSS-CHECK: 6 TEOS-10 reference points (`gsw_data_v3_0.nc`, warm/cold,
+   !!       shallow/deep, low salinity) agree to 0.01 kg/m^3. That is the paper's stated
+   !!       fit accuracy, not round-off: it checks the 55-term polynomial against TEOS-10.
+   !!   (3) FIT SWITCH: |rho_55t - 1/roquet_spv_value| <= 5e-3 kg/m^3 at the four
+   !!       `test_ocean_eos_roquet` points, sizing the change for `"roquet_spv"` ->
+   !!       `"roquet_rho"`.
+   !!   (4) CHAIN RULE: analytic d(rho)/dT and d(rho)/dS (w.r.t. PT, SP) agree with a
+   !!       central difference to ~1e-6.
+   !!   (5) 3-D KERNEL: `eos_roquet_rho_impl` (via `ocean_eos_compute`) matches the point
+   !!       routine per layer to ~1e-9.
+   !!   (6) DEFAULT OFF: the linear, Wright and roquet_spv branches are byte-unchanged.
+   !!   (7) FAIL LOUD: roquet_rho with fv_wright is refused at configure (predicate
+   !!       mirror of the `configure_ocean_pgf` guard).
+   !!   (8) FRESH WATER: SP = 0 gives finite results (the shared `ct_from_pt` floor).
    !!
-   !!   (2) GSW CAST CROSS-CHECK — 6 points extracted from the TEOS-10
-   !!       reference check-value file (`gsw_data_v3_0.nc`,
-   !!       `rho_t_exact`/`CT_chck_cast`/`SA_chck_cast`/`p_chck_cast`),
-   !!       spanning warm/cold, shallow/deep and a low-salinity cast.
-   !!       |rho_model - rho_gsw_exact| <= 0.01 kg/m^3, the paper's
-   !!       stated fit-accuracy bound (NOT round-off): this is the
-   !!       "does the transcribed 55-term polynomial reproduce TEOS-10"
-   !!       regression.
-   !!
-   !!   (3) FIT-SWITCH COST — rho_55t (this branch) vs the already-
-   !!       shipped rho_75t (`1/roquet_spv_value`) at the SAME 4
-   !!       (CT, SA, p) oracle points `test_ocean_eos_roquet` uses.
-   !!       |Delta| <= 5e-3 kg/m^3: the two Roquet fits are independent
-   !!       polynomials, not bit-identical, and this locks the size of
-   !!       the answer change for anyone switching eos="roquet_spv" ->
-   !!       "roquet_rho".
-   !!
-   !!   (4) CHAIN-RULE DERIVATIVE REGRESSION — analytic d(rho)/dT,
-   !!       d(rho)/dS (w.r.t. the MODEL variables PT, SP, including the
-   !!       dCT/dPT and SR-factor chain factors) agree with a central
-   !!       finite difference of `eos_density_point` to ~1e-6.
-   !!
-   !!   (5) 3D KERNEL VS POINT — the `eos_roquet_rho_impl` device fill
-   !!       kernel (exercised through `ocean_eos_compute`) matches the
-   !!       point routine per layer to ~1e-9.
-   !!
-   !!   (6) DEFAULT-OFF BIT-IDENTITY — the linear, Wright and
-   !!       roquet_spv branches are byte-unchanged by adding this case.
-   !!
-   !!   (7) FAIL-LOUD — roquet_rho + fv_wright is rejected at configure
-   !!       (harness-compatible mirror of the `configure_ocean_pgf`
-   !!       guard, same shape as the existing roquet_spv test).
-   !!
-   !!   (8) FRESH WATER FINITE — SP = 0 must not produce NaN/Inf (same
-   !!       x2-floor rationale as the SpV branch; the floor is in the
-   !!       shared ct_from_pt poly both branches evaluate).
-   !!
-   !! Runs host-side under NVHPC so the `!$acc routine seq` device
-   !! codegen path is compiled and the values locked.
+   !! Host runs compile the `!$acc routine seq` device path and lock the values.
    use rdb_constants, only: wp
    use rdb_eos, only: eos_t, eos_density_point, eos_specvol_derivs, &
                       EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97, &
