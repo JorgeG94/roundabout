@@ -361,17 +361,13 @@ contains
    end subroutine configure_ocean_lateral
 
    module subroutine configure_rho_target(cfg, rho_target, nz_ml)
-      !! Populate the isopycnal `rho_target(0:nz_ml)` interface densities for `VCOORD_RHO` /
-      !! `VCOORD_HYCOM`. `rho_target(0)` is the surface (lightest) interface, `rho_target(nz_ml)`
-      !! the bed (densest).
-      !!
-      !!   * `[vcoord] rho_target_profile = "uniform"` (default): a uniform light->dense linspace
-      !!     from `rho_target_light` / `rho_target_dense` (MOM6 `ALE_COORDINATE_CONFIG=UNIFORM`);
-      !!   * `"list"`: the `nz_ml+1` interface densities of `rho_target_list`, light first (MOM6
-      !!     target densities from a list or a file, e.g. `HYBRID:file,sigma2,dz`).
-      !!
-      !! `validate_config` has refused a list of the wrong length or one that is not strictly
-      !! increasing; a short list reaching here is an `error stop`. Harmless on other families.
+      !! Populate the isopycnal `rho_target(0:nz_ml)` interface densities for `VCOORD_RHO` and
+      !! `VCOORD_HYCOM`: `rho_target(0)` is the lightest (surface), `rho_target(nz_ml)` the densest.
+      !!   * `[vcoord] rho_target_profile = "uniform"` (default): linspace from `rho_target_light`
+      !!     to `rho_target_dense`;
+      !!   * `"list"`: the `nz_ml+1` densities of `rho_target_list`, light first.
+      !! `validate_config` refuses a wrong-length or non-increasing list; a short list reaching here
+      !! is an `error stop`. Harmless on other families.
       type(config_t), intent(in) :: cfg
       real(wp), intent(inout) :: rho_target(0:)
       integer, intent(in) :: nz_ml
@@ -477,27 +473,16 @@ contains
    end subroutine configure_ocean_meke
 
    module subroutine configure_ocean_reference_density(ocean_state, geo)
-      !! Fan the ONE configured Boussinesq reference density out to every remaining slot that
-      !! carries its own `rho0` copy.
-      !!
-      !! `[ocean.ic] rho_0` lands on `eos%rho0` in `ocean_state_init_from_config`: the rho0 of
-      !! record. Each other slot is wired in its own `configure_ocean_*`; one left on its 1035 type
-      !! default would run on a different reference density than the EOS whenever `rho_0 /= 1035`.
-      !! The slots wired here:
-      !!
-      !!   * `surface_flux%rho0`: `dt/(rho0*cp)` and `dt/rho0` divisors for every surface tracer
-      !!     source, including the sea-ice `Q_heat`/`Q_salt`.
-      !!   * `surface_stress%rho0`: the `tau/(rho0*h_top)` acceleration (top-layer and
-      !!     DIRECT_STRESS forms).
-      !!   * `vmix%rho0`: KPP N^2 and u*, the kinematic surface fluxes feeding B_0, and the PP81 /
-      !!     convective-adjustment N^2.
-      !!   * `geothermal%rho0`: the `dt*Q_geo/(rho0*cp)` bed heat source (passed in, optional).
-      !!
-      !! Device contract (`mem:separate`): `surface_flux`, `surface_stress` and `geothermal` read
-      !! `rho0` host-side. `vmix%rho0` IS read on-device (in the `do concurrent` bodies of
-      !! `vmix_compute_pp81`, `vmix_kpp_overlay_impl`, `vmix_convective_impl`), but this runs before
-      !! `ocean_state_enter_data`'s `copyin`, so no `!$acc update device` is owed. **A configure
-      !! step that ever moves after `enter_data` must add one.**
+      !! Fan the ONE configured Boussinesq reference density (`[ocean.ic] rho_0`, on `eos%rho0`) out
+      !! to every other slot with its own `rho0` copy; left on the 1035 default, it would run on a
+      !! different density than the EOS whenever `rho_0 /= 1035`:
+      !!   * `surface_flux%rho0`: the `dt/(rho0*cp)`, `dt/rho0` divisors (incl. sea-ice fluxes);
+      !!   * `surface_stress%rho0`: the `tau/(rho0*h_top)` acceleration;
+      !!   * `vmix%rho0`: KPP and PP81 N^2, u*, and the kinematic surface fluxes feeding B_0;
+      !!   * `geo%rho0` (optional): the `dt*Q_geo/(rho0*cp)` bed heat source.
+      !! Device contract (`mem:separate`): `surface_flux`, `surface_stress`, `geothermal` read
+      !! `rho0` host-side. `vmix%rho0` IS read on-device, but this runs before `enter_data`'s
+      !! `copyin`, so none is owed. **A configure step moving after `enter_data` must add one.**
       type(ocean_state_t), intent(inout) :: ocean_state
       type(ocean_geothermal_t), intent(inout), optional :: geo
          !! Engine-held geothermal slot (the split driver's `geo` argument).

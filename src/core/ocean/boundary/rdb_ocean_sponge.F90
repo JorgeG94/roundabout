@@ -15,9 +15,11 @@ module rdb_ocean_sponge
    !! Decay is `phi <- exp(-Idamp*dt)*phi + (1-exp(-Idamp*dt))*phi_ref`, every RK2 stage.
    !!
    !! Reference: `target_source="ic"` (default) snapshots the seeded IC once
-   !! (`ocean_sponge_snapshot_reference`). `"linear_z"` is an affine geopotential T(z)/S(z) profile
-   !! re-evaluated on the live geometry each outer step, independent of the IC. `u_ref`/`v_ref` and
-   !! non-S/T tracers still come from the IC snapshot.
+   !! (`ocean_sponge_snapshot_reference`), before the first regrid, so the seed must already sit on
+   !! the coordinate (`z_fixed` with `[ocean.zinit]` seeds on its target; other seeds snapshot on
+   !! the seed layers). `"linear_z"` is an affine geopotential T(z)/S(z) profile re-evaluated on the
+   !! live geometry each outer step, independent of the IC. `u_ref`/`v_ref` and non-S/T tracers
+   !! still come from the IC snapshot.
    !!
    !! Restart: the `idamp_*` maps and `ref_*` fields are NOT in the restart registry. The reference
    !! is re-derived from the re-seeded IC before the restart read, so `target_source="ic"` means the

@@ -6,27 +6,14 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_cavity
 contains
 
    module subroutine configure_ocean_cavity(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Build the static ice-shelf cavity LOAD `metrics%p_ice_ref = (rho_ref*GRAVITY)*z_draft`
-      !! (Pa), assemble it into `multilayer_state_t%p_top`, and assert the counted-once datum
-      !! invariant.
-      !!
-      !! The geometry (`z_draft`, `cover_frac`) is filled earlier in `ocean_state_seed_from_cfg`,
-      !! since the wet mask and layer split are seeded from `b - z_draft`. This part needs the PGF
-      !! reference density, so it runs after `configure_ocean_pgf` /
-      !! `configure_ocean_reference_density` and before `ocean_state_enter_data`.
-      !!
-      !! `rho_ref*GRAVITY` is formed as ONE product, as the FV_MOM6 Pass-1 surface BC forms it, so
-      !! `pa(nz+1) = rho_ref*g*(-z_draft) + p_ice_ref` cancels to bit-zero at rest.
-      !!
-      !!     p_top = p_ice_ref + p_surf      (static ice load + atmospheric / anomaly load)
-      !!
-      !! `p_ice_ref` goes here and to the datum (`bt_H_ref = b - z_draft`) and NOWHERE else: never
-      !! add it into `sf%p_surf`, since `eta_ib = -p_surf/(rho0 g_bt)` is built from the assembled
-      !! total and the datum already carries this load. Only the load anomaly reaches the
-      !! `eta_forcing` seam (`sf%p_surf`); a cavity with no atmospheric load sends that seam
-      !! nothing. With psurf enabled, `ocean_dyn_step_split` rebuilds the sum each outer step from
-      !! the live `sf%p_surf`; otherwise this seed is final (the draft is static). Host-side plain
-      !! `do` loops.
+      !! Build the static ice-shelf cavity LOAD `metrics%p_ice_ref = (rho_ref*GRAVITY)*z_draft` (Pa)
+      !! and assemble it into `multilayer_state_t%p_top`; asserts the counted-once datum invariant.
+      !! The geometry is filled earlier in `ocean_state_seed_from_cfg`. Runs after
+      !! `configure_ocean_pgf` / `configure_ocean_reference_density`, before
+      !! `ocean_state_enter_data`. `rho_ref*GRAVITY` is one product (as the FV_MOM6 Pass-1 surface
+      !! BC forms it), so `pa(nz+1)` cancels to bit-zero at rest. Host-side plain `do` loops.
+      !! `p_ice_ref` goes to `p_top` and to the datum (`bt_H_ref = b - z_draft`) and NOWHERE else:
+      !! never add it into `sf%p_surf`, which holds only the load anomaly (the `eta_forcing` seam).
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -196,20 +183,14 @@ contains
    end subroutine configure_ocean_cavity
 
    module subroutine configure_ocean_cavity_melt(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Configure the ice-shelf basal-melt slot (`[ocean.cavity_melt]`): copy the knobs onto the
-      !! slot's three flat parameter bundles, resolve the `gamma_s` sentinel, build the
-      !! per-column Coriolis array the `hj99` law needs, and CHECK that the interface pressure
-      !! the liquidus will read has been loaded.
-      !!
-      !! Runs immediately after `configure_ocean_cavity` and before `ocean_state_enter_data`.
-      !!
-      !! **`ms%p_top`: this routine is a CONSUMER, not a writer.** `ms%p_top` is THE interface
-      !! pressure (`multilayer_state_t%p_top`, the `p_top` seam contract); the melt liquidus is
-      !! its third consumer alongside the FV_MOM6 `pa(nz+1)` surface BC and the in-situ EOS. Its
-      !! one producer is `configure_ocean_cavity` (`ms%p_top = metrics%p_ice_ref + sf%p_surf`),
-      !! rebuilt per outer step in `ocean_dyn_step_split` when the psurf seam is live. A second
-      !! writer would silently clobber, so this routine ASSERTS that every ice-covered column
-      !! carries at least its own isostatic load, catching a skipped or reordered producer.
+      !! Configure the ice-shelf basal-melt slot (`[ocean.cavity_melt]`): copy the knobs onto its
+      !! parameter bundles, resolve the `gamma_s` sentinel, build the per-column Coriolis array the
+      !! `hj99` law needs, and check the interface pressure has been loaded. Runs after
+      !! `configure_ocean_cavity`, before `ocean_state_enter_data`.
+      !! **`ms%p_top`: this routine is a CONSUMER, not a writer.** `ms%p_top` is the interface
+      !! pressure seam; its one producer is `configure_ocean_cavity` (rebuilt per outer step in
+      !! `ocean_dyn_step_split` when the psurf seam is live). A second writer would silently clobber
+      !! it, so this routine asserts every ice-covered column carries at least its isostatic load.
       use rdb_ocean_cavity_melt, only: parse_cavity_exchange_law, parse_cavity_ice_mode, &
                                        CAVITY_LAW_HJ99, parse_cavity_freshwater, &
                                        parse_cavity_volume_comp, CAVITY_FW_MASS, &
