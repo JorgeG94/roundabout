@@ -109,15 +109,11 @@ module rdb_ocean_kappa_shear
    public :: kappa_shear_vertex_scatter
    public :: ks_gather_corner
 
-   ! Column workspace slots.  Every per-column array of the solve lives in
-   ! `ws(KS_WL, KS_NSLOT, nz_ws + 1, nblk)` (a view of the shared column pool,
-   ! `rdb_column_pool :: col_pool`), one slot per array, each `nz_ws + 1` long
-   ! (the interface count; layer arrays use the first nz).  The slot sits INSIDE
-   ! the level index, so every slot of a lane at one level is one base plus a
-   ! compile-time offset (FORTRAN_STYLE.md, the column-workspace section).  A
-   ! helper receives a slot as `x(KS_LD, nz + 1)`, passed `ws(lane, S_X, 1, blk)`,
-   ! and indexes it `x(1, k)`; helpers with scratch of their own take the
-   ! worker's whole view `wsl(KS_WL, KS_NSLOT, nzw)`, read `wsl(1, S_X, k)`.
+   ! Column workspace slots. Every per-column array lives in
+   ! `ws(KS_WL, KS_NSLOT, nz_ws + 1, nblk)`, a view of `rdb_column_pool`, one slot per
+   ! array, each `nz_ws + 1` long. The slot sits inside the level index, so all slots of a
+   ! lane at one level are one base plus a compile-time offset (FORTRAN_STYLE.md). Helpers
+   ! take a slot as `x(KS_LD, nz + 1)`; helpers with scratch take `wsl(KS_WL, KS_NSLOT, nzw)`.
    ! Slots are disjoint, so no helper aliases another's array.
    ! -- column kernels: gathered column, precomputed geometry, result
    integer, parameter :: S_H_SD = 1
@@ -1183,28 +1179,14 @@ contains
 
    pure subroutine kappa_shear_column_kernel(grid, this, ms, hT, hS, dt, &
                                              nzw, nblk, ws, iws, ctr, nrec, ncap, rin, rout)
-      !! Per-column JHL08 solve.  One `do concurrent` over the
-      !! `this%nwork` persistent workers; a worker takes its next column
-      !! from the shared counter `ctr` on the nvfortran GPU build
-      !! (`__NVCOMPILER_OPENACC_GPU`), else columns
-      !! `w, w + nwork, ...` (column `c` is cell `(mod(c-1,nx)+1,
-      !! (c-1)/nx+1)`), each serially in surface-down order, with its
-      !! per-column arrays in its lane of the warp-blocked workspace
-      !! `ws` (see `KS_NSLOT`).  The column solve bodies are the
-      !! same-module pure `!$acc routine seq` helpers below.
-      !!
-      !! Pipeline:
-      !!   gather (FLIP global bottom-up -> local surface-down): h (floored), u,v face-averaged
-      !!          to centre, T,S = c (stored concentration).
-      !!   massless merge (on + column has a vanished layer): build the merge maps, fold
-      !!          vanished layers onto the massive sub-grid (nzc<=nz), solve there, interpolate
-      !!          kappa/TKE back.  Identity columns (none vanished) bypass the merge.
-      !!   setup (one forward + one backward sweep): grids, h_Int, boundary length scale,
-      !!          background kappa_0 pre-step tridiagonal, frozen EOS buoyancy derivatives,
-      !!          initial N^2/S^2, e1 tail.
-      !!   outer:  adaptive substepping with predictor-corrector and the Picard inner
-      !!          (kappa,Q) solve.
-      !!   scatter (FLIP back): kappa_avg -> kd_int, 0 at bed/surface and in a dry column.
+      !! Per-column JHL08 solve: one `do concurrent` over the `this%nwork` persistent workers.
+      !! Each worker takes columns from the shared counter `ctr` on the nvfortran GPU build
+      !! (`__NVCOMPILER_OPENACC_GPU`), else `w, w + nwork, ...`, serially in surface-down order,
+      !! in its lane of the warp-blocked workspace `ws` (`KS_NSLOT`). Column `c` is cell
+      !! `(mod(c-1,nx)+1, (c-1)/nx+1)`. Pipeline: gather (flip to surface-down; `h` floored,
+      !! `u,v` averaged to centre), massless merge (only for columns with a vanished layer),
+      !! Picard (kappa,Q) predictor-corrector substepping, scatter (flip back; `kd_int` zero at
+      !! bed, surface and in dry columns).
       type(hgrid_t), intent(in) :: grid
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1253,19 +1235,15 @@ contains
       ! and the OpenMP translation drops `present` but turns `create` into
       ! a `target data` region, which a pure procedure may not hold.
       !$acc data present(ws, iws, ctr)
-      ! Column scheduling.  On the nvfortran OpenACC GPU build a worker takes its next column
-      ! from the shared counter `ctr` each time it finishes one, so a lane whose columns converge
-      ! early keeps working instead of idling until the slowest lane of its warp is done (the
-      ! per-column cost varies several-fold with the shear: outer substeps and Picard
-      ! iterations).  Every other build takes columns `w, w + nwork, ...`: gfortran, ifx and
-      ! Flang have no atomic inside `do concurrent` here, and nvfortran's `-acc=multicore`
-      ! backend loses columns with it.  The answer is the same either way: a column's solve
-      ! reads nothing but its own gather and the lane's workspace, which it writes before
-      ! reading (the poison and nwork-invariance tests check both).
-      ! The shape is load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read
-      ! capture at the top of each iteration.  A second capture before the loop, or the
-      ! read-then-increment form, compiles into a loop that re-reads the worker's first column
-      ! on every iteration -- `kshear_nwork_invariance` (one worker, all columns) fails then.
+      ! Column scheduling. On the nvfortran OpenACC GPU build a worker takes its next column
+      ! from the shared counter `ctr`, so a lane whose columns converge early keeps working
+      ! (per-column cost varies with shear). Other builds take columns `w, w + nwork, ...`:
+      ! gfortran, ifx and Flang have no atomic inside `do concurrent` here, and nvfortran's
+      ! `-acc=multicore` loses columns with it. The answer is the same either way: a column
+      ! reads only its own gather and lane workspace, which it writes before reading.
+      ! Load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read capture at the
+      ! top of each iteration. A second capture before the loop, or read-then-increment,
+      ! re-reads the first column every iteration (`kshear_nwork_invariance` then fails).
       do concurrent(w=1:1)
          ctr(w) = 0
       end do
@@ -1473,18 +1451,14 @@ contains
                                              ws, iws, ctr, h_layer, &
                                              u_face, v_face, hT, hS, &
                                              wet_t, wet_u, wet_v)
-      !! Per-CORNER JHL08 solve (MOM6 vertex form, Pass B) over the interior corners [2,nx]x[2,ny],
-      !! the set whose full 2x2 cell patch exists in-array (covers every corner any owned tracer
-      !! cell needs, nghost >= 1).  Ring corners stay 0.  Same persistent-worker loop as the
-      !! column kernel: corner column `c` is `(mod(c-1,nx-1)+2, (c-1)/(nx-1)+2)`.
+      !! Per-CORNER JHL08 solve (MOM6 vertex form, Pass B) over interior corners
+      !! `[2,nx]x[2,ny]`; ring corners stay 0. Same persistent-worker loop as the column kernel.
       !!
-      !! Per corner: activity test = ANY adjacent velocity face open (NOT the 4-cell corner mask:
-      !! a coastline corner with 1-3 wet cells IS solved, from the mask-weighted average of the
-      !! wet cells); gather (`ks_gather_corner`); non-finite guard (an unfilled OBC ghost corner
-      !! must yield kd=0, not a laundered clamp value); floor-or-merge as the column path; the
-      !! SAME shared column solve (`ks_solve_column`); scatter into
-      !! `kd_corner` with the surface-down -> bottom-up flip.  f^2 is taken straight at the
-      !! corner (no averaging).
+      !! A corner is active if ANY adjacent velocity face is open (not the 4-cell mask: a
+      !! coastline corner with 1-3 wet cells is still solved). Non-finite guard: an unfilled OBC
+      !! ghost corner must give kd=0, not a laundered clamp. Then `ks_gather_corner`, the same
+      !! `ks_solve_column`, and scatter into `kd_corner` (flip to bottom-up). f^2 is taken
+      !! straight at the corner, with no averaging.
       type(ocean_kappa_shear_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
@@ -1519,19 +1493,15 @@ contains
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_vertex_kernel: nwork out of range"
 
       !$acc data present(ws, iws, ctr)
-      ! Column scheduling.  On the nvfortran OpenACC GPU build a worker takes its next column
-      ! from the shared counter `ctr` each time it finishes one, so a lane whose columns converge
-      ! early keeps working instead of idling until the slowest lane of its warp is done (the
-      ! per-column cost varies several-fold with the shear: outer substeps and Picard
-      ! iterations).  Every other build takes columns `w, w + nwork, ...`: gfortran, ifx and
-      ! Flang have no atomic inside `do concurrent` here, and nvfortran's `-acc=multicore`
-      ! backend loses columns with it.  The answer is the same either way: a column's solve
-      ! reads nothing but its own gather and the lane's workspace, which it writes before
-      ! reading (the poison and nwork-invariance tests check both).
-      ! The shape is load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read
-      ! capture at the top of each iteration.  A second capture before the loop, or the
-      ! read-then-increment form, compiles into a loop that re-reads the worker's first column
-      ! on every iteration -- `kshear_nwork_invariance` (one worker, all columns) fails then.
+      ! Column scheduling. On the nvfortran OpenACC GPU build a worker takes its next column
+      ! from the shared counter `ctr`, so a lane whose columns converge early keeps working
+      ! (per-column cost varies with shear). Other builds take columns `w, w + nwork, ...`:
+      ! gfortran, ifx and Flang have no atomic inside `do concurrent` here, and nvfortran's
+      ! `-acc=multicore` loses columns with it. The answer is the same either way: a column
+      ! reads only its own gather and lane workspace, which it writes before reading.
+      ! Load-bearing on nvfortran 26.9 (-O1 and up): ONE increment-then-read capture at the
+      ! top of each iteration. A second capture before the loop, or read-then-increment,
+      ! re-reads the first column every iteration (`kshear_nwork_invariance` then fails).
       do concurrent(w=1:1)
          ctr(w) = 0
       end do
@@ -1687,18 +1657,14 @@ contains
 
    pure subroutine kappa_shear_vertex_scatter(nx, ny, nzp1, geometric, kdmin, &
                                               wet_t, kd_corner, kd_int, tke_int)
-      !! Corner -> tracer-point averaging (MOM6 vertex form, Pass C).  Cell (i,j) reads its four
-      !! corners SW=(i,j), SE=(i+1,j), NW=(i,j+1), NE=(i+1,j+1): a read-only corner stencil into
-      !! an own-cell write, safe as its own `do concurrent` but NEVER fusable with the corner
-      !! solve (`kd_corner` is the required snapshot).  Two modes:
+      !! Corner -> tracer-point averaging (MOM6 vertex form, Pass C): a read-only corner stencil
+      !! into an own-cell write. Safe as its own `do concurrent`, but NEVER fusable with the
+      !! corner solve (`kd_corner` is the required snapshot).
       !!   arithmetic (default): 0.25 * ((SW+NE) + (NW+SE))
-      !!   geometric:  4th root of the product of the four corner values, each floored at `kdmin`
-      !!     first (a geometric mean is 0 if ANY factor is 0, which would blank Kd along every
-      !!     shear-zone edge).  The floor applies to the CORNER values only, never the output: a
-      !!     land cell still gets exactly 0 via the wet_t multiply.
-      !! Endpoints (bed K=1, surface K=nzp1) are exactly 0.  `tke_int` is zeroed (the vertex
-      !! form does not carry a cell-centred TKE).  Bracketing is reproducible-sum ordering; keep
-      !! literal.
+      !!   geometric: 4th root of the product of the four corners, each floored at `kdmin` first
+      !!     (one zero factor would blank Kd along shear-zone edges); the floor is on corners only.
+      !! Endpoints are exactly 0 and a land cell gets 0 via `wet_t`; `tke_int` is zeroed. Keep the
+      !! bracketing literal (it sets the reproducible-sum order).
       integer, intent(in) :: nx, ny, nzp1
       logical, intent(in) :: geometric
       real(wp), intent(in) :: kdmin
@@ -2334,22 +2300,15 @@ contains
       c_s2 = c_s*c_s
       ilambda2 = 1.0_wp/(lambda*lambda)
 
-      ! ---- Column setup: the thickness grids, the background kappa_0 pre-step, the frozen
-      ! interface buoyancy derivatives, N^2 / S^2, the e1 tail and the outer-loop init, in ONE
-      ! forward and ONE backward sweep.  A sweep per quantity re-read every array it needed from
-      ! DRAM (the resident columns' arrays are far larger than L2); fused, each level is loaded
-      ! once per sweep.  Every expression and every summation order is that of the per-quantity
-      ! form, so the result is bit-for-bit the same:
-      ! - forward (k = 1..nz): 1/h, the interface 1/dz (one level ahead, which the pre-step's
-      !   elimination reads), the harmonic-mean h_Int (its stencil carried in registers), the
-      !   distance from the top and the surface-relative pressure at each interface (both sums
-      !   run downward, so they are staged here: in `il2_s` and `S_DBUOY_T`, which the backward
-      !   sweep overwrites), the pre-step's forward elimination (no-slip bed for u,v; insulating
-      !   T,S) and the outer-loop init;
-      ! - backward (k = nz-1..1): the pre-step's back-substitution and, as each interface's two
-      !   layers become final, its EOS derivatives (pressure accumulated downward from p(1) = 0;
-      !   dbuoy_dX = -(g/rho0) drho_dX = g*rho0*dSV_dX), N^2, S^2, e1 and 1/L^2 (distance to the
-      !   bed summed upward).
+      ! ---- Column setup: thickness grids, kappa_0 pre-step, frozen interface buoyancy
+      ! derivatives, N^2 / S^2, e1 tail and outer-loop init, in ONE forward and ONE backward
+      ! sweep. Every expression and summation order is that of the per-quantity form, so the
+      ! result is bit-identical.
+      ! - forward (k = 1..nz): 1/h, 1/dz, harmonic-mean h_Int, distance from the top and
+      !   surface-relative pressure (staged in `il2_s` and `S_DBUOY_T`, which the backward
+      !   sweep overwrites), pre-step forward elimination, outer-loop init;
+      ! - backward (k = nz-1..1): pre-step back-substitution and, as layers become final, EOS
+      !   derivatives (dbuoy_dX = -(g/rho0) drho_dX), N^2, S^2, e1 and 1/L^2.
       i_lz2 = 1.0_wp/(lz_rescale*lz_rescale)
       do kk = 1, nz + 1
          wsl(1, S_K_Q, kk) = 0.0_wp

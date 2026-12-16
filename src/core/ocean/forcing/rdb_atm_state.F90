@@ -1,108 +1,25 @@
 !! JRA55-do-style prescribed atmospheric-state provider.
 module rdb_atm_state
-    !! **Reproducibility.** The solar-position sin/cos are `safe_sin`/`safe_cos` (host,
-    !! `rdb_safe_math`) and `rdb_sm_sin`/`rdb_sm_cos`/`rdb_sm_atan2` (the per-cell zenith kernel),
-    !! so `cosz` does not depend on a cell's vector position or tile width. Every phase is bounded
-    !! (day-of-year angle in [0, 2 pi), hour angle within a few hundred degrees), so no
-    !! time-growing argument reaches the library.
-    !!
     !! Builds the nine-field atmospheric state `tas, huss, uas, vas, psl, rlds, rsds, prra, prsn`
-    !! (Tsujino et al. 2018, JRA55-do) on the model T-grid: time-blend each field's current bracket
-    !! on the shared reader into a reusable longitude-circle x latitude-band WINDOW buffer, then
-    !! regrid that window onto the physical interior with the in-model lat-lon weights
-    !! (`rdb_regrid_latlon`, Jones 1999). No MPI communication in the provider: every rank reads
-    !! its own hyperslab (the reader's `win_i0/win_j0/win_nx/win_ny` override) and regrids
-    !! independently. The consumers are the bulk-flux / ice seam; the engine configures this slot
-    !! and refreshes it every step.
+    !! (Tsujino et al. 2018, JRA55-do) on the T-grid: time-blend each field's bracket into a
+    !! reusable window buffer, then regrid onto the interior (`rdb_regrid_latlon`, Jones 1999).
+    !! No MPI: each rank reads its own hyperslab. Solar-position trig uses `safe_sin`/`safe_cos`
+    !! and `rdb_sm_*`, so `cosz` does not depend on tile width.
     !!
-    !! **`rsds`: held interval + diurnal cosine-zenith factor (`sw_interp = "coszen"`, the input
-    !! default).** The JRA55-do `rsds` file carries 3-hour interval MEANS stamped at the interval
-    !! CENTRE (01:30, 04:30, ...), record `k` meaning the mean over the UTC bucket
-    !! `[3k h, 3k h + 3 h)`. Registering it with `hold = .true.` and `t_offset = sw_offset_s`
-    !! (default `+5400` s, half the bucket) makes the shared reader return, for model time `t`, the
-    !! record whose stamp is the last one `<= t + 5400 s`: exactly the record of the bucket that
-    !! CONTAINS `t`, PIECEWISE-CONSTANT (`rsds_rec`, blend weight forced to 0). The offset is added
-    !! to the QUERY time; a negative one selects the PREVIOUS bucket's record and divides it by the
-    !! current bucket's cosine mean, which blows up at every sunset/sunrise bucket boundary.
+    !! **`rsds`** (`sw_interp = "coszen"`, the default): the file holds 3-hour interval MEANS
+    !! stamped at the bucket centre. `hold = .true.` with `t_offset = sw_offset_s` (+5400 s, half
+    !! a bucket) selects the record of the bucket containing `t`, piecewise constant. A negative
+    !! offset picks the previous bucket and blows up at every sunset/sunrise boundary.
+    !! The diurnal shape is `rsds = rsds_rec * cosz / cosz_mean`: both are EXACT means of
+    !! `max(0, cos Z)` (Spencer 1971 declination, frozen at the bucket midpoint), over the bucket
+    !! and over the model step. They telescope, so `sum rsds*dt = rsds_rec*3 h` in every cell.
+    !! A bucket whose mean cosine is below `1e-9` contributes 0.
+    !! A window straddling a bucket edge is split there, using the neighbour records (`rsds_alt`).
+    !! A window longer than a bucket is refused. `rsds` is the mean over the application window;
+    !! `rsds_step` over the single step. `sw_interp = "linear"` disables all of this.
     !!
-    !! The diurnal shape within the bucket is restored by `rsds = rsds_rec * cosz / cosz_mean`,
-    !! where, with the Sun's declination and the equation of time frozen at their value at the
-    !! bucket midpoint (Spencer 1971 Fourier fit, host-side `rdb_calendar` arithmetic) and `omega`
-    !! the hour angle, `cos Z(omega) = a + b cos omega` with `a = sin(lat) sin(dec)` and
-    !! `b = cos(lat) cos(dec)`:
-    !!   * `cosz_mean` is the EXACT mean of `max(0, cos Z)` over the UTC bucket
-    !!     `[t_rec, t_rec + 3 h)` that `rsds_rec` represents;
-    !!   * `cosz` is the EXACT mean of `max(0, cos Z)` over the model step `[t, t + dt)` that the
-    !!     flux is applied for (not the instantaneous value at `t`: a step that straddles sunset
-    !!     must carry the step's mean insolation).
-    !! Both are differences of ONE closed-form antiderivative of `max(0, a + b cos omega)` (clipped
-    !! at the sunrise/sunset hour angle `acos(-a/b)`; polar day and polar night are the unclipped /
-    !! empty cases), so they telescope: for steps that tile the bucket (`dt` divides 3 h, `t` on
-    !! the `dt` grid) `Sum_steps rsds * dt = rsds_rec * 3 h` to round-off in EVERY cell, however
-    !! thin the sunlit sliver; since each step's integral cannot exceed the bucket's,
-    !! `rsds <= rsds_rec * 3 h / dt`, exactly 0 when the Sun is down for the whole step, and 0 in a
-    !! bucket whose mean cosine is below `1e-9` (a sliver of about 1 s; the 0/0 would be noise).
-    !!
-    !! **The window is the interval the sample is averaged over.** The ocean engine passes the
-    !! plain dynamic step `[t, t + dt)` at every `dt_therm_ratio`; the N per-step values are
-    !! averaged by the surface-flux interval accumulator (`ocean_surface_flux_accumulate`), which
-    !! IS the mean over the thermo interval the flux is applied to, so `rsds` and `rsds_step`
-    !! coincide in the engine. `atm_state_update` can integrate over an arbitrary window
-    !! (`win_shift`/`win_len`; `atm_sw_window` builds the thermo-interval one a consumer that
-    !! applies a SINGLE sample over `N*dt` would need: `[t, t + N dt)` under `diabatic_first`,
-    !! `[t - (N-1) dt, t + dt)` otherwise). A window needs neither to divide the bucket nor to
-    !! start on any grid of the UTC clock (`start_date` time of day included). One that lies
-    !! inside a single bucket uses the formula above unchanged. One that STRADDLES a bucket edge
-    !! (e.g. 7200 s windows against 10800 s buckets) is split at the edge into pieces `p`, piece
-    !! `p` lying in bucket `B_p` with record `rec_p`, and
-    !!   `rsds = (bucket / wlen) * Sum_p rec_p * I_p / I_{B_p}`,
-    !! `I_p` and `I_{B_p}` the integrals of `max(0, cos Z)` over the piece and over its whole
-    !! bucket (each bucket's declination / equation of time frozen at ITS midpoint, a bucket below
-    !! the mean-cosine floor contributing 0). The pieces of one bucket, taken from the windows that
-    !! overlap it, telescope to `I_B`, so `Sum_windows rsds * wlen = Sum_buckets rec * bucket` to
-    !! round-off in every cell for ANY tiling of time by windows. Each piece's share `I_p / I_B` is
-    !! capped at 1 (round-off guard). The record of the neighbouring bucket comes from two further
-    !! registrations of the same files (`id_rsds_prev`/`id_rsds_next`, held, query shifted by
-    !! `-/+ bucket`, so the repeat-year wrap and the per-rank hyperslab windows come for free);
-    !! they are refreshed by the reader with every other field, but regridded (into `rsds_alt`)
-    !! only on steps whose window straddles an edge. They are pure functions of `t`: nothing extra
-    !! is checkpointed. A window LONGER than the bucket is refused (configure time when `dt_fixed`
-    !! is known, `atm_sw_coszen_refresh` otherwise): it would need records more than one bucket
-    !! away.
-    !!
-    !! **Two shortwave outputs.** `rsds` is the mean over the application window (what the OCEAN
-    !! spends on its thermo steps); `rsds_step` is the mean over the single step `[t, t + dt)`, for
-    !! a consumer that steps EVERY outer step (the CICE-port sea ice). The N steps of one thermo
-    !! interval then sum to the window energy; the two are bit-identical wherever the window is the
-    !! step.
-    !!
-    !! **Bucket length** is not a constant: `atm_sw_check_axis` derives it at configure from the
-    !! `rsds` record spacing (must divide 86400 s, the records must be uniform and stamped at the
-    !! interval CENTRE) and refuses a `sw_offset_s` that is not half of it. The reader is given
-    !! `sw_offset_s + 0.5 s` so the record switch never rides a float-equality tie on the `dt`
-    !! grid. The solar-position scalars are computed HOST-SIDE (calendar arithmetic is not
-    !! device-safe); the per-cell device kernel does only elementwise trigonometry on
-    !! `geolonT`/`geolatT`. Time of day is UTC (JRA55-do's convention), taken from `start_date` +
-    !! `t`, so a `start_date` that is not on a 3 h boundary is handled. `orb_year` is reserved for
-    !! Berger (1978) orbital parameters: `validate_config` refuses any value other than its
-    !! default, since the declination uses the FIXED Spencer coefficients. `sw_interp = "linear"`
-    !! disables all of the above (`hold = .false.`, `t_offset = 0`, plain blend): `rsds` is then
-    !! `rsds_rec` copied straight through.
-    !!
-    !! **Two reusable window buffers, not one per field.** `win_bl`/`win_cv` are each sized to ONE
-    !! weight set's source footprint (`regrid_window`) and reused by every field that uses that
-    !! weight set: `tas, huss, uas, vas, psl` always use the bilinear set (`wb`; `[ocean.atm_forcing]
-    !! states_regrid` has no other legal value); `rlds, rsds, prra, prsn` use `wb` or the
-    !! conservative set (`wc`) together, selected once at configure by `fluxes_regrid`. Both weight
-    !! sets are always built; only the per-field BINDING differs. Each field's call sequence is
-    !! blend-into-window, regrid-into-a-physical-size scratch (`tgt_bl`/`tgt_cv`, a persistent
-    !! workspace, never a per-step local-allocate), then scatter that scratch into the field's own
-    !! ghosted array at the `nghost` offset, so the buffers are safely reused read-after-write
-    !! within one field's update.
-    !!
-    !! **Ghosts are untouched.** Every field array is `(nx_total, ny_total)` but only the physical
-    !! interior is written; extrapolating into a ghost is the data-forcing anti-pattern
-    !! `rdb_ocean_data_forcing`'s docstring warns against.
+    !! The bucket length is derived at configure (`atm_sw_check_axis`). `orb_year` must stay at
+    !! its default (the declination uses fixed Spencer coefficients). Ghosts are never written.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_constants, only: wp, TWO_PI, DEG2RAD
@@ -370,17 +287,12 @@ contains
    ! ======================================================================
 
    subroutine atm_state_configure(cfg, reader, grid, metrics, this, ierr)
-      !! A no-op when `[ocean.atm_forcing] enable = false` (the
-      !! default) -- nothing registers, `this%enable` stays `.false.`,
-      !! `atm_state_update` is then a no-op too: bit-identical.
+      !! A no-op when `[ocean.atm_forcing] enable = false` (the default): nothing registers,
+      !! `this%enable` stays `.false.`, and `atm_state_update` is a no-op too.
       !!
-      !! Fails loud (never silently falls back) on: an unrecognised
-      !! `sw_interp`/`fluxes_regrid`/`states_regrid` value, a malformed
-      !! `[time] start_date`, a missing or empty filelist, or a
-      !! `rdb_regrid_latlon` weight-build failure. `validate_config` has
-      !! already refused a cartesian grid, a blank `start_date`, a
-      !! missing ninth filelist, a non-default `orb_year`, and
-      !! `states_regrid = "patch"` before this ever runs.
+      !! Fails loud (never falls back) on an unrecognised `sw_interp`, `fluxes_regrid` or
+      !! `states_regrid`, a malformed `[time] start_date`, a missing or empty filelist, or a
+      !! `rdb_regrid_latlon` weight-build failure. `validate_config` has already refused the rest.
       type(config_t), intent(in) :: cfg
       type(ocean_data_input_t), intent(inout) :: reader
       type(hgrid_t), intent(in) :: grid
@@ -887,19 +799,12 @@ contains
    ! ======================================================================
 
    subroutine atm_state_update(this, reader, metrics, t, dt, win_shift, win_len)
-      !! Blend + regrid every one of the nine fields' current bracket,
-      !! then (`sw_interp = "coszen"`) restore `rsds`'s diurnal shape
-      !! from the held bucket mean -- see the module docstring's `rsds`
-      !! paragraph. `t` must be the same model time
-      !! `ocean_data_input_update_all` was just called with -- the
-      !! reader enforces this and aborts otherwise (see
-      !! `ocean_data_input_update_2d`'s fail-loud freshness check).
-      !! `dt` is the model step; the coszen window is `[t, t + dt)` unless the
-      !! caller passes `win_shift`/`win_len` (from `atm_sw_window`: the
-      !! interval a thermo-cadence flux is really applied over).  Unused
-      !! under `sw_interp = "linear"`.
-      !! `metrics` supplies `geolonT`/`geolatT` for the coszen kernel
-      !! (unused, and not read, when `sw_interp = "linear"`).
+      !! Blend and regrid each of the nine fields' current bracket, then (`sw_interp = "coszen"`)
+      !! restore `rsds`'s diurnal shape from the held bucket mean (module docstring).
+      !! `t` must be the time `ocean_data_input_update_all` was just called with (the reader
+      !! aborts otherwise). `dt` is the model step; the coszen window is `[t, t + dt)` unless the
+      !! caller passes `win_shift`/`win_len` (from `atm_sw_window`). Unused when linear.
+      !! `metrics` supplies `geolonT`/`geolatT` for the coszen kernel.
       class(atm_state_t), intent(inout) :: this
       type(ocean_data_input_t), intent(in) :: reader
       type(ocean_metrics_t), intent(in) :: metrics
@@ -1013,20 +918,12 @@ contains
    end subroutine atm_state_update
 
    subroutine atm_sw_coszen_refresh(this, reader, metrics, t, shift, wlen, rsds_out)
-      !! Host-side Spencer (1971) solar-position scalars (calendar
-      !! arithmetic, not device-safe) for the UTC bucket(s) holding the
-      !! application window `[t + shift, t + shift + wlen)`, then ONE device
-      !! kernel doing the per-cell closed-form integrals.
-      !!
-       !! A window inside one bucket takes the single-bucket path (`atm_coszen_apply_impl`).
-      !! A window across a bucket edge (`atm_coszen_straddle_impl`) is split
-      !! at the edge: the record of the bucket holding the window START and
-      !! that of the bucket holding its END are paired with the integral of
-      !! `max(0, cos Z)` over their own piece.  One of the two is the record
-      !! the reader selected for `t` (`rsds_rec`); the other is read through
-      !! the previous- or next-bucket view (`id_rsds_prev/next`) into
-      !! `rsds_alt`.  Fails loud only on a window longer than the bucket (also
-      !! refused at configure when `dt_fixed` is known).
+      !! Host-side Spencer (1971) solar-position scalars for the UTC bucket(s) holding the window
+      !! `[t + shift, t + shift + wlen)`, then one device kernel for the per-cell integrals.
+      !! A window inside one bucket takes `atm_coszen_apply_impl`. One straddling a bucket edge
+      !! (`atm_coszen_straddle_impl`) is split there, pairing each piece's record with its bucket's
+      !! integral; the other bucket's record comes from `id_rsds_prev`/`id_rsds_next` into
+      !! `rsds_alt`. Fails loud on a window longer than the bucket.
       class(atm_state_t), intent(inout) :: this
       type(ocean_data_input_t), intent(in) :: reader
       type(ocean_metrics_t), intent(in) :: metrics
@@ -1300,18 +1197,13 @@ contains
    pure subroutine atm_coszen_apply_impl(nx_total, ny_total, nghost, nx_phys, ny_phys, &
                                          hour_frac_rec, sdec, cdec, eqtime, t_off, dt, bucket, &
                                          geolonT, geolatT, rsds_rec, cosz, cosz_mean, rsds)
-      !! The ONE device kernel.  Per physical T-cell, with `cos Z(omega) =
-      !! a + b cos omega` (`a = sin(lat) sin(dec)`, `b = cos(lat) cos(dec)`,
-      !! `omega` the hour angle, advancing `ATM_EARTH_OMEGA` rad/s): the
-      !! exact mean of `max(0, cos Z)` over the step `[t, t+dt)` (`cosz`)
-      !! and over the whole `bucket` (`cosz_mean`) -- both differences of
-      !! `atm_cosz_cumulative` -- and `rsds = rsds_rec * cosz /
-      !! cosz_mean` (see the module docstring for the conservation and
-      !! bound this gives).  `t_off` = seconds from the bucket start to
-      !! `t`; `hour_frac_rec` = UTC hour of day at the bucket start;
-      !! `sdec`/`cdec`/`eqtime` frozen at the bucket midpoint.
-      !! Explicit-shape throughout; no cross-module calls -- every quantity
-      !! but `geolonT`/`geolatT` is a host-precomputed scalar.
+      !! The ONE device kernel. Per physical T-cell, with `cos Z(omega) = a + b cos omega`
+      !! (`a = sin(lat) sin(dec)`, `b = cos(lat) cos(dec)`): `cosz` is the exact mean of
+      !! `max(0, cos Z)` over the step `[t, t+dt)`, `cosz_mean` over the whole `bucket`, both
+      !! differences of `atm_cosz_cumulative`; `rsds = rsds_rec * cosz / cosz_mean`.
+      !! `t_off` is seconds from the bucket start to `t`; `hour_frac_rec` the UTC hour at the
+      !! bucket start; `sdec`/`cdec`/`eqtime` are frozen at the bucket midpoint. Explicit-shape,
+      !! no cross-module calls; only `geolonT`/`geolatT` are per-cell.
       integer, intent(in), value :: nx_total, ny_total, nghost, nx_phys, ny_phys
       real(wp), intent(in), value :: hour_frac_rec, sdec, cdec, eqtime, t_off, dt, bucket
       real(wp), intent(in) :: geolonT(nx_total, ny_total), geolatT(nx_total, ny_total)
@@ -1360,24 +1252,14 @@ contains
                                             hf_s, sdec_s, cdec_s, eq_s, hf_e, sdec_e, cdec_e, &
                                             eq_e, t_off, wlen, bucket, geolonT, geolatT, &
                                             rec_s, rec_e, cosz, cosz_mean, rsds)
-      !! The window `[t_off, t_off + wlen)` seconds after the START of bucket S
-      !! runs past the end of S (`t_off + wlen > bucket`) into the next bucket
-      !! E.  Piece 1 is `[t_off, bucket)` of S (record `rec_s`, Sun frozen at S's
-      !! midpoint: `hf_s`/`sdec_s`/`cdec_s`/`eq_s`), piece 2 is `[0, t_off + wlen
-      !! - bucket)` of E (`rec_e`, `hf_e`/...).  With `I_p` the integral of
-      !! `max(0, cos Z)` over the piece and `I_B` over its whole bucket (the
-      !! same `atm_cosz_cumulative` differences as the one-bucket kernel),
-      !!   rsds = (bucket / wlen) * Sum_p rec_p * I_p / I_B_p .
-      !! Each bucket then hands out exactly its own `rec * bucket` between the
-      !! windows that overlap it (the pieces telescope), so energy is conserved
-      !! per cell for ANY tiling of time by windows.  A bucket whose mean cosine
-      !! is below `ATM_COSZ_MEAN_MIN` contributes 0.  The bound kept from the
-      !! one-bucket kernel: each piece's share `I_p / I_B` is capped at 1 (the
-      !! piece cannot carry more than its bucket; exact arithmetic never needs
-      !! it, it guards round-off), i.e. `rsds <= (rec_s + rec_e) * bucket /
-      !! wlen`.  `cosz` = the window mean of `max(0, cos Z)` (sum of both
-      !! pieces over `wlen`), `cosz_mean` = the mean over bucket S.
-      !! Explicit-shape, no cross-module calls; every scalar is host-computed.
+      !! The window `[t_off, t_off + wlen)` after the START of bucket S runs past its end into
+      !! bucket E. Piece 1 is `[t_off, bucket)` of S (record `rec_s`, Sun frozen at S's midpoint);
+      !! piece 2 is `[0, t_off + wlen - bucket)` of E (record `rec_e`). With `I_p` the integral of
+      !! `max(0, cos Z)` over the piece and `I_B` over its whole bucket:
+      !!   rsds = (bucket / wlen) * Sum_p rec_p * I_p / I_B_p.
+      !! The pieces telescope, so each bucket hands out exactly `rec * bucket` in total, and energy
+      !! is conserved per cell for ANY tiling of time by windows. Each share `I_p / I_B` is capped
+      !! at 1 (round-off guard only). Explicit-shape; every scalar is host-computed.
       integer, intent(in), value :: nx_total, ny_total, nghost, nx_phys, ny_phys
       real(wp), intent(in), value :: hf_s, sdec_s, cdec_s, eq_s, hf_e, sdec_e, cdec_e, eq_e
       real(wp), intent(in), value :: t_off, wlen, bucket
