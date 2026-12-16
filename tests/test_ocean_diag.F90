@@ -678,16 +678,10 @@ contains
    end subroutine test_off_on_gated_stays_silent
 
    subroutine test_typo_routes_to_derived(error)
-      !! PR-64 §9 case 4 — the regression fence. A plausible typo of `age`
-      !! ("aeg") is NOT a canonical name, so `apply_diag_selection` must
-      !! route it past the new "canonical but ungated" warn branch to the
-      !! derived-catalog path (`register_derived`, unchanged by this PR),
-      !! which still fails loud on an unknown name. `register_derived`'s
-      !! `error stop` cannot be exercised in-process (test-drive would
-      !! terminate with the whole ctest binary — see
-      !! test_ocean_periodic::test_validation_rejections for the same
-      !! convention); we instead pin the ROUTING decision that a
-      !! well-meaning implementer could accidentally soften: a typo must
+      !! Regression fence (case 4). A plausible typo of `age` ("aeg") is not a canonical name, so
+      !! `apply_diag_selection` must route it past the "canonical but ungated" warn branch to the
+      !! derived-catalog path, which still fails loud on an unknown name. `register_derived`'s
+      !! `error stop` cannot run in-process, so this pins the routing decision instead: a typo must
       !! never be classified as canonical.
       type(error_type), allocatable, intent(out) :: error
       checks: block
@@ -1052,18 +1046,15 @@ contains
    end subroutine test_zfixed_alloc
 
    subroutine test_remap_identity(error)
-      !! CONSERVATIVE z-remap.  Uniform h_layer=10 (NZ=3 ⇒ H=30); z_out
-      !! are target INTERFACE depths [5,15,25] with an implicit surface
-      !! at 0, so output cells span [0,5], [5,15], [15,25].  Source
-      !! TOP-DOWN values are 30 (k=NZ), 20, 10 (k=1).  Cell averages:
-      !!   [0,5]   ⊂ top layer            → 30
-      !!   [5,15]  half top, half mid     → (5·30 + 5·20)/10 = 25
-      !!   [15,25] half mid, half bottom  → (5·20 + 5·10)/10 = 15
-      !! These partial-cell averages are the PCM (piecewise-constant)
-      !! overlap semantics, so this test pins `diag_remap_method = REMAP_PCM`
-      !! (and doubles as a "PCM is still selectable + correct" check); the
-      !! production default is PPM, which reconstructs the in-layer profile
-      !! and would return the higher-order linear averages instead.
+      !! Conservative z-remap. Uniform `h_layer = 10` (NZ = 3, H = 30); target interface depths
+      !! `[5, 15, 25]` with an implicit surface at 0, so output cells span [0,5], [5,15], [15,25].
+      !! Source values top-down are 30 (k = NZ), 20, 10 (k = 1). Expected cell averages, by overlap:
+      !! `[0,5]` gives 30, `[5,15]` gives `(5*30 + 5*20)/10 = 25`, `[15,25]` gives
+      !! `(5*20 + 5*10)/10 = 15`.
+      !!
+      !! These are piecewise-constant (PCM) overlap averages, so the test pins
+      !! `diag_remap_method = REMAP_PCM`. The production default, PPM, reconstructs the in-layer
+      !! profile and returns different averages.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
@@ -1333,18 +1324,11 @@ contains
    end subroutine test_instant_no_accum
 
    subroutine test_mean_dt_weighted(error)
-      !! Phase A regression: with variable dt, MEAN must be dt-weighted
-      !! (the true time integral of the field divided by total time),
-      !! not count-weighted (Σ samples / n samples).  Catches a return
-      !! to the pre-Phase-A behaviour.
-      !!
-      !! Schedule: dt sequence {1, 2, 4, 8, 16}, sample at every step
-      !! via `counting_fill` so samples are {1, 2, 3, 4, 5}.
-      !!   * Count-weighted mean  = (1+2+3+4+5) / 5         = 3
-      !!   * dt-weighted mean     = Σ(s·dt) / Σ(dt)
-      !!                          = (1·1+2·2+3·4+4·8+5·16) / 31
-      !!                          = 129 / 31  ≈ 4.161290…
-      !! Test passes for dt-weighted, fails for count-weighted.
+      !! Regression: with variable dt, MEAN must be dt-weighted (time integral divided by total
+      !! time), not count-weighted. Schedule `dt = {1, 2, 4, 8, 16}`, samples `{1, ..., 5}`.
+      !!   * count-weighted: `(1+2+3+4+5)/5 = 3`
+      !!   * dt-weighted: `(1*1 + 2*2 + 3*4 + 4*8 + 5*16)/31 = 129/31 ≈ 4.161290`
+      !! The test passes for dt-weighted and fails for count-weighted.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
@@ -1606,25 +1590,12 @@ contains
    end subroutine test_derived_rho_layer
 
    subroutine test_derived_vorticity(error)
-      !! Rigid-rotation analytical:
-      !!   u(face_x) = -Ω · y_centre_at_face
-      !!   v(face_y) = +Ω · x_centre_at_face
-      !! ⇒ ζ = ∂v/∂x − ∂u/∂y = 2Ω at every cell centre, to FP.
-      !!
-      !! `setup_state` never applies a land mask (`wet_T`/`wet_q` default
-      !! to 1 everywhere — `rdb_ocean_metrics`'s allocation default), so
-      !! this all-wet case exercises `fill_vorticity_z_impl`'s NEW
-      !! corner-circulation formula (mirroring
-      !! `coriolis_adv_compute_tendencies`'s `q_corner`, see
-      !! `rdb_rvc_zeta_corner` in
-      !! `src/shared_module_utilities/rdb_rel_vort_corner.inc`) at its
-      !! C1 slip factor's identity value (`wet_q≡1` ⇒ factor≡1 regardless
-      !! of `no_slip`): on this rigid-rotation field ζ is spatially
-      !! CONSTANT, so the old centred-stencil answer and the new 4-corner
-      !! average agree exactly — this case alone cannot distinguish the
-      !! two formulas; `test_vorticity_free_slip_wall` /
-      !! `test_vorticity_no_slip_wall` below exercise the part that
-      !! changed (the coastal treatment).
+      !! Rigid rotation: `u(face_x) = -Omega*y`, `v(face_y) = +Omega*x`, so `zeta = 2*Omega` at
+      !! every cell centre, to FP. `setup_state` leaves `wet_T` and `wet_q` at 1, so this all-wet
+      !! case runs the corner-circulation formula of `fill_vorticity_z_impl` (`rdb_rvc_zeta_corner`
+      !! in `src/shared_module_utilities/rdb_rel_vort_corner.inc`) with slip factor 1. Here `zeta`
+      !! is spatially constant, so the centred and 4-corner stencils agree; the coastal cases below
+      !! exercise what differs.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
@@ -1676,29 +1647,16 @@ contains
    end subroutine test_derived_vorticity
 
    subroutine test_vorticity_free_slip_wall(error)
-      !! Coastal analytical, direct `fill_vorticity_z_impl` call (bypasses
-      !! `register_derived`/grid setup — hand-built C-grid metric arrays,
-      !! `dx=dy=1`): a single interior land row (row 3 of 6) splits an
-      !! otherwise-uniform along-wall flow `u ≡ U0`, `v ≡ 0` into a south
-      !! shelf (rows 1-2) and a north shelf (rows 4-6), exactly the
-      !! "differences ocean velocity against the land faces' zero" bug
-      !! this fix removes: the OLD centred T-point stencil read a
-      !! constant-U0 `u_face` two cells away with NO land mask, so it saw
-      !! `du/dy = 0` in the wet interior but injected a spurious jump at
-      !! the coast anyway wherever ITS ±1-cell reach crossed the land row
-      !! (a no-slip-like sheet even under the free-slip default — the
-      !! reported bug).  The face metrics here are masked exactly the way
-      !! `metrics_apply_land_mask` masks them at setup (spec §14 C3):
-      !! `dxCu`/`dyCv` are 0 at every face touching the land row, and
-      !! `wet_q` is 0 at every corner touching it.
+      !! Coastal analytic, direct `fill_vorticity_z_impl` call with hand-built C-grid metrics
+      !! (`dx = dy = 1`). A single interior land row (row 3 of 6) splits a uniform along-wall flow
+      !! `u = U0`, `v = 0` into a south and a north shelf. The face metrics are masked as
+      !! `metrics_apply_land_mask` masks them at setup: `dxCu`/`dyCv` are 0 on faces touching the
+      !! land row, and `wet_q` is 0 on corners touching it.
       !!
-      !! Free-slip (`no_slip=.false.`, this test): the C1 factor
-      !! `(1-2·ns)·wet_q + 2·ns` is `wet_q` itself, so BOTH coastal cells
-      !! (row 2, immediately south of the wall; row 4, immediately north)
-      !! must read EXACTLY ζ=0 — no coastal sheet — because there is no
-      !! real shear in the wet interior (`u` is the same `U0` on every wet
-      !! row) and the wall corners contribute a masked zero rather than a
-      !! spurious jump.
+      !! The old centred stencil read `u` across the wall with no land mask, so it injected a
+      !! spurious shear at the coast even under free slip. Free slip (`no_slip = .false.`) must
+      !! give exactly zeta = 0 in both coastal rows (2 and 4): there is no shear in the wet
+      !! interior, and the wall corners contribute a masked zero.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: u_face(6, 6, 1), v_face(5, 7, 1)
       real(wp) :: dyCv(5, 7), dxCu(6, 6), wet_q(6, 7), wet_T(5, 6), iareaBu(6, 7)
@@ -1721,20 +1679,14 @@ contains
    end subroutine test_vorticity_free_slip_wall
 
    subroutine test_vorticity_no_slip_wall(error)
-      !! Same wall geometry as `test_vorticity_free_slip_wall`, `no_slip
-      !! = .true.`: the C1 factor at a wall corner becomes the MOM6 image-
-      !! vorticity value `2 - wet_q = 2`, so the along-wall shear the
-      !! no-slip condition implies is no longer masked away. Closed-form
-      !! (dx=dy=1, `U0` the uniform wet-interior speed, `iareaBu·dxCu =
-      !! U0/dy` at an unmasked u-face): the wall contributes
-      !! `2·U0/dy` at each of its 2 wall-touching corners, straight-
-      !! averaged with the 2 zero (no-shear, interior) corners over the
-      !! 4-corner cell stencil ⇒ the coastal cell reads ±U0 (dy=1) — the
-      !! sign flips across the wall (a rigid wall with the same tangential
-      !! speed on both sides induces oppositely-signed image vorticity,
-      !! mirrored across the boundary; see `fill_vorticity_z_impl`'s
-      !! docstring for why the average is NOT re-weighted by `wet_q`
-      !! a second time).
+      !! Same geometry as `test_vorticity_free_slip_wall`, with `no_slip = .true.`. The C1 factor at
+      !! a wall corner becomes the image-vorticity value `2 - wet_q = 2`, so the along-wall shear
+      !! the
+      !! no-slip condition implies is not masked away. Closed form (`dx = dy = 1`, `U0` the wet
+      !! interior speed): the wall gives `2*U0/dy` at each of its 2 wall-touching corners, averaged
+      !! with 2 zero interior corners over the 4-corner stencil. The coastal cell therefore reads
+      !! `+/-U0`, with the sign flipping across the wall. See `fill_vorticity_z_impl` for why the
+      !! average is not re-weighted by `wet_q`.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: U0 = 2.0_wp
       real(wp) :: u_face(6, 6, 1), v_face(5, 7, 1)
