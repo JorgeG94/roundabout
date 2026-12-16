@@ -302,18 +302,11 @@ contains
    end function comm_env_compute_comm
 
    subroutine comm_env_push_compute_comm(comm)
-      !! TEST/TOOLING-ONLY. Overrides what `comm_env_compute_comm()` returns to `comm`, until the
-      !! matching `comm_env_pop_compute_comm()`.
-      !!
-      !! Lets a test run a serial "reference" engine (`compute_size=1`) on EVERY physical rank
-      !! while still calling a COLLECTIVE report (`ocean_console_stats_report`, which reduces over
-      !! `comm_env_compute_comm()`): pushing a per-rank self-communicator around that call makes
-      !! the collective an identity op instead of summing `nprocs` independent replicas. See
-      !! `check_periodic_sponge_serial_out` and `run_one`'s HAZARD comment in
-      !! `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
-      !!
-      !! One-level only: a push while an override is active (missing pop, or nesting) fails loud
-      !! rather than stacking past `COMPUTE_COMM_OVERRIDE_MAX_DEPTH`. Not for production code.
+      !! TEST/TOOLING-ONLY. Overrides `comm_env_compute_comm()` to return `comm` until the
+      !! matching `comm_env_pop_compute_comm()`. Lets a serial reference engine on every rank still
+      !! call a COLLECTIVE report: a per-rank self-communicator makes the reduction an identity op.
+      !! See `check_periodic_sponge_serial_out` and `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
+      !! One level only: a push while an override is active fails loud. Not for production code.
       type(comm_t), intent(in) :: comm
       if (compute_comm_override_depth >= COMPUTE_COMM_OVERRIDE_MAX_DEPTH) then
          error stop "comm_env_push_compute_comm: override already active "// &

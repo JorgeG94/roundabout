@@ -49,36 +49,17 @@ module rdb_eos
    integer, parameter, public :: EOS_VARIANT_TEOS10 = 3
       !! Reserved for a full TEOS-10 EOS implementation.
    integer, parameter, public :: EOS_VARIANT_ROQUET_SPV = 4
-      !! Roquet et al. (2015) "Accurate polynomial expressions for the
-      !! density and specific volume of seawater using the TEOS-10
-      !! standard." Ocean Modelling 90:29-43 — the specific-volume
-      !! (SpV) polynomial variant (NEMO / MOM6 `Roquet_SpV`).  ~75-term
-      !! polynomial in (CT, SA, p) providing TEOS-10-class accuracy as
-      !! self-contained parameter arithmetic (no LUT or iteration).
-      !! Consumers work in
-      !! model (PT, SP); this branch converts SR = SP·(35.16504/35) for
-      !! Reference Salinity and CT = ct_from_pt(SR, PT) locally, so it
-      !! stays device-callable and returns derivatives w.r.t. the model
-      !! (PT, SP) via the analytic chain rule.
+      !! Roquet et al. (2015) TEOS-10 specific-volume (SpV) polynomial (NEMO / MOM6
+      !! `Roquet_SpV`): ~75 terms in (CT, SA, p). Self-contained parameter arithmetic, no LUT.
+      !! Consumers work in model (PT, SP). This branch converts SR = SP*(35.16504/35) and
+      !! CT = ct_from_pt(SR, PT) locally, stays device-callable, and returns derivatives w.r.t.
+      !! the model (PT, SP) via the analytic chain rule.
    integer, parameter, public :: EOS_VARIANT_ROQUET_RHO = 5
-      !! Roquet et al. (2015) "Accurate polynomial expressions for the
-      !! density and specific volume of seawater using the TEOS-10
-      !! standard." Ocean Modelling 90:29-43 — the IN-SITU DENSITY
-      !! (polyTEOS10_55t) polynomial variant (NEMO / MOM6
-      !! `Roquet_rho`), ΔS = 32 g/kg.  Independent fit from
-      !! `EOS_VARIANT_ROQUET_SPV`'s specific-volume (polyTEOS10_75t,
-      !! ΔS = 24 g/kg) branch — the two agree to the paper's stated rms
-      !! accuracy (~1e-3 kg/m^3 class), not to round-off, so switching
-      !! between them is a real (if small) answer change.  This branch
-      !! returns ρ directly (`r0(zp) + r'(zs,zt,zp)`, 6 pressure-only
-      !! terms plus a ~49-term (zs,zt,zp) polynomial) rather than
-      !! specific volume, so it needs no `1/SV` division and is
-      !! Boussinesq-friendly + cheaper per point than the SpV branch.
-      !! Same conversion chain as `EOS_VARIANT_ROQUET_SPV`: consumers
-      !! work in model (PT, SP); this branch converts SR = SP·(35.16504/
-      !! 35) for Reference Salinity and CT = ct_from_pt(SR, PT), so it stays
-      !! device-callable and returns derivatives w.r.t. the model
-      !! (PT, SP) via the analytic chain rule.
+      !! Roquet et al. (2015) in-situ density polynomial (polyTEOS10_55t; NEMO / MOM6
+      !! `Roquet_rho`), dS = 32 g/kg. An independent fit from the SpV branch (dS = 24 g/kg): the two
+      !! agree only to the paper's rms (~1e-3 kg/m^3), so switching between them changes answers.
+      !! Returns rho directly, with no 1/SV division. Same conversion chain and derivative contract
+      !! as `EOS_VARIANT_ROQUET_SPV`.
 
    integer, parameter, public :: TS_POT_PRAC = 1
       !! Tracer T/S convention: potential temperature + practical
@@ -107,27 +88,15 @@ module rdb_eos
       !! SA and the result is a Conservative Temperature, so it requires
       !! `ts_convention = "cons_abs"`.
 
-   ! ======================================================================
-   ! Seawater freezing-point (liquidus) coefficient SETS.
-   ! ----------------------------------------------------------------------
-   ! Both shipped sets evaluate the SAME linear form
-   !
-   !     T_f = lambda_1*S + lambda_2 + lambda_3*p
-   !
-   ! and differ only in their three numbers.  The set is selected by
-   ! `[ocean.eos] tfreeze_set` and lives on the EOS handle as
-   ! `eos%tfr_s` / `eos%tfr_0` / `eos%tfr_p`, so `eos_freezing_point`
-   ! carries NO hard-coded liquidus and every holder of an `eos_t` copy
-   ! (the ice slot's `engine%state%eos`, the vmix / EPBL / kappa-shear /
-   ! tidal-mixing slot copies) inherits the configured set.
-   !
-   ! WHY IT IS SELECTABLE.  The two sets are 0.03 °C apart at S = 34.5 —
-   ! a few percent of a typical Antarctic thermal driving, and enough to
-   ! flip the SIGN of an ice-shelf basal melt rate over a 0.03 °C band of
-   ! ocean temperature.  Sea-ice runs want the SIS2 number they were
-   ! tuned with; an ISOMIP+ cavity run is required by its protocol to use
-   ! the other.  Picking one silently is the bug.
-   ! ======================================================================
+    ! ======================================================================
+    ! Seawater freezing-point (liquidus) coefficient SETS.
+    ! ----------------------------------------------------------------------
+    ! Both sets evaluate T_f = lambda_1*S + lambda_2 + lambda_3*p and differ only in their three
+    ! numbers. `tfreeze_set` picks one; it is held on the handle (`eos%tfr_s/tfr_0/tfr_p`) so every
+    ! `eos_t` copy inherits it. The sets differ by 0.03 °C at S = 34.5, enough to flip the sign of
+    ! an ice-shelf basal melt rate. Sea ice wants SIS2, ISOMIP+ requires its own: picking one
+    ! silently is the bug.
+    ! ======================================================================
 
    integer, parameter, public :: TFREEZE_SET_INVALID = 0
       !! Unrecognised `tfreeze_set` string — `validate_config` fails loud
@@ -154,20 +123,10 @@ module rdb_eos
       !! Pressure depression dT_f/dp (degC/Pa) — MOM6 `DTFREEZE_DP`
       !! reference value (−7.53e-8 °C/Pa ≈ −0.75 °C per 1000 dbar).
 
-   ! ---- `tfreeze_set = "isomip"` ----
-   ! Asay-Davis, X. S., et al. (2016): "Experimental design for three
-   ! interrelated marine ice sheet and ocean model intercomparison
-   ! projects: MISMIP v. 3 (MISMIP +), ISOMIP v. 2 (ISOMIP +) and
-   ! MISOMIP v. 1 (MISOMIP1)."  Geosci. Model Dev. 9, 2471-2497.
-   ! Coefficients verified against **Table 4, p. 2483** ("Parameters
-   ! recommended for the common (COM) experiments": λ1 = −0.0573
-   ! °C PSU⁻¹ "Liquidus slope", λ2 = 0.0832 °C "Liquidus intercept",
-   ! λ3 = −7.53e-8 °C Pa⁻¹ "Liquidus pressure coefficient"), consumed in
-   ! **eq. (25), p. 2485**: `T_zd = λ1·S_zd + λ2 + λ3·p_zd` — the same
-   ! ordering and sign convention this module evaluates, with `p` a
-   ! POSITIVE pressure in Pa.  Paper p. 2485 notes the set is "based on
-   ! values from Jenkins et al. (2010) but have been modified to compute
-   ! the potential freezing point".
+    ! ---- `tfreeze_set = "isomip"` ----
+    ! Asay-Davis, X. S., et al. (2016), Table 4 (p. 2483, common experiments) and eq. (25)
+    ! (p. 2485): T_zd = lambda1*S + lambda2 + lambda3*p, with p a positive pressure in Pa.
+    ! Based on Jenkins et al. (2010), modified to give the potential freezing point.
    real(wp), parameter, public :: TFR_ISOMIP_S_COEFF = -0.0573_wp
       !! ISOMIP+ λ1, liquidus slope (degC per PSU).
    real(wp), parameter, public :: TFR_ISOMIP_0_COEFF = 0.0832_wp
@@ -198,17 +157,13 @@ module rdb_eos
    real(wp), parameter, public :: WRIGHT_C4 = -2.302158e2_wp
    real(wp), parameter, public :: WRIGHT_C5 = -3.079464e0_wp
 
-   ! ======================================================================
-   ! Roquet et al. (2015) specific-volume (SpV) polynomial coefficients.
-   ! ----------------------------------------------------------------------
-   ! Citation of record:
-   !   Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015):
-   !   "Accurate polynomial expressions for the density and specific volume
-   !    of seawater using the TEOS-10 standard." Ocean Modelling 90:29-43.
-   ! Published Roquet et al. (2015) SpV coefficients. The I_Ts / Pa2kb
-   ! scalings are folded into them, so evaluation uses degC and Pa directly.
-   !
-   ! Normalisation constants (g/kg, degC, Pa).
+    ! ======================================================================
+    ! Roquet et al. (2015) specific-volume (SpV) polynomial coefficients.
+    ! ----------------------------------------------------------------------
+    ! Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015), Ocean Modelling 90:29-43.
+    ! The I_Ts / Pa2kb scalings are folded into the coefficients: evaluation uses degC and Pa.
+    !
+    ! Normalisation constants (g/kg, degC, Pa).
    real(wp), parameter :: ROQ_PA2KB = 1.0e-8_wp
       !! Pa -> kbar.
    real(wp), parameter :: ROQ_RDELTAS = 24.0_wp
@@ -353,26 +308,16 @@ module rdb_eos
    public :: ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_RDELTAS, ROQ_SR_FACTOR
    public :: roquet_model_ct, roquet_model_ct_derivs
 
-   ! ======================================================================
-   ! Roquet et al. (2015) in-situ DENSITY polynomial coefficients
-   ! (the "polyTEOS10_55t" fit, ΔS = 32 g/kg — distinct from the
-   ! specific-volume "polyTEOS10_75t" fit above, ΔS = 24 g/kg).
-   ! ----------------------------------------------------------------------
-   ! Citation of record (same paper as the SpV table above):
-   !   Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015):
-   !   "Accurate polynomial expressions for the density and specific volume
-   !    of seawater using the TEOS-10 standard." Ocean Modelling 90:29-43.
-   !
-   ! This branch returns IN-SITU DENSITY directly (rho = R0(zp) +
-   ! R'(zs,zt,zp): 6 pressure-only terms + a ~49-term (zs,zt,zp)
-   ! polynomial) rather than specific volume, so it needs no 1/SV
-   ! division — the NEMO-side density fit of the same paper, shipped
-   ! as an independent, NOT bit-identical EOS form alongside the SpV
-   ! fit (MOM6 ships both the same way).  The I_Ts / Pa2kb / r1_S0
-   ! normalisation constants are the SAME ones the SpV table above
-   ! folds in (`ROQ_I_TS`, `ROQ_PA2KB`, `ROQ_R1_S0`); only the salinity
-   ! offset differs (`ROQ_RHO_RDELTAS` = 32, vs `ROQ_RDELTAS` = 24 for
-   ! SpV).
+    ! ======================================================================
+    ! Roquet et al. (2015) in-situ DENSITY polynomial coefficients (polyTEOS10_55t fit,
+    ! dS = 32 g/kg; distinct from the SpV fit above, dS = 24 g/kg).
+    ! ----------------------------------------------------------------------
+    ! Citation of record: Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015),
+    ! Ocean Modelling 90:29-43.
+    !
+    ! Returns in-situ density directly (rho = R0(zp) + R'(zs,zt,zp)), so no 1/SV division.
+    ! It is an independent fit, not bit-identical to the SpV form. The I_Ts / Pa2kb / r1_S0
+    ! constants are shared with the SpV table; only the salinity offset differs.
    real(wp), parameter :: ROQ_RHO_RDELTAS = 32.0_wp
       !! Salinity offset before the sqrt (g/kg), this fit's ΔS.
 
@@ -544,45 +489,13 @@ module rdb_eos
          !! Haline contraction coeff (linear EOS), kg/m^3 per PSU.
          !! See `alpha_T` for the rationale on this small default.
       real(wp) :: p_ref = 0.0_wp
-         !! Reference pressure (Pa) at which `eos_compute_arrays` evaluates
-         !! `ms%rho_layer` — i.e. the pressure the model's POTENTIAL
-         !! density is referenced to.  Set from `[ocean.eos] p_ref`
-         !! (default 0 ⇒ surface/potential density, bit-identical to every
-         !! run before the knob existed).  The Wright and Roquet branches
-         !! read it; the linear branch has no pressure dependence and
-         !! ignores it.
-         !!
-         !! **It is a SCALAR on purpose and must stay horizontally
-         !! uniform.** `rho_layer` is differenced ALONG a layer (the
-         !! Montgomery PGF, the FV-lite / FV-MOM6-PCM integrands) and
-         !! VERTICALLY (the vmix N² builders); a reference pressure that
-         !! varied with `(i,j)` would make two columns of identical water
-         !! at the same geopotential depth differ by `∂ρ/∂p · Δp_ref` and
-         !! manufacture an along-layer density gradient out of nothing.
-         !! A surface load therefore belongs in the IN-SITU pressure
-         !! builders (`[ocean.psurf] in_eos` →
-         !! `multilayer_state_t%p_top`), never here.
-         !!
-         !! What raising it DOES buy: the thermobaric state at which the
-         !! effective α/β are evaluated.  Near the freezing point at
-         !! cavity pressures the sign and magnitude of thermal expansion
-         !! move appreciably, so a cavity or deep-ocean study is better
-         !! referenced to a representative depth (2e7 Pa ≈ 2000 dbar) than
-         !! to the surface — the usual σ₂ choice.
-         !!
-         !! Distinct from `[vcoord] rho_ref_pressure`, which references
-         !! the RHO / HYCOM target-density COORDINATE and the density-space
-         !! diagnostic remap.  They are independent knobs; for a
-         !! density-coordinate run they should normally be set to the SAME
-         !! value, so the coordinate and the dynamics agree on what
-         !! "density" means (they are deliberately not tied together —
-         !! a diagnostic remap to σ₂ under a σ₀ dynamics is a legitimate,
-         !! if unusual, request).
-         !!
-         !! Flat POD: read BY VALUE into `eos_compute_arrays`' `_impl`
-         !! calls, so a host assignment at configure needs no
-         !! `!$acc update device` under `mem:separate` (same contract as
-         !! `rho0`).
+          !! Reference pressure (Pa) at which `eos_compute_arrays` evaluates `ms%rho_layer`,
+          !! from `[ocean.eos] p_ref` (default 0, surface density). Used by the Wright and Roquet
+          !! branches. **Keep it a horizontally uniform SCALAR:** a per-column value would make
+          !! identical water differ along layers and create a spurious density gradient. Surface
+          !! loads belong in `[ocean.psurf] in_eos`. Raising it (e.g. 2e7 Pa for cavities) moves
+          !! the thermobaric alpha/beta. Distinct from `[vcoord] rho_ref_pressure`. Flat POD, read
+          !! by value (no device update needed under `mem:separate`).
       real(wp) :: tfr_s = TFR_S_COEFF
          !! Liquidus slope λ1 (degC per PSU) — the `S` coefficient of
          !! `eos_freezing_point`.  Selected as a NAMED SET by
@@ -757,17 +670,11 @@ contains
    end subroutine eos_apply_ts_convention
 
    pure subroutine eos_apply_tfreeze_set(eos, code)
-      !! Write the named liquidus coefficient SET onto the EOS handle.
-      !! Called once, at configure time, from the earliest
-      !! `configure_ocean_*` stage — before the flat-POD handle is copied
-      !! onto the vmix / EPBL / kappa-shear / tidal-mixing slots and
-      !! before `ocean_state_enter_data`, so every copy and every device
-      !! kernel taking `eos_t` by value sees the configured set (same
-      !! contract as `rho0` / `p_ref`; no `!$acc update device` is owed).
-      !!
-      !! `TFREEZE_SET_INVALID` leaves the handle UNTOUCHED — the abort
-      !! belongs to `validate_config`, which owns the fail-loud message;
-      !! this routine is `pure` and cannot speak.
+       !! Write the named liquidus coefficient SET onto the EOS handle. Called once at configure
+       !! time, before the handle is copied to the mixing slots and `ocean_state_enter_data`, so
+       !! every copy and device kernel sees the configured set (same contract as `rho0`/`p_ref`).
+       !! `TFREEZE_SET_INVALID` leaves the handle untouched: `validate_config` owns the abort, and
+       !! this `pure` routine cannot report.
       type(eos_t), intent(inout) :: eos
       integer, intent(in) :: code
 
@@ -790,29 +697,15 @@ contains
 
    subroutine eos_compute_arrays(eos, h_layer, S_layer, T_layer, &
                                  rho_layer, nx, ny, nz)
-      !! Variant dispatch on bare 3D arrays — the state-agnostic body of
-      !! `ocean_eos_compute` (the shim hosted in
-      !! `rdb_ocean_eos_compute`), which forwards the multilayer state's
-      !! registry arrays here.  Kept free of state-type dependencies so
-      !! the dispatch stays callable from a bare array context.  All impls
-      !! evaluate at the SINGLE, HORIZONTALLY UNIFORM reference pressure
-      !! `eos%p_ref` (`[ocean.eos] p_ref`, default 0 ⇒ surface/potential
-      !! density) with the `H_VANISHED` vanishing-layer fallback to
-      !! `eos%rho0`.
-      !!
-      !! **`rho_layer` is a POTENTIAL density and its reference pressure
-      !! MUST stay horizontally uniform.**  Its consumers difference it
-      !! ALONG a layer (the Montgomery PGF's `rho_layer(i) −
-      !! rho_layer(i−1)`, the FV-lite / FV-MOM6-PCM integrands) and
-      !! VERTICALLY (the vmix N² builders).  A reference pressure that
-      !! varied with `(i,j)` — e.g. one carrying a sloping ice-shelf load —
-      !! would give two columns of IDENTICAL water at the same geopotential
-      !! depth densities differing by `∂ρ/∂p · Δp_top` (≈ 4.5e-7 × 5e6 ≈
-      !! 2 kg/m³ across a calving front), i.e. a large, entirely spurious
-      !! along-layer density gradient and therefore a spurious PGF.  The
-      !! surface load belongs in the IN-SITU pressure builders instead
-      !! (`[ocean.psurf] in_eos` → `multilayer_state_t%p_top`, consumed
-      !! by `eos_wright_pgf_column_sweep_impl`), never here.
+       !! Variant dispatch on bare 3D arrays: the state-agnostic body of `ocean_eos_compute`.
+       !! All impls evaluate at the single, horizontally uniform reference pressure `eos%p_ref`
+       !! (default 0, surface density), with the `H_VANISHED` fallback to `eos%rho0`.
+       !!
+       !! **`rho_layer` is a POTENTIAL density, so `p_ref` must stay horizontally uniform.** Its
+       !! consumers difference it along layers (Montgomery PGF, FV-lite integrands) and vertically
+       !! (vmix N^2). A per-column reference pressure, e.g. one carrying an ice-shelf load, would
+       !! create a spurious along-layer density gradient and so a spurious PGF. Surface loads belong
+       !! in the in-situ builders (`[ocean.psurf] in_eos`), never here.
       type(eos_t), intent(in) :: eos
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -849,33 +742,16 @@ contains
                                    rho_0, beta_S, S_ref, &
                                    alpha_T, T_ref, &
                                    nx, ny, nz)
-      !! Linear two-tracer EOS, flat-impl form:
-      !!
-      !!   rho_k = rho_0 + beta_S * (S_k - S_ref) - alpha_T * (T_k - T_ref)
-      !!
-      !! where `S_k`, `T_k` are the layer concentrations.  `beta_S` and
-      !! `alpha_T` are pre-multiplied sensitivities in kg/m³ per unit
-      !! S / T — standard seawater values are 0.78 and 0.17.
-      !!
-      !! For vanishing layers (`h_layer <= H_VANISHED`) the cell falls
-      !! back to rho_0 — same defensive branch as the coastal kernel; keeps
-      !! the EOS finite under ZSTAR_FULL when bed-side layers can pinch out.
-      !! The gate is `> H_VANISHED` (not `> 0`): during an active drain the
-      !! PPM positivity limiter guarantees `h >= 0` but NOT `h >= H_VANISHED`,
-      !! so a layer at e.g. `h = 1e-8` would pass a `> 0` gate and feed a
-      !! (possibly stale) filler concentration to the EOS ⇒ garbage PGF.  `> H_VANISHED` (the D4 vanished-layer role) returns rho_0 for
-      !! any layer in `(0, H_VANISHED]`.  Bit-identical for any config whose
-      !! layers all exceed H_VANISHED.  CAVEAT: ZSTAR_FULL floors vanishing
-      !! bed layers to `zstar_h_min` (type default 1.0e-4; the shipped
-      !! inputs set 1.5e-4 == H_VANISHED exactly, and `validate_config`
-      !! warns on anything above it for that family — see
-      !! `rdb_vcoord :: vcoord_h_min_role`), so such a bed layer takes the
-      !! rho_0 fallback instead of the computed density.  That is the
-      !! INTENT, not a casualty: those layers are below the bed and hold no
-      !! water.  A dynamically negligible change on a 0.15 mm
-      !! layer (PGF contribution ~1e-4 of a normal layer); the shipped
-      !! anchors (ocean_analytical 8/8, dyn_split, baroclinic_longrun,
-      !! double-gyre helpers) pass unchanged on both toolchains.
+       !! Linear two-tracer EOS, flat-impl form:
+       !!
+       !!   rho_k = rho_0 + beta_S * (S_k - S_ref) - alpha_T * (T_k - T_ref)
+       !! `beta_S` and `alpha_T` are kg/m^3 per unit S / T (seawater: 0.78, 0.17).
+       !! Vanishing layers gate on `h_layer > H_VANISHED`, not `> 0`: the PPM positivity limiter
+       !! keeps `h >= 0` but not `h >= H_VANISHED`, so a thin layer would feed a stale filler
+       !! concentration to the EOS. Layers at or below `H_VANISHED` return `rho_0`. Under
+       !! ZSTAR_FULL,
+       !! bed layers floored to `zstar_h_min` take the same fallback, which is intended: they hold
+       !! no water (see `rdb_vcoord :: vcoord_h_min_role`).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: S_layer(nx, ny, nz)
@@ -900,21 +776,14 @@ contains
 
    pure subroutine eos_wright_impl(h_layer, S_layer, T_layer, rho_layer, &
                                    rho_0, p_ref, nx, ny, nz)
-      !! Wright (1997) rational EOS evaluated at a single reference
-      !! pressure `p_ref`, which is a SCALAR by design — see the
-      !! horizontal-uniformity contract in `eos_compute_arrays`.  Same
-      !! outer-shim signature as `eos_linear_impl` — bare 3D arrays,
-      !! vanishing-layer fallback to `rho_0`.
-      !!
-      !!   α_0(T, S) = a0 + a1*T + a2*S
-      !!   p_0(T, S) = b0 + b1*T + b2*T^2 + b3*T^3 + b4*S + b5*S*T
-      !!   λ  (T, S) = c0 + c1*T + c2*T^2 + c3*T^3 + c4*S + c5*S*T
-      !!
-      !!   ρ = (P + p_0) / (λ + α_0 * (P + p_0))
-      !!
-      !! Reference behaviour (T=10, S=35, P=0): ρ ≈ 1027.3 kg/m^3,
-      !! within 0.01 kg/m^3 of the surface seawater density used
-      !! across the MOM6 test suite.
+       !! Wright (1997) rational EOS at a single reference pressure `p_ref` (a SCALAR, see the
+       !! horizontal-uniformity contract in `eos_compute_arrays`). Same shim signature as
+       !! `eos_linear_impl`; vanishing layers fall back to `rho_0`.
+       !!
+       !!   alpha_0(T, S) = a0 + a1*T + a2*S
+       !!   p_0(T, S)     = b0 + b1*T + b2*T^2 + b3*T^3 + b4*S + b5*S*T
+       !!   lambda(T, S)  = c0 + c1*T + c2*T^2 + c3*T^3 + c4*S + c5*S*T
+       !!   rho = (P + p_0) / (lambda + alpha_0*(P + p_0)),  P = `p_ref`
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: S_layer(nx, ny, nz)
@@ -952,21 +821,14 @@ contains
 
    pure subroutine eos_roquet_spv_impl(h_layer, S_layer, T_layer, rho_layer, &
                                        rho_0, p_ref, cons, nx, ny, nz)
-      !! Roquet et al. (2015) SpV EOS evaluated at a single reference
-      !! pressure `p_ref` (a SCALAR by design — see the
-      !! horizontal-uniformity contract in `eos_compute_arrays`).  Same
-      !! outer-shim signature as `eos_linear_impl`/`eos_wright_impl` —
-      !! bare 3D arrays, model (PT, SP) tracers, vanishing-layer fallback
-      !! to `rho_0`.
-      !!
-      !! Density = 1 / SV(CT(SR,PT), SR, p_ref) with SR = SP·(35.16504/35)
-      !! and CT = ct_from_pt(SR, PT) — the conversions live inside the
-      !! fused `roquet_spv_point` point routine (the only sqrt path).
-      !!
-      !! FV_LITE / FV_MOM6 PGF read `rho_layer` generically, so they pick
-      !! up Roquet automatically.  (FV_WRIGHT re-evaluates Wright in its
-      !! Picard sweep → unsupported with Roquet; gated fail-loud at
-      !! configure in `configure_ocean_pgf`.)
+       !! Roquet et al. (2015) SpV EOS at a single reference pressure `p_ref` (a SCALAR, see
+       !! `eos_compute_arrays`). Same shim signature as the other impls; model (PT, SP) tracers.
+       !!
+       !!   rho = 1 / SV(CT(SR, PT), SR, p_ref),  SR = SP*(35.16504/35),  CT = ct_from_pt(SR, PT)
+       !!
+       !! The conversions live in the fused `roquet_spv_point` (the only sqrt path). FV_LITE and
+       !! FV_MOM6 read `rho_layer` generically, so they pick this up. FV_WRIGHT re-evaluates Wright
+       !! in its Picard sweep and is unsupported with Roquet (refused at configure).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: S_layer(nx, ny, nz)
@@ -1034,87 +896,16 @@ contains
                                                     rho_layer_seed, p_top, p_edge_out, &
                                                     rho_insitu_out, gravity, rho_0, &
                                                     nx, ny, nz)
-      !! FV-Wright PGF column sweep.  Top-down per-column traversal
-      !! that simultaneously produces the hydrostatic pressure stack
-      !! `p_edge_out` and the in-situ density `rho_insitu_out` at each
-      !! layer centre.
-      !!
-      !! For each layer k from the surface (k=nz) down to the bed
-      !! (k=1) we use a single Picard step:
-      !!
-      !!   1. Seed the half-layer pressure with the potential density
-      !!      `rho_layer_seed` (= ms%rho_layer, the EOS output at the
-      !!      uniform `eos%p_ref`):
-      !!         p_centre_seed = p_top + p_above + 0.5 * g * rho_seed * h
-      !!   2. Re-evaluate Wright at the seed pressure:
-      !!         rho_insitu(k) = ρ(T_k, S_k, p_centre_seed)
-      !!   3. Accumulate the bottom edge of layer k using the in-situ
-      !!      density:
-      !!         p_edge(k) = p_above + g * rho_insitu(k) * h
-      !!
-      !! This is the ONE genuinely IN-SITU pressure the EOS core builds:
-      !! `p_centre_seed` is a true per-layer hydrostatic pressure, so a
-      !! per-column `p_top(i,j)` belongs in it (`[ocean.psurf] in_eos`).
-      !! It is NOT the potential-density trap that keeps `eos%p_ref` a
-      !! scalar: `rho_insitu` is consumed only (a) as the integrand of
-      !! THIS column's `p_edge` stack and (b) as `rho_face`, the
-      !! two-point AVERAGE coefficient multiplying `Δz_centre` in the
-      !! PGF's z-correction (`ocean_pressure_force_compute` Pass 2/3).
-      !! Neither differences it along a layer, so a horizontally varying
-      !! `p_top` cannot manufacture an along-layer density gradient here —
-      !! and the density really IS higher under a thicker draft, so the
-      !! `rho_face` coefficient becomes MORE correct, not less.
-      !!
-      !! **`p_top` reaches the EOS ARGUMENT only.**  `p_edge_out` stays an
-      !! anomaly stack seeded at `p_edge_out(nz+1) = 0` exactly as before,
-      !! so the PGF top boundary condition THIS kernel feeds (FV_WRIGHT's
-      !! `p_edge`) is untouched.  Consequence, stated plainly: under a
-      !! SLOPING load the along-layer difference
-      !! `p_centre(i) − p_centre(i−1)` omits `Δp_top`.  That term is
-      !! depth-uniform and is already carried by the barotropic
-      !! `eta_forcing` seam as `−(1/ρ₀)∇p_surf`, so the momentum is not
-      !! missing it.
-      !!
-      !! **Amended (P5.0).**  The original wording here said adding the
-      !! load to a PGF top BC "would DOUBLE-COUNT".  That is the
-      !! conservative statement, and it is stronger than the truth.  A
-      !! depth-uniform `p_top` in the top BC perturbs EVERY layer's `PFu`
-      !! by the SAME `−(1/ρ₀)∇p_top`, and the split solver replaces the
-      !! depth mean of the layer PGF with the barotropic solution
-      !! (`F_bt_u_fast = F_bt_u − ⟨PFu⟩_h`), so the uniform piece cancels
-      !! identically and the seam keeps sole ownership of the barotropic
-      !! response — the two are ORTHOGONAL, not additive.  That is what
-      !! `[ocean.pgf] p_top_in_bc` does for FV_MOM6 (theorem in
-      !! `compute_fv_mom6_impl`'s docstring).  It is NOT done here:
-      !! FV_WRIGHT's `p_edge` seed is a separate follow-up, and this
-      !! kernel's contract remains "EOS argument only".  What moves in
-      !! this kernel is the COMPRESSIBILITY: `rho_insitu` is
-      !! evaluated at the pressure the water actually sits at, which is
-      !! the ~4-5 kg/m^3 systematic error an ice-shelf load introduces.
-      !! Bit-identical when `p_top` is the zero array it ships as
-      !! (`p_top + p_above` is `p_above` exactly under IEEE-754).
-      !!
-      !! This is one Picard iteration of the implicit
-      !!   p_centre(k) = p_above + 0.5*g*ρ(T, S, p_centre(k))*h.
-      !! For ocean conditions (Δρ along path << ρ_0) one iteration is
-      !! within ~1e-5 of the converged value.
-      !!
-      !! `rho_layer_seed` must be `ms%rho_layer` from
-      !! `ocean_eos_compute` with `EOS_VARIANT_WRIGHT_97` —
-      !! the seed is the *full* nonlinear ρ at `eos%p_ref`, not a
-      !! Boussinesq constant; this avoids a second Picard iteration in
-      !! 99% of cases.  The seed enters only a HALF-LAYER increment, so
-      !! a seed offset `Δρ` costs `0.5·g·Δρ·h` of pressure (≈ 5 kPa out
-      !! of 1e7 Pa for `Δρ = 5`, i.e. ~5e-4 relative); referencing
-      !! `p_ref` near the working pressure makes the seed better still.
-      !!
-      !! Vanishing-layer fallback: if `h_layer(k) <= 0` the Wright eval
-      !! is skipped and `rho_insitu(k) = rho_0` — matches the existing
-      !! `eos_wright_impl` defensive branch.
-      !!
-      !! Loop order: outer `do concurrent (j, i)` for GPU parallelism;
-      !! inner serial k loop for the column recurrence (same shape as
-      !! the existing PGF Pass 1 + vdiff column kernels).
+       !! FV-Wright PGF column sweep: top-down per-column pass giving the hydrostatic anomaly stack
+       !! `p_edge_out` and in-situ density `rho_insitu_out` per layer centre. Per layer, one Picard
+       !! step:
+       !! seed `p_centre = p_top + p_above + 0.5*g*rho_seed*h`, re-evaluate Wright there for
+       !! `rho_insitu(k)`, then `p_edge(k) = p_above + g*rho_insitu(k)*h`.
+       !!
+       !! `rho_layer_seed` must be `ms%rho_layer` from `EOS_VARIANT_WRIGHT_97`. `p_top` reaches the
+       !! EOS argument only: `p_edge_out` stays a zero-seeded anomaly stack, so the PGF top boundary
+       !! condition is unchanged. A per-column `p_top` is safe here, since `rho_insitu` is never
+       !! differenced along a layer. Vanishing layers (`h_layer <= 0`) take `rho_insitu = rho_0`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: S_layer(nx, ny, nz)
@@ -1202,34 +993,16 @@ contains
    end subroutine roquet_model_ct_derivs
 
    pure subroutine roquet_spv_point(T_pt, S_sp, p, sv, dsv_dt_model, dsv_ds_model, cons)
-      !! Fused Roquet et al. (2015) SpV evaluation at a point, in MODEL
-      !! variables (potential temperature `T_pt` degC, practical salinity
-      !! `S_sp` PSU, pressure `p` Pa).  Returns specific volume `sv`
-      !! (m^3/kg) and the analytic sensitivities w.r.t. the MODEL
-      !! variables (`dsv_dt_model` = dSV/dPT, `dsv_ds_model` = dSV/dSP)
-      !! so the variant-agnostic consumers (which work in PT, SP) get the
-      !! correct chain-ruled derivatives.
-      !!
-      !! Convention (pinned 2026-06-16 — see EOS_VARIANT_ROQUET_SPV):
-      !!   SR = S_sp * (35.16504/35)         [Reference Salinity, g/kg]
-      !!   CT = ct_from_pt(SR, T_pt)         [Conservative Temperature]
-      !! The polynomial is fit in (CT, SA, p); we feed SR for SA (bounded
-      !! anomaly deviation) and CT via the local conversion poly.
-      !!
-      !! Chain rule back to the model variables.  CT = ct_from_pt(SR, PT)
-      !! depends on BOTH PT and SR (= SP·factor), so the SP derivative
-      !! carries TWO routes into SV — the direct SA route AND the
-      !! CT-via-SR route:
-      !!   dSV/dPT = (dSV/dCT) · (dCT/dPT)
-      !!   dSV/dSP = [ (dSV/dSA) + (dSV/dCT)·(dCT/dSR) ] · (35.16504/35)
-      !! The CT-via-SR term is ~0.5 % of dSV/dSP (dCT/dSR ≈ −0.02 degC per
-      !! g/kg); dropping it (the simplified spec formula) leaves a real
-      !! ~5e-3 relative error against the true total derivative, so we
-      !! keep the full chain — this is what the FD regression locks.
-      !!
-      !! dCT/dPT and dCT/dSR come from the shared analytic conversion
-      !! derivatives in `rdb_teos10_convert`. One sqrt for `zs` is shared
-      !! by specific volume and both derivatives.
+       !! Fused Roquet et al. (2015) SpV evaluation at a point, in MODEL variables (PT degC, SP PSU,
+       !! p Pa): specific volume `sv` (m^3/kg) and derivatives w.r.t. the model variables
+       !! (`dsv_dt_model` = dSV/dPT, `dsv_ds_model` = dSV/dSP).
+       !! Convention: SR = S_sp*(35.16504/35), CT = ct_from_pt(SR, T_pt); SR stands in for SA.
+       !! The SP derivative has two routes, both kept (the CT-via-SR term is ~0.5 % of dSV/dSP):
+       !!
+       !!   dSV/dPT = (dSV/dCT)*(dCT/dPT)
+       !!   dSV/dSP = [dSV/dSA + (dSV/dCT)*(dCT/dSR)] * (35.16504/35)
+       !!
+       !! dCT/dPT and dCT/dSR come from `rdb_teos10_convert`; one sqrt is shared.
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1240,29 +1013,14 @@ contains
    end subroutine roquet_spv_point
 
    pure subroutine roquet_spv_ts_coeffs(T_pt, S_sp, sv0, sv1, sv2, sv3, cons)
-      !! The (T, S)-dependent coefficients of the Roquet et al. (2015) SpV
-      !! polynomial viewed as a polynomial in PRESSURE, in model variables
-      !! (potential temperature `T_pt` degC, practical salinity `S_sp` PSU):
-      !!
-      !!   SV(p) = (sv0 + p*(sv1 + p*(sv2 + p*sv3))) + SV00p(p),
-      !!   SV00p(p) = p*(ROQ_V00 + p*(ROQ_V01 + ... + p*ROQ_V05)),
-      !!
-      !! with `SV00p` the (T, S)-independent reference profile.  This is
-      !! the value half of `roquet_spv_point`, term for term (same SR / CT
-      !! conversion, same Horner nesting), with none of the derivative
-      !! work: evaluating the expression above reproduces
-      !! `roquet_spv_point`'s `sv` exactly.
-      !!
-      !! WHY SPLIT.  Everything expensive in the Roquet EOS -- two sqrt, the
-      !! degree-7 PT->CT polynomial and the ~50-term (zs, zt) sums -- depends
-      !! on T and S only.  A caller that evaluates ONE parcel at several
-      !! pressures (the FV-MOM6 in-situ PGF's 5-point vertical Boole rule
-      !! over a constant-T/S layer) calls this once and then pays only the
-      !! degree-6 pressure Horner per point.
-      !!
-      !! The body is `rdb_roq_ts_coeffs` (`rdb_roquet_spv.inc`, included
-      !! here): kernel modules include the same file for a local, inlinable
-      !! copy rather than calling this out-of-line entry point.
+       !! (T, S)-dependent coefficients of the Roquet et al. (2015) SpV polynomial as a polynomial
+       !! in pressure (PT degC, SP PSU):
+       !!
+       !!   SV(p) = (sv0 + p*(sv1 + p*(sv2 + p*sv3))) + SV00p(p)
+       !!
+       !! `SV00p` is the (T, S)-independent reference profile. Value only, no derivatives. Split for
+       !! cost: the sqrt, PT->CT and ~50-term sums depend on T and S alone, so one parcel at several
+       !! pressures pays only the pressure Horner. Body is `rdb_roq_ts_coeffs` (`rdb_roquet_spv.inc`).
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1299,23 +1057,14 @@ contains
    end function roquet_spv_value
 
    pure subroutine roquet_rho_ts_coeffs(T_pt, S_sp, r0, r1, r2, r3, cons)
-      !! The (T, S)-dependent coefficients of the Roquet et al. (2015)
-      !! in-situ-DENSITY polynomial viewed as a polynomial in PRESSURE, in
-      !! model variables (potential temperature `T_pt` degC, practical
-      !! salinity `S_sp` PSU):
-      !!
-      !!   rho(p) = (r0 + p*(r1 + p*(r2 + p*r3))) + R00p(p),
-      !!   R00p(p) = p*(ROQ_RHO_R00 + p*(ROQ_RHO_R01 + ... + p*ROQ_RHO_R05)),
-      !!
-      !! with `R00p` the (T, S)-independent reference profile. This is the
-      !! value half of `roquet_rho_point`, term for term (same SR / CT
-      !! conversion, same Horner nesting, ΔS = 32 vs the SpV fit's 24), with
-      !! none of the derivative work.
-      !!
-      !! The body is `rdb_roq_rho_ts_coeffs` (`rdb_roquet_rho.inc`, included
-      !! here): kernel modules include the same file (after the SpV inc, for
-      !! the shared `rdb_roq_ct_of` helper) for a local, inlinable copy
-      !! rather than calling this out-of-line entry point.
+       !! (T, S)-dependent coefficients of the Roquet et al. (2015) in-situ DENSITY polynomial as a
+       !! polynomial in pressure (model variables PT degC, SP PSU):
+       !!
+       !!   rho(p) = (r0 + p*(r1 + p*(r2 + p*r3))) + R00p(p)
+       !!
+       !! `R00p` is the (T, S)-independent reference profile. This is the value half of
+       !! `roquet_rho_point`, with dS = 32 (not the SpV fit's 24) and no derivative work.
+       !! The body is `rdb_roq_rho_ts_coeffs` (`rdb_roquet_rho.inc`), included by kernel modules.
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1333,19 +1082,12 @@ contains
    end subroutine roquet_rho_ts_coeffs
 
    pure subroutine roquet_rho_point(T_pt, S_sp, p, rho, drho_dt_model, drho_ds_model, cons)
-      !! Fused Roquet et al. (2015) in-situ DENSITY evaluation at a
-      !! point, in MODEL variables (potential temperature `T_pt` degC,
-      !! practical salinity `S_sp` PSU, pressure `p` Pa).  Returns
-      !! density `rho` (kg/m^3) and the analytic sensitivities w.r.t.
-      !! the MODEL variables (`drho_dt_model` = d(rho)/dPT,
-      !! `drho_ds_model` = d(rho)/dSP).
-      !!
-      !! This is the polyTEOS10_55t DENSITY fit (ΔS = 32 g/kg) —
-      !! independent of, and NOT bit-identical to, the polyTEOS10_75t
-      !! SPECIFIC-VOLUME fit `roquet_spv_point` evaluates (ΔS = 24
-      !! g/kg).  Same conversion chain as `roquet_spv_point` — SR =
-      !! SP·(35.16504/35), CT = ct_from_pt_derivs(SR, PT) from
-      !! `rdb_teos10_convert`, shared rather than copied now.
+       !! Fused Roquet et al. (2015) in-situ DENSITY evaluation at a point, in MODEL variables
+       !! (PT degC, SP PSU, p Pa): density `rho` (kg/m^3) and sensitivities w.r.t. PT and SP
+       !! (`drho_dt_model`, `drho_ds_model`). The polyTEOS10_55t fit (dS = 32 g/kg) is independent
+       !! of,
+       !! and not bit-identical to, the SpV fit (dS = 24 g/kg). Conversion chain as in
+       !! `roquet_spv_point`: SR = SP*(35.16504/35), CT = ct_from_pt_derivs(SR, PT).
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1356,19 +1098,12 @@ contains
    end subroutine roquet_rho_point
 
    pure function roquet_rho_value(T_pt, S_sp, p, cons) result(rho)
-      !! VALUE-ONLY Roquet et al. (2015) in-situ density (kg/m^3) at a
-      !! point, model variables (PT degC, SP PSU, p Pa).  The same
-      !! number as `roquet_rho_point`'s `rho` without the d(rho)/dT,
-      !! d(rho)/dS Horner work a density-only consumer
-      !! (`eos_density_point`, the 3D fill kernel) would discard.
-      !!
-      !! The body is `rdb_roq_rho_ts_coeffs` + `rdb_roq_rho_p`
-      !! (`rdb_roquet_rho.inc`, included here): kernel modules include the
-      !! same file (after the SpV inc) for a local, inlinable copy rather
-      !! than calling this out-of-line entry point. Bit-identical to the
-      !! hand-expanded form this function carried before the inc existed
-      !! (same SR/CT conversion via the shared `rdb_roq_ct_of` helper, same
-      !! Horner nesting, same evaluation order).
+       !! VALUE-ONLY Roquet et al. (2015) in-situ density (kg/m^3) at a point, model variables
+       !! (PT degC, SP PSU, p Pa). Same number as `roquet_rho_point`'s `rho`, without derivative
+       !! work.
+       !! The body is `rdb_roq_rho_ts_coeffs` + `rdb_roq_rho_p` (`rdb_roquet_rho.inc`), included
+       !! here
+       !! for a local, inlinable copy.
       !$acc routine seq
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
@@ -1383,30 +1118,16 @@ contains
    end function roquet_rho_value
 
    pure subroutine eos_specvol_derivs(eos, T, S, p, dsv_dt, dsv_ds)
-      !! Analytic specific-volume sensitivities dSV/dT and dSV/dS
-      !! (SV = 1/rho) at a point.  Needed by the EPBL energy
-      !! bookkeeping (pressure-weighted PE-per-unit-tracer-change
-      !! weights) and kappa-shear buoyancy — dSV/dX = -(1/rho^2)
-      !! d(rho)/dX.
-      !!
-      !! Takes the shared `eos_t` handle BY VALUE (flat POD,
-      !! no allocatable) so the device copy is register-resident.
-      !! The `select case (eos%variant)` body is warp-uniform (one
-      !! variant per run) — ~free.
-      !!
-      !! Linear variant: rho = rho0 + beta_S (S - S_ref) - alpha_T
-      !! (T - T_ref) gives constant dSV/dT = +alpha_T/rho0^2 and
-      !! dSV/dS = -beta_S/rho0^2 (evaluated at the reference density,
-      !! consistent with the Boussinesq weights that consume them).
-      !!
-      !! Wright (1997) variant: SV = alpha_0(T,S) + lambda(T,S)/P with
-      !! P = p + p_0(T,S), differentiable in closed form from the
-      !! Table A1 polynomials:
-      !!   dSV/dX = d(alpha_0)/dX + d(lambda)/dX / P
-      !!            - lambda * d(p_0)/dX / P^2.
-      !! The `else` is unreachable-by-contract: `eos_validate`
-      !! guarantees `eos%variant` is in the device-callable set at
-      !! configure time (device code cannot `error stop`).
+       !! Analytic specific-volume sensitivities dSV/dT and dSV/dS (SV = 1/rho) at a point. Needed
+       !! by
+       !! the EPBL energy bookkeeping and kappa-shear buoyancy: dSV/dX = -(1/rho^2) d(rho)/dX.
+       !! Takes `eos_t` by value (flat POD) so the device copy is register-resident. The variant
+       !! `select` is warp-uniform (one variant per run).
+       !! Linear: dSV/dT = +alpha_T/rho0^2 and dSV/dS = -beta_S/rho0^2, at the reference density.
+       !! Wright (1997): SV = alpha_0(T,S) + lambda(T,S)/P with P = p + p_0(T,S), so
+       !!   dSV/dX = d(alpha_0)/dX + d(lambda)/dX / P - lambda * d(p_0)/dX / P^2.
+       !! The `else` is unreachable by contract: `eos_validate` runs at configure, and device code
+       !! cannot `error stop`.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (variant + scalar coeffs), by value.
@@ -1422,61 +1143,15 @@ contains
    end subroutine eos_specvol_derivs
 
    pure elemental subroutine eos_buoyancy_coeffs(eos, T, S, p, alpha_T, beta_S)
-      !! Thermal-expansion and haline-contraction coefficients of the
-      !! **ACTIVE** equation of state at a point, in the SAME DIMENSIONAL
-      !! convention the `eos_t` members `alpha_T` / `beta_S` carry:
-      !!
-      !!   alpha_T = −∂ρ/∂T   (kg/m³ per degC; > 0 — warm water expands)
-      !!   beta_S  = +∂ρ/∂S   (kg/m³ per PSU;  > 0 — salt contracts)
-      !!
-      !! so that `ρ ≈ ρ_ref − alpha_T·ΔT + beta_S·ΔS` to first order,
-      !! matching the linear branch of `eos_density_point` term for term.
-      !! They are NOT the fractional α = −(1/ρ)∂ρ/∂T; divide by ρ (or by
-      !! ρ₀ in a Boussinesq consumer) for that.  `ocean_cavity_const_t`
-      !! deliberately carries its own FRACTIONAL ISOMIP+ pair — see its
-      !! docstring.
-      !!
-      !! **Why this exists.** Seawater's thermal expansion is strongly
-      !! state-dependent: it collapses toward zero near the freezing point
-      !! and grows with pressure (thermobaricity).  At (−1.9 degC, 34.5
-      !! PSU) Wright (1997) gives roughly a quarter of the 10 degC surface
-      !! value, and about twice that again by 1000 dbar.  Any consumer
-      !! that sizes a buoyancy flux with a CONSTANT α while the dyn-core
-      !! integrates a NONLINEAR ρ is inconsistent with its own density
-      !! field — worst under an ice shelf, where the constant can
-      !! mis-magnitude (and in the cold-fresh corner mis-sign) the
-      !! melt-driven surface buoyancy flux that sets the boundary layer.
-      !!
-      !! **Exactness, per branch — this is load-bearing for bit-identity.**
-      !! Each branch is differentiated in CLOSED FORM from that variant's
-      !! own density expression; no branch round-trips through
-      !! `−ρ²·dSV/dX`, because for the LINEAR branch that would return
-      !! `ρ(T,S)²·alpha_T/ρ₀²` — equal to `eos%alpha_T` only to round-off.
-      !! As written the linear branch returns the handle members
-      !! BIT-FOR-BIT, which is what lets a consumer routed through here
-      !! stay byte-identical to the constant path under `eos = "linear"`.
-      !!
-      !!   * linear — `ρ = ρ₀ + β(S−S_ref) − α(T−T_ref)` ⇒ the members
-      !!     themselves, exactly; `p` is ignored (no pressure dependence).
-      !!   * Wright (1997) — `ρ = P/D` with `P = p + p₀(T,S)` and
-      !!     `D = λ(T,S) + α₀(T,S)·P`, so by the quotient rule
-      !!     `∂ρ/∂X = (P_X·D − P·D_X)/D²`, `D_X = λ_X + α₀_X·P + α₀·P_X`,
-      !!     all three polynomials from Table A1.  Algebraically identical
-      !!     to `−ρ²·dSV/dX` from `eos_specvol_derivs`, evaluated once.
-      !!   * Roquet et al. (2015) SpV — `ρ = 1/SV` ⇒ `∂ρ/∂X = −SV_X/SV²`,
-      !!     reusing the SINGLE fused `roquet_spv_point` evaluation that
-      !!     already returns `SV` and both model-variable sensitivities
-      !!     (no duplicated polynomial — see `eos_specvol_derivs`).
-      !!
-      !! The `else` is unreachable-by-contract: `eos_validate` guarantees
-      !! `eos%variant` is in the device-callable set at configure time
-      !! (device code cannot `error stop`), exactly as for
-      !! `eos_density_point` / `eos_specvol_derivs`.
-      !!
-      !! `elemental` (all dummies scalar, `eos_t` a flat POD by value) so a
-      !! host-side sweep can evaluate whole arrays in one reference, and
-      !! `!$acc routine seq` so a `do concurrent` kernel can call it —
-      !! the same shape `eos_freezing_point` already ships.
+       !! Thermal-expansion and haline-contraction coefficients of the ACTIVE EOS at a point, in the
+       !! dimensional convention of the `eos_t` members `alpha_T` / `beta_S`:
+       !!   alpha_T = -d(rho)/dT (kg/m^3 per degC, > 0),  beta_S = +d(rho)/dS (kg/m^3 per PSU, > 0)
+       !! These are NOT the fractional alpha = -(1/rho) d(rho)/dT. Expansion is state-dependent
+       !! (thermobaricity), so a constant alpha is inconsistent with a nonlinear rho field.
+       !! Per branch, in closed form: linear returns the handle members bit for bit (`p` ignored);
+       !! Wright is the quotient rule on rho = P/D; Roquet SpV uses d(rho)/dX = -SV_X/SV^2 from the
+       !! fused `roquet_spv_point`. Do not use -rho^2*dSV/dX for linear: it equals `alpha_T` only to
+       !! round-off. The `else` is unreachable by contract (`eos_validate`, configure time).
       !$acc routine seq
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (variant + scalar coeffs), by value.
@@ -1540,23 +1215,11 @@ contains
    end subroutine eos_buoyancy_coeffs
 
    pure elemental subroutine eos_density_derivs(eos, T, S, p, drho_dt, drho_ds)
-      !! Density sensitivities `∂ρ/∂T` and `∂ρ/∂S` of the ACTIVE equation
-      !! of state at a point — the signed twin of `eos_buoyancy_coeffs`,
-      !! which is where the per-variant closed forms live:
-      !!
-      !!   ∂ρ/∂T = −alpha_T   (kg/m³ per degC; < 0 in the usual regime)
-      !!   ∂ρ/∂S = +beta_S    (kg/m³ per PSU;  > 0)
-      !!
-      !! Negation is exact in IEEE-754, so this is the same number with
-      !! the opposite sign bit — never a second evaluation of the EOS.
-      !! Prefer this spelling where the consumer wants a density GRADIENT
-      !! (`∇ρ = ∂ρ/∂T·∇T + ∂ρ/∂S·∇S`) and `eos_buoyancy_coeffs` where it
-      !! wants the (α, β) pair in the `eos_t` member convention.
-      !!
-      !! `eos_specvol_derivs` remains the right entry point for a consumer
-      !! that genuinely works in SPECIFIC VOLUME (EPBL's PE weights,
-      !! kappa-shear's `dbuoy = g·ρ₀·dSV/dX`); this routine is the density
-      !! form, not a duplicate of it.
+       !! Density sensitivities d(rho)/dT and d(rho)/dS of the ACTIVE EOS at a point: the signed
+       !! twin
+       !! of `eos_buoyancy_coeffs`. d(rho)/dT = -alpha_T, d(rho)/dS = +beta_S. Negation is exact in
+       !! IEEE-754, so this is never a second EOS evaluation. Prefer it for density gradients.
+       !! `eos_specvol_derivs` stays the entry point for consumers working in specific volume.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: T, S
@@ -1667,86 +1330,16 @@ contains
    end subroutine eos_density_specvol_derivs
 
    pure elemental function eos_freezing_point(eos, S, p) result(T_f)
-      !! Seawater freezing point T_f (degC) at salinity `S` and pressure
-      !! `p` — the ocean-side prerequisite for the sea-ice port
-      !! (PLAN_SEA_ICE.md, PR 1).  Same point-function style as
-      !! `eos_density_point` (flat-POD `eos_t` by value, device-
-      !! callable), plus `elemental` so callers can evaluate whole
-      !! salinity arrays in one reference.
-      !!
-      !! The form is LINEAR for every `eos%variant` unless
-      !! `eos%tfreeze_form` selects the TEOS-10 polynomial (below):
-      !!
-      !!   T_f = λ1·S + λ2 + λ3·p
-      !!
-      !! with the three coefficients carried ON THE HANDLE
-      !! (`eos%tfr_s` / `eos%tfr_0` / `eos%tfr_p`) and selected as a
-      !! named set by `[ocean.eos] tfreeze_set`:
-      !!
-      !!   * `"seaice"` (DEFAULT) — SIS2/MOM6, λ = (−0.054, 0, −7.53e-8);
-      !!     T_f(35 PSU, 0 Pa) = −1.89 °C.
-      !!   * `"isomip"` — ISOMIP+ / Asay-Davis et al. (2016) Table 4,
-      !!     λ = (−0.0573, 0.0832, −7.53e-8); T_f(34.5, 0) = −1.89365 °C.
-      !!
-      !! Keeping the linear form under the Wright / Roquet density
-      !! branches is MOM6 parity, not a shortcut: MOM6's
-      !! `TFREEZE_FORM = "LINEAR"` is its default under any density
-      !! branch.
-      !!
-      !! TEOS-10 FORM (`eos%tfreeze_form == TFREEZE_FORM_TEOS_POLY`,
-      !! `[ocean.eos] tfreeze_form = "teos_poly"`): returns
-      !! `ct_freezing_poly(SA = S, p/1e4 dbar, eos%tfreeze_sat_frac)` --
-      !! the TEOS-10 manual section 3.33 polynomial (IOC/SCOR/IAPSO 2010;
-      !! McDougall & Barker 2011), S read as Absolute Salinity, result a
-      !! Conservative Temperature (about -1.92 degC at SA = 35.16504,
-      !! p = 0, against the linear set's -1.89).  The branch leads the
-      !! function and leaves the linear expression below untouched, so the
-      !! default is bit-identical.
-      !!
-      !! Additional liquidus forms are selected by `tfreeze_form`, not
-      !! `tfreeze_set`, which selects only linear coefficient sets.
-      !! Millero (1978) remains unsupported because its coefficients
-      !! cannot be verified against the primary source.
-      !!
-      !! BIT-IDENTITY, and why the parentheses are load-bearing.  The
-      !! pre-knob expression was `TFR_S_COEFF*S + TFR_P_COEFF*p`, i.e.
-      !! `(λ1·S) + (λ3·p)` by Fortran's left-to-right evaluation.  The
-      !! expression below keeps EXACTLY that pair together in its own
-      !! parenthesised subexpression and adds the intercept LAST, which is
-      !! the order that makes the default set a no-op: parentheses are
-      !! binding in Fortran, so a reassociating compiler (`-fast` /
-      !! `-ffast-math` without `-Kieee`) may not fold λ2 into a different
-      !! sum.  Writing it as `λ2 + λ1·S + λ3·p` would have put the
-      !! intercept INSIDE the pair and changed the legacy grouping.
-      !!
-      !! At `p = 0`, `λ3·p` is a signed zero and the default set matches
-      !! the prior expression for nonzero `λ1·S`, including under FMA.
-      !! Adding `λ2 ≡ TFR_0_COEFF ≡ +0.0` is then the IEEE-754 `x + 0.0`
-      !! identity — exact for every finite `x` EXCEPT `x = −0.0`.
-      !! MEASURED (gfortran 15.1, `-O3 -march=native`): bitwise identical
-      !! at `p = 0` over 400 001 salinities spanning [0, 40], with the
-      !! single exception below.
-      !!
-      !! SIGNED ZERO, decided and documented: `T_f` is a zero at all only
-      !! when `λ1·S` and `λ3·p` are both zero, i.e. only at `S = 0` AND
-      !! `p = 0`, and there the legacy expression returned `−0.0` while
-      !! this one returns `+0.0`.  That difference is ACCEPTED, because
-      !! `−0.0 == +0.0` is `.true.`, no consumer divides by `T_f` or
-      !! forms `1/T_f`, no consumer branches on `sign(T_f)`, and every
-      !! call site uses `T_f` only inside the difference `T − T_f`, where
-      !! the sign of a zero cannot survive.
-      !!
-      !! For `p /= 0`, the answer may move by at most 1 ulp from the
-      !! pre-knob expression, and only on a
-      !! toolchain whose FMA contraction is sensitive to whether the
-      !! coefficients are compile-time `parameter`s or runtime handle
-      !! members.  gfortran 15.1 at `-O3 -march=native` is such a
-      !! toolchain: it contracts `eos%tfr_s*S + eos%tfr_p*p` into a
-      !! `vfmadd` but did NOT contract the old all-constant form (measured:
-      !! 33 825 of 160 040 `(S, p /= 0)` samples differ, max gap exactly
-      !! 1 ulp).  That is a rounding-mode difference in a more accurate
-      !! direction, not a change of formula.
-      !! `test_default_set_bit_identical` pins both arms.
+       !! Seawater freezing point T_f (degC) at salinity `S` and pressure `p`. Point function,
+       !! device-callable, `elemental`.
+       !! Linear: T_f = lambda1*S + lambda2 + lambda3*p; coefficients on the handle, chosen by
+       !! `[ocean.eos] tfreeze_set` ("seaice" default, SIS2/MOM6; "isomip", Asay-Davis et al. 2016).
+       !! Linear for every variant unless `tfreeze_form` is set (MOM6 parity). `tfreeze_form =
+       !! "teos_poly"` instead gives the TEOS-10 polynomial (manual sec. 3.33) as Conservative
+       !! Temperature, which needs `ts_convention = "cons_abs"`.
+       !! Keep `(lambda1*S) + (lambda3*p)` grouped and lambda2 last, for bit-identity.
+       !! Signed zero: `+0.0` at S = p = 0 where the legacy form gave `-0.0`; no consumer branches
+       !! on it.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle, by value — carries the liquidus

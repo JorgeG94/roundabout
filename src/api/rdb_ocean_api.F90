@@ -1,50 +1,23 @@
-!! Ocean C ABI — lifecycle (P1) + accessors and the error ring (P2).
+!! Ocean C ABI: lifecycle (P1), accessors and the error ring (P2).
 !!
-!! `bind(c)` entry points for create / step / destroy, introspection (time,
-!! step count, grid shape, scalar diagnostics), the error ring, and the P2
-!! state-array getters/setters. See the "P2 — accessors and the error ring"
-!! section below the P1 lifecycle code for the D<->H contract these follow
-!! (`docs/ocean_python_api_plan.md` S3, `06_python_surface_design.md` D3/D4).
+!! `bind(c)` entry points for create / step / destroy, introspection (time, step count, grid
+!! shape, scalar diagnostics), the error ring, and the P2 state-array getters/setters. The D<->H
+!! contract is in `docs/ocean_python_api_plan.md` (S3) and `06_python_surface_design.md` (D3/D4).
 !!
-!! Every entry point returns `integer(c_int)` status — never `error stop`
-!! (a library cannot abort its host process). Status codes reuse
-!! `rdb_ocean_status` (config/setup/IC-seed failures reported by
-!! `read_config_from_toml_string` / `validate_config` / the `configure_ocean_*`
-!! chain / `ocean_state_seed_from_cfg` via their optional `ierr`, P0) plus
-!! three handle-specific codes added here.
+!! Every entry point returns `integer(c_int)` status and never `error stop`: a library cannot
+!! abort its host. Status codes reuse `rdb_ocean_status`, plus three handle-specific codes.
 !!
-!! Setup mirrors `benchmarks/bench_ocean.F90` exactly — grid init ->
-!! `ocean_state_t%init_from_config` -> vcoord params -> seed IC -> register
-!! tracers -> surface-flux slot -> the `configure_ocean_*` chain -> resolve
-!! `n_inner` -> `ocean_state_enter_data` + `sf` device mapping. That is the
-!! proven init ordering (also used by `driver_run_ocean`); this module does
-!! not re-derive it.
+!! Setup follows `benchmarks/bench_ocean.F90` exactly; that init ordering is load-bearing.
 !!
-!! Single live ocean handle, enforced. Several modules hold process-global
-!! topology/device state keyed to "the one running ocean simulation"
-!! (`rdb_ocean_halo`, `rdb_ice_ocean_coupler`, `rdb_ocean_data_input`,
-!! `rdb_profiler`, `rdb_ocean_diag_fills`) — a second concurrent create would
-!! silently corrupt the first rather than merely waste memory. `g_handle_live`
-!! below is the guard; it is ocean-specific POLICY, which is why it lives
-!! here and not in the generic `rdb_handle`.
+!! Single live ocean handle, enforced by `g_handle_live`. Several modules hold process-global
+!! state for "the one running simulation" (`rdb_ocean_halo`, `rdb_profiler`, ...), so a second
+!! concurrent create would silently corrupt the first. The guard is ocean policy, so it lives here.
 !!
-!! Never exposed: `comm_env_finalize` (irreversible, calls `MPI_Finalize`).
-!! `comm_env_init` IS called, on every create -- see `build_pending_handle`.
+!! `comm_env_finalize` is never exposed (irreversible). `comm_env_init` runs on every create.
 !!
-!! Failure contract (P0.1 review F9): `rdb_ocean_create_from_string`
-!! calls `handle_destroy` on EVERY non-`OCEAN_STATUS_OK` branch below,
-!! before returning the status code — never partially and never retries.
-!! `handle_destroy` deallocates the WHOLE `ocean_handle_t` (`cfg` +
-!! `state` pointer target together, `rdb_handle.F90`), so a
-!! `configure_ocean_*` step that writes a knob (e.g. flips `enable`)
-!! before validating it and failing partway through leaves nothing
-!! observable: the entire handle carrying that half-configured `cfg`/
-!! `state` is thrown away, not reused. This is why individual
-!! `configure_ocean_*` procedures are not each required to be
-!! transactional/rollback-safe on their own — the ONE rollback boundary
-!! is "destroy the whole handle" at the `create()` level, and it must
-!! stay that way: adding a retry-with-the-same-handle path would revive
-!! the half-configured-state hazard the review flagged.
+!! Failure contract: `rdb_ocean_create_from_string` calls `handle_destroy` on every non-OK branch,
+!! so half-configured state is never reused. The one rollback boundary is destroy-the-whole-handle
+!! at `create()`; do not add retry-with-the-same-handle.
 module rdb_ocean_api
    use, intrinsic :: iso_c_binding, only: c_char, c_double, c_int, c_loc, c_null_ptr, c_ptr
    use, intrinsic :: iso_fortran_env, only: output_unit
@@ -220,19 +193,12 @@ contains
    end function rdb_ocean_create_from_string
 
    subroutine build_pending_handle(text, c_handle, h, status)
-      !! Shared prefix of `rdb_ocean_create_from_string` AND
-      !! `rdb_ocean_create_pending` (P2.5): allocate a handle, parse +
-      !! validate the config, check `dt_fixed`. Does NOT touch
-      !! `g_handle_live` — callers set it themselves once they know which
-      !! of the two flows they are in (immediate `complete_ocean_create` vs
-      !! staying pending for geometry injection).
-      !!
-      !! On success: `c_handle`/`h` are a valid, freshly allocated handle
-      !! (`h%is_pending`/`h%is_initialised` both still `.false.`).
-      !! On failure: the handle has ALREADY been destroyed (matches the F9
-      !! "destroy the whole handle on any failure" contract) — `c_handle`
-      !! is left as returned by `handle_create`/`handle_destroy` (the
-      !! caller must not touch it further) and `h` is null.
+       !! Shared prefix of `rdb_ocean_create_from_string` and `rdb_ocean_create_pending`: allocate
+       !! a handle, parse and validate the config, check `dt_fixed`. Does NOT set `g_handle_live`;
+       !! callers do, once they know their flow. On success `h` is fresh (not pending or
+       !! initialised).
+       !! On failure the handle is already destroyed and `h` is null; `c_handle` must not be
+       !! touched.
       character(len=*), intent(in) :: text
       type(c_ptr), intent(out) :: c_handle
       type(ocean_handle_t), pointer, intent(out) :: h
@@ -240,25 +206,11 @@ contains
 
       integer :: ierr, hstat
 
-      ! Bring the comm env up before ANYTHING touches it.  The API is
-      ! single-rank by design (compute_rank=0, compute_size=1), but
-      ! "single-rank" is not "no MPI": in an RDB_ENABLE_MPI=ON build the
-      ! setup path reaches `comm_world()`, and reaching it before MPI is
-      ! initialised is not a soft failure --
-      !
-      !   *** The MPI_Comm_f2c() function was called before MPI_INIT was
-      !   *** invoked.  This is disallowed by the MPI standard.
-      !
-      ! -- the process aborts.  Both create entry points funnel through
-      ! here, so this is the one place that needs it, and `comm_env_init`
-      ! is idempotent, so paying it per create costs nothing.
-      !
-      ! NOT a fix for being embedded in a host that has ALREADY called
-      ! MPI_Init (mpi4py, a C driver of its own).  `pic_mpi_init` calls
-      ! `MPI_Init_thread` unconditionally and pic-mpi exposes no
-      ! `MPI_Initialized` wrapper to guard on, so that case would still
-      ! double-initialise.  Closing it needs an upstream wrapper: the
-      ! `no-mpi-in-rdb` rule means this file cannot ask MPI directly.
+       ! Bring the comm env up before anything touches it. `comm_world()` before MPI_Init aborts the
+       ! process in an RDB_ENABLE_MPI=ON build, even for this single-rank API. `comm_env_init` is
+       ! idempotent, so calling it per create is free. This does NOT help a host that has already
+       ! called MPI_Init (mpi4py, a C driver): `pic_mpi_init` would double-initialise, and the
+       ! `no-mpi-in-rdb` rule means this file cannot query MPI. That needs an upstream wrapper.
       call comm_env_init()
 
       c_handle = handle_create()
@@ -489,19 +441,16 @@ contains
 
    function rdb_ocean_balance_live(c_handle, mode, ref_level) result(status) &
       bind(c, name="rdb_ocean_balance")
-      !! C symbol `rdb_ocean_balance`.  No module may be named
-      !! `rdb_ocean_balance`: a binding label shall differ from every other
-      !! global identifier, case ignored (F2018 19.2p2; nagfor enforces it),
-      !! which is why the balance module is `rdb_ocean_balance_velocity`.
-      !!
-      !! Balance a live, not-yet-stepped model: set `u`/`v` in geostrophic
-      !! balance with the density field the model already carries (the model's
-      !! own PGF), and for `ref_level = RDB_REF_LEVEL_BOTTOM_REST` first
-      !! re-level the sea surface so the bottom pressure anomaly is zero.
-      !! Includes the rebaseline tail (a separate `rdb_ocean_rebaseline` is not
-      !! needed).  Refused with `OCEAN_STATUS_ERR_SETUP` once the model has
-      !! stepped; gradient mode and unsupported grids fail loud with
-      !! `OCEAN_STATUS_ERR_IC_SEED` and leave `u`/`v` untouched.
+       !! C symbol `rdb_ocean_balance`. No module may be named `rdb_ocean_balance`: a binding label
+       !! must differ from every other global identifier (F2018 19.2p2), hence
+       !! `rdb_ocean_balance_velocity`.
+       !!
+       !! Balances a live, not-yet-stepped model: sets `u`/`v` geostrophically with the model's own
+       !! density field and PGF. For `ref_level = RDB_REF_LEVEL_BOTTOM_REST`, first re-levels the
+       !! sea
+       !! surface so the bottom pressure anomaly is zero. Includes the rebaseline tail. Refused with
+       !! `OCEAN_STATUS_ERR_SETUP` once stepped. Gradient mode and unsupported grids fail with
+       !! `OCEAN_STATUS_ERR_IC_SEED` and leave `u`/`v` untouched.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: mode, ref_level
       integer(c_int) :: status
@@ -539,23 +488,13 @@ contains
 
    function rdb_ocean_create_pending(config_text, config_len, handle_out) &
       result(status) bind(c, name="rdb_ocean_create_pending")
-      !! P2.5 phase 1 of 2: build + validate a config and allocate a
-      !! handle EXACTLY like `rdb_ocean_create_from_string`, but stop
-      !! there — does NOT run `engine_setup` or map the device. Claims the
-      !! single-live-handle guard immediately (a second concurrent
-      !! create/create_pending is refused from this point on, even though
-      !! `engine_setup` has not yet touched any process-global state — the
-      !! invariant is "one handle mid-create at a time", not merely "one
-      !! finished one").
-      !!
-      !! Between this call and `rdb_ocean_create_finalize`, the
-      !! `rdb_ocean_stage_*` entry points below inject geometry
-      !! (bathymetry, grid metrics, topology) that `engine_setup` consumes
-      !! — exactly the window passive-tracer registration already needed
-      !! (`registry_locked` closes at `enter_data`, `rdb_multilayer_state.F90`).
-      !! A caller with no geometry to inject has no reason to use this
-      !! entry point — `rdb_ocean_create_from_string` remains the
-      !! normal one-call path and is completely unaffected by this phase.
+       !! Phase 1 of 2: build and validate like `rdb_ocean_create_from_string`, but do NOT run
+       !! `engine_setup` or map the device. Claims the single-live-handle guard immediately, so a
+       !! second create is refused even though no global state is touched yet.
+       !!
+       !! Until `rdb_ocean_create_finalize`, the `rdb_ocean_stage_*` entry points inject geometry
+       !! (bathymetry, metrics, topology) that `engine_setup` consumes. Callers with no geometry to
+       !! inject should use `rdb_ocean_create_from_string`.
       integer(c_int), intent(in), value :: config_len
       character(kind=c_char), intent(in) :: config_text(config_len)
       type(c_ptr), intent(out) :: handle_out
@@ -588,19 +527,13 @@ contains
 
    function rdb_ocean_create_finalize(c_handle) result(status) &
       bind(c, name="rdb_ocean_create_finalize")
-      !! P2.5 phase 2 of 2: complete a handle started by
-      !! `rdb_ocean_create_pending` (optionally staged with
-      !! `rdb_ocean_stage_*` geometry in between) — runs `engine_setup`
-      !! (consuming any staged geometry) through device mapping, exactly
-      !! like the tail of `rdb_ocean_create_from_string`.
-      !!
-      !! On success, `c_handle` is unchanged (same pointer value, now fully
-      !! initialised) — call the ordinary P2 accessors/`rdb_ocean_step`
-      !! on it from here. On failure, the WHOLE handle is destroyed (F9)
-      !! and `c_handle` is set to `c_null_ptr` — same out-null convention
-      !! as `rdb_ocean_destroy`, since (unlike `create_from_string`,
-      !! whose caller only ever sees a handle on success) a caller here
-      !! already holds a handle value going in.
+       !! Phase 2 of 2: complete a handle from `rdb_ocean_create_pending` (after any
+       !! `rdb_ocean_stage_*`
+       !! calls). Runs `engine_setup` through device mapping, as the tail of
+       !! `rdb_ocean_create_from_string`.
+       !!
+       !! On success `c_handle` is unchanged and fully initialised. On failure the WHOLE handle is
+       !! destroyed and `c_handle` is set to `c_null_ptr`, as in `rdb_ocean_destroy`.
       type(c_ptr), intent(inout) :: c_handle
       integer(c_int) :: status
 
@@ -656,18 +589,12 @@ contains
 
    function rdb_ocean_stage_metrics(c_handle, x, y, dx, dy, area, nxp, nyp, nx, ny) &
       result(status) bind(c, name="rdb_ocean_stage_metrics")
-      !! P2.5: stage in-memory MOM6-style supergrid arrays on the PENDING
-      !! handle `c_handle` — `metrics_assemble_from_supergrid_arrays`'s
-      !! exact layout (`x`/`y`: `(nxp,nyp)` degrees; `dx`: `(nx,nyp)` m;
-      !! `dy`: `(nxp,ny)` m; `area`: `(nx,ny)` m^2, where
-      !! `nxp=2*nx_phys+1`, `nyp=2*ny_phys+1`, `nx=2*nx_phys`,
-      !! `ny=2*ny_phys`). Consumed inside `rdb_ocean_create_finalize`,
-      !! bypassing `cfg%ocean%grid%grid_config` entirely — exports the
-      !! SAME assembler the NetCDF supergrid reader and the analytic
-      !! tripolar generator already use, so this and a mosaic-file grid
-      !! produce identical metrics for the identical arrays. Shape is
-      !! validated at `create_finalize` time (against the grid, which does
-      !! not exist yet here).
+       !! Stage MOM6-style supergrid arrays on the PENDING handle, in the
+       !! `metrics_assemble_from_supergrid_arrays` layout: `x`/`y` `(nxp,nyp)` degrees; `dx`
+       !! `(nx,nyp)`
+       !! m; `dy` `(nxp,ny)` m; `area` `(nx,ny)` m^2, with `nxp = 2*nx_phys+1`, `nyp = 2*ny_phys+1`,
+       !! `nx = 2*nx_phys`, `ny = 2*ny_phys`. Consumed by `rdb_ocean_create_finalize`, bypassing
+       !! `cfg%ocean%grid%grid_config`. Shape is validated at finalize.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nxp, nyp, nx, ny
       real(c_double), intent(in) :: x(nxp, nyp), y(nxp, nyp)
@@ -1149,22 +1076,14 @@ contains
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_refresh_host
 
-   ! ================================================================
-   ! P2 — getters: (ptr, extents..., generation)
-   !
-   ! None of these refresh the host copy themselves — per the D3.4 lazy-
-   ! sync design, the pointer + `generation` (== `dyn%outer_step_count` at
-   ! issue) are cheap to hand back every call; the CALLER compares
-   ! `generation` against what it last saw and, on a mismatch, calls
-   ! `rdb_ocean_refresh_host` itself before dereferencing. This is what
-   ! keeps "pay only when you touch it" true: a getter call alone never
-   ! triggers a D->H copy.
-   !
-   ! `mass_flux_x/y_layer` and `flux_h_layer` are deliberately NOT exposed
-   ! — they are `!$acc enter data create(...)`-mapped (rdb_multilayer_state
-   ! .F90), so there is no valid host copy at any point in the run
-   ! (docs/ocean_python_api_plan.md S3).
-   ! ================================================================
+    ! ================================================================
+    ! P2 getters: (ptr, extents..., generation)
+    !
+    ! Getters do not refresh the host copy. The pointer and `generation` (`dyn%outer_step_count`
+    ! at issue) are cheap to return, so the caller compares `generation` with its last value and
+    ! calls `rdb_ocean_refresh_host` on a mismatch. `mass_flux_*_layer` and `flux_h_layer` are not
+    ! exposed: they are device-only.
+    ! ================================================================
 
    function rdb_ocean_get_h_layer_ptr(c_handle, ptr, nx, ny, nz, gen) result(status) &
       bind(c, name="rdb_ocean_get_h_layer_ptr")
@@ -1773,26 +1692,16 @@ contains
 
    function rdb_ocean_set_bathymetry(c_handle, b_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_bathymetry")
-      !! Overwrite bathymetry `b` (m, POSITIVE DOWN) on the physical
-      !! interior, fill ghosts, re-wrap the periodic/fold seam, re-derive
-      !! `bt_H_ref = b` (the mode-split contract) and re-wrap IT too, then
-      !! narrow-push `b` (+ `bt_H_ref`) — mirrors the init-time sequence at
-      !! `rdb_driver.F90` exactly, so a mid-run perturbation sees the same
-      !! seam/BT-reference treatment the setup path does. No prognostic
-      !! slot is touched.
-      !!
-      !! CAVEAT (mid-run, not a re-seed): does NOT re-derive the ALE
-      !! `z_ref` table (ZSTAR_FULL) or the static land mask + C-grid face
-      !! metrics — for those, drive the case from a config/restart
-      !! instead (matches the recovered precedent's documented limit).
-      !!
-      !! REFUSED under an ice-shelf cavity (`[ocean.cavity_dyn]
-      !! enable`). There the mode-split contract is `bt_H_ref = b −
-      !! z_draft`, so the `bt_H_ref = b` re-derivation below would silently
-      !! delete the ice load from the datum — and even re-deriving it
-      !! correctly would not be enough: a new bed changes which columns
-      !! GROUND, and this entry point deliberately does not rebuild the wet
-      !! mask or the land-masked metrics. Re-seed from the config instead.
+       !! Overwrite bathymetry `b` (m, POSITIVE DOWN) on the physical interior, fill ghosts, re-wrap
+       !! the periodic/fold seam, re-derive `bt_H_ref = b` and re-wrap it, then narrow-push both. No
+       !! prognostic slot is touched.
+       !!
+       !! Mid-run only: does NOT re-derive the ALE `z_ref` table (ZSTAR_FULL), the static land mask
+       !! or the C-grid face metrics. Re-seed from a config or restart for those.
+       !!
+       !! REFUSED under an ice-shelf cavity (`[ocean.cavity_dyn] enable`): the datum there is
+       !! `bt_H_ref = b - z_draft`, so a new bed would change which columns ground without
+       !! rebuilding the wet mask.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: b_data(nx_p, ny_p)
@@ -1968,17 +1877,12 @@ contains
 
    function rdb_ocean_set_tracer(c_handle, name, name_len, data, nx_p, ny_p, nz_p) &
       result(status) bind(c, name="rdb_ocean_set_tracer")
-      !! Set the tracer named `name` to `data` (its own units — degC for
-      !! temperature, PSU for salinity) on the physical interior. Verbatim
-      !! the recovered `ocean_set_tracer_impl` sequence, generalised from
-      !! hardcoded S/T to any registered tracer BY NAME: flush the
-      !! windowed-advection accumulator -> refresh host -> overwrite
-      !! the stored concentration `c` on the physical interior -> narrow-push
-      !! `c` -> recompute `rho_layer`
-      !! (pulled back to host so it stays authoritative; honours
-      !! `enable_thermodynamics` like the time step, so prescribed `layer_rho_init`
-      !! densities survive when it is off).
-      !! `OCEAN_STATUS_ERR_NOT_FOUND` if no registered tracer matches.
+       !! Set the tracer named `name` to `data` (its own units, e.g. degC or PSU) on the physical
+       !! interior. Flushes the windowed-advection accumulator, refreshes host, overwrites the
+       !! stored
+       !! concentration `c`, narrow-pushes it, then recomputes `rho_layer` (pulled back to host).
+       !! The rho step honours `enable_thermodynamics`, so prescribed `layer_rho_init` densities
+       !! survive when it is off. `OCEAN_STATUS_ERR_NOT_FOUND` if no registered tracer matches.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: name_len
       character(kind=c_char), intent(in) :: name(name_len)
@@ -2041,30 +1945,16 @@ contains
 
    function rdb_ocean_rebaseline(c_handle) result(status) &
       bind(c, name="rdb_ocean_rebaseline")
-      !! Re-derive the setup-time snapshots of a live, not-yet-stepped model
-      !! after its initial state was overwritten through `rdb_ocean_set_h/u/v/
-      !! tracer`.  The setters stay narrow and do NOT call this (a loop of
-      !! per-layer sets would re-snapshot `nz` times): batch the sets, call
-      !! this once, then step.  The staged-IC path (`rdb_ocean_stage_*`)
-      !! needs no rebaseline.
-      !!
-      !! Refused with `OCEAN_STATUS_ERR_SETUP` on a decomposed run (single-rank
-      !! only, like every other initial-state seam) and once the model has stepped:
-      !! re-baselining a running model would silently redefine the sponge
-      !! target and the pseudo-salt ledger.
-      !!
-      !! Order: flush the windowed tracer accumulator; refresh host from
-      !! device (h, u, v, every c); seam ghosts (host fill, device
-      !! exchange + periodic wrap + fold, pulled back); land / closed-face
-      !! masking; pseudo-salt re-seeded from salinity UNLESS the caller set
-      !! pseudo-salt itself since the last rebaseline (the flag is consumed
-      !! here); push to device; EOS (gated on `enable_thermodynamics`);
-      !! sponge reference snapshot; `derive_bt_from_layers`.  See
-      !! `rdb_ocean_reinit` for the per-array device-sync directives.
-      !!
-      !! Known limit: the tidal-mixing static fields (folded from
-      !! `sum(h_layer)` at setup) and the wet/dry hysteresis mask are not
-      !! re-derived.
+       !! Re-derive the setup-time snapshots of a live, not-yet-stepped model after its initial
+       !! state was overwritten through `rdb_ocean_set_h/u/v/tracer`. Setters do NOT call this
+       !! (per-layer calls would re-snapshot `nz` times): batch the sets, call this once, then step.
+       !! The staged-IC path needs no rebaseline.
+       !!
+       !! Refused with `OCEAN_STATUS_ERR_SETUP` on a decomposed run and once the model has stepped:
+       !! re-baselining a running model would redefine the sponge target and pseudo-salt ledger.
+       !!
+       !! Known limit: the tidal-mixing static fields and the wet/dry hysteresis mask are not
+       !! re-derived.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int) :: status
 
@@ -2115,17 +2005,14 @@ contains
 
    function rdb_ocean_get_kinetic_energy(c_handle, ke_out) result(status) &
       bind(c, name="rdb_ocean_get_kinetic_energy")
-      !! Total kinetic energy (J, up to the Boussinesq reference-density
-      !! factor — matches `rdb_ocean_get_total_mass`'s convention of
-      !! leaving `rho0` out) over the physical interior:
-      !! `sum(0.5 * h_layer * (u_centre^2 + v_centre^2) * areaT)`, faces
-      !! averaged to centres — same formula as
-      !! `rdb_ocean_budgets::budget_total_ke`, computed inline (weighted by
-      !! the metrics' `areaT`, so it is right on spherical / supergrid /
-      !! tripolar grids too; `grid%dx*grid%dy` is only the fallback). Unlike
-      !! the raw-pointer getters above, this refreshes the host itself —
-      !! it hands back a NUMBER, not a pointer a caller could otherwise
-      !! defer syncing for.
+       !! Total kinetic energy (J, without the Boussinesq `rho0` factor, as
+       !! `rdb_ocean_get_total_mass`) over the physical interior: `sum(0.5*h_layer*(u_c^2 +
+       !! v_c^2)*areaT)`,
+       !! faces averaged to centres (same formula as `budget_total_ke`). Uses the metrics' `areaT`,
+       !! so
+       !! it is correct on spherical, supergrid and tripolar grids. Unlike the raw-pointer getters,
+       !! this
+       !! refreshes the host itself, since it returns a number, not a pointer.
       type(c_ptr), intent(in), value :: c_handle
       real(c_double), intent(out) :: ke_out
       integer(c_int) :: status
@@ -2304,18 +2191,14 @@ contains
       if (ncopy < cap) buf(ncopy + 1) = achar(0)
    end function rdb_ocean_list_diags
 
-   ! ================================================================
-   ! P7 — in-memory diagnostic access. Returns the diag manager's OWN
-   ! `output_buffer` for a registered diagnostic, by name — no NetCDF
-   ! round-trip. `output_buffer` is pulled host-ward unconditionally at
-   ! every cadence fire (`ocean_diag_step`, the `!$acc update self
-   ! ... if_present` right before `v%fire_count` increments), so unlike
-   ! the P2 state getters this needs no separate `refresh_host` call:
-   ! by the time `rdb_ocean_step` returns, every diagnostic that
-   ! fired this call is already host-current. `fire_count` (not
-   ! `dyn%outer_step_count`) is the generation — a diagnostic on a
-   ! multi-hour cadence should not look "stale" to Python between fires.
-   ! ================================================================
+    ! ================================================================
+    ! P7 in-memory diagnostics: the diag manager's own `output_buffer` for a registered diagnostic,
+    ! by name, with no NetCDF round-trip. The buffer is pulled host-ward at every cadence fire, so
+    ! no `refresh_host` is needed: once `rdb_ocean_step` returns, fired diagnostics are
+    ! host-current.
+    ! The generation is `fire_count`, not `dyn%outer_step_count`, so a slow-cadence diagnostic does
+    ! not look stale between fires.
+    ! ================================================================
 
    function rdb_ocean_get_diagnostic_ptr(c_handle, name, name_len, ptr, &
                                          nx, ny, nz, gen) result(status) &
