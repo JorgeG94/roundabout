@@ -1,39 +1,25 @@
 !! Wide-halo BT march-in state.
 module rdb_ocean_bt_wide
-    !! Shadow state for the wide-halo barotropic march-in. When `bt_halo > 0`, the BT fast loop
-    !! runs on WIDE arrays with ghost width `ng_wide = nghost + bt_halo`. Ghost cells outside the
-    !! valid band evolve stale data that creeps INWARD at one cell per substep; one PACKED
-    !! exchange (a single message per neighbour per direction pass for eta, ubt, vbt and, with
-    !! `bebt > 0`, `ubt_prev`/`vbt_prev`) every `bt_wide_cycle_len(ng_wide) = ng_wide - 2` substeps
-    !! (`ng_wide = nghost + W`, `W` = `bt_halo` rounded down to even) keeps the owned cells exact
-    !! (proven limit `ng_wide - 1`; one substep of margin). The per-solve entry set (eta, ubt,
-    !! vbt, rem, force) is one packed exchange too, the static `H_ref` is exchanged once, and the
-    !! normal-width time means, end-of-loop snapshots and transports leave in one packed exit
-    !! exchange. The mid-substep u exchange is absorbed. Proof: owned cells are bitwise equal to
-    !! the one-rank run with every invalidated layer poisoned between exchanges
-    !! (`RDB_BT_INHALO_POISON`, `test_ocean_dyn_mpi`), and a cadence one substep past the limit
-    !! breaks them.
+    !! Shadow state for the wide-halo barotropic march-in. When `bt_halo > 0` the BT fast loop runs
+    !! on WIDE arrays with ghost width `ng_wide = nghost + bt_halo`. Ghost cells outside the valid
+    !! band evolve stale data that creeps INWARD one cell per substep, so one PACKED exchange per
+    !! direction pass every `bt_wide_cycle_len(ng_wide) = ng_wide - 2` substeps (`W` = `bt_halo`
+    !! rounded down to even) keeps owned cells exact (proven limit `ng_wide - 1`). The per-solve
+    !! entry set and the normal-width exit are packed exchanges too. Owned cells are bitwise equal
+    !! to the one-rank run with invalidated layers poisoned between exchanges
+    !! (`RDB_BT_INHALO_POISON`, `test_ocean_dyn_mpi`); a cadence one substep past the limit breaks them.
     !!
     !! Tripolar north fold (Murray 1996 bipolar cap): the north band is NOT an invalid-front edge.
-    !! The fast loop folds the whole `nghost + bt_halo` row band EVERY substep, at the two points
-    !! the `bt_halo = 0` loop folds (the fold-line `v` row is projected from its mirror each
-    !! substep, which a locally evolved band could not reproduce bitwise): inline at `px = 1`,
-    !! through the owner-routed exchange on the wide plan (`FOLD_CTX_WIDE` of
-    !! `rdb_ocean_fold_exchange`) at `px > 1`. Static fields beyond the fold: the outer `bt_halo`
-    !! rows are clamped copies that are never read (the ring poison covers them); the first
-    !! `nghost` rows beyond the fold are the model's own already-folded ghost rows and ARE read,
-    !! exactly as at `bt_halo = 0` (the `RDB_BT_RING_POISON=132` control poisons the static and
-    !! dynamic fields of the innermost folded ghost row and fails). Every dynamic row beyond the
-    !! fold is refolded each substep.
-   !!
-   !! Lifecycle:
-   !!   1. `init`         — allocate wide arrays; fill the STATIC wide metrics and
-   !!                      `f_corner` from the model's own arrays (host, once).
-   !!   2. `enter_data`   — attach all wide arrays to the GPU present table.
-   !!   3. Per outer step: `copy_in` -> (entry_exchange + substep) -> `copy_out`
-   !!                      -> normal-width exit exchange (in the caller).
-   !!   4. `exit_data`    — release GPU present table entries.
-   !!   5. `destroy`      — free host memory.
+    !! The fast loop folds the whole `nghost + bt_halo` band EVERY substep, inline at `px = 1` or
+    !! via the owner-routed exchange (`FOLD_CTX_WIDE` of `rdb_ocean_fold_exchange`) at `px > 1`.
+    !! The first `nghost` rows beyond the fold are the model's own folded ghost rows and ARE read
+    !! (`RDB_BT_RING_POISON=132` poisons them and fails); the outer `bt_halo` rows are never read.
+    !! Dynamic rows beyond the fold are refolded each substep.
+    !!
+    !! Lifecycle: `init` (allocate wide arrays; fill STATIC wide metrics and `f_corner` from the
+    !! model's arrays, host, once); `enter_data` (GPU present table); per outer step `copy_in` ->
+    !! (entry exchange + substep) -> `copy_out` -> normal-width exit exchange (caller); `exit_data`;
+    !! `destroy`.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -108,16 +94,11 @@ module rdb_ocean_bt_wide
          !! re-exchanged once per solve (the model recomputes them once per
          !! outer step from the live `h`).
       integer :: ring_poison = 0
-         !! Test hook (`RDB_BT_RING_POISON`, set at setup): units digit 1 =
-         !! finite garbage, 2 = NaN; tens digit = EXTRA layers poisoned beyond
-         !! the ring, into the normal-width ghost band the kernel does read
-         !! (a liveness control: the owned result must then change); hundreds
-         !! digit 1 = poison the NORTH rows only (the tripolar-fold edge).  The
-         !! outer `bt_halo` ring of EVERY wide array (static and
-         !! per-solve) is overwritten with it before the wide exchange, so
-         !! that at a physical edge -- where no exchange refills it -- the ring
-         !! stays garbage for the whole run.  Owned results must not change:
-         !! the substep's insets never read it.  Seam / periodic rings are
+         !! Test hook (`RDB_BT_RING_POISON`, set at setup): units digit 1 = finite garbage, 2 = NaN;
+         !! tens digit = EXTRA layers poisoned beyond the ring (a liveness control: owned results
+         !! must change); hundreds digit 1 = NORTH rows only (tripolar fold edge). The outer
+         !! `bt_halo` ring of every wide array is overwritten before the wide exchange, so it stays
+         !! garbage at a physical edge. Owned results must not change; seam and periodic rings are
          !! refilled by the exchange, so the leg is vacuous there by design.
       real(wp), allocatable :: w_eta_forcing(:, :)
          !! Equilibrium-tide / pressure-loading elevation (nx_w, ny_w); copied
@@ -217,22 +198,14 @@ contains
 
    subroutine bt_wide_init(this, grid, metrics, f_corner, refresh_widths, ring_poison, &
                            eta_forcing_on)
-      !! Allocate the wide shadow state and fill its STATIC fields from their
-      !! owners.  Builds `grid_w` (same nx_phys/ny_phys as `grid`,
-      !! nghost = grid%nghost + bt_halo).  Every metric array the fast loop
-      !! reads, and `f_corner`, is the model's own array offset-copied into
-      !! the wide extent (the outer `bt_halo` ring is a clamped copy, finite
-      !! and never read at a physical edge: the substep's insets re-anchor
-      !! every array-edge closure at the NORMAL array edge), then ONE
-      !! host-side wide exchange gives every seam / periodic ghost its owner's
-      !! value.  Land masks, wall-ghost zeros, file-based (supergrid) metrics
-      !! and closed-face widths therefore arrive exactly as the one-rank
-      !! `bt_halo = 0` kernel sees them.
+      !! Allocate the wide shadow state and fill its STATIC fields from their owners. Builds
+      !! `grid_w` (`nghost = grid%nghost + bt_halo`). Every metric the fast loop reads, and
+      !! `f_corner`, is the model's array offset-copied into the wide extent; the outer `bt_halo`
+      !! ring is a clamped copy that is never read at a physical edge. One host-side wide exchange
+      !! then gives every seam/periodic ghost its owner's value, so masks, wall-ghost zeros,
+      !! supergrid metrics and closed-face widths match the one-rank `bt_halo = 0` kernel.
       !!
-      !! Must run after `ocean_halo_init` + `ocean_halo_reserve(ng_wide)` and
-      !! BEFORE `enter_data` (host fill: the device copy is the copyin of the
-      !! finished host arrays), with the model's metrics and `f_corner` final
-      !! on the host.
+      !! Run after `ocean_halo_init` + `ocean_halo_reserve(ng_wide)` and BEFORE `enter_data`.
       class(bt_wide_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
          !! Normal-width grid descriptor for this subdomain.
@@ -677,17 +650,13 @@ contains
    end subroutine bt_wide_poison_dynamic_ring
 
    subroutine bt_wide_entry_exchange(this)
-      !! Fills the wide ghost band before the fast loop with ONE packed
-      !! exchange (eta, ubt, vbt, rem_u, force_u, rem_v, force_v).  `H_ref` is
-      !! exchanged once, at the first call.  The previous-substep velocities
-      !! are not exchanged: the fast loop re-seeds them from `ubt`/`vbt` over
-      !! the whole wide array when `bebt > 0` and never reads them otherwise
-      !! (their coefficient is 0).  Under porous barriers / closed faces the
-      !! two per-solve BT widths (`w_dy_cu`, `w_dx_cv`) follow in one wide
-      !! face exchange each (the packed set is full at three x / y arrays).
-      !! Counter effect: +1 bt_packed per call (+1 centre_2d on the first;
-      !! +1 face_x_2d, +1 face_y_2d more when the widths are refreshed).
-      !! Dispatches to the non-polymorphic `_impl` body.
+      !! Fills the wide ghost band before the fast loop with ONE packed exchange (eta, ubt, vbt,
+      !! rem_u, force_u, rem_v, force_v). `H_ref` is exchanged once, at the first call. Previous-
+      !! substep velocities are not exchanged: the fast loop re-seeds them from `ubt`/`vbt` when
+      !! `bebt > 0` and never reads them otherwise. Under porous barriers / closed faces the two
+      !! per-solve widths (`w_dy_cu`, `w_dx_cv`) follow in one wide face exchange each.
+      !! Counter: +1 bt_packed per call (+1 centre_2d on the first call; +1 face_x_2d and +1
+      !! face_y_2d when widths refresh). Dispatches to the non-polymorphic `_impl` body.
       class(bt_wide_t), intent(inout) :: this
       select type (this)
       type is (bt_wide_t)
