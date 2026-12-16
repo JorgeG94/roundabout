@@ -53,22 +53,14 @@ module rdb_multilayer_state
          !! Set once the dyn step has accumulated `mass_out`, so the console
          !! only activates the mass budget on a path that feeds it.
       real(wp) :: mass_src = 0.0_wp
-         !! Cumulative mass (kg) ADDED to the domain since t=0 by a tracked volume SOURCE
-         !! (positive = added), the mass twin of `salt_budget_surface` / `heat_budget_surface`.
-         !! Accumulated with the same per-stage weight as `mass_out`, so the console residual
-         !! `(M - M0) + mass_out - mass_src` stays at round-off while the total grows.
+         !! Cumulative mass (kg) ADDED to the domain since t=0 by a tracked volume SOURCE (positive
+         !! = added), the mass twin of `salt_budget_surface`. Accumulated with the same stage weight
+         !! as `mass_out`, so the residual `(M - M0) + mass_out - mass_src` stays at round-off.
          !!
-         !! Fed by the ice-shelf real-freshwater path (`[ocean.cavity_melt] freshwater="mass"`)
-         !! and by its `volume_compensation` sink (which enters NEGATIVE). Zero elsewhere.
-         !!
-         !! Scaled by `RHO_WATER`, not the configured `rho_0`, because the console's
-         !! `total_mass = sum(h*areaT)*RHO_WATER` uses that density and the accumulator must
-         !! measure the same mass. The VOLUME it came from was converted from a kg/m^2/s flux
-         !! with `rho_0` (Boussinesq volume conservation); see `ocean_cavity_mass_step`.
-         !!
-         !! Host scalar, not device-mapped, NOT restart-registered (as `mass_out`): both restart
-         !! at zero together with the console's own `mass0` latch, so the residual is measured
-         !! over the resumed window.
+         !! Fed by the ice-shelf fresh-water path (`[ocean.cavity_melt] freshwater="mass"`) and its
+         !! `volume_compensation` sink (negative). Scaled by `RHO_WATER` to match the console's
+         !! total. Host scalar, not device-mapped, not restart-registered (resets with the console's
+         !! `mass0`).
 
       integer(int64) :: mass_src_efp(EFP_DIGITS) = 0_int64
          !! This rank's tracked mass SOURCE of the surface fresh-water mass step
@@ -137,60 +129,14 @@ module rdb_multilayer_state
       real(wp), allocatable :: rho_layer(:, :, :)
 
       ! ---- Top-of-column pressure for the IN-SITU EOS builders ----
-      ! (nx, ny) Pa, cell-centred INCLUDING ghosts, `>= 0`. The pressure standing on the free
-      ! surface that an IN-SITU pressure argument is measured DOWN from: a hydrostatic builder
-      ! starts its column at `p_top(i,j)` instead of 0 Pa. Zero on every configuration except
-      ! `[ocean.psurf] in_eos = .true.`, where it is filled from the assembled total
-      ! `ocean_surface_flux_t%p_surf`, refreshed once per outer step. ALWAYS allocated and
-      ! zero-filled so every kernel has ONE code path: no optional dummy, no host-gated call
-      ! handing a state array to an external subroutine, and `p_top(i,j) + p` is bit-exact `p`
-      ! when the knob is off.
-      !
-      ! Three things it is NOT:
-      !   * NOT the POTENTIAL-density reference. `rho_layer` is evaluated at the scalar
-      !     `eos%p_ref` and must stay that way: it is differenced along layers, so a per-column
-      !     reference pressure would fabricate an along-layer density gradient.
-      !   * NOT the barotropic `eta_forcing` seam: that is a separate, gradient-only,
-      !     metres-valued field on `ocean_p_surf_t`, and it already carries the depth-uniform
-      !     load gradient.
-      !   * NOT the PGF top boundary condition by default: it reaches the FV_MOM6
-      !     `pa(nz+1) = rho_ref*g*eta_geo + p_top` only through `[ocean.pgf] p_top_in_bc`
-      !     (default off). FV_WRIGHT's and FV_LITE's `p_edge(nz+1)` are 0.
-      !
-      ! THE P_TOP SEAM CONTRACT (three distinct pressures; conflating any two is a physics bug
-      ! with no symptom):
-      !   gradient of the load   `ocean_p_surf_t%eta_seam` (m)  -> barotropic
-      !                          `eta_forcing`; only the gradient is physical
-      !   magnitude of the load  this field `p_top` (Pa)        -> top of the
-      !                          column an IN-SITU pressure is measured from
-      !   potential-density ref  `eos%p_ref` (Pa, SCALAR by design) -> the
-      !                          pressure `rho_layer` is referenced to
-      ! Rules for a builder that joins the seam:
-      !   * Only an IN-SITU builder may join (the quantity must be a true per-layer hydrostatic
-      !     pressure of THAT column). The Wright PGF column sweep and EPBL's `pres`/`p_mid` stack
-      !     are in; `eos%p_ref` is not and must not be. Replace the `p = 0` seed by
-      !     `p = p_top(i,j)` and accumulate downward; the result must be `>= p_top > 0` and
-      !     increase toward the bed (guard: `test_ocean_eos_p_top :: p_top_sign_and_monotone`).
-      !   * A stack with two consumers moves BOTH or neither (EPBL's `p_mid` is both an EOS
-      !     argument and a PE weight).
-      !   * `[ocean.psurf] in_eos` (EOS arguments) and `[ocean.pgf] p_top_in_bc` (PGF boundary
-      !     condition) are independent knobs on this one field; the per-step refresh fires on
-      !     their disjunction. A varying cavity draft REQUIRES `p_top_in_bc` (fail-loud).
-      !   * A COEFFICIENT read at a pressure (alpha/beta via `eos_buoyancy_coeffs`) is a
-      !     different kind of thing: the double-diffusion density ratio is an ordinary joiner
-      !     (seed `p_top`, accumulate `g*rho0*h`, never add `p_ref`), while the KPP surface
-      !     `B_0` has no depth to accumulate over and takes `p_top` under `in_eos`, else
-      !     `eos%p_ref`. Gate on `in_eos`, never on `p_top /= 0` (a cavity fills `p_top` either
-      !     way).
-      !   * Fill from `sf%p_surf` over the WHOLE array, ghosts included, so `p_top` inherits
-      !     `p_surf`'s halo validity.
-      !   * An unported in-situ builder is refused, never silently mixed: `validate_config`
-      !     rejects `in_eos` together with kappa-shear, tidal mixing, Redi, isopycnal slopes,
-      !     PGF in-layer reconstruction and sea ice. Porting one means deleting its line there
-      !     in the same PR.
-      !   * The basal-melt liquidus (`rdb_ocean_cavity_flux`) is a third CONSUMER (it evaluates
-      !     the freezing point at `p_top`); the only producer is `configure_ocean_cavity`
-      !     (per-step re-assembly in `ocean_dyn_step_split`). Consumers never write it.
+      ! (nx, ny) Pa, `>= 0`: the free-surface pressure an in-situ column is measured DOWN from.
+      ! Nonzero only under `[ocean.psurf] in_eos` (from `p_surf`, ghosts included); always
+      ! allocated, one code path. Three pressures, not interchangeable: the gradient of the load
+      ! (`ocean_p_surf_t%eta_seam`, m, barotropic only), this magnitude (Pa), and the scalar
+      ! `eos%p_ref` (potential-density reference, never a column start). Not the PGF top BC
+      ! unless `[ocean.pgf] p_top_in_bc`. Only an in-situ builder may join: seed `p = p_top(i,j)`,
+      ! accumulate downward, gate on `in_eos` (never `p_top /= 0`), and move every consumer
+      ! of a shared stack together. Unported builders are refused by `validate_config`.
       real(wp), allocatable :: p_top(:, :)
 
       ! ---- Vertical (cross-layer) velocity at layer interfaces ----
@@ -199,25 +145,12 @@ module rdb_multilayer_state
       real(wp), allocatable :: w_interface(:, :, :)
 
       ! ---- First LIVE layer, counting down from the top ----
-      ! `k_top(i,j)` is the index of the shallowest layer that carries mass (the largest `k`
-      ! with `h_layer(i,j,k) > H_VANISHED`), falling back to `nz_ml` when the column has no live
-      ! layer (land, or fully collapsed). It exists because under a quasi-geopotential
-      ! coordinate beneath an ice shelf (`vcoord_type = "z_fixed"`, `vcoord%z_top > 0`) the
-      ! layers whose nominal geopotential range lies INSIDE the ice are inert fillers at
-      ! `zstar_h_min`, so on an ice-covered column `k = nz_ml` is NOT the ice-adjacent layer.
-      ! Every top-side consumer reads this instead of spelling `nz`.
-      !
-      ! **Fallback `nz_ml` makes the indirection free.** On sigma, z*-lite and every other
-      ! family no wet column vanishes its top layer, so `k_top == nz_ml` and every consumer
-      ! reads the same memory with the same arithmetic. A land column also reads `nz_ml` (all
-      ! its layers sit AT the marker under the land-state contract).
-      !
-      ! **Static, deliberately.** Filled ONCE at configure (`configure_ocean_k_top`) from the
-      ! `z_fixed` target at `eta = 0`, the same kernel and input the closed-face mask uses, so
-      ! there is one definition of "live". Under `z_fixed` `eta` is absorbed by the first LIVE
-      ! layer (the partial cell) and a filler's target is `zstar_h_min` whatever `eta` does, so
-      ! the live/filler pattern does not move. `tests/test_ocean_ktop.F90` pins the static
-      ! claim against the mask builder's own live pattern.
+      ! `k_top(i,j)`: the largest `k` with `h_layer(i,j,k) > H_VANISHED`, falling back to `nz_ml`
+      ! for a land or fully collapsed column. Under `z_fixed` beneath an ice shelf the layers inside
+      ! the ice are inert fillers, so `k = nz_ml` is not the ice-adjacent layer. Every top-side
+      ! consumer reads this, not `nz`; the fallback makes it free on other families.
+      ! Static: filled ONCE at configure (`configure_ocean_k_top`) from the `z_fixed` target at
+      ! `eta = 0`, the same kernel as the closed-face mask; `tests/test_ocean_ktop.F90` pins it.
       integer, allocatable :: k_top(:, :)
          !! Shallowest live layer at cell centres, shape (nx, ny).
       integer, allocatable :: k_top_u(:, :)
@@ -230,25 +163,12 @@ module rdb_multilayer_state
          !! v-face twin, shape (nx, ny+1).  Same `min` rule.
 
       ! ---- First LIVE layer, counting UP from the bed ----
-      ! `k_bot(i,j)` is the bed-side mirror of `k_top`: the index of the deepest layer that
-      ! carries mass (the smallest `k` with `h_layer(i,j,k) > H_VANISHED`), falling back to `1`
-      ! when the column has no live layer. Under `vcoord_type = "z_fixed"` the layers whose
-      ! nominal geopotential range lies INSIDE the bed are inert fillers at `zstar_h_min`, so on
-      ! every column shallower than `z_fixed_h_ref` `k = 1` is NOT the bed-adjacent layer. Every
-      ! bed-side consumer (bottom drag + its HBBL band and implicit-fold rate, the vdiff bed
-      ! row, geothermal, the tidal-mixing bed anchor, the MEKE bed speed, the bed-reaching
-      ! shortwave residual) reads this instead of spelling `1`.
-      !
-      ! **Fallback `1` makes the indirection free.** No other family has a STATIC bed filler:
-      ! sigma / z*-lite / zsigma never vanish a layer, and the dynamic bed pinch of `zstar_full`
-      ! is not a configure-time pattern (consumers that care keep their own `h`-gated scan above
-      ! `k_bot`), so `k_bot == 1` there. A land column also reads `1`.
-      !
-      ! **Static, deliberately** (as `k_top`): filled ONCE at configure
-      ! (`configure_ocean_k_bot`) from the `z_fixed` target at `eta = 0`, the same kernel and
-      ! input the closed-face mask and `k_top` use; the bed is static and `eta` is absorbed by
-      ! the first live layer at the TOP. Derived from bathymetry + the vcoord config, rebuilt on
-      ! every start, NOT restart state. `tests/test_ocean_zfixed_k_bot.F90` pins it.
+      ! `k_bot(i,j)`: the smallest `k` with `h_layer(i,j,k) > H_VANISHED`, falling back to `1`. The
+      ! bed-side mirror of `k_top`: under `z_fixed`, fillers sit inside the bed on every column
+      ! shallower than `z_fixed_h_ref`, so `k = 1` is not the bed-adjacent layer. Every bed-side
+      ! consumer (bottom drag, vdiff bed row, geothermal, tidal bed anchor, MEKE bed speed) reads
+      ! this, not `1`. Static as `k_top` (`configure_ocean_k_bot`, `eta = 0`); not restart state.
+      ! `tests/test_ocean_zfixed_k_bot.F90` pins it.
       integer, allocatable :: k_bot(:, :)
          !! Deepest live layer at cell centres, shape (nx, ny).
       integer, allocatable :: k_bot_u(:, :)

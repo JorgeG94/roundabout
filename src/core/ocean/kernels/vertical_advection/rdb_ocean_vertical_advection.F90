@@ -3,26 +3,19 @@
 !! Two-piece kernel:
 !!
 !!   1. `compute_w_from_continuity` diagnoses `ms%w_interface` from the horizontal-continuity
-!!      residual `ms%flux_h_layer`, integrating from the bed upward under the no-flow boundary
-!!      condition `w_interface(:, :, 1) = 0`.  The surface value `w_interface(:, :, nz+1)` is
-!!      then the free-surface displacement rate (Eulerian z).
+!!      residual `ms%flux_h_layer`, integrating up from the bed (`w_interface(:, :, 1) = 0`). The
+!!      surface value `w_interface(:, :, nz+1)` is then the free-surface displacement rate.
 !!
-!!   2. `tracer_advect_vertical` consumes `w_interface` and applies a first-order
-!!      upwind-in-z vertical advection step to every registered tracer.  Same outer-shim +
-!!      flat-impl pattern as horizontal tracer advection, so the registry indirection only
-!!      appears in the wrapper.
+!!   2. `tracer_advect_vertical` applies first-order upwind-in-z advection to every registered
+!!      tracer; the registry indirection appears only in the wrapper.
 !!
-!! Convention (ROMS-style, bottom-up):
-!!   * `w_interface(:, :, 1)`     bed BC, forced to zero
-!!   * `w_interface(:, :, k)`     interface between layer k-1 (below) and layer k (above)
-!!   * `w_interface(:, :, nz+1)`  surface, equals the diagnosed free-surface displacement rate
+!! Convention (ROMS-style, bottom-up): `w_interface(:, :, k)` is the interface between layer k-1
+!! (below) and layer k (above); `k = 1` (bed) is forced to zero, `k = nz+1` is the surface.
 !!
-!! Tracer flux at interface k = `w_interface(k) * Tr_face_upwind(k)`.  Layer k's content update
-!! (`c` then divides by the new `h`):
-!!   d(h*c)/dt = w_interface(k) * Tr_face(k) - w_interface(k+1) * Tr_face(k+1)
-!! (flux in at bottom minus flux out at top, positive w = upward).
+!! Tracer flux at interface k = `w_interface(k) * Tr_face_upwind(k)`, so layer k updates as
+!!   d(h*c)/dt = w_interface(k) * Tr_face(k) - w_interface(k+1) * Tr_face(k+1)  (positive w = up).
 !!
-!! Per-tracer gating: respects `tracer_t%do_vertical_exchange` (default true); forced /
+!! Per-tracer gating: respects `tracer_t%do_vertical_exchange` (default true); forced and
 !! diagnostic tracers can opt out at the registry level.
 module rdb_ocean_vertical_advection
    use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
@@ -142,20 +135,14 @@ contains
    end subroutine compute_w_from_continuity
 
    subroutine tracer_advect_vertical(grid, this, ms, dt, active)
-      !! Apply first-order upwind-in-z vertical advection to every registered tracer, then update
-      !! `h_layer` by the same vertical mass-flux divergence.  Updating h makes the kernel
-      !! CWC-consistent: a uniform `c` stays uniform however divergent the w field is.
+      !! First-order upwind-in-z vertical advection of every registered tracer, then `h_layer` is
+      !! updated by the same vertical mass-flux divergence, so a uniform `c` stays uniform however
+      !! divergent `w` is.
       !!
-      !! One shared `h- -> h+` pair: `h_layer` is snapshotted into `this%h_pair_prev` (`h-`),
-      !! updated by the vertical mass-flux divergence (`h+`), and then every tracer takes the pair.
-      !! The tracer kernel reads only `h-` (it recomputes `h+` from the same fluxes).
-      !!
-      !! Eulerian-z mode: the h update here exactly cancels the horizontal h update produced by
-      !! `continuity_tracer_step_split` (both consume the same `flux_h_layer`, the total horizontal
-      !! divergence summed over both substeps), so `h_layer` stays at its initial z values.
-      !!
-      !! The per-tracer `do_vertical_exchange` gate lets diagnostic / forced tracers opt out
-      !! without affecting horizontal advection.
+      !! `h_layer` is snapshotted into `this%h_pair_prev` (`h-`), updated to `h+`, and every tracer
+      !! takes the pair; the tracer kernel reads only `h-`. In Eulerian-z the h update exactly
+      !! cancels the horizontal one from `continuity_tracer_step_split`, so `h_layer` stays at its
+      !! initial z values. `do_vertical_exchange` lets diagnostic / forced tracers opt out.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vertical_advection_t), intent(inout) :: this
       type(multilayer_state_t), intent(inout) :: ms
@@ -242,22 +229,16 @@ contains
 
    pure subroutine tracer_advect_vertical_one_impl(nx, ny, nz, dt, &
                                                    h_before, h_after, w_interface, c, F_face, budget)
-      !! Flat-impl first-order upwind-in-z vertical advection for one tracer.  Two passes:
+      !! Flat-impl first-order upwind-in-z vertical advection for one tracer, in two passes. A
+      !! single pass races under `do concurrent`: each layer reads its neighbour's `c` while it is
+      !! written.
+      !!   Pass 1: `F_face(:, :, k)`, k = 1..nz+1, is the upwind tracer flux at interface k; bed and
+      !!     surface faces are zero. Reads `c` only.
+      !!   Pass 2: `c(k) += dt * (F_face(k) - F_face(k+1))`. Reads `F_face` only.
       !!
-      !!   Pass 1: fill `F_face(:, :, k)` for k = 1..nz+1 with the upwind tracer flux at
-      !!     interface k.  Bed (k=1) and surface (k=nz+1) faces get zero.  Reads `c` only.
-      !!
-      !!   Pass 2: `c(k) += dt * (F_face(k) - F_face(k+1))`.  Reads `F_face` only.
-      !!
-      !! Two passes avoid the do-concurrent race of a single pass (each layer reads its
-      !! neighbour's c while another iteration writes it).  The shared `F_face` scratch lives on
-      !! `ocean_vertical_advection_t` and is reused across all tracers in one call.
-      !!
-      !! The donor concentration is read straight from `c`; a vanished donor carries its last
-      !! water's value and its flux is weighted by `w`.
-      !!
-      !! `budget` (optional): when present, the per-cell `dt * (F(k) - F(k+1))` increment is also
-      !! accumulated into the slot (alongside the c update) for budget closure.
+      !! The shared `F_face` scratch lives on `ocean_vertical_advection_t`. A vanished donor carries
+      !! its last water's value, and its flux is weighted by `w`. `budget` (optional) accumulates
+      !! the increment.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: h_before(nx, ny, nz)
