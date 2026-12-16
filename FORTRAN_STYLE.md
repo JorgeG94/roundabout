@@ -509,6 +509,27 @@ end do
 - Document every public type, procedure, type component and input field:
   what it is and its unit, not what the code obviously does.
 - Use `!` for ordinary comments inside a routine body.
+- Keep docstrings and comments short. A comment block (consecutive comment
+  lines, `!` and `!!` alike) is at most **10 lines**; a module's header
+  docstring is at most **25**. `tools/check_comment_length.py` lists the
+  blocks over a limit; the `comment-length` hook fails a file that has more
+  of them than `tools/comment_length_baseline.json` records. After shortening
+  comments, lower the baseline with `--write-baseline` and check the change is
+  comment-only with `tools/check_comment_only_diff.py`.
+- A docstring keeps:
+  - a one-line summary;
+  - units, sign conventions and valid values;
+  - the contract: what it reads and modifies, and its preconditions;
+  - traps a reader would otherwise fall into;
+  - citations.
+- It drops:
+  - timings, flop counts and measured errors (they go stale unchecked; put
+    them in the commit message or the benchmark docs);
+  - history: "Phase N", "previously", diffs against upstream (git keeps it);
+  - textbook derivations (cite the paper, give the one non-obvious equation);
+  - walkthroughs of the code below it;
+  - long restatements of a configure-time refusal (name it in a few words;
+    `rdb_config_validate` and the capabilities doc own the rule).
 
 ```fortran
 type :: ocean_sponge_t
@@ -1079,7 +1100,7 @@ end module rdb_ocean_example
   `tests/`, `benchmarks/` and `tools/`), and the project hooks:
   `no-mpi-in-rdb`, `dc-assumed-shape`, `dc-intrinsic-shadow`, `dc-transfer`,
   `decl-order`, `openmp-portability`,
-  `check-closure-matrix`, `test-regime-labels`, `check-bytes-accounting`.
+  `check-closure-matrix`, `comment-length`, `test-regime-labels`, `check-bytes-accounting`.
   Run `pre-commit run --all-files` before committing.
 - **CI**: the compiler matrix above, the MPI legs, the tier-2 stability sweep
   and the pre-commit hooks run on every PR.
