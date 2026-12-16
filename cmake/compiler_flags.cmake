@@ -219,6 +219,9 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM")
     )
     message(STATUS "ifx OpenMP target offload enabled "
                    "(-fopenmp-targets=spir64 -fopenmp-target-do-concurrent)")
+    # Offload build: the device copies are separate (WS_LANES, the GPU-aware-MPI guard, and
+    # rdb_lazy_fill's device fill all key on this, as on the NVHPC and LLVM Flang GPU branches).
+    list(APPEND RDB_COMPILE_DEFS RDB_GPU_OFFLOAD)
   elseif(RDB_ENABLE_GPU)
     message(
       FATAL_ERROR
