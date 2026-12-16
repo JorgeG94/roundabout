@@ -1,47 +1,26 @@
-!! Unit tests for the `visc_rem` (viscous remnant) PRODUCER — PR-19.
+!! Unit tests for the `visc_rem` (viscous remnant) producer. `bt_work%visc_rem_u/v`
+!! holds gamma_k = (1/dt)·du_k^{n+1}/dA, the post-friction layer velocity response to a
+!! uniform barotropic acceleration. `vdiff_apply_momentum` fills it by re-solving the
+!! factorized momentum tridiagonal with RHS = 1. Rows are normalized by h_k (unlike
+!! MOM6's `h_u(k)` RHS; see `diffuse_velocity_columns_impl` in `rdb_ocean_vdiff.F90`).
+!! Roundabout is bottom-up: k=1 is the bed (gamma smallest), k=nz the surface (gamma -> 1).
 !!
-!! `bt_work%visc_rem_u/v` — the per-face, per-layer γ_k ≡
-!! (1/Δt)·∂u_k^{n+1}/∂Ā, the sensitivity of the post-friction layer
-!! velocity to a uniform barotropic acceleration — is now FILLED by
-!! `vdiff_apply_momentum` (optional `visc_rem_u`/`visc_rem_v` dummies),
-!! which solves the SAME already-factorized momentum tridiagonal a
-!! second time with RHS ≡ 1 (Roundabout's rows are pre-normalized by h_k,
-!! unlike MOM6's un-normalized `h_u(k)` RHS convention — see
-!! `rdb_ocean_vdiff.F90`'s `diffuse_velocity_columns_impl` docstring).
-!!
-!! Convention reminder (Roundabout is bottom-up): k=1 is the BED (γ →
-!! smallest), k=nz is the SURFACE (γ → 1) — the MIRROR of MOM6's
-!! top-down k=1/k=nz roles.
-!!
-!! Cases (§9 of PLAN_PR19_visc_rem.md):
-!!   1. no_drag_remnant_is_exactly_one — the row-sum invariant: a
-!!      no-flux-top/no-flux-bottom viscous operator cannot remove a
-!!      uniform acceleration, so γ ≡ 1 to round-off for ANY interior
-!!      viscosity/thickness/dt as long as the operator carries no
-!!      drag.
-!!   2. strong_drag_remnant_matches_analytic_profile — with strong
-!!      bottom drag (near no-slip), γ(z) ≈ 1 − exp(−(z+D)/√(νΔt))
-!!      in the interior (excludes the near-bed band where the
-!!      finite-λ discretization departs from the continuum no-slip
-!!      limit, and the top layer where the finite-D free-surface BC
-!!      matters).
-!!   3. remnant_bounded_and_monotone — the discrete maximum principle:
-!!      0 < γ ≤ 1, non-decreasing bed→surface, no NaN.
-!!   4. remnant_absent_is_bit_identical — the default-off contract:
-!!      the producer is a pure add-on and cannot perturb the momentum
-!!      solve it shares a kernel with.
-!!   5. remnant_consistent_with_momentum_response — γ IS (not merely
-!!      approximates) (1/Δt)·∂u^{n+1}/∂Ā; verified by a finite
-!!      difference against the EXACT same linear operator (no
-!!      discretization error since the operator is linear).
-!!   6. producer_then_corrector_biases_against_bbl — the end-to-end
-!!      wire: `vdiff_apply_momentum` (the real producer) fills
-!!      `bt_work%visc_rem_u/v`, and `apply_bt_correction` (the real
-!!      consumer) reads that SAME field and visibly biases the
-!!      BT-corrector's Δu against a frictional bottom boundary layer
-!!      while preserving the column's depth-mean Δu — the trap-#1
-!!      defence (a producer and consumer that both pass while the
-!!      wire between them is dead).
+!! Cases:
+!!   1. `no_drag_remnant_is_exactly_one`: no-flux top and bottom cannot remove a uniform
+!!      acceleration, so gamma = 1 to round-off for any interior nu, h, dt.
+!!   2. `strong_drag_remnant_matches_analytic_profile`: near no-slip bottom drag gives
+!!      gamma(z) ~ 1 - exp(-(z+D)/sqrt(nu dt)) in the interior (not the near-bed band or
+!!      the top layer, where the finite-D surface BC matters).
+!!   3. `remnant_bounded_and_monotone`: discrete maximum principle, 0 < gamma <= 1,
+!!      non-decreasing bed to surface, no NaN.
+!!   4. `remnant_absent_is_bit_identical`: default-off contract; the producer must not
+!!      perturb the momentum solve it shares a kernel with.
+!!   5. `remnant_consistent_with_momentum_response`: gamma equals (1/dt)·du^{n+1}/dA,
+!!      checked by finite difference against the same linear operator.
+!!   6. `producer_then_corrector_biases_against_bbl`: end-to-end wire: the producer fills
+!!      `bt_work%visc_rem_u/v`, `apply_bt_correction` reads it and biases the corrector's
+!!      du against a frictional BBL while preserving depth-mean du. Guards against a dead
+!!      wire between a producer and consumer that both pass alone.
 module test_ocean_visc_rem
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -541,17 +520,10 @@ contains
    end subroutine test_end_to_end_wire
 
    subroutine test_pr1_single_layer_closed_form(error)
-      !! PR-1 plan §3 "Tests": a single layer with linear drag gives
-      !! `visc_rem = h/(h + r·dt)` (MOM6's un-normalized convention,
-      !! where the backward-Euler denominator carries the full layer
-      !! thickness: `b_denom_1 = h_u(1) + dt·Ray`, `visc_rem_u(1) =
-      !! h_u(1)/b1`).  Roundabout's rows are
-      !! pre-normalized by h (see the module docstring), so `lambda_bot`
-      !! is already the RATE `Ray/h`, and the SAME formula becomes
-      !! `visc_rem = 1/(1 + dt·lambda_bot)` — algebraically identical
-      !! (divide MOM6's h/(h+dt·Ray) top and bottom by h).  NZ=1 has no
-      !! interior coupling at all (a = c = 0), so this is EXACT, not an
-      !! approximation.
+      !! Single layer with linear drag: `visc_rem_u(1) = h_u(1)/(h_u(1) + dt·Ray)` (MOM6's
+      !! un-normalized form). Roundabout rows are pre-normalized by h, so `lambda_bot` is the
+      !! rate `Ray/h` and the same value is `visc_rem = 1/(1 + dt·lambda_bot)`. NZ=1 has no
+      !! interior coupling (a = c = 0), so this is exact, not an approximation.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -600,18 +572,12 @@ contains
    end subroutine test_pr1_single_layer_closed_form
 
    subroutine test_pr1_two_layer_bbl_glue_closed_form(error)
-      !! PR-1 plan §3 "Tests": a two-layer BBL-glued case against the
-      !! closed-form tridiagonal.  `bbl_glue` requires `hvel_mom6`
-      !! (`rdb_config_validate.F90 :: validate_config`); a UNIFORM column on both sides of
-      !! every face (`h_delta = 0`) collapses `diffuse_velocity_columns_
-      !! impl`'s hvel/upwind blend to the plain arithmetic mean and makes
-      !! `zint(k)` an exact cumulative-height-above-bed (no blend
-      !! branches taken — see the module's `hvel_mom6 .and. .not.
-      !! hvel_harmonic` block).  With `kv_bbl_bg = 0` and `K_v_momentum =
-      !! 0` the only coupling is the BBL-glue piston, so the whole 2x2
-      !! tridiagonal reduces to the closed-form quantities computed here
-      !! (independently, via Cramer's rule rather than the production
-      !! Thomas-sweep recurrence) and compared against the real kernel.
+      !! Two-layer BBL-glued case against the closed-form tridiagonal. `bbl_glue` requires
+      !! `hvel_mom6` (`validate_config` in `rdb_config_validate.F90`). Uniform columns
+      !! (`h_delta = 0`) collapse the hvel/upwind blend to the arithmetic mean and make
+      !! `zint(k)` an exact height above bed. With `kv_bbl_bg = 0` and `K_v_momentum = 0`
+      !! the only coupling is the BBL-glue piston. The closed form is computed independently
+      !! (Cramer's rule, not the production Thomas sweep) and compared against the kernel.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -692,30 +658,14 @@ contains
    end subroutine test_pr1_two_layer_bbl_glue_closed_form
 
    subroutine test_pr1_predictor_dt_remnant(error)
-      !! PR-1 call-point test: pins that `vmix_apply_in_stage`'s visc_rem
-      !! producer, when called with `dt_remnant` present and different
-      !! from the velocity-apply `dt` (the `pred_corr` PREDICTOR, which
-      !! calls it at `dt_vel = pc_be·dt`), builds the remnant from the
-      !! OUTER step's full `dt` — matching MOM6's `VISC_REM_TIMESTEP_BUG
-      !! = .false.` default (`vertvisc_remnant` always evaluated at the
-      !! outer `dt`, NEVER the predictor sub-step `dt_pred`) — and NOT from
-      !! `dt_vel`, which is what the historical fused call (no
-      !! `dt_remnant`) used and is a DIFFERENT, wrong number whenever
-      !! `dt_vel /= dt`.
-      !!
-      !! Three runs on IDENTICAL input state:
-      !!  (a) "split": `vmix_apply_in_stage(..., dt=DT_VEL, dt_remnant=
-      !!      DT_FULL, ...)` — the FIXED predictor call.
-      !!  (b) "reference": a standalone `vdiff_apply_momentum(...,
-      !!      DT_FULL, remnant_only=.true., ...)` on the UNTOUCHED input
-      !!      state — visc_rem depends only on {dt, h, kv, drag}, never
-      !!      on velocity, so this must equal (a) to machine precision
-      !!      even though (a) also solves the velocity at DT_VEL first.
-      !!  (c) "fused" (no `dt_remnant`): the historical path, remnant
-      !!      built from the SAME matrix as the DT_VEL velocity solve —
-      !!      must DIFFER from (a)/(b), proving the fix changes the
-      !!      opt-in answer (as the plan documents: this chain is still
-      !!      opt-in, so no DEFAULT config is affected).
+      !! Call-point test: `vmix_apply_in_stage` must build the visc_rem remnant from the outer
+      !! step's `dt_remnant` (MOM6's default `VISC_REM_TIMESTEP_BUG = .false.`), not from the
+      !! predictor's `dt_vel = pc_be*dt`. The historical fused call (no `dt_remnant`) used
+      !! `dt_vel`, which is wrong whenever `dt_vel /= dt`. Three runs on identical input:
+      !! (a) split call with `dt_remnant = DT_FULL` must equal (b) a standalone
+      !! `vdiff_apply_momentum(..., remnant_only=.true.)` at `DT_FULL` to machine precision
+      !! (the remnant depends only on dt, h, kv, drag); (c) the fused path must differ from
+      !! both, proving the fix changes the answer. The chain is opt-in, so no default changes.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms_split, ms_ref, ms_fused

@@ -1739,20 +1739,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_degenerate(error)
-      !! The case table, device against host, on departure points that sit ON a decision line or within round-off
-      !! of one.  A corner whose velocity is exactly zero by symmetry (a bipole, the centre vertex of a symmetric
-      !! domain) is not exactly zero on a device with FMA contraction: its displacement is `+-1e-20 .. 1e-17`, so
-      !! the sign of an ordinate flips, an axis crossing lands one ulp past the corner, and an edge whose
-      !! departure point sits on a side line fell through every pinned-crossing test unadjusted
-      !! (`ICE_ERR_TRANSPORT_CONSERV`, found by the folded run of `test_cice_tripole` on the V100).  Kinds of corner:
-      !! round-off noise of both signs and five magnitudes (x only, y only, both), exact zero, displacement along
-      !! one axis only (`md = 0`), exactly half a cell, a point exactly on an axis, noise on the side line with a
-      !! large ordinate (the failing configuration), all mixed on a non-uniform metric.  For each, with the edge
-      !! flux adjustment ON at the prescribed area equal to the unadjusted swept area (and scaled by up to
-      !! +-2 %): no error bit, `sum(area)` equals the prescribed area to `1e-13` of the cell area (the check
-      !! itself, restated here), the adjustment branch of the case code is never the unadjusted one, and the
-      !! area attributed to every SOURCE CELL equals the host table's (branch-invariant: a slot may change
-      !! with the branch, the cell total may not).
+      !! Case table, device against host, on departure points on or within round-off of a
+      !! decision line. Exactly-zero symmetric velocities are not zero under FMA contraction
+      !! (`+-1e-20 .. 1e-17`), so an ordinate sign can flip and an edge whose departure point
+      !! sits on a side line can miss every pinned-crossing test unadjusted
+      !! (`ICE_ERR_TRANSPORT_CONSERV`). Corners: round-off noise, exact zero, one-axis
+      !! displacement, half a cell, a point on an axis, noise on a side line with a large
+      !! ordinate, mixed on a non-uniform metric. With the adjustment on and prescribed area
+      !! equal to the swept area (up to +-2 %): no error bit; `sum(area)` equals the prescribed
+      !! area to `1e-13` of the cell area; each source cell's area equals the host table's.
       type(error_type), allocatable, intent(out) :: error
       type(geo_t) :: g
       integer, parameter :: NNOISE = 6
@@ -1921,22 +1916,16 @@ contains
    end function centre_vertices_ok
 
    subroutine test_flat_crossing(error)
-      !! The edge flux adjustment on a NEARLY STAGNANT edge: the shifted midpoint lands on the far side of the axis
-      !! and the segments to it are flatter than `puny`, so their axis crossings (vertices of the centre triangles)
-      !! are not the reference's 0.  (a) The edge that stopped a global 1-degree run on day 2, replayed from its bit
-      !! patterns (a north edge; left corner at rest, right corner displaced by `3.7e-9` cells along the edge and
-      !! `-8.5e-12` across it, prescribed area 0): no error bit, the same branch (`BR`, centre 4, adjustment 1),
-      !! the areas summing to the prescribed one, and the left crossing AT the corner the left departure point sits
-      !! on.  Before the fix the crossing was 0, the `TC` triangle a quarter of its size and the sum off by
-      !! `1.06e-12` cell areas (`ICE_ERR_TRANSPORT_CONSERV`).  (b) The family around it on the scalar table: one
-      !! corner at rest, the other displaced along the edge by six values of either sign and across it by
-      !! `1e-15 .. 6e-11` of either sign, either corner, both edge directions, prescribed areas 0 and `+-0.3` of
-      !! the displacement (one in six failed before): no error bit, the sum closed, every crossing used as a vertex
-      !! on the axis inside the column with its triangle on its own cell's side (`centre_vertices_ok`), and, with a
-      !! uniform area factor, the area of EVERY source cell equal to the independent oracle's (a wrong crossing
-      !! that still closed the sum would move area between `TC` and `BC`).  (c) Such corners through the device kernels on a grid
-      !! (isolated moved corners, so each is the left point of one north and one east edge and the right point of
-      !! another pair), uniform and non-uniform metric: no error bit and every edge closes.
+      !! Edge flux adjustment on a NEARLY STAGNANT edge: the shifted midpoint lands past the
+      !! axis, and the segments to it are flatter than `puny`. (a) A north edge replayed from
+      !! its bit patterns (left corner at rest, right corner displaced, prescribed area 0): no
+      !! error bit, the adjusted branch, areas summing to the prescribed one, and the left
+      !! crossing lies AT the corner the left departure point sits on. (b) The scalar-table
+      !! family around it: either corner at rest, the other displaced over decades of
+      !! magnitude, both edge directions, prescribed areas 0 and +-0.3 of the displacement:
+      !! sum closed, every crossing a vertex on the axis inside the column on its own cell's
+      !! side (`centre_vertices_ok`), each cell's area equal to the oracle's. (c) Such corners
+      !! through the device kernels: every edge closes.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NB = 20, NA = 6
       real(wp), parameter :: AX(NA) = [0.0_wp, 3.7e-9_wp, 1.0e-4_wp, 0.2_wp, -1.0e-6_wp, -0.2_wp]
@@ -2093,25 +2082,16 @@ contains
    end subroutine test_flat_crossing
 
    subroutine test_pinned_past_corner(error)
-      !! The edge flux adjustment when the axis crossing of `DL-DR` is computed one or two ulp PAST a corner of the
-      !! edge: a departure point that far outside the column (or just outside it with the other point a round-off
-      !! away from its corner) is moved to the side line, the moved points are on opposite sides of the axis, and the
-      !! crossing, held only to the bracket of the points before the move, satisfied neither pinned-crossing test, so
-      !! the edge kept the UNADJUSTED area.  (a) The edge a random scan of the table found (left point `4.8e-7` cells
-      !! outside the column and half a cell below the edge, right point `(2.3e-16, 1.6e-16)` from its corner), with a
-      !! prescribed area `0.1 %` off the swept one: before the fix adjustment branch 4, a miss of `2.5e-4` cell areas
-      !! and `ICE_ERR_TRANSPORT_CONSERV`; now a pinned branch, no error bit, the sum closed.  (b) The family: one
-      !! point `(+-n1, b)`, the other `(+-n2, +-n3)`, `n` over seven magnitudes `5.6e-17 .. 1e-12` (one ulp of the
-      !! corner abscissa and up), `b = +-0.2, +-0.45`, either point, both edge directions, the prescribed area the
-      !! swept one and `+-0.1 %` of it: no error bit, never the unadjusted branch, the sum closed, every crossing
-      !! used as a vertex on the axis inside the column with its triangle on its own cell's side
-      !! (`centre_vertices_ok`; the oracle of the sweeps declines a crossing AT a corner) (36 of the 65856
-      !! per direction took the unadjusted branch before, 24 of them missing the area).  (c) Six of those pairs as
-      !! neighbouring corners through the device kernels, along x (north edges) and along y (east edges), uniform
-      !! and non-uniform metric, the prescribed areas `0.1 %` off the unadjusted ones: no error bit, no edge on the
-      !! unadjusted branch, every edge closed.  (`degenerate_corners_device_vs_host` does not reach this: its corner
-      !! layout never puts a corner a few ulp outside the column next to one with a large ordinate, and its noise
-      !! magnitudes stop at `1e-17`, below one ulp of the corner abscissa.)
+      !! Edge flux adjustment when the axis crossing of `DL-DR` is one or two ulp PAST a corner
+      !! of the edge: a departure point far outside the column is moved to the side line, the
+      !! moved points lie on opposite sides of the axis, and the crossing (held only to the
+      !! bracket of the pre-move points) satisfied neither pinned-crossing test, so the edge
+      !! kept the unadjusted area. (a) A random-scan edge, prescribed area 0.1 % off the swept
+      !! one: must take a pinned branch, no error bit, sum closed. (b) The family: one point
+      !! `(+-n1, b)`, the other `(+-n2, +-n3)`, `n` from ulp-scale to 1e-12, prescribed area the
+      !! swept one or +-0.1 %, both edge directions: never the unadjusted branch; every crossing
+      !! a vertex inside the column on its own cell's side (`centre_vertices_ok`). (c) Six such
+      !! pairs as neighbouring corners through the device kernels: every edge closes.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NN = 7, NBB = 4
       real(wp), parameter :: FC = 1.0e8_wp

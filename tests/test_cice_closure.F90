@@ -1,40 +1,28 @@
-!! Closure of the CICE-port sea ice (`[ocean.ice] scheme = "cice"`): the named-term conservation ledger
-!! (`rdb_ice_ledger_terms`) closes stage by stage, what the ice hands over is what the ocean receives, and
-!! ocean + ice together conserve salt, water and heat against the atmosphere that was delivered (D11.5).
-!! Everything runs through the production engine path (`engine_step` -> `engine_step_ice` -> `engine_step_finalize`).
+!! Closure of the CICE-port sea ice (`[ocean.ice] scheme = "cice"`): the named-term ledger
+!! (`rdb_ice_ledger_terms`) closes stage by stage, the ice hands over what the ocean receives,
+!! and ocean + ice conserve salt, water and heat against the delivered atmosphere (D11.5).
+!! Runs through `engine_step` -> `engine_step_ice` -> `engine_step_finalize`.
 !!
 !! Cases:
-!!   * A `column_growth`, `column_melt`, `column_snow`, `column_newice`, `column_lateral`: a doubly periodic uniform
-!!     box (every cell is the same column) in each thermodynamic regime; every line (water, salt, heat) of every
-!!     stage closes to round-off (heat in `therm1`: the vertical solver's tolerance), the regime's own named term is
-!!     active, and the new-ice energy is `-rhoi Lfresh V`, which equals minus the bank the ocean paid (the SIGN).
-!!   * B `interface_uniform`, `interface_prescribed`: the window means of what the ice handed over equal what the
-!!     ocean's assembler holds, cell by cell (heat, shortwave, virtual salt), read from the ocean's arrays.
-!!   * C `global_uniform`, `global_prescribed_mixed`: a CLOSED basin, ocean + ice, freezing and melting and moving
-!!     ice: total salt, water and heat against the delivered atmosphere, with the known non-delivered terms as
-!!     named, quantified residuals.
-!!   * D `dynamics_only`, `dynamics_only_snow`: thermodynamics off; EVP + transport + ridging conserve the
-!!     area-weighted volume, snow, salt and energy; ocean and atmosphere lines are zero (with snow, the ridged
-!!     half of it is the one named exchange).
-!!   * E `restart_ledger`: N + checkpoint + N == 2N, the ledger accumulators bitwise; `restart_ledger_off_on` and
-!!     `restart_ledger_on_off`: a checkpoint written with the ledger off is read with it on and the reverse.
-!!   * F `zap_booked`: the ITD clean-up's zaps (a category below `puny`, the round-off excess `aice > 1`, a near-empty
-!!     cell) are the `cleanup` stage's ocean-ward flux: each is non-zero, has the flux slot's signs (mass and salt
-!!     positive, heat negative), equals the amount an independent host expectation removes, and the stage closes.
-!!     `clip_booked`: the remap transport's clip record (content dropped where the new area is 0) is a named source of
-!!     the `transport` stage: with it booked the stage closes, with it withheld the residual is the whole drop.
-!!     `snow_reset_reported`: the energy the profile initialisation adds by resetting snow thinner than `hs_min` is
-!!     reported (`tab%snow_reset`), equals the independent host value, and accounts for the `therm1` heat residual
-!!     to the solver's bound without being subtracted from it.
-!!   * `ledger_on_equals_off`: the ledger is an OBSERVER: the whole restart registry (excluding `ice_led_*`)
-!!     is bitwise the same after N steps with it on and off.  `ledger_nan_sticky`: a non-finite step poisons the
-!!     accumulators and the console for good.
+!!   * `column_growth|melt|snow|newice|lateral`: doubly periodic uniform box per regime; every
+!!     water, salt and heat line closes to round-off (`therm1` to the solver tolerance), the
+!!     named term is active, and new-ice energy is `-rhoi Lfresh V`, minus the bank the ocean paid.
+!!   * `interface_uniform`, `interface_prescribed`: window means of what the ice hands over equal
+!!     what the ocean's assembler holds, cell by cell (heat, shortwave, virtual salt).
+!!   * `global_uniform`, `global_prescribed_mixed`: closed basin, ocean + ice, freezing, melting
+!!     and moving ice; non-delivered terms are named, quantified residuals.
+!!   * `dynamics_only`, `dynamics_only_snow`: thermodynamics off; EVP + transport + ridging
+!!     conserve area-weighted volume, snow, salt and energy.
+!!   * `restart_ledger`, `restart_ledger_off_on`, `restart_ledger_on_off`: restart round trips,
+!!     accumulators bitwise, with the ledger on or off at write and read.
+!!   * `zap_booked`, `clip_booked`, `snow_reset_reported`: the ITD clean-up zaps, the transport
+!!     clip and the snow reset are booked as named ocean-ward fluxes with the right signs.
+!!   * `ledger_on_equals_off`, `ledger_nan_sticky`: the ledger is a pure observer; a non-finite
+!!     step poisons the accumulators for good.
 !!
-!! What the tests can and cannot see.  The ledger's `atm_rad` term is built from the ice's OWN `fswabs`,
-!! `flwout`, `fsens` (and `evap`), so a sign error applied consistently there would close every line; only `flw`,
-!! `fsnow`, `frain` are forcing inputs.  `column_melt` therefore also ties `fswabs` to the forcing's downward
-!! shortwave and the albedo range independently.  The vertical solver's error (`ICE_FERRMAX`, a per-category flux
-!! tolerance) is a BOUND on the heat closure, never a subtracted term.
+!! Visibility: `atm_rad` is built from the ice's own `fswabs`, `flwout`, `fsens`, `evap`, so a
+!! consistent sign error there closes every line; `column_melt` ties `fswabs` to forcing.
+!! `ICE_FERRMAX` bounds the heat closure and is never subtracted.
 module test_cice_closure
    use, intrinsic :: iso_fortran_env, only: int32, int64, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -1855,20 +1843,16 @@ contains
    end subroutine no_flow_run
 
    subroutine test_ice_load_no_flow(error)
-      !! Freeze half a closed basin at rest.  With the ice's weight on the surface pressure the water the ice takes
-      !! (`rho_i dV/rho_0`) and the load (`g rho_i dV`) change on the SAME outer step (the ice's exchange with the
-      !! atmosphere excepted, see (2)), so the ocean stays at rest.
-      !! (1) THE TIMING: through the first delivery of the ice's water max|u| is round-off, at `dt_therm_ratio = 1`,
-      !! at ratio 8 in the deferred order (`diabatic_first = .false.`, where the delivery is one step before the
-      !! interval's end) and at ratio 2 in the in-stage order, from the cold start the `ice_load_balance_ic` lowered
-      !! (no hand IC).  The imbalance a mistimed load would leave is the ice's whole growth, 250 times the next
-      !! term.  (2) THE WHOLE RUN: what remains afterwards is not the delivery but the ice's own exchange with the
-      !! ATMOSPHERE (sublimation / condensation: `fresh` contains `evap`, so the ocean's water does not follow the
-      !! weight that the atmosphere takes), a real sea-level step of `d_atm` that the ocean answers at gravity-wave
-      !! speed `sqrt(g/H)`: the run's max|u| is held to `sqrt(g/H) d_atm` (barotropic: density independent of T, S).
-      !! NEGATIVE CONTROL: the same real-mass run without the load (`validate_config` refuses that; the test builds
-      !! it directly) removes the water from under the ice only, a sea-surface step of the growth at the ice edge,
-      !! and the flow it drives is orders of magnitude larger.
+      !! Freeze half a closed basin at rest: the water the ice takes (`rho_i dV/rho_0`) and the
+      !! load (`g rho_i dV`) change on the same outer step, so the ocean stays at rest.
+      !! (1) TIMING: through the first water delivery max|u| is round-off at `dt_therm_ratio = 1`,
+      !! at 8 in the deferred order (`diabatic_first = .false.`), at 2 in the in-stage order,
+      !! from the cold start `ice_load_balance_ic` lowers.
+      !! (2) WHOLE RUN: what remains is the ice's own atmosphere exchange (`fresh` has `evap`),
+      !! a sea-level step `d_atm` the ocean answers at `sqrt(g/H)`: max|u| is held to
+      !! `sqrt(g/H) d_atm` (barotropic: density independent of T, S).
+      !! NEGATIVE CONTROL: the same run without the load (built directly, `validate_config`
+      !! refuses it) removes water from under the ice only, and the flow it drives is far larger.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: u_off, g_off, dep_off, uf_off
       real(wp) :: u1, g1, d1, uf1, a1, u8, g8, d8, uf8, a8, u2, g2, d2, uf2, a2, c
@@ -1932,18 +1916,15 @@ contains
    end subroutine test_ice_load_drift
 
    subroutine test_ice_load_follows_drift(error)
-      !! The carried ice load takes the ice's DRIFT on the step the transport moves it, while its THERMODYNAMIC change
-      !! waits for the delivery of the water.  Wind drives the ice edge of the half-frozen basin across the cells at
-      !! `dt_therm_ratio = 4` (in-stage order) and 8 (deferred order).  The CICE-port ice runs its thermodynamics on
-      !! every step and hands the water over as the window mean, so the expected load is built from the ice's own
-      !! post-thermodynamics snapshot (`flux%vice_th`, the dvidtd diagnostic's reference), independently of the drift
-      !! kernels: at a delivery, the weight at the end of the previous ice step (the state the water came from); on
-      !! every step, plus `g*rho_i*(vice - vice_th)`, the volume the step's dynamics moved (the ridging after the
-      !! transport only redistributes within a cell).  It must match the carried load on every step, to round-off.
-      !! The run also carries the load the previous design held (the delivery rebuild alone) and requires the drift
-      !! to move the load away from it by far more than the tolerance, so the check cannot pass on ice that does not
-      !! move.  Holding the drift was an instability on the global 1-degree case: weak ice sloshing at twice the hold
-      !! period met a load half a cycle out of phase and grew until a cell emptied (TRANSPORT_NEG_AREA).
+      !! The carried ice load takes the drift on the step the transport moves it; its
+      !! thermodynamic change waits for the water delivery. Wind drives the ice edge across cells
+      !! at `dt_therm_ratio = 4` (in-stage) and 8 (deferred). The expected load is built from the
+      !! post-thermodynamics snapshot `flux%vice_th`, independently of the drift kernels: at a
+      !! delivery, the weight at the end of the previous ice step; each step, plus
+      !! `g*rho_i*(vice - vice_th)`. It must match the carried load to round-off. The drift must
+      !! move the load by far more than the tolerance, so the check cannot pass on static ice.
+      !! Holding the drift instead lets weak ice sloshing at twice the hold period meet a
+      !! half-cycle-out-of-phase load and grow until a cell empties (TRANSPORT_NEG_AREA).
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: err4, gap4, sc4, err8, gap8, sc8
       integer :: nd4, nd8

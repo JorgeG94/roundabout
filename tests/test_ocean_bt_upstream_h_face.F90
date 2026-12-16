@@ -155,18 +155,11 @@ contains
    end subroutine test_builder_flat_bath
 
    subroutine test_builder_spoon_margin(error)
-      !! West column has the bed layer vanished (h_bed=0, h_surf=1000);
-      !! east column has both layers present (h_bed=30, h_surf=1000).
-      !! Per-layer u_face signs chosen to exercise both branches in
-      !! the same setup:
-      !!   k=1 (bed):    u >  0  ⇒ upstream = west ⇒ h_face_k =    0
-      !!   k=2 (surf):   u <  0  ⇒ upstream = east ⇒ h_face_k = 1000
-      !! Expected h_face_up_x(2, 1) = 0 + 1000 = 1000.
-      !!
-      !! Then re-run with both u flipped to fully eastward (u>0 in
-      !! both layers) and check the all-west result: h_face_up_x =
-      !! 0 (bed) + 1000 (surf) = 1000.  And westward (u<0 in both):
-      !! h_face_up_x = 30 + 1000 = 1030.  Sign matters.
+      !! West column's bed layer is vanished (h_bed=0, h_surf=1000); east has both layers (h_bed=30,
+      !! h_surf=1000). Per-layer u signs exercise both upstream branches in one setup: k=1 (bed) has
+      !! u > 0, upstream = west, h_face = 0; k=2 (surf) has u < 0, upstream = east, h_face = 1000.
+      !! Expect h_face_up_x(2, 1) = 0 + 1000 = 1000. Re-run with both layers eastward (all-west:
+      !! 1000) and westward (all-east: 30 + 1000 = 1030): the sign picks the upstream column.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -223,23 +216,12 @@ contains
    end subroutine test_builder_spoon_margin
 
    subroutine test_derive_bt_upstream(error)
-      !! Sheared flow on a vanished-bed margin.  West: h_bed=0,
-      !! h_surf=1000; east: h_bed=30, h_surf=1000.  Velocity:
-      !! `u_bed = +0.30, u_surf = +0.05` (both eastward, so upstream
-      !! is west in both layers).
-      !!
-      !! Centred-h depth-mean (NOT what we're testing — for reference):
-      !!   h_face_bed  = 0.5·(0 + 30)    =   15
-      !!   h_face_surf = 0.5·(1000+1000) = 1000
-      !!   bt_ubt = (0.30·15 + 0.05·1000)/(15+1000) ≈ 0.0537
-      !!
-      !! Upstream-h depth-mean (the test):
-      !!   h_face_bed  = h_west_bed  =    0  (vanished)
-      !!   h_face_surf = h_west_surf = 1000
-      !!   bt_ubt = (0.30·0 + 0.05·1000)/(0+1000) = 0.05 exactly.
-      !!
-      !! The bed-layer velocity is suppressed because the upstream
-      !! west column has no bed-layer thickness to carry it.
+      !! Sheared flow on a vanished-bed margin: west h_bed=0, h_surf=1000; east h_bed=30,
+      !! h_surf=1000; `u_bed = +0.30`, `u_surf = +0.05` (both eastward, so upstream is west).
+      !! The centred-h depth mean is not under test (for reference, bt_ubt ~ 0.0537). The
+      !! upstream-h depth mean uses the west thicknesses (bed 0, surf 1000) and gives exactly
+      !! `bt_ubt = (0.30*0 + 0.05*1000)/1000 = 0.05`: the vanished bed layer's velocity is
+      !! suppressed because the upstream west column has no bed thickness to carry it.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -405,17 +387,12 @@ contains
    end subroutine test_substep_linear_uniform_match
 
    subroutine test_apply_bt_corr_depth_mean(error)
-      !! Uniform-Δu corrector + upstream-h depth-mean projection.
-      !! Default (non-h-weighted, non-visc_rem) corrector adds
-      !! `delta_bar = bt_ubt_end - bt_ubt_at_n - dt·F_bt_u` uniformly
-      !! to every layer.  With `bt_ubt_at_n = 0` and initial u-face
-      !! seeded to ZERO, the post-correction upstream-weighted depth
-      !! mean equals exactly `delta_bar = bt_ubt_end`.
-      !!
-      !! Setup: spoon margin (west bed=0/surf=1000, east bed=30/
-      !! surf=1000).  Initial u_face = 0 on both layers (only the
-      !! sign matters for the upstream pick, so we seed tiny
-      !! distinct signs in each layer).  Target bt_ubt_end = 0.10.
+      !! Uniform-Δu corrector + upstream-h depth-mean projection. The default (non-h-weighted,
+      !! non-visc_rem) corrector adds `delta_bar = bt_ubt_end - bt_ubt_at_n - dt·F_bt_u` to every
+      !! layer. With `bt_ubt_at_n = 0` and u-faces seeded at zero, the post-correction
+      !! upstream-weighted depth mean equals exactly `delta_bar = bt_ubt_end`. Setup: spoon margin
+      !! (west bed=0/surf=1000, east bed=30/surf=1000); the tiny distinct u signs per layer only
+      !! pick the upstream side; target bt_ubt_end = 0.10.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

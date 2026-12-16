@@ -1,35 +1,23 @@
 !! End-to-end validation tests for the ocean Tier-1 dynamical core.
 !!
-!! Where `test_ocean_dyn_multilayer` checks the *trivial* fixed
-!! points of the driver (stratified rest, conservation under
-!! benign smooth flow), this file runs the driver against
-!! **active** physics on a small sample domain and checks
-!! integrated invariants that span the whole RK2 pipeline.
+!! Where `test_ocean_dyn_multilayer` checks the trivial fixed points of the driver
+!! (stratified rest, conservation under benign smooth flow), these run the driver
+!! with **active** physics on a small sample domain and check integrated invariants
+!! that span the whole RK2 pipeline.
 !!
-!! Each test isolates one regime so any failure points at one
-!! sub-system:
+!! Each test isolates one regime so a failure points at one sub-system:
 !!
-!!   * `cooling_kpp_column` — vertical column physics only (zero
-!!     velocity, no advection).  Cooling + KPP overlay + non-local
-!!     γ + vdiff.  BL deepens; column heat tracks the surface
-!!     forcing budget; column salt is conserved (Q_salt = 0).
-!!     Probes the new KPP-non-local apply, surface_flux_apply, and
-!!     vdiff coupled through RK2.
-!!
-!!   * `wind_ekman_spinup_f_plane` — momentum dynamics only (no
-!!     thermal forcing, KPP off).  Steady eastward wind stress on
-!!     an f-plane.  Surface u grows; Coriolis turns it southward
-!!     (v < 0 in the Northern Hemisphere f > 0 convention).
-!!     Probes the new 2D wind-stress field, the new mass-flux-
-!!     weighted Coriolis, the nonlinear barotropic substep (when fired via
-!!     the split driver — wired in a follow-up).
-!!
-!!   * `flow_conservation_no_forcing` — non-trivial wall-vanishing
-!!     flow, stratified T, S, no surface forcing.  Column mass,
-!!     column salt, column heat all conserved over many RK2 steps.
-!!     Probes the split continuity + tracer interleaving + vertical
-!!     advection cancellation + RK2 averaging hold up at the
-!!     driver level.
+!!   * `cooling_kpp_column`: vertical column physics only (zero velocity, no
+!!     advection): cooling, KPP overlay, non-local γ and vdiff. Checks zero
+!!     thickness change, exact column salt, the heat budget from surface forcing
+!!     and BL deepening.
+!!   * `wind_ekman_spinup_f_plane`: momentum only (no thermal forcing, KPP off).
+!!     Steady eastward wind on an f-plane: surface u grows and Coriolis turns it
+!!     southward (v < 0 in the NH f > 0 convention).
+!!   * `flow_conservation_no_forcing`: non-trivial wall-vanishing flow, stratified
+!!     T and S, no surface forcing. Column mass, salt and heat are conserved over
+!!     many RK2 steps, which checks split continuity, tracer interleaving and
+!!     vertical advection together.
 module test_ocean_validation
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -212,27 +200,16 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_cooling_column(error)
-      !! Vertical column physics only: zero velocity (so split
-      !! continuity / horizontal tracer advect / vertical advect
-      !! are all no-ops), stratified T (warm top, cold bottom),
-      !! uniform S, steady surface cooling, KPP overlay + non-local
-      !! γ + vdiff all active.  Several SSP-RK2 outer steps.
+      !! Vertical column physics only: zero velocity, stratified T (warm top, cold
+      !! bottom), uniform S, steady surface cooling, KPP overlay, non-local γ and
+      !! vdiff all active. Invariants (SSP-RK2):
+      !!   * h_layer bit-for-bit unchanged (zero flow)
+      !!   * column salt exact (Q_salt = 0); column heat ΔΣ(h·T) = N·dt·Q_heat/(ρ_0·cp)
+      !!     to round-off
+      !!   * BL depth at the end exceeds the depth after step 1 (KPP deepens it)
       !!
-      !! Invariants:
-      !!   * h_layer stays at its IC bit-for-bit (zero flow → no
-      !!     thickness change)
-      !!   * Column salt conserved exactly (Q_salt = 0, no flow)
-      !!   * Column heat ΔΣ(h·T) = N · dt · Q_heat / (ρ_0 · cp)
-      !!     to round-off — surface forcing is the only source
-      !!   * BL depth at the end > BL depth after step 1
-      !!     (cooling deepens the BL through KPP)
-      !!
-      !! End-to-end probe of: `ocean_surface_flux_apply_tracers_-
-      !! multilayer`, `vmix_compute_pp81`,
-      !! `vmix_apply_kpp_overlay` (Phase 1 + 2),
-      !! `vdiff_apply_tracers`, and the new
-      !! `vmix_apply_nonlocal_tendencies`, all
-      !! interleaved through the 2-stage RK2 averaging.
+      !! Probes `ocean_surface_flux_apply_tracers_multilayer`, `vmix_apply_kpp_overlay`,
+      !! `vdiff_apply_tracers` and `vmix_apply_nonlocal_tendencies`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -352,19 +329,15 @@ contains
    end subroutine test_cooling_column
 
    subroutine test_wind_ekman(error)
-      !! Steady eastward wind stress on an f-plane, no thermal
-      !! forcing, no KPP overlay.  Coriolis turns the wind-driven
-      !! surface flow:
+      !! Steady eastward wind stress on an f-plane, no thermal forcing, no KPP.
+      !! Coriolis turns the wind-driven surface flow:
       !!
-      !!   * The surface u_face_x grows from zero (wind accelerates it)
-      !!   * v_face_y at the surface acquires the correct Ekman sign.
-      !!     With f > 0 (Northern Hemisphere) and τ_x > 0, the
-      !!     Ekman transport is to the right of the wind → southward
-      !!     (negative y) → v_bt < 0.
+      !!   * the surface u_face_x grows from zero
+      !!   * the surface v_face_y takes the Ekman sign: with f > 0 (NH) and τ_x > 0
+      !!     the transport is to the right of the wind, i.e. southward, v_bt < 0
       !!
-      !! End-to-end probe of: ocean_surface_stress_apply on the top
-      !! layer, Coriolis-adv tendencies on u and v, RK2 averaging,
-      !! GPU mapping of `tau_x` / `tau_y` (the new 2D fields).
+      !! Probes `ocean_surface_stress_apply` on the top layer, Coriolis-adv tendencies
+      !! on u and v, RK2 averaging, and GPU mapping of `tau_x` / `tau_y`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -466,26 +439,16 @@ contains
    end subroutine test_wind_ekman
 
    subroutine test_flow_conservation(error)
-      !! Dynamical-core conservation with no surface forcing.  Non-
-      !! trivial wall-vanishing flow, stratified T (warmer surface,
-      !! cooler bottom), uniform S, no wind, no thermal forcing,
-      !! KPP off (no vmix overlay).  Several SSP-RK2 steps.
-      !! Invariants:
+      !! Dynamical-core conservation with no surface forcing: non-trivial
+      !! wall-vanishing flow, stratified T (warm surface), uniform S, no wind, no
+      !! thermal forcing, KPP off. Several SSP-RK2 steps. Invariants, per interior
+      !! cell to round-off:
+      !!   * column mass: split continuity is conservative against the closed-wall
+      !!     BC; `apply_w_to_h` cancels per layer in vertical advection
+      !!   * column salt and heat: CWC theorem holds for the interleaved split tracer
+      !!     step with no surface flux
       !!
-      !!   * column mass per interior cell: split continuity is
-      !!     conservative against the closed-wall BC; vertical
-      !!     advection's `apply_w_to_h` cancels per-layer; column
-      !!     mass should be preserved to round-off.
-      !!   * column salt per interior cell: CWC theorem holds for
-      !!     the interleaved split tracer step; no surface flux;
-      !!     column salt should be preserved to round-off.
-      !!   * column heat per interior cell: same argument, no
-      !!     surface flux; column heat preserved.
-      !!
-      !! End-to-end probe of: split continuity + interleaved tracer
-      !! advection + vertical advection + RK2 averaging, all
-      !! running on a non-trivial flow without thermodynamic
-      !! forcing complicating the budget.
+      !! Probes split continuity, interleaved tracer and vertical advection.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
