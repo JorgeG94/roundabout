@@ -56,17 +56,12 @@ module rdb_continuity
    ! count bounds how far the per-cell positivity constraint diffuses
    ! across the C-grid stencil.  8 passes hold vol > 0 on the kitchensink.
    integer, parameter :: AVAIL_LIMIT_PASS = 8
-   ! Windowed-advect budget bookkeeping weight.  The shared per-cell tracer
-   ! budget accumulators (`ms%heat_budget_horiz_adv` / `salt_budget_horiz_adv`)
-   ! carry the RAW SUM over both RK2 stages, because `rk2_average` halves the
-   ! state change and the console reporter re-applies that same
-   ! `RK2_STAGE_WEIGHT = 0.5` (see `ocean_budget_out`).  Every windowed-drain
-   ! budget write that happens OUTSIDE a stage -- the end-of-window
-   ! hold release and the drain sub-cycle itself, both fired once per
-   ! outer step on the already-averaged state -- therefore has to be
-   ! pre-multiplied by 2 so the reporter's 0.5 recovers it 1:1.  In-stage
-   ! writes (the per-stage hold) use weight 1, like every other
-   ! in-stage accumulator.  Mutating this breaks
+   ! Windowed-advect budget weight.  The per-cell tracer budget accumulators
+   ! (`ms%heat_budget_horiz_adv` / `salt_budget_horiz_adv`) hold the RAW SUM
+   ! over both RK2 stages (`rk2_average` halves the state change;
+   ! `ocean_budget_out` re-applies `RK2_STAGE_WEIGHT = 0.5`).  Writes made
+   ! OUTSIDE a stage (window hold release, drain sub-cycle) must be
+   ! pre-multiplied by 2; in-stage writes use weight 1.  Mutating this breaks
    ! `windowed_drain_with_surface_flux` (test_ocean_conservation_salt_heat).
    real(wp), parameter :: DRAIN_BUDGET_POST_AVERAGE_WEIGHT = 2.0_wp
    real(wp), parameter :: DRAIN_BUDGET_IN_STAGE_WEIGHT = 1.0_wp
@@ -202,37 +197,23 @@ module rdb_continuity
       real(wp) :: cfl_max = 0.5_wp
          !! Soft cap on per-face CFL before falling back to upwind.
       logical :: renorm_legacy_single_step = .false.
-         !! Use the pre-Newton single-linear-step uhbt renormalisation
-         !! (donors picked at the UNCORRECTED velocity, no CFL bracket,
-         !! no iteration) — wet/dry composition, set from
-         !! `cfg%ocean%wetdry%enable` at setup.  The Newton form's donor
-         !! RE-PICK + CFL bracket are what stabilise Lagrangian grounding
-         !! (LAGRANGIAN_PGF_BUG.md §0), but under wet/dry they interact
-         !! with the drying-front face gating and drive a drying column's
-         !! `h_layer` negative (`test_ocean_wetdry_driver`); wet/dry owns
-         !! its positivity via `ppm_limit_pos` + the BT limiter and ran
-         !! validated on the single-step form, so it keeps it
-         !! (bit-identical there).
+         !! Pre-Newton single-linear-step `uhbt` renormalisation: donors picked
+         !! at the UNCORRECTED velocity, no CFL bracket, no iteration.  Set from
+         !! `cfg%ocean%wetdry%enable`.  The Newton form's donor re-pick and CFL
+         !! bracket stabilise Lagrangian grounding (LAGRANGIAN_PGF_BUG.md §0) but
+         !! drive a drying column's `h_layer` negative under wet/dry
+         !! (`test_ocean_wetdry_driver`); wet/dry keeps positivity via
+         !! `ppm_limit_pos` + the BT limiter, so it keeps this form.
       logical :: renorm_consistent_flux = .true.
-         !! `[ocean.continuity] renorm_consistent_flux`.  When `.true.`
-         !! the `uhbt`/`vhbt` renormalisation evaluates a layer whose upwind
-         !! donor FLIPS under the correction as `(u0 + du)·h_face(new
-         !! donor)`, i.e. as the flux of its corrected velocity, and
-         !! brackets the Newton solve with bisection (MOM6
-         !! `zonal_flux_adjust`).  The historical model
-         !! `flux0 + du·h_face(new donor)` keeps the OLD donor's `u0·h_old`
-         !! and is DISCONTINUOUS at the flip, by `u0·(h_new − h_old)·w`:
-         !! whenever `uhbt` falls in that gap (a face where the corrected
-         !! velocity must change sign across a thickness jump — a sigma
-         !! layer over a bathymetric step, where `h_old ≠ h_new` after the
-         !! PPM limiter flattens both edges), Newton has NO root, cycles
-         !! for `RENORM_MAXIT` iterations and hands continuity a layer
-         !! transport of the wrong SIGN.  The layer `η` then departs from
-         !! the barotropic `η_end` by O(η) at the step every such step —
-         !! a spurious η dipole that pumps the (undamped) barotropic
-         !! grid-scale mode.  Default `.true.` (MOM6 behaviour); faces
-         !! where no donor flips are bit-identical to the historical
-         !! model, which `.false.` restores.
+         !! `[ocean.continuity] renorm_consistent_flux`.  When `.true.`, the
+         !! `uhbt`/`vhbt` renormalisation evaluates a layer whose upwind donor
+         !! flips under the correction as `(u0 + du)·h_face(new donor)`, and
+         !! brackets the Newton solve with bisection (MOM6 `zonal_flux_adjust`).
+         !! The historical `flux0 + du·h_face(new donor)` is discontinuous at the
+         !! flip, by `u0·(h_new − h_old)·w`; Newton then has no root where
+         !! `uhbt` falls in that gap and returns a transport of the wrong sign,
+         !! an η dipole that pumps the undamped barotropic mode.  Default
+         !! `.true.`; `.false.` restores the historical model.
       logical :: use_ppm_limit_pos = .false.
          !! MOM6 `PPM_limit_pos` analogue.  When `.true.`, the PPM
          !! face-thickness reconstruction in continuity adds a
@@ -272,30 +253,19 @@ module rdb_continuity
          !! inert (edges are already `>= 0`), but the P2 outflux limiter still
          !! engages to keep every layer `>= 0` (avail = max(h, 0)).
       logical :: window_hold_open = .false.
-         !! True while a windowed budget hold is open: the tracer `c` has
-         !! been held while `h_layer` advanced, and `tracer_window_hold` has
-         !! booked the content change `Σ c·δh`.  Set by
-         !! `continuity_tracer_step_split` in TR_MODE_ACCUMULATE, cleared by
-         !! `continuity_tracer_drain` once `tracer_window_release` has
-         !! cancelled the booking.
+         !! True while a windowed budget hold is open (tracer `c` held while
+         !! `h_layer` advanced; `tracer_window_hold` booked `Σ c·δh`).  Set in
+         !! `continuity_tracer_step_split` (TR_MODE_ACCUMULATE), cleared by
+         !! `continuity_tracer_drain` after `tracer_window_release`.
          !!
-         !! It keeps the drain's input contract EXPLICIT: `.false.` means no
-         !! hold was booked (the white-box unit tests that seed the drain
-         !! directly), `.true.` means a release is owed.  Host-only — never
-         !! read inside a kernel.
+         !! `.false.` means no hold was booked (white-box tests seeding the
+         !! drain directly); `.true.` means a release is owed.  Host-only.
       logical :: windowed_advection = .false.
-         !! Gates the ALLOCATION of the Phase-2 windowed-advection state (13
-         !! 3D arrays: `uhtr`/`vhtr` accumulators + the (6b) drain
-         !! workspace, ~4.2 GB at 1000x800x50) — consumed only when
-         !! `dt_tracer_advect_ratio > 1`.  Latched from cfg BEFORE
-         !! `init(grid)` by `ocean_state_init_from_config` (the same
-         !! conditional-allocation contract as the default-off closures);
-         !! the `enter_data`/`exit_data`/drain paths already guard on
-         !! `allocated()`.
-         !!
-         !! Default `.false.` avoids allocating the large workspace on
-         !! standalone init paths; callers that use the drain must enable
-         !! it before `init`.
+         !! Gates the ALLOCATION of the windowed-advection state (3D `uhtr`/`vhtr`
+         !! accumulators + drain workspace), consumed only when
+         !! `dt_tracer_advect_ratio > 1`.  Latched from cfg BEFORE `init(grid)`
+         !! by `ocean_state_init_from_config`; callers using the drain must
+         !! enable it before `init`.  Default `.false.`.
       integer :: n_limited_step = 0
          !! P2 diagnostic counter: number of interior faces whose mass flux
          !! the positive-definite limiter scaled (θ_donor < 1) this outer-step
@@ -305,19 +275,13 @@ module rdb_continuity
          !! it to the console stats line.  0 ⇒ no limiting fired (the healthy
          !! case; MOM6-style graceful degradation must be loud).
       integer(int64) :: n_limited_total = 0_int64
-         !! P3 running total of `n_limited_step` across every
-         !! `continuity_tracer_step_split` call (accumulated once per call, at
-         !! the end — one add per split call, mirroring `dyn%ntrunc_total`).
-         !! The driver drains its per-report DELTA to the console next to the
-         !! CFL-truncation line.  Grows ONLY when `positive_definite = .true.`
-         !! (else the passes are skipped), so a nonzero total is itself the
-         !! signal the limiter is active.  Loud-by-design caveat: a
-         !! `uniform_z` isopycnal (VCOORD_LAGRANGIAN) stack shows a permanently
-         !! LARGE, steadily-growing count because ~most layers sit AT the floor
-         !! and θ=0 correctly freezes their (massless) outflow every call —
-         !! that is not a pathology.  A healthy zstar/sigma run sits at 0.
-         !! int64 (not int32 like `dyn%ntrunc_total`) precisely because that
-         !! floored-stack case can accumulate > 2·10⁹ over a long run.
+         !! Running total of `n_limited_step` over every
+         !! `continuity_tracer_step_split` call.  The driver drains its per-report
+         !! delta to the console.  Grows only when `positive_definite = .true.`,
+         !! so a nonzero total signals the limiter is active.  A `uniform_z`
+         !! isopycnal (VCOORD_LAGRANGIAN) stack shows a large, growing count
+         !! legitimately (most layers sit at the floor); a healthy zstar/sigma
+         !! run sits at 0.  int64 because the floored case can exceed 2·10⁹.
       integer :: drain_iter_max = 0
          !! Largest sub-cycle pass count any windowed-drain call has used
          !! (test diagnostic only -- nothing in the solver reads it; the
@@ -352,17 +316,10 @@ module rdb_continuity
          !! CW-PPM) — WENO is a drain-only scheme in this wave.
 
       ! ---- Face-reconstruction workspace ----
-      ! Naming convention:
-      !
-      !   h_face_left_x(i, j, k)  — value AT east face i extrapolated
-      !                             from the LEFT-side cell (i-1, j, k),
-      !                             i.e. h_R of cell i-1.
-      !   h_face_right_x(i, j, k) — value AT east face i extrapolated
-      !                             from the RIGHT-side cell (i, j, k),
-      !                             i.e. h_L of cell i.
-      !
-      ! Upwind: the kernel picks left if u >= 0 (left cell donates),
-      ! right if u < 0.
+      ! `h_face_left_x(i,j,k)` is the value AT east face i extrapolated from the
+      ! left cell (i-1), i.e. h_R of cell i-1; `h_face_right_x(i,j,k)` is
+      ! extrapolated from the right cell (i), i.e. h_L of cell i.
+      ! Upwind: left if u >= 0, right if u < 0.
       type(scratch_3d_buffer_t) :: h_face_left_x
          !! Left-state thickness at east faces.
       type(scratch_3d_buffer_t) :: h_face_right_x
@@ -638,45 +595,15 @@ contains
    end subroutine continuity_exit_data_impl
 
    pure subroutine continuity_compute_fluxes_barotropic(grid, metrics, this, bs)
-      !! PPM face reconstruction + per-face mass flux + cell-centred
-      !! flux divergence for the barotropic C-grid state.
+      !! PPM face reconstruction + per-face mass flux + cell-centred flux
+      !! divergence for the barotropic C-grid state.
       !!
-      !! Curvilinear (design §2): the per-face TRANSPORT is
-      !! `uh = u·h_face·dy_cu` [m³/s] (east) / `vh = v·h_face·dx_cv`
-      !! [m³/s] (north), and the divergence is `Δuh·iareaT`.  On
-      !! uniform Cartesian `dy_cu = dy`, `dx_cv = dx`, `iareaT =
-      !! 1/(dx·dy)`, so `Δ(u·h·dy)/(dx·dy) = Δ(u·h)/dx` bitwise — the
-      !! old `inv_dx`/`inv_dy` form.  The PPM reconstruction is a
-      !! dimensionless h-difference (no dx enters the slope), so it is
-      !! untouched.  `mass_flux_x/y` now carry the m³/s transport, and
-      !! every downstream consumer (tracer advect, uhbt renormalise)
-      !! reads the same width-weighted flux for tracer consistency.
-      !!
-      !! Algorithm (per direction, x shown; y mirrors):
-      !!
-      !!   1. Pass 1: for each cell i with valid 5-point stencil
-      !!      (i.e. cells [i-2, i+2] all exist), compute the limited
-      !!      slopes δh_{i-1}, δh_i, δh_{i+1} and from them the
-      !!      face-left value h_L(i) (= h at i-1/2) and face-right
-      !!      value h_R(i) (= h at i+1/2) via CW eq 1.6, then apply
-      !!      eq 1.10 monotonic limiter.  Store h_L at
-      !!      h_face_right_x(i) (the right state at face i = left
-      !!      edge of cell i) and h_R at h_face_left_x(i+1) (left
-      !!      state at face i+1 = right edge of cell i).
-      !!
-      !!   2. Pass 2: for each east face i, pick upwind based on
-      !!      u_face_x sign and emit mass_flux_x = u * h_face.
-      !!      Domain-wall faces (i=1, nx+1) force mass_flux_x = 0
-      !!      (closed-wall BC).
-      !!
-      !!   3. Pass 3: cell-centred flux divergence flux_h.
-      !!
-      !! Cells closer than 2 to the boundary use first-order
-      !! (h_L = h_R = h_centre) — the stencil is short and the
-      !! flux there gets gated by the closed-wall BC anyway.
-      !!
-      !! Loop order: j-then-i for NVHPC GPU coalescing (CLAUDE.md
-      !! memory feedback_do_concurrent_order).
+      !! Curvilinear: face transport is `uh = u·h_face·dy_cu` [m³/s] (east),
+      !! `vh = v·h_face·dx_cv` (north); divergence is `Δuh·iareaT`.  `mass_flux_x/y`
+      !! carry this transport, read by every consumer (tracer advect, `uhbt` renormalise).
+      !! Passes: limited PPM face values; upwind flux with domain-wall faces zeroed;
+      !! divergence `flux_h`.  Cells within 2 of the boundary use first order.  Loop
+      !! j-then-i for NVHPC GPU coalescing.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -839,19 +766,14 @@ contains
    end subroutine continuity_apply_fluxes_barotropic
 
    pure subroutine continuity_compute_fluxes(grid, metrics, this, ms)
-      !! **Test-only** (no production caller): the unsplit reference path,
-      !! kept as the oracle the split production path is checked against.
-      !! Multilayer counterpart to
-      !! `continuity_compute_fluxes_barotropic`: identical PPM
-      !! reconstruction + upwind face pick + flux divergence, lifted
-      !! per-layer.  Each k-slice is independent (the PPM stencil
-      !! reads only the same k), so the do-concurrent kernels
-      !! parallelize over (k, j, i) simultaneously for GPU
-      !! occupancy.
+      !! **Test-only** (no production caller): unsplit reference path, the
+      !! oracle the split production path is checked against.  Multilayer
+      !! counterpart of `continuity_compute_fluxes_barotropic` (same PPM
+      !! reconstruction, upwind pick and divergence), per layer; k-slices are
+      !! independent, so kernels run over (k, j, i).
       !!
-      !! Workspaces (`this%h_face_*_x/y`) must have been initialised
-      !! with `nz_ml` matching `ms%nz_ml` — handled by passing the
-      !! optional `nz_ml` to `continuity_init`.
+      !! Needs the `h_face_*_x/y` workspaces sized with `nz_ml` = `ms%nz_ml`
+      !! (passed as the optional `nz_ml` to `continuity_init`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -935,23 +857,13 @@ contains
       end do
 
       ! ---- Porous barriers (Adcroft 2013) ----
-      ! Narrow the layer transport by the OPEN-AREA fraction of the face.
-      ! Host-side gate: with the knob off there is no kernel launch and
-      ! the loops above are textually unchanged, so the whole path is
-      ! byte-identical.  Applied AFTER the wall zeroing (0 stays 0) and
-      ! BEFORE the barotropic renormalisation, which must see the narrowed
-      ! transports it is constraining.
-      !
-      ! WRITTEN INLINE, not as a call to `porous_narrow_3d`.  Handing
-      ! `ms%mass_flux_*_layer` to an external subroutine as an
-      ! `intent(inout)` actual makes nvfortran treat the array as ESCAPING,
-      ! which pessimises every `do concurrent` in this routine — even
-      ! though the branch never runs with the knob off.  Measured on a
-      ! 600x600x50 default-path (porous OFF) double-gyre, V100: the call
-      ! form costs `ocean_continuity` 10.58 s vs 9.11 s inline (+4.8% on
-      ! total solver time vs origin/main; the inline form is +0.5%, i.e.
-      ! noise).  `rdb_coriolis_adv` keeps the shared `porous_narrow_3d`
-      ! helper — measured there at no cost.
+      ! Narrow layer transport by the face's OPEN-AREA fraction.  Host-side gate:
+      ! knob off means no kernel launch, so the path is byte-identical.  Runs
+      ! AFTER wall zeroing and BEFORE the barotropic renormalisation, which must
+      ! see the narrowed transports.
+      ! Written INLINE, not via `porous_narrow_3d`: passing `ms%mass_flux_*_layer`
+      ! as `intent(inout)` makes nvfortran treat it as escaping and pessimises
+      ! every `do concurrent` here.
       if (metrics%use_porous) then
          do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
             ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
@@ -1096,27 +1008,16 @@ contains
 
    pure subroutine continuity_zonal_flux(grid, metrics, this, ms, dt, uhbt, bc, &
                                          visc_rem, u_cor)
-      !! Zonal (x-only) PPM reconstruction + per-face mass flux on
-      !! the multilayer C-grid.  Companion to
-      !! `continuity_meridional_flux` for the
-      !! directionally-split (Lie) continuity step.  Writes
-      !! `ms%mass_flux_x_layer` and leaves `mass_flux_y_layer` /
-      !! `flux_h_layer` untouched.  Wall faces at i=1 and i=nx+1
-      !! are zeroed (closed-wall BC).
+      !! Zonal (x-only) PPM reconstruction + per-face mass flux on the multilayer
+      !! C-grid: the X half of `continuity_compute_fluxes` for the
+      !! directionally-split (Lie) step.  Writes `ms%mass_flux_x_layer` only.
+      !! Walls at i=1 and i=nx+1 are zeroed (closed-wall BC).
       !!
-      !! Stencil + boundary treatment identical to the X half of
-      !! `continuity_compute_fluxes` — the body was
-      !! lifted verbatim and the Y block dropped.
-      !!
-      !! Optional `uhbt(i, j)` is the time-mean barotropic-substep transport
-      !! at the east face.  When present, the per-layer mass fluxes
-      !! are renormalised by a uniform velocity correction
-      !! `du(i, j) = (uhbt - Σ_k mass_flux) / Σ_k h_face` so the
-      !! vertical sum matches `uhbt` exactly.  This is the MOM6
-      !! continuity-with-uhbt pattern.
-      !! With this constraint, the slow continuity advances h_layer
-      !! consistently with the barotropic-substep's η end-state — no
-      !! post-rescale needed.  Absent ⇒ unconstrained PPM transport.
+      !! Optional `uhbt(i, j)` is the time-mean barotropic transport at the east
+      !! face.  When present, layer fluxes are renormalised by a uniform velocity
+      !! correction `du = (uhbt - Σ_k mass_flux) / Σ_k h_face` so the vertical
+      !! sum matches `uhbt` (MOM6 pattern), keeping `h_layer` consistent with the
+      !! barotropic η end-state.  Absent means unconstrained PPM transport.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -1236,25 +1137,14 @@ contains
          ms%mass_flux_x_layer(1, j, k) = 0.0_wp
          ms%mass_flux_x_layer(nx + 1, j, k) = 0.0_wp
       end do
-      ! Zero the PHYSICAL wall faces (not just the array edges).  The
-      ! ocean slow-path apply kernels (surface stress / Coriolis / PGF
-      ! / drag) don't enforce u_face_x = 0 at the physical interior
-      ! boundary, so even with `u^n_wall = 0` the velocity applies
-      ! between stages can drive a small `u^{stage1}_wall` that the
-      ! next stage's `mass_flux = u·h_face` would treat as a wall
-      ! flux.  Without this zeroing, the PPM scheme transports
-      ! tracer mass across the physical wall into ghost cells, and
-      ! the tracer content `sum(h*c)` drifts by ~1e-6 over hundreds of outer steps.
-      ! Mirrors MOM6's `mask2dCu` face mask convention.  Under MPI
-      ! decomposition the gate now reads bc%has_west / bc%has_east
-      ! (the flag mirrors decomp%has_west / has_east set at driver
-      ! setup) so a subdomain seam is never hard-zeroed here — the
-      ! halo exchange corrects it.
+      ! Zero the PHYSICAL wall faces (not just the array edges): the slow-path
+      ! apply kernels do not hold u_face_x = 0 at the interior boundary, so a
+      ! small `u^{stage}_wall` would let the PPM scheme leak tracer mass into
+      ! ghost cells.  Mirrors MOM6's `mask2dCu`.  Under MPI the gate reads
+      ! bc%has_west / has_east, so a subdomain seam is never hard-zeroed.
       !
-      ! OBC dispatch: non-WALL edges keep the computed mass flux so
-      ! the downstream transport sees the barotropic-substep's open-boundary
-      ! velocity.  Caller must supply matching `uhbt` at those faces
-      ! (the driver no longer zeros it for non-WALL edges).
+      ! OBC dispatch: non-WALL edges keep the computed flux; the caller must
+      ! supply matching `uhbt` there.
       bc_w_tag = OBC_WALL
       bc_e_tag = OBC_WALL
       ! Physical-edge flags: default .true. => single-rank bit-identical
@@ -1273,23 +1163,13 @@ contains
       end do
 
       ! ---- Porous barriers (Adcroft 2013) ----
-      ! Narrow the layer transport by the OPEN-AREA fraction of the face.
-      ! Host-side gate: with the knob off there is no kernel launch and
-      ! the loops above are textually unchanged, so the whole path is
-      ! byte-identical.  Applied AFTER the wall zeroing (0 stays 0) and
-      ! BEFORE the barotropic renormalisation, which must see the narrowed
-      ! transports it is constraining.
-      !
-      ! WRITTEN INLINE, not as a call to `porous_narrow_3d`.  Handing
-      ! `ms%mass_flux_*_layer` to an external subroutine as an
-      ! `intent(inout)` actual makes nvfortran treat the array as ESCAPING,
-      ! which pessimises every `do concurrent` in this routine — even
-      ! though the branch never runs with the knob off.  Measured on a
-      ! 600x600x50 default-path (porous OFF) double-gyre, V100: the call
-      ! form costs `ocean_continuity` 10.58 s vs 9.11 s inline (+4.8% on
-      ! total solver time vs origin/main; the inline form is +0.5%, i.e.
-      ! noise).  `rdb_coriolis_adv` keeps the shared `porous_narrow_3d`
-      ! helper — measured there at no cost.
+      ! Narrow the layer transport by the face's OPEN-AREA fraction.  Host-side
+      ! gate: knob off means no kernel launch, so the path is byte-identical.
+      ! Runs AFTER wall zeroing and BEFORE the barotropic renormalisation, which
+      ! must see the narrowed transports.
+      ! Written INLINE, not via `porous_narrow_3d`: passing `ms%mass_flux_*_layer`
+      ! as `intent(inout)` makes nvfortran treat it as escaping and pessimises
+      ! every `do concurrent` here.
       if (metrics%use_porous) then
          do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
             ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
@@ -1309,45 +1189,22 @@ contains
       end if
 
       ! ---- MOM6-style transport constraint ----
-      ! Renormalise the per-layer mass flux so its vertical sum
-      ! matches the barotropic-substep's time-mean transport.  Single Newton
-      ! pass: assuming the upwind donor doesn't flip under the
-      ! correction (true for small `du`), `Σ_k (u_k + du) · h_face_k =
-      ! uhbt` solves to `du = (uhbt - Σ_k u_k·h_face_k) / Σ_k h_face_k`.
-      ! Apply `du` per layer; the sign of u_face decides the donor
-      ! (left vs right h_face), unchanged from above.
+      ! Renormalise the per-layer mass flux so its vertical sum matches the
+      ! barotropic-substep's time-mean transport.  Single Newton pass, assuming
+      ! the upwind donor does not flip under the correction (true for small
+      ! `du`): `du = (uhbt - Σ_k u_k·h_face_k) / Σ_k h_face_k`, applied per
+      ! layer.  The sign of u_face picks the donor (left vs right h_face).
       !
-      ! Wall faces (i=1, i=nx+1, plus the physical-wall zeroing
-      ! above) keep mass_flux at zero and are skipped via uhbt(I,j)=0
-      ! at those indices (caller's barotropic substep initialises and only
-      ! accumulates on owned interior faces).
+      ! Wall faces keep mass_flux at zero and are skipped via uhbt(I,j)=0 there.
       if (present(uhbt)) then
-         ! Any non-WALL zonal edge (periodic OR open-class Flather/tidal/
-         ! Chapman/clamped) carries genuine transport at the physical-wall
-         ! face: its mass flux was NOT zeroed above, and the barotropic
-         ! substep supplies a nonzero uhbt there.  Those faces must be
-         ! renormalised like interior faces so the per-layer fluxes sum to
-         ! the BT transport — otherwise the boundary leaks mode mismatch.
-         ! For a genuine closed WALL (uhbt = 0, mass_flux = 0) the wall face
-         ! is skipped (default skip_walls=.true.): nothing to renormalise.
-         ! All-WALL → skip_walls stays .true. → bit-identical to pre-OBC.
-         ! `visc_rem` / `u_cor` forward straight through: an ABSENT
-         ! optional passed to an optional dummy stays absent, so the no-knob
-         ! path reaches the renormaliser exactly as before (bit-identical).
-         ! ONE call site per `por` actual, not one per BC branch.  `skip_w`
-         ! and the `has_*` flags are now computed here and always passed:
-         ! when `skip_walls` is .false. the callee never consults `has_*`
-         ! (the test is `skip_w .and. (...)`), so folding the two BC
-         ! branches into one call is exact, not merely equivalent.  Keeping
-         ! them separate cost a second inlined copy of the renormaliser's
-         ! `do concurrent` per branch, which is where the measured
-         ! default-path regression lived.
-         !
-         ! The `por` actual still differs per branch because a knob-off run
-         ! must NOT hand over the `(1,1,1)` placeholder — see the `por`
-         ! dummy's docstring.  `h_face_left_x` is the inert stand-in: right
-         ! shape, already mapped, read-only in the callee, never indexed
-         ! when `use_por` is .false.
+         ! Non-WALL zonal edges (periodic or open) carry genuine transport at the
+         ! wall face, so they are renormalised like interior faces.  A closed WALL
+         ! (uhbt = 0, mass_flux = 0) is skipped by `skip_walls` (default .true.);
+         ! all-WALL keeps the no-OBC path unchanged.  One call site per `por`
+         ! actual: `skip_w` and the `has_*` flags are always passed, since the
+         ! callee ignores `has_*` when `skip_walls` is false.
+         ! Knob-off runs pass `h_face_left_x` as the inert stand-in, never the
+         ! `(1,1,1)` placeholder.
          renorm_skip_walls = (bc_w_tag == OBC_WALL .and. bc_e_tag == OBC_WALL)
          ! FOUR branches, one per (porous, closed-faces) combination: each
          ! 3-D weight has to reach the callee as a full-size, device-present
@@ -1417,17 +1274,13 @@ contains
          !! When .true. (default), cycle the physical-wall faces.
          !! When .false. (periodic axis), include them in the renorm.
       logical, intent(in), optional :: has_west, has_east
-         !! Physical-edge flags (default .true. = single-rank behaviour,
-         !! bit-identical).  .false. at an MPI seam: the local "wall
-         !! position" face `i = nghost+1` (west) / `i = nghost+nx_phys+1`
-         !! (east) is a REAL interior face carrying transport, so it MUST
-         !! be renormalised like any interior face (O4 seam fix — the
-         !! un-renormalised seam face left per-layer fluxes inconsistent
-         !! with `uhbt`; the Eulerian-z h-rescale hid it in h while
-         !! tracers rode the raw fluxes, breaking the tracer at the seam).
-      ! assumed-shape-ok: mirrors the `uhbt` waiver above — visc_rem is a
-      ! (nx+1, ny, nz) face array the caller holds on `bt_work`, and the
-      ! routine is cadence-bounded (once per stage, not per substep).
+         !! Physical-edge flags (default .true., bit-identical single-rank).
+         !! `.false.` at an MPI seam: the local wall-position face is a REAL
+         !! interior face carrying transport, so it MUST be renormalised (seam
+         !! fix; an un-renormalised face leaves per-layer fluxes inconsistent
+         !! with `uhbt`).
+      ! assumed-shape-ok: mirrors the `uhbt` waiver above — `visc_rem` is a
+      ! (nx+1, ny, nz) face array, and the routine is cadence-bounded (once per stage).
       real(wp), intent(in), optional :: visc_rem(:, :, :)
          !! Per-layer viscous remnant γ_k weighting the barotropic increment
          !! (MOM6 `u_cor = u + du·visc_rem`; Jacobian
@@ -1449,38 +1302,28 @@ contains
          !! Porous barriers active.  `.false.` => `por` is never indexed and
          !! the arithmetic below stays byte-identical to the un-narrowed form.
       real(wp), intent(in) :: por(grid%nx_total + 1, grid%ny_total, ms%nz_ml)
-         !! Layer-averaged open-area fraction at this stagger (nondim),
-         !! read ONLY when `use_por`.
+         !! Layer-averaged open-area fraction at this stagger (nondim), read ONLY
+         !! when `use_por`.
          !!
-         !! `use_por = .false.` callers must still pass a face-sized array
-         !! that is genuinely device-present, and NOT the knob-off
-         !! `(1,1,1)` placeholder: nvfortran builds the `do concurrent`
-         !! data clause from the LOOP BOUNDS, not from the descriptor, so a
-         !! placeholder is reported "partially present" and aborts under
-         !! `mem:separate` even though the branch that indexes it is never
-         !! taken.  The call sites therefore hand over one of this
-         !! routine's own read-only PPM edge buffers as an inert stand-in
-         !! (right shape, already mapped, never DEFINED here, so no
-         !! argument aliasing) -- which keeps the two full-size open-area
-         !! fields off the allocation list entirely for a default run.
+         !! `use_por = .false.` callers must still pass a genuinely device-present
+         !! face-sized array, NOT the knob-off `(1,1,1)` placeholder: nvfortran
+         !! builds the `do concurrent` data clause from the loop bounds, so the
+         !! placeholder aborts under `mem:separate`.  Call sites pass one of this
+         !! routine's read-only PPM edge buffers as the inert stand-in.
 
       logical, intent(in) :: use_open
          !! z-level closed faces active (`[vcoord] zfixed_closed_faces`).
          !! `.false.` => `open_f` is never indexed and the arithmetic below
          !! stays byte-identical to the un-masked form.
       real(wp), intent(in) :: open_f(grid%nx_total + 1, grid%ny_total, ms%nz_ml)
-         !! Per-layer 0/1 face-open mask at this stagger, read ONLY when
-         !! `use_open`.  It enters the SAME weight `wk` the porous fraction
-         !! does -- `wk = dy_cu * por * open` -- which is the whole reason
-         !! the barotropic transport is distributed over the OPEN layers
-         !! only: a closed layer gets `wk = 0`, so it receives no `du` and
-         !! contributes nothing to `sum_h`, and `sum_k mass_flux = uhbt`
-         !! stays the exact fixed point the Newton solve iterates to.
+         !! Per-layer 0/1 face-open mask at this stagger, read ONLY when `use_open`.
+         !! It enters the same weight `wk = dy_cu * por * open` as the porous
+         !! fraction, so the barotropic transport is distributed over the OPEN
+         !! layers only: a closed layer gets `wk = 0` and no `du`, and
+         !! `sum_k mass_flux = uhbt` stays the exact Newton fixed point.
          !!
-         !! `use_open = .false.` callers must still pass a face-sized,
-         !! genuinely device-present array and NOT the `(1,1,1)`
-         !! placeholder -- see the `por` dummy's docstring for why; the
-         !! call sites hand over `h_face_right_x` as the inert stand-in.
+         !! `use_open = .false.` callers pass a device-present array, not the
+         !! `(1,1,1)` placeholder; the call sites hand over `h_face_right_x`.
 
       integer :: i, j, k, nx, ny, nz, iter
       real(wp) :: h_face, sum_flux, sum_h, du, target, w, wk
@@ -1564,24 +1407,15 @@ contains
             cycle
          end if
          ! CFL bracket: the corrected velocity of EVERY layer must stay within
-         ! RENORM_CFL.  A residual `uhbt` mismatch is preferable to handing a
-         ! near-massless layer a super-CFL velocity (MOM6 does the same).
+         ! RENORM_CFL.  A residual `uhbt` mismatch is preferable to giving a
+         ! near-massless layer a super-CFL velocity.
          !
-         ! `max(..., H_DIV_EPS)` is a 1/0 guard and nothing else.  `idxCu` is
-         ! `1/dxCu` MULTIPLIED BY `wet_u` in `metrics_apply_land_mask`, so it
-         ! is EXACTLY zero on every land face — and this loop visits land
-         ! faces: it skips only the array edges and the two physical walls,
-         ! never the interior coastline.  Unguarded that is `0.25/0`, which
-         ! traps under `-ffpe-trap=zero` and otherwise makes `u_lim = +Inf`,
-         ! poisoning `du_hi`/`du_lo` with infinities on a face where the
-         ! answer is not used at all (`sum_h = 0` there, the Newton residual
-         ! is identically zero, and the flux stays zero because `h_face·w` is
-         ! zero).  On a WET face `dt·idxCu = dt/dxCu` is a physical rate,
-         ! decades above `H_DIV_EPS = 1e-20`, so the `max` selects the true
-         ! operand and the result is bit-identical.  `max` rather than `+`
-         ! deliberately: an additive guard perturbs the last bit once
-         ! `dt/dxCu` drops near `1e-16/1e-20`, which a long-dx, short-dt
-         ! configuration can reach.
+         ! `max(..., H_DIV_EPS)` is a 1/0 guard only.  `idxCu` is zero on land
+         ! faces (`metrics_apply_land_mask`) and this loop visits them, so an
+         ! unguarded `0.25/0` traps under `-ffpe-trap=zero` or gives `u_lim = +Inf`.
+         ! On a wet face `dt*idxCu` is far above `H_DIV_EPS`, so the result is
+         ! bit-identical.  `max` not `+`: an additive guard perturbs the last bit
+         ! when `dt/dxCu` nears `1e-16/1e-20`.
          u_lim = RENORM_CFL/max(dt*metrics%idxCu(i, j), H_DIV_EPS)
          du_hi = huge(1.0_wp)
          du_lo = -huge(1.0_wp)
@@ -1938,20 +1772,14 @@ contains
          !! Porous barriers active.  `.false.` => `por` is never indexed and
          !! the arithmetic below stays byte-identical to the un-narrowed form.
       real(wp), intent(in) :: por(grid%nx_total, grid%ny_total + 1, ms%nz_ml)
-         !! Layer-averaged open-area fraction at this stagger (nondim),
-         !! read ONLY when `use_por`.
+         !! Layer-averaged open-area fraction at this stagger (nondim), read ONLY
+         !! when `use_por`.
          !!
-         !! `use_por = .false.` callers must still pass a face-sized array
-         !! that is genuinely device-present, and NOT the knob-off
-         !! `(1,1,1)` placeholder: nvfortran builds the `do concurrent`
-         !! data clause from the LOOP BOUNDS, not from the descriptor, so a
-         !! placeholder is reported "partially present" and aborts under
-         !! `mem:separate` even though the branch that indexes it is never
-         !! taken.  The call sites therefore hand over one of this
-         !! routine's own read-only PPM edge buffers as an inert stand-in
-         !! (right shape, already mapped, never DEFINED here, so no
-         !! argument aliasing) -- which keeps the two full-size open-area
-         !! fields off the allocation list entirely for a default run.
+         !! `use_por = .false.` callers must still pass a genuinely device-present
+         !! face-sized array, NOT the knob-off `(1,1,1)` placeholder: nvfortran
+         !! builds the `do concurrent` data clause from the loop bounds, so the
+         !! placeholder aborts under `mem:separate`.  Call sites pass one of this
+         !! routine's read-only PPM edge buffers as the inert stand-in.
 
       logical, intent(in) :: use_open
          !! z-level closed faces active.  `.false.` => `open_f` is never
@@ -2142,15 +1970,14 @@ contains
    pure subroutine continuity_apply_zonal(grid, metrics, ms, dt, h_min)
       !! Apply the zonal (x-flux) thickness update:
       !!   h(i,j,k) ← h(i,j,k) - dt · (Φx(i+1,j,k) - Φx(i,j,k)) · iareaT
-      !! Overwrites `flux_h_layer` with the x-divergence so the
-      !! companion meridional apply can accumulate the total.  Φx is
-      !! the width-weighted transport (m³/s); `iareaT` closes the
-      !! divergence to a per-area rate (= `inv_dx` on uniform metrics).
+      !! Overwrites `flux_h_layer` with the x-divergence so the companion
+      !! meridional apply can accumulate the total.  Φx is the width-weighted
+      !! transport (m³/s); `iareaT` closes it to a per-area rate.
       !!
-      !! Optional `h_min` (m): when > 0, applies max(h_new, h_min) on the
-      !! h-update (Phase-1 Lagrangian floor). `mass_budget_continuity` records
-      !! the RAW divergence regardless — the floor injection shows up in the
-      !! mass Error diagnostic (R2). 0 or absent ⇒ bit-identical.
+      !! Optional `h_min` (m): when > 0, applies max(h_new, h_min) to the h-update
+      !! (Lagrangian floor).  `mass_budget_continuity` records the RAW divergence
+      !! regardless, so the floor shows up in the mass Error diagnostic.  0 or
+      !! absent means bit-identical.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
@@ -2190,19 +2017,15 @@ contains
    end subroutine continuity_apply_zonal
 
    pure subroutine continuity_apply_meridional(grid, metrics, ms, dt, h_min)
-      !! Apply the meridional (y-flux) thickness update on top of
-      !! the zonally-updated state:
+      !! Apply the meridional (y-flux) thickness update on top of the
+      !! zonally-updated state:
       !!   h(i,j,k) ← h(i,j,k) - dt · (Φy(i,j+1,k) - Φy(i,j,k)) · iareaT
-      !! Adds the y-divergence to `flux_h_layer` so the field ends
-      !! the split step holding the *total* horizontal divergence
-      !! that the vertical-advection kernel consumes
-      !! (`w_interface(k+1) = w(k) - flux_h_layer(k)`).  Φy carries
-      !! `dx_cv`; `iareaT` = `inv_dy` on uniform metrics.
+      !! Adds the y-divergence to `flux_h_layer`, so the field ends the split
+      !! step holding the *total* horizontal divergence consumed by the
+      !! vertical-advection kernel (`w_interface(k+1) = w(k) - flux_h_layer(k)`).
+      !! Φy carries `dx_cv`.
       !!
-      !! Optional `h_min` (m): when > 0, applies max(h_new, h_min) on the
-      !! h-update (Phase-1 Lagrangian floor). `mass_budget_continuity` records
-      !! the RAW divergence regardless — the floor injection shows up in the
-      !! mass Error diagnostic (R2). 0 or absent ⇒ bit-identical.
+      !! Optional `h_min` (m): as in `continuity_apply_zonal`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
@@ -2244,27 +2067,14 @@ contains
    subroutine continuity_step_split(grid, metrics, this, ms, dt)
       !! **Test-only** (no production caller): continuity-only split wrapper;
       !! production runs the tracer-interleaved `continuity_tracer_step_split`.
-      !! Directionally-split (Lie) PPM continuity step over `dt`:
+      !! Directionally-split (Lie) PPM continuity over `dt`: zonal flux from the
+      !! current h, apply x-divergence, meridional flux from the *updated* h,
+      !! apply y-divergence.  Per-direction CFL ≤ 1 replaces the 2D CFL.
+      !! Bit-identical to the unsplit `continuity_compute_fluxes` +
+      !! `continuity_apply_fluxes` only for uniform `h_layer` and divergence-free
+      !! flow; otherwise it differs at O(dt²·||∇h||).
       !!
-      !!   1. zonal flux Φx from current h
-      !!   2. apply x-divergence:  h ← h - dt·∂Φx/∂x
-      !!   3. meridional flux Φy from the *updated* h
-      !!   4. apply y-divergence:  h ← h - dt·∂Φy/∂y
-      !!
-      !! Standard Lie-split PPM continuity operator order.
-      !! Compared to the unsplit
-      !! `continuity_compute_fluxes` +
-      !! `continuity_apply_fluxes` pair, this form
-      !! relaxes the 2D-combined CFL constraint to the per-
-      !! direction CFL ≤ 1.  For uniform `h_layer` and divergence-
-      !! free flow the two forms are bit-identical (no advection of
-      !! variation between substeps); they diverge under non-trivial
-      !! advection at O(dt²·||∇h||) — same order as a vanilla Strang
-      !! vs Lie split.
-      !!
-      !! `flux_h_layer` ends the step holding the *total* horizontal
-      !! divergence summed over both substeps, ready for the
-      !! vertical-advection consumer.
+      !! `flux_h_layer` ends holding the total divergence of both substeps.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -2278,18 +2088,14 @@ contains
    end subroutine continuity_step_split
 
    pure subroutine tracer_advect_zonal(grid, metrics, this, ms, dt, h_before, h_after, bc, h_floor)
-      !! Zonal half of the direction-split tracer advection.
-      !! Mirrors `tracer_advect` but updates `c` using
-      !! only the x-direction tracer mass flux.  Companion to
-      !! `tracer_advect_meridional`.  Both are called
-      !! interleaved with the continuity substeps by
-      !! `continuity_tracer_step_split` to preserve CWC.
+      !! Zonal half of the direction-split tracer advection: as `tracer_advect`,
+      !! but updating `c` with only the x-direction mass flux.  Companion to
+      !! `tracer_advect_meridional`; both are interleaved with the continuity
+      !! substeps by `continuity_tracer_step_split` to preserve CWC.
       !!
-      !! OBC inflow handling: when `bc%<edge>%bc_type == OBC_CLAMPED`
-      !! and `bc%<edge>%clamped_tracer(it)` carries a prescribed value,
-      !! the ghost-cell `c` is set so the downstream upwind pick
-      !! reads the prescribed boundary value on inflow.  Override is
-      !! a no-op for OBC_WALL (no flux crosses the face anyway).
+      !! OBC inflow: when `bc%<edge>%bc_type == OBC_CLAMPED`, the ghost-cell `c`
+      !! is set from `clamped_tracer(it)` so the upwind pick reads the prescribed
+      !! value on inflow.  No-op for OBC_WALL.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -2487,34 +2293,16 @@ contains
    subroutine continuity_tracer_step_split(grid, metrics, this, ms, dt, uhbt, vhbt, bc, mle, mle_fold_active, &
                                            tracer_mode, h_min, visc_rem_u, visc_rem_v, u_cor, v_cor, &
                                            tr_accum_weight)
-      !! Production entry point for the directionally-split
-      !! continuity + tracer step.  Interleaves the two so the
-      !! CWC discrete theorem holds in the split form:
+      !! Production entry point for the directionally-split continuity + tracer
+      !! step: zonal flux from h^n, `tracer_advect_zonal`, apply zonal (h^*),
+      !! meridional flux from h^*, `tracer_advect_meridional`, apply meridional
+      !! (h^{n+1}).  Each tracer update divides by the thickness the same fluxes
+      !! produce, so a uniform `c` stays uniform (CWC, per direction).
+      !! `flux_h_layer` ends holding the total divergence (x + y) for `w_interface`.
       !!
-      !!   1. zonal_flux        — Φx from h^n
-      !!   2. tracer_advect_zonal — c ← (h^n·c - dt·∂(Φx·c)/∂x) / h^*
-      !!   3. apply_zonal       — h ← h^n - dt·∂Φx/∂x  (= h^*)
-      !!   4. meridional_flux   — Φy from h^*
-      !!   5. tracer_advect_meridional — c ← (h^*·c - dt·∂(Φy·c)/∂y) / h^{n+1}
-      !!   6. apply_meridional  — h ← h^* - dt·∂Φy/∂y  (= h^{n+1})
-      !!
-      !! Uniform c preserved: each tracer update divides by the thickness the
-      !! SAME fluxes produce in the following step, so for uniform c the
-      !! numerator is (h^n - dt·div_x)·c = h^*·c and c is unchanged; likewise
-      !! for steps 5-6.  Same CWC theorem as the unsplit form, lifted per
-      !! direction.
-      !!
-      !! `flux_h_layer` ends the step holding the total horizontal
-      !! divergence (sum of x and y substeps) — that's what the
-      !! vertical-advection kernel consumes for w_interface.
-      !!
-      !! Optional `uhbt, vhbt`: time-mean barotropic-substep transports.  When
-      !! supplied, the per-layer mass fluxes are renormalised so
-      !! `Σ_k Φx_k = uhbt` and `Σ_k Φy_k = vhbt`, making the slow
-      !! continuity advance `h_layer` consistently with the fast
-      !! loop's `η_end` — MOM6's split-explicit pattern.  The same
-      !! constrained fluxes feed tracer advection, so per-column
-      !! a uniform `c` stays uniform under the constraint.
+      !! Optional `uhbt, vhbt`: time-mean barotropic transports.  When supplied, layer
+      !! fluxes are renormalised so `Σ_k Φx_k = uhbt`, `Σ_k Φy_k = vhbt` (MOM6
+      !! split-explicit pattern), and tracer advection uses the same fluxes.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -2723,20 +2511,15 @@ contains
          end if
       end if
 
-      ! Mid-Lie-split MPI seam exchange (O3 correctness fix): after the zonal
-      ! apply updates h_layer (and c in ADVECT mode) the meridional flux
-      ! reconstruction reads h ghost columns that the NEIGHBOUR rank's zonal
-      ! apply has updated — but those ghosts were never re-exchanged.  Without
-      ! this exchange an x-rank seam leaks ~3e-9/day global mass.
-      ! D0-unconditional: single-rank non-periodic => no-op, single-rank
-      ! periodic => local wrap, multi-rank => messages.  Must run BEFORE the
-      ! periodic wrap below so both exchanges see the same post-zonal state.
+      ! Mid-Lie-split MPI seam exchange: the meridional reconstruction reads h
+      ! ghost columns that the neighbour rank's zonal apply has updated, so they
+      ! must be re-exchanged here (otherwise an x-rank seam leaks global mass).
+      ! Single-rank non-periodic is a no-op, single-rank periodic wraps locally.
+      ! Must run BEFORE the periodic wrap below, so both see the same post-zonal
+      ! state.
       !
-      ! NOTE: this exchange is also inside the "ocean_continuity" compute region
-      ! opened by the dyn caller (rdb_ocean_dyn.F90); ocean_comms_ml here isolates
-      ! the comm share, so sums of compute+comms slightly over-close by this term.
-      ! This is a known, accepted double-attribution — no stop/restart of the
-      ! outer region from inside this module.
+      ! Its time is also inside the caller's `ocean_continuity` region: the comms
+      ! share is a known, accepted double-attribution.
       call profiler_start("ocean_comms_ml")
       ! h + every tracer in one batched exchange (bitwise the per-field loop).  A windowed
       ! (ACCUMULATE / NONE) stage moved h only: c and its ghost copies are untouched, so only h
@@ -2826,17 +2609,13 @@ contains
                                           this%pd_theta%data, this%n_limited_step)
          end if
       end if
-      ! Tripolar fold-line flux projection.  The fold-line row (north face
-      ! of the last T-row, `rdb_ocean_fold` header) stores ONE physical face
-      ! twice; its two flux slots were computed independently (PPM
-      ! reconstruction, vhbt renormalisation, MLE bolus, limiter) and
-      ! agree only up to rounding.  Project the FINAL flux antisymmetric
-      ! (and refill the rows above it) before it touches h / c / the
-      ! accumulated transport, so the cross-fold exchange telescopes: what
-      ! leaves cell (i,nj) through its north face is exactly what enters
-      ! cell (ni+1-i,nj).  No-op when not folding.  px > 1: no halo
-      ! precedes this point, so the owner-routed exchange is what makes it
-      ! exact (every value comes from the rank that owns the mirror face).
+      ! Tripolar fold-line flux projection (see `rdb_ocean_fold`).  The fold-line
+      ! row (north face of the last T-row) stores ONE physical face twice, and
+      ! its two slots agree only up to rounding.  Project the FINAL flux
+      ! antisymmetric (refilling the rows above) before it touches h / c / the
+      ! accumulated transport, so the cross-fold exchange telescopes.  No-op when
+      ! not folding.  px > 1: no halo precedes this point, so the owner-routed
+      ! exchange makes it exact.
       if (present(bc)) then
          if (bc%north_fold) call ocean_fold_north_v_face(ms%mass_flux_y_layer, nx, ny + 1, nz, &
                                                          nx_phys, ny_phys, nghost)
@@ -2881,59 +2660,15 @@ contains
 
    subroutine continuity_gm_apply(grid, metrics, this, ms, gm, dt, budget_w, tracer_mode, bc, &
                                   set_flux_h)
-      !! Gent-McWilliams thickness diffusion as its OWN sequential operator:
-      !! move `h_layer` AND every tracer by the bolus transport `gm%uhD`/
-      !! `gm%vhD`, which `gm_compute_transports` has JUST filled from this
-      !! same, untouched `h_layer` with this same `dt`.
-      !!
-      !! MOM6 parity: `thickness_diffuse` runs after `step_MOM_dyn_split_RK2`
-      !! and updates `h` in place, `h -= dt·IareaT·(div uhD)`, while
-      !! adding `uhD·dt` to `uhtr` so the SAME tracer advection that carries
-      !! the resolved transport carries the bolus one.  Here:
-      !!
-      !!   * every-step tracers (`TR_MODE_ADVECT`): the bolus flux goes
-      !!     through the resolved path's own PPM tracer kernels
-      !!     (`tracer_advect_{zonal,meridional}_one_impl`), interleaved with
-      !!     the two thickness applies exactly as in
-      !!     `continuity_tracer_step_split` (x: advect at h, apply; seam
-      !!     refresh; y: advect at h*, apply) — so a uniform tracer stays
-      !!     uniform (CWC) and the content is conserved to round-off;
-      !!   * windowed tracers (`TR_MODE_ACCUMULATE`): `uhD·dt`/`vhD·dt` join
-      !!     the window accumulator `uhtr`/`vhtr` (MOM6's `uhtr += uhD·dt`)
-      !!     and the concentration hold is re-weighted onto the new `h`, so
-      !!     the drain spends the bolus transport with the resolved one.
-      !!
-      !! Positivity: `uhD` is capped per face by `A·(h − H_VANISHED)/(4·dt)` of
-      !! the DONOR at the `h` passed in, so the four faces of a cell remove at
-      !! most `h − H_VANISHED` over `dt` — no layer is taken below
-      !! `min(h, H_VANISHED)`, whatever the dynamics left.  (Folded into the
-      !! resolved sweeps, as until 2026-10, the cap bounded the stage-entry
-      !! `h` and the resolved outflow came on top — see `rdb_ocean_gm`.)
-      !!
-      !! Edges: the bolus transport is ZEROED on every physical edge face
-      !! that is not periodic or a tripolar fold — walls, sponges and every
-      !! open-boundary type — as MOM6 masks the GM slopes / KhTh by
-      !! `OBCmaskCu/Cv`: no GM flux leaves the domain, so no budget term
-      !! and no ghost fill is needed.  An MPI seam (`has_*` false) is
-      !! interior and keeps its transport.
-      !!
-      !! A filler cannot DONATE (its availability is 0); what it receives
-      !! arrives at its live neighbour's concentration, so its stored
-      !! concentration is never the source of a flux.
-      !!
-      !! `budget_w` multiplies the heat/salt horizontal-advection budget
-      !! increments: this operator runs AFTER the RK2 stage average, so it
-      !! records `1/ocean_budget_stage_weight` (2 under ssp_rk2, 1 under
-      !! pred_corr) for the console's per-step weight to recover it 1:1.
-      !!
-      !! `set_flux_h` (optional, default false): leave the bolus thickness
-      !! divergence in `ms%flux_h_layer` for the `eulerian_z` vertical
-      !! advection (`compute_w_from_continuity`), which then cancels it per
-      !! layer exactly as it cancels the resolved divergence.
-      !!
-      !! The caller refreshes the h / tracer ghosts afterwards
-      !! (`ocean_halo_exchange_ml_state` + periodic wrap + fold).  No-op when
-      !! GM is uninitialised or disabled.
+      !! Gent-McWilliams thickness diffusion as its own sequential operator: moves
+      !! `h_layer` and every tracer by the bolus transport `gm%uhD`/`gm%vhD` from
+      !! `gm_compute_transports`.  Every-step tracers are advected by the PPM
+      !! kernels, interleaved with the thickness applies (CWC); windowed tracers
+      !! get `uhD·dt` added to the window accumulator `uhtr`/`vhtr`.  `uhD` is
+      !! capped so no layer drops below `min(h, H_VANISHED)`, and it is zeroed on
+      !! every physical edge that is not periodic or a fold (walls, sponges, OBC).
+      !! `budget_w` is `1/ocean_budget_stage_weight`; `set_flux_h` keeps the
+      !! divergence in `flux_h_layer` for `eulerian_z`.  No-op when GM is disabled.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -3177,54 +2912,15 @@ contains
 
    subroutine pd_limit_zonal_impl(nx, ny, nz, dt, h_lim, iareaT, h_layer, &
                                   mass_flux_x, theta, n_limited, u_cor)
-      !! Positive-definite per-donor outflux limiter — zonal (x) pass (P2,
-      !! plan §P2 / decision D2).  Scales the per-layer east-face mass fluxes
-      !! DOWN so no donor cell loses more thickness than it holds above the
-      !! floor `h_lim`: guarantees `h_layer >= h_lim` after
-      !! `continuity_apply_zonal`, with ZERO mass created — outfluxes shrink,
-      !! thickness is never inflated (the deliberate contrast with MOM6's
-      !! `max(h, Angstrom)` injection; the conservative borrow stays the
-      !! backstop).  Two device passes:
-      !!
-      !!   1. per-cell `θ(i,j,k) = min(1, avail/demand)` over the FULL index
-      !!      range (incl. ghosts), with `demand = dt·outflow·iareaT` the
-      !!      thickness (m) the two x-faces would drain and
-      !!      `avail = max(h − h_lim, 0)`.  `outflow` counts only the OUTGOING
-      !!      part of each face — east face `i+1` when its flux is positive,
-      !!      west face `i` when its flux is negative — because in a Lie pass
-      !!      only outgoing faces drain the cell.  θ construction (the
-      !!      `merge(avail/max(demand,H_DIV_EPS), 1, demand>avail)` form with
-      !!      pure 1/0 armour) mirrors the barotropic wet/dry sweep.
-      !!   2. each interior face `i ∈ 2..nx` is multiplied by its UPWIND
-      !!      donor's θ (west cell `i−1` when the face flux ≥ 0, else east
-      !!      cell `i`) — donor-side only, NO two-cell min: a face's mass
-      !!      leaves exactly one donor per direction pass, and that donor's
-      !!      OTHER outgoing face is scaled by the SAME θ, so realised total
-      !!      outflow ≤ `avail` is already guaranteed by θ_donor alone.
-      !!
-      !! The θ range spans ghosts so a seam/periodic donor in a ghost column
-      !! carries a current factor.  MPI-seam determinism (deferred multi-rank):
-      !! two ranks sharing a seam face compute the same θ from the same
-      !! exchanged donor `h_layer` and the same face flux, so they scale the
-      !! shared face identically.  `n_limited` accumulates the count of scaled
-      !! faces (θ_donor < 1, flux ≠ 0) via a `do concurrent reduce(+:...)`
-      !! (the `sum()` intrinsic on a present-mapped array would silently read
-      !! the stale host shadow on the mem:separate GPU build — the reduce
-      !! clause itself stays device-resident).
-      !!
-      !! v1.1 — u_cor re-matching (optional `u_cor`).  `split_scheme="pred_corr"`
-      !! captures the MOM6 `u_cor` (the transport-matched velocity the fluxes
-      !! correspond to) inside `continuity_zonal_flux` BEFORE this limiter runs;
-      !! the `use_state_fluxes` corrector then evaluates at `u_cor` but transports
-      !! with the LIMITED `mass_flux_x`.  After a face is scaled by θ its captured
-      !! `u_cor` no longer corresponds — `flux = h_face·u·metric` with `h_face`
-      !! fixed ⇒ `u` scales linearly with θ, so `u_cor *= th_face` restores the
-      !! flux↔velocity match.  Left unfixed this is a flux/velocity
-      !! inconsistency (anti-damping class) that surfaces as a late-onset
-      !! CFL blow-up on the split-scheme path.  The re-scale runs in
-      !! a `do concurrent` guarded by a host `present` flag (the renorm's proven
-      !! optional-device-array pattern) BEFORE the mass-flux sweep, so both read
-      !! the same UNSCALED-flux donor sign.  Absent ⇒ bit-identical to v1.
+      !! Positive-definite per-donor outflux limiter, zonal (x) pass.  Scales east
+      !! face fluxes DOWN (never up, so no mass is created) so `h_layer >= h_lim`
+      !! after `continuity_apply_zonal`: per-cell `θ = min(1, avail/demand)`
+      !! (`demand = dt·outflow·iareaT`, `avail = max(h - h_lim, 0)`, over ghosts too),
+      !! then each interior face takes its upwind donor's `θ`, which alone bounds the
+      !! outflow by `avail`.  Seam faces get the same `θ` on both ranks.
+      !! `n_limited` counts scaled faces (`reduce(+:)`, not `sum()`, which reads a
+      !! stale host shadow under mem:separate).  Optional `u_cor` is rescaled by
+      !! `th_face` to keep flux and velocity matched (unfixed: late CFL blow-up).
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, h_lim
       real(wp), intent(in) :: iareaT(nx, ny)
@@ -3282,17 +2978,10 @@ contains
 
    subroutine pd_limit_meridional_impl(nx, ny, nz, dt, h_lim, iareaT, h_layer, &
                                        mass_flux_y, theta, n_limited, v_cor)
-      !! Positive-definite per-donor outflux limiter — meridional (y) pass
-      !! (P2).  Mirror of `pd_limit_zonal_impl`; reads the post-zonal-apply
-      !! `h_layer` (= h*), which is exactly the availability the second Lie
-      !! pass must respect, and scales `mass_flux_y` so `h_layer >= h_lim`
-      !! holds after `continuity_apply_meridional`.  Cell `(i,j,k)` outflow =
-      !! (north face `j+1` when positive) + (south face `j` when negative);
-      !! interior face `j ∈ 2..ny` scaled by its upwind donor's θ (south cell
-      !! `j−1` when the face flux ≥ 0, else north cell `j`).  See the zonal
-      !! twin for the θ construction, ghost range, MPI-seam determinism, and
-      !! the v1.1 `v_cor` re-matching rationale (MOM6 `v_cor` scaled by the same
-      !! per-face θ so it stays consistent with the limited flux).
+      !! Positive-definite outflux limiter, meridional (y) pass: the twin of
+      !! `pd_limit_zonal_impl`, reading the post-zonal `h_layer` (= h*) and scaling
+      !! `mass_flux_y` so `h_layer >= h_lim` after `continuity_apply_meridional`.
+      !! Optional `v_cor` is rescaled with the same per-face `θ` as the zonal twin.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, h_lim
       real(wp), intent(in) :: iareaT(nx, ny)
@@ -3379,21 +3068,15 @@ contains
                                                 mass_flux_x, &
                                                 Tr_face_left_x, Tr_face_right_x, &
                                                 budget_adv, budget_w, h3, h_floor)
-      !! Zonal half of `tracer_advect_one_impl`.  Same three-pass
-      !! pattern (PPM reconstruction → upwind pick into tracer mass
-      !! flux → forward-Euler update) but only the x-direction half.
-      !! Reads the input `h` for the Tr = c/h reconstruction.  The
-      !! tracer transport `mass_flux_x·Tr_face` inherits `dy_cu`, and
-      !! the divergence closes with `iareaT` (= `inv_dx` on uniform).
-      !! Mirror-T at land neighbours (C2): a held land column's tracer
-      !! is reflected to the local cell so the wet-side face value is
-      !! unbiased; bit-identical for all-wet (`wet_T≡1`).
+      !! Zonal half of `tracer_advect_one_impl`: PPM reconstruction, upwind pick
+      !! into the tracer mass flux, forward-Euler update, x-direction only.
+      !! Reads the input `h` for the Tr = c/h reconstruction; the flux inherits
+      !! `dy_cu`, and the divergence closes with `iareaT`.  Land neighbours are
+      !! mirror-T: a held land column's tracer is reflected to the local cell.
       !!
-      !! Optional `budget_adv`: when present, a separate `do concurrent`
-      !! loop accumulates `−dt·(Tr_face_left_x(i+1)−Tr_face_left_x(i))·iareaT`
-      !! into `budget_adv` (same divergence written to `c`).  The
-      !! prognostic c update loop is UNCHANGED — byte-identical when
-      !! `budget_adv` is absent.  Used by the console salt/heat closure.
+      !! Optional `budget_adv` accumulates the same divergence into a separate
+      !! array; the prognostic `c` loop is unchanged, and the array is absent in
+      !! the default path.  Used by the console salt/heat closure.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: iareaT(nx, ny)
@@ -3573,18 +3256,14 @@ contains
                                                      mass_flux_y, &
                                                      Tr_face_left_y, Tr_face_right_y, &
                                                      budget_adv, budget_w, h3, h_floor)
-      !! Meridional half of `tracer_advect_one_impl`.  Same shape
-      !! as the zonal impl, applied to y.  In the split flow, `h`
-      !! here is the post-zonal-apply thickness so the Tr = c/h
-      !! reconstruction stays consistent with what continuity used
-      !! in `continuity_meridional_flux`.  `iareaT` = `inv_dy` on
-      !! uniform metrics; `mass_flux_y` carries `dx_cv`.  Mirror-T at
-      !! land neighbours (C2); bit-identical for all-wet.
+      !! Meridional half of `tracer_advect_one_impl`, the y-direction twin of the
+      !! zonal impl.  In the split flow `h` is the post-zonal thickness, matching
+      !! what `continuity_meridional_flux` used.  The divergence closes with
+      !! `iareaT`; `mass_flux_y` carries `dx_cv`.  Land neighbours are mirror-T.
       !!
-      !! Optional `budget_adv`: accumulates `−dt·(Tr_face_left_y(i,j+1)
-      !! −Tr_face_left_y(i,j))·iareaT` into `budget_adv`.  Absent ⇒
-      !! inert.  Called in sequence after the zonal impl so the two
-      !! directions compose via `+=` into the same accumulator array.
+      !! Optional `budget_adv` accumulates `−dt·(Tr_face_left_y(i,j+1) −
+      !! Tr_face_left_y(i,j))·iareaT`; absent means inert.  Called after the zonal
+      !! impl, so the two directions compose via `+=`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: iareaT(nx, ny)
@@ -3754,29 +3433,13 @@ contains
    end subroutine continuity_save_h_pair
 
    subroutine tracer_advect(grid, metrics, this, ms, dt, h_before, h_after)
-      !! **Test-only** (no production caller): unsplit 2-D tracer advection,
-      !! the reference oracle for split `tracer_advect_zonal`/`_meridional`.
-      !! Per-layer PPM tracer advection — iterates over the tracer
-      !! registry on the multilayer C-grid state and forwards each
-      !! tracer's c array to the flat-impl below.  Extendable by
-      !! construction: appending a new entry to `ms%tracers(:)` (BGC,
-      !! sediment, passive scalar) drops it in without touching this
-      !! routine.  Per-tracer behaviour gates on
-      !! `tracer_t%do_horizontal_advection` — set to .false. for
-      !! tracers that should be diagnostic / forced externally.
-      !!
-      !! Consistency-with-continuity (CWC): the kernel consumes the
-      !! same `mass_flux_*_layer` that continuity-PPM produced, so a
-      !! uniform tracer remains uniform under non-zero flow (the
-      !! standard discrete CWC theorem).  Verified by
-      !! `tracer_cwc_uniform` in `test_ocean_tracer_adv`.
-      !!
-      !! Scratch is borrowed from `continuity_t` — those four
-      !! face-reconstruction buffers are unused at this point in the
-      !! step (continuity_compute_fluxes already wrote and consumed
-      !! them in the upwind pick), so we re-use the same allocations
-      !! for tracer face values + tracer mass fluxes without
-      !! introducing a new slot.
+      !! **Test-only** (no production caller): unsplit 2-D tracer advection, the
+      !! reference oracle for the split `tracer_advect_zonal`/`_meridional`.  Per-layer
+      !! PPM advection over the registry `ms%tracers(:)`; per-tracer gate
+      !! `tracer_t%do_horizontal_advection`.  CWC: the kernel consumes the same
+      !! `mass_flux_*_layer` as continuity, so a uniform tracer stays uniform
+      !! (`tracer_cwc_uniform` in `test_ocean_tracer_adv`).  Scratch is borrowed from
+      !! the `continuity_t` face buffers, free at this point in the step.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -3816,23 +3479,16 @@ contains
                                           mass_flux_x, mass_flux_y, &
                                           Tr_face_left_x, Tr_face_right_x, &
                                           Tr_face_left_y, Tr_face_right_y)
-      !! One-tracer PPM advection.  Flat-impl: takes bare 3D arrays
-      !! (no derived-type deref inside do-concurrent), so NVHPC
-      !! stdpar handles it cleanly even for tracers stored in an
-      !! array-of-derived-types registry.
+      !! One-tracer PPM advection on bare 3D arrays (no derived-type deref inside
+      !! `do concurrent`, for NVHPC stdpar).  Three passes per direction:
+      !!   1. PPM reconstruction on Tr = c/h (Colella-Woodward limiter), storing
+      !!      left/right face states in scratch;
+      !!   2. upwind pick by mass-flux sign, overwriting scratch with
+      !!      `mass_flux * Tr_face`;
+      !!   3. flux divergence and forward-Euler update of c.
       !!
-      !! Three passes per direction:
-      !!   1. PPM reconstruction on Tr = c/h (Colella-Woodward
-      !!      monotonic limiter) — same helpers as continuity-PPM.
-      !!      Stores left/right face states in the scratch buffers.
-      !!   2. Upwind pick using mass_flux sign — overwrites the same
-      !!      scratch buffer with mass_flux * Tr_face (the tracer
-      !!      mass flux at each face).
-      !!   3. Flux divergence + forward-Euler update of c.
-      !!
-      !! Wall faces are gated by mass_flux (= 0 at walls from
-      !! continuity), so tracer flux through walls is identically
-      !! zero — no special wall handling needed in this kernel.
+      !! Wall faces have zero mass flux from continuity, so no tracer flux
+      !! crosses them.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: iareaT(nx, ny)
@@ -3969,18 +3625,14 @@ contains
 
    pure elemental function ppm_mirror_h(h_nbr, h_loc, w_nbr) result(h_out)
       !$acc routine seq
-      !! Mirror-h at a land neighbour (spec §14 C2 / MOM6's
-      !! reflected-coast PPM): substitute the LOCAL cell's
-      !! thickness (or tracer) for a LAND neighbour's held floor value
-      !! so the PPM parabola sees a flat, reflected coast and the
-      !! wet-side face value is not biased by the dry column.  Branchless:
-      !!   `h_out = w_nbr·h_nbr + (1-w_nbr)·h_loc`.
-      !! Wet neighbour (`w_nbr=1`) ⇒ `h_out = h_nbr` (literal no-op);
-      !! land neighbour (`w_nbr=0`) ⇒ `h_out = h_loc`.
+      !! Mirror-h at a land neighbour (MOM6's reflected-coast PPM): substitute the
+      !! LOCAL thickness (or tracer) for a land neighbour's held floor value, so
+      !! the PPM parabola sees a flat, reflected coast.  Branchless:
+      !!   `h_out = w_nbr·h_nbr + (1-w_nbr)·h_loc`
+      !! (wet neighbour gives `h_nbr`, land gives `h_loc`).
       !!
-      !! Consumer: `rdb_ice_transport` (sea-ice PR 4b) reuses this
-      !! verbatim for the category-summed ice/snow PPM parabola —
-      !! SIS2's mask2dT substitution (`SIS_continuity.F90:1478-1479`).
+      !! Also reused verbatim by `rdb_ice_transport` for the category-summed
+      !! ice/snow PPM parabola (SIS2 `mask2dT` substitution).
       real(wp), intent(in) :: h_nbr  !! neighbour value
       real(wp), intent(in) :: h_loc  !! local-cell value (the mirror target)
       real(wp), intent(in) :: w_nbr  !! neighbour wet mask (0/1)
@@ -3990,29 +3642,15 @@ contains
 
    pure elemental function ppm_h3_face_flux(Tm, Tc, Tp, w3, U, cfl) result(F)
       !$acc routine seq
-      !! Tracer flux through the face of cell `c` that the flow leaves
-      !! (`U >= 0`: the right face; `U < 0`: the left face), `ppm_h3` scheme.
-      !! `Tm`, `Tc`, `Tp` are the tracer concentrations of the cell and its
-      !! left and right neighbours in the sweep direction (a width-3 stencil;
-      !! the width-2 variant is deliberately not offered).
-      !!
-      !!   1. Huynh (1997) 3rd-order edge values
-      !!      `aL = (5 Tc + 2 Tm - Tp)/6`, `aR = (5 Tc + 2 Tp - Tm)/6`, each
-      !!      bounded to the interval spanned by the two cells it separates.
-      !!   2. Colella & Woodward (1984, J. Comput. Phys. 54) monotonic
-      !!      limiter: piecewise-constant when `c` is a local extremum or
-      !!      `w3 = 0` (a land neighbour); otherwise the parabola is reset so
-      !!      it has no interior extremum.
-      !!   3. Swept-volume integral of the parabola over the Courant number
-      !!      `cfl = |U|*dt/(area*h_prev(c))` (CW84 eq. 1.12-1.13), times the rate `U`.
-      !!
-      !! The Courant number is capped at 1: a face cannot sweep more than the
-      !! donor cell holds, and beyond that the parabola would be extrapolated
-      !! (thin layers, where continuity leaves `|U| > h_prev*area`).  At the
-      !! cap the flux is `U` times the donor-cell mean.
-      !!
-      !! A linear profile reproduces its exact edge values and is never
-      !! limited, so the scheme is exact for it at `cfl -> 0`.
+      !! Tracer flux through the face of cell `c` the flow leaves (`U >= 0`:
+      !! right face; `U < 0`: left), `ppm_h3` scheme, width-3 stencil from `Tm`,
+      !! `Tc`, `Tp`.  Huynh (1997) 3rd-order edge values
+      !! (`aL = (5 Tc + 2 Tm - Tp)/6`), bounded to their two cells; Colella &
+      !! Woodward (1984) monotonic limiter (piecewise constant at a local extremum
+      !! or `w3 = 0`); swept-volume integral over `cfl = |U|*dt/(area*h_prev(c))`
+      !! (CW84 eq. 1.12-1.13), times `U`.  `cfl` is capped at 1 (a face cannot
+      !! sweep more than the donor holds), where the flux is `U` times the
+      !! donor-cell mean.
       real(wp), intent(in) :: Tm, Tc, Tp
       real(wp), intent(in) :: w3   !! product of the three cell wet masks
       real(wp), intent(in) :: U    !! volume transport RATE (m^3/s), the same units as the face mass flux
@@ -4047,28 +3685,14 @@ contains
 
    pure elemental function volcfl_face(h_edge, dh, curv3, cfl) result(h_face)
       !$acc routine seq
-      !! MOM6 swept-volume continuity-PPM face thickness (Lin & Rood
-      !! / MOM_continuity_PPM `flux_elem`).  Integrates the donor
-      !! cell's reconstructed parabola over the swept volume rather
-      !! than sampling the edge value, adding the O(CFL) correction:
-      !!
-      !!   `h_face = h_edge + CFL·(0.5·dh + curv3·(CFL − 1.5))`
-      !!
-      !! `h_edge` is the donor's downwind-facing PPM edge value (the
-      !! CFL→0 limit), `dh` is the donor's left-minus-right edge
-      !! difference *in the swept (upwind→downwind) orientation*
-      !! (MOM6 `h_L − h_R` for u>0, `h_R_p1 − h_L_p1` for u<0), and
-      !! `curv3 = (h_L + h_R) − 2·h_centre` is the parabola curvature
-      !! measure.  `CFL = |u|·dt·dy_Cu·IareaT` of the DONOR cell.
-      !!
-      !! At `CFL = 0` this returns exactly `h_edge` — i.e. the current
-      !! CFL-free edge-value pick — so `vol_cfl = .false.` (which never
-      !! calls this) and the `CFL = 0` limit are bit-identical.
-      !!
-      !! Consumer: `rdb_ice_transport` (sea-ice PR 4b) reuses this for the
-      !! category-summed total-mass face transport — bit-for-bit SIS2's
-      !! `zonal_mass_flux`/`meridional_mass_flux` face integral
-      !! (`SIS_continuity.F90:1168`).
+      !! MOM6 swept-volume continuity-PPM face thickness (Lin & Rood): integrates
+      !! the donor's parabola over the swept volume instead of sampling the edge,
+      !!   `h_face = h_edge + CFL·(0.5·dh + curv3·(CFL − 1.5))`.
+      !! `h_edge` is the downwind-facing PPM edge value, `dh` the left-minus-right
+      !! edge difference in upwind→downwind orientation, `curv3 = (h_L + h_R) −
+      !! 2·h_centre`, and `CFL = |u|·dt·dy_Cu·IareaT` of the DONOR.  At `CFL = 0`
+      !! this is exactly `h_edge`, so the `vol_cfl = .false.` path is bit-identical.
+      !! Also reused by `rdb_ice_transport` (SIS2 `zonal_mass_flux` face integral).
       real(wp), intent(in) :: h_edge  !! downwind-facing donor PPM edge value
       real(wp), intent(in) :: dh      !! swept-oriented donor edge difference
       real(wp), intent(in) :: curv3   !! donor parabola curvature (h_L+h_R−2h)
@@ -4106,17 +3730,12 @@ contains
 
    pure subroutine ppm_cell_limiter(h_centre, h_left, h_right)
       !$acc routine seq
-      !! Colella-Woodward 1984 eq 1.10 monotonic limiter on the
-      !! parabolic profile in a single cell.  Three branches:
+      !! Colella-Woodward 1984 eq 1.10 monotonic limiter on the parabola in one
+      !! cell.  A local extremum (`h_centre` outside the neighbours' range)
+      !! flattens it to `h_left = h_right = h_centre`; an overshoot at one edge
+      !! resets that edge so the extremum sits at the other.
       !!
-      !!   1. Local extremum in cell (h_centre lies outside
-      !!      [min(h_left,h_right), max(h_left,h_right)]): flatten
-      !!      the parabola — h_left = h_right = h_centre.
-      !!   2. "Overshoot" at the left edge — reset h_left so the
-      !!      parabola's minimum/maximum lies at the right edge.
-      !!   3. "Overshoot" at the right edge — symmetric.
-      !!
-      !! Consumer: `rdb_ice_transport` (sea-ice PR 4b) — SIS2's
+      !! Consumer: `rdb_ice_transport` (SIS2 `PPM_limit_CW84`).
       !! `PPM_limit_CW84`.
       real(wp), intent(in) :: h_centre
       real(wp), intent(inout) :: h_left, h_right
@@ -4136,36 +3755,14 @@ contains
 
    pure subroutine ppm_limit_pos(h_centre, h_left, h_right, h_min)
       !$acc routine seq
-      !! Positivity-preserving limiter on the PPM reconstruction.
-      !! Mirrors MOM6's `PPM_limit_pos`:
-      !! when the parabolic fit predicts a minimum interior to the
-      !! cell that dips below `h_min`, shrink h_left / h_right toward
-      !! h_centre so the minimum sits at exactly `h_min`.  Pure
-      !! scalar form per cell; runs after `ppm_cell_limiter` so the
-      !! monotonic-limited reconstruction is the input.
+      !! Positivity-preserving limiter on the PPM reconstruction (MOM6
+      !! `PPM_limit_pos`).  If the parabola has an interior minimum that dips below
+      !! `h_min`, shrink `h_left` / `h_right` toward `h_centre` so the minimum sits
+      !! at `h_min`.  Runs after `ppm_cell_limiter`.  `h_min = 0` gives pure
+      !! positivity.  No-op when the parabola has no interior minimum.
       !!
-      !! Algorithm:
-      !!   curv = 3·(h_L + h_R − 2·h_in)         ! +ve ⇒ interior min
-      !!   if curv > 0 and |dh| < curv:           ! min inside cell
-      !!     if h_in ≤ h_min: flatten (h_L = h_R = h_in)
-      !!     elif 12·curv·(h_in − h_min) < curv² + 3·dh²:
-      !!        loc_scale = 12·curv·(h_in − h_min) / (curv² + 3·dh²) ∈ (0,1)
-      !!        h_L = h_in + loc_scale·(h_L − h_in)
-      !!        h_R = h_in + loc_scale·(h_R − h_in)
-      !!
-      !! `h_min = 0` ⇒ pure positivity (parabola can't go negative
-      !! inside the cell).  Larger `h_min` ⇒ harder floor; matches
-      !! MOM6's `GV%Angstrom_H` for the reduced-gravity setup.
-      !!
-      !! No-op when curv ≤ 0 (maximum interior, or linear / monotone
-      !! profile) or |dh| ≥ curv (minimum outside the cell, edges
-      !! already control).
-      !!
-      !! Consumer: `rdb_ice_transport` (sea-ice PR 4b) — SIS2 runs this
-      !! unconditionally on the PD continuity scheme
-      !! (`SIS_continuity.F90:1585`, `PPM_limit_pos`), so the ice-mass
-      !! reconstruction always applies it (not optional there, unlike
-      !! the ocean's `use_ppm_limit_pos` knob).
+      !! Consumer: `rdb_ice_transport`, which always applies it (SIS2 runs it
+      !! unconditionally, unlike the ocean's `use_ppm_limit_pos` knob).
       real(wp), intent(in) :: h_centre, h_min
       real(wp), intent(inout) :: h_left, h_right
       real(wp) :: curv, dh, loc_scale
@@ -4187,46 +3784,15 @@ contains
    end subroutine ppm_limit_pos
 
    subroutine continuity_tracer_drain(grid, metrics, this, ms, ratio, bc, post_weight)
-      !! Phase-2 (6b) windowed horizontal tracer-advection drain.
-      !!
-      !! Spends the accumulated face transports `this%uhtr/vhtr` (built
-      !! over `ratio` outer steps in `TR_MODE_ACCUMULATE`) onto the
-      !! frozen tracer mass `ms%tracers(:)%c` using a fixed-budget
-      !! Colella-Woodward swept-average PPM sub-cycle (Adcroft &
-      !! Hallberg 2006; MOM6 ADVECT_PPM).  Conservation is structural:
-      !!
-      !!   hprev = areaT·h_end + div(uhtr)        (≈ window-start thickness)
-      !!   Tr_start = c (held)                  (window-start concentration)
-      !!
-      !! the drain evolves hprev → h_end while moving tracer with each
-      !! limited transport portion; at the end hprev == h_end so
-      !! Σ(Tr·hprev) = Σ(Tr_start·hprev_start) to round-off.  The
-      !! concentration is the held `c`, which is the window-start value.
-      !!
-      !! Pass cap: the sub-cycle runs at most `2*ratio+1` passes, which can
-      !! leave transport undrained.  That leftover is carried into the next
-      !! window (`uhtr/vhtr` seeded from it, `c` untouched) and counted in
-      !! `drain_carry_windows` / `drain_carry_faces`.  Known gaps: the carry
-      !! is not in the restart file (a restart taken while a carry is pending
-      !! drops it); an ALE remap between the windows re-grids `h_layer` under
-      !! the per-layer leftover; the console heat/salt budget shows the
-      !! in-transit content as a residual until the next drain; the
-      !! `max(0,vol)` / vanishing-layer hatch in `drain_reconstruct_hprev`
-      !! stays non-conservative when the availability limiter does not
-      !! converge.
-      !!
-      !! Per-pass re-reconstruction (V2): the PPM parabola is rebuilt from
-      !! the CURRENT Tr at the start of every sub-cycle pass.  The
-      !! `hup/hlos/min_h` two-test limiter sets the drained transport
-      !! `uhh` per pass; the swept-average parabola sets the concentration
-      !! multiplying it — the two are orthogonal.
-      !!
-      !! Decomposition: every field the passes read off-tile is exchanged
-      !! through `rdb_ocean_halo` (then the single-rank periodic/fold wrap),
-      !! and the pass count is the global max of the tile CFL.  Fields whose
-      !! ghost band is a pure local function of already-exchanged inputs
-      !! (`tr_work`, parabola coefficients, limited per-pass transport
-      !! `uhh`, availability scale) skip the exchange (`skip_halo`).
+      !! Windowed horizontal tracer-advection drain: spends the face transports
+      !! `this%uhtr/vhtr` (accumulated over `ratio` steps) onto the held tracer
+      !! `ms%tracers(:)%c` with a fixed-budget Colella-Woodward swept-average PPM
+      !! sub-cycle (Adcroft & Hallberg 2006).  `hprev = areaT·h_end + div(uhtr)`
+      !! evolves to `h_end`, so `Σ(Tr·hprev)` is conserved to round-off.  The pass
+      !! cap `2*ratio+1` may leave transport undrained; it is carried into the next
+      !! window.  Known gaps: the carry is not in the restart file; an ALE remap
+      !! re-grids under it; `max(0,vol)` in `drain_reconstruct_hprev` is
+      !! non-conservative if the availability limiter does not converge.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(continuity_t), intent(inout) :: this
@@ -4295,20 +3861,15 @@ contains
       call drain_wrap_face_y(this%vhtr, nx, ny, nz, nx_phys, ny_phys, nghost, &
                              per_x, per_y, fold_n)
 
-      ! ---- Conservative availability limiter (Fox-Kemper × windowed-advect) ----
-      ! Tighten the accumulated window transports so every cell's
-      ! reconstructed window-start volume stays ≥ areaT·h_min — the
-      ! combined FK + resolved transport can otherwise overdraw a thin
-      ! z* surface layer (vol < 0), tripping the non-conservative
-      ! clamp/hatch below and leaking ~5%/day of tracer.  Limited uhtr/vhtr
-      ! feed BOTH the reconstruction AND the sub-cycle seed (drain_copy_3d
-      ! below), so the drain still telescopes exactly onto h_end and
-      ! Σ(areaT·h·c) is conserved.  Inert (bit-identical) when no cell
-      ! would otherwise go vol ≤ areaT·h_min (ratio=1 / FK off / benign
-      ! windows).  tr_work is reused as the per-cell scale scratch — it is
-      ! overwritten by drain_parabola_* in the sub-cycle before any read.
-      ! Fixed-budget FCT tighten (GPU-uniform, no data-dependent exit);
-      ! AVAIL_LIMIT_PASS bounds the constraint diffusion across the stencil.
+      ! ---- Conservative availability limiter ----
+      ! Tighten the accumulated window transports so every cell's reconstructed
+      ! window-start volume stays >= areaT·h_min (a thin z* surface layer can
+      ! otherwise go vol < 0 and leak tracer through the clamp below).  Limited
+      ! uhtr/vhtr feed both the reconstruction and the sub-cycle seed, so the
+      ! drain still telescopes onto h_end and Σ(areaT·h·c) is conserved.  Inert
+      ! when no cell would drop to vol <= areaT·h_min.  `tr_work` is reused as
+      ! scale scratch.  Fixed-budget FCT tighten (GPU-uniform); `AVAIL_LIMIT_PASS`
+      ! bounds the diffusion across the stencil.
       do ipass = 1, AVAIL_LIMIT_PASS
          call drain_avail_limit(nx, ny, nz, metrics%areaT, this%h_min, &
                                 ms%h_layer, this%uhtr, this%vhtr, this%tr_work)
@@ -4342,17 +3903,11 @@ contains
       end if
 
       ! ---- Seam-wrap the held tracer before the first reconstruction ----
-      ! The PPM parabola (drain_parabola_*) reads the seam-adjacent cells'
-      ! tracer concentration Tr = c at the ghost band (a ±2 stencil).
-      ! hprev is already periodic/fold-consistent (wrapped above), but the
-      ! held c the drain inherits is NOT guaranteed periodic in its ghost
-      ! halo (the dynamics wrap h_layer, not necessarily the windowed c), so
-      ! a seam-physical cell's reconstruction read a different Tr than its
-      ! translated interior image — breaking bit-exact translation invariance
-      ! (the per-pass updates re-wrap c at the end, but the FIRST pass's
-      ! parabola already consumed the stale ghosts).  Wrap every advected
-      ! tracer's c once here so pass 1 sees the same periodic/fold ghosts
-      ! the later passes do.  No-op on non-periodic walls (bit-identical).
+      ! The PPM parabola reads the seam-adjacent tracer in the ±2 ghost band, but
+      ! the held `c` is not guaranteed periodic there (the dynamics wrap h_layer,
+      ! not the windowed c).  Without this, pass 1 reads stale ghosts and breaks
+      ! bit-exact translation invariance; later passes re-wrap c themselves.  Wrap
+      ! every advected tracer's c once here.  No-op on non-periodic walls.
       if (this%ntb > 0) then
          ! Batched ppm_h3: pack the advected tracers; the passes run on the packed array.
          do t = 1, this%ntb
@@ -4378,18 +3933,12 @@ contains
       ! Dropping the no-op passes is BIT-IDENTICAL (verified vs `2*ratio+1`).
       call drain_cfl_max(nx, ny, nz, metrics%areaT, this%h_min, this%hprev_work, &
                          this%uhr_x, this%uhr_y, cfl_max)
-      ! Passes needed = ceiling(cfl_max / per-pass capacity).  The drain_limit_x
-      ! two-test limiter guarantees each pass moves at least 0.5·hup (the
-      ! `max(0.5*hup, hup-hlos)` floor), i.e. worst-case capacity 0.5 CFL/pass,
-      ! so ceiling(2·cfl_max) passes are provably sufficient (and exact in the
-      ! divergent worst case).  This is much tighter than the old
-      ! `2*ceiling(cfl_max)+1`: at the default ratio = 1 a stable step has
-      ! cfl < 0.5 ⇒ ONE pass (was 3 — two full-grid no-op passes).  Still
-      ! grid-uniform (one reduction, no per-pass divergence) and capped at the
-      ! worst case `2*ratio+1`.
-      ! Decomposed: every rank must run the SAME pass count (each pass holds
-      ! collective halo exchanges), so take the global max of the tile CFL.
-      ! A max is exact in FP, hence layout-independent.  Identity on one rank.
+      ! Passes needed = ceiling(2·cfl_max): each pass moves at least 0.5·hup
+      ! (`drain_limit_x` floor), so this is provably sufficient.  At the default
+      ! ratio = 1 a stable step needs ONE pass.  Still grid-uniform (one
+      ! reduction), capped at the worst case `2*ratio+1`.
+      ! Decomposed: every rank must run the SAME pass count (collective halo
+      ! exchanges), so take the global max of the tile CFL (exact in FP).
       if (ocean_halo_is_decomposed_x() .or. ocean_halo_is_decomposed_y()) then
          cfl_loc = cfl_max
          call halo_allreduce_max(cfl_loc, cfl_max)
@@ -4605,22 +4154,15 @@ contains
       end if
 
       ! ---- Carry undrained transport into the next window ----
-      ! The `2*ratio+1` pass cap can stop the sub-cycle with transport left in
-      ! `uhr_x/uhr_y` (and then `hprev_work /= h_layer`).  That leftover is
-      ! CARRIED: `uhtr/vhtr` are seeded from it, the next window's accumulate
-      ! stages add on top, and the next drain's `drain_reconstruct_hprev`
-      ! rebuilds the thickness `c` was left paired with.  `c` is not touched,
-      ! so a uniform tracer stays uniform and content Sum(areaT*hprev*c) is
-      ! conserved across windows (the residual c*div(leftover) is in transit
-      ! until that drain; Adcroft & Hallberg 2006; Griffies et al. 2020).
-      ! A fully drained window leaves exactly 0.0 (the limiter passes the whole
-      ! remaining transport, so uhr - uhh == 0), i.e. the old zero-reset.
-      ! Known gaps: the carry is not in the restart file; an ALE remap between
-      ! the windows re-grids h_layer under the per-layer leftover; the console
-      ! heat/salt budget shows the in-transit content as a residual until the
-      ! next drain; and the max(0,vol) / vanishing-layer hatch in
-      ! `drain_reconstruct_hprev` stays non-conservative when the availability
-      ! limiter does not converge (unchanged).
+      ! A `2*ratio+1` pass cap can stop the sub-cycle with transport left in
+      ! `uhr_x/uhr_y`.  That leftover is CARRIED: `uhtr/vhtr` are seeded from it,
+      ! and the next drain's `drain_reconstruct_hprev` rebuilds the thickness `c`
+      ! was paired with.  `c` is untouched, so a uniform tracer stays uniform and
+      ! Sum(areaT*hprev*c) is conserved across windows (Adcroft & Hallberg 2006;
+      ! Griffies et al. 2020).  A fully drained window leaves exactly 0.0.
+      ! Known gaps: the carry is not in the restart file; an ALE remap re-grids
+      ! under it; `max(0,vol)` in `drain_reconstruct_hprev` is non-conservative
+      ! when the availability limiter does not converge.
       call drain_carry_transport(nx, ny, nz, this%uhr_x, this%uhr_y, this%uhtr, this%vhtr, &
                                  ncarry)
       if (ncarry > 0_int64) then
@@ -5015,16 +4557,12 @@ contains
    subroutine drain_wrap_centre(fld, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                 per_x, per_y, fold_n, no_wait, skip_halo)
       !! Inter-rank halo exchange (decomposed runs only), then periodic wrap
-      !! (+ north fold) of a cell-centred drain field.  The exchange precedes
-      !! the wrap so a periodic/fold seam reads exchanged ghosts, and is a
-      !! literal no-op on one rank (the wrap is then the whole path).
-      !! `skip_halo` (optional): the field's ghost band is recomputed locally
-      !! from already-exchanged inputs, so only the single-rank wrap runs.
-      !! `no_wait` (optional): when .true. AND not folding, the periodic wrap
-      !! is issued async on queue 1 without syncing, so a caller can batch
-      !! several independent wraps (e.g. the pal/par/pa6 parabola triple) and
-      !! `!$acc wait(1)` once.  Ignored when fold_n (the fold reads the wrapped
-      !! field, so the periodic wrap must complete first).
+      !! (+ north fold) of a cell-centred drain field.  The exchange precedes the
+      !! wrap so seams read exchanged ghosts; on one rank the wrap is the whole path.
+      !! `skip_halo`: the ghost band is recomputed locally, so only the wrap runs.
+      !! `no_wait`: when .true. and not folding, the periodic wrap is issued async
+      !! on queue 1 (no sync), so callers can batch wraps before one `!$acc wait(1)`.
+      !! Ignored when `fold_n`, since the fold reads the wrapped field.
       integer, intent(in) :: nx, ny, nz, nx_phys, ny_phys, nghost
       real(wp), intent(inout) :: fld(nx, ny, nz)
       logical, intent(in) :: per_x, per_y, fold_n
@@ -5140,40 +4678,15 @@ contains
 
    pure subroutine drain_avail_limit(nx, ny, nz, areaT, h_min, h_end, &
                                      uhtr, vhtr, scratch)
-      !! Conservative upfront availability limiter on the accumulated window
-      !! transports `uhtr/vhtr`, applied BEFORE drain_reconstruct_hprev.
-      !!
-      !! Guarantees, for every cell, that the reconstructed window-start
-      !! volume stays positive (≥ areaT·h_min):
-      !!
-      !!   vol(i,j,k) = areaT·h_end + (uhtr(i+1)-uhtr(i)) + (vhtr(j+1)-vhtr(j))
-      !!              ≥ areaT·h_min
-      !!
-      !! so the non-conservative max(0,·) clamp + vanishing-layer hatch in
-      !! drain_reconstruct_hprev never fire.  Without this, the combined
-      !! Fox-Kemper (2008,2011) overturning + resolved/barotropic transport
-      !! can overdraw a thin z* surface layer (vol < 0), the clamp destroys
-      !! volume and the hatch re-inflates hprev WITHOUT matching tracer mass
-      !! → ~5%/day tracer leak.  MOM6 avoids this by sizing its availability
-      !! cap against the combined transport; this is the windowed-drain
-      !! analogue (general, protects against any overdraw source).
-      !!
-      !! Mechanism (Zalesak/FCT-style inflow scaling, GPU-uniform fixed
-      !! budget): the cell deficit is covered by shrinking the cell's
-      !! INFLOW-face transports.  Reducing an inflow magnitude raises the
-      !! receiving cell's vol AND the donor neighbour's vol (it is that
-      !! neighbour's outflow), so the iteration is monotone in every cell's
-      !! vol and converges.  Scaling is applied multiplicatively to the
-      !! transport, so the limited uhtr/vhtr are used CONSISTENTLY for both
-      !! the reconstruction and the sub-cycle ⇒ the drain still telescopes
-      !! exactly onto h_end and Σ(areaT·h·c) is conserved to round-off.
-      !!
-      !! Inert when every vol > areaT·h_min already (scale = 1 everywhere),
-      !! so ratio=1 / FK-off / non-overdrawing windows are bit-identical.
-      !!
-      !! ONE FCT pass — the caller loops it `AVAIL_MAX_PASS` times with a
-      !! seam re-wrap of `scratch` and the faces between passes so the
-      !! constraint diffuses consistently across periodic/fold ghosts.
+      !! Conservative upfront availability limiter on the window transports
+      !! `uhtr/vhtr`, applied BEFORE `drain_reconstruct_hprev`: keeps every cell's
+      !! reconstructed window-start volume >= areaT·h_min, so the non-conservative
+      !! `max(0,·)` clamp and vanishing-layer hatch never fire.
+      !!   vol = areaT·h_end + (uhtr(i+1)-uhtr(i)) + (vhtr(j+1)-vhtr(j)) >= areaT·h_min
+      !! Thin z* layers under Fox-Kemper (2008, 2011) overturning can overdraw.  One
+      !! FCT inflow-scaling pass per call (caller loops `AVAIL_MAX_PASS` with a seam
+      !! re-wrap of `scratch`); the same limited transport feeds reconstruction and
+      !! sub-cycle, so Σ(areaT·h·c) is conserved.  Inert when no cell is short.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: areaT(nx, ny)
       real(wp), intent(in) :: h_min
@@ -5328,23 +4841,14 @@ contains
    end subroutine tracer_window_release
 
    pure subroutine drain_hold_budget(nx, ny, nz, h_new, h_old, w, c, budget_adv)
-      !! Closed-budget record of a concentration HOLD.  The windowed
-      !! (`dt_tracer_advect_ratio > 1`) path defers the horizontal tracer advect
-      !! to the end-of-window drain, so `c` is simply NOT touched while `h`
-      !! keeps moving (Griffies et al. 2020: the concentration is frozen, as
-      !! in the MOM6 predictor-corrector).  The console total `Σ h·c` does move
-      !! by `Σ c·δh` over a stage though, and that has to be recorded or the
-      !! closed budget is only valid on window boundaries and wobbles at every
-      !! mid-window report:
-      !!
-      !!   budget_adv += w·(c·h_new - c·h_old)
-      !!
-      !! The un-hold at the drain calls this with the thicknesses swapped, so
-      !! hold and release cancel exactly in the accumulator.  `w` is
-      !! `DRAIN_BUDGET_IN_STAGE_WEIGHT` for the per-stage hold inside
-      !! `continuity_tracer_step_split` and `DRAIN_BUDGET_POST_AVERAGE_WEIGHT`
-      !! for the release in `continuity_tracer_drain` (after `rk2_average`).
-      !! Each product is its own statement so the two halves round alike.
+      !! Closed-budget record of a concentration HOLD.  On the windowed path
+      !! (`dt_tracer_advect_ratio > 1`) `c` is not touched while `h` moves (frozen
+      !! until the end-of-window drain, Griffies et al. 2020), but the console
+      !! total `Σ h·c` moves by `Σ c·δh`, so it is recorded:
+      !!   `budget_adv += w·(c·h_new - c·h_old)`.
+      !! The un-hold at the drain calls this with the thicknesses swapped, so hold
+      !! and release cancel.  `w` is `DRAIN_BUDGET_IN_STAGE_WEIGHT` per stage, or
+      !! `DRAIN_BUDGET_POST_AVERAGE_WEIGHT` for the release after `rk2_average`.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_new(nx, ny, nz), h_old(nx, ny, nz)
       real(wp), intent(in) :: w
@@ -5468,19 +4972,14 @@ contains
    end subroutine drain_limit_y
 
    pure subroutine drain_parabola_x(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6, uhh)
-      !! Rebuild the per-cell zonal CW PPM parabola from the CURRENT Tr =
-      !! c (V2 — per pass).  Interior cells (3..nx-2) use the
-      !! limited PPM edges; the 2-cell boundary band falls back to PCM
-      !! (aL=aR=Tr ⇒ swept reduces to the donor value, 1st order),
-      !! matching tracer_advect_zonal_one_impl's near-wall band.
-      !! TODO(MOM6-fidelity): MOM6 advect_tracer keeps full PPM up to the wall
-      !! (dropping to PCM only at genuine local extrema / zero `mask2dCu`
-      !! faces), so we are 1st-order in the 2 cells nearest a true WALL where
-      !! MOM6 is PPM-with-mask (periodic seams are fine — the wrap restores
-      !! full PPM).  Tracked divergence; revisit if near-wall tracer
-      !! diffusion matters.
-      !! a6 = 6·Tr − 3·(aL+aR).  Mirror-T at land neighbours (C2);
-      !! bit-identical for all-wet (`wet_T≡1`).
+      !! Rebuild the per-cell zonal CW PPM parabola from the CURRENT Tr = c, on
+      !! every pass.  Interior cells (3..nx-2) use the limited PPM edges; the
+      !! 2-cell boundary band falls back to PCM (`aL = aR = Tr`, first order), as
+      !! `tracer_advect_zonal_one_impl` does near walls.  `a6 = 6·Tr − 3·(aL+aR)`.
+      !! Mirror-T at land neighbours; bit-identical for all-wet.
+      !! TODO(MOM6-fidelity): MOM6 keeps full PPM up to a true WALL (PCM only at
+      !! extrema / masked faces), so the 2 cells nearest a wall are 1st order here.
+      !! Periodic seams are unaffected.  Revisit if near-wall diffusion matters.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
@@ -5676,33 +5175,16 @@ contains
       end do
    end subroutine drain_swept_flux_y
 
-   ! ====================================================================
-   ! Q6 WENO drain helpers (reconstruction-ladder reuse).
-   !
-   ! The WENO path replaces the CW-PPM parabola (drain_parabola_* +
-   ! drain_swept_flux_*) with a per-face swept-average WENO reconstruction
-   ! evaluated straight from the concentration field Tr = c.  The
-   ! swept-average convention is IDENTICAL to the CW-PPM path:
-   !
-   !   * the donor cell is (f-1) for u>0 and (f) for u<0 (f = the face
-   !     index, uhh(f) sits between cells f-1 and f);
-   !   * `cfl = min(|uhh|/(areaT·hprev_donor), 1)` is the donor's per-pass
-   !     Courant number — this is the `sigma` the coastal helpers integrate
-   !     the reconstruction over [1/2 - sigma, 1/2] of the donor's DOWNWIND
-   !     edge;
-   !   * the u<0 branch is mirror-exact — the stencil is gathered in
-   !     downwind-positive order (step d = -1) so the same helper computes
-   !     the donor's (physically LEFT) downwind edge.
-   !
-   ! Land / walls: interior land carries zero face transport (metric mask)
-   ! so a land face contributes F=0 regardless of the reconstruction; land
-   ! CELLS inside a live stencil are mirror-reflected (ppm_mirror_h, as the
-   ! CW parabola does) so they never inject a spurious extremum.  Domain
-   ! walls degrade through the rung ladder (recon_rung_for_face) exactly as
-   ! the coastal kernel does — the availability counts are the coastal
-   ! formulas, so the deepest stencil read stays in [1, nx]/[1, ny] for any
-   ! nghost >= the configure-enforced per-rung minimum (weno5→3, 7→4, 9→5).
-   ! ====================================================================
+   ! ---- WENO drain helpers ----
+   ! Same swept-average convention as the CW-PPM path (`drain_parabola_*` and
+   ! `drain_swept_flux_*`), but the face reconstruction is WENO, evaluated from
+   ! Tr = c.  The donor is cell f-1 for u>0 and f for u<0 (`uhh(f)` sits between
+   ! f-1 and f); `cfl = min(|uhh|/(areaT·hprev_donor), 1)` is the donor Courant
+   ! number and sets the integration window.  The u<0 branch gathers the stencil
+   ! in downwind-positive order, so it is mirror-exact.  Land faces carry zero
+   ! transport; land cells in a stencil are mirror-reflected (`ppm_mirror_h`).
+   ! Domain walls degrade through the rung ladder (`recon_rung_for_face`), so reads
+   ! stay in [1,nx]/[1,ny] for nghost >= the configure minimum (weno5→3, 7→4, 9→5).
 
    pure subroutine drain_fill_conc(nx, ny, nz, c, hprev, tr)
       !! Concentration field Tr = c for the WENO drain (the stored tracer IS the concentration,
@@ -5817,20 +5299,14 @@ contains
 
    pure subroutine drain_swept_flux_x_weno(nx, ny, nz, nghost, open_lo, open_hi, areaT, uhh, &
                                            hprev, tr, wet_T, recon, F)
-      !! WENO analogue of drain_swept_flux_x: swept-average zonal face flux
-      !! from the concentration field `tr` using the WENO rung ladder.
-      !! `recon` is TRACER_RECON_WENO5/7/9 (1/2/3); the internal rung_max is
-      !! recon + 1 (WENO5→2, WENO7→3, WENO9→4).
-      !!
-      !! `periodic`: on a periodic axis the ghost band is a wrapped copy of
-      !! the interior, so the full-rung stencil is valid everywhere — force
-      !! full rung (no position-based degradation).  This keeps the two
-      !! images of a wrapped seam face bit-identical, so the interior flux
-      !! telescopes and Σ(areaT·h·c) is conserved.  The per-rung nghost
-      !! minimum (fail-loud at configure) guarantees the full-rung reads at
-      !! the seam faces stay in [1, nx].  On a non-periodic (wall) axis the
-      !! position ladder degrades toward the array edge; wall faces carry no
-      !! transport, so a reduced-rung reconstruction there costs no accuracy.
+      !! WENO analogue of `drain_swept_flux_x`: swept-average zonal face flux from
+      !! the concentration `tr` on the WENO rung ladder.  `recon` is
+      !! TRACER_RECON_WENO5/7/9 (1/2/3); the internal `rung_max` is recon + 1
+      !! (WENO5→2, WENO7→3, WENO9→4).  Periodic axes force the full rung: the
+      !! ghost band is a wrapped copy of the interior, so both images of a seam
+      !! face are bit-identical and Σ(areaT·h·c) is conserved.  The per-rung nghost
+      !! minimum (configure-enforced) keeps seam reads in [1, nx].  On walls the
+      !! ladder degrades toward the array edge; wall faces carry no transport.
       integer, intent(in) :: nx, ny, nz, nghost, recon
       logical, intent(in) :: open_lo, open_hi
          !! The low/high side of the array continues into more domain (a
