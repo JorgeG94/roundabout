@@ -48,6 +48,9 @@ module test_ocean_console_stats_efp
 
    integer, parameter :: NX = 8, NY = 6, NZ = 3
    real(wp), parameter :: DX = 1000.0_wp
+   real(wp), parameter :: UNORDERED_SUM_RTOL = 1.0e-12_wp
+      !! Relative agreement of two plain FP totals under `RDB_UNORDERED_REDUCE`: the sums here
+      !! have at most ~150 non-negative terms, so reordering moves them by ~1e-14 at most.
 
    logical :: comm_inited = .false.
       !! Guard: the console-stats reductions go through `halo_allreduce_*`,
@@ -283,16 +286,16 @@ contains
       call state%destroy()
 
       call check(error, same_fp_total(stats_absent%mass0, stats_false%mass0), &
-                 "mass0 must be bit-identical between reproducing_sums absent and .false.")
+                 "mass0 must agree between reproducing_sums absent and .false. (bitwise when reductions are ordered)")
       if (allocated(error)) return
       call check(error, same_fp_total(stats_absent%salt0, stats_false%salt0), &
-                 "salt0 must be bit-identical between reproducing_sums absent and .false.")
+                 "salt0 must agree between reproducing_sums absent and .false. (bitwise when reductions are ordered)")
       if (allocated(error)) return
       call check(error, same_fp_total(stats_absent%heat0, stats_false%heat0), &
-                 "heat0 must be bit-identical between reproducing_sums absent and .false.")
+                 "heat0 must agree between reproducing_sums absent and .false. (bitwise when reductions are ordered)")
       if (allocated(error)) return
       call check(error, same_fp_total(stats_absent%ke0, stats_false%ke0), &
-                 "ke0 must be bit-identical between reproducing_sums absent and .false.")
+                 "ke0 must agree between reproducing_sums absent and .false. (bitwise when reductions are ordered)")
       if (allocated(error)) return
       call check(error,.not. stats_false%exact_sums, &
                  "reproducing_sums=false must NOT set console_stats_t%exact_sums")
@@ -481,14 +484,16 @@ contains
    end subroutine test_ice_totals_efp_many_accumulators
 
    pure function same_fp_total(a, b) result(same)
-      !! Equality of two plain floating-point console totals from the same reduction path.
-      !! Bitwise on serial builds. Under OpenMP (the acc_to_omp translation) the
-      !! `parallel do reduction` combines the threads' partial sums in a varying order, so two
-      !! calls can differ in the last bits: there the totals must agree to 1e-12 relative.
+      !! Equality of two plain floating-point console totals from the same reduction path:
+      !! bitwise on builds whose reductions are ordered, and to `UNORDERED_SUM_RTOL` relative
+      !! under `RDB_UNORDERED_REDUCE` (set by CMake for the OpenMP backend, whose reductions
+      !! combine the threads' partial sums in a varying order).  Kept local rather than using
+      !! test-drive's `check(..., thr=, rel=.true.)`: that form passes when `actual` is NaN
+      !! (`NaN > thr` is false), which `==` and this function do not.
       real(wp), intent(in) :: a, b
       logical :: same
-#ifdef _OPENMP
-      same = abs(a - b) <= 1.0e-12_wp*max(abs(a), abs(b), tiny(1.0_wp))
+#ifdef RDB_UNORDERED_REDUCE
+      same = abs(a - b) <= UNORDERED_SUM_RTOL*max(abs(a), abs(b), tiny(1.0_wp))
 #else
       same = a == b
 #endif
