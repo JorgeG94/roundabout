@@ -81,20 +81,16 @@ contains
                                          ice_aice, ice_vice, &
                                          compute_rank, reproducing_sums, &
                                          budget_stage_weight, snapshot)
-       !! Gather, combine, derive and emit: compute current totals + means + max-CFL and print a
-       !! MOM6-style console block via the shared `console_stats_report` formatter.
+       !! Gather, combine, derive and emit: totals, means and max-CFL, printed via the shared
+       !! `console_stats_report` formatter.
        !!
-       !! COLLECTIVE: must be called by ALL compute ranks. Per-rank local sums are reduced globally
-       !! (`halo_allreduce_sum` / `_max`) before any derived quantity is formed; the shared
-       !! formatter then prints on rank 0 only (`is_root`) while its NaN / CFL panic `error stop`
-       !! stays collective on every rank. Single-rank allreduce is an identity.
+       !! COLLECTIVE: call on ALL compute ranks. Local sums are reduced globally before any
+       !! derived quantity is formed; only rank 0 prints (`is_root`), but the NaN / CFL panic
+       !! `error stop` stays collective. Tracer-registry derefs happen on the host before each
+       !! flat-impl helper.
        !!
-       !! Reductions run on device; the tracer registry indirection is dereferenced on the host
-       !! shim before each flat-impl helper.
-       !!
-       !! Optional `cfl_vanish_tol`: when present AND > 0 the LOCAL MaxCFL reduction excludes
-       !! cells with `h_layer <= vanish_tol` before the global `allreduce_max`. Absent or
-       !! `<= 0` ⇒ un-gated.
+       !! Optional `cfl_vanish_tol` (when present and > 0): the local MaxCFL excludes cells with
+       !! `h_layer <= vanish_tol` before the global max. Absent or `<= 0` is ungated.
       type(console_stats_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -845,23 +841,13 @@ contains
 
    subroutine compute_ice_totals_efp(wet_T, areaT, aice, vice, nghost, &
                                      wet_area_efp, ci_area_efp, hi_area_efp)
-       !! EFP twin of `compute_ice_totals`. 2D only (no k-slab blocking), so a single
-       !! `efp_summands_guard` call suffices. THREE SEPARATE single-pass reductions (one per
-       !! accumulator, 7 reduction scalars each) rather than one kernel with all 21: the ice
-       !! diagnostics are a status-cadence cold path, so the extra pass is free.
-       !!
-       !! **GPU defect this avoids** (NVHPC `-acc=gpu`): one `!$acc parallel loop reduction(...)`
-       !! carrying 21 scalar accumulators (`ew*`/`ec*`/`eh*`) plus ~17 private scratch scalars and
-       !! an un-annotated inner category-gather `do` ahead of the multi-`intent(out)`
-       !! `efp_decompose_impl` call silently corrupted the reductions: the `poison` counter came
-       !! back as run-invariant garbage, `efp_to_real` returned NaN, and the console's
-       !! `g_wet_area > tiny(0.0_wp)` guard (false for NaN) left the ice mean at its `0.0_wp`
-       !! default. Both the three-pass split and an explicit `!$acc loop seq` on any inner serial
-       !! loop are required. Gate: `test_ocean_console_stats_efp`
-       !! `test_ice_totals_efp_many_accumulators` (pins the VALUES, which must match
-       !! `compute_ice_totals` on every backend). The category gather itself is no longer in these
-       !! passes (the per-cell `aice`/`vice` aggregates come from `ice_aggregates_fill`); the
-       !! three-pass shape is kept as proven.
+       !! EFP twin of `compute_ice_totals` (2D only, so one `efp_summands_guard` call suffices).
+       !! Three separate single-pass reductions, one per accumulator, rather than one kernel with
+       !! all 21 scalars: NVHPC `-acc=gpu` silently corrupted the combined reduction (the `poison`
+       !! counter came back as garbage, so `efp_to_real` returned NaN). Both the split and an
+       !! explicit `!$acc loop seq` on any inner serial loop are required.
+       !! Gate: `test_ocean_console_stats_efp` / `test_ice_totals_efp_many_accumulators`, which
+       !! pins the values against `compute_ice_totals` on every backend.
       real(wp), intent(in) :: wet_T(:, :), areaT(:, :)
       real(wp), intent(in) :: aice(:, :), vice(:, :)
       integer, intent(in) :: nghost
