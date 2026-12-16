@@ -1,29 +1,21 @@
-!! Analytical unit tests for surface buoyancy restoring (MOM6
-!! `RESTOREBUOY`): `ocean_surface_restore_apply_tracers` in
-!! `rdb_ocean_surface_flux`.
+!! Analytical unit tests for surface buoyancy restoring (MOM6 `RESTOREBUOY`):
+!! `ocean_surface_restore_apply_tracers` in `rdb_ocean_surface_flux`.
 !!
-!! The kernel relaxes the top-layer (`k = nz`) T / S toward a scalar
-!! target with a piston velocity `p` [m/s].  Per thermo step, in
-!! hTr-space (no other forcing):
+!! The kernel relaxes the top layer (`k = nz`) T / S toward a scalar target with piston
+!! velocity `p` [m/s]. Per thermo step, in hTr-space (no other forcing):
 !!   T_{n+1} = T_n + (dt·p/h)·(T_target − T_n)
-!! i.e. discrete forward-Euler relaxation at rate `lambda = p/h`.
-!! Closed-form oracle after N steps:
-!!   T_N = T_target + (T_0 − T_target)·(1 − lambda·dt)^N
-!! All tests run the kernel ON DEVICE.
-!!
-!! Bottom-up convention: surface = `k = nz`, bed = `k = 1`.
+!! i.e. forward-Euler relaxation at rate `λ = p/h`. Closed-form oracle after N steps:
+!!   T_N = T_target + (T_0 − T_target)·(1 − λ·dt)^N
+!! All tests run the kernel ON DEVICE. Bottom-up convention: surface = `k = nz`, bed = `k = 1`.
 !!
 !! Cases:
-!!   * RELAX_T: a single column with no other forcing relaxes SST toward
-!!     T_target as the forward-Euler exponential (closed-form oracle);
-!!     monotone approach + ~3 e-folds reached.
+!!   * RELAX_T: a single column with no other forcing relaxes SST toward `T_target` as the
+!!     forward-Euler exponential (closed-form oracle): monotone approach, ~3 e-folds reached.
 !!   * SIGN: T_0 < T_target warms; T_0 > T_target cools.
-!!   * RELAX_S: the salt branch mirrors with `lambda = p_S/h`.
-!!   * BUDGET: Σ_steps heat_budget_surface(nz) equals the accumulated
-!!     restoring source.
-!!   * OFF: enable_restore_* = .false. ⇒ the kernel makes no change
-!!     (byte-for-byte) — the default-off bit-identity guard.
-!!   * LAND: a wet_mask = 0 column with a target ≠ its T must NOT change.
+!!   * RELAX_S: the salt branch mirrors with `λ = p_S/h`.
+!!   * BUDGET: Σ over steps of `heat_budget_surface(nz)` equals the accumulated restoring source.
+!!   * OFF: `enable_restore_*` = `.false.` makes no change (byte-for-byte): the default-off guard.
+!!   * LAND: a `wet_mask = 0` column with a target ≠ its T must NOT change.
 module test_ocean_restore
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

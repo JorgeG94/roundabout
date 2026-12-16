@@ -1,35 +1,20 @@
-!! Analytic tripolar grid through the PRODUCTION engine: two identical
-!! short runs must stay physical and end BITWISE identical, ghosts
-!! included, on every restart-registry field.
+!! Analytic tripolar grid through the PRODUCTION engine: two identical short runs must stay
+!! physical and end BITWISE identical, ghosts included, on every restart-registry field.
 !!
-!! Why this exists (2026-10-04 compatibility matrix, GPU leg): every
-!! tripolar cell either stopped in steps 1-3 or ended 1e-6..1e-3 away
-!! from gfortran on the nvfortran cc70 build.  The cause was not a device
-!! race but the analytic cap generator: the column of supergrid nodes
-!! through a cap pole maps onto the pole, so its along-j face (`dyCu`)
-!! and its corners are geometrically zero -- but the bipolar map reached
-!! that pole through finite transcendental round-off.  Under nvfortran's
-!! `-fast` libm the east periodic seam column (pseudo-longitude 360, the
-!! image of the lon_pole = 0 pole) landed ~1e-9 m off the pole where
-!! gfortran happened to land exactly on it.  A 1e-9 m face passes every
-!! `/= 0` reciprocal guard, so `idyCu`, `iareaCu`, `dx_dyBu` came out
-!! 1e3..1e14 at the pole-adjacent seam faces, the Smagorinsky / biharmonic
-!! viscosity there hit its CFL cap, and `hvisc_du_visc` reached 1e16 in
-!! OWNED faces in the second stage of step 1.  The fix snaps every cap
-!! node of a pole column exactly onto the pole
-!! (`rdb_ocean_metrics::tripolar_node_latlon`), so the face is exactly
-!! zero on every compiler.
+!! Why this exists: on the GPU build every tripolar cell stopped early or drifted 1e-6..1e-3 from
+!! gfortran. The cause was the analytic cap generator: the supergrid column through a cap pole
+!! maps onto the pole, so its along-j face (`dyCu`) and corners are geometrically zero, but the
+!! bipolar map reached that pole through finite transcendental round-off. A face ~1e-9 m long
+!! passes every `/= 0` reciprocal guard, so the reciprocals blow up at the pole-adjacent seam
+!! faces and the viscosity there hits its CFL cap. The fix snaps every cap node of a pole column
+!! exactly onto the pole (`rdb_ocean_metrics::tripolar_node_latlon`), so the face is exactly zero.
 !!
-!! The gate is the matrix's own tripolar geometry (24 x 16 cells of
-!! 15 x 1 degree from 59N, cap above 70N, lon_pole = 0, nghost = 4) with
-!! the lateral closure that turned the sliver into a blow-up (Smagorinsky
-!! Kh + Ah).  Run A and run B are configured and stepped independently;
-!! each must stay finite and physically bounded (a 0.1 Pa wind cannot
-!! drive 1 m/s in N_STEPS * DT = 1.5 h), and every restart-registry field
-!! -- the full local array, ghost ring and fold rows included -- must
-!! match bitwise between them.  The bound is what fails on the unfixed
-!! GPU build (|u| ~ 1e4 m/s at step 2); the bitwise comparison is the
-!! run-to-run determinism gate for the fold / cap path on the device.
+!! The gate: the tripolar geometry (24 x 16 cells, cap above 70N, lon_pole = 0, nghost = 4) with
+!! the lateral closure that exposed the sliver (Smagorinsky Kh + Ah). Runs A and B are configured
+!! and stepped independently. Each must stay finite and physically bounded (a 0.1 Pa wind cannot
+!! drive 1 m/s over the run), and every restart-registry field (full local array, ghost ring and
+!! fold rows included) must match bitwise between them. The bound fails on the unfixed GPU build;
+!! the bitwise comparison is the run-to-run determinism gate for the fold / cap path on device.
 module test_ocean_tripolar_determinism
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

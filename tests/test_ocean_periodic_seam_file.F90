@@ -1,36 +1,20 @@
 !! Periodic-seam consistency of LOADED bathymetry, through the real setup.
 !!
-!! A bathymetry that does not come from a formula — the NetCDF file loader
-!! (`[ocean.topo] topo_config = "file"`) or the API's staged array
-!! (`rdb_ocean_stage_bathymetry`) — has only its physical interior defined;
-!! the ghosts are filled by CONSTANT EXTRAPOLATION of the nearest edge
-!! column.  On a periodic-x domain that is the wrong value at the seam: the
-!! west ghosts must hold the EAST edge columns and vice versa.  The engine
-!! re-wraps `b` before the first step, but a setup-time consumer that ran
-!! before that wrap kept a copy of the extrapolated ghosts — the
-!! pressure-gradient force's own bathymetry (`ocean_pressure_force_t%b`,
-!! which FV-MOM6 and gprime read at every face to place the bottom
-!! interface).  The symptom is a spurious jet on the seam face: 1.9 m/s
-!! within three hours on the 1-degree global probe, following the seam when
-!! the grid is shifted.
+!! A bathymetry not built from a formula (NetCDF loader `topo_config = "file"`, or
+!! `rdb_ocean_stage_bathymetry`) has only its interior defined; the ghosts are
+!! constant-extrapolated from the nearest edge. On a periodic-x domain the west ghosts
+!! must hold the EAST edge columns. The engine re-wraps `b` before the first step, but a
+!! setup-time consumer that ran earlier keeps the extrapolated ghosts (the PGF's
+!! `ocean_pressure_force_t%b`). Symptom: a spurious jet on the seam face.
 !!
-!! The gate is SHIFT INVARIANCE, the defining property of a periodic
-!! direction: run A over a bathymetry with a 400 m cliff at the seam, run B
-!! over the same bathymetry rolled by `nx/2` (the cliff now in the interior,
-!! the seam on a smooth ramp); after `N_STEPS` the rolled-back B must equal
-!! A.  The ocean is linearly stratified on sigma layers over the ramp, so it
-!! moves (sloping isopycnals — that motion is the same physics in both runs
-!! and is what makes the comparison non-vacuous), and the rolled comparison
-!! does not care that the motion is not zero.  A stale seam ghost shows up
-!! as a difference concentrated on the seam faces.
+!! Gate is SHIFT INVARIANCE: run A over a bathymetry with a 400 m cliff at the seam, run B
+!! over the same bathymetry rolled by `nx/2`; after `N_STEPS` the rolled-back B must equal A.
+!! The sigma-layer stratification over the ramp makes the ocean move, so the comparison is
+!! not vacuous. A stale seam ghost shows up as a difference on the seam faces.
+!! A uniform-density rest test would not catch it: a depth-uniform spurious PGF is removed
+!! by the split's barotropic correction.
 !!
-!! A uniform-density rest test would NOT catch it: a depth-uniform spurious
-!! PGF is exactly what the split's barotropic correction removes, so only
-!! the baroclinic (stratified) part of the seam error survives.
-!!
-!! The file cases write their NetCDF under `tmp_local_artifacts/` (ctest's
-!! working directory is the build's `tests/`), per the repo artifact rule.
-!!
+!! File cases write NetCDF under `tmp_local_artifacts/` (ctest runs in the build's `tests/`).
 !! Own ctest binary: `rdb_ocean_api` keeps one live handle per process.
 module test_ocean_periodic_seam_file
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer

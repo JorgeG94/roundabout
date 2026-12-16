@@ -177,25 +177,16 @@ contains
    end subroutine test_tracer_zero
 
    subroutine test_tracer_vanishing_layer(error)
-      !! Regression for the Fox-Kemper × windowed-tracer-advect conservation
-      !! leak (root cause: vdiff dropped tracer mass at vanishing layers).
+      !! Regression for the Fox-Kemper x windowed-tracer-advect conservation leak: vdiff
+      !! dropped tracer mass at vanishing layers. A thin z* surface layer can reach h ≤ 0 on an
+      !! intermediate RK2 stage: setting its concentration to 0 would discard its tracer mass,
+      !! and the raw 1/h in the tridiagonal coefficients would corrupt the whole column.
       !!
-      !! A thin z* surface layer can be driven to h ≤ 0 on an intermediate
-      !! RK2 stage by the combined FK + resolved transport (Lagrangian,
-      !! before the ALE remap relayers it).  The pre-fix code set the
-      !! concentration of any h ≤ 0 layer to 0 (`T = 0 ⇒ hTr = T·h = 0`),
-      !! SILENTLY discarding that layer's frozen tracer mass — and the raw
-      !! 1/h in the tridiagonal coefficients corrupted the WHOLE column's
-      !! solve, so even the thick neighbour layers lost mass (~5%/day leak
-      !! on the kitchensink).
-      !!
-      !! The fix floors the per-layer thickness to H_VANISHED in BOTH the
-      !! matrix and the T↔hTr conversion, and zeroes the diffusive flux at
-      !! any interface touching a vanishing layer — so a collapsed layer is
-      !! decoupled and its tracer mass is preserved EXACTLY while its thick
-      !! neighbours conserve among themselves.  This asserts the
-      !! live-layer column content Σ(h·c) is conserved to round-off
-      !! and the vanishing layer keeps its (stale) concentration.
+      !! Thickness is floored to H_VANISHED in both the matrix and the T↔hTr conversion, and the
+      !! diffusive flux is zeroed at any interface touching a vanishing layer. The collapsed layer
+      !! is decoupled and keeps its tracer mass exactly, while its thick neighbours conserve among
+      !! themselves. Asserts the live-layer content Σ(h·c) is conserved to round-off, and the
+      !! vanishing layer keeps its (stale) concentration.
       use rdb_constants, only: H_VANISHED
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

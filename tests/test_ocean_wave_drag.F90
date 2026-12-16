@@ -1,41 +1,27 @@
-!! Barotropic linear (Rayleigh) wave drag (Egbert & Ray 2001; Jayne & St
-!! Laurent 2001) — the bulk energy sink for the barotropic tide.
+!! Barotropic linear (Rayleigh) wave drag (Egbert & Ray 2001; Jayne & St Laurent 2001): the bulk
+!! energy sink for the barotropic tide.
 !!
-!! `[ocean.bt] wave_drag` folds a static per-face piston-velocity map
-!! `r_H(x,y)` [m/s] into `bt_rem_u/v` (`compute_bt_rem_wave_drag` in
-!! `rdb_barotropic_coupling`), composing multiplicatively with the existing
-!! `substep_drag` seam.  These tests drive the REAL
-!! `barotropic_substep_nonlinear_interior` (not just the coefficient
-!! formula) because the sharpest failure modes here are (a) `bt_rem`
-!! compounding geometrically across outer steps when `substep_drag` is off
-!! (the trap `reset_bt_rem` exists to prevent — see
-!! its docstring), and (b) a closure that silently scalarises
-!! its spatial map (see `docs/RDB_PHYSICS_PLAN.md` trap #11).
+!! `[ocean.bt] wave_drag` folds a static per-face piston-velocity map `r_H(x,y)` [m/s] into
+!! `bt_rem_u/v` (`compute_bt_rem_wave_drag`), composing multiplicatively with the `substep_drag`
+!! seam. The tests drive the REAL `barotropic_substep_nonlinear_interior`, because the sharpest
+!! failure modes are (a) `bt_rem` compounding across outer steps when `substep_drag` is off (the
+!! trap `reset_bt_rem` prevents), and (b) a closure silently scalarising its spatial map.
 !!
-!! Cases (§9 of `PLAN_PR29_wave_drag.md`):
-!!   1. `wave_drag_off_bitident`      — r_H≡0 (either enable state) must be
-!!      EXACTLY bit-identical to wave_drag disabled, for both
-!!      substep_drag=T/F, proving the new dispatch branches are true no-ops
-!!      when inert.
-!!   2. `wave_drag_plumbing_reaches_state` — `configure_ocean_wave_drag`
-!!      actually writes `bt_work%lwd_enable` + `lwd_drag_u/v` (the wire, not
-!!      just the ends — CLAUDE.md "trap #3").
-!!   3. `free_decay_matches_closed_form` — uniform r_H: closed-form
-!!      backward-Euler decay, round-off exact.
-!!   4. `spatial_structure_survives`  — two-decade ramp in r_H, each face
-!!      decays at its OWN local rate (round-off exact at step 1, before any
-!!      spatial feedback can develop).
-!!   5. `wave_drag_no_compounding`    — substep_drag off: two independent
-!!      fills of `bt_rem` from the SAME state must give the SAME factor, not
-!!      its square.
-!!   6. `composes_with_substep_drag` — both on: bt_rem is the exact product
-!!      of the two independent closed-form factors.
-!!   7. `energy_identity_exact`      — the exact discrete backward-Euler
-!!      energy identity, KE monotonicity, and first-order dt convergence of
-!!      the recovered decay rate to r_H/H.
-!!   8. `roughness_proxy_structure`  — the `form="roughness_proxy"` filler
-!!      puts drag on a ridge's FLANKS (max |grad b|), ~0 on the flat plain,
-!!      0 on land + the ghost ring, and respects the `h2_max` ceiling.
+!! Cases:
+!!   1. `wave_drag_off_bitident`: r_H ≡ 0 (either enable state) is bit-identical to wave_drag
+!!      disabled, for substep_drag on and off: the dispatch branches are no-ops when inert.
+!!   2. `wave_drag_plumbing_reaches_state`: `configure_ocean_wave_drag` writes `bt_work%lwd_enable`
+!!      and `lwd_drag_u/v` (the wire, not just the ends).
+!!   3. `free_decay_matches_closed_form`: uniform r_H: closed-form backward-Euler decay, round-off.
+!!   4. `spatial_structure_survives`: two-decade ramp in r_H; each face decays at its OWN local
+!!      rate (round-off exact at step 1, before spatial feedback can develop).
+!!   5. `wave_drag_no_compounding`: substep_drag off: two independent fills of `bt_rem` from the
+!!      SAME state give the SAME factor, not its square.
+!!   6. `composes_with_substep_drag`: both on: bt_rem is the exact product of the two factors.
+!!   7. `energy_identity_exact`: the exact discrete backward-Euler energy identity, KE
+!!      monotonicity, and first-order dt convergence of the decay rate to r_H/H.
+!!   8. `roughness_proxy_structure`: `form="roughness_proxy"` puts drag on a ridge's FLANKS
+!!      (max |grad b|), ~0 on the flat plain, 0 on land and the ghost ring, within `h2_max`.
 module test_ocean_wave_drag
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

@@ -1,45 +1,24 @@
-!! The PGF reference densities must follow the SINGLE configured ρ₀.
+!! The PGF reference densities must follow the SINGLE configured rho_0.
 !!
-!! The defect these pin
-!! --------------------
-!! `ocean_pressure_force_t` carries two reference densities — `rho0`, the
-!! Boussinesq divisor in `du/dt = −(1/ρ₀)·∂p/∂x`, and `rho_ref`, the baseline
-!! subtracted from layer densities when building the FV_MOM6 `pa` anomaly
-!! stack (also the `g·ρ_ref/ρ₀` surface value in `compute_pbce`).  Both were
-!! declared `= 1035.0_wp` and `configure_ocean_pgf` assigned NEITHER, while
-!! the EOS took its ρ₀ from `[ocean.ic] rho_0`.  An input setting
-!! `rho_0 /= 1035` therefore ran an equation of state and a pressure gradient
-!! on two different reference densities, silently — no warning, no fail-loud,
-!! just a pressure gradient scaled by `1035/ρ₀_configured`.
+!! `ocean_pressure_force_t` has two reference densities: `rho0` (the Boussinesq divisor in
+!! du/dt = -(1/rho0) dp/dx) and `rho_ref` (the baseline subtracted from layer densities for
+!! the FV_MOM6 `pa` anomaly stack). Both must equal the EOS rho0 (`[ocean.ic] rho_0`). A
+!! mismatch runs the EOS and the PGF on different references without a warning, and scales
+!! the PGF by 1035/rho0_configured.
 !!
 !! Cases
 !! -----
-!!   * `configured_rho0_reaches_both_pgf_reference_densities` — the plumbing
-!!     proper.  A config with `rho_0 = 1000` (3.5 % off the default, so a
-!!     dropped assignment cannot hide in round-off) is driven through the
-!!     production path (`init_from_config` → `configure_ocean_pgf`), and both
-!!     `rho0` and `rho_ref` are asserted equal to `eos%rho0` — the single ρ₀
-!!     of record.  NON-VACUITY: the configured value is asserted to differ
-!!     from the type default first, so the check cannot pass by both sides
-!!     being 1035.
-!!   * `two_column_pgf_answer_uses_the_configured_rho0` — the analytical arm.
-!!     The SAME configured state is given a two-column hydrostatic field
-!!     (flat bed, every column the same layer thickness so the `z_centre`
-!!     correction vanishes identically, a horizontal density contrast across
-!!     each face) and run through `ocean_pressure_force_compute`.  With
-!!     uniform thickness the FV_LITE face expression collapses to the exact
-!!     two-column hydrostatic form
-!!
-!!         dpdx(i,k) = −(1/ρ₀) · (p_c(i,k) − p_c(i−1,k)) / dx
-!!         p_c(k) = ½(p_edge(k) + p_edge(k+1)),  p_edge(nz+1) = 0,
-!!         p_edge(k) = p_edge(k+1) + g·ρ(k)·h(k)
-!!
-!!     whose ONLY ρ₀ dependence is the `1/ρ₀` prefactor — `p_edge` is built
-!!     from `ρ(k)·h(k)` alone.  The kernel answer is asserted against that
-!!     closed form evaluated at the CONFIGURED ρ₀, to round-off.
-!!     NON-VACUITY: the same closed form evaluated at the old hard-coded
-!!     1035 is asserted to be resolvably different, so the tolerance is
-!!     proven to discriminate the two.
+!!   * `configured_rho0_reaches_both_pgf_reference_densities`: `rho_0 = 1000` (3.5 % off the
+!!     default, so a dropped assignment cannot hide in round-off) through
+!!     `init_from_config` -> `configure_ocean_pgf`. Both `rho0` and `rho_ref` must equal
+!!     `eos%rho0`. The configured value is first asserted to differ from the type default,
+!!     so the check cannot pass with both sides at 1035.
+!!   * `two_column_pgf_answer_uses_the_configured_rho0`: analytic check. A flat-bed,
+!!     uniform-thickness two-column hydrostatic state with a horizontal density contrast has
+!!     the closed form dpdx(i,k) = -(1/rho0) (p_c(i,k) - p_c(i-1,k)) / dx, where p_edge is
+!!     built from rho(k)*h(k) alone, so rho0 enters only through the 1/rho0 prefactor. The
+!!     kernel must match that form at the configured rho0 to round-off. The same form at
+!!     1035 must differ resolvably, so the tolerance discriminates the two.
 module test_ocean_pgf_rho_ref
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
