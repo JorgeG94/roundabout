@@ -265,7 +265,8 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
           "${CMAKE_Fortran_FLAGS} -fopenmp -fdo-concurrent-to-openmp=host")
       message(STATUS "LLVM Flang OpenMP host "
                      "(-fopenmp -fdo-concurrent-to-openmp=host)")
-      # Host OpenMP lowering: reductions run unordered (see the gfortran branch).
+      # Host OpenMP lowering: reductions run unordered (see the gfortran
+      # branch).
       list(APPEND RDB_COMPILE_DEFS RDB_UNORDERED_REDUCE)
     endif()
   elseif(RDB_ENABLE_GPU)
