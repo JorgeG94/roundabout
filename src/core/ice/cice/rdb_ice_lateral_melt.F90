@@ -24,47 +24,24 @@ module rdb_ice_lateral_melt
    ! Physics: Maykut and Perovich (1987, JGR 92 7032); Steele (1992, JGR 97
    ! 17729).
    !
-   !! **Physics.**  Floes melt at their edges at the speed
-   !! `wlat = m1 * dT**m2` (`dT = max(Tw - Tf, 0)`, `m1 = 1.6e-6 m/s/K**m2`,
-   !! `m2 = 1.36`; Maykut and Perovich 1987).  For floes of effective diameter
-   !! `D` and shape factor `alpha` the fraction of ice area lost in one step
-   !! is `rside = pi * wlat * dt / (alpha * D)` (Steele 1992), clipped to
-   !! [0, 1].  `rside` multiplies the area and the ice and snow volumes of
-   !! every category alike (no floe-size distribution); the intensive tracers
-   !! (surface temperature, enthalpies, salinity) are unchanged, i.e. the
-   !! energy per unit volume is constant while the energy per unit area falls.
+   !! **Physics.** Floes melt at their edges at `wlat = m1 * dT**m2` (`dT = max(Tw - Tf, 0)`, `m1 = 1.6e-6 m/s/K**m2`,
+   !! `m2 = 1.36`; Maykut and Perovich 1987). For effective diameter `D` and shape factor `alpha`, the fraction
+   !! of area lost per step is `rside = pi * wlat * dt / (alpha * D)` (Steele 1992), clipped to [0, 1].
+   !! `rside` scales the area and the ice and snow volumes of every category alike; intensive tracers are unchanged.
    !!
-   !! **Split with the basal-heat routine (`rdb_ice_basal_heat`).**  This module owns the
-   !! pure `rside` function and the application.  It does NOT own the gates
-   !! (`aice > puny`, melt potential `frzmlt < 0`), the basal flux `fbot`, or the
-   !! limiter that scales `fbot` and `rside` together so the melt energy never
-   !! exceeds the ocean's melt potential: those stay with the vertical-thermo
-   !! flux-balance routine, which calls `ice_lateral_rside` and then applies
-   !! its limiter factor to the result before calling the application here.
-   !! Hand-off to that routine: in gated-off cells (`aice <= puny`, `frzmlt >= 0`)
-   !! it must write `rside = 0` AND `wlat = 0` (upstream returns before setting
-   !! `wlat` when `rside` clips to 0); it must compute the lateral heat flux
-   !! `fside` from the state at the TOP of the vertical-thermo step, before any
-   !! melt of this step.
+   !! **Split with `rdb_ice_basal_heat`.** This module owns `rside` and its application, not the gates, `fbot`, or
+   !! the limiter that scales `fbot` and `rside` together. That routine must write `rside = 0` AND `wlat = 0` in
+   !! gated-off cells (upstream leaves `wlat` unset when `rside` clips to 0), and compute `fside` before any melt.
    !!
-   !! **Flux contract (per unit CELL area, per second, every producer ADDS).**
-   !! With `v`, `vs` the ice and snow volumes before the melt, summed over the
-   !! categories:
-   !! `fresh += (rhoi*v + rhos*vs) * rside / dt` (> 0, into the ocean),
-   !! `fsalt += rhoi * v * ice_ref_salinity * 1e-3 * rside / dt` (> 0),
-   !! `fhocn += [sum_k qice_k*v/nilyr + sum_k qsno_k*vs/nslyr] * rside / dt`
-   !! (< 0: the melt energy is taken from the ocean), `meltl += v * rside` [m].
-   !! `aice0` is not updated here; the caller re-aggregates after the whole
-   !! thermodynamic tail.  `rside == 0` is a bitwise no-op.
+   !! **Flux contract** (per unit CELL area and second; every producer ADDS; `v`, `vs` = ice and snow volumes before
+   !! the melt, summed): `fresh += (rhoi*v + rhos*vs)*rside/dt` (> 0), `fsalt += rhoi*v*ice_ref_salinity*1e-3*rside/dt`
+   !! (> 0), `fhocn += [sum qice*v/nilyr + sum qsno*vs/nslyr]*rside/dt` (< 0), `meltl += v*rside` [m]. `aice0` is
+   !! not updated here (the caller re-aggregates). `rside == 0` is a bitwise no-op.
    !!
-   !! **Dropped.**  Floe-size-distribution lateral melt, ponds, aerosols,
-   !! isotopes, biogeochemistry and the prognostic-salinity salt flux
-   !! (`saltflux_option = "prognostic"`): none is carried.
+   !! **Dropped.** Floe-size lateral melt, ponds, aerosols, isotopes, biogeochemistry, prognostic salt flux.
    !!
-   !! **Errors (`ierr` bits, OR-ed in, never an abort).**  `ICE_ERR_NONFINITE`:
-   !! a non-finite input (the cell is left untouched); `ICE_ERR_AICE_RANGE`:
-   !! `rside` outside [0, 1]; `ICE_ERR_AICEN_NEG`: a category area below
-   !! `-puny`.  In the last two the cell is also left untouched.
+   !! **Errors (`ierr` bits).** `ICE_ERR_NONFINITE`: non-finite input (cell untouched); `ICE_ERR_AICE_RANGE`: `rside`
+   !! outside [0, 1]; `ICE_ERR_AICEN_NEG`: category area below `-puny`. The last two leave the cell untouched.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_constants, only: wp

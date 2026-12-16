@@ -1,34 +1,22 @@
 module rdb_ice_evp_c
-   !! C-grid elastic-viscous-plastic sea-ice dynamics, strain diagnostics and
-   !! `ice_evp_c_step`. Normal stresses are at T, shear stress at corners,
-   !! and velocities at E/N faces. The rheology follows Hibler (1979) and
-   !! EVP relaxation follows Hunke and Dukowicz (1997), with the revised
-   !! option of Bouillon et al. (2013). Metric terms: Hunke and Dukowicz
-   !! (2002); tensile strength: Konig Beatty and Holland (2010); regularization
-   !! and caps: Hunke (2001), Kreyscher et al. (2000); C-grid discretization:
-   !! Kimmritz et al. (2016), Lemieux et al. (2024). See NOTICE for CICE6
-   !! attribution.
+   !! C-grid elastic-viscous-plastic sea-ice dynamics, strain diagnostics and `ice_evp_c_step`. Normal
+   !! stresses at T, shear at corners, velocities at E/N faces. Rheology: Hibler (1979); EVP relaxation:
+   !! Hunke and Dukowicz (1997), revised per Bouillon et al. (2013). Metric terms: Hunke and Dukowicz (2002);
+   !! tensile strength: Konig Beatty and Holland (2010); regularization and caps: Hunke (2001), Kreyscher et
+   !! al. (2000); C-grid: Kimmritz et al. (2016), Lemieux et al. (2024). See NOTICE for CICE6 attribution.
    !!
-   !! Each subcycle computes corner strain, T stresses, corner stress, then
-   !! stress divergence and momentum. Face velocity pairs ping-pong; kernels
-   !! use masks, explicit-shape arrays and no host data motion.
+   !! Each subcycle: corner strain, T stresses, corner stress, stress divergence, momentum. Face velocity
+   !! pairs ping-pong; kernels use masks and explicit-shape arrays, no host data motion.
    !!
-   !! Refresh the latest face pair after preparation and every subcycle:
-   !! duplicate owned seam faces, exchange, periodic-wrap, then fold. T and
-   !! corner stresses are recomputed from haloed faces, not exchanged. At the
-   !! tripolar fold vectors negate and scalars (including shear stress and
-   !! vorticity) copy; the east half of the duplicated north-face row owns
-   !! the values and the west half is projected (the odd self-mirror is zero).
-   !! East/north faces of the last owned cell are authoritative; west/south
-   !! seam faces are duplicates. At least three halo cells are required.
-   !! Ghost images are bitwise, but independently computed
-   !! corner stresses can differ by round-off, so symmetry tests use tolerance.
+   !! **Halo.** Refresh the latest face pair after preparation and every subcycle: duplicate owned seam faces,
+   !! exchange, periodic-wrap, fold. T and corner stresses are recomputed from haloed faces, not exchanged.
+   !! At the tripolar fold vectors negate and scalars copy. East/north faces of the last owned cell are
+   !! authoritative. At least three halo cells are required. Ghost images are bitwise, but corner stresses
+   !! can differ by round-off, so symmetry tests need a tolerance.
    !!
-   !! The engine uses the ocean fold through `ice_halo_faces`; the standalone
-   !! `evp_fold_faces_impl` is checked against it by `test_cice_cgrid_metrics`.
-   !! Metric-consistent corner lengths are required for zero solid-body
-   !! strain on a sphere. Non-finite or over-cap face velocity sets
-   !! `ICE_ERR_DYN_VEL`; non-finite viscosity inputs are not silently clamped.
+   !! The engine folds through `ice_halo_faces`; `evp_fold_faces_impl` is checked against it by
+   !! `test_cice_cgrid_metrics`. Metric-consistent corner lengths give zero solid-body strain on a sphere.
+   !! Non-finite or over-cap face velocity sets `ICE_ERR_DYN_VEL`; non-finite viscosity is not clamped.
    use, intrinsic :: iso_fortran_env, only: int8, int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -152,20 +140,12 @@ contains
    subroutine evp_strain_u_impl(nx, ny, is, ie, js, je, e_factor, avg_strength, u, v, earea, narea, &
                                 dxE, dyN, dxU, dyU, ratiodxN, ratiodxNr, ratiodyE, ratiodyEr, epm, npm, uvm, &
                                 imask, shearU, deltaU)
-      !! K1.  Shear strain rate x corner area, `shearU`, at
-      !! `U(is-2:ie+1, js-2:je+1)` where the corner carries ice (the ice-free
-      !! corners were zeroed once in the preparation and are skipped);
-      !! with `avg_strength` also `deltaU = sqrt(div^2 + e_factor (tension^2
-      !! + shear^2))`.  The tangential velocities at the corner (and, for
-      !! `deltaU`, at the four surrounding faces) are interpolated here from
-      !! `(u, v)` with the same expressions as `evp_average_impl`, so no
-      !! averaged array is read.  The C-grid lateral boundary condition is the
-      !! `ratiodxN` / `ratiodyE` extrapolation of the tangential face
-      !! velocities (a closed face contributes the mirrored (sign-reversed)
-      !! value of the open one, so the wall-parallel velocity vanishes at a
-      !! straight wall: NO slip, Hunke and Dukowicz (2002) / Lemieux et al.
-      !! (2024)).  It acts at the corners where at least two of the four T
-      !! cells are wet.
+      !! K1. Shear strain rate x corner area, `shearU`, at `U(is-2:ie+1, js-2:je+1)` where the corner carries
+      !! ice; with `avg_strength`, `deltaU = sqrt(div^2 + e_factor (tension^2 + shear^2))`. Tangential velocities
+      !! are interpolated here with the `evp_average_impl` expressions (no averaged array is read). The lateral
+      !! condition is the `ratiodxN`/`ratiodyE` extrapolation: a closed face contributes the mirrored value, so
+      !! the wall-parallel velocity vanishes at a wall (NO slip; Hunke and Dukowicz 2002). Acts at corners
+      !! where at least two of the four T cells are wet.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), value :: e_factor
       logical, value :: avg_strength
@@ -342,20 +322,13 @@ contains
                                 uo, vo, un, vn, earea, narea, epm, npm, dxE, dyE, dxN, dyN, dxU, dyU, dxT, dyT, &
                                 earear, narear, stresspT, stressmT, stress12U, imask, aiE, aiN, emassdti, &
                                 nmassdti, fmE, fmN, forcexE, forceyN, uinit, vinit, uocnE, vocnE, uocnN, vocnN)
-      !! K4.  For the owned faces `E(is:ie, js:je)` and `N(is:ie, js:je)`
-      !! where they carry ice: the stress divergence (a local scalar, with
-      !! the rheology dropped where `free_drift` and the concentration is
-      !! below `rheo_amin`) and the momentum update
-      !!   `u = (ccb v_t + cc1)/cca`, `v = (-ccb u_t + cc2)/cca`,
-      !!   `cca = (brlx + revp) m/dt + vrel cosw`, `ccb = f m + sgn(f) vrel sinw`,
-      !!   `cc1 = strint + force + vrel water + (m/dt)(brlx u + revp u_init)`
-      !! with `vrel = a rho_w C_w |u_ocn - u|` evaluated at the old velocity
-      !! and `(u_t, v_t)` the tangential components interpolated from the OLD
-      !! velocity here (same expressions as `evp_average_impl`).  Ping-pong: the
-      !! old pair `(uo, vo)` is only read, the new pair `(un, vn)` only written at
-      !! the ice faces; at every other face `(un, vn)` must already hold the old
-      !! value (the caller copies the pair once per step) and the ghost ring is the
-      !! caller's (wrap or halo exchange of `(un, vn)`, then swap).
+      !! K4. For owned faces `E`, `N` (`is:ie, js:je`) carrying ice: stress divergence (rheology dropped where
+      !! `free_drift` and concentration is below `rheo_amin`) and the momentum update
+      !!   `u = (ccb v_t + cc1)/cca`, `v = (-ccb u_t + cc2)/cca`, `cca = (brlx + revp) m/dt + vrel cosw`,
+      !!   `ccb = f m + sgn(f) vrel sinw`, `cc1 = strint + force + vrel water + (m/dt)(brlx u + revp u_init)`,
+      !! `vrel = a rho_w C_w |u_ocn - u|` at the old velocity; `(u_t, v_t)` interpolated from the old velocity.
+      !! Ping-pong: `(uo, vo)` is read, `(un, vn)` written at ice faces; elsewhere `(un, vn)` must already hold
+      !! the old value (caller copies once per step).
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), value :: revp, brlx, rhow, cw, cosw, sinw, rheo_amin
       logical, value :: free_drift
@@ -666,36 +639,14 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine evp_fold_faces_impl(nx, ny, ng, ni, nj, u, v)
-      !! Tripolar north fold of the face pair `(u, v)`: the
-      !! ghost rows above the fold line become the 180-degree-rotated image of
-      !! the rows below it (Murray 1996), the velocity being a true vector
-      !! (both components change sign).  Same maps as the ocean's
-      !! `fold_north_u_face` / `fold_north_v_face` (`rdb_ocean_fold`, the
-      !! contract lives there; this copy keeps the standalone ice library free
-      !! of the ocean; `test_cice_cgrid_metrics` pins it bitwise against them):
-      !!
-      !!   * `u(i, j) = -u(2 ng + ni + 2 - i, 2 ng + 2 nj + 1 - j)` for
-      !!     `j > ng + nj` (an x-face never lies on the fold line);
-      !!   * `v(i, j) = -v(2 ng + ni + 1 - i, 2 ng + 2 nj + 2 - j)` for
-      !!     `j > ng + nj + 1`;
-      !!   * the fold-line row `j = ng + nj + 1` of `v` (the NORTH face of the
-      !!     last physical T row, a face stored twice: slot `i` and slot
-      !!     `i' = 2 ng + ni + 1 - i`, seen from the two sides of the seam with
-      !!     opposite orientation) is projected: the EAST half (the slot the
-      !!     solver computed last, the source) overwrites the WEST half with its
-      !!     negative, so `v(i) = -v(i')` holds exactly after every call; the
-      !!     self-conjugate column of an odd `ni` is zeroed.
-      !!
-      !! ONE launch over `(d = 0:ng, i = 1:nx)`: `d = 0` is the fold-row projection of `v`,
-      !! `d >= 1` writes the ghost rows `u(i, je + d)` and `v(i, je + 1 + d)`, `je = ng + nj`.
-      !! The branch on `d` is uniform along `i` (no in-loop edge test of the vectoriser gotcha).
-      !! Race freedom: every halo row reads owned rows `<= je` only; the projection reads the
-      !! EAST half of the fold row and writes the WEST half (no thread writes an east slot);
-      !! the written rows (`u` rows `>= je+1`, `v` rows `>= je+2`, the west half of `v` row
-      !! `je+1`) are disjoint from everything read.  The column `u(nx+1, :)` is NOT written
-      !! (the solver never reads `u(1,:)` or `u(nx+1,:)`: its widest read is `is-2 .. ie+3`);
-      !! the source column `u(nx+1, owned rows)` of the `i = 1` thread is the wrapped ghost.
-      !! The periodic wrap of the columns MUST come first.
+      !! Tripolar north fold of the face pair `(u, v)` (Murray 1996): ghost rows above the fold line are the
+      !! 180-degree-rotated image of the rows below, a true vector. Same maps as the ocean's
+      !! `fold_north_u_face`/`fold_north_v_face` (`rdb_ocean_fold`; `test_cice_cgrid_metrics` pins this copy to them).
+      !!   * `u(i,j) = -u(2ng+ni+2-i, 2ng+2nj+1-j)` for `j > ng+nj`; `v(i,j) = -v(2ng+ni+1-i, 2ng+2nj+2-j)` for `j > ng+nj+1`.
+      !!   * The fold row `j = ng+nj+1` of `v` (a face stored twice) is projected: the EAST half (the solver's
+      !!     source) overwrites the WEST half with its negative; an odd `ni` self-conjugate column is zeroed.
+      !! One launch over `(d = 0:ng, i = 1:nx)`, the `d` branch uniform along `i`. Race free: the projection
+      !! reads the east half and writes the west half. The periodic column wrap MUST come first.
       integer, intent(in) :: nx, ny, ng, ni, nj
       real(wp), intent(inout) :: u(nx + 1, ny), v(nx, ny + 1)
       integer :: i, d, fsum, jsum_u, isum_v, jsum_v, jfold, ilo, p, pm
@@ -866,21 +817,12 @@ contains
                              aice, vice, vsno, aice_init, aice0, aicen, vicen, &
                              fcorE, fcorN, strairxE, strairyN, ss_tltxE, ss_tltyN, &
                              uocnE, vocnE, uocnN, vocnN, u, v, ice_err, fold)
-      !! One dynamics step: preparation, `ndte` EVP subcycles, deformation
-      !! rates and ice-ocean stress.  Single rank: the periodic wrap of the
-      !! face pair is local (`wrap_x`, `wrap_y`) and, with `fold`, the tripolar
-      !! north fold follows each wrap (`ice_evp_c_fold_faces`; the T-cell state
-      !! `aice, vice, vsno, aice0, aicen, vicen` must carry folded ghost rows,
-      !! the caller's job); the multi-rank exchange is the caller's
-      !! (`ice_evp_c_prep`, `ice_evp_c_substep`, `ice_evp_c_average`,
-      !! `ice_evp_c_finish` with `ice_halo_faces` in between; see the module
-      !! header).  The velocity, the five stresses
-      !! and the ice masks in `w` are the state carried between steps.
-      !! Arguments: see `ice_evp_c_prep` for the T-cell inputs and the forcing
-      !! at the faces; the metric arrays are the ice names of
-      !! `ice_cgrid_metrics_t` plus `dxT, dyT, tarea, tarear, hm`.
-      !! `uocnE/vocnE` and `uocnN/vocnN` are the two ocean-velocity
-      !! components at E and at N.
+      !! One dynamics step: preparation, `ndte` EVP subcycles, deformation rates and ice-ocean stress.
+      !! Single rank: the face-pair periodic wrap is local (`wrap_x`, `wrap_y`) and, with `fold`, the
+      !! tripolar fold follows each wrap; the T-cell state must carry folded ghost rows (caller's job).
+      !! Multi-rank: the exchange is the caller's (`ice_evp_c_prep`, `ice_evp_c_substep`, `ice_evp_c_average`,
+      !! `ice_evp_c_finish` with `ice_halo_faces` between; see the module header). `w` carries the velocity,
+      !! the five stresses and the ice masks between steps. `uocnE/vocnE`, `uocnN/vocnN`: ocean velocity at E and N.
       type(ice_evp_c_work_t), intent(inout) :: w
       type(ice_evp_c_const_t), intent(in) :: k
       integer, intent(in) :: nx, ny, ncat, is, ie, js, je

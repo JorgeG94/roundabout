@@ -1,33 +1,24 @@
 module rdb_ice_errors
    !! Device-side error registry of the sea-ice column physics.
    !!
-   !! Every ice column routine owns one `int32` word per cell (`ice_err(nx,ny)`,
-   !! zeroed at the start of each ice step) and ORs a bit into it where a
-   !! reference implementation would abort or warn.  A word is written only by
-   !! its own cell's work item, so the kernels stay race-free, and nothing
-   !! aborts inside a kernel.  After the step's kernels ONE host call to
-   !! `ice_err_reduce` folds the grid into an `ice_err_summary_t`: the OR of all
-   !! words, a per-bit cell count, and the first (lowest linear index) cell that
-   !! carries a FATAL bit.  The host then either aborts through `ice_err_enforce`
-   !! (FATAL bit present: first-offender dump, `error stop`) or prints the
-   !! COUNTED bits on the console line (`ice_err_counted_line`).
+   !! Every ice column routine ORs a bit into its cell's `int32` word `ice_err(nx,ny)` (zeroed each ice step)
+   !! where a reference implementation would abort or warn. Kernels never abort. After the kernels ONE host
+   !! call to `ice_err_reduce` folds the grid into an `ice_err_summary_t`: the OR of all words, a per-bit
+   !! cell count, and the first (lowest linear index) cell carrying a FATAL bit. The host then either aborts
+   !! through `ice_err_enforce` (first-offender dump, `error stop`) or prints the COUNTED bits
+   !! (`ice_err_counted_line`).
    !!
-   !! Bits are `ishft(1, n)` for `n = 0 .. ICE_NERR-1`; the registry below is the
-   !! single authority.  Class is FATAL (F) or COUNTED (C); bit 10
-   !! (`ICE_ERR_ITD_HBNEW_ORDER`) is COUNTED unless `ice_err_fatal_set` folds it into the fatal mask (a programmatic
-   !! switch of tests and benchmarks; there is no configuration knob).
+   !! Bits are `ishft(1, n)`, `n = 0 .. ICE_NERR-1`; the registry below is the single authority. Class is
+   !! FATAL (F) or COUNTED (C). Bit 10 (`ICE_ERR_ITD_HBNEW_ORDER`) is COUNTED unless `ice_err_fatal_set`
+   !! folds it into the fatal mask (a test-and-benchmark switch, no configuration knob).
    !!
-   !! Reduction layout. The grid is reduced in passes no wider than a few accumulators each (a
-   !! reduction kernel carrying many accumulators corrupts on the GPU build): pass 1 carries two
-   !! accumulators (`ior` mask, `min` first-offender index); the per-bit counters run
-   !! `ICE_ERR_PASS_WIDTH` bits per pass and only for chunks whose bits appear in the mask, so a
-   !! clean grid costs exactly one pass.
+   !! Reduction passes carry at most two accumulators each (a wider reduction corrupts on the GPU build);
+   !! the per-bit counters run `ICE_ERR_PASS_WIDTH` bits per pass, only for bits present in the mask, so a
+   !! clean grid costs one pass.
    !!
-   !! Multi-rank: `ice_err_reduce` ends in `combine_across_ranks`, which calls the collective
-   !! bound by `ice_err_set_combine` (the main library binds it, `rdb_ice_transport_seam_comm`;
-   !! a no-op on one rank): bitwise OR of `mask`, sum of `count`, minimum GLOBAL first-offender
-   !! index and the word of its owner, so every rank holds the same summary. Every rank must call
-   !! the reduction the same number of times.
+   !! Multi-rank: `ice_err_reduce` ends in a collective bound by `ice_err_set_combine` (a no-op on one rank):
+   !! bitwise OR of `mask`, sum of `count`, and the minimum GLOBAL first-offender index with its word, so
+   !! every rank holds the same summary. Every rank must call the reduction the same number of times.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use pic_logger, only: global_logger
    implicit none
@@ -147,12 +138,10 @@ contains
       !! (`rdb_ice_transport_seam_comm`). Call it on every rank with the same association before
       !! the first reduction of a step.
       !!
-      !! The binding is PROCESS-GLOBAL. The CICE-port step binds it at the top of every step
-      !! (collective when decomposed, null on one rank) and `engine_exit_data` unbinds it, so one
-      !! engine at a time is safe; two engines in one process share the binding of whichever
-      !! stepped last, and an engine dropped without `engine_exit_data` leaves the last binding
-      !! until the next CICE step rebinds it or `ice_cice_unbind` clears it. With nothing bound
-      !! (or one rank) `ice_err_reduce` is rank-local and calls no collective.
+      !! Bind (or, with `null()`, unbind) the cross-rank combination of `ice_err_reduce`. Call it on
+      !! every rank with the same association before the first reduction of a step.
+      !! The binding is PROCESS-GLOBAL: the last engine to step owns it; `engine_exit_data` unbinds it.
+      !! With nothing bound (or one rank) `ice_err_reduce` is rank-local and calls no collective.
       procedure(ice_err_combine_iface), pointer, intent(in) :: proc
 
       combine_hook => proc

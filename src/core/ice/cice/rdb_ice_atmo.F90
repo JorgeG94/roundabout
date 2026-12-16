@@ -28,68 +28,28 @@ module rdb_ice_atmo
    ! high-frequency momentum coupling Roberts et al. (2014, Ocean Modelling
    ! 79 28).
    !
-   !! **What it computes.**  For one ice surface (one cell and category) at the
-   !! start-of-step surface temperature `Tsf`: the bulk heat and moisture
-   !! transfer coefficients `shcoef` [W/m2/K] and `lhcoef` [W/m2 per kg/kg], the
-   !! wind stress on the ice `strx, stry` [N/m2, on the model axes] and the
-   !! potential-temperature and humidity differences `delt` [K], `delq`
-   !! [kg/kg].  All fluxes are positive downward.  The thermodynamics freezes
-   !! the coefficients and evaluates the surface fluxes itself
-   !! (`rdb_ice_thermo_shared`).
+   !! **Ice-surface Monin-Obukhov** flux for one ice surface (cell and category) at the start-of-step `Tsf`:
+   !! `shcoef` [W/m2/K], `lhcoef` [W/m2 per kg/kg], stress `strx, stry` [N/m2, model axes], `delt` [K], `delq` [kg/kg].
+   !! Fluxes are positive downward. Neutral first guess, then `natmiter` passes over `|z/L| <= 10`, stopping when
+   !! `|ustar - ustar_prev|/ustar <= atmiter_conv`. The neutral drag `rdn = kappa/ln(zref/iceruf)` is set once by
+   !! `ice_atm_params_finalize`. `highfreq`: wind floor 0.5 m/s, stress `rhoa*rd^2*|dU|*dU`; else floor 1 m/s,
+   !! stress `rhoa*ustar*rd*Uatm`. The sensible coefficient carries the windless `+1 W/m2/K` of Jordan et al. (1999).
    !!
-   !! **Algorithm** (neutral first guess, then `natmiter` Monin-Obukhov passes
-   !! in upstream's order: stability parameter at the momentum and scalar
-   !! heights, clamped to `|z/L| <= 10`; profile functions; shifted exchange
-   !! coefficients `rd, rh, re`; updated `ustar, tstar, qstar`).  The
-   !! iteration stops early when `|ustar - ustar_prev|/ustar <= atmiter_conv`.
-   !! The neutral drag is the constant-roughness `rdn = kappa/ln(zref/iceruf)`,
-   !! derived once per configuration by `ice_atm_params_finalize` into `atm%rdn`
-   !! (the kernel does no `iceruf` range check).
-   !! With `highfreq` the wind-speed floor is 0.5 m/s and the stress is
-   !! `rhoa*rd^2*|Uatm - Uice|*(Uatm - Uice)`; otherwise the floor is 1 m/s and
-   !! the stress is `rhoa*ustar*rd*Uatm`.  The sensible coefficient carries the
-   !! windless `+1 W/m2/K` of Jordan et al. (1999).
+   !! **Kept upstream quirks.** (1) `psi_stable(0) = +0.025` at `z/L = 0`, so the coefficient jumps across `delt = 0`.
+   !! (2) The stress is not normalised by the floored wind speed. (3) Surface saturation humidity is
+   !! `qqqice*exp(-TTTice/TsfK)`, as a divide.
    !!
-   !! **Kept upstream quirks.**  (1) The stable branch is used at exactly
-   !! `z/L = 0` and `psi_stable(0) = +0.025` (not 0), while the unstable
-   !! branch tends to 0 as `z/L -> 0-`, so the "neutral" drag is 0.5 percent
-   !! above `rdn^2` and the coefficient jumps across `delt = 0`.  (2) The stress
-   !! is not normalised by the floored wind speed (`strx = rhoa*ustar*rd*uatm`).
-   !! (3) The surface saturation humidity is `qqqice*exp(-TTTice/TsfK)` with a
-   !! divide (the thermodynamics routine multiplies by a reciprocal).
+   !! **Differences from upstream.** Ice branch only; no optional arguments or module globals; `atmbndy = 'similarity'`
+   !! only; no form drag, isotopes or 2 m diagnostics. Transcendentals are `rdb_sm_*`. The ice and open-ocean schemes
+   !! differ on purpose: do not share code.
    !!
-   !! **Differences from upstream.**  Ice branch only (the open-ocean branch is
-   !! the bulk-forcing module's); no optional arguments, no module globals;
-   !! `atmbndy = 'similarity'` only; no form drag; no isotopes; the 2 m
-   !! reference diagnostics `Tref, Qref, Uref` are dropped.  Every
-   !! transcendental is the reproducible `rdb_sm_*` body, so results do not
-   !! depend on the compiler's libm.  The ice and the open-ocean schemes differ
-   !! on purpose (constant roughness and Holtslag-de Bruin stable functions here;
-   !! polynomial drag and Businger-Dyer there); do not share code.
+   !! **Caveats.** (a) FMA contraction on GPU can flip `|z/L| ~ 1e-20` across zero (~0.5 percent stress), so
+   !! device-parity tolerances must allow it. (b) Five passes do not converge stable cases (as upstream).
+   !! (c) Below `zlvl ~ 7e-3 m` the drag denominator reaches zero. (d) Inputs come from `rdb_ice_atm_inputs`.
+   !! `ice_config_check` refuses `atmbndy`, `formdrag`, `calc_strair = .false.`, `natmiter < 0`, `iceruf` outside `(0, zref)`.
    !!
-   !! **Caveats for callers and later tests.**
-   !! (a) Near neutral the stable/unstable branch switch is a jump: `psi` goes
-   !! from 0 to +0.025 at `z/L = 0`.  `-0` is unreachable (`z/L` is a clamped
-   !! product), but FMA contraction on the GPU build against none on the CPU build
-   !! can put `|z/L| ~ 1e-20` on different sides of zero, a ~0.5 percent stress
-   !! difference; device-parity tolerances must allow for it.
-   !! (b) Five passes do not converge stable cases: the stress at `delt = +3 K` is
-   !! 4.4e-4 relative from the 50-pass answer (as upstream).
-   !! (c) Below `zlvl ~ 7e-3 m` the drag denominator reaches zero (as upstream).
-   !! (d) The input preparation (`rdb_ice_atm_inputs`, the `atm_prepare` hook) supplies: `potT`
-   !! and `rhoa` by the CICE fallback formulas (`potT = Tair*(1e5/p)^0.286`,
-   !! `rhoa = p/(287.058 (1 + 0.608 Qa) Tair)`); `zlvl = z_wind`, `zlvs = 10` fixed; winds
-   !! rotated to the model axes with `wind = hypot(uatm, vatm)`; under `highfreq` (OM3 uses
-   !! `.true.`) the T-averaged start-of-step ice velocity; per-category start-of-step `Tsfc`; the
-   !! `aicen_init > puny` gate; and the stress merged with weight `aicen_init`.
-   !! `ice_config_check` refuses `atmbndy /= similarity`, `formdrag`, `calc_strair = .false.`,
-   !! `natmiter < 0`, `iceruf` outside `(0, zref)` and `zlvl`/`zlvs <= iceruf`;
-   !! `ice_atm_params_finalize` runs after `iceruf` is read.
-   !!
-   !! **Errors.** A non-finite input, a non-positive `TsfK, potT, rhoa, zlvl, zlvs`, an unset
-   !! `atm%rdn`, or a non-finite output sets `ICE_ERR_NONFINITE` in `ierr` (OR-ed, never
-   !! cleared) and every output is returned as zero (never a laundered clamp). `natmiter <= 0`
-   !! leaves the neutral coefficients.
+   !! **Errors.** A non-finite input or output, a non-positive `TsfK, potT, rhoa, zlvl, zlvs`, or an unset `atm%rdn`,
+   !! sets `ICE_ERR_NONFINITE` in `ierr` (OR-ed) and every output is zero. `natmiter <= 0` keeps the neutral coefficients.
    !!
    !! Every procedure is `pure` with `!$acc routine seq`; scalars in, scalars out.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan

@@ -21,27 +21,20 @@ module rdb_ice_params
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and Untersteiner
    ! (1971); Hunke et al. (2015, CICE documentation, constants table).
    !
-   !! **Constants.** `ice_constants(set)` returns the physical constants of record as a plain
-   !! value type, built once on the host (no default initialisers, so it is safe to pass
-   !! `intent(in)` into device code). `ICE_CONSTANTS_ICEPACK` is the upstream code default
-   !! and the default set. `ICE_CONSTANTS_CESM` is the set a CESM-coupled build installs
-   !! through the CESM shared constants (ocean heat capacity 3996, `cp_ice` 2117.27, `Lfresh`
-   !! 3.337e5, `zvir` 0.608, `snowpatch` 0.005, `Tocnfrz = -34*0.054`, ...).
+   !! **Constants.** `ice_constants(set)` returns the physical constants of record as a plain value type, built once
+   !! on the host (safe to pass `intent(in)` into device code). `ICE_CONSTANTS_ICEPACK` is the upstream default;
+   !! `ICE_CONSTANTS_CESM` is the set a CESM build installs (ocean heat capacity 3996, `cp_ice` 2117.27,
+   !! `Lfresh` 3.337e5, `zvir` 0.608, `snowpatch` 0.005, `Tocnfrz = -34*0.054`).
    !!
-   !! **Kernels take constants from `p%c`** (the params bundle), never from
-   !! `ice_constants(set)`: configuration writes `ksno` and `snowpatch` into
-   !! `p%c`, so a fresh table lookup would silently drop those overrides.
+   !! **Kernels take constants from `p%c`**, never from `ice_constants(set)`: configuration writes `ksno` and
+   !! `snowpatch` into `p%c`, and a fresh lookup would silently drop those overrides.
    !!
-   !! **Tracer index model.**  The packed column is
-   !! `Tsfc | qice(1:nilyr) | qsno(1:nslyr) | sice(1:nilyr)`, top-down in the
-   !! ice (`k = 1` top).  Indices are pure functions of the layer counts (no
-   !! module-global mutable indices).  `ice_trcr_depend` gives each tracer's
-   !! weighting: 0 area, 1 ice volume, 2 snow volume.
+   !! **Tracer index model.** The packed column is `Tsfc | qice(1:nilyr) | qsno(1:nslyr) | sice(1:nilyr)`,
+   !! top-down (`k = 1` top). Indices are pure functions of the layer counts. `ice_trcr_depend`: 0 area,
+   !! 1 ice volume, 2 snow volume.
    !!
-   !! **Thermodynamics.**  Ice enthalpy `q` [J/m3 of ice, negative] and
-   !! temperature `T` [degC] are related through the layer's brine-pocket
-   !! melting temperature `Tmlt = -depressT*S` (Bitz and Lipscomb 1999 eqs.
-   !! 1-3, with the `cp_ocn*Tmlt` offset of the reference state).
+   !! **Thermodynamics.** Ice enthalpy `q` [J/m3 of ice, negative] and temperature `T` [degC] are related through
+   !! the brine melting temperature `Tmlt = -depressT*S` (Bitz and Lipscomb 1999, eqs. 1-3).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
