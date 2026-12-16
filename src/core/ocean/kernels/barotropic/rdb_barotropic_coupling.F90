@@ -81,37 +81,16 @@ contains
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms
       type(ocean_metrics_t), intent(in) :: metrics
-         !! REQUIRED — and required on purpose.  Under `[vcoord]
-         !! zfixed_closed_faces` a CLOSED layer carries no transport, so
-         !! it must not dilute the face mean either: the weight becomes
-         !! `h_face·open` and `ubt` is the OPEN-column depth mean.  That
-         !! is not a refinement, it is a consistency requirement: the
-         !! barotropic substep transports on `ubt·FA·dy_cu_bt` with
-         !! `dy_cu_bt` narrowed by the open fraction, so the `ubt` the
-         !! fast loop integrates ALREADY means "the open-column mean".
-         !! Deriving `ubt_at_n` from the full column would make the
-         !! fold's `Δu = ubt_end − ubt_at_n − dt·F_bt` a difference
-         !! between two different quantities — diluted by `0.5·h_live`
-         !! per one-sided-filler layer, which at a partial face is not
-         !! small.
+         !! REQUIRED. Under `[vcoord] zfixed_closed_faces` a closed layer carries no transport, so
+         !! the face mean is over the open column only (weight `h_face·open`, `ubt` = open-column
+         !! mean). Deriving `ubt_at_n` from the full column would make the fold's `Δu` mix two
+         !! quantities. It was optional once: a call site omitted it and silently took the
+         !! full-column branch (the `pred_corr` Coriolis-reference defect), so it is mandatory now.
          !!
-         !! This dummy was OPTIONAL for one release and that is exactly
-         !! how the `pred_corr` Coriolis-reference defect shipped: one
-         !! call site in `set_cor_ref_velocity` omitted it, silently took
-         !! the full-column branch, and the un-cancelled `f·(1−φ)·v̄`
-         !! forced every barotropic substep.  An optional argument that
-         !! silently changes the physics is a defect CLASS, not a defect;
-         !! passing it is now mandatory so a new call site cannot quietly
-         !! take the wrong branch.
-         !!
-         !! `metrics%use_closed_faces = .false.` (the default) ⇒ the
-         !! ORIGINAL loops run, textually unchanged (byte-identical).  The
-         !! open branch is written out in full rather than folded into the
-         !! original with a runtime `if` so that the default-path kernel
-         !! never NAMES `open_u`/`open_v` at all — with the knob off those
-         !! are `(1,1,1)` placeholders, and a placeholder indexed inside a
-         !! `do concurrent` is exactly the kind of thing that works on the
-         !! host and faults under `mem:separate`.
+         !! `metrics%use_closed_faces = .false.` (default) runs the ORIGINAL loops, byte-identical.
+         !! The open branch is a separate block so the default kernel never names `open_u`/`open_v`:
+         !! those are `(1,1,1)` placeholders, and indexing one inside `do concurrent` faults under
+         !! `mem:separate`.
 
       integer :: i, j, k, nx, ny, nz, nx_face, ny_face, il, ir, jl, jr
       logical :: use_upstream, use_open
@@ -291,18 +270,12 @@ contains
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms
       type(ocean_metrics_t), intent(in) :: metrics
-         !! REQUIRED, for the reason `derive_bt_from_layers` gives: an
-         !! optional dummy that silently selects the full-column branch is
-         !! how the `pred_corr` Coriolis-reference defect shipped.
+         !! REQUIRED, for the reason given in `derive_bt_from_layers`.
          !!
-         !! `metrics%use_closed_faces = .false.` (the default) ⇒ the
-         !! ORIGINAL full-column loops below run, textually unchanged
-         !! (byte-identical), and neither `open_*` nor `dy_cu_bt` is
-         !! named.  `.true.` ⇒ the open-column builder
-         !! `h_face_upstream_open_impl`, whose docstring derives why the
-         !! full-column sum is not merely imprecise there but makes the
-         !! barotropic transport disagree with the renormalised layer
-         !! transports by a factor up to ~2 at a staircase face.
+         !! `metrics%use_closed_faces = .false.` (default) runs the ORIGINAL full-column loops,
+         !! byte-identical, and names neither `open_*` nor `dy_cu_bt`. `.true.` selects
+         !! `h_face_upstream_open_impl`: the full-column sum would make the barotropic transport
+         !! disagree with the renormalised layer transports by up to ~2 at a staircase face.
 
       integer :: i, j, k, nx, ny, nz, nx_face, ny_face
       real(wp) :: h_sum, h_k
@@ -386,70 +359,16 @@ contains
                                              u_face, v_face, open_u, open_v, &
                                              por_u, por_v, dy_cu, dx_cv, &
                                              dy_cu_bt, dx_cv_bt, h_up_x, h_up_y)
-      !! OPEN-column upstream face thickness, for `upstream_h_face` under
-      !! `[vcoord] zfixed_closed_faces`.
+      !! OPEN-column upstream face thickness, for `upstream_h_face` under `[vcoord]
+      !! zfixed_closed_faces`.
       !!
-      !! ### What the barotropic transport has to equal
+      !! The barotropic transport must equal the open-column upstream transport the renormaliser
+      !! uses, else its `du` is nonzero. The substep multiplies by `dy_cu_bt`, which already carries
+      !! the open fraction, so a full-column sum is off by up to 2x at a staircase face.
       !!
-      !! Everything else on the barotropic path under closed faces already
-      !! means "the OPEN column": `derive_bt_from_layers` builds `ubt` as
-      !! `Σ_k u_k·h_up,k·open_k / Σ_k h_up,k·open_k` (upstream pick under
-      !! this knob), and the renormaliser hands the fast loop's `uhbt` to
-      !! the layers with weight `dy_cu·por·open` on the upstream PPM
-      !! thickness.  For a depth-uniform open-layer velocity `u` the layers
-      !! therefore carry `dy_cu·Σ_k h_up,k·por_k·open_k·u`, and the fast
-      !! loop must transport EXACTLY that, or the renormaliser's `du` is
-      !! not zero: `u_av = r·u` with `r` = (barotropic face depth)/(open
-      !! upstream depth), and the slow tendencies of the next stage are
-      !! evaluated on a velocity the barotropic mode never had.
-      !!
-      !! ### Why the full-column sum is wrong by O(1), not by round-off
-      !!
-      !! The fast loop transports `h_face_up·ubt·dy_cu_bt`, and
-      !! `dy_cu_bt = dy_cu·φ_c` carries the CENTRED open fraction
-      !! `φ_c = Σ h_c·por·open / Σ h_c` (`closed_faces_update_bt_widths`).
-      !! The full-column upstream sum `H_up` times `φ_c` is the open depth
-      !! only when `H_up = Σ h_c` — a flat face.  At a staircase face
-      !! between a deep column `H_D` and a shallow one `H_S` (`h_c` of a
-      !! layer live on one side only is `≈ h/2`):
-      !!
-      !! ```
-      !! φ_c        = H_S / ((H_D + H_S)/2)
-      !! from deep:    r = H_D·φ_c / H_S = 2·H_D/(H_D + H_S)    -> 2
-      !! from shallow: r = H_S·φ_c / H_S = 2·H_S/(H_D + H_S)    -> 0
-      !! ```
-      !!
-      !! (prototype: `python_prototypes/bt_upstream_zfixed/`).  Measured on
-      !! the 1-degree Southern Ocean (`zfixed_audit/bt_upstream_h_face`):
-      !! barotropic velocity 2.7 m/s by step 13 against 0.84 m/s knob-off,
-      !! then the `maxvel` clamp, then NaN at step 309; with the open
-      !! column it runs the 10 days at `En 5.709E-04` against the knob-off
-      !! `5.493E-04`.
-      !!
-      !! ### What is stored
-      !!
-      !! The substep multiplies `h_face_up` by the NARROWED width
-      !! `dy_cu_bt`, which already carries `φ_c`.  Storing the open sum
-      !! `s = Σ_k h_up,k·por_k·open_k` itself would count the open fraction
-      !! twice, so the stored value is the full-column EQUIVALENT
-      !!
-      !! ```
-      !! h_face_up = s · dy_cu / dy_cu_bt     ⇒   h_face_up·dy_cu_bt = s·dy_cu
-      !! ```
-      !!
-      !! which makes the fast-loop transport the open-column upstream
-      !! transport to round-off, on BOTH substep kernels, without touching
-      !! either (the hot nonlinear kernel receives `dy_cu_bt` as its only
-      !! width).  Read against the WIDTH the substep will actually use, so
-      !! it is exact whichever step `dy_cu_bt` was refreshed at.  A face
-      !! with `dy_cu_bt = 0` (every layer closed, or land) transports
-      !! nothing whatever is stored, and stores `s` (`= 0` when every layer
-      !! is closed).
-      !!
-      !! Porous barriers (`use_por`) enter `s` the way they enter the
-      !! renormaliser's weight; `por_u`/`por_v` are never indexed when
-      !! `.false.` (the caller hands over the mask as an inert,
-      !! device-present stand-in — see `compute_h_face_upstream`).
+      !! Stores `h_face_up = s·dy_cu/dy_cu_bt`, `s = Σ_k h_up,k·por_k·open_k`, so that
+      !! `h_face_up·dy_cu_bt = s·dy_cu` (storing `s` would count the open fraction twice). A face
+      !! with `dy_cu_bt = 0` stores `s`. `por_u`/`por_v` are never indexed when `.false.`.
       integer, intent(in) :: nx, ny, nz
       logical, intent(in) :: use_por
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -511,91 +430,16 @@ contains
    end subroutine h_face_upstream_open_impl
 
    pure subroutine sum_slow_tendencies_into_F_slow(bt_work, pgf, cor, hv, bd, ss, ms)
-      !! Sum the per-kernel slow-tendency scratch buffers into a
-      !! single (`bt_work%F_slow_u`, `bt_work%F_slow_v`) field per face per
-      !! layer.  Reads `pgf%dpdx_face`, `cor%pv_flux_x`, `hv%du_visc`,
-      !! `bd%du_drag`, `ss%du_stress` and their v counterparts —
-      !! all already at the matching u-face / v-face shape.  Each
-      !! kernel must have run its compute step before this is called.
-      !!
-      !! ## What this list IS (and what it is not)
-      !!
-      !! The five terms are the ADDITIVE layer-tendency buffers that
-      !! `run_stage_split` applies between the forcing assembly and
-      !! `apply_bt_correction`.  The depth mean of this sum becomes
-      !! `F_bt_u/v`, the frozen forcing the barotropic substep integrates,
-      !! and the SAME `F_bt` is subtracted again inside the correction.
-      !!
-      !! It is tempting to read the list as a completeness requirement —
-      !! "a tendency missing from here never reaches the barotropic mode".
-      !! It is not, because `apply_bt_correction` adds an INCREMENT rather
-      !! than REPLACING the layer depth mean.  Writing `T_k` for the
-      !! summed tendencies and `D_k` for one that is applied but omitted,
-      !! a stage does
-      !!
-      !!     u_k^{n+1} = u_k^n + dt·(T_k + D_k)
-      !!                       + (u_bt^end − u_bt^n − dt·F_bt),
-      !!
-      !! and with `F_bt = ⟨T⟩_h` plus `⟨u^n⟩_h = u_bt^n`
-      !! (`derive_bt_from_layers`) its thickness-weighted depth mean is
-      !!
-      !!     ⟨u^{n+1}⟩ = u_bt^end + dt·⟨D⟩.
-      !!
-      !! So `⟨D⟩` is applied EXACTLY ONCE, on top of the barotropic
-      !! solution — never lost, never double counted.  The mirror holds
-      !! for a summed term: the fast loop integrates `⟨T⟩` across the
-      !! substeps and the `−dt·F_bt` guard takes it straight back out, so
-      !! membership is depth-mean NEUTRAL to leading order.
-      !!
-      !! What membership actually buys is SECOND order, and it is real:
-      !! a summed term shapes the substep's live η / ζ / KE / `bt_rem`
-      !! trajectory and therefore the time-mean transports `bt_uhbt` that
-      !! the slow continuity renormalises to.  Omitting a term is a
-      !! first-order-in-dt operator SPLIT — the depth mean is applied
-      !! after the fast loop instead of inside it.
-      !!
-      !! ## The contract for a new tendency
-      !!
-      !! A new layer velocity tendency applied inside the corrected set
-      !! MUST come with a decision about this sum, recorded here:
-      !!
-      !! * **Summed (the default).**  An additive `du/dt` buffer that the
-      !!   barotropic mode should feel DURING the substeps — anything that
-      !!   changes the depth-mean momentum on the fast timescale, or whose
-      !!   transport must be consistent with `bt_uhbt`.  Add it to both
-      !!   `do concurrent` bodies below; keep them branch-free and
-      !!   explicit-shape.
-      !! * **Deliberately omitted.**  A term with no additive tendency
-      !!   buffer to sum (a multiplicative / implicit operator), or one
-      !!   whose depth-mean lag is physically irrelevant.  The side-wall
-      !!   CHANNEL drag (`ocean_channel_drag_apply_tendencies`) is the one
-      !!   such term today: it is a frozen-rate BACKWARD-EULER factor
-      !!   `u ← u/(1 + dt·λ_side)`, not a `du/dt` field, so there is no
-      !!   buffer to add — and by the algebra above its depth mean still
-      !!   lands exactly once.
-      !!
-      !! Tendencies applied by separate operator-split steps AFTER
-      !! `apply_bt_correction` (the baroclinic OBC, the sponges, the
-      !! implicit vertical friction `vdiff_apply_momentum` and the
-      !! `[ocean.vdiff] implicit_stress` / `implicit_drag` folds) are
-      !! outside the corrected set and must NOT be summed here.  Note the
-      !! deliberate asymmetry that follows: `bd%du_drag` / `ss%du_stress`
-      !! stay in this sum even when their explicit applies are skipped by
-      !! those folds — the fast loop adds their depth mean and the
-      !! correction removes it, so the fold's later application is still
-      !! the only one.
-      !!
-      !! The gate is `tests/test_ocean_bt_slow_forcing.F90`
-      !! (`channel_drag_depth_mean_decay` for an omitted term,
-      !! `bottom_drag_depth_mean_decay` for a summed one): on a
-      !! doubly-periodic uniform box each decays at the outer scheme's
-      !! exact analytic rate under both `pred_corr` and `ssp_rk2`.
-      !!
-      !! Terms that reach the barotropic mode by a DIFFERENT seam have no
-      !! business here either: `[ocean.bt] substep_drag` and the linear
-      !! wave drag multiply `bt_rem_u/v` inside the substep, the porous
-      !! barriers narrow the substep transport widths, and the tide / SAL
-      !! / surface-pressure loads arrive as `eta_forcing`.
+      !! Sum the per-kernel slow-tendency buffers into `bt_work%F_slow_u`/`_v`, the frozen forcing
+      !! the barotropic substep integrates (each kernel must run first). A new layer tendency inside
+      !! the corrected set needs a decision, recorded here:
+      !! * Summed (default): an additive `du/dt` buffer the barotropic mode should feel in the
+      !!   substeps.
+      !!   Add it to both `do concurrent` bodies below.
+      !! * Omitted: an implicit or multiplicative operator with no buffer, e.g. side-wall channel
+      !!   drag. Tendencies applied after `apply_bt_correction` (baroclinic OBC, sponges, implicit
+      !!   vertical friction) must NOT be summed. `bd%du_drag` and `ss%du_stress` stay summed even
+      !!   when vdiff folds skip their explicit apply. Gate: `tests/test_ocean_bt_slow_forcing.F90`.
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(ocean_pressure_force_t), intent(in) :: pgf
       type(coriolis_adv_t), intent(in) :: cor
@@ -629,33 +473,15 @@ contains
    end subroutine sum_slow_tendencies_into_F_slow
 
    pure subroutine add_top_drag_into_F_slow(bt_work, td, ms)
-      !! Add the ice-shelf top-drag tendency into the already-summed
-      !! slow forcing.  Separate from `sum_slow_tendencies_into_F_slow`
-      !! (rather than a sixth term in it) for one reason: the top-drag
-      !! slot is OPTIONAL all the way down the driver chain, and the sum
-      !! above must stay a single unconditional kernel with no `present`
-      !! branch inside its `do concurrent`.
-      !!
-      !! **Why it has to be here at all.**  `F_slow` is depth-meaned into
-      !! `F_bt`, the barotropic substep integrates `F_bt`, and
-      !! `apply_bt_correction` subtracts `dt*F_bt` back out of the layer
-      !! update.  A layer tendency that is applied to the layers but NOT
-      !! in `F_slow` is therefore (a) invisible to the fast mode — a
-      !! barotropic cavity flow would feel no top friction at all inside
-      !! the substep loop — and (b) not subtracted by the correction, so
-      !! its damping re-enters the barotropic state one stage late as an
-      !! uncorrected residue.  Bottom drag is in the sum for exactly this
-      !! reason; the side-wall (channel) drag is NOT, and is the standing
-      !! counter-example of the bug this avoids.
-      !!
-      !! The buffer is added whether or not the explicit apply runs: when
-      !! the drag is folded into the vdiff `k = nz` diagonal the layers
-      !! get it implicitly AFTER the barotropic correction, while the fast
-      !! mode still needs the explicit estimate — the same split the
-      !! bottom drag's `implicit_drag` path already takes.
-      !!
-      !! No-op (and no kernel launch) when the slot is disabled: its
-      !! buffers are `(1,1,1)` placeholders then.
+      !! Add the ice-shelf top-drag tendency into the already-summed slow forcing. It is kept out of
+      !! `sum_slow_tendencies_into_F_slow` because the top-drag slot is optional down the driver
+      !! chain and that sum must stay one unconditional kernel. It has to be in `F_slow` at all: a
+      !! tendency applied to the layers but not in `F_slow` is invisible to the fast mode and is not
+      !! subtracted by `apply_bt_correction`, so its damping re-enters one stage late. Bottom drag
+      !! is summed for this reason; side-wall channel drag is not (the standing counter-example).
+      !! The buffer is added whether or not the explicit apply runs (folded vdiff drag is implicit
+      !! after the correction, while the fast mode still needs the explicit estimate). No-op when
+      !! the slot is disabled (its buffers are `(1,1,1)` placeholders).
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(ocean_top_drag_t), intent(in) :: td
       type(multilayer_state_t), intent(in) :: ms
@@ -683,53 +509,16 @@ contains
    pure subroutine subtract_fast_cor_ref(grid, metrics, bt_work, f_corner, &
                                          bc_w, bc_e, bc_s, bc_n, &
                                          has_w, has_e, has_s, has_n)
-      !! Subtract the fast-loop Coriolis + vector-invariant advection,
-      !! evaluated at the reference barotropic velocity
-      !! `bt_work%cor_ref_u`/`cor_ref_v` (filled by
-      !! `set_cor_ref_velocity`), from the substep forcing
-      !! `F_bt_u_fast`/`F_bt_v_fast`.
-      !!
-      !! The reference velocity is NOT free: it must be the depth mean
-      !! of the same layer velocity the slow `cor%pv_flux_*` inside
-      !! `F_bt_u/v` was evaluated on, or the difference survives as a
-      !! near-constant per-substep forcing.  Under `ssp_rk2` that is the
-      !! stage-entry `bt_ubt/bt_vbt` (what this routine used to read
-      !! directly); under `pred_corr` it is the depth mean of `u_av/v_av`.
-      !! See `set_cor_ref_velocity` and the `cor_ref_u` docstring in
-      !! `rdb_barotropic_workstate`.
-      !!
-      !! Why: `F_bt_u` is the depth mean of ALL slow layer tendencies —
-      !! including the layer Coriolis-advection (`cor%pv_flux_*`), whose
-      !! depth mean is ≈ the fast solver's own `(ζ+f)·v − ∇KE` at the
-      !! stage-entry state.  The substep then integrates its own LIVE
-      !! `(ζ+f)·v − ∇KE` on top, so without this subtraction the
-      !! barotropic Coriolis/advection is integrated TWICE — the exact
-      !! analogue of the PGF double-count `set_fast_forcing_eta_pf`
-      !! already guards against by shedding the free-surface term the
-      !! slow PGF carries ("√(gH) inflates to √(2gH)").  The Coriolis double-count is what pumps
-      !! the exponential wall/corner barotropic mode on shelf rims under
-      !! `VCOORD_LAGRANGIAN` (600² double-gyre h-guard trap).  MOM6
-      !! removes it with a reference Coriolis/advection (`Cor_ref_u/v`)
-      !! subtracted inside its barotropic substep loop; this is that
-      !! subtraction, folded into the forcing so the substep kernel is
-      !! untouched.
-      !!
-      !! After this, at τ=0 the substep's net Coriolis/advection
-      !! contribution is zero and only the ANOMALY that develops over
-      !! the substeps is integrated — so `Δu = ubt_end − ubt_at_n −
-      !! dt·F_bt_u` hands the layers the genuine fast anomaly instead
-      !! of an extra `dt·f·v̄` rotation per stage.
-      !!
-      !! Uses `bt_work%bt_zeta_corner` and `bt_work%bt_ke_centre` as
-      !! scratch — both are per-substep scratch the substep recomputes
-      !! from scratch before reading (Pass 1 precedes Pass 2b/2c).
-      !! ζ/KE formulas and wall closures mirror the substep exactly
-      !! (`rdb_barotropic_substep` Pass 1 + the corner-ζ closure), so
-      !! the τ=0 cancellation holds at walls too — where the unstable
-      !! mode lives.  bt_halo = 0 index convention (the wide-halo
-      !! march-in path receives the same interior-computed forcing via
-      !! `copy_in`; its seam rows differ at O(ghost) — acceptable, the
-      !! halo exchange owns them).
+      !! Subtract the fast-loop Coriolis and vector-invariant advection, evaluated at the reference
+      !! velocity `bt_work%cor_ref_u`/`_v` (from `set_cor_ref_velocity`), from
+      !! `F_bt_u_fast`/`F_bt_v_fast`. The reference must be the depth mean of the same layer
+      !! velocity the slow `cor%pv_flux_*` used, else a near-constant per-substep forcing survives:
+      !! `bt_ubt`/`bt_vbt` under `ssp_rk2`, the depth mean of `u_av`/`v_av` under `pred_corr`.
+      !! Without this the Coriolis term is integrated twice (the substep re-integrates it live),
+      !! which pumps the exponential wall/corner barotropic mode on shelf rims under
+      !! `VCOORD_LAGRANGIAN`. Uses `bt_zeta_corner` and `bt_ke_centre` as scratch, mirroring the
+      !! substep's ζ/KE and wall closures so the τ=0 cancellation holds at walls. Seam rows on the
+      !! wide-halo path differ at O(ghost).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(barotropic_workstate_t), intent(inout) :: bt_work
@@ -827,52 +616,14 @@ contains
    end subroutine subtract_fast_cor_ref
 
    pure subroutine set_cor_ref_velocity(grid, bt_work, ms, from_u_av, metrics, n_inner)
-      !! Fill `bt_work%cor_ref_u/v` — the barotropic velocity at which
-      !! `subtract_fast_cor_ref` evaluates the Coriolis/advection
-      !! reference it removes from the substep forcing (MOM6
-      !! `ubt_Cor`/`vbt_Cor`).
-      !!
-      !! The reference MUST be the depth mean of the same layer
-      !! velocity whose Coriolis-advection tendency (`cor%pv_flux_*`)
-      !! was depth-averaged into `F_bt_u/v`, under the same weights.
-      !! Otherwise the two do not cancel at τ=0 and the residual
-      !! `f × (v̄_ref − v̄_slow)` enters EVERY barotropic substep as a
-      !! near-constant forcing.  In a closed rotating basin that
-      !! residual projects onto the gravest Poincaré seiche and pumps
-      !! it exponentially (e-folding ~0.6 d on a 240 km f-plane square
-      !! at dt = 300 s; growth rate ∝ dt and rising with `n_inner` —
-      !! the fingerprint of a fixed per-substep forcing, not an inner
-      !! loop instability).
-      !!
-      !! * `from_u_av = .false.` (`ssp_rk2`) — the slow tendencies were
-      !!   evaluated on the prognostic `u^n`, whose depth mean is the
-      !!   stage-entry `bt_ubt/bt_vbt` from `derive_bt_from_layers`.
-      !!   A plain copy, so the arithmetic downstream is bit-identical
-      !!   to reading `bt_ubt/bt_vbt` directly.
-      !! * `from_u_av = .true.` (`pred_corr`) — the slow tendencies were
-      !!   evaluated on the time-mean `u_av/v_av` (`run_stage_split`
-      !!   step 2), so take ITS depth mean, weighted exactly as the
-      !!   forcing depth-mean was (h, or h·visc_rem when `[ocean.bt]
-      !!   forcing_visc_rem`).  MOM6 does the same by construction:
-      !!   `ubt_Cor = Σ_k wt_u·U_Cor` with `U_Cor = u_av`, the velocity
-      !!   its `CorAdCalc` used.
-      !!
-      !! **Under `[vcoord] zfixed_closed_faces` "the same weights" is
-      !! load-bearing and was, for one release, wrong here.**  A closed
-      !! layer carries exactly zero velocity (`mask_layer_velocities`)
-      !! but a non-zero `h_face`, so with
-      !! `φ = Σ_k h_face·open / Σ_k h_face` a FULL-column mean of `u_av`
-      !! returns `φ·ū_open`, not `ū_open`.  The fast loop meanwhile
-      !! integrates its live `(ζ+f)·v̄ − ∇KE` on `bt_ubt = ū_open`, so
-      !! `subtract_fast_cor_ref` would remove `f·φ·v̄` where it must
-      !! remove `f·v̄`, leaving `Δa_u = +f·(1−φ)·v̄` forcing EVERY
-      !! barotropic substep *proportionally to the barotropic velocity* —
-      !! an amplifier, not a seed.  Measured on ISOMIP+ Ocean0 (melt off,
-      !! 30 d): `En` `1.295E-06 → 5.711E-08` and barotropic KE ×195
-      !! smaller once `metrics` is passed, matching the `ssp_rk2` twin
-      !! (whose `.false.` branch below is a plain copy of `bt_ubt`, and so
-      !! could never have the defect) to 2.7 %.  `φ` is O(0.5) on a
-      !! partial-step face, not O(1 − 1e-4).
+      !! Fill `bt_work%cor_ref_u/v`, the barotropic velocity at which `subtract_fast_cor_ref`
+      !! evaluates the Coriolis/advection reference (MOM6 `ubt_Cor`). It MUST be the depth mean of
+      !! the layer velocity whose `cor%pv_flux_*` went into `F_bt_u/v`, under the same weights; a
+      !! mismatch leaves an `f × (v̄_ref − v̄_slow)` substep forcing that can pump the gravest
+      !! seiche. `from_u_av = .false.` (`ssp_rk2`): depth mean of `u^n`. `.true.` (`pred_corr`): of
+      !! `u_av/v_av`. Under `[vcoord] zfixed_closed_faces` the weights matter: closed layers carry
+      !! zero velocity but non-zero `h_face`, so the full-column mean is `φ·ū_open` and leaves an
+      !! amplifying `f·(1−φ)·v̄`.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms
@@ -945,20 +696,12 @@ contains
       real(wp), intent(out) :: F_mean_2d(:, :)  ! assumed-shape-ok: face-sized array; size() derives loop bounds
       integer, intent(in) :: nz
       type(ocean_metrics_t), intent(in) :: metrics
-         !! REQUIRED.  Under `[vcoord] zfixed_closed_faces` every
-         !! depth mean in the split chain MUST use the same weights
-         !! `derive_bt_from_layers` and `apply_bt_correction` use —
-         !! `h_face·open` — or the `dt·F_bt` the fold subtracts back out
-         !! is not the quantity the fast loop integrated, and the
-         !! difference survives as a permanent per-face bias.
-         !!
-         !! Not optional, deliberately: this dummy WAS optional, and the
-         !! one call site that omitted it (`set_cor_ref_velocity`) turned
-         !! the `pred_corr` Coriolis reference into `φ·ū_open` and pumped
-         !! the ISOMIP+ Ocean0 barotropic mode by ×22.7 in energy over 30
-         !! days.  A caller that has no mask still has an
-         !! `ocean_metrics_t` to hand; `use_closed_faces = .false.` ⇒ the
-         !! ORIGINAL loop runs, textually unchanged (byte-identical).
+         !! REQUIRED. Under `[vcoord] zfixed_closed_faces` every depth mean in the split chain must
+         !! use the same `h_face·open` weights as `derive_bt_from_layers` and `apply_bt_correction`,
+         !! else the `dt·F_bt` the fold subtracts is not what the fast loop integrated (a permanent
+         !! per-face bias). It was optional once, and a call site that omitted it pumped the
+         !! barotropic mode, so it stays required. `use_closed_faces = .false.` runs the ORIGINAL
+         !! loop, byte-identical.
       real(wp), intent(in) :: href(:, :)  ! assumed-shape-ok: cell-centred (nx,ny); size() unused, indexed by column
          !! Reference column depth (m), `barotropic_workstate_t%bt_H_ref` —
          !! REQUIRED for the same reason `metrics` is: every call site has
@@ -1032,28 +775,13 @@ contains
 
    pure subroutine face_depth_mean_rem_u(grid, F_3d, h_layer, rem, F_mean_2d, nz, metrics, n_inner, &
                                          href, scheme)
-      !! `face_depth_mean_u` with MOM6 `wt_u` weighting (`[ocean.bt]
-      !! forcing_visc_rem`): the weight is
-      !! `h_face·visc_rem(k)` instead of `h_face`, so layers the implicit
-      !! vertical-friction solve will immediately damp (grounded sliver
-      !! stacks under the BBL glue, visc_rem → 0) contribute nothing to
-      !! the barotropic forcing.  Without this the spurious grounded-layer
-      !! PGF's depth-mean drives the fast loop ballistically even after
-      !! the layer velocities themselves are glued (PGF_BUG.md §9).
-      !! Denominator falls back to zero-output on an all-remnant-zero
-      !! column (the substep should not force an immobilized column).
-      !!
-      !! `rem` is run through MOM6's exact `wt_u` floor before it weights
-      !! anything: `vr = min(rem, 1)`,
-      !! `vr = max(vr, 1 - 0.5·Instep/(vr + subroundoff))`,
-      !! `vr = max(vr, 0)`, `Instep = 1/n_inner` — NOT roundabout's old
-      !! plain `[0,1]` clamp, which let a near-zero `visc_rem` on a
-      !! many-substep column weight the forcing far closer to zero than
-      !! MOM6 ever lets it (the floor's whole job is to keep the
-      !! `Instep`-th root finite on exactly this kind of thin cell; see
-      !! the plan's "Thin-cell floors" risk note).  `ieee_is_finite`-
-      !! guarded per the CLAUDE.md NaN-clamp gotcha: a non-finite `rem`
-      !! passes through unmasked rather than being laundered to 0 or 1.
+      !! `face_depth_mean_u` weighted by `h_face·visc_rem(k)` (`[ocean.bt] forcing_visc_rem`, MOM6
+      !! `wt_u`), so layers the implicit vertical friction will damp (grounded slivers, visc_rem →
+      !! 0) add nothing to the barotropic forcing. An all-remnant-zero column returns zero output.
+      !! `rem` gets MOM6's `wt_u` floor before weighting: `vr = min(rem, 1)`, `vr = max(vr, 1 -
+      !! 0.5·Instep/(vr + subroundoff))`, `vr = max(vr, 0)`, `Instep = 1/n_inner`. It is not a plain
+      !! `[0,1]` clamp: that lets a near-zero `visc_rem` weight the forcing closer to zero than MOM6
+      !! does. `ieee_is_finite` guards it, so a non-finite `rem` passes through unmasked.
       type(hgrid_t), intent(in) :: grid
       ! assumed-shape-ok: face arrays have shape (nx+1,ny,nz); a single (nx,ny,nz)
       ! explicit-shape triplet would mis-bound the face axis.
@@ -1350,77 +1078,24 @@ contains
    pure subroutine apply_bt_correction(bt_work, ms, dt, metrics, skip_h_rescale, &
                                        grid, use_bc_pgf, use_visc_rem, scale, n_nonfin, n_inner, &
                                        rescale_tracers)
-      !! Replace the bt mode in the per-layer face velocities with the
-      !! barotropic-substep end-step value, adding `Δu·wt_k` to every layer,
-      !! `Δu = u_bt_end − u_bt_at_n − dt·F_bt_u` (same for v). Split-explicit
-      !! convention (Hallberg 2009): momentum uses the END-of-step barotropic
-      !! velocity; layer continuity earlier used the time-mean transports.
-      !! Both legs of the corrector use the same end-step anchor (mismatched
-      !! anchors overshoot the gravity-wave phase speed). Also rescales
-      !! `h_layer` uniformly so the column total matches `H_ref + η_end`.
-      !! The tracer CONTENT `h·c` is deliberately NOT rescaled (would break
-      !! exact tracer mass conservation): each `c` is divided by the ratio
-      !! `h` is multiplied by (`bt_rescale_conc_impl`), so `c` drifts by
-      !! O((η_end−η*_slow)/H) per step instead.
-      !!
-      !! ### The fold weight
-      !!
-      !! `wt_k = open_k·vr_k / ⟨vr⟩_h`,  `⟨vr⟩_h = Σ_k h_o·vr_k / Σ_k h_o`,
-      !! `h_o = h_face·open`, so `Σ_k h_o·wt_k = Σ_k h_o` and the OPEN-column
-      !! depth mean moves by exactly `Δu`.  `vr_k = visc_rem(k)` with
-      !! `use_visc_rem` (MOM6 `visc_rem_u`; the drag-aware weighting),
-      !! else 1, and `open ≡ 1` unless `metrics%use_closed_faces`.  With
-      !! neither it is the uniform fold, `wt ≡ 1` — MOM6's own barotropic
-      !! acceleration, `accel_layer_u(I,j,k) = u_accel_bt(I,j)`, the
-      !! same increment in every layer.
-      !!
-      !! The weight does NOT carry `h`.  An earlier opt-in h-weighted form
-      !! (`wt = h_face/⟨h⟩_h`, `[ocean.bt] correction_h_weighted`, now
-      !! retired and refused by `validate_config`) adds, beyond the
-      !! barotropic `ΔKE`, a positive-definite source `½Δ²·H·(κ−1)`,
-      !! `κ = Σh³Σh/(Σh²)² ≥ 1`, plus a shear feedback `Δ·Σ h·u′·(wt−1)`
-      !! that the fold keeps feeding: on a stretched `z_fixed` stack
-      !! (`κ−1 ≈ 0.2`) the feedback ran 15-28x the source and grew the
-      !! 1-degree Southern Ocean and the coastal-noise box ~5-8x until
-      !! they went non-finite.  `frhatu·visc_rem` is MOM6's AVERAGING
-      !! weight (BT_force, ubt), never its distribution.
-      !!
-      !! `skip_h_rescale` — disable the h-rescale (Lagrangian vcoord, where slow
-      !!   continuity's Σh_layer is authoritative and the ALE remap relayers).
-      !!   Default `.false.`.
-      !! `use_bc_pgf` — add the per-layer baroclinic-PGF retro-correction
-      !!   Δu_bc = -dt·((pbce(R,k)-gtot_W(R))·e_anom(R) -
-      !!   (pbce(L,k)-gtot_E(L))·e_anom(L))/dx. Depth-mean zero by construction,
-      !!   so the mass-flux invariant survives. Requires `grid` present
-      !!   and pbce/gtot_*/e_anom populated by the caller. No-op when omitted.
+      !! Replace the bt mode in the per-layer face velocities with the end-of-step value: add
+      !! `Δu·wt_k` to every layer, `Δu = u_bt_end − u_bt_at_n − dt·F_bt_u` (same for v). Both legs
+      !! use the same end-step anchor (Hallberg 2009). Also rescales `h_layer` so the column matches
+      !! `H_ref + η_end` (unless `skip_h_rescale`). The tracer content `h·c` is not rescaled (that
+      !! breaks mass conservation); `c` is divided by the `h` ratio instead. `wt_k = open_k·vr_k /
+      !! ⟨vr⟩_h`, `⟨vr⟩_h = Σ h_o·vr / Σ h_o`, `h_o = h_face·open`, so the OPEN-column mean moves by
+      !! exactly `Δu`; `vr_k = visc_rem(k)` under `use_visc_rem`, else 1. Do not weight by `h`: that
+      !! adds a positive-definite KE source and a shear feedback that destabilised `z_fixed`.
+      !! `use_bc_pgf` adds the baroclinic-PGF retro-correction (depth-mean zero).
       type(barotropic_workstate_t), intent(in) :: bt_work
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       type(ocean_metrics_t), intent(in) :: metrics
-         !! Curvilinear horizontal metrics — read by the bc-PGF
-         !! retro-correction (`use_bc_pgf = .true.` divides the e_anom
-         !! gradient by `idxCu`/`idyCv`), and the carrier of the z-level
-         !! closed-face mask.
-         !!
-         !! **REQUIRED**, like the same argument of
-         !! `derive_bt_from_layers`, `face_depth_mean_u/v` and
-         !! `set_cor_ref_velocity`: an OPTIONAL `metrics` that silently
-         !! selects the full-column fold when omitted is the defect class
-         !! that shipped the `set_cor_ref_velocity` bug.  A caller that
-         !! wants the full-column fold passes a metrics object whose
-         !! `use_closed_faces` latch is `.false.` (the default).
-         !!
-         !! When `metrics%use_closed_faces` is set a CLOSED layer gets
-         !! `wt = 0` and receives nothing, BY CONSTRUCTION — the weight
-         !! carries `open` and `⟨vr⟩_h` is the OPEN-column mean, so the
-         !! OPEN-column depth mean (the column `derive_bt_from_layers` and
-         !! `face_depth_mean_*` weight by once the knob is on) shifts by
-         !! exactly `Δu`.  This replaces the spike's fold-then-mask: there
-         !! `Δu` was added uniformly to every layer and
-         !! `mask_layer_velocities` removed it again from the closed ones,
-         !! so the layer depth mean fell short of `ubt_end` by
-         !! `Δu·(Σ_closed h)/(Σ_k h)` — preserved by CANCELLATION rather
-         !! than by construction.
+         !! Curvilinear metrics, read by the bc-PGF retro-correction, and the carrier of the z-level
+         !! closed-face mask. **REQUIRED**, like `metrics` in `derive_bt_from_layers`: an omitted
+         !! `metrics` would silently select the full-column fold. With `use_closed_faces` a CLOSED
+         !! layer gets `wt = 0` by construction, because the weight carries `open` and `⟨vr⟩_h` is
+         !! the open-column mean, so that mean shifts by exactly `Δu`.
       logical, intent(in), optional :: skip_h_rescale
       logical, intent(in), optional :: rescale_tracers
          !! Default `.true.`: divide each `c` by the ratio `h` is multiplied by
@@ -1705,21 +1380,10 @@ contains
          do concurrent(j=1:ny, i=1:nu) &
             local(k, il, ir, href_l, href_r, e_prev, delta_u, sum_h, sum_hvr, h_face, vr_bar, wt, &
                   hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
-            ! `frhat_h_face_step` is called BY HAND here rather than via `call`
-            ! (contrast `derive_bt_from_layers`/`face_depth_mean_*`, which call
-            ! it directly and run clean on GPU): under NVHPC 25.5
-            ! `-stdpar=gpu,mem:separate` this specific call site faulted with
-            ! an "Invalid __global__ read" inside the callee (compute-
-            ! sanitizer memcheck, 2026-10-06) -- a device-codegen defect, not
-            ! a bounds bug (`il`/`ir` are always in `[1, nx]` by construction)
-            ! and not a missing-device-mapping bug (reproduced even with
-            ! `bt_work`/`ms` fully `enter_data`-mapped). Moving the `il`/`ir`
-            ! assignment out of the `ieee_is_finite` guard did not fix it
-            ! either. The inline copy below is textually identical to
-            ! `rdb_frhat_face.inc`'s body (CLAUDE.md's "Cross-TU helper
-            ! inlining" gotcha, applied one step further: inline the BODY, not
-            ! just the routine, when even an in-module call to a `!$acc
-            ! routine seq` helper miscompiles at a specific call site).
+            ! `frhat_h_face_step` is called BY HAND here, not via `call`: under NVHPC 25.5
+            ! `-stdpar=gpu,mem:separate` this call site faulted inside the callee (a device-codegen
+            ! defect; bounds and device mappings were fine). The inline body is textually identical
+            ! to the body of `rdb_frhat_face.inc` (see the cross-TU inlining gotcha in `CLAUDE.md`).
             il = max(1, i - 1)
             ir = min(nu - 1, i)
             href_l = bt_work%bt_H_ref(il, j)
@@ -1929,22 +1593,13 @@ contains
    end subroutine snapshot_eta_PF
 
    pure function pgf_free_surface_gravity(pgf) result(g_pf)
-      !! The gravity of the free-surface term the slow layer PGF CARRIES,
-      !! i.e. `−∂⟨PGF⟩/∂(∇η)` for a uniform-density column (m/s²):
-      !!
-      !! * MONT, FV_LITE, FV_WRIGHT are built from the FREE SURFACE down
-      !!   (`M(nz) ≡ 0`, `p_edge(nz+1) = 0`, surface-relative `z`), so they
-      !!   carry NO `−g·∇η` at all — 0.  Their layer PGF is purely
-      !!   baroclinic.
-      !! * FV_MOM6 closes its anomaly stack with `pa(nz+1) = ρ_ref·g·η_geo`
-      !!   (MOM6 `PressureForce_FV`) and the MOM6 `GFS_scale` correction
-      !!   removes `(1 − gfs_scale)·g·ρ_surf/ρ₀·∇η` — so, with the
-      !!   surface density at `ρ_ref`, `gfs_scale·g·ρ_ref/ρ₀`.
-      !! * GPRIME's top layer is `−g_FS·∇η` by construction — `g_FS`.
-      !!
-      !! This is what the barotropic substep's own `−g_bt·∇η` duplicates,
-      !! and therefore the only part of `⟨PGF⟩` the fast forcing may shed
-      !! (`set_fast_forcing_eta_pf`).
+      !! The gravity of the free-surface term the slow layer PGF carries, `−∂⟨PGF⟩/∂(∇η)` (m/s²) for
+      !! uniform density:
+      !! * MONT, FV_LITE and FV_WRIGHT are built from the free surface down, so carry none (0).
+      !! * FV_MOM6 carries `gfs_scale·g·ρ_ref/ρ₀` after MOM6's `GFS_scale` correction.
+      !! * GPRIME's top layer carries `g_FS`. The barotropic substep's own `−g_bt·∇η` duplicates
+      !!   this, so it is the only part of `⟨PGF⟩` the fast forcing may shed
+      !!   (`set_fast_forcing_eta_pf`).
       type(ocean_pressure_force_t), intent(in) :: pgf
       real(wp) :: g_pf
       select case (pgf%variant)
@@ -1958,40 +1613,13 @@ contains
    end function pgf_free_surface_gravity
 
    pure subroutine set_fast_forcing_eta_pf(grid, metrics, bt_work, nx, ny, g_pf, eta_seam, use_seam)
-      !! The barotropic substep's frozen forcing under the MOM6 split
-      !! (`[ocean.bt] bc_pgf_forcing`, default on):
-      !!
+      !! The substep's frozen forcing under the MOM6 split (`[ocean.bt] bc_pgf_forcing`):
       !!     F_bt_u_fast = F_bt_u + g_pf·(η_PF(i) − η_PF(i−1))·idxCu
-      !!
-      !! `F_bt` holds the depth mean of the FULL slow layer PGF.  The
-      !! substep integrates `−g_bt·∇η` live, so the one thing the forcing
-      !! must shed is the free-surface term the slow PGF itself carries,
-      !! `−g_pf·∇η_PF` (`pgf_free_surface_gravity`: 0 for the
-      !! surface-relative MONT/FV_LITE/FV_WRIGHT forms, ≈ `g_bt` for
-      !! FV_MOM6/GPRIME), evaluated at `η_PF = bt_eta` at stage entry —
-      !! the free surface the slow PGF of this stage was built on
-      !! (`derive_bt_from_layers` fills it from the same `h_layer`).  The
-      !! substep then sees `⟨PGF_bc⟩ − g_bt·∇η`: the depth-mean BAROCLINIC
-      !! pressure gradient plus its own free surface.  MOM6: `BT_force`
-      !! (Σ wt·bc_accel, PFu included) with `btloop_find_PF`'s
-      !! `−gtot·∇(η − eta_PF)`.
-      !!
-      !! The legacy split (`F_bt − ⟨PGF⟩`) shed the WHOLE depth-mean PGF —
-      !! its baroclinic part too, which is the bottom-pressure gradient of
-      !! a sloping density field (JEBAR).  Because `apply_bt_correction`
-      !! subtracts `dt·F_bt` from every layer, the layers lost it as well:
-      !! the depth mean ended every stage at `u_bt^end`, which never felt
-      !! it.
-      !!
-      !! `eta_seam`/`use_seam`: when the surface-pressure load ALSO enters
-      !! the slow PGF (`[ocean.pgf] p_top_in_bc` with the psurf seam on),
-      !! `⟨PGF⟩` carries `−∇p_surf/ρ₀ = +g·∇η_ib` and the substep carries
-      !! it again through `eta_forcing`; shedding `g_pf·∇η_ib` here counts
-      !! it once.  Otherwise pass any full-size array and `.false.`.
-      !!
-      !! Array-edge faces (`i = 1`, `nx + 1`; `j = 1`, `ny + 1`) have no
-      !! η on one side; the substep never reads their forcing (they are
-      !! overwritten by the boundary dispatch / halo), so they take `F_bt`.
+      !! The substep integrates `−g_bt·∇η` live, so only the free-surface term the slow PGF carries
+      !! (`pgf_free_surface_gravity`, at `η_PF = bt_eta`) is shed. Shedding the whole depth-mean PGF
+      !! would also lose its baroclinic (JEBAR) part. `eta_seam`/`use_seam`: if the surface-pressure
+      !! load also enters the slow PGF (`[ocean.pgf] p_top_in_bc`), shed `g_pf·∇η_ib` here to count
+      !! it once. Otherwise pass any full-size array and `.false.`.
       integer, intent(in) :: nx, ny
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -2026,18 +1654,13 @@ contains
    end subroutine set_fast_forcing_eta_pf
 
    pure subroutine compute_pbce(grid, bt_work, pgf, ms)
-      !! Per-layer pressure-anomaly gravity coefficient (m/s²): the response of
-      !! layer k's pressure to a unit change in η. Montgomery form, bottom-up
-      !! convention (k=1 bed, k=nz surface):
+      !! Per-layer pressure-anomaly gravity coefficient (m/s²): the response of layer k's pressure
+      !! to a unit change in η. Montgomery form, bottom-up (k=1 bed, k=nz surface):
       !!     pbce(:,:,nz) = g·ρ_ref/ρ_0
-      !!     do k = nz-1, 1, -1
-      !!        g_prime_K = g·(rho_layer(k+1) − rho_layer(k))/ρ_0
-      !!        pbce(:,:,k) = pbce(:,:,k+1) + g_prime_K·(e_top_of_k − e_bed)/H
-      !! Uniform-density column ⇒ pbce−gtot ≡ 0 ⇒ bc-PGF correction a no-op.
-      !! Reads `pgf%e_face`; requires `pgf%variant == OPGF_VARIANT_FV_MOM6`
-      !! (other variants don't fill e_face).  `validate_config` and
-      !! `configure_ocean_pgf` refuse `correction_bc_pgf` with any other
-      !! form, so the `error stop` below is a backstop for direct callers.
+      !!     do k = nz-1, 1, -1:  pbce(:,:,k) = pbce(:,:,k+1) + g_prime_K·(e_top_of_k − e_bed)/H
+      !! Uniform-density column ⇒ pbce−gtot ≡ 0 ⇒ the bc-PGF correction is a no-op. Reads
+      !! `pgf%e_face`, which only the `fv_mom6` variant populates (`configure_ocean_pgf` refuses
+      !! `correction_bc_pgf` otherwise; the `error stop` below is a backstop).
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(ocean_pressure_force_t), intent(in) :: pgf
@@ -2075,54 +1698,14 @@ contains
    end subroutine compute_pbce
 
    pure subroutine compute_gtot_faces(grid, bt_work, ms, metrics)
-      !! Face-centred depth-weighted column averages of `pbce` (gtot_E/W/N/S).
-      !! Wall cells fall back to `pbce(:,:,nz)`. By construction
-      !! Σ_k h_face(k)·(pbce(k) − gtot_face) = 0 per column, making the bc-PGF
-      !! Δu correction depth-mean zero -- UNDER THE SAME h_face/weight
-      !! `derive_bt_from_layers` and `apply_bt_correction`'s folds use.
-      !!
-      !! Root cause of the fix(bt) frhat-matrix mass leak (budget
-      !! c055-class cells, `eulerian_z` + `correction_bc_pgf`, 2026-10-06):
-      !! this routine hand-rolled `h_face = 0.5*(h_L+h_R)` -- the plain
-      !! arithmetic mean, UNCONDITIONALLY -- while every other depth mean
-      !! in this module (`derive_bt_from_layers`'s `bt_ubt`, the BT
-      !! forcing's `F_bt_u/_fast`, `apply_bt_correction`'s own folds)
-      !! already dispatches on `[ocean.bt] frhat_scheme` via
-      !! `frhat_h_face_step`, gated to `metrics%use_closed_faces` like
-      !! every other call site (see `derive_bt_from_layers`'s matching
-      !! comment). `gtot_face`'s "depth-mean zero" property holds for ANY
-      !! weight consistent with ITSELF (true by construction of a
-      !! weighted mean), but `apply_bt_correction`'s `do_bc_pgf` fold adds
-      !! `Δu_bc` directly, LAYER BY LAYER, to `u_face_x_layer` -- so what
-      !! cancels the barotropic mode's own mass transport is Δu_bc's depth
-      !! mean UNDER THE WEIGHT THE FAST LOOP ACTUALLY INTEGRATED, not under
-      !! some independent, always-arithmetic weight. Fixing ONLY this
-      !! routine does not, by itself, close the c055 leak (isolated by
-      !! bisection: `derive_bt_from_layers`'s own `bt_ubt`, gated above, is
-      !! the dominant term -- HYBRID's shelf-test/harmonic suppression
-      !! assumes the z_fixed/zstar FILLER convention, where a layer with
-      !! h -> 0 genuinely carries no water; on every other family
-      !! (hycom, eulerian_z, rho, sigma, lagrangian) a thin layer is REAL
-      !! water merely scaled by a shallow column, and HYBRID suppresses it
-      !! anyway, breaking exactly this mass consistency) -- but this
-      !! routine is its own latent instance of the same inconsistency
-      !! class and would bite the moment `correction_bc_pgf` composes with
-      !! a closed-faces z_fixed/zstar run (currently refused at configure,
-      !! `closed_faces_bc_pgf`), so it is fixed here too, independently.
-      !!
-      !! `frhat_h_face_step` is hand-inlined into all four face loops below
-      !! rather than `call`ed -- the SAME NVHPC `-stdpar=gpu` call-site
-      !! miscompile `apply_bt_correction`'s visc_rem-weighted fold already
-      !! documents (see that routine's comment for the original
-      !! compute-sanitizer evidence): the plain `call` version of this
-      !! routine crashed with an "Invalid __global__ read" inside this
-      !! kernel's launch (compute-sanitizer memcheck, 2026-10-06,
-      !! `gtot_faces_hybrid_gated_on_closed_faces` /
-      !! `gtot_depth_mean_zero_invariant`), reproduced with `ms`/`bt_work`
-      !! unmapped (this routine's normal calling convention -- see
-      !! `apply_bt_correction`'s matching comment) and not a bounds bug
-      !! (`i`/`j` neighbours are always in range by construction). The
-      !! inline copy is textually identical to `rdb_frhat_face.inc`'s body.
+      !! Face-centred depth-weighted column averages of `pbce` (gtot_E/W/N/S). Wall cells fall back
+      !! to `pbce(:,:,nz)`. Σ_k h_face(k)·(pbce(k) − gtot_face) = 0 per column, so the bc-PGF Δu
+      !! correction is depth-mean zero, but only under the SAME `h_face` weight the fast loop
+      !! integrates (`frhat_h_face_step`, gated on `metrics%use_closed_faces` as in
+      !! `derive_bt_from_layers`). A plain arithmetic mean breaks that. `frhat_h_face_step` is
+      !! hand-inlined in all four face loops rather than `call`ed, for the NVHPC `-stdpar=gpu`
+      !! miscompile documented in `apply_bt_correction`. The inline copy is textually identical to
+      !! `rdb_frhat_face.inc`'s body.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms
@@ -2420,28 +2003,15 @@ contains
    end subroutine compute_bt_rem
 
    pure subroutine reset_bt_rem(grid, bt_work)
-      !! bt_rem_u/v ≡ 1 (the init value). `bt_rem_u/v` is otherwise reset
-      !! only by `compute_bt_rem`, which only runs when `bt_substep_drag`
-      !! is on. `compute_bt_rem_wave_drag` MULTIPLIES into `bt_rem_u/v`,
-      !! so when wave drag is on and `bt_substep_drag` is off, something
-      !! must still reset it to 1 each stage — otherwise it compounds
-      !! geometrically across outer steps (bt_rem = R^n after n stages),
-      !! silently annihilating the barotropic mode.
-      !!
-      !! THE MULTIPLICATIVE-ACCUMULATOR CONTRACT.  `bt_rem_u/v` is allocated
-      !! `source=1.0`.  Exactly ONE routine resets it to a fresh base each
-      !! stage: `compute_bt_rem` (`[ocean.bt] substep_drag`),
-      !! `compute_bt_rem_from_visc_rem` (`bt_rem_from_visc_rem`), or, when
-      !! both are off, this routine.  Every other contributor (today
-      !! `compute_bt_rem_wave_drag`) MULTIPLIES into it, and `mask_bt_rem`
-      !! (idempotent under `*=`) runs last.  The first two are mutually
-      !! exclusive at configure (bed drag would be counted twice), so the
-      !! dispatch in `run_stage_split` picks exactly one resetter per stage.
-      !! A PR that adds a fourth resetter or another multiplicative
-      !! contributor must extend that dispatch (or refactor to one
-      !! unconditional reset plus N independent contributors, the
-      !! `vmix_assemble` idiom).  Gate:
-      !! `test_ocean_wave_drag :: wave_drag_no_compounding`.
+      !! `bt_rem_u/v` ≡ 1 (the init value). Wave drag MULTIPLIES into it, so something must reset it
+      !! to 1 each stage, else it compounds geometrically across outer steps and annihilates the
+      !! barotropic mode. Multiplicative-accumulator contract: exactly ONE routine resets
+      !! `bt_rem_u/v` each stage: `compute_bt_rem` (`[ocean.bt] substep_drag`),
+      !! `compute_bt_rem_from_visc_rem`, or, when both are off, this routine (picked by the dispatch
+      !! in `run_stage_split`). Every other contributor (today `compute_bt_rem_wave_drag`)
+      !! MULTIPLIES, and `mask_bt_rem` runs last. A new contributor must extend that dispatch, or
+      !! use one unconditional reset plus independent contributors (the `vmix_assemble` idiom).
+      !! Gate: `test_ocean_wave_drag :: wave_drag_no_compounding`.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       integer :: i, j, nx, ny
@@ -2457,19 +2027,12 @@ contains
    end subroutine reset_bt_rem
 
    pure subroutine compute_bt_rem_from_visc_rem(grid, bt_work, ms, metrics, n_inner)
-      !! Build the barotropic multiplier from the viscous remnant used by
-      !! the layered momentum solve. This is a resetter, mutually
-      !! exclusive with `bt_substep_drag`, and composes with `bt_halo`.
-      !!
-      !! `av_rem = sum(h_face*visc_rem)/sum(h_face)` over the same open
-      !! column as `derive_bt_from_layers`; it is not the
-      !! `h_face*visc_rem` forcing weight. `bt_rem` is
-      !! `av_rem**(1/n_inner)` for positive `av_rem`, otherwise zero.
-      !! Strong drag uses `n_inner*av_rem/(1+(n_inner-1)*av_rem)`.
-      !! The dispatch masks land and dry faces after the reset.
-      !!
-      !! The loops cover the full face extents, including ghosts, so
-      !! `visc_rem` halos must be valid before this routine runs.
+      !! Build the barotropic multiplier from the viscous remnant used by the layered momentum
+      !! solve. A resetter, mutually exclusive with `bt_substep_drag`; composes with `bt_halo`.
+      !! `av_rem = sum(h_face·visc_rem)/sum(h_face)` over the open column (not the `h_face·visc_rem`
+      !! forcing weight). `bt_rem = av_rem**(1/n_inner)` for positive `av_rem`, else zero; strong
+      !! drag uses `n_inner·av_rem/(1+(n_inner−1)·av_rem)`. Land and dry faces are masked after the
+      !! reset. Loops cover ghosts too, so `visc_rem` halos must be valid first.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(multilayer_state_t), intent(in) :: ms
@@ -2484,33 +2047,12 @@ contains
       real(wp) :: instep
       real(wp) :: rn
       integer :: av_rem_scheme
-         !! `frhat_scheme` is gated OFF (forced to FRHAT_ARITHMETIC) here
-         !! specifically under OPEN z_fixed/zstar steps
-         !! (`.not. metrics%use_closed_faces`): measured on the 1-degree
-         !! Southern Ocean open-step case, HYBRID weighting of `av_rem`
-         !! suppresses the glue-damped THIN layer's (low `visc_rem`)
-         !! contribution MORE than its arithmetic share, which pulls
-         !! `av_rem` UP (less barotropic damping, the opposite of the
-         !! intended day-253/305 fix) — hand-verified on the 188 m/8.4 m
-         !! sill fixture: av_rem = 0.495 (hybrid) vs 0.379 (arithmetic) at
-         !! the sill face. Under CLOSED faces this is masked downstream
-         !! (`metrics%open_u/open_v` zero the filler-adjacent weight
-         !! regardless of its value) and HYBRID `av_rem` is required for
-         !! the closed-faces day-305 fix (`docs/visc_rem_bt_rem_plan.md`
-         !! Section 7); under OPEN faces there is no such mask and the
-         !! same sign flip compounds into runaway barotropic growth (En
-         !! 8x the arithmetic baseline by day 9 of a 1-degree SO open-step
-         !! run, still climbing) -- confirmed by bisection against every
-         !! OTHER frhat call site (`derive_bt_from_layers`,
-         !! `face_depth_mean_u/v`'s slow/fast forcing, `set_cor_ref_
-         !! velocity`, `apply_bt_correction`'s folds), all of which stay
-         !! healthy under `frhat_scheme = "hybrid"` on the SAME open-step
-         !! case. Root mechanism not fully closed out (why the reference
-         !! diagnostic's harmonic av_rem reportedly helped day-305 while
-         !! this port's MOM6-faithful HYBRID sweep has the opposite sign
-         !! is an open question for the maintainer); this gate is the
-         !! conservative fix that keeps both acceptance cases healthy
-         !! without re-deriving that mechanism under time pressure.
+         !! `frhat_scheme` is forced to FRHAT_ARITHMETIC under OPEN z_fixed/zstar steps (`.not.
+         !! metrics%use_closed_faces`). On the 1-degree Southern Ocean open-step case HYBRID
+         !! weighting pulls `av_rem` UP, i.e. less barotropic damping, and En grew without bound.
+         !! Under CLOSED faces it is masked downstream and HYBRID is required
+         !! (`docs/visc_rem_bt_rem_plan.md` Section 7). Why the sign flips is not fully understood;
+         !! this gate is the conservative fix.
 
       av_rem_scheme = merge(bt_work%frhat_scheme, FRHAT_ARITHMETIC, metrics%use_closed_faces)
       call face_depth_mean_u(grid, bt_work%visc_rem_u, ms%h_layer, bt_work%av_rem_u, &
