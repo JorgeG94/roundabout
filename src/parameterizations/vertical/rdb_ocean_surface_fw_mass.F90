@@ -1,81 +1,25 @@
 !! Real fresh-water MASS at the ocean surface (`[ocean.forcing] freshwater = "mass"`).
 !!
-!! The Boussinesq column carries VOLUME.  This module spends the one assembled snapshot of the
-!! net open-ocean fresh-water mass flux `sf%fw_net` (kg m-2 s-1, into the ocean; see
-!! `ocean_surface_flux_assemble`) as a thickness change of the first live layer, with the
-!! evaporation pass-down, and dilutes or concentrates the dissolved tracers accordingly.  It is
-!! the surface twin of `ocean_cavity_mass_step` (`rdb_ocean_cavity_flux`), and the same
-!! derivation applies; this docstring states only what is different.
+!! The Boussinesq column carries VOLUME. This module spends the net open-ocean fresh-water mass
+!! flux `sf%fw_net` (kg m-2 s-1) as a thickness change of the first live layer and dilutes or
+!! concentrates tracers to match. It is the surface twin of `ocean_cavity_mass_step`.
 !!
-!! ## Arithmetic (per wet column, over the whole array, ghosts included)
-!!
-!!     dh = fw_net * dt / rho_0         (rho_0 converts kg to m, as everywhere in the model)
-!!
-!! * `dh > 0` (rain, snow, runoff, ice melt): `h(kt) += dh`, `kt` the first LIVE layer at or
-!!   below `k_top` (`rdb_vl_first_live`).
-!! * `dh < 0` (evaporation, freezing): take `min(left, f*h_k, h_k - 2*H_VANISHED)` from each live
-!!   layer going DOWN from `kt`, `f = fw_evap_cfl_limit` (0.8), until the request is met, so the
-!!   unmet remainder of a thin top layer is passed down the column (the usual `EVAP_CFL_LIMIT`
-!!   rule).  Each layer keeps at least `2*H_VANISHED` (`fw_mass_take`), so no withdrawal empties
-!!   a layer and strands its dissolved content.  A column whose whole live stack cannot supply
-!!   the request is CLAMPED (every live layer left at `(1-f)*h` or `2*H_VANISHED`) and COUNTED;
-!!   any count makes the step fail loud, rank-uniformly (one int64 reduction), because a clamped
-!!   withdrawal no longer matches the tracked mass source.  A non-finite `dh` is counted the same.
-!! * The mass step reads `fw_net`, never the raw components: bulk forcing rewrites `lprec`/`evap`
-!!   at the start of every outer step while the assembly happens at the end of the thermo step,
-!!   so reading the components would spend step n+1's P - E against step n's salt flux and
-!!   enthalpy.  Reading the snapshot (and its seam-exchanged ghosts) also keeps `h` in the ghost
-!!   columns bit-identical to the neighbour's owned ones.
-!! * The mass step reads `fw_net`, never the raw components: bulk forcing rewrites `lprec`/`evap`
-!!   at the start of every outer step while the assembly happens at the end of the thermo step, so
-!!   a kernel reading the components would spend step n+1's P - E against step n's salt flux and
-!!   enthalpy.  Reading the snapshot (and its seam-exchanged ghosts) is what keeps `h` in the
-!!   ghost columns bit-identical to the neighbour's owned ones.
+!! `dh = fw_net * dt / rho_0` per wet column (ghosts included).
+!!   * `dh > 0` (rain, snow, runoff, melt): `h(kt) += dh`, `kt` the first live layer below `k_top`.
+!!   * `dh < 0` (evaporation): withdraw from live layers going DOWN, so a thin top layer's unmet
+!!     remainder passes down. A column that cannot supply it is CLAMPED and COUNTED; any count
+!!     fails the step loud.
+!!   * Read `fw_net`, never the raw `lprec`/`evap`: those are rewritten each outer step.
 !!
 !! ## Tracers
+!!   * **Temperature is untouched.** Heat content `dh_k * T_k` goes to `ms%heat_budget_surface`,
+!!     and `Q_heat` drops `heat_content_massin/massout`.
+!!   * **Salinity and passive tracers:** `c <- c*h0/hn`: rain dilutes, evaporation concentrates.
+!!   * **Boundary-layer buoyancy:** `Q_salt` keeps `salt_fw = -S*F` for KPP/EPBL; only the tracer
+!!     deposit uses `Q_salt - salt_fw`.
 !!
-!! * **Temperature is not touched.**  Every mass flux enters or leaves at the temperature of the
-!!   layer it touches (rain, snow and liquid runoff at the SST, evaporation and the pass-down
-!!   withdrawal at the layer's own `T`), so `T` keeps its exact bits and the heat CONTENT
-!!   `dh_k * T_k` is booked into `ms%heat_budget_surface`.  The assembler drops
-!!   `heat_content_massin/massout` from `Q_heat` under mass so the enthalpy is not counted twice;
-!!   the latent heat of fusion (`q_fus`) stays in `Q_heat`.
-!! * **Salinity, pseudo-salt, every passive tracer, ideal age** (dissolved tracers stay behind):
-!!   inflow carries zero concentration and withdrawal takes no tracer, so the content `h*c` is
-!!   unchanged and `c <- c*h0/hn` (`rdb_conc_add_source_mass(c, h0, hn, 0)`): rain dilutes,
-!!   evaporation concentrates.  Salt content is unchanged, so nothing is booked for salt.  The
-!!   pseudo-salt is given exactly salinity's treatment through the same expression, so the
-!!   mirror holds bitwise.  The surface salt flux of the deposit (`Q_salt_tracer`) is applied
-!!   BEFORE this step, at the old thickness, by `ocean_surface_flux_apply_tracers`.
-!! * **Boundary-layer buoyancy.**  `Q_salt` keeps the virtual term `salt_fw = -S*F` so KPP/EPBL
-!!   see the fresh-water buoyancy forcing; only the tracer deposit is switched to
-!!   `Q_salt_tracer = Q_salt - salt_fw`.  The virtual term is thereby removed from the tracers
-!!   exactly once, structurally, in the assembler (Griffies et al. 2001; Huang 1993).
-!!
-!! ## Placement and weights
-!!
-!! Called immediately after every `ocean_surface_flux_apply_tracers`: `run_stage` (weight 0.5 per
-!! SSP-RK2 stage), the split stage (`chain_weight`: 0.5 for ssp_rk2, 0 for the pred_corr predictor
-!! (which never runs it: thermo is off there), 1 for the corrector) and `apply_deferred_thermo`
-!! (weight 1; `diabatic_first = .false.`, `dt_therm_ratio > 1`).  The barotropic mode sees the
-!! change through `derive_bt_from_layers` at the next stage top; the ALE remap takes
-!! `h_ref = sum(h) - bt_eta`, so the engine re-derives `bt_eta = sum(h) - bt_H_ref` right before
-!! the remap (`ocean_dyn_step_split`), after the stage average, or the remap would build its
-!! target on `H + dh`.
-!!
-!! ## Budgets
-!!
-!! The applied `dh` (never the request) times `areaT * RHO_WATER * weight` is summed over this
-!! tile's OWNED cells as EFP bins into `ms%mass_src_efp` (no collective; the console sums ranks),
-!! so `(M - M0) + mass_out - mass_src` closes to round-off and is the same on every rank count.
-!!
-!! ## What this does not do
-!! * Sea ice: the SIS2-derived ice scheme is refused at configure (its brine coupler has no mass
-!!   slot).  The CICE-port ice is accepted with `[ocean.ice_thermo] update_ocn_f = true` and
-!!   `[ocean.psurf] enable` + `ice_load`; its fresh water arrives as `seaice_melt` (see
-!!   `ice_cice_to_surface_flux`).
-!! * No dynamic wet/dry, no `eulerian_z` / `lagrangian` coordinate (no remap to give the volume
-!!   back to the target), no cavity: refused by name in `validate_config`.
+!! Before the ALE remap, `bt_eta` must be re-derived (`ocean_dyn_step_split`), or the remap builds
+!! its target on `H + dh`. Refused at configure: SIS2 ice, dynamic wet/dry, Z/Lagrangian.
 module rdb_ocean_surface_fw_mass
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

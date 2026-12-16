@@ -1,35 +1,21 @@
 !! Ideal-age tracer kernels for the ocean path.
 module rdb_ocean_ideal_age
    !! Passive ideal-age tracer: interior tendency `dA/dt = 1` (s/s) at thermo cadence, surface
-   !! layer held at a Dirichlet value `A = A_young(t)` (0 by default).  With the standard
-   !! advection + diffusion this gives "time since this parcel last touched the surface", a
-   !! diagnostic of circulation pathways and spurious diapycnal mixing.
+   !! layer held at a Dirichlet `A = A_young(t)` (0 by default). With advection and diffusion
+   !! this gives the time since a parcel last touched the surface. Storage: `c_age` (s), like S/T.
    !!
-   !! Storage: `c_age` is the age concentration (s), like S/T; the diagnostic reports it
-   !! directly.  `k = 1` bed, `k = nz` surface.
+   !! Call contract (`rdb_ocean_dyn.F90`, `run_stage[_split]`):
+   !!   - `ocean_ideal_age_apply`: interior-aging SOURCE, once per RK2 stage, thermo-gated
+   !!     (`dt = therm_dt`); the RK2 average gives one `+therm_dt` per outer step.
+   !!   - `ocean_ideal_age_reset_surface`: surface Dirichlet BC, exactly ONCE per outer step,
+   !!     AFTER `rk2_average`, `continuity_tracer_drain` and the ALE remap. Inside a stage the
+   !!     average would halve it; before the remap it would be overwritten.
    !!
-   !! **Two-entry-point call contract** (`rdb_ocean_dyn.F90`, `run_stage[_split]` /
-   !! `ocean_dyn_step[_split]`):
+   !! Both no-op on `ms%idx_age <= 0`. Only flat arrays enter `do concurrent` (two-level
+   !! derived-type indirection segfaults on the GPU).
    !!
-   !!   - `ocean_ideal_age_apply`: the interior-aging SOURCE.  Called once per RK2 STAGE,
-   !!     thermo-cadence gated (`dt = therm_dt`, `active = dyn%is_thermo_step()`); the RK2
-   !!     average turns the per-stage `+therm_dt` into exactly one `+therm_dt` per outer step.
-   !!   - `ocean_ideal_age_reset_surface`: the surface Dirichlet BC.  Called exactly ONCE per
-   !!     outer step, AFTER `rk2_average`, `continuity_tracer_drain` and the ALE remap, so it is
-   !!     the last operator to touch the surface age.  Inside an RK2 stage a reset would be
-   !!     halved by the average (`0.5*(A0 + 0) = 0.5*A0`); before the remap it would be
-   !!     overwritten by the remap's redistribution of subsurface age into the new top cell.
-   !!
-   !! Both entry points no-op on `ms%idx_age <= 0` and keep the outer-shim + flat-impl split:
-   !! the `ms%tracers(idx)%c` dereference stays on the host, only flat arrays enter
-   !! `do concurrent` (two-level derived-type indirection segfaults on the GPU).
-   !!
-   !! Two deliberate divergences from MOM6 `ideal_age_example.F90`:
-   !!   - **Units are SECONDS, not years** (`c_age` units `s`); the diagnostic registry and the
-   !!     console status line assume seconds.
-   !!   - **Reset after the remap.**  MOM6 runs the age column physics in the diabatic driver,
-   !!     followed by `ALE_main`; here the reset follows the ALE remap explicitly (idempotent,
-   !!     exact, a hard Dirichlet condition rather than a relaxation).
+   !! Divergences from MOM6 `ideal_age_example.F90`: units are SECONDS, not years; the reset
+   !! runs after the ALE remap (a hard Dirichlet, not a relaxation).
    use rdb_safe_math, only: safe_exp
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
    use rdb_grid, only: hgrid_t

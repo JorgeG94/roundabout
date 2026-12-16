@@ -1,42 +1,9 @@
-! rdb_safe_math_core.inc -- error-free transformations, exp and log (bodies).
-!
-! PART OF the position-independent math include set (see rdb_safe_math_consts.inc and
-! src/shared_module_utilities/README.md).  Provides: rdb_sm_two_sum, rdb_sm_two_prod,
-! rdb_sm_exp_core, rdb_sm_exp, rdb_sm_reduce_log, rdb_sm_log, rdb_sm_log_dd.
-! REQUIRES: rdb_safe_math_consts.inc in the specification part (include it ONCE).
-! Required BY: _pow, _hyp, _erfc (include this file first).
-!
-! WHAT THE CONTRACT IS.  Every procedure in the set is a pure scalar function of its
-! argument built ONLY from IEEE +,-,*,/ , sqrt, anint/nint, scale/exponent/fraction
-! on finite normal operands, comparisons and compile-time tables.  No libm, no
-! vector-library entry, no `transfer` in an executable statement (SM_INF and
-! SM_NAN are constant expressions), no `shifta`, no FMA intrinsic, no `ieee_value`.
-! So the value does not depend on where an element sits in a vector body / remainder
-! loop, on the tile it belongs to, or on which math library the compiler links.  It
-! depends on the compiler only through FMA contraction of a*b+c: the golden bits are a
-! contract for contraction-OFF CPU builds (the project's global CPU default); the
-! library adds no per-file flag and follows whatever the build does.
-!
-! SPECIAL VALUES propagate: NaN in gives NaN out, never a finite sentinel.  Each
-! procedure tests ieee_is_nan / ieee_is_finite BEFORE any exponent extraction or
-! integer conversion (exponent() of a non-finite value is garbage on a device).
-! THE FLUSH RULE.  No procedure returns a subnormal result: every result with |r| < tiny(1.0_wp)
-! is returned as exactly zero through rdb_sm_flush below (the sign of a flushed zero is not
-! guaranteed: ifx returns +0 where gfortran keeps the sign).
-! (exp, pow and erfc flush their own underflow the same way).  Compilers that flush
-! denormals (nvfortran -fast) and compilers that do not therefore agree bitwise on
-! results.  ARGUMENTS: a subnormal argument is not specially treated except by log
-! (see there) and cbrt (read as zero); a compiler in denormals-are-zero mode reads it
-! as 0 itself, so results for subnormal ARGUMENTS other than flushed ones are only
-! compiler-independent where the function is continuous through 0 (all but log, and
-! pow with a subnormal base).
-!
-! Method references: Cody & Waite (1980), Software Manual for the Elementary
-! Functions (argument reduction with split constants; exp, log, sin, cos, atan,
-! tanh); Muller (2016), Elementary Functions, 3rd ed. (ch. 4, 5, 11, 14);
-! Dekker (1971) and Veltkamp (1968) (exact sum / product); Kahan (1991),
-! Computing a Real Cube Root; Kahan (1983), log1p; Cody (1969), Math. Comp. 23
-! (the erfc range split).  Fitted tables: tools/gen_safe_math_coeffs.py.
+! rdb_safe_math_core.inc: error-free transformations, exp and log (bodies). Include AFTER
+! `rdb_safe_math_consts.inc`; required by `_pow`, `_hyp`, `_erfc`. Each procedure is pure and
+! built only from IEEE + - * /, `sqrt`, `anint`/`nint`, `scale`/`exponent`/`fraction` and tables:
+! no libm, no FMA intrinsic. NaN propagates; non-finite inputs are tested before any exponent
+! extraction. THE FLUSH RULE: any result with |r| < tiny is exactly zero (`rdb_sm_flush`).
+! Refs: Cody & Waite (1980); Muller (2016); Dekker (1971); Kahan (1991); Cody (1969).
 
    pure function rdb_sm_flush(r_sm) result(y_sm)
       !! The flush rule: a result with |r| < `tiny` becomes zero (sign of a flushed zero not

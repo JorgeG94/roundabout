@@ -1,34 +1,10 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
 !
-! rdb_roquet_rho.inc -- the VALUE of the Roquet et al. (2015) in-situ-DENSITY polynomial (the
-! "polyTEOS10_55t" fit, dS = 32 g/kg; independent of, and not bit-identical to, the
-! specific-volume "polyTEOS10_75t" fit, dS = 24 g/kg, in `rdb_roquet_spv.inc`), split into its
-! (T, S) part and its pressure part, as inlinable bodies.  Same structure as
-! `rdb_roquet_spv.inc` (mirror edits to either).
-!
-! `#include` in the `contains` section of any module evaluating Roquet in-situ density inside a
-! `do concurrent` kernel, AFTER `#include "rdb_roquet_spv.inc"` in the SAME module:
-! `rdb_roq_rho_ts_coeffs` calls that file's `rdb_roq_ct_of` for the shared PT->CT conversion.
-! `rdb_eos` includes both (`roquet_rho_ts_coeffs` / `roquet_rho_value` are these bodies), as do
-! the FV-MOM6 in-situ PGF kernels (`rdb_ocean_pressure_force`), whose vertical Boole rules
-! evaluate one parcel at five pressures.
-!
-! Citation: Roquet, Madec, McDougall, Barker (2015), "Accurate polynomial expressions for the
-! density and specific volume of seawater using the TEOS-10 standard", Ocean Modelling 90:29-43.
-!
-!   rho(T, S, p) = (r0 + p*(r1 + p*(r2 + p*r3))) + R00p(p),
-!   R00p(p)      = p*(ROQ_RHO_R00 + p*(ROQ_RHO_R01 + ... + p*ROQ_RHO_R05)),
-!
-! `r0..r3` from `rdb_roq_rho_ts_coeffs` (model variables: potential temperature degC, practical
-! salinity PSU -> SR -> CT inside), `rho(p)` from `rdb_roq_rho_p`.  Term for term the value half
-! of `rdb_eos`'s `roquet_rho_point`, so the pair reproduces its `rho` exactly.  Unlike the SpV
-! pair, this fit returns density directly (no reciprocal per pressure point).
-!
-! The consuming module must already `use rdb_constants, only: wp` and have the coefficient
-! tables in scope: `rdb_eos` declares them; other consumers import from it the `RHO*`
-! coefficients, `ROQ_RHO_R00 .. ROQ_RHO_R05`, `ROQ_RHO_RDELTAS`, and (shared with the SpV inc)
-! `ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_SR_FACTOR`.  Everything is `pure` and device-callable.
-! Do NOT add state, logging, or anything impure to this file.
+! rdb_roquet_rho.inc: VALUE of the Roquet et al. (2015) in-situ DENSITY polynomial (dS = 32 g/kg,
+! "polyTEOS10_55t"), split into a (T, S) part and a pressure part, as inlinable bodies. Mirror
+! edits with `rdb_roquet_spv.inc`. `#include` AFTER `rdb_roquet_spv.inc` in the SAME module,
+! since `rdb_roq_rho_ts_coeffs` calls its `rdb_roq_ct_of`. Needs `wp` and the `RHO*`/`ROQ_RHO_*`
+! tables from `rdb_eos`. Pure and device-callable: do NOT add state, logging or impure code.
 
    pure subroutine rdb_roq_rho_ts_coeffs(t_roq, s_roq, r0_roq, r1_roq, r2_roq, r3_roq, cons_roq)
       !$acc routine seq

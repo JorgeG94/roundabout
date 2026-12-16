@@ -17,28 +17,15 @@ module rdb_ocean_eos_compute
 contains
 
    subroutine ocean_eos_compute(eos, ms, active)
-      !! Compute `ms%rho_layer` from the registered (T, S) tracers.  Outer-shim pattern: pulls the
-      !! tracer c arrays off the registry on the host and forwards them as bare 3D arrays to a
-      !! flat-impl chosen by `eos%variant`.
+      !! Compute `ms%rho_layer` from the registered (T, S) tracers. Pulls the tracer `c` arrays
+      !! off the registry on the host and forwards them to the flat impl chosen by `eos%variant`
+      !! (LINEAR: `eos_linear_impl`; WRIGHT_97: `eos_wright_impl` at `eos%p_ref`).
       !!
-      !! Supported variants:
-      !!   EOS_VARIANT_LINEAR    — `eos_linear_impl`
-      !!   EOS_VARIANT_WRIGHT_97 — `eos_wright_impl` at `eos%p_ref`
+      !! `ms%rho_layer` is a POTENTIAL density at the uniform `eos%p_ref`, NOT offset by
+      !! `ms%p_top`: a per-column reference would fake an along-layer density gradient
+      !! (see `eos_compute_arrays`). The in-situ Wright branch (FV-PGF sweep) uses `ms%p_top`.
       !!
-      !! `ms%rho_layer` is a POTENTIAL density at the single, horizontally uniform `eos%p_ref`
-      !! (`[ocean.eos] p_ref`).  It is deliberately NOT offset by the surface load `ms%p_top`: its
-      !! consumers difference it along a layer and vertically, so a per-column reference pressure
-      !! would manufacture a spurious along-layer density gradient (see the contract on
-      !! `eos_compute_arrays`).  The N^2 builders in `rdb_ocean_vmix` inherit that uniform
-      !! reference.
-      !!
-      !! The in-situ-pressure Wright branch lives in the FV-PGF column sweep
-      !! (`eos_wright_pgf_column_sweep_impl`), which owns its own pressure/density column scratch
-      !! on the PGF state.  THAT is where `ms%p_top` lands, because there the pressure is a true
-      !! per-layer hydrostatic one.
-      !!
-      !! Optional `active` lets the dyn-step driver call this unconditionally: when present and
-      !! false (thermodynamics disabled or non-thermo substep) the kernel is a no-op.
+      !! Optional `active`: when present and false, the kernel is a no-op.
       type(eos_t), intent(in) :: eos
       type(multilayer_state_t), intent(inout) :: ms
       logical, intent(in), optional :: active

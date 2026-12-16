@@ -1,37 +1,23 @@
 !! Setup-time memory-budget reporting for the device-mapped state.
 module rdb_mem_report
-   !! Free procedures that estimate, log and verify the device memory footprint of the
-   !! simulation state **before** the OpenACC `enter_data` mapping is attempted, so an
-   !! over-budget run reports a readable diagnostic instead of dying inside the CUDA runtime.
-   !!
-   !! No hand-maintained per-slot byte counts: the device footprint of the state mapping is
-   !! **measured** as the drop in free device memory across `enter_data` (`mem_log_state_budget`
-   !! snapshots free-before; `mem_log_device_actuals` reports the delta).  Host RSS growth across
-   !! state init is logged only as an advisory host-side figure and a conservative upper bound
-   !! for the pre-flight OOM warning; it includes host-only allocations (NetCDF/HDF5 pages, I/O
-   !! buffers, host mirrors) and is 6-31x larger than the true device map, so it is never a
-   !! device estimate.
+   !! Free procedures that estimate, log and verify the device memory footprint of the state
+   !! **before** OpenACC `enter_data`, so an over-budget run reports a readable diagnostic
+   !! instead of dying in the CUDA runtime. The device footprint is **measured** as the drop in
+   !! free device memory across `enter_data` (`mem_log_state_budget` snapshots free-before;
+   !! `mem_log_device_actuals` reports the delta). Host RSS is advisory only.
    !!
    !! Structural offsets when reconciling against `nvidia-smi`:
-   !!   1. **CUDA context + CUBIN load**: ~300-500 MB per process, created at the first OpenACC
-   !!      API call.  It is inside `used = total - free` but is not state.
-   !!   2. **Device-wide accounting + pool granularity**: `used = total - free` counts EVERY
-   !!      process on the device, and the NVHPC pool allocator rounds small maps up by a few MB.
-   !!   3. **One-off CUDA runtime/kernel reservation at first launch**: the first time-loop step
-   !!      grows per-process device usage by GBs (V100: ~8.6 GB ocean); constant thereafter and
-   !!      not proportional to grid size (consistent with local-memory/stack backing for
-   !!      stack-heavy kernels).  It is not a leak; the growth WARNING therefore measures
-   !!      against the steady post-first-sample baseline, not the post-`enter_data` one.
+   !!   1. CUDA context + CUBIN load, ~300-500 MB per process, created at the first OpenACC call.
+   !!   2. `used = total - free` counts EVERY process on the device; the pool allocator rounds
+   !!      small maps up.
+   !!   3. One-off runtime/kernel reservation at the first launch (not proportional to grid
+   !!      size). Not a leak: the growth WARNING measures against the post-first-sample baseline.
    !!
-   !! Post-setup growth (`mem_log_device_growth`): kernels that lazy-allocate device workspaces
-   !! on first call (`*_workspace_ensure`) land AFTER `enter_data`, so the periodic status
-   !! re-checks and the end-of-run summary report the growth, warning above `GROWTH_WARN_FRAC`.
+   !! Post-setup growth (`mem_log_device_growth`): `*_workspace_ensure` kernels allocate after
+   !! `enter_data`, so the periodic checks report growth above `GROWTH_WARN_FRAC`.
    !!
-   !! Device queries use the OpenACC property API (`acc_get_property` with
-   !! `acc_property_memory` / `acc_property_free_memory`), compiled only when the OpenACC runtime
-   !! module is available (`RDB_HAS_OPENACC_RUNTIME`, set by `cmake/compiler_flags.cmake` for
-   !! NVHPC + Cray).  On other toolchains the device functions return `-1` and the loggers
-   !! degrade to the host-only line.
+   !! Device queries use `acc_get_property`, compiled only when `RDB_HAS_OPENACC_RUNTIME` is set
+   !! (NVHPC + Cray). Elsewhere the device functions return `-1` and the loggers print host-only.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
