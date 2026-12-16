@@ -1,49 +1,30 @@
 !! Gent-McWilliams thickness-diffusion (eddy-induced bolus transport) slot.
 module rdb_ocean_gm
    !! Gent-McWilliams thickness diffusion (Gent & McWilliams, 1990; Griffies,
-   !! 1998). Bolus overturning is a layer-thickness flux, not an explicit
-   !! velocity, applied sequentially to the current thickness after each outer
-   !! dynamics step (`continuity_gm_apply` via `run_gm_step`).
+   !! 1998) as a layer-thickness flux, applied after each outer dynamics step
+   !! (`continuity_gm_apply` via `run_gm_step`).
    !!
-   !! At each face `Sfn_unlim=-(KhTh*dy_Cu)*Slope`; the surface-to-bed
-   !! recurrence starts with `uhtot=0` and limits
-   !! `uhD(k)=max(min(Sfn_in_H-uhtot,h_avail_i),-h_avail_{i+1})`,
-   !! updating `uhtot += uhD(k)`. Thus `Sum_k uhD=0` at the bed. The availability cap
-   !! `h_avail=A*(h-H_VANISHED)/(4*dt)` bounds the four-face outflow and keeps
-   !! `h_new>=H_VANISHED`. It must use post-dynamics thickness: folding a cap
-   !! computed from stage-entry thickness into resolved continuity can make
-   !! thin partial cells negative. Bottom-blocking acts on the unlimited
-   !! streamfunction, removing donor portions below the receiving bed.
-   !! Limiters run in order: safe-streamfunction slope blend, mass-availability
-   !! bound, then donor cap selected by the sign of `uhtot`.
+   !! `Sfn_unlim=-(KhTh*dy_Cu)*Slope`, then limiters in order: slope blend,
+   !! mass-availability bound `h_avail=A*(h-H_VANISHED)/(4*dt)` (keeps
+   !! `h_new>=H_VANISHED`), donor cap by the sign of `uhtot`. The bound must use
+   !! post-dynamics thickness, else thin cells can go negative. Bottom-blocking
+   !! acts on the unlimited streamfunction. `Sum_k uhD=0` at the bed.
    !!
-   !! `KhTh` is a 2D face field initialized from `[ocean.gm] khth` (VarMix/MEKE
-   !! adds with `+=`) and CFL-clamped; `gm_src` is nonnegative PE release for a
-   !! stable tilted column. Layers are bottom-up (`k=1` bed, `k=nz` surface);
-   !! cap slopes vanish. On `z_fixed` faces with
-   !! `[vcoord] zfixed_closed_faces`, only open/live layers participate:
-   !! closed layers carry zero transport and availability, and the recurrence
-   !! closes at the topmost open layer. Thus transport is zero in fillers and
-   !! still sums to zero. With the knob off, masks are not indexed and the
-   !! full-column arithmetic is unchanged. Non-finite slopes become zero
-   !! before NaN-blind relaxed-FP min/max limiters.
+   !! `KhTh` is a 2D face field from `[ocean.gm] khth` (VarMix/MEKE add with
+   !! `+=`), CFL-clamped; `gm_src` is nonnegative PE release. With
+   !! `[vcoord] zfixed_closed_faces`, closed layers carry zero transport and
+   !! availability. Non-finite slopes become zero before NaN-blind limiters.
    !!
-   !! With `use_fgnv`, Ferrari, Griffies, Nurser & Vallis (2010) replaces the
-   !! local streamfunction by the SPD tridiagonal discretization of
-   !! `c^2*d2(psi)/dz2-N^2*psi=-N^2*(1+s)*psi_unlim`, with zero bed/surface
-   !! boundaries, solved by Thomas. The local bottom-blocked streamfunction
-   !! and EBT diffusivity feed the solve; the same limiters preserve zero
-   !! column-integrated transport. `c^2=s*c_face^2`, `s=fgnv_filter_scale`,
-   !! `c_face=(cg1_L+cg1_R)/2`; `psi_unlim` is scaled by `1+s`, so `c^2=0`
-   !! returns exactly that limit. Stratification is floored at
+   !! With `use_fgnv`, Ferrari et al. (2010) replaces the streamfunction by the
+   !! SPD tridiagonal solve of `c^2*d2(psi)/dz2-N^2*psi=-N^2*(1+s)*psi_unlim`
+   !! (zero bed/surface boundaries). `c^2=s*c_face^2`, `s=fgnv_filter_scale`;
+   !! `c^2=0` returns the limit exactly. Stratification is floored at
    !! `(fgnv_strat_floor*Omega)^2`; `fgnv_c_min` is accepted but unused.
    !!
-   !! Default `gm_src` is local-form `rho0*KH*S^2*N^2*h/4` and does not
-   !! include FGNV, EBT or limiter effects. With
-   !! `[ocean.gm] gm_src_form="work"`, `gm_work_source` instead reports PE
-   !! release from final transports. References: Gent & McWilliams (1990);
-   !! Gent et al. (1995); Griffies (1998); Ferrari, Griffies, Nurser & Vallis
-   !! (2010), Ocean Modelling 32, 143-156.
+   !! Default `gm_src` is `rho0*KH*S^2*N^2*h/4`, excluding FGNV, EBT and limiter
+   !! effects; `[ocean.gm] gm_src_form="work"` reports PE release instead.
+   !! References: Gent & McWilliams (1990); Gent et al. (1995); Griffies (1998);
+   !! Ferrari, Griffies, Nurser & Vallis (2010), Ocean Modelling 32, 143-156.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH
 #else
@@ -275,23 +256,15 @@ contains
 
    subroutine gm_compute_transports(grid, metrics, this, slopes, ms, dt, &
                                     khth_ext_u, khth_ext_v, ebt_struct, cg1)
-      !! Fill `uhD`/`vhD` (m^3/s) with the GM bolus thickness transport and
-      !! `gm_src` with the PE release, from the CURRENT `ms%h_layer` and the
-      !! stored slopes.  Run every outer step AFTER the dynamics, and
-      !! immediately followed by `continuity_gm_apply` with the SAME `dt`
-      !! and the same, untouched `h_layer`: the availability cap
-      !! `A·(h − H_VANISHED)/(4·dt)` bounds that `h` and no other (see the
-      !! module docstring).  No-op when disabled, uninitialised, or the
-      !! slopes slot is absent/disabled.
+      !! Fill `uhD`/`vhD` (m^3/s) with the GM bolus transport and `gm_src` with the PE release,
+      !! from the CURRENT `ms%h_layer`. Run after the dynamics, then `continuity_gm_apply` with
+      !! the SAME `dt` and untouched `h_layer` (the availability cap depends on it).
+      !! No-op when disabled. `khth_ext_u/khth_ext_v` (optional): PRE-CFL face KhTh from
+      !! VarMix, used by the CFL clamp instead of scalar `khth`.
       !!
-      !! `khth_ext_u/khth_ext_v` (optional): spatially-varying PRE-CFL base KhTh face field from
-      !! VarMix.  When present the per-face CFL clamp uses it instead of the scalar `khth`.
-      !!
-      !! `ebt_struct` (with `this%use_ebt_struct`): the vertical shape of
-      !! KhTh.  At interior interface `K` of a face the 2-D face KhTh is
-      !! multiplied by `½(ebt_struct(L,ka) + ebt_struct(R,ka))`, `ka = K`
-      !! the layer just ABOVE the interface (bottom-up: layer `k` lies
-      !! between interfaces `k` and `k+1`).
+      !! `ebt_struct` (with `this%use_ebt_struct`): vertical shape of KhTh; at interior
+      !! interface `K` the face KhTh is multiplied by `½(ebt_struct(L,ka) + ebt_struct(R,ka))`,
+      !! `ka = K` (the layer just ABOVE).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_gm_t), intent(inout) :: this
@@ -737,41 +710,15 @@ contains
                                   use_struct, ebt_struct, use_fgnv, fgnv_filter_scale, &
                                   n2_floor, cg1, n2_f, nzw, wsl)
       !$acc routine seq
-      !! One interior face `f` of `gm_column_dir`, between the left column
-      !! `(il, jl)` (west / south) and the right column `(ir, jr)`.
-      !! Bottom-up sweep: interior interfaces Kr=2 (bed-most) -> nz
-      !! (surface-most), uhtot=0 at the bed; the surface BC (Sfn=0 at
-      !! Kr=nz+1) is closed after the loop by `uh(nz)=-uhtot`, giving
-      !! `Sum_k uh=0` exactly.  Interface Kr straddles ka=Kr (above) and
-      !! kb=Kr-1 (below) and fills LAYER kb; the rsum bound keys on ka, the
-      !! donor `h_frac` and per-layer cap on kb.
+      !! One interior face `f` of `gm_column_dir`, between left `(il, jl)` and right `(ir, jr)`.
+      !! Bottom-up sweep, `uhtot = 0` at the bed; interface `Kr` fills LAYER `kb = Kr-1` using
+      !! `ka = Kr` above it, and `uh(nz) = -uhtot` closes the sum to zero.
       !!
-      !! OPEN COLUMN (`use_open`, `[vcoord] zfixed_closed_faces`): a layer is
-      !! part of the face column only if `gm_face_ok` (open, and live on both
-      !! sides).  A layer outside it has nothing available and gets `uh = 0`,
-      !! leaving `uhtot` (the streamfunction at its top) unchanged, and the
-      !! closure lands in the topmost open layer `ktop` instead of `nz` —
-      !! Sfn = 0 at the bottom AND the top of the open column (see the module
-      !! docstring).  `use_open = .false.` ⇒ every layer open, `ktop = nz`:
-      !! the full-column recurrence verbatim.
+      !! OPEN COLUMN (`use_open`, `[vcoord] zfixed_closed_faces`): layers not open and live on
+      !! both sides get `uh = 0`; the closure lands in the topmost open layer `ktop`.
       !!
-      !! EBT structure (`use_struct`): interior interface `Kr` has layer
-      !! `ka = Kr` above it, so its diffusivity is
-      !! `kh*½(ebt_struct(L,ka) + ebt_struct(R,ka))` (Hallberg 2013).
-      !!
-      !! DIVERGENCE (MOM6 nk_linear): MOM6's `thickness_diffuse_full` uses `nk_linear =
-      !! max(GV%nkml, 1)`, and in ALE mode `GV%nkml = 0`, so its top layer always takes a linear
-      !! return-flow closure ("Balance the deeper flow with a return flow uniformly distributed
-      !! though the remaining near-surface layers"; MOM6 is top-down, so `k <= nk_linear` is the
-      !! SURFACE region).  Here the layout is bottom-up and this column's `kb = k - 1` is the layer
-      !! BELOW the interface, so porting `nk_linear=1` as written would put the return-flow region
-      !! at the SEABED.  There is no `nk_linear` field: the limited path runs for every `kb >= 1`.
-      !! A correct surface linear return-flow region is a documented physics divergence from MOM6's
-      !! default GM (it would change GM answers and needs an analytical test, Psi -> 0 through the
-      !! top layer).
-      !!
-      !! `wsl` is the worker's lane of the column workspace in `col_pool` (`ws(lane, 1, 1, blk)`),
-      !! indexed `(1, slot, k)`.
+      !! EBT (`use_struct`): diffusivity `kh*½(ebt_struct(L,ka) + ebt_struct(R,ka))`
+      !! (Hallberg 2013). `wsl` is this worker's `col_pool` lane, indexed `(1, slot, k)`.
       integer, intent(in) :: dir, f
       integer, intent(in) :: nx, ny, nz, nfx, nfy
       real(wp), intent(in) :: i_smax2, i4dt
@@ -967,24 +914,13 @@ contains
 
    pure subroutine gm_fgnv_solve_column_l(ld, nl, c2, gain, h, n2, psi_unlim, psi, cp, dp)
       !$acc routine seq
-      !! Ferrari, Griffies, Nurser & Vallis (2010) streamfunction column
-      !! solve.  Interfaces `K = 1..nl+1` are numbered bed -> surface
-      !! (`K = 1` the bed, `K = nl+1` the surface; layer `k` lies between
-      !! interfaces `k` and `k+1`).  Solves
-      !!     c2 d2(psi)/dz2 - N2 psi = -N2 gain psi_unlim,  psi(1) = psi(nl+1) = 0
-      !! at the interior interfaces `K = 2..nl` with the symmetric form
-      !!     -c2/h(K-1) psi(K-1) + [c2/h(K-1) + c2/h(K) + N2(K) dz(K)] psi(K)
-      !!     - c2/h(K) psi(K+1) = N2(K) dz(K) gain psi_unlim(K),
-      !!     dz(K) = (h(K-1) + h(K))/2,
-      !! (second-order accurate, SPD so the Thomas sweep needs no pivoting).
-      !! `gain = 1 + fgnv_filter_scale` amplifies `psi_unlim` before the
-      !! solve, so the small-`c` limit is `gain*psi_unlim` and the large-`c/N`
-      !! (capped) limit is unchanged.  `h` must already be floored
-      !! (`H_VANISHED`) and `n2` floored positive; `c2 >= 0` is the squared
-      !! filter speed (`c2 = 0` returns `psi = gain*psi_unlim` exactly, no
-      !! solve).  Every array is one column of stride `ld` (`GM_LD` in the
-      !! face kernel, 1 for a plain column), indexed `x(1, k)`; `cp`, `dp`
-      !! are the Thomas sweep's scratch.
+      !! Ferrari et al. (2010) streamfunction column solve, interfaces `K = 1..nl+1`
+      !! bed -> surface. Solves `c2 d2(psi)/dz2 - N2 psi = -N2 gain psi_unlim` with
+      !! `psi(1) = psi(nl+1) = 0` as an SPD tridiagonal system (Thomas, no pivoting),
+      !! `dz(K) = (h(K-1) + h(K))/2`. `gain = 1 + fgnv_filter_scale`; `c2 >= 0` is the
+      !! squared filter speed and `c2 = 0` returns `gain*psi_unlim` exactly. `h` is
+      !! floored at `H_VANISHED`, `n2` floored positive. Arrays are columns of stride
+      !! `ld` (`GM_LD` in the face kernel, else 1); `cp`, `dp` are Thomas scratch.
       integer, intent(in) :: ld
       integer, intent(in) :: nl
       real(wp), intent(in) :: c2, gain
@@ -1029,22 +965,13 @@ contains
    pure function gm_block_below_bed(sfn, e_top_l, e_bot_l, bed_r, e_top_r, e_bot_r, bed_l) &
       result(sfn_b)
       !$acc routine seq
-      !! MOM6 bottom-blocking ("Avoid moving dense water upslope from below the
-      !! level of the bottom on the receiving side").  `sfn` is the unlimited
-      !! streamfunction at an interface: the transport of everything BELOW
-      !! it, `> 0` from L to R.  Its donor layer is the one just below the
-      !! interface on the donor side (`[e_bot, e_top]`).
-      !!
-      !!   * donor layer entirely below the RECEIVING column's bed
-      !!     (`e_top < bed`): zero — GM may not push water into the rock (on
-      !!     an open z-level step, into the fillers below the shallow column's
-      !!     bed, which the remap then hands to its bottom live layer: a
-      !!     transport THROUGH the step);
-      !!   * donor layer straddling that bed: scaled by the fraction of the
-      !!     donor layer above it.
-      !!
-      !! Bottom-up heights (m, +up): `e_top_*`/`e_bot_*` the top/bottom of the
-      !! donor layer on each side, `bed_*` each column's bed `−D`.
+      !! MOM6-style bottom blocking: no transport from below the receiving side's bottom.
+      !! `sfn` is the unlimited streamfunction at an interface (transport of everything
+      !! BELOW it, `> 0` from L to R); the donor layer is the one just below it,
+      !! `[e_bot, e_top]`. Zero if that donor layer lies entirely below the RECEIVING
+      !! bed (`e_top < bed`), so GM cannot push water into the rock (or through a
+      !! z-level step via the remap); scaled by the fraction above, if it straddles the bed.
+      !! Heights are bottom-up (m, +up); `bed_*` is each column's bed `-D`.
       real(wp), intent(in) :: sfn, e_top_l, e_bot_l, bed_r, e_top_r, e_bot_r, bed_l
       real(wp) :: sfn_b
       sfn_b = sfn
@@ -1253,27 +1180,16 @@ contains
    pure function gm_work_face(nx, ny, nz, nfx, nfy, eos, rho0, h_layer, e_int, t_fill, s_fill, &
                               il, jl, ir, jr, uh, op, fa, fb, use_open) result(w)
       !$acc routine seq
-      !! Potential-energy release rate (W) of the bolus transports
-      !! `uhf(k) = uh(fa, fb, k)` (m^3/s, positive from column L to column R,
-      !! bottom-up layers) through one face (`uh`/`op` are the u- or v-face
-      !! arrays, `(nfx, nfy)`).  Boussinesq PE per area is
-      !! `g Sum_k rho_k (e_{k+1}^2 - e_k^2)/2`, `e` the geopotential interface
-      !! height (surface datum z = 0, bed at `-bathy`).  The layer mass flux
-      !! `uhD_k` moves the interfaces (`de_K/dt = div U_K`, `U_K = Sum_{k>=K}
-      !! uhD_k` the transport ABOVE interface K, 0 at the bed and the
-      !! surface because `Sum uhD = 0`) and advects layer density at the
-      !! face-mean value, `h_k d rho_k/dt = -q_k . grad rho_k`.  Then
+      !! Potential-energy release rate (W) of the bolus transports `uhf(k) = uh(fa, fb, k)`
+      !! (m^3/s, from column L to R, bottom-up layers) through one face (`uh`/`op`: u- or v-face
+      !! arrays). Boussinesq PE per area is `g Sum_k rho_k (e_{k+1}^2 - e_k^2)/2` (`e`: interface
+      !! height, surface z = 0). Then
       !!
       !!   W = -dPE/dt = g Sum_k uhD_k dRho_k ebar_k + g Sum_{K=2}^{nz} U_K (D_R - D_L)
       !!
-      !! with `dRho_k = rho_R - rho_L` along layer k, `ebar_k` the mean of the
-      !! four interface heights bounding layer k in both columns and
-      !! `D = (rho_below - rho_above) e_K` per column (the second sum is the
-      !! interface-motion term after one horizontal integration by parts).
-      !! Both sums are positive for GM flattening a tilted front.  Density
-      !! differences use `drho/dT`, `drho/dS` at the face-mean T/S and the
-      !! hydrostatic pressure of the point (`rho0 g` times the water above),
-      !! as the slope builder does.  Layer sweep runs surface -> bed.
+      !! `dRho_k = rho_R - rho_L`, `ebar_k` the mean of the four bounding interface heights,
+      !! `U_K` the transport above interface K, `D = (rho_below - rho_above) e_K`. Both sums
+      !! are positive for GM flattening a tilted front; density uses `drho/dT`, `drho/dS`.
       integer, intent(in) :: nx, ny, nz, nfx, nfy, il, jl, ir, jr, fa, fb
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
