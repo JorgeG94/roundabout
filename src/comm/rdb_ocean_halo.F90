@@ -1,99 +1,27 @@
-!! Ocean-grid staggered halo-exchange — MPI backend.
+!! Ocean-grid staggered halo exchange, MPI backend.
 !!
-!! Implements the ocean halo API for multi-rank builds.
+!! Two-pass X-then-Y ordering: every exchange runs the full X pass, then the full Y
+!! pass over the full i extent, including the ghost columns the X pass just filled.
+!! Diagonal corner ghosts are therefore valid by transitivity, with no corner messages.
+!! INVARIANT: corner ghosts are valid only after a full two-pass exchange. Never call a
+!! single-axis partial exchange before a corner-reading kernel.
 !!
-!! ARCHITECTURE
-!! ============
-!! Two-pass X-then-Y ordering: every exchange runs the FULL X pass (E/W
-!! messages or local wrap) FIRST, then the FULL Y pass.  The Y-pass pack
-!! ranges span the FULL i extent INCLUDING the ghost columns the X pass
-!! just filled.  This makes diagonal corner ghosts correct by transitivity
-!! with no corner messages.
+!! FACE OWNERSHIP (D1): for an interior seam the west (x) or south (y) rank owns the
+!! seam face at its local index `ng + nxl + 1` (`ng + nyl + 1` in y). The east or north
+!! neighbour holds a copy at `ng + 1` that is overwritten on every exchange. Periodic wrap
+!! links use the same rule: the western partner of each pair owns the seam. The single-rank
+!! wrap kernels copy the other way. That is harmless only because the two wrap copies are
+!! bit-equal whenever the seam invariant holds.
 !!
-!! INVARIANT:
-!!   Corner ghosts are valid after a full two-pass exchange.
-!!   Never call a single-axis partial exchange before a corner-reading kernel.
+!! Tags 11-14 are W->E, E->W, S->N and N->S. Tag 15 belongs to the distributed north fold
+!! (`TAG_OC_FOLD`), so new tags go above it. At px = 2 each rank is both partner of the
+!! other, and each (source, tag) pair is posted exactly once, so there is no ambiguity.
 !!
-!! FACE OWNERSHIP (D1)
-!! ===================
-!! For interior seams: the WEST/SOUTH rank OWNS the shared seam face.
+!! `bt_halo = 0`: the barotropic substep needs a mid-substep u-face exchange, since v reads
+!! the updated u.
 !!
-!!   Face-x: rank R owns the seam face at its local column i_own = ng + nxl + 1.
-!!     R's east neighbour (rank E) holds a copy at ITS local i_copy = ng + 1.
-!!     R overwrites E's copy during every exchange by sending nghost+1 values east.
-!!     E does NOT send its i_copy = ng+1 back westward to R.
-!!
-!!   Face-y: symmetric, south rank owns seam face at j_own = ng + nyl + 1.
-!!
-!! For periodic wrap links: ownership is UNIFORMLY D1 — the western partner
-!!   of every exchanging pair owns the shared seam face.  For the x-wrap pair
-!!   (rx = px-1 → rx = 0) the east-most rank IS the western partner, so it
-!!   owns the wrap-seam face: it sends nghost+1 values "eastward" (across the
-!!   wrap) to rx=0, filling rx=0's west ghosts i=1..ng AND its west-seam copy
-!!   i=ng+1; rx=0 sends nghost values back, filling the east-most rank's east
-!!   ghost columns only.  NOTE this is the REVERSE of the single-rank wrap
-!!   kernel's belt-and-braces copy direction (fld(i_e) := fld(i_w), i.e. the
-!!   west-edge copy authoritative) — harmless, because the two copies of the
-!!   wrap face are bit-equal whenever the seam invariant holds, and the
-!!   single-rank (px==1) path delegates to the wrap kernels verbatim, so
-!!   single-rank behaviour is unchanged.
-!!
-!! FACE-X CENTRE INDEX MAP (equal-split, nghost=ng, nx_local=nxl)
-!! ===============================================================
-!!   array dims: (nxl + 2*ng + 1) x ny_total  (= nx_total+1 = nxt+1)
-!!   physical face cols: i = ng+1 .. ng+nxl+1
-!!     i = ng+1:     west-seam copy (owned by WEST neighbour)
-!!     i = ng+nxl+1: east seam face (owned by THIS rank)
-!!
-!!   Send EAST  [ng+1 values per j-row]:
-!!     source i = nxl+1 .. ng+nxl+1  (last element is owned seam face)
-!!     fills east-nbr's i = 1..ng (west ghosts) + i = ng+1 (seam copy)
-!!     (same-global-face identity: my i == east-nbr's i_E + nxl)
-!!
-!!   Recv FROM EAST  [ng values per j-row]:
-!!     east-nbr sends i = ng+2..2*ng+1 → fills OUR i = ng+nxl+2..ng+nxl+ng+1 (east ghosts)
-!!
-!!   Send WEST  [ng values per j-row]:
-!!     source i = ng+2..2*ng+1  (first ng interior faces after west-seam)
-!!     fills west-nbr's east ghosts i = ng+nxl+2..ng+nxl+ng+1
-!!
-!!   Recv FROM WEST  [ng+1 values per j-row]:
-!!     west-nbr sends its i = nxl+1..ng+nxl+1 (ng pre-seam faces + owned seam)
-!!     fills OUR i = 1..ng+1 (west ghosts + seam copy)
-!!
-!! FACE-Y CENTRE INDEX MAP: symmetric (transpose i↔j, x↔y).
-!!
-!! TAG SCHEME (non-overlapping with rdb_halo tags 1-4)
-!! ===========================================
-!!   TAG_OC_W_TO_E = 11  (rank's eastward send; peer receives as "from west")
-!!   TAG_OC_E_TO_W = 12  (rank's westward send; peer receives as "from east")
-!!   TAG_OC_S_TO_N = 13  (rank's northward send)
-!!   TAG_OC_N_TO_S = 14  (rank's southward send)
-!!   (15 is taken by the distributed north fold, `rdb_ocean_fold_exchange`
-!!   `TAG_OC_FOLD`; pick a new tag above it.)
-!!
-!!   2-rank periodic disambiguation (px=2):
-!!     rank 0 and rank 1 are each other's east AND west periodic wrap partners.
-!!     Each rank posts ONE isend (tag 11 east OR tag 12 west) and ONE irecv
-!!     (the complementary tag from the same partner).  With px=2 each rank
-!!     sends both eastward (tag 11) AND westward (tag 12) to rank 1-rx.
-!!     Four messages per rank, four matching irecvs — no ambiguity because
-!!     each (source_rank, tag) pair is posted exactly once.
-!!
-!! BAROTROPIC FAST LOOP (`bt_halo = 0`)
-!! ====================================
-!! Each substep packs eta, ubt, and vbt into one two-pass exchange. A
-!! mid-substep u-face exchange remains necessary between the u and v updates:
-!! v reads the updated u, and a distributed fold may also be applied there.
-!! The exit refresh of time means is another packed exchange. Packing retains
-!! the same strips and two-pass ordering for each field.
-!!
-!! GPU builds use device-resident buffers with CUDA-aware MPI; other builds
-!! stage through host buffers.
-!!
-!! The 3-D centre and face exchanges batch all nz layers into one message
-!! per direction. Persistent buffers grow on the first call with nz>1;
-!! 2-D exchanges reuse the same buffers.
+!! Buffers are persistent and grow on the first call with nz > 1. GPU builds use device
+!! buffers with CUDA-aware MPI; other builds stage through host buffers.
 #ifdef RDB_DOUBLE_PRECISION
 #define HALO_ISEND_N comm_isend_real_dp_array_n
 #define HALO_IRECV_N comm_irecv_real_dp_array_n
@@ -218,39 +146,11 @@ module rdb_ocean_halo
       !! True after ocean_halo_init
 
    ! -----------------------------------------------------------------
-   ! Persistent device-resident send/recv buffers.
-   !
-   ! Buffer naming convention (from THIS rank's perspective):
-   !   send_east : data THIS rank sends to its EAST neighbour
-   !   recv_east : data THIS rank receives from its EAST neighbour
-   !   send_west : data THIS rank sends to its WEST neighbour
-   !   recv_west : data THIS rank receives from its WEST neighbour
-   !   (and symmetric for N/S)
-   !
-   ! Buffer capacity:
-   !   E/W east direction (send east, recv from east):
-   !     For centre and face-y: nghost*ny_total per j-row
-   !     For face-x (send east): (nghost+1)*ny_total — THIS RANK sends seam+nghost
-   !     For face-x (recv from east): nghost*ny_total — EAST sends only nghost west
-   !     So cap_ew_east = max((ng+1)*ny_total, ng*ny_total) = (ng+1)*ny_total
-   !
-   !   E/W west direction (send west, recv from west):
-   !     For centre and face-y: nghost*ny_total
-   !     For face-x (send west): nghost*ny_total
-   !     For face-x (recv from west): (nghost+1)*ny_total — WEST sends seam+nghost
-   !     So cap_ew_west = (ng+1)*ny_total (for recv_west face-x case)
-   !
-   !   N/S north direction: (ng+1)*nx_total for face-y send-north case
-   !   N/S south direction: (ng+1)*nx_total for face-y recv-from-north case
-   !
-   !   Use same capacity for all four E/W and all four N/S buffers =
-   !   max((ng+1)*ny_total, ng*(ny_total+1)) for E/W
-   !   max((ng+1)*nx_total, ng*(nx_total+1)) for N/S
-   !   In practice (ng+1)*ny_total >= ng*(ny_total+1) iff ny_total >= ng which
-   !   holds for any sensible grid, so use (ng+1)*ny_total and (ng+1)*nx_total.
-   !   Also need to handle face-y x-pass: uses ng*(ny_total+1) per direction.
-   !   Check: (ng+1)*ny_total >= ng*(ny_total+1) = ng*ny_total + ng
-   !          ng*ny_total + ny_total >= ng*ny_total + ng  iff  ny_total >= ng  (true).
+   ! Persistent device-resident send/recv buffers. Names are from THIS rank's view:
+   ! send_east is data sent to the east neighbour, recv_west data received from the west
+   ! (and symmetric for N/S). Capacity is (ng+1)*ny_total for E/W and (ng+1)*nx_total
+   ! for N/S: face-x send-east (seam plus nghost columns) is the largest strip, and
+   ! (ng+1)*ny_total >= ng*(ny_total+1) whenever ny_total >= ng.
    ! -----------------------------------------------------------------
 
    real(wp), allocatable :: oh_buf_send_east(:), oh_buf_recv_east(:)
@@ -302,23 +202,12 @@ contains
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
-      ! O4 seam-stencil guard (FAIL-LOUD): the ocean dyn-core's
-      ! continuity/tracer PPM reconstruction is 5-point; a seam face's
-      ! ghost-side donor cell needs two neighbours beyond itself, so
-      ! full-order reconstruction at a rank-seam face needs THREE ghost
-      ! columns.  With nghost < 3 the PPM local-array-edge fallback fires AT
-      ! the seam and degrades the face to first order, producing a
-      ! seam-inconsistent tracer mass flux: it conserves a UNIFORM tracer
-      ! (Σ flux·C cancels) but LEAKS a STRUCTURED one — measured heat
-      ! closure grew to +5e-11 by day 2 on seamount_bench_full np2 at
-      ! nghost=2 (invisible to the mass/salt gates; the O4 heat-leak
-      ! postmortem).  This is an ABORT, not a warning: a silent
-      ! decomposition-dependent conservation leak is a correctness bug.
-      ! `decomp%px/py` are the TRUE runtime decomposition (input px/py
-      ! are auto-factored by then), so this gate sees the real seam even
-      ! when the input left px=py=1.  The default nghost is now 3, so
-      ! this only trips an EXPLICIT decomposed override below 3.  The ocean
-      ! halo-primitive tests (test_halo_ocean_mpi) already init at nghost=3.
+      ! O4 seam-stencil guard (FAIL-LOUD): the PPM reconstruction is 5-point, so a
+      ! full-order seam face needs THREE ghost columns. With nghost < 3 the seam falls back
+      ! to first order and leaks a structured tracer while a uniform one still conserves.
+      ! This is an abort, not a warning. `decomp%px/py` are the true runtime decomposition,
+      ! so this catches the seam even when the input left px=py=1. The default nghost is 3,
+      ! so this only trips an explicit decomposed override below 3.
       if ((decomp%px > 1 .or. decomp%py > 1) .and. nghost < 3) then
          call fail("ocean_halo_init: decomposed ocean run (px="// &
                    to_string(decomp%px)//", py="//to_string(decomp%py)// &
@@ -399,23 +288,12 @@ contains
    end subroutine ocean_halo_destroy
 
    subroutine ocean_halo_reserve(nz, ng_wide, ierr)
-      !! Pre-size the pack/recv buffers to the worst-case capacity for this
-      !! run at init time, so that NO device reallocation fires mid-run.
-      !!
-      !! Worst-case capacity derivation:
-      !!
-      !!   E/W buffers:
-      !!     (a) 2D face-x send-east:  (ng+1)*nyt            (standard init)
-      !!     (b) batched 3D face-x:    (ng+1)*nyt*nz          (ensure_nz path)
-      !!     (c) wide 2D face-x:       (ng_wide+1)*(ny_local+2*ng_wide) (ensure_wide path)
-      !!     worst = max(a, b, c)
-      !!
-      !!   N/S buffers: symmetric (transpose x↔y).
-      !!
-      !! Call AFTER ocean_halo_init; calling before init is a programming error
-      !! (error stop with a clear message).  Passing nz = 0 or ng_wide = 0
-      !! means "not used" — those arms are skipped.  If the computed capacity
-      !! is already covered by the current allocation, this is a no-op.
+      !! Pre-size the pack/recv buffers to the worst-case capacity at init, so no device
+      !! reallocation fires mid-run. Worst case is the max of the 2-D face-x send-east
+      !! (ng+1)*nyt, the batched 3-D (ng+1)*nyt*nz and the wide 2-D
+      !! (ng_wide+1)*(ny_local+2*ng_wide). N/S is symmetric. Call AFTER ocean_halo_init (error
+      !! stop otherwise). nz = 0 or ng_wide = 0 means that arm is unused. A no-op when the
+      !! allocation already covers it.
       integer, intent(in) :: nz
          !! Layer count for 3D batched exchanges (0 = not used)
       integer, intent(in) :: ng_wide
@@ -921,20 +799,9 @@ contains
 
    subroutine ocean_halo_face_x_2d(fld, device_resident)
       !! Two-pass X-then-Y halo exchange for a 2D x-face field.
-      !!
-      !! Index map (ng=nghost, nxl=nx_local):
-      !!   Send EAST (ng+1 per j-row): source i = nxl+1..ng+nxl+1
-      !!     (last i = ng+nxl+1 is owned seam face; first ng are pre-seam interior)
-      !!     → fills east-nbr's i = 1..ng+1 (west ghosts + seam-copy overwrite)
-      !!
-      !!   Recv FROM EAST (ng per j-row):
-      !!     east-nbr sends its i = ng+2..2*ng+1 → fills OUR east ghosts i = ng+nxl+2..ng+nxl+ng+1
-      !!
-      !!   Send WEST (ng per j-row): source i = ng+2..2*ng+1
-      !!     → fills west-nbr's east ghosts
-      !!
-      !!   Recv FROM WEST (ng+1 per j-row):
-      !!     west-nbr sends its owned seam + ng interior → fills OUR i = 1..ng+1
+      !! Index map (ng = nghost, nxl = nx_local): the east send is ng+1 columns from i = nxl+1
+      !! (the last is the owned seam face), the west send is ng columns from i = ng+2.
+      !! The west receive fills i = 1..ng+1 and the east receive fills the east ghosts.
       real(wp), intent(inout) :: fld(oh_nx_total + 1, oh_ny_total)
          !! x-face field (nx_total+1, ny_total)
       logical, intent(in), optional :: device_resident
@@ -1227,19 +1094,10 @@ contains
    ! ==================================================================
 
    subroutine ocean_halo_face_y_2d(fld, device_resident)
-      !! Two-pass X-then-Y halo exchange for a 2D y-face field.
-      !! Symmetric to face_x_2d with i↔j, x↔y.
-      !!
-      !! Index map (ng=nghost, nyl=ny_local):
-      !!   Send NORTH (ng+1 per i-col): source j = nyl+1..ng+nyl+1
-      !!     (last j = ng+nyl+1 is owned seam face; my j == north-nbr's j_N + nyl)
-      !!     → fills north-nbr's j = 1..ng+1 (south ghosts + seam-copy)
-      !!
-      !!   Recv FROM NORTH (ng per i-col):
-      !!     north-nbr sends j = ng+2..2*ng+1 → fills OUR north ghosts j = ng+nyl+2..ng+nyl+ng+1
-      !!
-      !!   Send SOUTH (ng per i-col): source j = ng+2..2*ng+1
-      !!   Recv FROM SOUTH (ng+1 per i-col): fills OUR j = 1..ng+1
+      !! Two-pass X-then-Y halo exchange for a 2D y-face field, the transpose of
+      !! `ocean_halo_face_x_2d` (i and j swapped). The north send is ng+1 rows from j = nyl+1
+      !! (the last is the owned seam face), the south send is ng rows from j = ng+2, and the
+      !! south receive fills j = 1..ng+1.
       real(wp), intent(inout) :: fld(oh_nx_total, oh_ny_total + 1)
          !! y-face field (nx_total, ny_total+1)
       logical, intent(in), optional :: device_resident
@@ -1554,18 +1412,11 @@ contains
    end subroutine ocean_halo_bt_group_2d
 
    subroutine ocean_halo_face_pair_2d(u, v, device_resident)
-      !! Two-pass X-then-Y halo exchange of an x-face / y-face pair `(u, v)` with ONE
-      !! message per direction and ONE `waitall` per pass (2 instead of 4 per call: half
-      !! the messages and waitalls of `ocean_halo_face_x` + `ocean_halo_face_y`).
-      !! Bitwise equal to the two single exchanges, which is what the sea-ice C-grid
-      !! dynamics' decomposition cases pin: the passes of the two fields are independent
-      !! (the Y pass of a field reads that field's own X-pass ghost columns, never the
-      !! other field's), so bundling the X passes together and the Y passes together
-      !! reorders nothing a field reads.  The corner (two-pass) semantics are therefore
-      !! unchanged.  Ownership is that of the single exchanges (D1: the west/south rank
-      !! owns a seam face; u sends `ng + 1` columns east, v `ng`).  Each direction's
-      !! buffer holds the u strip then the v strip (`blk_pack`, i fastest); the persistent
-      !! halo buffers are used (capacity `2 (ng + 1) n`, ensured once), no allocation per call.
+      !! Two-pass X-then-Y halo exchange of an x-face / y-face pair `(u, v)` with ONE message
+      !! per direction and ONE `waitall` per pass. Bitwise equal to the two single exchanges:
+      !! each field's passes read only its own ghosts, so bundling reorders nothing a field
+      !! reads. Ownership is D1 (u sends `ng + 1` columns east, v sends `ng`). The buffer holds
+      !! the u strip then the v strip, and the persistent buffers are used with no allocation.
       real(wp), intent(inout) :: u(oh_nx_total + 1, oh_ny_total)
          !! x-face field (nx_total+1 x ny_total).
       real(wp), intent(inout) :: v(oh_nx_total, oh_ny_total + 1)
@@ -1724,25 +1575,12 @@ contains
       !$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return
    end subroutine ocean_halo_face_pair_2d
 
-   ! ------------------------------------------------------------------
-   ! Batched centre-staggered 3-D exchange of SEVERAL fields (h + every tracer): one message per
-   ! neighbour per pass for the whole group instead of one exchange (two MPI rounds) per field.
-   ! Usage (all fields of one group share nz):
-   !    call ocean_halo_centre_group_begin(nz, nfield)
-   !    do pass = 1, 2                                   ! 1 = X, 2 = Y (two-pass corner rule)
-   !       do f = 1, nfield: call ocean_halo_centre_group_pack(fld_f, f, pass)
-   !       call ocean_halo_centre_group_exchange(pass)
-   !       do f = 1, nfield: call ocean_halo_centre_group_unpack(fld_f, f, pass)
-   !    end do
-   !    call ocean_halo_centre_group_end()
-   ! Field f occupies [(f-1)*strip + 1, f*strip] of each buffer, with the SAME index map as
-   ! `ocean_halo_centre_3d`, so every field's values are bitwise those of the single-field
-   ! exchange (the fields are independent; all X passes then all Y passes reorders nothing a field
-   ! reads). Device pack/unpack kernels are queued on async(1); the exchange waits for the packs
-   ! before MPI reads the buffers, and `_end` waits for the unpacks. A pass on an axis that is not
-   ! split runs the local periodic wrap per field instead (synchronously, after draining the
-   ! queue). Host-resident groups are not supported (`device_resident` must be omitted/.true.).
-   ! ------------------------------------------------------------------
+   ! Batched centre-staggered 3-D exchange of several fields (h and every tracer) in one
+   ! message per neighbour per pass. Usage: `ocean_halo_centre_group_begin(nz, nfield)`, then for
+   ! pass = 1, 2 (X then Y) pack each field, `_exchange(pass)`, unpack each field, then `_end()`.
+   ! Field f occupies [(f-1)*strip + 1, f*strip] of each buffer (the `ocean_halo_centre_3d`
+   ! index map). Packs run on async(1) and `_end` waits for them. An unsplit axis uses the
+   ! local periodic wrap per field. Host-resident groups are not supported.
    subroutine ocean_halo_centre_group_begin(nz, nfield)
       integer, intent(in) :: nz, nfield
       if (grp_open) error stop "ocean_halo_centre_group_begin: a group is already open"
@@ -2129,23 +1967,11 @@ contains
    ! ==================================================================
    ! Wide-halo primitives
    ! ==================================================================
-   !
-   ! Each wide routine is a thin wrapper that validates ng_wide, ensures
-   ! buffer capacity, bumps the SAME counter category as the matching
-   ! normal primitive (no new counter categories), then delegates to the
-   ! shared _impl body with ng_wide.  The normal primitives also delegate
-   ! to the same _impl body with oh_nghost — ensuring the normal path
-   ! executes EXACTLY the same code as before (bit-identity guarantee).
-   !
-   ! Buffer capacity for a wide exchange (ng = ng_wide):
-   !   E/W: (ng+1)*nyt_wide   where nyt_wide = oh_ny_local + 2*ng_wide
-   !   N/S: (ng+1)*nxt_wide   where nxt_wide = oh_nx_local + 2*ng_wide
-   !
-   ! FAIL-LOUD guards (each wide entry point):
-   !   ng_wide < oh_nghost        => the ghost band would be narrower than
-   !                                 the base halo, leaving stale cells
-   !   px > 1 .and. ng_wide > nxl => send strip exceeds neighbour interior
-   !   py > 1 .and. ng_wide > nyl => same in y
+   ! Each wide routine validates ng_wide, ensures buffer capacity, bumps the same counter
+   ! category as the normal primitive, then delegates to the shared `_impl` body. The normal
+   ! primitives delegate to the same body with oh_nghost, so the normal path is bit-identical.
+   ! Capacity: E/W (ng+1)*nyt_wide, N/S (ng+1)*nxt_wide, with nyt_wide = oh_ny_local + 2*ng_wide.
+   ! FAIL-LOUD guards: ng_wide < oh_nghost; px > 1 and ng_wide > nxl; py > 1 and ng_wide > nyl.
    ! ==================================================================
 
    subroutine ocean_halo_buffers_ensure_wide(ng_wide)
@@ -2293,23 +2119,11 @@ contains
    ! ==================================================================
    ! Packed wide exchange: ONE message per neighbour per direction pass
    ! ==================================================================
-   !
-   ! `ocean_halo_packed_wide` refreshes up to eight 2D arrays (up to two centre,
-   ! up to three x-face, up to three y-face) at ghost width `ng` with one
-   ! X round and one Y round, instead of one two-pass exchange per array.
-   ! Per array the ghost cells receive exactly what the sequential
-   ! two-pass exchange (`*_2d_impl`) produces: the same source strips, the
-   ! same destinations, X pass completed (all arrays) before the Y pass
-   ! reads the x-ghosts, so corners arrive by the identical two-pass
-   ! route.  Only the buffer layout differs (arrays concatenated in the
-   ! fixed order eta, x-faces, y-faces), which cannot change a value.
-   !
-   ! Per-array strip widths (columns in the X pass, rows in the Y pass):
-   !   X pass  send east = ng + (x-face ? 1 : 0), send west = ng
-   !   Y pass  send north = ng + (y-face ? 1 : 0), send south = ng
-   !   a received band is the matching neighbour send band.
-   ! Buffers are reserved by `ocean_halo_reserve(nz, ng_wide)`; a call that
-   ! would need more logs a warning and counts in `ocean_halo_pk_grow_count`.
+   ! `ocean_halo_packed_wide` refreshes up to eight 2-D arrays at ghost width `ng` with one X
+   ! round then one Y round. Each array gets exactly what its two-pass `*_2d_impl` gives, so
+   ! corners arrive by the same route. Strips: X send ng (+1 for an x-face) east and ng west;
+   ! Y send ng (+1 for a y-face) north and ng south. Buffers come from `ocean_halo_reserve`;
+   ! an overflow logs a warning and counts in `ocean_halo_pk_grow_count`.
 
    subroutine ocean_halo_packed_wide(ng, eta, ubt, vbt, eb, xa, xb, ya, yb)
       !! Packed two-pass wide halo exchange of eta (+ optional eb: centre), ubt (+ optional
