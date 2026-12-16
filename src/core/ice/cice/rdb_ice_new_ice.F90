@@ -94,7 +94,9 @@ module rdb_ice_new_ice
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_NEW_ICE_AREA, ICE_ERR_FATAL_MASK
-   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 
@@ -247,32 +249,30 @@ contains
       if (a0 < -puny) ierr(i, j) = ior(ierr(i, j), ICE_ERR_NEW_ICE_AREA)
    end subroutine ice_add_new_ice_cell
 
-   subroutine ice_new_ice_step(nx, ny, ncat, nilyr, i_lo, i_hi, j_lo, j_hi, dt, p, hin_max, salinz, &
-                               wet, frzmlt, bank, Tf, aicen, vicen, Tsfcn, qicen, sicen, aice0, &
-                               fresh, fsalt, frazil_vol, ierr)
-      !! Step driver over the owned cells `i_lo:i_hi, j_lo:j_hi`: new ice where `wet` and
-      !! `frzmlt > 0`, then the bank reset described in the module header (a cell already
+   subroutine ice_new_ice_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt)
+      !! Step driver over the owned cells `i_lo:i_hi, j_lo:j_hi`: new ice where `work%wet` and
+      !! `work%frzmlt > 0`, then the bank reset described in the module header (a cell already
       !! carrying a fatal bit is not processed and keeps its bank; the reset is gated on the
       !! WHOLE error word, so a fatal bit raised by this call keeps it too).
-      !! `hin_max` is read on the HOST (static after setup); every other
-      !! array, `salinz` and `wet` included, must be device-present on an offload
-      !! build.  `p` is read on the host (scalars go into the kernel).
-      integer, intent(in) :: nx, ny, ncat, nilyr, i_lo, i_hi, j_lo, j_hi
+      !! Reads `cice%p`, `cice%hin_max` and `work%salinz, wet, frzmlt, Tf`; updates `work%bank`, the
+      !! category state `cice%aicen, vicen, Tsfcn, qicen, sicen`, `cice%aice0`, `cice%ice_err` and the
+      !! fluxes `flux%fresh, fsalt, frazil_vol`.  The objects are unpacked into the explicit-shape
+      !! kernel here.  `cice%hin_max` is read on the HOST (static after setup); every other
+      !! array must be device-present on an offload build.  `cice%p` is read on the host (scalars go
+      !! into the kernel).
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in) :: dt
-      type(ice_params_t), intent(in) :: p
-      real(wp), intent(in) :: hin_max(0:ncat), salinz(nilyr)
-      logical, intent(in) :: wet(nx, ny)
-      real(wp), intent(in) :: frzmlt(nx, ny), Tf(nx, ny)
-      real(wp), intent(inout) :: bank(nx, ny)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), Tsfcn(nx, ny, ncat)
-      real(wp), intent(inout) :: qicen(nx, ny, ncat, nilyr), sicen(nx, ny, ncat, nilyr)
-      real(wp), intent(inout) :: aice0(nx, ny), fresh(nx, ny), fsalt(nx, ny), frazil_vol(nx, ny)
-      integer(int32), intent(inout) :: ierr(nx, ny)
 
-      call new_ice_impl(nx, ny, ncat, nilyr, i_lo, i_hi, j_lo, j_hi, dt, p%c%rhoi, p%c%Lfresh, p%c%puny, &
-                        p%thermo%hfrazilmin, p%thermo%ice_ref_salinity, p%thermo%update_ocn_f, hin_max(1), &
-                        salinz, wet, frzmlt, bank, Tf, aicen, vicen, Tsfcn, qicen, sicen, aice0, &
-                        fresh, fsalt, frazil_vol, ierr)
+      call new_ice_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, i_lo, i_hi, j_lo, j_hi, dt, &
+                        cice%p%c%rhoi, cice%p%c%Lfresh, cice%p%c%puny, &
+                        cice%p%thermo%hfrazilmin, cice%p%thermo%ice_ref_salinity, cice%p%thermo%update_ocn_f, &
+                        cice%hin_max(1), &
+                        work%salinz, work%wet, work%frzmlt, work%bank, work%Tf, cice%aicen, cice%vicen, &
+                        cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, &
+                        flux%fresh, flux%fsalt, flux%frazil_vol, cice%ice_err)
    end subroutine ice_new_ice_step
 
    subroutine new_ice_impl(nx, ny, ncat, nilyr, i_lo, i_hi, j_lo, j_hi, dt, rhoi, Lfresh, puny, &

@@ -16,8 +16,11 @@ module test_cice_lateral_melt
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM, &
                              ice_q_from_T, ice_qsno_from_T
    use rdb_ice_lateral_melt, only: ice_lateral_rside, ice_lateral_melt_cell, ice_lateral_melt_step
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use lcg_deterministic, only: lcg_next, lcg_unit
-   use test_cice_util, only: ice_random_columns, ice_ledger_t, ice_golden_check
+   use test_cice_util, only: ice_random_columns, ice_ledger_t, ice_golden_check, ice_test_objects
    implicit none
    private
 
@@ -1049,6 +1052,39 @@ contains
       call check(error, ie(1, 1) == 0_int32, "no error bits")
    end subroutine one_shape
 
+   subroutine lateral_melt_flat(nx, ny, nil, i_lo, i_hi, j_lo, j_hi, dt, p, rside, a, v, vs, qi, qs, fr, fs, fh, ml, ie)
+      !! One `ice_lateral_melt_step` on flat host arrays: build the objects, pack, map, step, pull the
+      !! results, unmap and unpack.
+      integer, intent(in) :: nx, ny, nil, i_lo, i_hi, j_lo, j_hi
+      real(wp), intent(in) :: dt
+      type(ice_params_t), intent(in) :: p
+      real(wp), intent(in) :: rside(nx, ny), qi(nx, ny, NC, nil), qs(nx, ny, NC, NSL)
+      real(wp), intent(inout) :: a(nx, ny, NC), v(nx, ny, NC), vs(nx, ny, NC)
+      real(wp), intent(inout) :: fr(nx, ny), fs(nx, ny), fh(nx, ny), ml(nx, ny)
+      integer(int32), intent(inout) :: ie(nx, ny)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+      integer :: ierr
+
+      call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr)
+      if (ierr /= 0) error stop "lateral_melt_flat: object build refused"
+      cice%aicen = a; cice%vicen = v; cice%vsnon = vs; cice%qicen = qi; cice%qsnon = qs; cice%ice_err = ie
+      work%rside = rside
+      flux%fresh = fr; flux%fsalt = fs; flux%fhocn = fh; flux%meltl = ml
+      call cice%enter_data()
+      call flux%enter_data()
+      call work%enter_data()
+      call ice_lateral_melt_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt)
+      !$acc update self(cice%aicen, cice%vicen, cice%vsnon, cice%ice_err)
+      !$acc update self(flux%fresh, flux%fsalt, flux%fhocn, flux%meltl)
+      call work%exit_data()
+      call flux%exit_data()
+      call cice%exit_data()
+      a = cice%aicen; v = cice%vicen; vs = cice%vsnon; ie = cice%ice_err
+      fr = flux%fresh; fs = flux%fsalt; fh = flux%fhocn; ml = flux%meltl
+   end subroutine lateral_melt_flat
+
    subroutine test_driver_device(error)
       !! The column driver over mapped arrays (device on the GPU build, host
       !! otherwise).  A closed-form comparison with a tolerance (1e-13; FMA is on
@@ -1072,11 +1108,7 @@ contains
       dt = 900.0_wp
       a0 = a; v0 = v; vs0 = vs
       fr = 1.0_wp; fs = 2.0_wp; fh = -3.0_wp; ml = 0.5_wp; ie = 0_int32
-      !$acc enter data copyin(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
-      call ice_lateral_melt_step(NX, NY, NC, NIL, NSL, 2, NX - 1, 2, NY - 1, dt, p, rside, &
-                                 a, v, vs, qi, qs, fr, fs, fh, ml, ie)
-      !$acc update self(a, v, vs, fr, fs, fh, ml, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      call lateral_melt_flat(NX, NY, NIL, 2, NX - 1, 2, NY - 1, dt, p, rside, a, v, vs, qi, qs, fr, fs, fh, ml, ie)
       worst = 0.0_wp
       do j = 1, NY
          do i = 1, NX
@@ -1160,11 +1192,7 @@ contains
                                        p%thermo%ice_ref_salinity, p%c%puny, ah, vh, vsh, qi, qs, frh, fsh, fhh, mlh, ieh)
          end do
       end do
-      !$acc enter data copyin(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
-      call ice_lateral_melt_step(NX, NY, NC, NIL, NSL, 1, NX, 1, NY, dt, p, rside, &
-                                 a, v, vs, qi, qs, fr, fs, fh, ml, ie)
-      !$acc update self(a, v, vs, fr, fs, fh, ml, ie)
-      !$acc exit data delete(a, v, vs, qi, qs, rside, fr, fs, fh, ml, ie)
+      call lateral_melt_flat(NX, NY, NIL, 1, NX, 1, NY, dt, p, rside, a, v, vs, qi, qs, fr, fs, fh, ml, ie)
       worst = 0.0_wp
       nchg = 0
       do j = 1, NY

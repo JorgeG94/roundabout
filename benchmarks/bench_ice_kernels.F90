@@ -332,7 +332,7 @@ program bench_ice_kernels
    use rdb_ice_params, only: ice_constants_t, ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ice_q_from_T, &
                              ice_qsno_from_T, ice_ntrcr, ice_trcr_get
    use rdb_ice_shortwave, only: ice_albedo_fhtan
-   use rdb_ice_lateral_melt, only: ice_lateral_melt_cell, ice_lateral_melt_step
+   use rdb_ice_lateral_melt, only: ice_lateral_melt_cell, lateral_melt_impl
    use rdb_ice_itd_shift, only: itd_aggregate_cell
    use bench_ice_kernels_mod
    implicit none
@@ -572,8 +572,10 @@ contains
          call agg_cell_impl(nx, ny, NCAT, NILYR, NSLYR, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, tf, c%puny, &
                             oc%aice, oc%vice, oc%vsno, oc%aice0, oc%Tsfc, oc%qice, oc%sice, oc%qsno, oc%ierr)
       case (5)
-         call ice_lateral_melt_step(nx, ny, NCAT, NILYR, NSLYR, 1, nx, 1, ny, dt, p, rside, aicen, vicen, vsnon, qicen, &
-                                    qsnon, fresh, fsalt, fhocn, meltl, ierr_cell)
+         ! the kernel `ice_lateral_melt_step` launches (that host layer now takes the owning objects)
+         call lateral_melt_impl(nx, ny, NCAT, NILYR, NSLYR, 1, nx, 1, ny, dt, c%rhoi, c%rhos, &
+                                p%thermo%ice_ref_salinity, c%puny, rside, aicen, vicen, vsnon, qicen, &
+                                qsnon, fresh, fsalt, fhocn, meltl, ierr_cell)
       case (6)
          call ice_err_reduce(ierr_cell, nx, ny, 1, nx, 1, ny, 0, 0, nx, ice_err_fatal_set(.true.), summary)
       case (7)

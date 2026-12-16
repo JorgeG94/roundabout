@@ -85,7 +85,9 @@ module rdb_ice_itd_linear
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_ITD_HBNEW_ORDER, ICE_ERR_ITD_SHIFT_RANGE, &
                              ICE_ERR_REMAP_FALLBACK
-   use rdb_ice_params, only: ice_params_t, ice_ntrcr, ice_trcr_get, ICE_QNAN
+   use rdb_ice_params, only: ice_ntrcr, ice_trcr_get, ICE_QNAN
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_itd_shift, only: itd_fit_line, itd_aggregate_area, itd_shift_ice, itd_shift_ice_cell, &
                                 itd_rebin, itd_rebin_cell
    implicit none
@@ -446,30 +448,26 @@ contains
       call itd_aggregate_area(ncat, a, aice, aice0)
    end subroutine ice_linear_itd_cell
 
-   subroutine ice_linear_itd_step(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, p, hin_max, Tf, &
-                                  aicen_init, vicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                                  rebin_fb, aice, aice0, ierr)
+   subroutine ice_linear_itd_step(cice, work, i_lo, i_hi, j_lo, j_hi, rebin_fb)
       !! Host shim of the remap sweep over the owned cells `i_lo:i_hi, j_lo:j_hi`:
       !! cells with `sum(aicen) > puny` run `ice_linear_itd_cell` (upstream's
       !! gate); the others only get `aice`, `aice0`; a non-finite total flags
-      !! `ICE_ERR_NONFINITE`.  `Tf(nx, ny)` is the freezing temperature per cell.
-      !! Every array must be device-present on a GPU build; the parameter
-      !! bundle is read on the host (scalars are passed into the kernel).
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi
-      type(ice_params_t), intent(in) :: p
-      real(wp), intent(in) :: hin_max(0:ncat), Tf(nx, ny)
-      real(wp), intent(in) :: aicen_init(nx, ny, ncat), vicen_init(nx, ny, ncat)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
-      real(wp), intent(inout) :: Tsfcn(nx, ny, ncat), qicen(nx, ny, ncat, nilyr)
-      real(wp), intent(inout) :: sicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
+      !! `ICE_ERR_NONFINITE`.  Reads `cice%p`, `cice%hin_max`, `cice%aicen_init, vicen_init` and the
+      !! freezing temperature `work%Tf`; updates the category state `cice%aicen ... qsnon`, the
+      !! aggregates `cice%aice, aice0` and `cice%ice_err`.  The objects are unpacked into the
+      !! explicit-shape kernel here.  Every array must be device-present on a GPU build; the
+      !! parameter bundle is read on the host (scalars are passed into the kernel).
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_step_work_t), intent(in) :: work
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       logical, intent(in) :: rebin_fb
-      real(wp), intent(inout) :: aice(nx, ny), aice0(nx, ny)
-      integer(int32), intent(inout) :: ierr(nx, ny)
 
-      call linear_itd_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, &
-                           p%c%rhos, p%c%Lfresh, p%thermo%hi_min, p%c%puny, rebin_fb, hin_max, Tf, &
-                           aicen_init, vicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                           aice, aice0, ierr)
+      call linear_itd_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, cice%nslyr, i_lo, i_hi, j_lo, j_hi, &
+                           cice%p%c%rhos, cice%p%c%Lfresh, cice%p%thermo%hi_min, cice%p%c%puny, rebin_fb, &
+                           cice%hin_max, work%Tf, &
+                           cice%aicen_init, cice%vicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
+                           cice%qicen, cice%sicen, cice%qsnon, &
+                           cice%aice, cice%aice0, cice%ice_err)
    end subroutine ice_linear_itd_step
 
    subroutine linear_itd_impl(nx, ny, ncat, nilyr, nslyr, i_lo, i_hi, j_lo, j_hi, &
