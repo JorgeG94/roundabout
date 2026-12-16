@@ -308,17 +308,13 @@ contains
    end subroutine ocean_bc_state_init
 
    subroutine ocean_bc_validate_periodic(this, ierr)
-      !! Validate periodic pairing + ghost-width + sponge incompatibility.
-      !! Call after all per-edge tags are set and after ocean_bc_state_init.
-      !! Derives `periodic_x` / `periodic_y` from the final tags and
-      !! stops with a diagnostic message if any rule is violated.
-      !!
-      !! Rules (design §1.3):
-      !!   (a) west periodic ⟺ east periodic (must be paired).
-      !!   (b) south periodic ⟺ north periodic (must be paired).
-      !!   (c) periodic requires nghost >= 3 (PPM 5-point + biharmonic).
-      !!   (d) a periodic edge cannot be paired with OBC_SPONGE on any
-      !!       edge in the same axis-pair.
+      !! Validate periodic pairing, ghost width and sponge incompatibility.
+      !! Call after all per-edge tags are set and after `ocean_bc_state_init`.
+      !! Derives `periodic_x` / `periodic_y` from the final tags; stops with a
+      !! diagnostic if a rule fails. Rules (design §1.3): (a) west periodic iff
+      !! east periodic; (b) south periodic iff north periodic; (c) periodic needs
+      !! nghost >= 3 (PPM 5-point + biharmonic); (d) a periodic edge cannot pair
+      !! with OBC_SPONGE on any edge of the same axis pair.
       type(ocean_bc_state_t), intent(inout) :: this
       integer, intent(out), optional :: ierr
          !! Non-zero on a periodic-BC pairing/ghost-width violation when
@@ -378,19 +374,12 @@ contains
    end subroutine ocean_bc_validate_periodic
 
    subroutine ocean_bc_validate_fold(this, ierr)
-      !! Validate the tripolar north-fold tag.  Call after all per-edge
-      !! tags are set and after `ocean_bc_state_init`.  Refreshes
-      !! `north_fold` and stops with a diagnostic if any rule fails.
-      !!
-      !! Rules (design Appendix A):
-      !!   (a) OBC_TRIPOLAR_FOLD is accepted ONLY on the NORTH edge —
-      !!       west/east/south carrying it is a config error.
-      !!   (b) the fold requires periodic west AND east (the fold reads
-      !!       already-cyclically-wrapped corner columns).
-      !!   (c) the fold requires nghost >= 3 (PPM + biharmonic stencil
-      !!       depth — same as periodic).
-      !! The reverse rule (tripolar grid REQUIRES the fold tag) is
-      !! checked at the configure-metrics site, which knows grid_config.
+      !! Validate the tripolar north-fold tag. Call after all per-edge tags are
+      !! set and after `ocean_bc_state_init`. Refreshes `north_fold`; stops with a
+      !! diagnostic if a rule fails. Rules (design Appendix A): (a) OBC_TRIPOLAR_FOLD
+      !! is accepted only on the NORTH edge; (b) the fold needs periodic west and
+      !! east; (c) it needs nghost >= 3. The reverse rule (a tripolar grid requires
+      !! the fold tag) is checked at the configure-metrics site.
       type(ocean_bc_state_t), intent(inout) :: this
       integer, intent(out), optional :: ierr
          !! Non-zero on a tripolar-fold configuration violation when
@@ -607,25 +596,14 @@ contains
    end subroutine ocean_bc_state_set_edges
 
    subroutine ocean_bc_state_set_topology(this, periodic_x, periodic_y, ierr)
-      !! Pre-create GRID TOPOLOGY injection (Python runtime API plan,
-      !! P2.5): force per-dimension periodicity the Oceananigans way
-      !! (`docs/ocean_python_api_plan.md` S5b) — "the grid owns
-      !! periodicity", not the per-edge `[ocean.bc]` tags. Sets
-      !! `periodic_x`/`periodic_y` directly and back-fills the edge tags
-      !! on every axis the caller marks periodic (both edges together, so
-      !! a west/east — or south/north — mismatch is structurally
-      !! unrepresentable through this entry point, unlike the input
-      !! path which needs `ocean_bc_validate_periodic` to catch one). An
-      !! axis the caller does NOT mark periodic is left untouched: its
-      !! edge tags keep whatever physical BC `configure_ocean_bc` already
-      !! derived from `[ocean.bc]` — periodicity is a GRID property,
-      !! but the wall/open/clamped/... physics for a Bounded dimension
-      !! stays the input's job.
-      !!
-      !! Call AFTER `configure_ocean_bc` (whose input-derived tags this
-      !! may override) and BEFORE anything that reads `periodic_x`/`_y` —
-      !! the init-time periodic ghost wrap, `ocean_halo_init`,
-      !! `configure_ocean_land_mask` (`engine_setup`'s ordering).
+      !! Pre-create grid topology injection: force per-dimension periodicity
+      !! (the grid owns periodicity, see `docs/ocean_python_api_plan.md` S5b)
+      !! instead of the per-edge `[ocean.bc]` tags. Sets `periodic_x`/`periodic_y`
+      !! and back-fills both edge tags on each periodic axis, so a west/east or
+      !! south/north mismatch cannot be expressed. Other axes keep the tags
+      !! `configure_ocean_bc` derived. Call AFTER `configure_ocean_bc` and BEFORE
+      !! anything reading `periodic_x`/`_y` (periodic ghost wrap, `ocean_halo_init`,
+      !! `configure_ocean_land_mask`).
       type(ocean_bc_state_t), intent(inout) :: this
       logical, intent(in) :: periodic_x
       logical, intent(in) :: periodic_y
@@ -696,19 +674,15 @@ contains
    end function ocean_bc_type_from_string
 
    pure integer function ocean_bc_outer_face_tag(bc_type) result(tag)
-      !! The tag an edge's OUTER FACE behaves as for the no-normal-flow
-      !! closures (mass-flux zeroing in the continuity, the `uhbt`/`vhbt`
-      !! wall reconciliation, the lateral tracer-diffusion walls).
+      !! The tag an edge's OUTER FACE behaves as for the no-normal-flow closures
+      !! (continuity mass-flux zeroing, `uhbt`/`vhbt` wall reconciliation, lateral
+      !! tracer-diffusion walls).
       !!
-      !! `OBC_SPONGE` is a WALL at its outer face — the relaxation band is
-      !! interior — so it maps to `OBC_WALL`; every other tag is returned
-      !! unchanged.  The barotropic substep already closes a sponge face
-      !! (its `select case` default), so a closure that compared the RAW tag
-      !! with `OBC_WALL` left the slow continuity open while the barotropic
-      !! mode was shut: the layer flux through the face was never zeroed and
-      !! the ghost row beyond it acted as an unbudgeted mass reservoir (the
-      !! Southern Ocean 1-degree cut drew ~0.9 Sv through it and blew up at
-      !! day 573 once the ghost column had drained below its top layers).
+      !! `OBC_SPONGE` is a wall at its outer face (the relaxation band is interior),
+      !! so it maps to `OBC_WALL`; every other tag is returned unchanged. Closures
+      !! must test the mapped tag, not the raw one: a raw `== OBC_WALL` test leaves
+      !! the slow continuity open while the barotropic mode is shut, and the ghost
+      !! row beyond the face becomes an unbudgeted mass reservoir.
       integer, intent(in) :: bc_type
          !! Raw per-edge tag (`ocean_bc_face_tag_t%bc_type`).
       tag = bc_type
