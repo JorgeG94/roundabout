@@ -1,36 +1,27 @@
-!! Ocean surface heat and salt fluxes act on the surface live layer.
-!! Heat is positive downward, `dT/dt = Q_heat/(rho_0*cp*h)`;
-!! salt is positive salinifying, `dS/dt = Q_salt/(rho_0*h)`.
-!! KPP and EPBL also read these fields for buoyancy forcing.
+!! Ocean surface heat and salt fluxes act on the surface live layer. Heat is positive downward,
+!! `dT/dt = Q_heat/(rho_0*cp*h)`; salt is positive salinifying, `dS/dt = Q_salt/(rho_0*h)`. KPP and
+!! EPBL also read these fields for buoyancy forcing.
 !!
-!! With `[ocean.forcing] enable_components`, the assembler alone writes
-!! `Q_heat`, `Q_salt` and derived mass-enthalpy fields. Fillers own their
-!! individual components, update device data before assembly, set the
-!! appropriate `has_*` flags and provide enthalpy for mass inputs. Runoff
-!! instead enters at the layer temperature in mass mode and is refused in
-!! freshwater `"none"` mode.
-!! Time-varying input components belong in the restart registry; assembled
-!! outputs do not, except the mass-mode snapshots documented below. The
-!! engine refreshes assembled flux and `sw_net` ghosts after formation.
+!! With `[ocean.forcing] enable_components`, the assembler alone writes `Q_heat`, `Q_salt` and the
+!! derived mass-enthalpy fields. Fillers own their components, update device data before assembly,
+!! set the matching `has_*` flags and give enthalpy for mass inputs. Runoff enters at the layer
+!! temperature in mass mode and is refused in freshwater `"none"`. Time-varying input components
+!! belong in the restart registry; assembled outputs do not, except the mass-mode snapshots below.
+!! The engine refreshes assembled flux and `sw_net` ghosts after formation.
 !!
-!! The assembler masks atmospheric and sea-ice contributions by ice-shelf
-!! cover before they reach the tracer and boundary-layer schemes, but never
-!! masks the cavity's heat and salt. Shortwave penetration and restoring apply their
-!! own cover mask; when components are off, setup masks the static flux.
+!! The assembler masks atmospheric and sea-ice contributions by ice-shelf cover, never the cavity's
+!! heat and salt. Shortwave penetration and restoring apply their own cover mask.
 !!
-!! Component ownership is exclusive: data-override or bulk forcing supplies
-!! atmospheric and freshwater inputs; the selected ice coupler supplies ice
-!! fluxes; the cavity supplies `heat_cavity` and `salt_cavity`; the virtual
-!! freshwater step supplies `salt_fw`. Frozen precipitation/runoff also
-!! carries its fusion heat in `q_fus`/`q_fus_rof`. No filler writes an
-!! assembler-owned sum. For the individual fields and source conventions,
-!! see `ocean_surface_flux_t` and `ocean_surface_flux_assemble`.
+!! Component ownership is exclusive: data-override or bulk forcing supplies atmospheric and
+!! freshwater inputs; the ice coupler supplies ice fluxes; the cavity supplies `heat_cavity` and
+!! `salt_cavity`; the virtual freshwater step supplies `salt_fw`. Frozen precipitation and runoff
+!! carry their fusion heat in `q_fus`/`q_fus_rof`. No filler writes an assembler-owned sum (see
+!! `ocean_surface_flux_t` and `ocean_surface_flux_assemble`).
 !!
-!! Under freshwater `"mass"`, assembled `fw_net` and `Q_salt_tracer` are
-!! restartable, seam-exchanged snapshots for the real-volume and tracer
-!! steps. `Q_salt` retains the virtual term for KPP/EPBL. Cavity mass mode
-!! similarly retains `salt_cavity` for buoyancy and undoes it for the tracer.
-!! Atmospheric pressure joins `p_surf` only with `[ocean.psurf] atm_load`.
+!! Under freshwater `"mass"`, assembled `fw_net` and `Q_salt_tracer` are restartable, seam-exchanged
+!! snapshots for the real-volume and tracer steps. `Q_salt` keeps the virtual term for KPP/EPBL;
+!! cavity mass mode keeps `salt_cavity` for buoyancy and undoes it for the tracer. Atmospheric
+!! pressure joins `p_surf` only with `[ocean.psurf] atm_load`.
 
 module rdb_ocean_surface_flux
    !! **Reproducibility.**  In this module the shortwave transmission `exp` and the Manizza opacity power (`sw_opacity_manizza`, `sw_transmission`,
@@ -115,17 +106,14 @@ module rdb_ocean_surface_flux
          !! `set_surface_flux_const` when `q_salt_val /= 0`).
          !! Same contract as `has_heat` for any field-fill path.
       real(wp) :: rho0 = 1035.0_wp
-         !! Boussinesq reference density (kg/m^3) — the `dt/(rho0*cp)` heat
-         !! and `dt/rho0` salt divisors applied to EVERY surface tracer
-         !! source, including whatever the sea-ice coupler writes into
+         !! Boussinesq reference density (kg/m^3): the `dt/(rho0*cp)` heat and `dt/rho0` salt
+         !! divisors applied to EVERY surface tracer source, including the sea-ice coupler's
          !! `Q_heat`/`Q_salt`.
          !!
-         !! ASSIGNED FROM CONFIG by `configure_ocean_reference_density`,
-         !! which copies the single rho0 of record (`[ocean.ic] rho_0`
-         !! -> `eos%rho0`).  The literal here is only the pre-configure
-         !! type default; do not read it as the value a run uses.  Host
-         !! scalar: the divisor is folded into the `inv_scale` argument on
-         !! the host, so the assignment owes no `!$acc update device`.
+         !! ASSIGNED FROM CONFIG by `configure_ocean_reference_density` (`[ocean.ic] rho_0` ->
+         !! `eos%rho0`). The literal is only the pre-configure default; do not read it as the run
+         !! value. Host scalar: the divisor folds into `inv_scale` on the host, so no `!$acc update
+         !! device`.
       real(wp) :: cp = SEAWATER_CP
          !! Specific heat capacity (J/kg/K).
       real(wp) :: h_min = 1.0e-3_wp
@@ -147,18 +135,12 @@ module rdb_ocean_surface_flux
          !! early-returns unless this is set, so the default-off path
          !! leaves the surface-flux deposition byte-for-byte unchanged.
       logical :: sw_from_qsw = .false.
-         !! Selects the irradiance source for shortwave penetration and
-         !! the boundary-layer SW coupling.  `.false.` (default): the
-         !! source is the NET heat flux `Q_heat` (`sw_source="net_heat"`,
-         !! legacy, bit-identical).  `.true.` (`sw_source="q_sw"`): the
-         !! source is the dedicated `q_sw` component (>= 0), which
-         !! removes the night-time negative-`I0` hazard where
-         !! `sw_pen_frac*Q_heat < 0` drives unphysical negative
-         !! irradiance down the two-band profile.  Set by
-         !! `set_sw_penetration`; host-side gate only (never a device
-         !! reduction) — the shim selects the source array on the host so
-         !! the conditionally-allocated `q_sw` is never dereferenced in a
-         !! device kernel.
+         !! Irradiance source for shortwave penetration and the boundary-layer SW coupling.
+         !! `.false.` (default, `sw_source="net_heat"`, legacy and bit-identical): the NET heat flux
+         !! `Q_heat`. `.true.` (`sw_source="q_sw"`): the dedicated `q_sw` component (>= 0), which
+         !! removes the night-time negative-`I0` hazard where `sw_pen_frac*Q_heat < 0`. Set by
+         !! `set_sw_penetration`; host-side gate only, so the conditionally-allocated `q_sw` is
+         !! never read in a device kernel.
       real(wp) :: sw_pen_frac = 0.0_wp
          !! Penetrating fraction of `Q_heat` carried below the surface
          !! layer as a two-band exponential (Paulson & Simpson 1977).
@@ -364,17 +346,13 @@ module rdb_ocean_surface_flux
          !! EPBL penetrating-SW TKE term all read it, so they see the same
          !! total.  Not restart state (re-derived every step).
       real(wp), allocatable :: heat_ice(:, :)
-         !! **Sea-ice heat component** (W/m^2, positive DOWN, either sign):
-         !! the ice's net heat to the ocean: `heat_flux_diag` (SIS2-derived ice) or
-         !! `fhocn` (CICE-port ice).  OWNED by the active scheme's hand-off,
-         !! `ice_ocean_heat_flux` (`rdb_ice_ocean_coupler`) or
-         !! `ice_cice_to_surface_flux` (`rdb_ice_cice_adapters`), never both in
-         !! one run -- a FULL OVERWRITE on every thermo step, immediately
-         !! before the assembler sums it -- and a SEPARATE field from `heat_added` precisely so a
-         !! second writer of `heat_added` (the `[ocean.dataovr] heat`
-         !! reader, every step) is never clobbered by the ice, nor the ice by
-         !! it.  Zero when ice is off.  Not restart state: re-derived from the
-         !! restart-carried `ice%heat_flux_diag` before every read.
+         !! **Sea-ice heat component** (W/m^2, positive DOWN, either sign): the ice's net heat to
+         !! the ocean (`heat_flux_diag` for SIS2, `fhocn` for CICE-port). OWNED by the active
+         !! hand-off (`ice_ocean_heat_flux` or `ice_cice_to_surface_flux`), never both in one run; a
+         !! FULL OVERWRITE every thermo step, before the assembler sums it. A SEPARATE field from
+         !! `heat_added`, so a second writer of `heat_added` (the `[ocean.dataovr] heat` reader) is
+         !! never clobbered. Zero when ice is off. Not restart state: re-derived from
+         !! `ice%heat_flux_diag` before reads.
       real(wp), allocatable :: salt_ice(:, :)
          !! **Sea-ice salt component** (kg salt/m^2/s, positive SALINIFIES):
          !! the brine-rejection / net-melt flux (`salt_flux_diag`, SIS2-derived)
@@ -392,18 +370,13 @@ module rdb_ocean_surface_flux
          !! assembler -- together one cell's worth.  The `sw_source="q_sw"`
          !! consumers read `sw_net = q_sw + sw_ice`.
       real(wp), allocatable :: heat_cavity(:, :)
-         !! **Ice-shelf cavity basal-melt heat component** (W/m^2, same
-         !! positive-DOWN-into-the-ocean convention as every other heat
-         !! band; `[ocean.cavity_melt]`).  OWNED by
-         !! `rdb_ocean_cavity_flux`; written `heat_cavity = -q_ocean`,
-         !! where `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b) > 0` is the
-         !! kernel's turbulent heat flux OCEAN -> INTERFACE, so warm
-         !! water under a shelf COOLS the top of the column.  It is a
-         !! SEPARATE field from `heat_added` precisely because the
-         !! sea-ice coupler full-overwrites `heat_added` — two writers
-         !! on one slot clobber silently (cavity x sea ice is refused
-         !! today, but the ownership rule must not depend on that).
-         !! Zero unless a cavity melt step ran.
+         !! **Ice-shelf cavity basal-melt heat component** (W/m^2, positive DOWN,
+         !! `[ocean.cavity_melt]`). OWNED by `rdb_ocean_cavity_flux`: `heat_cavity = -q_ocean`,
+         !! where `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b) > 0` is the turbulent flux OCEAN ->
+         !! INTERFACE, so warm water under a shelf COOLS the column top. A SEPARATE field from
+         !! `heat_added`: the sea-ice coupler full-overwrites `heat_added`, and two writers on one
+         !! slot clobber silently (cavity x sea ice is refused today, but the ownership rule must
+         !! not depend on that). Zero unless a cavity melt step ran.
 
       real(wp), allocatable :: evap(:, :)
          !! Evaporative mass flux (kg/m^2/s, **<= 0** — MOM6 convention,
@@ -460,48 +433,26 @@ module rdb_ocean_surface_flux
          !! coupler); the assembler adds `Q_salt_const` to produce
          !! `Q_salt`.  Virtual in v1 (no column-mass change).
       real(wp), allocatable :: salt_cavity(:, :)
-         !! **Ice-shelf cavity basal-melt salt component**, same units
-         !! and sign as `salt_flux` (positive salinifies;
-         !! `[ocean.cavity_melt]`).  OWNED by `rdb_ocean_cavity_flux`
-         !! and never written by the ice coupler, which full-overwrites
-         !! `salt_flux`.
-         !!
-         !! **The fixed-mass dilution equivalent.**
-         !!
-         !!   `salt_cavity = -m_mass*(S_far - s_ice)`
-         !!
-         !! is the exact fixed-mass equivalent of adding mass `m_mass` at
-         !! salinity `s_ice` — see the derivation in
-         !! `rdb_ocean_cavity_flux`'s module docstring.  Melting
-         !! (`m_mass > 0`, `S_far > s_ice`) therefore FRESHENS.
-         !!
-         !! Under `[ocean.cavity_melt] freshwater="virtual"` (the
-         !! default) that IS the meltwater's whole effect: no mass moves.
-         !!
-         !! Under `freshwater="mass"` the meltwater is a REAL volume
-         !! source on the top layer and this component is NOT the
-         !! salinity tendency any more — but it is STILL assembled into
-         !! `Q_salt` unchanged, because `Q_salt` is also what KPP and
-         !! EPBL read to build `B_0`, and this term is the dominant
-         !! (freshening) part of the surface buoyancy flux there.
-         !! `ocean_cavity_mass_step` takes the increment back out of the
-         !! SALINITY TRACER (and out of the pseudo-salt mirror) in the
-         !! same stage, as the exact negation of what
-         !! `apply_surface_src_2d_impl` stamped.  So: one field, two
-         !! readers, and only the tracer reader is corrected.
+         !! **Ice-shelf cavity basal-melt salt component**, same units and sign as `salt_flux`
+         !! (`[ocean.cavity_melt]`). OWNED by `rdb_ocean_cavity_flux`; never written by the ice
+         !! coupler. Fixed-mass dilution equivalent: `salt_cavity = -m_mass*(S_far - s_ice)`
+         !! (derivation in `rdb_ocean_cavity_flux`), so melting (`m_mass > 0`) FRESHENS.
+         !! `freshwater="virtual"` (default): that is the meltwater's whole effect.
+         !! `freshwater="mass"`: the meltwater is a REAL volume source on the top layer, but this
+         !! term is still assembled into `Q_salt` (KPP/EPBL buoyancy); `ocean_cavity_mass_step`
+         !! removes the increment from the SALINITY TRACER in the same stage, so only the tracer
+         !! reader is corrected.
 
       real(wp), allocatable :: salt_fw(:, :)
-         !! **Virtual fresh-water salt component** (kg salt/m^2/s, positive
-         !! SALINIFIES): `-S_surf*F` with `F = lprec + fprec + evap + lrunoff
-         !! + frunoff` (kg m-2 s-1, into the ocean) and `S_surf` the first
-         !! LIVE layer's salinity.  OWNED by
-         !! `ocean_surface_flux_fw_virtual_step` and nothing else, a FULL
-         !! OVERWRITE of the owned cells at every thermo step right before
-         !! the assembler sums it (so not restart state).  Its seam ghosts are NOT
-         !! exchanged: nothing reads the ghosts of `Q_salt`.  All zero unless `fw_virtual` or `fw_mass`.  Under `fw_virtual`
-         !! the excluded terms are `vprec` (the restoring convention, owed to its own consumer),
-         !! `seaice_melt` (the ice hand-off already carries the melt water in
-         !! `salt_ice`) and every cavity term; under `fw_mass` `seaice_melt + vprec` are added.
+         !! **Virtual fresh-water salt component** (kg salt/m^2/s, positive SALINIFIES):
+         !! `-S_surf*F`, `F = lprec + fprec + evap + lrunoff + frunoff` (kg m-2 s-1, into the
+         !! ocean), `S_surf` the first LIVE layer's salinity. OWNED by
+         !! `ocean_surface_flux_fw_virtual_step` alone; a FULL OVERWRITE of the owned cells every
+         !! thermo step before assembly (so not restart state). Seam ghosts are not exchanged
+         !! (nothing reads the ghosts of `Q_salt`). Zero unless `fw_virtual` or `fw_mass`. Under
+         !! `fw_virtual` the excluded terms are `vprec` (restoring, owed to its own consumer),
+         !! `seaice_melt` (carried in `salt_ice`) and every cavity term; under `fw_mass`
+         !! `seaice_melt + vprec` are added.
       real(wp), allocatable :: fw_net(:, :)
          !! **Assembler output — do NOT write.**  Net open-ocean fresh-water mass
          !! flux (kg m-2 s-1, positive INTO the ocean), `wet*(lprec + fprec + evap
@@ -560,21 +511,15 @@ module rdb_ocean_surface_flux
          !! Allocated only when `accum_on`.
 
       real(wp), allocatable :: p_ice_load(:, :)
-         !! **Input component of the ice loading** (Pa, >= 0): the weight of the ice and snow
-         !! the OCEAN has been told about, `g*(rho_i*vice + rho_s*vsno)` of the ice state the water
-         !! of the last DELIVERY came from (`ocean_engine` rebuilds it at the end of the outer step
-         !! that delivered it).  What holds is that the load and the water the ice exchanged with
-         !! the OCEAN change on the same step; the ice's exchange with the atmosphere (sublimation,
-         !! snowfall, rain through the ice) changes the weight without moving ocean water.  Ice
-         !! DRIFT moves no water, so it reaches the load on the step it happens: the ice transport
-         !! adds `g*(m_after - m_before)` of its own mass change (`ocean_surface_flux_ice_drift_begin`
-         !! / `_end`, around the transport in the CICE-port ice step), and the delivery rebuild
-         !! then adds only what the thermodynamics changed.  Holding the drift until the next
-         !! delivery is an INSTABILITY, not a bounded lag: weak ice sloshing at twice the hold
-         !! period meets a load half a cycle out of phase, and the oscillation grows until a cell
-         !! empties (TRANSPORT_NEG_AREA on the global 1-degree case, 2026-12-07).  Allocated only
-         !! under `ice_load`.  `p_surf = (seed or p_surf_atm) + p_ice_load` is the full overwrite.
-         !! Carried between steps, so it is restart state (`sf_p_ice_load`, `sf_p_ice_valid`).
+         !! **Input component of the ice loading** (Pa, >= 0): `g*(rho_i*vice + rho_s*vsno)` of the
+         !! ice state the ocean was last told about (rebuilt at the end of the outer step that
+         !! delivered water). Load and exchanged water change on the same step; atmospheric exchange
+         !! changes the weight without moving water. Ice DRIFT moves no water, so the transport adds
+         !! `g*(m_after - m_before)` on its own step (`ocean_surface_flux_ice_drift_begin`/`_end`).
+         !! Holding drift until the next delivery is an INSTABILITY, not a bounded lag: the
+         !! oscillation grows until a cell empties. Allocated only under `ice_load`. `p_surf = (seed
+         !! or p_surf_atm) + p_ice_load` is the full overwrite. Carried between steps: restart state
+         !! (`sf_p_ice_load`, `sf_p_ice_valid`).
       real(wp), allocatable :: ice_mass_pre(:, :)
          !! Scratch of the drift update (kg/m2): `rho_i*vice + rho_s*vsno` summed over the
          !! categories, taken just before the ice transport (`ocean_surface_flux_ice_drift_begin`)
@@ -808,19 +753,14 @@ contains
 
    subroutine ocean_surfflux_set_sw(this, sw_pen_frac, sw_band_ratio, &
                                     sw_zeta1, sw_zeta2, sw_source, bed_minthick)
-      !! Seed the shortwave-penetration band parameters and set the
-      !! `has_sw` gate (`sw_pen_frac /= 0`).  Sibling to
-      !! `set_surface_flux_const` — kept separate so existing callers of
-      !! the heat/salt setter are unchanged.  Host only; the scalars are
-      !! read host-side by the apply kernel (they parameterise the
-      !! by-value arguments passed into the device `_impl`), so no extra
-      !! device sync is needed beyond the existing `copyin(this)`.
+      !! Seed the shortwave-penetration band parameters and set the `has_sw` gate (`sw_pen_frac /=
+      !! 0`). Sibling to `set_surface_flux_const`, kept separate so existing callers are unchanged.
+      !! Host only: the apply kernel reads the scalars host-side (passed by value into the device
+      !! `_impl`).
       !!
-      !! `sw_source` (optional; default `"net_heat"`) selects the
-      !! irradiance source: `"net_heat"` ⇒ `I0 = sw_pen_frac*Q_heat`
-      !! (legacy, bit-identical); `"q_sw"` ⇒ `I0 = sw_pen_frac*q_sw`
-      !! (requires the component set — the caller / `validate_config`
-      !! guards allocation).  Sets the host-side `sw_from_qsw` gate.
+      !! `sw_source` (optional, default `"net_heat"`) selects the irradiance source: `"net_heat"`
+      !! gives `I0 = sw_pen_frac*Q_heat` (legacy); `"q_sw"` gives `I0 = sw_pen_frac*q_sw` (needs the
+      !! component set; `validate_config` guards allocation). Sets the host-side `sw_from_qsw` gate.
       class(ocean_surface_flux_t), intent(inout) :: this
       real(wp), intent(in) :: sw_pen_frac, sw_band_ratio, sw_zeta1, sw_zeta2
       character(len=*), intent(in), optional :: sw_source
@@ -922,17 +862,13 @@ contains
    subroutine ocean_surfflux_set_restore(this, enable_T, enable_S, &
                                          piston_t_day, piston_s_day, &
                                          T_target, S_target)
-      !! Seed the surface buoyancy restoring (MOM6 `RESTOREBUOY`)
-      !! parameters and set the `has_restore_T` / `has_restore_S` gates.
-      !! Sibling to `set_surface_flux_const` / `set_sw_penetration` —
-      !! kept separate so existing callers are unchanged.  The piston
-      !! velocities arrive in **m/day** (the MOM6 `FLUXCONST_*` unit) and
-      !! are converted to MKS m/s here.  Effective-enable guard:
-      !! `has_restore_* = enable_* .and. piston /= 0`, so an enabled
-      !! switch with a zero piston is a silent no-op (rather than
-      !! restoring everything toward the 0-degC / 0-PSU default target).
-      !! Host only; all knobs are read host-side as by-value arguments to
-      !! the device `_impl`, so no extra device sync beyond `copyin(this)`.
+      !! Seed the surface buoyancy restoring (MOM6 `RESTOREBUOY`) parameters and set the
+      !! `has_restore_T` / `has_restore_S` gates. Sibling to
+      !! `set_surface_flux_const`/`set_sw_penetration`. Piston velocities arrive in **m/day** (MOM6
+      !! `FLUXCONST_*`) and are converted to m/s here. Effective-enable guard: `has_restore_* =
+      !! enable_* .and. piston /= 0`, so an enabled switch with a zero piston is a silent no-op (not
+      !! a restore toward the 0 degC / 0 PSU default target). Host only: knobs are read host-side as
+      !! by-value arguments to the device `_impl`.
       class(ocean_surface_flux_t), intent(inout) :: this
       logical, intent(in) :: enable_T, enable_S
       real(wp), intent(in) :: piston_t_day, piston_s_day
@@ -970,21 +906,16 @@ contains
    end subroutine ocean_surfflux_set_restore_file
 
    subroutine ocean_surfflux_set_p_surf_const(this, p_surf_val)
-      !! Seed the atmospheric surface-pressure INPUT component
-      !! `p_surf_atm` (Pa) uniformly from `[ocean.psurf] p_surf_const`.
-      !! Full overwrite of the pristine
-      !! atmospheric base; the assembled total `p_surf` is built from it
-      !! once per outer step in `p_surf_update_seam`.  No-op when the
-      !! component set is not allocated (`use_components=.false.`) — the
-      !! `[ocean.psurf] enable` guard in `validate_config` already
-      !! requires `enable_components=.true.`, so a live consumer never hits
-      !! the no-op.  Host only — call `enter_data` afterwards (or `!$acc
-      !! update device` if already mapped) to sync to the GPU.
+      !! Seed the atmospheric surface-pressure INPUT component `p_surf_atm` (Pa) uniformly from
+      !! `[ocean.psurf] p_surf_const`. Full overwrite of the pristine atmospheric base; the
+      !! assembled `p_surf` is built from it once per outer step in `p_surf_update_seam`. No-op when
+      !! the component set is not allocated (`validate_config` already requires `enable_components`
+      !! for `[ocean.psurf]`). Host only: call `enter_data` afterwards (or `!$acc update device` if
+      !! already mapped).
       !!
-      !! Also seeds the assembled total `p_surf` (and `p_surf_seed`) to the same value: with
-      !! neither `ice_load` nor `atm_load` this configure-time seed IS the assembly and
-      !! `p_surf` is never rewritten, whatever the bulk forcing puts into `p_surf_atm`.
-      !! Otherwise `ocean_surface_flux_assemble_p_surf` rebuilds it every outer step.
+      !! Also seeds `p_surf` (and `p_surf_seed`): with neither `ice_load` nor `atm_load` this seed
+      !! IS the assembly, so `p_surf` is never rewritten whatever bulk forcing puts into
+      !! `p_surf_atm`.
       class(ocean_surface_flux_t), intent(inout) :: this
       real(wp), intent(in) :: p_surf_val
       if (.not. allocated(this%p_surf_atm)) return
@@ -994,17 +925,12 @@ contains
    end subroutine ocean_surfflux_set_p_surf_const
 
    subroutine ocean_surfflux_set_components(this, grid, enable)
-      !! Configure-time gate for the component set
-      !! (`[ocean.forcing] enable_components`).  `init` runs before the
-      !! input gate is known, so allocation happens HERE rather than in
-      !! `init`: `enable = .false.` (default) leaves `use_components`
-      !! false and allocates nothing — bit-identical, zero extra device
-      !! memory.  `enable = .true.` allocates the full component set
-      !! (`source=0.0_wp`) and flips the gate so
-      !! `ocean_surface_flux_assemble` stops early-returning.  Must be
-      !! called BEFORE `enter_data` (`rdb_ocean_state.F90`'s orchestrator)
-      !! so the freshly-allocated arrays get mapped.  Re-entrant: calling
-      !! again with a different `enable` deallocates first.
+      !! Configure-time gate for the component set (`[ocean.forcing] enable_components`). `init`
+      !! runs before the input gate is known, so allocation happens HERE: `enable = .false.`
+      !! (default) allocates nothing (bit-identical, no extra device memory); `enable = .true.`
+      !! allocates the full set (`source=0.0_wp`) and enables `ocean_surface_flux_assemble`. Must be
+      !! called BEFORE `enter_data` (`rdb_ocean_state.F90`) so the new arrays get mapped.
+      !! Re-entrant: a different `enable` deallocates first.
       class(ocean_surface_flux_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       logical, intent(in) :: enable
@@ -1060,23 +986,15 @@ contains
    end subroutine ocean_surfflux_alloc_components
 
    subroutine ocean_surface_flux_apply_tracers(grid, sf, ms, dt, active, wet_dyn)
-      !! Add the surface heat + salt fluxes directly to the top
-      !! tracer layer.  Operates in `c` space (concentration·
-      !! thickness): for temperature
-      !!   d(hT_top)/dt = Q_heat(i,j) / (rho_0 · cp)
-      !! For salinity
-      !!   d(hS_top)/dt = Q_salt(i,j) / rho_0
-      !! (Content units, K·m/s: Q_heat / (rho_0·cp) has units
-      !! (W/m^2)/(kg/m^3·J/kg/K) = K·m/s.  The stored concentration `c`
-      !! receives it through `rdb_conc_add_source`, which divides by `h`.)
+      !! Add the surface heat and salt fluxes to the top tracer layer, in `c` space
+      !! (concentration·thickness):
+      !!   d(hT_top)/dt = Q_heat(i,j) / (rho_0 · cp)   and   d(hS_top)/dt = Q_salt(i,j) / rho_0
+      !! (content units K·m/s; `rdb_conc_add_source` stores it in `c`, dividing by `h`).
       !!
-      !! Reads the 2D `Q_heat(:,:)` / `Q_salt(:,:)` fields per column
-      !! (seeded uniformly from the scalar knobs by default; overwritten
-      !! pointwise by Area-A3 data-override or Area-A4 restoring).
-      !! No-op when `sf%has_heat` / `sf%has_salt` are false (set by
-      !! `set_surface_flux_const` when the fill value is non-zero; any
-      !! field-override path must set them before calling), or when no
-      !! temperature / salinity tracer is registered.
+      !! Reads the 2D `Q_heat`/`Q_salt` per column (uniform scalar fill by default; overwritten
+      !! pointwise by data-override or restoring). No-op when `sf%has_heat`/`sf%has_salt` are false
+      !! (set by `set_surface_flux_const` for a non-zero fill; any field-override must set them
+      !! first) or when no temperature/salinity tracer is registered.
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in), optional :: sf
          !! Optional — when absent the kernel is a no-op (no surface
@@ -1209,30 +1127,16 @@ contains
 
    pure subroutine apply_surface_src_2d_impl(c, h_layer, budget, wet_mask, Q_field, &
                                              inv_scale, k_top, nz, nx, ny)
-      !! Stamp `inv_scale · Q_field(i,j) · wet_mask(i,j)` onto the first
-      !! LIVE layer (`k_top(i,j)`) of a tracer's c array, mirror into
-      !! the matching budget contributor.  Explicit-shape dummies so
-      !! NVHPC stdpar can compile device kernels against static bounds.
+      !! Stamp `inv_scale · Q_field(i,j) · wet_mask(i,j)` onto the first LIVE layer (`k_top(i,j)`)
+      !! of a tracer's c array, mirrored into the budget contributor.
       !!
-      !! **Why `k_top` and not `nz`.** Under a quasi-geopotential
-      !! coordinate beneath an ice shelf the layers inside the draft are
-      !! inert fillers, so on a covered column `k = nz` carries
-      !! `zstar_h_min` of water.  A flux stamped there is neither
-      !! diffused down (the vdiff tracer matrix decouples a vanished row
-      !! to the identity) nor kept (the next ALE remap drains it on
-      !! `h_old <= H_FLOOR`) — but the budget mirror on the line below
-      !! still counts it, so the column leaks exactly the deposit, every
-      !! thermo step.  The atmospheric part of `Q_field` is zero under
-      !! cover, but the cavity's own `heat_cavity`/`salt_cavity` pass
-      !! through `ocean_surface_flux_assemble` UNMASKED, which is why
-      !! this is the load-bearing site of the whole `k_top` slice.
+      !! **Why `k_top` and not `nz`.** Under an ice shelf the layers inside the draft are inert, so
+      !! `k = nz` holds only `zstar_h_min` of water. A flux stamped there is neither diffused nor
+      !! kept, yet the budget mirror still counts it, so the column leaks the deposit every thermo
+      !! step. The cavity's `heat_cavity`/`salt_cavity` pass UNMASKED, so this is the load-bearing
+      !! site.
       !!
-      !! `inv_scale` = dt/(rho0·cp) for heat, dt/rho0 for salt — a
-      !! column-invariant multiplier that the caller derives from `sf`.
-      !! `Q_field` carries any (i,j) spatial variation; for the default
-      !! constant-fill case it is uniform, giving arithmetic identical to
-      !! the old scalar-broadcast path.
-      !!
+      !! `inv_scale` = dt/(rho0·cp) for heat, dt/rho0 for salt (column-invariant).
       integer, intent(in)    :: nz, nx, ny
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -1342,19 +1246,15 @@ contains
    end subroutine apply_surface_src_2d_dyn_nobudget_impl
 
    subroutine ocean_surface_flux_refresh_sw_net(sf, at_assembly)
-      !! Form `sw_net = q_sw + sw_ice` for the `sw_source="q_sw"` consumers
-      !! (penetration, KPP shortwave coupling, EPBL shortwave TKE): the
-      !! open-water share the bulk consumer rewrites every step plus the
-      !! ice-transmitted share the ice coupler refreshes every thermo step.
-      !! Call once per outer step AFTER the bulk consumer.  No-op (no launch)
-      !! unless components are on AND `sw_from_qsw`, so every other
-      !! configuration is untouched.  In an ice-only run `q_sw == 0`, so
-      !! `sw_net == sw_ice` exactly -- what `q_sw` itself held before the
-      !! ice moved to its own component.
+      !! Form `sw_net = q_sw + sw_ice` for the `sw_source="q_sw"` consumers (penetration, KPP
+      !! shortwave coupling, EPBL shortwave TKE): the open-water share (bulk consumer, every step)
+      !! plus the ice-transmitted share (ice coupler, every thermo step). Call once per outer step
+      !! AFTER the bulk consumer. No-op unless components are on AND `sw_from_qsw`. In an ice-only
+      !! run `q_sw == 0`, so `sw_net == sw_ice` exactly.
       !!
       !! Under the interval-mean treatment (`sf%accum_on`, `dt_therm_ratio > 1`) `sw_net` must be
-      !! the shortwave INSIDE `Q_heat`, i.e. built from the interval-mean `q_sw`: the per-step call
-      !! is then a no-op and the assembling finalize calls this with `at_assembly = .true.`, after
+      !! the SW inside `Q_heat`, built from the interval-mean `q_sw`: the per-step call is then a
+      !! no-op and the assembling finalize calls this with `at_assembly = .true.`, after
       !! `ocean_surface_flux_apply_interval_mean` and before the assembler.
       type(ocean_surface_flux_t), intent(inout) :: sf
       logical, intent(in), optional :: at_assembly
@@ -1381,36 +1281,16 @@ contains
    end subroutine ocean_surfflux_sw_net_impl
 
    subroutine ocean_surface_flux_apply_sw_penetration(grid, sf, ms, dt, active, cover_frac)
-      !! Additive correction that redistributes the penetrating
-      !! shortwave fraction of `Q_heat` through the upper water column
-      !! as a two-band exponential (Paulson & Simpson 1977; Jerlov
-      !! types), instead of leaving all of it deposited at the surface
-      !! layer by `ocean_surface_flux_apply_tracers`.
-      !!
-      !! Penetrating irradiance at downward depth `d`:
-      !!   I(d) = I0 · [ R·exp(-d/zeta1) + (1-R)·exp(-d/zeta2) ]
-      !! with `I0 = sw_pen_frac · Q_heat(i,j)`.  Per-layer absorbed SW =
-      !! `I(d_top) - I(d_bot)`; the bed (the deepest live layer at or above
-      !! `k = k_bot`; vanished layers are transparent) is treated as opaque
-      !! (`I_bot := 0`) so the column absorbs all of `I0` and energy is
-      !! conserved exactly (Σ_k absorbed_k = I0).  The light still left
-      !! above the bed is absorbed over the deepest live layers holding at
-      !! least `sf%sw_bed_minthick` of water, thickness-weighted (MOM6
-      !! `PEN_SW_ABSORB_MINTHICK`), never by a lone sliver.
-      !!
-      !! Additive-correction structure: the surface kernel already
-      !! deposited the full `I0` lump at `k = nz`; this kernel removes it
-      !! there (`-inv_scale · I0`) and adds the distributed profile, so
-      !! the net column heat change versus the legacy all-at-`nz`
-      !! deposition is zero — shortwave only MOVES heat in depth.  Both
-      !! the `c` and `heat_budget_surface` increments are mirrored, so
-      !! the total surface heat budget is unchanged (just depth-spread).
-      !!
-      !! Bottom-up convention (`k = nz` surface, `k = 1` bed).  No-op
-      !! unless `sf%has_sw .and. sf%has_heat`, a temperature tracer is
-      !! registered, and (optionally) `active` is true.  Default-off
-      !! (`sw_pen_frac = 0` ⇒ `has_sw = .false.`) leaves the path
-      !! byte-for-byte unchanged.
+      !! Additive correction: redistribute the penetrating shortwave fraction of `Q_heat` through
+      !! the upper column as a two-band exponential (Paulson & Simpson 1977; Jerlov types), instead
+      !! of leaving it in the surface layer. `I(d) = I0 · [R·exp(-d/zeta1) + (1-R)·exp(-d/zeta2)]`,
+      !! `I0 = sw_pen_frac · Q_heat(i,j)`; per-layer absorbed SW is `I(d_top) - I(d_bot)`. The bed
+      !! is opaque (`I_bot := 0`) and light reaching it is absorbed by the deepest live layers
+      !! holding at least `sf%sw_bed_minthick` (thickness-weighted, MOM6 `PEN_SW_ABSORB_MINTHICK`),
+      !! never a sliver. The surface kernel deposited `I0` at `k = nz`; this removes that lump, so
+      !! SW only moves heat in depth. Bottom-up: `k = nz` surface, `k = 1` bed. No-op unless
+      !! `sf%has_sw .and. sf%has_heat`, a temperature tracer exists, and `active` (if given) is
+      !! true.
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in), optional :: sf
          !! Optional — absent ⇒ no-op (no forcing configured).
@@ -1420,16 +1300,11 @@ contains
          !! Optional thermo-cadence gate.  Present-and-false ⇒ early
          !! return; absent ⇒ kernel runs.
       real(wp), intent(in), optional :: cover_frac(:, :)
-         !! Optional ice-shelf cover fraction (`metrics%cover_frac`,
-         !! v1 binary).  Present ⇒ the penetrating irradiance is scaled
-         !! by `1 - cover_frac`, so a covered column absorbs NOTHING —
-         !! no sunlight reaches the ocean through several hundred metres
-         !! of ice.  Needed even on the `sw_source="net_heat"` branch,
-         !! where `Q_heat` is already assembler-masked: this kernel's
-         !! job is to MOVE a surface lump down the column, and on a
-         !! masked column the lump it would remove was never deposited
-         !! (the same argument `[ocean.wetdry]` makes for a dry
-         !! column).  Absent ⇒ the original kernel, byte-identical.
+         !! Optional ice-shelf cover fraction (`metrics%cover_frac`, v1 binary). Present ⇒ the
+         !! penetrating irradiance is scaled by `1 - cover_frac`, so a covered column absorbs
+         !! nothing. Needed even on `sw_source="net_heat"`, where `Q_heat` is already masked: this
+         !! kernel moves a surface lump down, and on a masked column that lump was never deposited
+         !! (same argument as `[ocean.wetdry]`). Absent ⇒ the original kernel, byte-identical.
       ! assumed-shape-ok: thermo-cadence shim, forwarded to an
       ! explicit-shape `_impl` before the device loop.
 
@@ -1545,24 +1420,15 @@ contains
    end function sw_transmission
 
    pure function sw_pe_cost_shape(tau) result(phi)
-      !! In-layer potential-energy-cost shape function `Phi(tau)` for the
-      !! EPBL TKE ledger, `tau = h/zeta` the in-layer optical depth of a
-      !! single band.  It is the fraction of the pure-skin PE cost that
-      !! homogenising an EXPONENTIALLY distributed in-layer heating
-      !! actually incurs (Paulson & Simpson 1977 profile; the EPBL
+      !! In-layer potential-energy-cost shape `Phi(tau)` for the EPBL TKE ledger, `tau = h/zeta` the
+      !! in-layer optical depth of one band: the fraction of the pure-skin PE cost that homogenising
+      !! an exponentially distributed in-layer heating incurs (Paulson & Simpson 1977 profile; EPBL
       !! energetics of Reichl & Hallberg 2018):
-      !!
       !!   Phi(tau) = [ tau·(1+e^-tau) - 2·(1-e^-tau) ] / [ tau·(1-e^-tau) ]
-      !!
-      !! Limits: `Phi(0) = 0` (heating already uniform through the layer
-      !! ⇒ homogenising it costs nothing) and `Phi(∞) = 1` (all heating
-      !! at the layer top ⇒ full skin cost, recovering Roundabout's existing
-      !! `ctke_sfc` skin form exactly).  The closed form is `0/0` as
-      !! `tau -> 0` and cancels catastrophically for small `tau`; a thin
-      !! layer (`h << zeta2 = 23 m`) is the COMMON case, so the Taylor
-      !! branch `Phi ≈ (tau/6)·(1 - tau²/60)` is mandatory below the
-      !! `tau = 1e-2` seam.  `!$acc routine seq` for cross-module device
-      !! calls (the EPBL prep sweep).
+      !! `Phi(0) = 0` (uniform heating costs nothing), `Phi(∞) = 1` (heating at the layer top: the
+      !! `ctke_sfc` skin cost). The closed form is 0/0 as `tau -> 0` and cancels catastrophically,
+      !! so the Taylor branch `Phi ≈ (tau/6)·(1 - tau²/60)` is mandatory below the `tau = 1e-2`
+      !! seam. `!$acc routine seq` for cross-module device calls (the EPBL prep sweep).
       !$acc routine seq
       real(wp), intent(in) :: tau
       real(wp) :: phi
@@ -1581,28 +1447,16 @@ contains
    pure subroutine apply_sw_penetration_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
                                              sw_src, inv_scale, h_bed_min, sw_pen_frac, R, &
                                              zeta1, zeta2, nz, nx, ny)
-      !! Per-column two-band shortwave redistribution.  Explicit-shape
-      !! dummies so NVHPC stdpar compiles device kernels against static
-      !! bounds.  Difference form (`I(d_top) - I(d_bot)`) — no division
-      !! by `h`.  A layer at or below `H_VANISHED` would refuse its share
-      !! (`rdb_conc_add_source`), so it is treated as TRANSPARENT: the
-      !! light it would have absorbed passes to the next live layer, and
-      !! the opaque-bed residual is absorbed by the deepest LIVE layers
-      !! holding `h_bed_min` of water, thickness-weighted — the column
-      !! absorbs exactly `I0` and the budget books exactly what was
-      !! deposited.  The transmission `T(d)` is
-      !! the shared `sw_transmission` (same-module ⇒ inlined by NVHPC),
-      !! so the deposition and the boundary-layer coupling cannot diverge.
+      !! Per-column two-band shortwave redistribution in difference form (no `/h`). A layer at or
+      !! below `H_VANISHED` refuses its share (`rdb_conc_add_source`), so it is transparent: its
+      !! light passes on, and the opaque-bed residual goes to the deepest LIVE layers holding
+      !! `h_bed_min` of water. `T(d)` is the shared `sw_transmission`, so deposition and
+      !! boundary-layer coupling cannot diverge.
       !!
-      !! `inv_scale` = dt/(rho0·cp); `R`/`zeta1`/`zeta2` are the two-band
-      !! parameters; `sw_pen_frac` scales `sw_src` to the penetrating
-      !! irradiance `I0`.  `sw_src` is the caller-selected source
-      !! (`Q_heat` for the net-heat path, `q_sw` for the component path);
-      !! the additive-correction conservation identity
-      !! `-I0 + Σ_k I0·(T_top - T_bot) = 0` holds for ANY `sw_src`, so the
-      !! source swap cannot break conservation.  At `k = nz` the legacy
-      !! `I0` lump is subtracted before adding the surface band, keeping
-      !! the net column change against the all-at-`nz` baseline at zero.
+      !! `inv_scale` = dt/(rho0·cp); `sw_src` is the caller-selected source (`Q_heat` or `q_sw`).
+      !! `-I0 + Σ_k I0·(T_top - T_bot) = 0` holds for ANY `sw_src`. At `k = nz` the legacy `I0` lump
+      !! is subtracted before the surface band is added, so the net change against the all-at-`nz`
+      !! baseline is zero.
       integer, intent(in)    :: nz, nx, ny
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(inout) :: budget(nx, ny, nz)
@@ -1687,19 +1541,12 @@ contains
    pure subroutine apply_sw_penetration_cover_impl(c, budget, h_layer, k_bot, k_top, wet_mask, &
                                                    cover_frac, sw_src, inv_scale, h_bed_min, &
                                                    sw_pen_frac, R, zeta1, zeta2, nz, nx, ny)
-      !! Ice-shelf-cover twin of `apply_sw_penetration_impl`: the
-      !! open-water factor `1 - cover_frac` composes multiplicatively
-      !! with `wet_mask` into the column irradiance `I0`, so a fully
-      !! covered column neither removes the surface lump nor deposits a
-      !! profile — it is left EXACTLY untouched.  Separate `_impl`, not
-      !! an in-loop `present()` test (house idiom, see
-      !! `apply_surface_src_2d_dyn_impl`) — the cover-off path keeps the
-      !! original kernel byte-identical.
-      !!
-      !! The additive-correction conservation identity
-      !! `-I0 + Σ_k I0·(T_top - T_bot) = 0` holds for ANY `I0`, and
-      !! `I0 = 0` is the degenerate case of it, so scaling the source
-      !! cannot break column heat conservation.
+      !! Ice-shelf-cover twin of `apply_sw_penetration_impl`: `1 - cover_frac` composes
+      !! multiplicatively with `wet_mask` into `I0`, so a fully covered column is left EXACTLY
+      !! untouched. Separate `_impl`, not an in-loop `present()` test (house idiom), so the
+      !! cover-off path stays byte-identical. The identity `-I0 + Σ_k I0·(T_top - T_bot) = 0` holds
+      !! for ANY `I0` (`I0 = 0` included), so scaling the source cannot break column heat
+      !! conservation.
       integer, intent(in)    :: nz, nx, ny
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(inout) :: budget(nx, ny, nz)
@@ -1955,51 +1802,15 @@ contains
    end subroutine apply_sw_penetration_nb_cover_impl
 
    subroutine ocean_surface_restore_apply_tracers(grid, sf, ms, dt, active, cover_frac)
-      !! Surface buoyancy restoring (MOM6 `RESTOREBUOY`): relax the
-      !! top-layer (`k = nz`) temperature / salinity toward scalar
-      !! targets with a piston velocity `p` [m/s].  Unlike
-      !! `ocean_surface_flux_apply_tracers` (which reads a pre-filled
-      !! static `Q_*` field), the restoring flux is DYNAMIC — it depends
-      !! on the live SST / SSS each thermo step — so it is computed
-      !! in-kernel from `(target - surface_concentration)` rather than a
-      !! stored field.  This keeps the const-flux path byte-for-byte
-      !! unchanged and adds no second device sync of `Q_*`.
-      !!
-      !! Bottom-up convention: surface = `k = nz`, bed = `k = 1`.  The
-      !! surface concentration is the stored `c` of the column's first
-      !! live layer (`rdb_vl_first_live`, scanned down from `k_top`;
-      !! `nz` when that layer is live).  Per thermo
-      !! step, as content:
+      !! Surface buoyancy restoring (MOM6 `RESTOREBUOY`): relax the top-layer (`k = nz`) T/S toward
+      !! scalar targets with piston velocity `p` [m/s]. Dynamic: computed in-kernel from `(target -
+      !! surface concentration)` each thermo step (first live layer).
       !!   d(hT_top) = dt · p_T · (T_target - SST) · wet_mask   [K·m]
       !!   d(hS_top) = dt · p_S · (S_target - SSS) · wet_mask   [PSU·m]
-      !! (The `rho0·cp` of the equivalent W/m^2 restoring heat flux
-      !! cancels against the `dt/(rho0·cp)` apply scaling — see the spec.)
-      !! The same increment is mirrored into `heat_budget_surface` /
-      !! `salt_budget_surface` at that layer so the surface-budget diagnostics
-      !! see restoring as an explicit (non-conservative) source.
-      !!
-      !! Restoring is a relaxation forcing, NOT a conservative process:
-      !! it deliberately injects / removes heat + salt to nudge the
-      !! surface.  The budget contributors account for it so the
-      !! conservation diagnostics do not flag it as a leak.
-      !!
-      !! MOM6-fidelity note (salt path): the temperature branch is an
-      !! exact analogue of MOM6 `RESTOREBUOY` `heat_added` (the `rho0*cp`
-      !! cancellation above makes the tendency identical for a given
-      !! `FLUXCONST_T`).  MOM6's SALT branch is instead a virtual
-      !! freshwater flux `vprec = -rho0*p_S*(S*-SSS)/(0.5*(SSS+S*))` that
-      !! changes the column mass and dilutes a CONSERVED salt content.
-      !! We use a linearised salt-CONTENT injection (no thickness change),
-      !! which reproduces MOM6's surface-salinity tendency TO FIRST ORDER
-      !! — the dilution factor `SSS/(0.5*(SSS+S*)) ~ 1` for realistic
-      !! anomalies — but is non-conservative and drops that second-order
-      !! factor.  Exact `vprec` parity is a documented v2 follow-up.
-      !!
-      !! No-op unless `sf%has_restore_T .or. sf%has_restore_S` (set by
-      !! `set_restore` when the matching switch is on AND the piston is
-      !! non-zero), a matching tracer is registered, and (optionally)
-      !! `active` is true.  Default-off leaves the surface-flux path
-      !! byte-for-byte unchanged.
+      !! The increment is mirrored into the surface budgets as a NON-conservative source. The salt
+      !! branch is a linearised content injection; MOM6 dilutes via `vprec` instead, so it matches
+      !! to first order only. No-op unless `sf%has_restore_T .or. sf%has_restore_S` (switch on AND
+      !! piston non-zero).
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in), optional :: sf
          !! Optional — absent ⇒ no-op (no forcing configured).
@@ -2316,26 +2127,15 @@ contains
    end function ocean_surface_flux_bytes
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)
-      !! Mask the STATIC scalar `Q_heat` / `Q_salt` fill with the
-      !! ice-shelf cover, for the `use_components = .false.` path only.
-      !!
-      !! With the component set on, `Q_heat`/`Q_salt` are assembler
-      !! outputs and the mask belongs there (`ocean_surface_flux_assemble`'s
-      !! `cover_frac`); writing them here would be a second writer on an
-      !! assembler-owned slot, which the fill contract forbids.  With the
-      !! component set OFF there is no assembler, `Q_heat`/`Q_salt` are
-      !! the configure-time `set_surface_flux_const` fill and nothing
-      !! rewrites them per step — so masking them once, at configure
-      !! after the cover is built, is the whole job.  Without this, a
-      !! geometry-only cavity run (`[ocean.cavity_dyn]` with no melt)
-      !! would still push a uniform `[ocean.thermo] q_heat` through
-      !! the ice.
-      !!
-      !! No-op when the component set is on, when the fields are
-      !! unallocated, or when `cover_frac` is the `(1,1)` placeholder.
-      !! Idempotent (multiplies by 0 or 1).  Host-side at configure —
-      !! call BEFORE `enter_data` (or follow with an `!$acc update
-      !! device`).
+      !! Mask the STATIC scalar `Q_heat`/`Q_salt` fill with the ice-shelf cover, for `use_components
+      !! = .false.` only. With components on, `Q_heat`/`Q_salt` are assembler outputs and the mask
+      !! belongs there (the `cover_frac` of `ocean_surface_flux_assemble`); writing here would be a
+      !! second writer on an assembler-owned slot. With components off nothing rewrites the
+      !! configure-time fill per step, so masking it once here is the whole job; without it a
+      !! geometry-only cavity run would push a uniform `[ocean.thermo] q_heat` through the ice.
+      !! No-op when components are on, the fields are unallocated, or `cover_frac` is the `(1,1)`
+      !! placeholder. Idempotent. Host-side at configure: call BEFORE `enter_data` (or follow with
+      !! `!$acc update device`).
       type(ocean_surface_flux_t), intent(inout) :: sf
       real(wp), intent(in) :: cover_frac(:, :)
          !! Ice-cover fraction at cell centres (`metrics%cover_frac`).
@@ -2602,52 +2402,16 @@ contains
    end subroutine ocean_surfflux_set_freshwater
 
    pure subroutine ocean_surface_flux_fw_virtual_step(grid, sf, ms, active)
-      !! **The one writer of `salt_fw`** (virtual fresh-water salt flux,
-      !! `[ocean.forcing] freshwater = "virtual"`, and under `"mass"` for the boundary-layer
-      !! buoyancy: `F` then also carries `seaice_melt + vprec`, as in `fw_net`).  A full overwrite of
-      !! the OWNED cells, run right before `ocean_surface_flux_assemble`
-      !! every thermo step (`engine_step_finalize`), which sums it into
-      !! `Q_salt`.  The seam ghosts are left alone: the surface deposit's
-      !! ghost cells are overwritten by the tracer halo exchange and nothing
-      !! reads the ghosts of `Q_salt` (the decomposition cases `bulk_flux_fw`
-      !! and `bulk_flux_ice_fw` are bit-identical without an exchange).
-      !!
-      !! Limits: there is no limiter in the deposit, so a very thin first live
-      !! layer under a large `F` can reach negative salinity (the same exposure as
-      !! the ice path; `[ocean.ice] bound_salinity` floors it); and under
-      !! `dt_therm_ratio > 1` the term is built from the interval-mean P - E (the
-      !! components are replaced by their means just before this call).
-      !!
-      !!   F         = lprec + fprec + evap + lrunoff + frunoff
-      !!   salt_fw   = -wet * S_surf * F
-      !!
-      !! `F` (kg m-2 s-1, positive INTO the ocean; `evap` is stored <= 0, so
-      !! it enters with its own sign) is the fresh water the atmosphere
-      !! and the rivers exchange with the OPEN ocean; `S_surf` is the
-      !! salinity of the first LIVE layer at or below `k_top`.  Dilution of a
-      !! fixed-volume surface layer by `F` is, to first order in `F*dt/h`,
-      !! `dS/dt = -S*F/(rho0*h)`, i.e. exactly the virtual salt flux
-      !! `-S_surf*F` of the `dS/dt = Q_salt/(rho0*h)` apply kernel (Griffies
-      !! et al., 2001; Huang, 1993).  Same units and sign as `salt_flux` /
-      !! `salt_ice`.
-      !!
-      !! Components deliberately NOT in `F` (under `"virtual"`; `"mass"` adds `seaice_melt` and `vprec`, below):
-      !!   * `vprec`: the SSS-restoring convention, owed to whatever
-      !!     converts it (its own consumer); counting it here would apply a
-      !!     restoring flux twice.
-      !!   * `seaice_melt` under `"virtual"`: the sea-ice hand-off carries its melt and
-      !!     growth water in `salt_ice` already (CICE-port `1000*fsalt - S_surf*fresh`;
-      !!     SIS2-derived brine/melt flux), and no filler writes the slot.  Under `"mass"`
-      !!     the CICE-port hand-off DOES fill it (`seaice_melt = fresh`, the window mean, with
-      !!     `salt_ice = 1000*fsalt` alone): it is then part of `F` (above) and of `fw_net`.
-      !!   * the ice-shelf cavity (`salt_cavity`, separate slot, untouched).
-      !! Open-ocean precipitation and evaporation are weighted by the
-      !! open-water fraction at the source (`rdb_ocean_bulk_forcing`), and
-      !! the ice takes the rest, so the two shares do not overlap.
-      !!
-      !! Outer-shim + flat-impl: the salinity is `ms%tracers(idx_S)%c`, an
-      !! array-of-DT registry deref that stays on the host before the device
-      !! loop.  No-op unless `sf%fw_virtual` or `sf%fw_mass` and a salinity tracer exists.
+      !! **The one writer of `salt_fw`** (virtual fresh-water salt flux, `freshwater = "virtual"` or
+      !! `"mass"`). Full overwrite of the owned cells before `ocean_surface_flux_assemble` each
+      !! thermo step; seam ghosts not exchanged.
+      !!   F       = lprec + fprec + evap + lrunoff + frunoff  (kg m-2 s-1, into the ocean)
+      !!   salt_fw = -wet * S_surf * F  (`S_surf`: first LIVE layer at or below `k_top`)
+      !! Dilution of a fixed-volume surface layer by `F` gives `dS/dt = -S*F/(rho0*h)` to first
+      !! order (Griffies et al. 2001; Huang 1993). Excluded under `"virtual"`: `vprec` (owed to its
+      !! own consumer), `seaice_melt` (already in `salt_ice`) and every cavity term; `"mass"` adds
+      !! `seaice_melt` and `vprec`. No limiter: a thin first live layer under large `F` can go
+      !! negative.
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(multilayer_state_t), intent(in) :: ms
@@ -2707,61 +2471,16 @@ contains
    end subroutine ocean_surfflux_fw_virtual_impl
 
    pure subroutine ocean_surface_flux_assemble(grid, sf, ms, active, cover_frac)
-      !! **The single gate** that derives `Q_heat`/`Q_salt` from the
-      !! component set — the exact analogue
-      !! of `vmix_assemble`: fillers contribute components, this routine
-      !! alone derives the net fields every downstream kernel reads.  A
-      !! no-op unless `sf%use_components` — with components off, `Q_heat`
-      !! / `Q_salt` are exactly what `set_surface_flux_const` (or a
-      !! field-override path) left them, byte-for-byte.
+      !! **The single gate** that derives `Q_heat`/`Q_salt` from the component set (analogue of
+      !! `vmix_assemble`). No-op unless `sf%use_components`; with components off nothing is touched.
       !!
-      !! Net surface heat into the ocean:
-      !!   Q_heat = Q_heat_const + (q_sw + sw_ice) + q_lw + q_lat + q_sens + q_fus + q_fus_rof
-      !!          + (heat_added + heat_ice) + heat_cavity + heat_content_massin + heat_content_massout
-      !!   heat_content_massin  = Σ heat_content_{lprec,fprec,vprec,
-      !!                            lrunoff,frunoff,seaice_melt}
-      !!   heat_content_massout = SEAWATER_CP * T_sst * evap
-      !! Net surface salt flux:
-      !!   Q_salt = Q_salt_const + (salt_flux + salt_ice) + salt_fw + salt_cavity
-      !! `salt_fw` is the virtual fresh-water term (zero, and not read, unless
-      !! `sf%fw_virtual`).  Under `fw_virtual` the mass enthalpy changes too:
-      !!   heat_content_massin  = heat_content_{vprec,seaice_melt}
-      !!   heat_content_massout = 0
-      !! because the mass of `lprec/fprec/lrunoff/frunoff/evap` is not added to
-      !! the column and mass entering at the surface temperature leaves the
-      !! temperature unchanged; keeping `cp*SST*(P-E)` in `Q_heat` would warm
-      !! the surface layer with no mass behind it (the `"none"` behaviour,
-      !! unchanged).  A mass flux whose own enthalpy differs from `cp*SST*m`
-      !! loses that anomaly under `"virtual"`.
-      !! Under `"mass"` (`fw_mode == SURF_FW_MASS`) `Q_salt` is assembled exactly as under
-      !! `"virtual"` (`salt_fw` included: it is the boundary-layer buoyancy forcing), BOTH
-      !! `heat_content_massin` and `massout` are zero (every mass flux joins at the layer's own
-      !! temperature, booked by the mass step), and the two extra outputs are written:
-      !!   fw_net        = wet * ((lprec + fprec + evap + lrunoff + frunoff) + (seaice_melt + vprec))
-      !!   Q_salt_tracer = wet * (Q_salt_const + (salt_flux + salt_ice) + salt_cavity)
-      !! (the same sum as `Q_salt` without `salt_fw`; the cover twin masks the atmospheric part
-      !! by `1 - cover_frac` as it does every other atmospheric term).  Under `"none"` and
-      !! `"virtual"` neither is touched.
-      !! All four outputs multiplied by `ms%wet_mask` (land carries
-      !! exactly zero; interior loop bounds are NOT restricted — see
-      !! CLAUDE.md's "nghost and the assembler loop bounds" gotcha).
+      !! Under `fw_virtual` the mass enthalpy is `massin = heat_content_{vprec,seaice_melt}`,
+      !! `massout = 0`: mass entering at SST leaves SST unchanged (`cp*SST*(P-E)` would warm the
+      !! surface). Under `"mass"` both mass-enthalpy terms are zero and `fw_net`, `Q_salt_tracer`
+      !! are also written.
       !!
-      !! `has_heat`/`has_salt` are deliberately NOT touched here — a
-      !! components-on run with no live filler must reproduce EXACTLY
-      !! what `set_surface_flux_const` left them (the "+0.0 bit-identity
-      !! trap": forcing them true would change `apply_surface_src_2d_impl`
-      !! from an early-return to a `+0.0` stamp, altering a budget sum's
-      !! operand COUNT even though the value is unchanged).  Setting
-      !! `has_heat`/`has_salt` is the FILLER's job (see the module
-      !! docstring's fill contract).
-      !!
-      !! Outer-shim + flat-impl (`ocean_surfflux_assemble_impl`): the SST
-      !! read needs `ms%tracers(idx_temperature)%c`, an array-of-DT
-      !! registry deref that must happen on the host before the `do
-      !! concurrent` (NVHPC device codegen constraint — see
-      !! `ocean_surface_flux_apply_tracers` for the identical pattern).
-      !! No-op when no temperature tracer is registered (SST is
-      !! undefined without one).
+      !! Outputs are multiplied by `ms%wet_mask` (halo entry in `docs/codebase/GOTCHAS.md`).
+      !! `has_heat`/`has_salt` are NOT set here: the filler sets them (see the module docstring).
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(multilayer_state_t), intent(in) :: ms
@@ -2770,16 +2489,12 @@ contains
          !! return; absent ⇒ kernel runs (matches
          !! `ocean_surface_flux_apply_tracers`'s convention).
       real(wp), intent(in), optional :: cover_frac(:, :)
-         !! Optional ice-shelf cover fraction (`metrics%cover_frac`,
-         !! v1 binary).  Present ⇒ every ATMOSPHERIC contribution
-         !! (`Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`, `q_fus_rof`,
-         !! `heat_added`, both mass-enthalpy terms, `Q_salt_const`,
-         !! `salt_flux`) is scaled by `1 - cover_frac`, while the
-         !! cavity's OWN `heat_cavity` / `salt_cavity` pass through
-         !! unmasked.  This is the single place those two groups are
-         !! still distinguishable — see the module docstring for why the
-         !! mask lives here and not at apply time.  Absent ⇒ the
-         !! original kernel, byte-identical.
+         !! Optional ice-shelf cover fraction (`metrics%cover_frac`, v1 binary). Present ⇒ every
+         !! ATMOSPHERIC term (`Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`,
+         !! `q_fus_rof`, `heat_added`, both mass-enthalpy terms, `Q_salt_const`, `salt_flux`) is
+         !! scaled by `1 - cover_frac`; the cavity's `heat_cavity`/`salt_cavity` pass unmasked. The
+         !! one place those groups are still distinguishable. Absent ⇒ the original kernel,
+         !! byte-identical.
       ! assumed-shape-ok: thermo-cadence shim, forwarded to an
       ! explicit-shape `_impl` before the device loop.
 
@@ -2798,6 +2513,15 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
+      ! The sums (wet-masked; atmospheric terms scaled by 1 - cover_frac when masked):
+      !   Q_heat = Q_heat_const + (q_sw + sw_ice) + q_lw + q_lat + q_sens + q_fus + q_fus_rof
+      !          + (heat_added + heat_ice) + heat_cavity + heat_content_massin + heat_content_massout
+      !   heat_content_massin  = sum of heat_content_{lprec,fprec,vprec,lrunoff,frunoff,seaice_melt}
+      !   heat_content_massout = SEAWATER_CP * T_sst * evap
+      !   Q_salt = Q_salt_const + (salt_flux + salt_ice) + salt_fw + salt_cavity
+      ! Under "mass" also:
+      !   fw_net        = wet * ((lprec + fprec + evap + lrunoff + frunoff) + (seaice_melt + vprec))
+      !   Q_salt_tracer = wet * (Q_salt_const + (salt_flux + salt_ice) + salt_cavity)
       masked = .false.
       if (present(cover_frac)) then
          masked = (size(cover_frac, 1) == nx .and. size(cover_frac, 2) == ny)
@@ -2935,26 +2659,15 @@ contains
                                                       c_T, h_layer, wet_mask, cover_frac, &
                                                       Q_heat_const, Q_salt_const, cp, h_min, fw_mode, k_top, &
                                                       nz, nx, ny)
-      !! Ice-shelf-cover twin of `ocean_surfflux_assemble_impl`: the
-      !! open-water factor `open_f = 1 - cover_frac` multiplies the
-      !! ATMOSPHERIC group and NOT the cavity group.  Grouping, spelt
-      !! out because it is the whole point of this kernel:
-      !!
-      !!   masked   — `Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`,
-      !!              `q_fus_rof`, `heat_added`, `heat_content_massin` (the six
-      !!              mass-enthalpy companions), `heat_content_massout`
-      !!              (`cp·SST·evap`), `Q_salt_const`, `salt_flux`, `salt_ice`,
-      !!              `salt_fw`;
-      !!   UNmasked — `heat_cavity`, `salt_cavity`.
-      !!
-      !! The two `heat_content_mass*` OUTPUTS carry the factor too: they
-      !! are diagnostics of atmospheric mass exchange, which under a
-      !! shelf is zero, and reporting the unmasked value next to a
-      !! masked `Q_heat` would make the ledger not add up.
-      !!
-      !! Separate `_impl`, not an in-loop `present()` test (house
-      !! idiom) — the cover-off path keeps the production assembler
-      !! byte-identical.
+      !! Ice-shelf-cover twin of `ocean_surfflux_assemble_impl`: `open_f = 1 - cover_frac`
+      !! multiplies the ATMOSPHERIC group and NOT the cavity group.
+      !!   masked   — `Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`, `q_fus_rof`,
+      !!              `heat_added`, the six mass-enthalpy companions, `heat_content_massout`
+      !!              (`cp·SST·evap`), `Q_salt_const`, `salt_flux`, `salt_ice`, `salt_fw`
+      !!   UNmasked — `heat_cavity`, `salt_cavity`
+      !! The `heat_content_mass*` outputs carry the factor too, so the ledger adds up next to a
+      !! masked `Q_heat`. Separate `_impl`, not an in-loop `present()` test (house idiom), so the
+      !! cover-off path is byte-identical.
       integer, intent(in)    :: nz, nx, ny
       real(wp), intent(inout) :: heat_content_massin(nx, ny), heat_content_massout(nx, ny)
       real(wp), intent(inout) :: Q_heat(nx, ny), Q_salt(nx, ny)
