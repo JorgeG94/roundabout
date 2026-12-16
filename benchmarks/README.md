@@ -22,7 +22,7 @@ last column = ms per 25 km step, 1440 x 1080, scaled from the 512 x 512 run for 
 | shortwave per (n,j,i) | 10.87 | 1.97 | 241 | 324 / 66 |
 | aggregate, packed gather, per (j,i) | 11.02 | 1.99 | 781 | 685 / 88 |
 | aggregate, in place, per (j,i) | 9.64 | 1.68 | 792 | 609 / 80 |
-| `ice_lateral_melt_step` | 3.18 | 0.60 | 284 | 235 / 32 |
+| lateral melt per (j,i) (`lateral_melt_impl`, the kernel of `ice_lateral_melt_step`) | 3.18 | 0.60 | 284 | 235 / 32 |
 | `ice_err_reduce`, clean | 0.083 | 0.049 | 0.24 | 0.30 / 0.04 |
 | surface heat flux + derivative per (n,j,i) | 8.82 | 1.53 | 227 | 153 / 31 |
 

@@ -33,8 +33,11 @@ module test_cice_itd_linear
                              ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM
    use rdb_ice_itd_shift, only: itd_shift_ice, itd_shift_ice_cell, itd_rebin, itd_rebin_cell
    use rdb_ice_itd_linear, only: itd_linear_plan, itd_linear_itd, ice_linear_itd_cell, ice_linear_itd_step
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use lcg_deterministic, only: lcg_next, lcg_unit
-   use test_cice_util, only: ice_golden_first_bad
+   use test_cice_util, only: ice_golden_first_bad, ice_test_objects
    use rdb_test_clock, only: wall_seconds
    implicit none
    private
@@ -754,11 +757,7 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       a_b = a; v_b = v; s_b = s; T_b = Tsfcn; q_b = qicen; si_b = sicen; qs_b = qsnon
       hin_loc = HIN
 
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
-                               qsnon, .false., aice, aice0, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      call itd_flat(nx, ny, nilyr, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, .false., aice, aice0, ierr)
 
       worst_a = 0.0_wp
       wv = 0.0_wp; ws = 0.0_wp; we = 0.0_wp; wq = 0.0_wp; wsl = 0.0_wp
@@ -1198,6 +1197,55 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       call check(error, nbad, 0, "cell entry equals the packed routine (all outputs, all cells)")
    end subroutine test_cell_vs_packed
 
+   subroutine pack_itd(cice, work, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      !! The test's flat host arrays into the owning objects (host values; the caller maps them).  The
+      !! test's own category bounds `hin_loc` replace the ones the object derived from `p`.
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_step_work_t), intent(inout) :: work
+      real(wp), intent(in) :: hin_loc(0:), Tf2(:, :)
+      real(wp), intent(in) :: ai0(:, :, :), vi0(:, :, :), a(:, :, :), v(:, :, :), s(:, :, :), Tsfcn(:, :, :)
+      real(wp), intent(in) :: qicen(:, :, :, :), sicen(:, :, :, :), qsnon(:, :, :, :), aice(:, :), aice0(:, :)
+      integer(int32), intent(in) :: ierr(:, :)
+
+      cice%hin_max = hin_loc
+      work%Tf = Tf2
+      cice%aicen_init = ai0; cice%vicen_init = vi0
+      cice%aicen = a; cice%vicen = v; cice%vsnon = s; cice%Tsfcn = Tsfcn
+      cice%qicen = qicen; cice%sicen = sicen; cice%qsnon = qsnon
+      cice%ice_err = ierr; cice%aice = aice; cice%aice0 = aice0
+   end subroutine pack_itd
+
+   subroutine itd_flat(nx, ny, nilyr, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, rebin_fb, aice, aice0, ierr)
+      !! One `ice_linear_itd_step` over the whole `(nx, ny)` tile on flat host arrays: build the objects,
+      !! pack, map, step, pull the results, unmap and unpack.
+      integer, intent(in) :: nx, ny, nilyr
+      type(ice_params_t), intent(in) :: p
+      real(wp), intent(in) :: hin_loc(0:NCAT), Tf2(nx, ny), ai0(nx, ny, NCAT), vi0(nx, ny, NCAT)
+      real(wp), intent(inout) :: a(nx, ny, NCAT), v(nx, ny, NCAT), s(nx, ny, NCAT), Tsfcn(nx, ny, NCAT)
+      real(wp), intent(inout) :: qicen(nx, ny, NCAT, nilyr), sicen(nx, ny, NCAT, nilyr), qsnon(nx, ny, NCAT, 1)
+      logical, intent(in) :: rebin_fb
+      real(wp), intent(inout) :: aice(nx, ny), aice0(nx, ny)
+      integer(int32), intent(inout) :: ierr(nx, ny)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+      integer :: ierr_b
+
+      call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr_b)
+      if (ierr_b /= 0) error stop "itd_flat: object build refused"
+      call pack_itd(cice, work, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      call cice%enter_data()
+      call work%enter_data()
+      call ice_linear_itd_step(cice, work, 1, nx, 1, ny, rebin_fb)
+      !$acc update self(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
+      !$acc update self(cice%ice_err, cice%aice, cice%aice0)
+      call work%exit_data()
+      call cice%exit_data()
+      a = cice%aicen; v = cice%vicen; s = cice%vsnon; Tsfcn = cice%Tsfcn
+      qicen = cice%qicen; sicen = cice%sicen; qsnon = cice%qsnon
+      ierr = cice%ice_err; aice = cice%aice; aice0 = cice%aice0
+   end subroutine itd_flat
+
    subroutine test_device(error)
       !! The host shim `ice_linear_itd_step` (one `do concurrent` over the cells, the cell kernel
       !! inside) over random 64 x 48 states, EVERY output of EVERY cell against the host packed
@@ -1240,11 +1288,7 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       hin_loc = HIN
       Tf2 = TF
       aice = 0.0_wp; aice0 = 0.0_wp; ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
-                               qsnon, rebin_fb, aice, aice0, ierr)
-      !$acc update self(a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      call itd_flat(nx, ny, nilyr, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, rebin_fb, aice, aice0, ierr)
       ! the reference regenerates the INPUT state
       call compare_with_host(nx, ny, nilyr, seed, mode, rebin_fb, p, a, v, s, Tsfcn, qicen, sicen, qsnon, aice, aice0, ierr, &
                              nbad, w_main, w_hl, w_dr, ndr)
@@ -1354,7 +1398,10 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       integer(int32), allocatable :: ierr(:, :)
       real(wp) :: hin_loc(0:NCAT), secs
       real(wp) :: t0, t1
-      integer :: k
+      integer :: k, ierr_b
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
       allocate (ai0(nx, ny, NCAT), vi0(nx, ny, NCAT), a(nx, ny, NCAT), v(nx, ny, NCAT), s(nx, ny, NCAT), Tsfcn(nx, ny, NCAT), &
                 qicen(nx, ny, NCAT, nilyr), sicen(nx, ny, NCAT, nilyr), qsnon(nx, ny, NCAT, 1), Tf2(nx, ny), aice(nx, ny), &
@@ -1366,22 +1413,28 @@ real(wp), allocatable :: a_b(:, :, :), v_b(:, :, :), s_b(:, :, :), T_b(:, :, :),
       hin_loc = HIN
       Tf2 = TF
       aice = 0.0_wp; aice0 = 0.0_wp; ierr = 0_int32
-      !$acc enter data copyin(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr_b)
+      call check(error, ierr_b, 0, "object build")
+      if (allocated(error)) return
+      call pack_itd(cice, work, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0)
+      call cice%enter_data()
+      call work%enter_data()
       secs = 0.0_wp
       do k = 0, nrep
-         ! restore the input (device-side copy), time the sweep only
-         !$acc kernels present(a, v, s, Tsfcn, qicen, sicen, qsnon, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
-         a = a_s; v = v_s; s = s_s; Tsfcn = T_s; qicen = q_s; sicen = si_s; qsnon = qs_s
-         !$acc end kernels
+         ! restore the input (host copy pushed to the device), time the sweep only
+         cice%aicen = a_s; cice%vicen = v_s; cice%vsnon = s_s; cice%Tsfcn = T_s
+         cice%qicen = q_s; cice%sicen = si_s; cice%qsnon = qs_s
+         !$acc update device(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
          t0 = wall_seconds()
-         call ice_linear_itd_step(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, p, hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, &
-                                  qsnon, .false., aice, aice0, ierr)
+         call ice_linear_itd_step(cice, work, 1, nx, 1, ny, .false.)
          !$acc wait
          t1 = wall_seconds()
          if (k > 0) secs = secs + (t1 - t0)
       end do
-      !$acc update self(ierr, aice, aice0)
-      !$acc exit data delete(hin_loc, Tf2, ai0, vi0, a, v, s, Tsfcn, qicen, sicen, qsnon, ierr, aice, aice0, a_s, v_s, s_s, T_s, q_s, si_s, qs_s)
+      !$acc update self(cice%ice_err, cice%aice, cice%aice0)
+      call work%exit_data()
+      call cice%exit_data()
+      ierr = cice%ice_err; aice = cice%aice; aice0 = cice%aice0
       write (output_unit, '(a,f10.3,a,es11.3,a)') "linear_itd sweep 512x512x5x7: ", secs/real(nrep, wp)*1.0e3_wp, " ms/sweep, ", &
          real(nx*ny, wp)*real(nrep, wp)/secs, " cells/s"
       call check(error, all(iand(ierr, not(ICE_ERR_REMAP_FALLBACK)) == 0_int32), "no error bit but the counted fallback")

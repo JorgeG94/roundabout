@@ -770,12 +770,7 @@ contains
             klast = 4
          end if
          do kst = kfirst, klast
-            call ice_step_therm2(nx, ny, nc, nl, ns, is, ie, js, je, dt, cice%p, cice%hin_max, work%salinz, work%wet, &
-                                 work%Tf, work%frzmlt, work%frain, work%rside, work%bank, &
-                                 cice%aicen_init, cice%vicen_init, cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
-                                 cice%qicen, cice%sicen, cice%qsnon, cice%aice, cice%vice, cice%vsno, cice%aice0, &
-                                 work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c, &
-                                 flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol, cice%ice_err, stage=kst)
+            call ice_step_therm2(cice, flux, work, is, ie, js, je, dt, stage=kst)
             if (led_on) call opts%ledger%probe(ICE_LT_REMAP + kst - 1, cice, flux)
          end do
       end if

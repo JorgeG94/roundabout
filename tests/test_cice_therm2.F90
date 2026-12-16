@@ -30,6 +30,10 @@ module test_cice_therm2
                              ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM
    use rdb_ice_itd_shift, only: itd_aggregate
    use rdb_ice_itd_linear, only: ice_linear_itd_step
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
+   use test_cice_util, only: ice_test_objects
    use rdb_ice_new_ice, only: ice_new_ice_step
    use rdb_ice_lateral_melt, only: ice_lateral_melt_step
    use rdb_ice_itd_cleanup, only: ice_cleanup_itd_step
@@ -140,16 +144,72 @@ contains
       st%ierr = 0_int32
    end subroutine st_alloc
 
-   subroutine st_enter(st)
-      type(st_t), intent(inout) :: st
-      !$acc enter data copyin(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
-   end subroutine st_enter
+   subroutine st_pack(st, p, sal, cice, flux, work)
+      !! The test's flat state `st` into the owning objects of the ice step (host values), for the parameter bundle `p`
+      !! and the new-ice salinity profile `sal`.  The category bounds are the test's own `HIN`.  The caller maps them.
+      type(st_t), intent(in) :: st
+      type(ice_params_t), intent(in) :: p
+      real(wp), intent(in) :: sal(:)
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      integer :: ierr
 
-   subroutine st_exit(st)
+      call ice_test_objects(cice, flux, work, st%nx, st%ny, 0, p, ierr)
+      if (ierr /= 0) error stop "test_cice_therm2: object build refused"
+      cice%hin_max = HIN
+      work%salinz = sal
+      work%wet = st%wet; work%Tf = st%Tf; work%frzmlt = st%frz; work%frain = st%frain; work%rside = st%rside
+      work%bank = st%bank
+      work%Tsfc_c = st%Tc; work%qice_c = st%qc; work%sice_c = st%sc; work%qsno_c = st%qsc
+      cice%aicen_init = st%ai0; cice%vicen_init = st%vi0
+      cice%aicen = st%a; cice%vicen = st%v; cice%vsnon = st%s; cice%Tsfcn = st%T
+      cice%qicen = st%q; cice%sicen = st%si; cice%qsnon = st%qs
+      cice%aice = st%aice; cice%vice = st%vice; cice%vsno = st%vsno; cice%aice0 = st%aice0
+      cice%ice_err = st%ierr
+      flux%fresh = st%fr; flux%fsalt = st%fs; flux%fhocn = st%fh; flux%meltl = st%ml; flux%frazil_vol = st%fv
+   end subroutine st_pack
+
+   subroutine st_unpack(cice, flux, work, st)
+      !! The objects' results (already on the host) back into the flat state `st`: everything the step writes.
+      type(ice_cice_state_t), intent(in) :: cice
+      type(ice_flux_t), intent(in) :: flux
+      type(ice_step_work_t), intent(in) :: work
       type(st_t), intent(inout) :: st
-      !$acc update self(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
-      !$acc exit data delete(st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, st%fv, st%Tf, st%frz, st%frain, st%rside, st%bank, st%wet, st%ierr)
-   end subroutine st_exit
+
+      st%bank = work%bank
+      st%Tc = work%Tsfc_c; st%qc = work%qice_c; st%sc = work%sice_c; st%qsc = work%qsno_c
+      st%a = cice%aicen; st%v = cice%vicen; st%s = cice%vsnon; st%T = cice%Tsfcn
+      st%q = cice%qicen; st%si = cice%sicen; st%qs = cice%qsnon
+      st%aice = cice%aice; st%vice = cice%vice; st%vsno = cice%vsno; st%aice0 = cice%aice0
+      st%ierr = cice%ice_err
+      st%fr = flux%fresh; st%fs = flux%fsalt; st%fh = flux%fhocn; st%ml = flux%meltl; st%fv = flux%frazil_vol
+   end subroutine st_unpack
+
+   subroutine obj_enter(cice, flux, work)
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+
+      call cice%enter_data()
+      call flux%enter_data()
+      call work%enter_data()
+   end subroutine obj_enter
+
+   subroutine obj_exit(cice, flux, work)
+      !! Pull every component the step writes to the host, then unmap.
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+
+      !$acc update self(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon)
+      !$acc update self(cice%aice, cice%vice, cice%vsno, cice%aice0, cice%ice_err)
+      !$acc update self(work%bank, work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c)
+      !$acc update self(flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
+      call work%exit_data()
+      call flux%exit_data()
+      call cice%exit_data()
+   end subroutine obj_exit
 
    subroutine st_set_cell(st, i, j, ai, vi, a, v, s, tr)
       !! Load cell `(i, j)` from the packed layout `tr(ICE_NTRCR_MAX, NCAT)` (Tsfc | qice | qsno | sice).
@@ -198,26 +258,26 @@ contains
    end subroutine rain_stage
 
    subroutine run_fused(st, p, dt, i_lo, i_hi, j_lo, j_hi, sal_in, fuse_bc)
-      !! The driver: map, one launch, bring back.  `sal_in`: the new-ice salinity profile (default: the BL99 one).
+      !! The driver: build the objects, map, one launch, bring back.  `sal_in`: the new-ice salinity profile (default: the
+      !! BL99 one).
       type(st_t), intent(inout) :: st
       type(ice_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
       integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
       real(wp), intent(in), optional :: sal_in(:)
       logical, intent(in), optional :: fuse_bc
-      real(wp) :: hin_l(0:NCAT), sal(st%nilyr)
+      real(wp) :: sal(st%nilyr)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
-      hin_l = HIN
       sal = salinz_of(p, st%nilyr)
       if (present(sal_in)) sal = sal_in(1:st%nilyr)
-      call st_enter(st)
-      !$acc enter data copyin(hin_l, sal)
-      call ice_step_therm2(st%nx, st%ny, NCAT, st%nilyr, 1, i_lo, i_hi, j_lo, j_hi, dt, p, hin_l, sal, st%wet, st%Tf, st%frz, &
-                           st%frain, st%rside, st%bank, st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, &
-                           st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ml, &
-                           st%fv, st%ierr, fuse_bc)
-      !$acc exit data delete(hin_l, sal)
-      call st_exit(st)
+      call st_pack(st, p, sal, cice, flux, work)
+      call obj_enter(cice, flux, work)
+      call ice_step_therm2(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt, fuse_bc)
+      call obj_exit(cice, flux, work)
+      call st_unpack(cice, flux, work, st)
    end subroutine run_fused
 
    subroutine run_staged(st, p, dt, i_lo, i_hi, j_lo, j_hi, order)
@@ -227,43 +287,46 @@ contains
       type(ice_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
       integer, intent(in) :: i_lo, i_hi, j_lo, j_hi, order(:)
-      real(wp) :: hin_l(0:NCAT), sal(st%nilyr)
+      real(wp) :: sal(st%nilyr)
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
-      hin_l = HIN
       sal = salinz_of(p, st%nilyr)
-      call st_enter(st)
-      !$acc enter data copyin(hin_l, sal)
-      call staged_stages(st, p, dt, i_lo, i_hi, j_lo, j_hi, order, hin_l, sal)
-      !$acc exit data delete(hin_l, sal)
-      call st_exit(st)
+      call st_pack(st, p, sal, cice, flux, work)
+      call obj_enter(cice, flux, work)
+      call staged_stages(cice, flux, work, p, dt, i_lo, i_hi, j_lo, j_hi, order)
+      call obj_exit(cice, flux, work)
+      call st_unpack(cice, flux, work, st)
    end subroutine run_staged
 
-   subroutine staged_stages(st, p, dt, i_lo, i_hi, j_lo, j_hi, order, hin_l, sal)
-      !! The stage launches of `run_staged` on an already mapped state.
-      type(st_t), intent(inout) :: st
+   subroutine staged_stages(cice, flux, work, p, dt, i_lo, i_hi, j_lo, j_hi, order)
+      !! The stage launches of `run_staged` on already mapped objects.  The clean-up shim (`ice_cleanup_itd_step`) still takes
+      !! flat arrays: the objects' components are handed to it here.
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
       type(ice_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
       integer, intent(in) :: i_lo, i_hi, j_lo, j_hi, order(:)
-      real(wp), intent(in) :: hin_l(0:NCAT), sal(st%nilyr)
       integer :: k
 
       do k = 1, size(order)
          select case (order(k))
          case (1)
-            call rain_stage(st%nx, st%ny, i_lo, i_hi, j_lo, j_hi, st%wet, st%frain, st%aice, st%fr)
+            call rain_stage(cice%nx, cice%ny, i_lo, i_hi, j_lo, j_hi, work%wet, work%frain, cice%aice, flux%fresh)
          case (2)
-            call ice_linear_itd_step(st%nx, st%ny, NCAT, st%nilyr, 1, i_lo, i_hi, j_lo, j_hi, p, hin_l, st%Tf, st%ai0, st%vi0, &
-                                     st%a, st%v, st%s, st%T, st%q, st%si, st%qs, .false., st%aice, st%aice0, st%ierr)
+            call ice_linear_itd_step(cice, work, i_lo, i_hi, j_lo, j_hi, .false.)
          case (3)
-            call ice_new_ice_step(st%nx, st%ny, NCAT, st%nilyr, i_lo, i_hi, j_lo, j_hi, dt, p, hin_l, sal, st%wet, st%frz, &
-                                  st%bank, st%Tf, st%a, st%v, st%T, st%q, st%si, st%aice0, st%fr, st%fs, st%fv, st%ierr)
+            call ice_new_ice_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt)
          case (4)
-            call ice_lateral_melt_step(st%nx, st%ny, NCAT, st%nilyr, 1, i_lo, i_hi, j_lo, j_hi, dt, p, st%rside, st%a, st%v, &
-                                       st%s, st%q, st%qs, st%fr, st%fs, st%fh, st%ml, st%ierr)
+            call ice_lateral_melt_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, dt)
          case (5)
-            call ice_cleanup_itd_step(st%nx, st%ny, NCAT, st%nilyr, 1, i_lo, i_hi, j_lo, j_hi, p, hin_l, dt, st%Tf, &
-                                      .true., .true., .true., st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%vice, &
-                                      st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, st%ierr)
+            call ice_cleanup_itd_step(cice%nx, cice%ny, NCAT, cice%nilyr, 1, i_lo, i_hi, j_lo, j_hi, p, cice%hin_max, dt, &
+                                      work%Tf, .true., .true., .true., cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, &
+                                      cice%qicen, cice%sicen, cice%qsnon, cice%aice, cice%vice, cice%vsno, cice%aice0, &
+                                      work%Tsfc_c, work%qice_c, work%sice_c, work%qsno_c, flux%fresh, flux%fsalt, &
+                                      flux%fhocn, cice%ice_err)
          end select
       end do
    end subroutine staged_stages
@@ -1346,22 +1409,6 @@ contains
       end subroutine dif
    end subroutine test_device
 
-   subroutine restore_state(nx, ny, nilyr, a, v, s, T, q, si, qs, aice, bank, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, aice_s, bank_s, &
-                            fr, fs, fh, ml, fv)
-      !! Reset the sweep's inputs and zero its flux accumulators on the device.
-      integer, intent(in) :: nx, ny, nilyr
-      real(wp), intent(inout) :: a(nx, ny, NCAT), v(nx, ny, NCAT), s(nx, ny, NCAT), T(nx, ny, NCAT)
-      real(wp), intent(inout) :: q(nx, ny, NCAT, nilyr), si(nx, ny, NCAT, nilyr), qs(nx, ny, NCAT, 1), aice(nx, ny), bank(nx, ny)
-      real(wp), intent(in) :: a_s(nx, ny, NCAT), v_s(nx, ny, NCAT), s_s(nx, ny, NCAT), T_s(nx, ny, NCAT)
-  real(wp), intent(in) :: q_s(nx, ny, NCAT, nilyr), si_s(nx, ny, NCAT, nilyr), qs_s(nx, ny, NCAT, 1), aice_s(nx, ny), bank_s(nx, ny)
-      real(wp), intent(inout) :: fr(nx, ny), fs(nx, ny), fh(nx, ny), ml(nx, ny), fv(nx, ny)
-
-      !$acc kernels present(a, v, s, T, q, si, qs, aice, bank, a_s, v_s, s_s, T_s, q_s, si_s, qs_s, aice_s, bank_s, fr, fs, fh, ml, fv)
-      a = a_s; v = v_s; s = s_s; T = T_s; q = q_s; si = si_s; qs = qs_s; aice = aice_s; bank = bank_s
-      fr = 0.0_wp; fs = 0.0_wp; fh = 0.0_wp; ml = 0.0_wp; fv = 0.0_wp
-      !$acc end kernels
-   end subroutine restore_state
-
    subroutine throughput(error, p, kind)
       !! 512 x 512 cells x 5 categories x 7 layers, repeated sweeps on re-seeded data, for three launch structures: the
       !! shim's four launches, the shim with the new ice and lateral melt fused (three), and the five stage shims of the
@@ -1372,42 +1419,43 @@ contains
       integer, intent(in) :: kind
       integer, parameter :: nx = 512, ny = 512, nilyr = 7, nrep = 5
       type(st_t) :: st, sv
-      real(wp) :: hin_l(0:NCAT), sal(nilyr), secs(3)
+      real(wp) :: sal(nilyr), secs(3)
       real(wp) :: t0, t1
       integer :: k, v, nfatal
       character(len=24), parameter :: LBL(3) = [character(len=24) :: "4 launches (shim)", "3 launches (B+C fused)", "5 launches (stage shims)"]
+      type(ice_cice_state_t) :: cice
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
 
       call st_alloc(st, nx, ny, nilyr)
       call fill_state(st, merge(616161_int64, 818181_int64, kind == 1), kind)
       st%wet = .true.
       sv = st
-      hin_l = HIN
       sal = salinz_of(p, nilyr)
-      call st_enter(st)
-      call st_enter(sv)
-      !$acc enter data copyin(hin_l, sal)
+      call st_pack(st, p, sal, cice, flux, work)
+      call obj_enter(cice, flux, work)
       secs = 0.0_wp
       do v = 1, 3
          do k = 0, nrep
-            call restore_state(nx, ny, nilyr, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, st%aice, st%bank, sv%a, sv%v, sv%s, &
-                               sv%T, sv%q, sv%si, sv%qs, sv%aice, sv%bank, st%fr, st%fs, st%fh, st%ml, st%fv)
+            ! restore the sweep's inputs and zero its flux accumulators (host values pushed to the device)
+            cice%aicen = sv%a; cice%vicen = sv%v; cice%vsnon = sv%s; cice%Tsfcn = sv%T
+            cice%qicen = sv%q; cice%sicen = sv%si; cice%qsnon = sv%qs; cice%aice = sv%aice; work%bank = sv%bank
+            flux%fresh = 0.0_wp; flux%fsalt = 0.0_wp; flux%fhocn = 0.0_wp; flux%meltl = 0.0_wp; flux%frazil_vol = 0.0_wp
+            !$acc update device(cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, cice%qicen, cice%sicen, cice%qsnon, cice%aice)
+            !$acc update device(work%bank, flux%fresh, flux%fsalt, flux%fhocn, flux%meltl, flux%frazil_vol)
             t0 = wall_seconds()
             if (v == 3) then
-               call staged_stages(st, p, 2400.0_wp, 1, nx, 1, ny, [1, 2, 3, 4, 5], hin_l, sal)
+               call staged_stages(cice, flux, work, p, 2400.0_wp, 1, nx, 1, ny, [1, 2, 3, 4, 5])
             else
-               call ice_step_therm2(nx, ny, NCAT, nilyr, 1, 1, nx, 1, ny, 2400.0_wp, p, hin_l, sal, st%wet, st%Tf, st%frz, &
-                                    st%frain, st%rside, st%bank, st%ai0, st%vi0, st%a, st%v, st%s, st%T, st%q, st%si, st%qs, &
-                                    st%aice, st%vice, st%vsno, st%aice0, st%Tc, st%qc, st%sc, st%qsc, st%fr, st%fs, st%fh, &
-                                    st%ml, st%fv, st%ierr, v == 2)
+               call ice_step_therm2(cice, flux, work, 1, nx, 1, ny, 2400.0_wp, v == 2)
             end if
             !$acc wait
             t1 = wall_seconds()
             if (k > 0) secs(v) = secs(v) + (t1 - t0)
          end do
       end do
-      !$acc exit data delete(hin_l, sal)
-      call st_exit(st)
-      call st_exit(sv)
+      call obj_exit(cice, flux, work)
+      call st_unpack(cice, flux, work, st)
       nfatal = count(iand(st%ierr, ICE_ERR_FATAL_MASK) /= 0_int32)
       do v = 1, 3
          write (output_unit, '(a,i0,a,a,f10.3,a,es11.3,a)') "therm2 sweep 512x512x5x7, state ", kind, ": ", LBL(v), &
