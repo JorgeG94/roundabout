@@ -1,8 +1,9 @@
 !! `scratch_3d_buffer_t`: what a kernel reads out of a freshly attached
 !! buffer must be ZERO, on the device as well as on the host.
 !!
-!! `init` allocates `source = 0.0_wp`, so every consumer is entitled to
-!! treat an untouched buffer as zero — and some deliberately do: a
+!! Every consumer is entitled to treat an untouched buffer as zero (on an
+!! offload build `enter_data` zero-fills the device copy; elsewhere `init`
+!! zeroes the one copy) — and some deliberately do: a
 !! producer may be SKIPPED for a step and leave its buffer to be read as
 !! "whatever the previous step produced" (MOM6's predictor reuses
 !! `diffu(u[n-1])`; `[ocean.bt] split_scheme = "pred_corr"` skips the
@@ -40,7 +41,9 @@ contains
    subroutine collect_scratch_3d_device_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
-                  new_unittest("scratch_3d_attaches_zeroed", test_attaches_zeroed) &
+                  new_unittest("scratch_3d_attaches_zeroed", test_attaches_zeroed), &
+                  new_unittest("scratch_3d_keep_host_payload_copies_in", test_keep_host_payload), &
+                  new_unittest("scratch_3d_default_ignores_host_writes", test_default_ignores_host) &
                   ]
    end subroutine collect_scratch_3d_device_tests
 
@@ -76,6 +79,51 @@ contains
                  "freshly enter_data'd buffer returned non-zero (device memory "// &
                  "from `create` carries no host value)")
    end subroutine test_attaches_zeroed
+
+   subroutine test_keep_host_payload(error)
+      !! A buffer that calls `keep_host_payload` (restart state) carries its HOST payload to the
+      !! device: a value written on the host between `init` and `enter_data` -- what a warm-restart
+      !! read does -- is what a kernel reads after the map.  (Every build: on a host build the one
+      !! copy simply holds the value.)
+      type(error_type), allocatable, intent(out) :: error
+      type(scratch_3d_buffer_t) :: buf
+      real(wp), parameter :: RESTORED = 3.0_wp
+      real(wp) :: total
+      call buf%init(N1, N2, N3, "scratch_3d_restart_state")
+      call buf%keep_host_payload()
+      call check(error, buf%host_payload, "keep_host_payload must flag the buffer")
+      if (allocated(error)) return
+      buf%data = RESTORED               ! host write before the map, like a restart read
+      call scratch_3d_buffer_enter_data_impl(buf)
+      total = sum_abs(buf%data, N1, N2, N3)
+      call scratch_3d_buffer_exit_data_impl(buf)
+      call buf%destroy()
+      call check(error, abs(total - RESTORED*real(N1*N2*N3, wp)) <= 1.0e-12_wp*total, &
+                 "keep_host_payload: the device must hold the host payload written before "// &
+                 "enter_data (the restored restart value), not a device zero-fill")
+   end subroutine test_keep_host_payload
+
+   subroutine test_default_ignores_host(error)
+      !! The default (no `keep_host_payload`): the device copy is zero-filled at `enter_data`, so a
+      !! host write before the map does NOT reach the device.  Only observable on an offload build
+      !! (`RDB_GPU_OFFLOAD`); a host build has one copy, so there the test is vacuous.
+      type(error_type), allocatable, intent(out) :: error
+#ifdef RDB_GPU_OFFLOAD
+      type(scratch_3d_buffer_t) :: buf
+      real(wp) :: total
+      call buf%init(N1, N2, N3, "scratch_3d_default")
+      buf%data = 5.0_wp                 ! host write: must not cross
+      call scratch_3d_buffer_enter_data_impl(buf)
+      total = sum_abs(buf%data, N1, N2, N3)
+      call scratch_3d_buffer_exit_data_impl(buf)
+      call buf%destroy()
+      call check(error, total == 0.0_wp, &
+                 "default scratch buffer: enter_data must zero the DEVICE copy (create + "// &
+                 "device fill); a host write before the map must not reach the device")
+#else
+      if (.false.) call check(error, .true.)
+#endif
+   end subroutine test_default_ignores_host
 
    subroutine fill(arr, n1, n2, n3, val)
       !! Device-side write, so the poison lands in the device copy.
