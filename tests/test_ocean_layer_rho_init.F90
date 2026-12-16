@@ -1,29 +1,15 @@
-!! Unit tests for `apply_layer_rho_init` — the direct per-layer
-!! density-init helper (MOM6 `COORD_CONFIG="gprime"` analogue).
+!! Unit tests for `apply_layer_rho_init`, the direct per-layer density-init helper (MOM6
+!! `COORD_CONFIG="gprime"` analogue).
 !!
-!! `apply_layer_rho_init(ms, layer_rho_init, nz_ml)` writes
-!! `ms%rho_layer(:,:,k) = layer_rho_init(k)` straight into the
-!! multilayer C-grid state, bypassing the EOS path entirely.
-!! Default sentinel is `-1.0` ⇒ no-op (leave `rho_layer` alone).
-!! When set, the caller MUST pass exactly `nz_ml` non-sentinel
-!! values in `k=1..nz_ml` order (k=1 bed, k=nz_ml surface — the
-!! project-wide bottom-up convention).
+!! `apply_layer_rho_init(ms, layer_rho_init, nz_ml)` writes `ms%rho_layer(:,:,k) =
+!! layer_rho_init(k)` directly, bypassing the EOS. The sentinel `-1.0` (default) is a no-op.
+!! Otherwise the caller passes exactly `nz_ml` non-sentinel values, k = 1 (bed) to nz_ml
+!! (surface).
 !!
-!! Cases:
-!!
-!!   * `sentinel_is_no_op` — `layer_rho_init = -1.0` everywhere
-!!     leaves `rho_layer` at its alloc-time value (zero from
-!!     `multilayer_state_init`).  Without this guarantee,
-!!     setting the input default to "disabled" wouldn't actually
-!!     keep the EOS path bit-identical.
-!!
-!!   * `writes_per_layer_density` — `layer_rho_init = [1036.0, 1035.0]`
-!!     with `nz_ml = 2` writes 1036.0 to every interior + ghost cell
-!!     of `rho_layer(:,:,1)` (bed) and 1035.0 to `rho_layer(:,:,2)`
-!!     (surface).  Verifies (a) the values land in `rho_layer` exactly,
-!!     (b) the k=1=bed / k=nz=surface convention is honoured (heavier
-!!     value at bottom, lighter at top — gravitationally stable), and
-!!     (c) every cell of `rho_layer` gets written (no ghost-row gap).
+!!   * `sentinel_is_no_op`: `-1.0` everywhere leaves `rho_layer` at its alloc-time zero.
+!!     Without this, "disabled" would not keep the EOS path bit-identical.
+!!   * `writes_per_layer_density`: `[1036.0, 1035.0]` with `nz_ml = 2` writes every interior
+!!     and ghost cell (no ghost-row gap), heavier at the bed and lighter at the surface.
 module test_ocean_layer_rho_init
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

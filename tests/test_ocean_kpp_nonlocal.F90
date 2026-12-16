@@ -1,30 +1,20 @@
-!! Unit tests for the KPP non-local (counter-gradient) tracer
-!! transport (`vmix_apply_nonlocal_tendencies` after
-!! `vmix_apply_kpp_overlay` populates `gamma_t` /
-!! `gamma_s`).
+!! Unit tests for the KPP non-local (counter-gradient) tracer transport
+!! (`vmix_apply_nonlocal_tendencies` after `vmix_apply_kpp_overlay` fills `gamma_t`/`gamma_s`).
 !!
-!! Non-local γ is non-zero only inside the surface boundary layer
-!! under destabilizing flux (B_0 < 0).  Each interface k gets
-!!   γ_T(k) = C_s · σ(1-σ)² · (Q_heat / (ρ_0 · cp))
-!! with σ = d_face(k) / h_BL.  The applied tendency is the flux
-!! divergence at layer k:
-!!   hT(k) += dt · (γ_T(k+1) - γ_T(k))
-!! (k=1 bed, k=nz surface — ROMS-style).
+!! Non-local γ is non-zero only inside the surface boundary layer under destabilizing flux
+!! (B_0 < 0): γ_T(k) = C_s · σ(1-σ)² · (Q_heat / (ρ_0·cp)), σ = d_face(k) / h_BL. The applied
+!! tendency is the flux divergence, hT(k) += dt·(γ_T(k+1) - γ_T(k)), with k = 1 the bed and
+!! k = nz the surface (ROMS-style).
 !!
 !! Cases:
-!!   * stabilizing flux (Q_heat > 0) → γ everywhere zero.  hT
-!!     is bit-identical between a no-γ baseline and a destabilizing-
-!!     flux KPP overlay that didn't trigger γ.
-!!   * cooling redistributes — Q_heat < 0, a column with no surface
-!!     T anomaly.  After one apply the *interior* (k < nz) layers
-!!     gain heat at the expense of the surface layer.  Subsurface
-!!     hT delta is non-zero and has the same sign as the surface
-!!     loss.
-!!   * column conservation — total column hT is conserved to round
-!!     off (γ_T at bed and surface is zero by construction, so the
-!!     summed divergence is identically zero).
-!!   * γ vanishes below the BL — for cells where `bl_depth < d_face`,
-!!     gamma_t(:, :, k) must stay at zero even under cooling.
+!!   * stabilizing flux (Q_heat > 0): γ is zero, so hT is bit-identical to a no-γ baseline.
+!!   * cooling redistributes (Q_heat < 0, no surface T anomaly): interior layers gain heat
+!!     at the surface layer's expense; the subsurface delta has the sign opposite to the
+!!     surface loss.
+!!   * column conservation: total hT is conserved to round-off (γ is zero at bed and
+!!     surface, so the summed divergence is identically zero).
+!!   * γ vanishes below the BL: where `bl_depth < d_face`, `gamma_t(:, :, k)` stays zero
+!!     even under cooling.
 module test_ocean_kpp_nonlocal
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

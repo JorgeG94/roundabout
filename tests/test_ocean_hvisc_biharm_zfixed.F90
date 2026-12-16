@@ -1,31 +1,22 @@
-!! Velocity-form BIHARMONIC viscosity under `[vcoord]
-!! zfixed_closed_faces`: a closed face-layer (`metrics%open_u/open_v == 0`)
-!! is a FREE-SLIP wall for both biharmonic paths — the scalar `nu_4`
-!! (`hvisc_compute_biharmonic_impl`) and the flow-aware `nu4_face_*`
-!! (`hvisc_compute_biharmonic_face_impl`, `smag_ah` / `leith_biharm`).
+!! Velocity-form BIHARMONIC viscosity under `[vcoord] zfixed_closed_faces`: a closed
+!! face-layer (`metrics%open_u/open_v == 0`) is a FREE-SLIP wall for both biharmonic
+!! paths, the scalar `nu_4` (`hvisc_compute_biharmonic_impl`) and the flow-aware
+!! `nu4_face_*` (`hvisc_compute_biharmonic_face_impl`, `smag_ah` / `leith_biharm`).
 !!
-!! The stencil rule (every face-to-face difference of BOTH chained
-!! Laplacians weighted by `open(a)*open(b)`, tendency x own flag) is
-!! derived and checked in the `biharm_zfixed` prototype; this suite is its
-!! Fortran gate.  Two layers: layer 1 (bed) carries the staircase, layer 2
-!! is all open and must behave exactly as the ungated kernel does.
+!! The stencil rule (face differences of both chained Laplacians, weighted by
+!! `open(a)*open(b)`) is checked against the `biharm_zfixed` prototype. Layer 1 (bed)
+!! carries the staircase; layer 2 is all open and must match the ungated kernel exactly.
 !!
-!! Covers, each for BOTH paths:
-!!   * `free_slip_along_wall_{scalar,face}` — a uniform along-wall u beside
-!!     a horizontal closed step, and a uniform along-wall v beside a
-!!     vertical one, receive ZERO biharmonic tendency.  This is the case
-!!     that FAILS on the pre-fix kernel (it read the zero stored at the
-!!     closed face as a Dirichlet value: max|du| = O(nu4*U/dx^4)).
-!!   * `zero_on_closed_{scalar,face}` — exactly zero tendency on every
-!!     closed face-layer for a generic field on a staircase + pillar.
-!!   * `energy_{scalar,face}` — with a constant nu4 on a region bounded by
-!!     closed faces, `dE/dt = Sum A u du + Sum A v dv <= 0` for several
-!!     fields, and E is non-increasing over a short forward-Euler march.
-!!   * `open_layer_unchanged` — the all-open layer 2 is bit-identical to
-!!     the ungated kernel's result (the gate is a multiply by exactly 1).
-!!   * `refusals` — `stress_tensor` is still REFUSED under closed faces;
-!!     `nu_4 > 0` now passes the hvisc gate (the refusal reached is the
-!!     later `correction_bc_pgf` one).
+!! Each case covers both paths:
+!!   * `free_slip_along_wall_{scalar,face}`: uniform along-wall flow beside a closed step
+!!     gets ZERO biharmonic tendency. Fails on the pre-fix kernel, which read the stored
+!!     zero at a closed face as a Dirichlet value.
+!!   * `zero_on_closed_{scalar,face}`: exactly zero tendency on every closed face-layer.
+!!   * `energy_{scalar,face}`: with constant nu4 bounded by closed faces, dE/dt <= 0 for
+!!     several fields, and E is non-increasing over a short forward-Euler march.
+!!   * `open_layer_unchanged`: the all-open layer 2 is bit-identical to the ungated kernel.
+!!   * `refusals`: `stress_tensor` is still refused under closed faces; `nu_4 > 0` passes
+!!     the hvisc gate.
 module test_ocean_hvisc_biharm_zfixed
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

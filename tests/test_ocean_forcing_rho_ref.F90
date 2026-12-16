@@ -1,53 +1,23 @@
-!! The forcing + KPP reference densities must follow the SINGLE configured ρ₀.
+!! The forcing and KPP reference densities must follow the SINGLE configured ρ₀
+!! (`eos%rho0`, from `[ocean.ic] rho_0`). Every slot must take it: one left at the
+!! 1035 default silently mis-scales the surface heat and salt sources (dt/(ρ₀·cp),
+!! dt/ρ₀), the wind-stress acceleration (τ/(ρ₀·h_top)), KPP's N², u* and B_0, and the
+!! geothermal bed source. Slots: `surface_flux%rho0`, `surface_stress%rho0`,
+!! `vmix%rho0`, `geothermal%rho0`.
 !!
-!! The defect these pin
-!! --------------------
-!! `[ocean.ic] rho_0` lands on `eos%rho0` — the one ρ₀ of record.  Eleven
-!! slots already copy it in their `configure_ocean_*` (EPBL, kappa-shear,
-!! tidal mixing, wave speed, the `eta_ib` seam, GM / MEKE / Redi / MLE, the
-!! isopycnal slopes, and — since the preceding commit — the PGF).  Four did
-!! NOT: `surface_flux%rho0`, `surface_stress%rho0`, `vmix%rho0` and
-!! `geothermal%rho0` each declared `= 1035.0_wp` and nothing ever assigned
-!! them.  An input setting `rho_0 /= 1035` therefore ran its equation of
-!! state on the configured density while
+!!   * `configured_rho0_reaches_every_forcing_slot`: `rho_0 = RHO0_CFG` (3.4 % off the
+!!     default) through `init_from_config` and `configure_ocean_reference_density`;
+!!     all four slots equal `eos%rho0`. The configured value is first asserted to
+!!     differ from 1035, so both sides cannot pass by both being 1035.
+!!   * `surface_heat_flux_warming_uses_the_configured_rho0`: one constant-`Q_heat`
+!!     step on a uniform top layer gives `Δ(hT)|_{k=nz} = Q·dt/(ρ₀·cp)`, i.e.
+!!     ΔT = Q·dt/(ρ₀·cp·h_top). Asserted at the configured ρ₀ and shown resolvably
+!!     away from the 1035 form. Layers below the surface (`k = nz`) must not move.
 !!
-!!   * every surface heat source used `dt/(1035·cp)` and every surface salt
-!!     source `dt/1035` — including whatever the sea-ice coupler delivered
-!!     through `Q_heat`/`Q_salt`;
-!!   * every wind-stress acceleration used `τ/(1035·h_top)`;
-!!   * KPP's N², u* = √(|τ|/ρ₀) and the kinematic fluxes behind B_0 used 1035;
-!!   * the geothermal bed source used `dt·Q_geo/(1035·cp)`
-!!
-!! — silently, with no warning and no fail-loud.
-!!
-!! Cases
-!! -----
-!!   * `configured_rho0_reaches_every_forcing_slot` — the plumbing proper.
-!!     A config with `rho_0 = RHO0_CFG` (3.4 % off the default, far outside
-!!     any tolerance here) is driven through the production path
-!!     (`init_from_config` → `configure_ocean_reference_density`) and all
-!!     four slots are asserted equal to `eos%rho0`.  NON-VACUITY: the
-!!     configured value is first asserted to differ from the 1035 type
-!!     default, so no assertion can pass by both sides being 1035.
-!!   * `surface_heat_flux_warming_uses_the_configured_rho0` — the analytical
-!!     arm, where ρ₀ is the answer rather than a stored scalar.  The SAME
-!!     configured state is given a uniform top-layer temperature and one
-!!     constant-`Q_heat` apply step, whose closed form is
-!!
-!!         Δ(hT)|_{k=nz} = Q · dt / (ρ₀ · cp)
-!!
-!!     i.e. ΔT = Q·dt/(ρ₀·cp·h_top).  ρ₀ enters ONLY as that divisor, so the
-!!     kernel answer is asserted against the closed form at the CONFIGURED
-!!     ρ₀ and, for non-vacuity, shown to be resolvably away from the same
-!!     form at 1035.  Layers below the surface must not move (bottom-up
-!!     convention: surface = `k = nz`).
-!!
-!! `mem:separate` contract: `run_apply` maps the multilayer slot AND its
-!! surface-flux companion before the kernel, pushes the host-set inputs with
-!! `!$acc update device`, and pulls the answer back with `!$acc update self`
-!! on the COMPONENT arrays (never the aggregate — an aggregate D→H copy
-!! overwrites the host descriptors).  All of it is an inert no-op on
-!! host / multicore builds.
+!! mem:separate: `run_apply` maps the slot and its surface-flux companion, pushes
+!! inputs with `!$acc update device` and pulls back with `!$acc update self` on
+!! COMPONENT arrays, never the aggregate (an aggregate D→H copy overwrites the host
+!! descriptors). Inert on host and multicore builds.
 module test_ocean_forcing_rho_ref
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
