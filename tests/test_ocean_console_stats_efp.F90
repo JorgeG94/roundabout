@@ -282,16 +282,16 @@ contains
       call ocean_state_exit_data(state)
       call state%destroy()
 
-      call check(error, stats_absent%mass0 == stats_false%mass0, &
+      call check(error, same_fp_total(stats_absent%mass0, stats_false%mass0), &
                  "mass0 must be bit-identical between reproducing_sums absent and .false.")
       if (allocated(error)) return
-      call check(error, stats_absent%salt0 == stats_false%salt0, &
+      call check(error, same_fp_total(stats_absent%salt0, stats_false%salt0), &
                  "salt0 must be bit-identical between reproducing_sums absent and .false.")
       if (allocated(error)) return
-      call check(error, stats_absent%heat0 == stats_false%heat0, &
+      call check(error, same_fp_total(stats_absent%heat0, stats_false%heat0), &
                  "heat0 must be bit-identical between reproducing_sums absent and .false.")
       if (allocated(error)) return
-      call check(error, stats_absent%ke0 == stats_false%ke0, &
+      call check(error, same_fp_total(stats_absent%ke0, stats_false%ke0), &
                  "ke0 must be bit-identical between reproducing_sums absent and .false.")
       if (allocated(error)) return
       call check(error,.not. stats_false%exact_sums, &
@@ -479,5 +479,19 @@ contains
                  "compute_ice_totals_efp hi_area must agree with compute_ice_totals to 1e-9 relative " &
                  //"(ncat>1 category-gather branch)")
    end subroutine test_ice_totals_efp_many_accumulators
+
+   pure function same_fp_total(a, b) result(same)
+      !! Equality of two plain floating-point console totals from the same reduction path.
+      !! Bitwise on serial builds. Under OpenMP (the acc_to_omp translation) the
+      !! `parallel do reduction` combines the threads' partial sums in a varying order, so two
+      !! calls can differ in the last bits: there the totals must agree to 1e-12 relative.
+      real(wp), intent(in) :: a, b
+      logical :: same
+#ifdef _OPENMP
+      same = abs(a - b) <= 1.0e-12_wp*max(abs(a), abs(b), tiny(1.0_wp))
+#else
+      same = a == b
+#endif
+   end function same_fp_total
 
 end module test_ocean_console_stats_efp
