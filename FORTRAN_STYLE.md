@@ -511,11 +511,10 @@ end do
 - Use `!` for ordinary comments inside a routine body.
 - Keep docstrings and comments short. A comment block (consecutive comment
   lines, `!` and `!!` alike) is at most **10 lines**; a module's header
-  docstring is at most **25**. `tools/check_comment_length.py` lists the
-  blocks over a limit; the `comment-length` hook fails a file that has more
-  of them than `tools/comment_length_baseline.json` records. After shortening
-  comments, lower the baseline with `--write-baseline` and check the change is
-  comment-only with `tools/check_comment_only_diff.py`.
+  docstring is at most **25**. The `comment-length` hook
+  (`tools/check_comment_length.py`) fails a file with a block over its limit.
+  Check that a comment cleanup is comment-only with
+  `tools/check_comment_only_diff.py`.
 - A docstring keeps:
   - a one-line summary;
   - units, sign conventions and valid values;
