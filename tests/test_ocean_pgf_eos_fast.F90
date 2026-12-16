@@ -1,42 +1,27 @@
-!! Tests for the fast per-EOS density integrals of the FV_MOM6 PGF and the
-!! value-only / fused EOS entry points.
-!!
-!! 1. roquet_layer_matches_quadrature -- the factored Roquet SpV layer
-!!    integral `roquet_pcm_dpa_intz` (5-point Boole of `1/SV`, the (T, S)
-!!    part of the EOS evaluated once) against a composite 5-point
-!!    Gauss-Legendre quadrature (64 panels) of the generic
-!!    `eos_density_point`, surface to 6000 m (p ~ 6.1e7 Pa), 1 mm to
-!!    6000 m layers.  `1/SV(p)` is rational in depth, so there is no closed
-!!    form; the bound is the Boole rule's own truncation error.
-!! 2. roquet_matches_generic_boole -- the factored rule and its face twin
-!!    `roquet_pcm_dpa_face` against the generic Boole path they replace
-!!    (`boole_dpa_intz_layer` / `boole_dpa_face_pcm` through the `eos_t`
-!!    handle), to round-off: the same five densities, weights and order.
-!! 3. value_and_fused_entry_points -- `roquet_spv_value` is the `sv` of
-!!    `roquet_spv_point`, and `eos_density_specvol_derivs` returns what
-!!    `eos_density_point` + `eos_specvol_derivs` return, for every variant.
-!! 4. wright_recon_twin_matches_generic -- the reconstruct-for-pressure
-!!    Wright twins (`boole_dpa_intz_layer_wright` / `boole_dpa_face_wright`,
-!!    density inline, no handle) against the generic rule on PLM and PPM
-!!    profiles, to round-off.
-!! 5. face_end_points_are_the_columns -- `boole_dpa_face` with the columns'
-!!    own `dpa` as its `w = 0, 1` end points equals the full 5-sub-column
-!!    rule it replaced (whose end sub-columns ARE the two columns).
-!! 6. recon_twins_match_generic_and_quadrature -- the reconstruct-for-
-!!    pressure per-EOS twins, Wright (`boole_dpa_intz_layer_wright` /
-!!    `boole_dpa_face_wright`) and Roquet (`roquet_recon_dpa_intz` /
-!!    `roquet_recon_dpa_face`, the SpV value from `rdb_roquet_spv.inc`), on
-!!    PLM and PPM profiles: against the generic Boole rule (round-off) and
-!!    against Gauss-Legendre of the generic EOS along the same profile, 64
-!!    panels in the vertical and 16 across a face (the Boole truncation),
-!!    surface to 6000 m (p to 6.1e7 Pa), 1 mm to 6000 m layers.
-!! 7. pcm_face_matches_quadrature -- the PCM cross-face rules
-!!    (`roquet_pcm_dpa_face`, `wright_pcm_dpa_face`) against the same 2-D
-!!    Gauss-Legendre reference, with and without mass weighting.
-!! 8. edges_layer_match_column_reference -- the per-layer PLM / PPM edge
-!!    helpers of the reconstruct kernel's 3-D Pass 0 (`plm_edges_layer`,
-!!    `ppm_edges_layer`) against the retired per-column routines (kept here,
-!!    verbatim, as the oracle), 1- to 12-layer columns with vanished layers.
+!! Tests for the fast per-EOS density integrals of the FV_MOM6 PGF and the value-only and fused
+!! EOS entry points. Each case compares a fast path with its reference; a failure means they
+!! disagree beyond the stated tolerance.
+!! 1. roquet_layer_matches_quadrature -- the factored Roquet SpV layer integral
+!!    `roquet_pcm_dpa_intz` (5-point Boole of `1/SV`) against 64-panel composite 5-point
+!!    Gauss-Legendre of `eos_density_point`, surface to 6000 m (p ~ 6.1e7 Pa). `1/SV(p)` has no
+!!    closed form, so the bound is the Boole rule's own truncation error.
+!! 2. roquet_matches_generic_boole -- the factored rule and its face twin `roquet_pcm_dpa_face`
+!!    against the generic Boole path they replace, to round-off (same densities, weights, order).
+!! 3. value_and_fused_entry_points -- `roquet_spv_value` equals the `sv` of `roquet_spv_point`, and
+!!    `eos_density_specvol_derivs` equals `eos_density_point` plus `eos_specvol_derivs`, per
+!!    variant.
+!! 4. wright_recon_twin_matches_generic -- the Wright reconstruct-for-pressure twins against the
+!!    generic rule on PLM and PPM profiles, to round-off.
+!! 5. face_end_points_are_the_columns -- `boole_dpa_face` with the columns' own `dpa` as its end
+!!    points equals the 5-sub-column rule it replaced, to round-off.
+!! 6. recon_twins_match_generic_and_quadrature -- the Wright and Roquet reconstruct twins on PLM and
+!!    PPM profiles, against the generic Boole rule (round-off) and against Gauss-Legendre (64
+!!    vertical panels, 16 across a face: the Boole truncation), surface to 6000 m, 1 mm layers.
+!! 7. pcm_face_matches_quadrature -- the PCM cross-face rules (`roquet_pcm_dpa_face`,
+!!    `wright_pcm_dpa_face`) against 2-D Gauss-Legendre, with and without mass weighting.
+!! 8. edges_layer_match_column_reference -- the per-layer PLM/PPM edge helpers of the 3-D
+!!    reconstruct Pass 0 (`plm_edges_layer`, `ppm_edges_layer`) against the retired per-column
+!!    routines, kept here verbatim as the oracle, on 1- to 12-layer columns with vanished layers.
 module test_ocean_pgf_eos_fast
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -541,17 +526,14 @@ contains
    end subroutine gl_layer_profile
 
    pure function gl_face(eos, e_l, e_r, dz_l, dz_r, tt, sv, hw, parabolic) result(dpa_face)
-      !! Along-face mean of the layer `dpa` by composite Gauss-Legendre in
-      !! BOTH directions: 16 panels x 5 points across the face (fraction
-      !! `w` from the left column), each sub-column integrated in the
-      !! vertical by `gl_layer_profile` (64 panels).  The sub-column at `w`
-      !! interpolates the interface height and thickness linearly and the
-      !! T/S edge + mean triples with the mass-weighted fractions
-      !! `wL = (1-w)*hw(1) + w*hw(4)`, `wR = (1-w)*hw(2) + w*hw(3)`
-      !! (`hw = [1, 0, 1, 0]`: plain linear interpolation) -- the
-      !! sub-column definition of the Boole face rules.  `tt(1:3)` /
-      !! `sv(1:3)` are the left column's T / S (top, bottom, mean),
-      !! `tt(4:6)` / `sv(4:6)` the right column's.
+      !! Along-face mean of the layer `dpa` by composite Gauss-Legendre in both directions: 16
+      !! panels of 5 points across the face (fraction `w` from the left column), each sub-column
+      !! integrated vertically by `gl_layer_profile` (64 panels). At `w` the interface height and
+      !! thickness interpolate linearly, and the T/S edge and mean triples use the mass-weighted
+      !! fractions `wL = (1-w)*hw(1) + w*hw(4)`, `wR = (1-w)*hw(2) + w*hw(3)`. With `hw = [1,0,1,0]`
+      !! this is plain linear interpolation, the sub-column definition of the Boole face rules.
+      !! `tt(1:3)`/`sv(1:3)` are the left column's T/S (top, bottom, mean), `tt(4:6)`/`sv(4:6)` the
+      !! right's.
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: e_l, e_r, dz_l, dz_r
       real(wp), intent(in) :: tt(6), sv(6), hw(4)

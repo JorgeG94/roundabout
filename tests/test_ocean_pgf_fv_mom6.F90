@@ -1,31 +1,22 @@
-!! Unit tests for the FV_MOM6 variant of the ocean pressure-force
-!! kernel (rdb_ocean_pressure_force with
-!! `variant = OPGF_VARIANT_FV_MOM6`).
+!! Unit tests for the FV_MOM6 variant of the ocean pressure-force kernel
+!! (`rdb_ocean_pressure_force` with `variant = OPGF_VARIANT_FV_MOM6`).
 !!
-!! FV_MOM6 is a faithful port of MOM6's `PressureForce_FV_Bouss`:
-!! layer-integrated pressure differences divided by face-averaged
-!! thickness `(h_L + h_R + h_neglect)`.  Tests probe the load-bearing
-!! invariants:
+!! FV_MOM6 is a faithful port of MOM6's `PressureForce_FV_Bouss`: layer-integrated pressure
+!! differences divided by the face-averaged thickness `(h_L + h_R + h_neglect)`. The tests probe
+!! the load-bearing invariants:
 !!
-!!   1. Rest state, uniform ρ — η=0, flat bathy, uniform Rlay across
-!!      all layers and cells.  PFu/PFv must be zero to roundoff
-!!      (`pa(K) = rho_ref · g · η`, all layer anomalies cancel).
-!!   2. Rest state, stratified — η=0, flat bathy, two layers with a
-!!      density jump.  PFu/PFv must still be zero (the z-correction in
-!!      the integrated form cancels the layer-mean pressure drop).
-!!   3. Sloped bathy, uniform ρ — varying b(i), uniform Rlay = rho_ref.
-!!      pa is identically zero everywhere, so PFu/PFv must vanish even
-!!      with sharply-varying layer thicknesses.
-!!   4. Pure SSH tilt, uniform ρ (NK=1) — flat bathy, η varies sinusoidally.
-!!      In the limit η ≪ b, PFu must reduce to -g·∂η/∂x at every face,
-!!      bit-for-bit with the shallow-water analytic.
-!!   5. Two-layer reduced-gravity dynamic — flat bathy, density contrast
-!!      Δρ between layers, η=0, but layer thickness varies (interface tilts).
-!!      PFu in the bed layer must respond with the -g'·∂h_bed/∂x reduced
-!!      gravity signal; PFu in the surf layer must remain zero (no SSH).
-!!   6. Cross-variant sanity — same uniform-thickness setup that aligns
-!!      columns: FV_MOM6 and FV_LITE must agree to a few percent (both
-!!      are mathematically equivalent in the aligned-column limit).
+!!   1. Rest state, uniform ρ: η=0, flat bathy, uniform Rlay. PFu and PFv are zero to round-off
+!!      (`pa(K) = rho_ref·g·η`, layer anomalies cancel).
+!!   2. Rest state, stratified: η=0, flat bathy, a density jump. PFu and PFv must still be zero,
+!!      since the z-correction cancels the layer-mean pressure drop.
+!!   3. Sloped bathy, uniform ρ: `pa` is identically zero, so PFu and PFv vanish even with sharply
+!!      varying layer thicknesses.
+!!   4. Pure SSH tilt, uniform ρ (NK=1): flat bathy, sinusoidal η. For η ≪ b, PFu reduces to
+!!      −g·∂η/∂x at every face, bit-for-bit with the shallow-water analytic.
+!!   5. Two-layer reduced gravity: flat bathy, density contrast Δρ, η=0, tilted interface. The bed
+!!      layer PFu gives the −g'·∂h_bed/∂x signal; the surface layer PFu stays zero (no SSH).
+!!   6. Cross-variant sanity: aligned columns of uniform thickness, FV_MOM6 and FV_LITE agree to a
+!!      few percent (equivalent in the aligned-column limit).
 module test_ocean_pgf_fv_mom6
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -325,20 +316,14 @@ contains
    end subroutine test_ssh_tilt_nk1
 
    subroutine test_reduced_gravity(error)
-      !! 2-layer adiabatic gprime check.  Flat bathymetry, η = 0
-      !! everywhere (b = h_surf + h_bed in each cell), uniform h_surf,
-      !! but h_bed varies with i so the interface tilts.  Density
-      !! contrast Δρ between layers.
+      !! Two-layer adiabatic reduced-gravity check. Flat bathymetry, η = 0 everywhere (b = h_surf +
+      !! h_bed per cell), uniform h_surf, and h_bed varying with i so the interface tilts. Density
+      !! contrast Δρ between the layers.
       !!
-      !! In the surface layer (Rlay = rho_ref) the anomaly is zero
-      !! so PFu_surf should vanish (no SSH).
-      !!
-      !! In the bed layer the pressure gradient is the reduced-gravity
-      !! signal:
-      !!     PFu_bed ≈ -(g · Δρ / rho_0) · ∂h_bed/∂x  =  -g' · ∂h_bed/∂x
-      !! Tolerance: the layer-integrated FV formula matches the
-      !! reduced-gravity analytic up to O(h_bed/H) terms, so we check
-      !! sign + order-of-magnitude rather than exact equality.
+      !! The surface layer (Rlay = rho_ref) has zero anomaly, so PFu_surf must vanish (no SSH). The
+      !! bed-layer gradient is the reduced-gravity signal PFu_bed ≈ −g'·∂h_bed/∂x, with
+      !! g' = g·Δρ/rho_0. The layer-integrated FV formula matches it only up to O(h_bed/H) terms, so
+      !! the check is sign and order of magnitude, not equality.
       type(error_type), allocatable, intent(out) :: error
       type(multilayer_state_t) :: ms
       type(ocean_pressure_force_t) :: pgf
