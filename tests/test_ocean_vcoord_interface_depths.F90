@@ -1,70 +1,27 @@
-!! Interface-DEPTH gate for every vertical-coordinate family the ocean
-!! path can build a geometric target for.
+!! Interface-DEPTH gate for every vertical-coordinate family the ocean path builds a
+!! geometric target for.
 !!
-!! **Why this suite exists.**  Every other vcoord test in the tree asserts
-!! that `target_h` is positive and that `Σ_k target_h = H + η`.  Both
-!! properties hold *identically* for a stack laid in the wrong half of the
-!! column — so a sum-only test cannot see a coordinate that puts its fine
-!! resolution 500 m too deep, nor one whose whole column has collapsed
-!! into the bed layer.  This suite asserts the **absolute geopotential
-!! depth of every target interface**,
+!! Other vcoord tests check only that `target_h` is positive and sums to `H + eta`, which
+!! also holds for a stack laid in the wrong half of the column. This suite asserts the
+!! absolute geopotential depth of every target interface, `e(K) = −b + Σ_{k ≤ K} target_h(k)`
+!! with `e(0) = −b` (the bed), against a hand-derived analytic table, for three geometries:
+!! (1) open ocean, flat bed, `η = 0`; (2) open ocean, sloping bed; (3) the same columns with
+!! the top at `z = −z_top` (a 500 m lid over 1000 m bed). Case 3 is the cavity case:
+!! sigma-like families divide the live column proportionally, z-like families vanish the
+!! layers above the lid, `e(K) = −max((NZ − K)·h_nominal, z_top)`.
 !!
-!!     e(K) = −b + Σ_{k ≤ K} target_h(k),      e(0) = −b (the bed),
+!! Families: LAGRANGIAN (no target), EULERIAN_Z, SIGMA, ZSTAR (refused under a cavity, so
+!! no lid case), ZSIGMA, ZSTAR_SIGMA, ZSTAR_FULL, Z_FIXED. Density-space families (`VCOORD_RHO`,
+!! `VCOORD_HYCOM`) go through `compute_target_h_rho` and are gated by `test_ocean_vcoord_rho`
+!! and `test_ocean_vcoord_hycom`.
 !!
-!! against a hand-derived analytic table, for each family and for three
-!! column geometries:
+!! `VCOORD_ZSTAR_FULL` is a `documents_*` case: its reference table is built from the true
+!! bed and ignores the draft, so it pins the current placement. A failure there means the
+!! placement changed.
 !!
-!!   1. open ocean, flat bed, `η = 0`   — interfaces at their analytic depths
-!!   2. open ocean, sloping bed          — bed-side vanishing where the family
-!!                                         has it; live layers at the right depths
-!!   3. the SAME columns with the column TOP displaced to `z = −z_top`
-!!      (a flat lid at 500 m over a 1000 m bed: the water column is 500 m
-!!      thick and occupies `−1000 ≤ z ≤ −500`).
-!!
-!! Case 3 is the one that matters for the ice-shelf-cavity work.  For a
-!! **sigma-like** family the analytic expectation is simply "the live
-!! column divided proportionally", and the families meet it.  For a
-!! **z-like** family the analytic expectation is that layers whose nominal
-!! range lies ABOVE `−z_top` vanish against the TOP while the live layers
-!! keep their open-ocean geopotential depths:
-!!
-!!     e(K) = −max((NZ − K)·h_nominal, z_top)
-!!
-!! — geopotential depth, clipped at the rigid top.
-!!
-!! **`VCOORD_Z_FIXED` now meets that (P6.2).**  The slot carries a
-!! per-column top depth `ocean_vcoord_t%z_top` (`metrics%z_draft` under a
-!! cavity, `0` otherwise), so the builder finally knows where the column
-!! starts, and `z_fixed_under_a_lid_vanishes_against_the_top` asserts the
-!! table above — it is the flipped twin of what was a `documents_*` case
-!! pinning the old, wrong placement.  Its companion
-!! `z_fixed_z_top_zero_reproduces_the_old_placement` keeps the other half
-!! of the contract: at `z_top = 0` every target thickness is reproduced
-!! BIT-for-bit, so the family's pre-cavity answers cannot move.
-!!
-!! `VCOORD_ZSTAR_FULL` is still carried as a `documents_*` case: its
-!! per-column reference table is built from the TRUE bed and has not been
-!! taught the draft (that is P6.11).  It asserts the CURRENT, wrong
-!! placement, prints the measured depth beside the analytic one in the
-!! failure message, and is flagged in-line.  The suite is green; the
-!! remaining defect is pinned and loud.
-!!
-!! Families covered — every branch of `ocean_vcoord_compute_target_h`:
-!! LAGRANGIAN (no target), EULERIAN_Z, SIGMA, ZSTAR (MOM6 z*: the
-!! z_fixed nominal profile dilated by (H + eta)/H — its eta = 0 target is
-!! z_fixed's bit for bit, and its pattern is static under eta of either
-!! sign; refused under a cavity, so no lid case), ZSIGMA, ZSTAR_SIGMA,
-!! ZSTAR_FULL, Z_FIXED.  The two
-!! density-space families (`VCOORD_RHO`, `VCOORD_HYCOM`) come in through
-!! the sibling `compute_target_h_rho` wrapper and place their interfaces
-!! on prescribed potential densities, not at geometric depths — their
-!! placement gate is `test_ocean_vcoord_rho` /
-!! `test_ocean_vcoord_hycom`, which assert exactly that.
-!!
-!! Tolerances: `TOL_EXACT` (1e-9 m) where the arithmetic is exact, and
-!! `TOL_FILLER` (2e-3 m) wherever a column carries inert filler layers —
-!! twice the whole-column filler budget `nz · zstar_h_min = 1e-3 m`.  The
-!! defects this suite guards against are 100–500 m.
+!! Tolerances: `TOL_EXACT` (1e-9 m) where the arithmetic is exact, `TOL_FILLER` (2e-3 m)
+!! where a column carries inert filler layers (twice the whole-column filler budget
+!! `nz · zstar_h_min = 1e-3 m`). The defects this suite guards are 100–500 m.
 module test_ocean_vcoord_interface_depths
    use rdb_constants, only: wp, H_VANISHED, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, VCOORD_ZSTAR, &
@@ -608,17 +565,11 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_zstar_sigma_open(error)
-      !! Cases 1 + 2 on the PRODUCTION `z_ref_global`.  The branch
-      !! rescales the table by `column_total / z_ref_global(nz)`, so it is
-      !! datum-free — and, because the only writer of `z_ref_global` on
-      !! the ocean path is the uniform `k/nz` init in `ocean_vcoord_init`,
-      !! the rescaled table is uniform and the family is *numerically
-      !! indistinguishable from SIGMA in production*.  That is recorded
-      !! here deliberately: the fractional arithmetic is sound, but with
-      !! no metre-valued table ever reaching the slot the "z*-lite in
-      !! deep water" half of the family does nothing.  See the ZSIGMA
-      !! case below, which consumes the same table ABSOLUTELY and is
-      !! therefore broken rather than merely inert.
+      !! Cases 1 + 2 on the production `z_ref_global`. The branch rescales the table by
+      !! `column_total / z_ref_global(nz)`, so it is datum-free. In production the only
+      !! writer is the uniform `k/nz` init, so the table is uniform and this family is
+      !! numerically SIGMA there: the z*-lite deep-water half is inert. `test_zsigma_collapse`
+      !! consumes the same table absolutely and is broken rather than inert.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -676,27 +627,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_zsigma_collapse(error)
-      !! `documents_*` — this asserts BROKEN behaviour on purpose.
-      !!
-      !! ZSIGMA's deep branch reads `z_ref_global` as a table of absolute
-      !! depths **in metres** (`min(z_ref_global(k), column_total)`), but
-      !! the only writer of that array on the ocean path is the
-      !! dimensionless `z_ref_global(k) = k/nz` init in
-      !! `ocean_vcoord_init`.  Nothing on the input path ever replaces
-      !! it, so every z-level interval is `1/nz` **metres** and the whole
-      !! column lands in the bed layer through the deficit line.
-      !!
-      !! Measured here on a 1000 m flat bed with `nz = 10`: nine layers of
-      !! 0.1 m stacked in the top 90 cm and a 999.1 m bed layer — the
-      !! interfaces `e(1) … e(9)` sit between `z = −0.9 m` and `z = 0`
-      !! where a metre-valued table would have spread them through the
-      !! column.  `Σ target_h = H + η` holds throughout, which is exactly
-      !! why no existing test caught it.
-      !!
-      !! `validate_config` now refuses `vcoord_type = "zsigma"` on the
-      !! ocean path for this reason.  The follow-up that fixes it (fill
-      !! `z_ref_global` in metres, then make ZSIGMA the hybrid seat) must
-      !! DELETE this case rather than update it.
+      !! `documents_*`: asserts BROKEN behaviour on purpose. ZSIGMA's deep branch reads
+      !! `z_ref_global` as absolute depths in metres, but the only writer on the ocean path
+      !! is the dimensionless `k/nz` init, so every z-level is `1/nz` m thick and the whole
+      !! column collapses into the bed layer. `Sum target_h = H + eta` still holds, which is
+      !! why no other test catches it. `validate_config` refuses `vcoord_type = "zsigma"` on
+      !! the ocean path for this reason. The fix must DELETE this case, not update it.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -732,19 +668,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_zstar_full_open(error)
-      !! Cases 1 + 2.  The per-column table is built by `build_zref_full`
-      !! from the LOCAL bed with `zstar_h_surf_target = 100 m` and the
-      !! auto `n_surf = max(1, nz/3) = 3`, so the analytic interfaces are
-      !!
-      !!   b = 1000: 100 m fine band then a 100 m coarse fill — uniform
-      !!   b =  650: 100/200/300 then 50 m coarse layers to the bed
-      !!   b =  250: 100/200 then the reserve branch — two full layers,
-      !!             one partial, and the rest inert fillers ON THE BED
-      !!   b =  120: 100 then a 20 m partial, the rest fillers on the bed
-      !!
-      !! measured DOWN from `z = 0`, which here is both the column top and
-      !! the geopotential datum — the two are indistinguishable in the
-      !! open ocean, which is the whole reason case 3 exists.
+      !! Cases 1 + 2. The per-column table comes from `build_zref_full` on the local bed
+      !! with `zstar_h_surf_target = 100 m` and `n_surf = max(1, nz/3) = 3`. Analytic
+      !! interfaces, measured down from `z = 0` (column top and datum coincide in open
+      !! ocean, which is why case 3 exists):
+      !!   b = 1000: uniform 100 m layers (fine band, then coarse fill)
+      !!   b =  650: 100/200/300, then 50 m coarse layers to the bed
+      !!   b =  250: 100/200, then the reserve branch: two full layers, one partial,
+      !!             inert fillers on the bed
+      !!   b =  120: 100, then a 20 m partial, fillers on the bed
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -806,29 +738,12 @@ contains
    end subroutine zstar_full_table
 
    subroutine test_zstar_full_lid(error)
-      !! `documents_*` — this asserts BROKEN placement on purpose.
-      !!
-      !! Case 3 with a genuinely NON-uniform table: `h_surf_target = 20 m`
-      !! over the 1000 m bed gives a 3 x 20 m fine band at the top of the
-      !! table and 134.2857 m coarse layers below it.  The table is built
-      !! from the TRUE bed (as production does,
-      !! `rdb_ocean_state :: build_zref_full(state%barotropic%b)`), while
-      !! the target walk is handed the 500 m live column, so
-      !! `eta_loc = 500 − 1000 = −500` and the `η < 0` branch keeps the
-      !! table's SHALLOW entries and vanishes its DEEP ones.
-      !!
-      !! Measured: the 20 m fine band lands at `z = −500 … −560`, hard
-      !! against the lid, the three 134 m coarse layers fill `−560 …
-      !! −962.9`, and three inert fillers sit on the bed at `−1000`.  The
-      !! family does not merely anchor at `z = 0` — it INVERTS which half
-      !! of the column is resolved: the table's near-surface refinement is
-      !! applied 500 m too deep, and the deep water is represented by
-      !! shallow-ocean spacing.
-      !!
-      !! P6.2 must flip this: with a per-column top depth the fine band
-      !! (`z = 0 … −60`) lies entirely above the lid and should vanish
-      !! against the TOP, leaving the live layers at their open-ocean
-      !! geopotential depths.  The analytic target is printed below.
+      !! `documents_*`: asserts BROKEN placement on purpose. Case 3 with a non-uniform
+      !! table: a 20 m fine band over the 1000 m bed, with the target walk handed the 500 m
+      !! live column. The table is built from the TRUE bed, as production does, so
+      !! `eta < 0` keeps its shallow entries and vanishes the deep ones. The family anchors
+      !! at `z = 0` instead of the lid, so the refinement lands 500 m too deep. The
+      !! lid-aware fix must flip this case to the analytic placement (cf. `test_z_fixed_lid`).
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
@@ -925,37 +840,14 @@ contains
    end subroutine test_z_fixed_open
 
    subroutine test_z_fixed_lid(error)
-      !! Case 3, FLIPPED by P6.2.  This assertion used to be a
-      !! `documents_*` case pinning the broken placement: handed a 500 m
-      !! column under a lid at `z = -500`, `VCOORD_Z_FIXED` hung five
-      !! 100 m layers from the LID and put five inert fillers on the BED,
-      !! a 500 m per-index error at `e(5)`.
-      !!
-      !! It now asserts the intended table.  The slot carries the
-      !! column-top depth (`vc%z_top`), the nominal interface depths stay
-      !! GEOPOTENTIAL, the five layers whose nominal range lies inside
-      !! the ice vanish against the TOP and the five live ones keep their
-      !! open-ocean depths:
-      !!
-      !!   interface     before P6.2    now (= the analytic table)
-      !!     e(0)         -1000.0 m       -1000.0 m   (the bed)
-      !!     e(1)         -1000.0 m        -900.0 m
-      !!     e(2)         -1000.0 m        -800.0 m
-      !!     e(3)         -1000.0 m        -700.0 m
-      !!     e(4)         -1000.0 m        -600.0 m
-      !!     e(5)         -1000.0 m        -500.0 m   (the ice base)
-      !!     e(6..10)      -900 .. -500    -500.0 m   (the filler stack)
-      !!
-      !! The two stacks span the same interval only because the lid depth
-      !! is a whole multiple of `h_nominal`; the LAYER each interface
-      !! belongs to is reversed, which is what every `k`-indexed consumer
-      !! sees, and reversing it is the point of the slice.
-      !!
-      !! Here the lid falls exactly on a nominal level, so `k = 5` is a
-      !! FULL 100 m layer rather than a partial cut; it is still debited
-      !! the five fillers' `h_min`, which is the `5e-4 m` that keeps
-      !! `Sum target_h` at exactly the 500 m water column.  The partial
-      !! cut, its minimum thickness and the sliver merge are gated in
+      !! Case 3: a 500 m column under a lid at `z = -500`. `VCOORD_Z_FIXED` hangs the
+      !! stack from the column-top depth `vc%z_top`, so the nominal interfaces stay
+      !! geopotential: the five layers whose nominal range lies inside the ice vanish
+      !! against the top, and the five live layers keep their open-ocean depths
+      !! (`e(0) = -1000`, `e(5) = -500` the ice base, filler stack at `-500`). The lid is a
+      !! whole multiple of `h_nominal`, so `k = 5` is a full layer; the five inert fillers
+      !! are debited `h_min` (`5e-4 m`) so `Sum target_h` stays at the 500 m column. The
+      !! partial cut, its minimum thickness and the sliver merge are gated in
       !! `test_ocean_vcoord_zfixed_cavity`.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
@@ -1004,19 +896,11 @@ contains
    end subroutine test_z_fixed_lid
 
    subroutine test_z_fixed_z_top_zero(error)
-      !! The other half of the P6.2 contract: with NO rigid top the
-      !! family's pre-cavity answers must not move.  Same 500 m column,
-      !! `z_top` left at its init-time zero — the target must reproduce
-      !! the old walk BIT-for-bit (asserted with `==`, against a verbatim
-      !! transcription held in this file), and the old analytic placement
-      !! with it: the stack hangs from the column top at `z = -500` and
-      !! the fillers sit on the BED.
-      !!
-      !! That is not a contradiction with the case above.  `z_top = 0` IS
-      !! the open ocean, where "the column top" and "z = 0" are the same
-      !! place, and a stack hung from the column top is then a
-      !! geopotential stack.  The lid case is the only one that can tell
-      !! the two readings apart, which is why it is the one that flipped.
+      !! Companion to `test_z_fixed_lid`: with no rigid top (`z_top = 0`, open ocean) the
+      !! target must reproduce the pre-cavity walk bit for bit (`==` against a verbatim
+      !! transcription in this file). The stack hangs from the column top at `z = -500` and
+      !! the fillers sit on the bed. Here "column top" and "z = 0" coincide, so only the lid
+      !! case can tell the two readings apart.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_vcoord_t) :: vc
       type(hgrid_t) :: grid
