@@ -1,37 +1,20 @@
-!! Tier-1 analytical / exact-solution tests for the ocean dynamical
-!! core.  Where `test_ocean_validation` checks integrated invariants
-!! (cooling-column heat budget, Ekman sign, conservation under no
-!! forcing), this file pits the driver against problems with known
-!! analytical solutions where the error is measurable to a fixed
-!! tolerance.
+!! Tier-1 analytical / exact-solution tests for the ocean dynamical core.
+!! Where `test_ocean_validation` checks integrated invariants, this file runs
+!! the driver against problems with known analytical solutions, with the error
+!! held to a fixed tolerance.
 !!
 !! Cases:
 !!
-!!   * `vdiff_matches_erfc` — 1D vertical diffusion against the
-!!     error-function solution of the heat equation.  Step IC in T,
-!!     zero velocity, zero surface flux, vmix-closure off so vdiff
-!!     falls back to the scalar `vd%K_v_tracer`.  After
-!!     `t = 150 s` (κ·t = 6 m²) the column temperature must lie
-!!     within a few percent of the erfc profile.  Mirror of
-!!     `test_thermal_diffusion%test_matches_erfc` on the coastal
-!!     path; here it exercises the ocean-path orchestration
-!!     (`ocean_dyn_step` → `vdiff_apply_tracers`).
-!!
-!!   * `gravity_wave_phase_speed` — surface gravity wave on a flat
-!!     basin.  A narrow Gaussian SSH perturbation at the centre
-!!     splits into left- and right-going waves (d'Alembert).  After
-!!     `t = T_END`, the right-going maximum sits at
-!!     `x_peak ≈ x_0 + √(g·H)·T_END`.  Tests barotropic gravity-
-!!     wave dispersion of `ocean_dyn_step_split`'s barotropic substep +
-!!     `continuity_ppm` propagation.
-!!
-!!   * `geostrophic_adjustment_balance` — initial cross-channel SSH
-!!     step on an f-plane.  Gravity waves radiate, the system
-!!     settles into a geostrophic balance with a non-zero
-!!     along-channel velocity in the sign predicted by `v = g/f · ∂η/∂x`.
-!!     Probe the **average direction** of the residual flow rather
-!!     than its exact magnitude — that's where Roundabout's Wright EOS
-!!     differs from the gprime reduced-gravity reference solutions.
+!!   * `vdiff_matches_erfc`: 1D vertical diffusion of a step in T against the
+!!     erfc solution of the heat equation (vmix closure off, so vdiff uses the
+!!     scalar `vd%K_v_tracer`). Coastal mirror: `test_thermal_diffusion`.
+!!   * `gravity_wave_phase_speed`: a Gaussian SSH bump on a flat basin splits
+!!     into two waves (d'Alembert); the right-going peak must sit at
+!!     `x_0 + sqrt(g H) T_END`. Tests barotropic gravity-wave dispersion.
+!!   * `geostrophic_adjustment_balance`: the residual along-channel flow must
+!!     have the sign of `v = g/f d(eta)/dx`. Only the average direction is
+!!     checked: the Wright EOS differs from the gprime reference, so the
+!!     magnitude is not a valid target.
 module test_ocean_analytical
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -224,18 +207,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_vdiff_erfc(error)
-      !! 1D vertical diffusion against the erfc analytical solution.
-      !!
-      !! Single shallow column (4×4 horizontal, 15 layers, total
-      !! depth H=10m).  IC: step in T at z=H/2 (warm above, cold
-      !! below).  Zero velocity, zero surface flux.  vmix-closure off
-      !! so vdiff reads the scalar `vd%K_v_tracer`.  After t = 150 s
-      !! (κt = 6 m²) the column profile must match
-      !!
-      !!   T(z, t) = T_mean + 0.5·(T_warm - T_cold)·erf((H/2 - z)/(2√(κt)))
-      !!
-      !! to within a few percent.  Coastal mirror:
-      !! `test_thermal_diffusion%test_matches_erfc`.
+      !! 1D vertical diffusion against the erfc solution. Single shallow column
+      !! (H = 10 m, 15 layers), step in T at z = H/2, zero velocity and surface
+      !! flux, vmix off so vdiff reads `vd%K_v_tracer`. After t = 150 s
+      !! (kappa t = 6 m^2) the profile must match
+      !! T = T_mean + 0.5 (T_warm - T_cold) erf((H/2 - z) / (2 sqrt(kappa t)))
+      !! to within a few percent. Coastal mirror: `test_thermal_diffusion%test_matches_erfc`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -517,32 +494,14 @@ contains
    end subroutine test_gravity_wave
 
    subroutine test_geostrophic_adjust(error)
-      !! Geostrophic adjustment.  f-plane basin, initial SSH step in
-      !! x (high on west half, low on east half), zero initial
-      !! velocity.  The system radiates gravity waves and settles
-      !! into a state with non-zero along-channel velocity in the
-      !! sign predicted by `v = (g/f) · ∂η/∂x`.  With ∂η/∂x < 0
-      !! (high on west, low on east) and f > 0, geostrophic balance
-      !! requires v < 0 in the time-mean of the basin.
-      !!
-      !! Run for ~5 inertial periods, then time-average over the
-      !! last 2 periods (filters out the lingering oscillation) and
-      !! check the sign and order of magnitude.  Avoid the strict
-      !! analytical balance check (which requires PV conservation +
-      !! Wright EOS bookkeeping) — sign + magnitude is the Tier-1
-      !! invariant.
-      !!
-      !! This is a Coriolis-vs-PGF balance test; it does not depend
-      !! on density.  The multilayer machinery still runs (h_layer,
-      !! per-layer u/v, the registered S/T tracers) but we
-      !! decouple the EOS — `β_S = α_T = 0` — so any spurious S or
-      !! T drift cannot translate into a density gradient and feed
-      !! back through the baroclinic PGF.  Without that, an
-      !! unrelated tracer-advection bug becomes an apparent
-      !! geostrophy failure under realistic seawater sensitivities.
-      !! Density-driven adjustment lives in `lock_exchange_2layer`
-      !! (active β_S override); the open salt-feedback diagnostic
-      !! is `baroclinic_diag_capture`.
+      !! Geostrophic adjustment on an f-plane basin: an initial SSH step in x
+      !! (high west, low east) from rest. After ~5 inertial periods, the time mean
+      !! over the last 2 periods must carry along-channel v with the sign of
+      !! `v = (g/f) d(eta)/dx`, i.e. v < 0 here. Sign and order of magnitude are
+      !! checked, not the exact balance (that needs PV and EOS bookkeeping).
+      !! Density is decoupled (beta_S = alpha_T = 0), so a spurious S or T drift
+      !! cannot appear as a geostrophy failure. Density-driven adjustment is
+      !! covered by `lock_exchange_2layer`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -656,22 +615,10 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
          call check(error, v_mean < 0.0_wp, trim(msg))
          if (allocated(error)) exit checks
 
-         ! Order-of-magnitude check.  Crude estimate:
-         !   |v| ~ (g · ETA_STEP) / (f · width_of_step)
-         ! With ETA_STEP=0.1, width ≈ 6*DX = 60 km, g=9.81, f=1e-4:
-         !   |v| ~ 9.81 · 0.1 / (1e-4 · 60e3) ≈ 0.16 m/s.  Allow a
-         ! generous lower bound — bouncing waves still pollute the
-         ! time-mean in a closed basin without friction, and with the
-         ! step width ≪ Rd = √(gH)/f ≈ 700 km most of the initial APE
-         ! radiates rather than settling into balance, so the pointwise
-         ! 2-period mean is a small residual of interfering waves, not
-         ! the naive 0.16.  The floor only guards against NO spin-up
-         ! (|v| ~ round-off); it moved 1e-4 → 5e-5 when the
-         ! `subtract_fast_cor_ref` fix (MOM6 `Cor_ref` parity — the BT
-         ! Coriolis was previously integrated twice, distorting the
-         ! inertial wave phasing this residual mean is made of) shifted
-         ! the observed value from ~1.1e-4 to 7.8e-5.  The SIGN check
-         ! above is the robust balance invariant.
+         ! Order-of-magnitude check |v| ~ g eta_step / (f width) ~ 0.16 m/s is not
+         ! the target: bouncing waves leave a small residual in the 2-period mean
+         ! (step width << Rd ~ 700 km). The floor only guards against no spin-up
+         ! (|v| ~ round-off). The SIGN check above is the robust invariant.
          write (msg, '("geostrophic_adjust: |v_mean at centre| = ", es12.4, " too small (no spin-up?)")') abs(v_mean)
          call check(error, abs(v_mean) > 5.0e-5_wp, trim(msg))
       end block checks
@@ -679,19 +626,12 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
    end subroutine test_geostrophic_adjust
 
    subroutine test_baroclinic_diag_capture(error)
-      !! Env-var-gated diagnostic capture for the baroclinic-stability
-      !! investigation.
-      !!
-      !! When `RDB_BCDIAG=1` is set in the environment:
-      !!   1. Build the same `geostrophic_adjust` IC.
-      !!   2. Override β_S to the realistic seawater value (0.78
-      !!      kg/m³/PSU) so the baroclinic feedback engages.
-      !!   3. Enable the `bcdiag_*` probes in `rdb_ocean_dyn`, capping
-      !!      them at the first 2 outer steps.
-      !!   4. Run 2 outer split-explicit steps.  Trace lands on stdout.
-      !!
-      !! When the env var is unset, the test is a no-op and passes —
-      !! the trace is a one-shot investigation, not a regression gate.
+      !! Env-gated diagnostic capture for the baroclinic-stability investigation.
+      !! With `RDB_BCDIAG=1`, builds the `geostrophic_adjust` IC with beta_S set to
+      !! the realistic seawater value (0.78 kg/m^3/PSU) so the baroclinic feedback
+      !! engages, enables the `bcdiag_*` probes in `rdb_ocean_dyn` for the first
+      !! 2 outer steps, and prints the trace. Unset: a no-op that passes. This is a
+      !! one-shot investigation, not a regression gate.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -797,46 +737,16 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
    end subroutine test_baroclinic_diag_capture
 
    subroutine test_stommel_gyre(error)
-      !! Stommel gyre, sign-and-structure variant.  Closed square
-      !! basin on a β-plane with a single-cos zonal wind and Rayleigh
-      !! bottom drag.  Start from rest, spin up for K outer steps,
-      !! check the developing gyre has the right large-scale
-      !! structure:
-      !!
-      !!   1. Domain-mean v in the basin INTERIOR is negative
-      !!      (southward Sverdrup return for our wind: τ_x = -τ₀·cos
-      !!      drives anticyclonic / clockwise / subtropical-style
-      !!      circulation).
-      !!   2. Domain-mean |u| in the western 5-cell band is larger
-      !!      than in the eastern 5-cell band (WBC forms at the west,
-      !!      not the east — the β-effect "westernises" the WBC).
-      !!   3. Domain-mean v in the WB band is positive (northward
-      !!      return flow in the WBC).
-      !!   4. KE has grown from zero (wind did net work).
-      !!
-      !! Why structural rather than fixed-point: setting up the
-      !! analytical Stommel IC requires solving the full second-order
-      !! ODE r·G'' + β·G' − r·(π/L_y)²·G = const, *and* a 2D η that
-      !! satisfies both ∂η/∂x and ∂η/∂y from the steady momentum
-      !! equations.  At our parameters the dropped r·(π/L_y)²·G term
-      !! is ~25 % of β·G' — significant.  The fixed-point approach
-      !! also conflates discretisation error with wiring error; the
-      !! structural test isolates the wiring.
-      !!
-      !! What this test catches:
-      !!   * sign of β·v in the vorticity balance (test 1)
-      !!   * sign of curl(τ) → wind-driven gyre direction (test 1, 3)
-      !!   * β-effect westernises the WBC (test 2)
-      !!   * sign of linear drag → bounded WBC (test 2 fails if drag
-      !!     has the wrong sign; the WBC would diverge)
-      !!   * wind input is positive-definite (test 4)
-      !!
-      !! Spinup time: 1/r = 1e6 s at our drag, but the interior
-      !! Sverdrup pattern emerges via Rossby waves on the much faster
-      !! timescale of one basin crossing (~L_x / (β·L_d²) ~ 7 h for
-      !! our parameters).  K = 200 outer steps at dt = 60 s gives
-      !! 3.3 h — enough for the gyre sign and WBC concentration to
-      !! be unambiguous.
+      !! Stommel gyre in a closed beta-plane square basin: wind forcing plus
+      !! Rayleigh drag, spun up from rest for K = 200 outer steps. Structural
+      !! checks, not a fixed-point comparison (which would mix discretisation
+      !! error with wiring error):
+      !!   1. interior domain-mean v < 0 (anticyclonic Sverdrup return);
+      !!   2. |u| in the western 5-cell band > eastern band (western WBC);
+      !!   3. v > 0 in the western band (northward WBC return);
+      !!   4. KE grows from zero.
+      !! A failure points at the sign of beta v, curl(tau) or the drag (a drag of
+      !! the wrong sign makes the WBC diverge).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1066,19 +976,10 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
          call check(error, ke_final > 0.0_wp, trim(msg))
          if (allocated(error)) exit checks
 
-         ! 6. Sverdrup ratio: tight bounds around the calibrated
-         !    spinup state.  At K = 3000 × dt = 120 s = 4.2 days
-         !    ≈ 0.7 Rossby basin crossings, we observe
-         !    v_int / v_Sverdrup ≈ 0.156 (15.6 % of steady).  Bounds
-         !    [0.05, 0.5] tolerate the natural Rossby-wave overshoot
-         !    + spinup state but reject:
-         !    * a 3× error in β (would shift the ratio outside the
-         !      band — bigger β → faster spinup → ratio approaches 1
-         !      faster; smaller β → slower spinup → ratio collapses).
-         !    * a wind curl wiring bug (response would vanish or
-         !      flip sign).
-         !    * a missing Coriolis projection in the vorticity balance
-         !      (Sverdrup wouldn't develop at all).
+         ! 6. Sverdrup ratio v_int / v_Sverdrup must lie in [0.05, 0.5]. The band
+         !    tolerates Rossby-wave overshoot during spin-up and rejects a 3x error
+         !    in beta (which moves the ratio out of the band), a wind-curl wiring
+         !    bug, or a missing Coriolis term in the vorticity balance.
          write (msg, '("stommel: Sverdrup ratio v_int/v_Sverdrup=", f10.5, &
                        &" outside [0.05, 0.5] — β wiring or magnitude off")') sverdrup_ratio
          call check(error, sverdrup_ratio > 0.05_wp .and. sverdrup_ratio < 0.5_wp, trim(msg))
@@ -1087,32 +988,12 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
    end subroutine test_stommel_gyre
 
    subroutine test_munk_gyre(error)
-      !! Munk gyre — lateral-viscosity WBC, sign-and-structure variant.
-      !! Same basin, wind, and β as the Stommel test but the WBC is
-      !! closed by Laplacian horizontal viscosity (`hv%nu_h`) instead
-      !! of linear bottom drag.  Exercises a different closure path
-      !! in the code: `ocean_horizontal_viscosity_apply_tendencies`
-      !! and the Laplacian `compute_tendencies` kernel that Stommel
-      !! doesn't touch.
-      !!
-      !! Munk theory: WBC width δ_M = (ν/β)^(1/3).  At ν = 1e4 m²/s,
-      !! β = 2e-11, δ_M ≈ 80 km ≈ 4 cells at dx = 20 km — comfortably
-      !! resolved.  The Munk solution has a damped-oscillation profile
-      !! at the WBC (Airy-function-like) rather than Stommel's pure
-      !! exponential, but the *signs* of the gyre interior + WBC
-      !! return are the same, so the same structural checks apply.
-      !!
-      !! What this test adds over Stommel:
-      !!   * `hv` apply path (Laplacian viscosity on momentum).
-      !!   * Confirms the gyre forms with the right sign under a
-      !!     completely different WBC closure — if Stommel passes and
-      !!     Munk fails, the regression is specifically in the
-      !!     viscosity path; if both fail, the failure is upstream
-      !!     (wind / β / Coriolis / PGF).
-      !!
-      !! Same five sign-and-structure checks as `test_stommel_gyre`,
-      !! plus the same loose Sverdrup-magnitude ratio.  See that
-      !! test's docstring for the rationale.
+      !! Munk gyre: the Stommel setup with Laplacian viscosity `hv%nu_h` closing
+      !! the western boundary current instead of linear drag. Same checks as
+      !! `test_stommel_gyre`, exercising the viscosity path
+      !! (`ocean_horizontal_viscosity_apply_tendencies`). If Stommel passes and
+      !! Munk fails, the regression is in the viscosity path; if both fail, it is
+      !! upstream (wind, beta, Coriolis or PGF).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1309,24 +1190,12 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
    end subroutine test_munk_gyre
 
    subroutine test_tracer_advection(error)
-      !! Passive tracer advection in a developing Stommel gyre.
-      !! Validates the multilayer tracer pipeline:
-      !!
-      !!   * `continuity_tracer_step_split` mass conservation
-      !!     (closed-BC sum of hTr stays bit-stable to round-off).
-      !!   * PPM limiter positivity / no-overshoot (a Gaussian pulse
-      !!     in salinity stays inside its initial value envelope).
-      !!   * Coupling between dynamics and tracer transport (the
-      !!     pulse deforms — proves advection actually ran).
-      !!
-      !! Why a gyre instead of pure translation: the original plan
-      !! called for a 1D uniform-advection test, but closed walls
-      !! prevent a clean translation setup — `u = U₀` collides with
-      !! `u_wall = 0` and drains the column near the east wall by
-      !! continuity.  A 2D gyre is a more realistic transport
-      !! scenario anyway: the tracer experiences both shear and
-      !! curvature, and the same closure routines (PPM + face fluxes)
-      !! are exercised.
+      !! Passive tracer advection in a spinning-up Stommel gyre. Checks the
+      !! multilayer tracer pipeline: `continuity_tracer_step_split` conserves sum(hTr)
+      !! to round-off with closed BCs; the PPM limiter keeps a Gaussian salinity
+      !! pulse within its initial envelope; the pulse deforms, showing dynamics-tracer
+      !! coupling. A gyre is used rather than uniform translation because closed
+      !! walls drain a uniform flow near the east wall.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1547,47 +1416,14 @@ write (msg, '("geostrophic_adjust: v_mean at centre = ", es12.4, " m/s (expected
    end subroutine test_tracer_advection
 
    subroutine test_lock_exchange(error)
-      !! 2-layer hydrostatic lock exchange.  Validates baroclinic
-      !! pressure-gradient wiring, EOS coupling, multilayer
-      !! continuity, and gravity-current propagation — the *first*
-      !! analytical test to exercise stratified (NZ > 1, density-
-      !! varying-with-T/S) dynamics in the ocean dyn-core.
-      !!
-      !! Setup: long zonal channel (NX = 100 × dx = 1 km), 4 cells in
-      !! y (effectively 1D), 2 vertical layers each 50 m thick.  No
-      !! rotation, no wind, no drag, no viscosity, no surface flux,
-      !! no vertical mixing.  Initial state at rest with a vertical
-      !! salinity step at x = L_x/2:
-      !!
-      !!   left  half:  S = 36 PSU  (denser)
-      !!   right half:  S = 34 PSU  (lighter)
-      !!   T = 10 °C uniform
-      !!
-      !! EOS computes density per step from T/S, so the PGF kernel
-      !! sees a horizontal density gradient at the lock.  Hydrostatic
-      !! adjustment drives a gravity current: dense water flows
-      !! rightward along the bottom, light water flows leftward along
-      !! the surface.  Predicted front speed
-      !!   c = √(g'·H/2),  g' = g · Δρ / ρ₀,
-      !! Δρ ≈ 0.78·ΔS ≈ 1.56 kg/m³ at our T/S → c ≈ 0.86 m/s.
-      !!
-      !! What this test catches (each independently of Stommel/Munk):
-      !!   * EOS sign / wiring (ρ must increase with S);
-      !!   * baroclinic PGF (per-layer pressure differences, not
-      !!     just bt PGF on η);
-      !!   * multilayer continuity (h_layer evolves separately per k);
-      !!   * tracer mass conservation under non-trivial 2D advection
-      !!     (the wall-mask fix in continuity-PPM is exercised here
-      !!     too, but the new physics is the vertical layer coupling).
-      !!
-      !! Sign-and-structure checks (consistent with Stommel/Munk):
-      !!   1. dense salinity (S > 35) has reached the right half in
-      !!      the BOTTOM layer (gravity-current sign);
-      !!   2. light salinity (S < 35) has reached the left half in
-      !!      the TOP layer (counter-flow sign);
-      !!   3. tracer mass conserved bit-exactly (closed BCs);
-      !!   4. PPM bounds: S stays within [34 − 0.5, 36 + 0.5] PSU;
-      !!   5. KE has grown from zero (PE → KE via baroclinic PGF).
+      !! 2-layer hydrostatic lock exchange: a gravity current from a horizontal
+      !! salinity step in a 100 x 1 km zonal channel (2 layers of 50 m, T = 10 C,
+      !! no rotation, wind, drag, viscosity, surface flux or mixing). Exercises the
+      !! EOS sign, baroclinic PGF and multilayer continuity. Checks: dense water
+      !! (S > 35) reaches the right half at the bottom and light water the left half
+      !! at the top; tracer mass is conserved bit-exactly; S stays in
+      !! [34 - 0.5, 36 + 0.5] PSU; KE grows from zero. Predicted front speed
+      !! c = sqrt(g' H / 2), g' = g drho / rho0.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
