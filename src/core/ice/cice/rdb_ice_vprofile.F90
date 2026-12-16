@@ -21,42 +21,18 @@ module rdb_ice_vprofile
    ! C. M. Bitz (UW).
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669).
    !
-   !! **What it does.**  From the category state (`aicen`, `vicen`, `vsnon`) and
-   !! the layer enthalpies it returns the ice and snow thicknesses and layer
-   !! thicknesses (`hin = vicen/aicen`, `hilyr = hin/nilyr`, `hslyr =
-   !! hsn/nslyr`), the layer temperatures from the BL99 quadratic (ice) and
-   !! `(Lfresh + q/rhos)/cp_ice` (snow), the melting temperatures `Tmlts =
-   !! -depressT*S`, and `einit = sum(h*q)` relative to 0 degC.  Snow too thin to
-   !! carry a temperature (`hslyr <= hs_min/nslyr`) is reset to the melting
-   !! reference enthalpy `-rhos*Lfresh`.  Round-off excursions are repaired as
-   !! upstream: a snow or fresh-ice temperature above 0 degC becomes 0 with the
-   !! reference enthalpy; with brine, a layer at or above its melting point is
-   !! put `puny` below it with `q = -S*depressT*rhoi*cp_ocn`.
-   !!
-   !! **Range checks (fatal bits).**  Snow `T > Tmax` (the round-off allowance
-   !! `-q*puny*nslyr/(rhos*cp_ice*vsnon)`, `puny` for thin snow) or `T <
-   !! ICE_TMIN` sets `ICE_ERR_TSN_RANGE`; `S < min_salin - puny` sets
-   !! `ICE_ERR_SIN_LOW`; ice `T > Tmax` (`Tmlts` with brine, else the upstream
-   !! allowance `-q*puny/(rhos*cp_ice*vicen)`, kept as is, snow density and
-   !! all) or `T < ICE_TMIN` sets `ICE_ERR_TIN_RANGE`; a negative discriminant
-   !! of the enthalpy inversion sets `ICE_ERR_QIN_SQRT`.  The first failing
-   !! stage wins and returns (snow, then ice layers top-down).  The mushy
-   !! thermodynamics option is not ported.
-   !!
-   !! **Kernel contract.**  `pure`, `!$acc routine seq`, explicit shapes,
-   !! `ICE_NILYR_MAX`/`ICE_NSLYR_MAX` locals, constants in the `intent(in)`
-   !! bundle, `ierr` only OR-ed into.  ERROR-RETURN CONTRACT: the layer arrays
-   !! `zqin, zqsn, zTin, zTsn, Tmlts` are written in place (no buffered copy).
-   !! Only an ENTRY-check failure (layer counts, finiteness, `aicen`/`vicen`)
-   !! leaves them untouched; after any later error (a snow layer `k >= 2`, any
-   !! ice-layer failure, the final non-finite check) they are UNSPECIFIED and
-   !! the caller must not commit them.  ALL scalar outputs
-   !! (`hin, hilyr, hsn, hslyr, einit`) are zero.  Non-finite input, or a
-   !! layer count out of range, sets `ICE_ERR_NONFINITE`; `aicen <= 0` or `vicen <= 0` (the caller
-   !! gates on ice-covered categories; both divide) sets `ICE_ERR_NEG_THICK`.
-   !! A finite `vsnon <= 0` (round-off negative snow volume) is "no snow", as
-   !! upstream: the thin-snow reset applies.  Every comparison is guarded by an
-   !! entry finiteness check because comparisons with NaN are false.
+   !! Vertical profile of a snow/ice category at the start of the thermodynamic step: layer thicknesses (`hin = vicen/aicen`,
+   !! `hilyr = hin/nilyr`, `hslyr = hsn/nslyr`), layer temperatures from the stored enthalpies (BL99 quadratic for ice,
+   !! `(Lfresh + q/rhos)/cp_ice` for snow), melting temperatures `Tmlts = -depressT*S`, and `einit = sum(h*q)` relative to 0 degC.
+   !! Snow too thin to carry a temperature (`hslyr <= hs_min/nslyr`) is reset to `-rhos*Lfresh`. Round-off excursions above
+   !! 0 degC are repaired as upstream (zero temperature, reference enthalpy).
+   !! Range checks (fatal): snow `T > Tmax` or `T < ICE_TMIN` gives `ICE_ERR_TSN_RANGE`; `S < min_salin - puny` gives
+   !! `ICE_ERR_SIN_LOW`; ice `T` out of range gives `ICE_ERR_TIN_RANGE`; a negative enthalpy-inversion discriminant gives
+   !! `ICE_ERR_QIN_SQRT`. The first failing stage wins. The mushy option is not ported.
+   !! Kernel contract: `pure`, `!$acc routine seq`, `ierr` only OR-ed into. After an error past the entry checks the layer
+   !! arrays `zqin, zqsn, zTin, zTsn, Tmlts` are UNSPECIFIED and must not be committed; scalar outputs are zero.
+   !! Non-finite input or a layer count out of range sets `ICE_ERR_NONFINITE`; `aicen <= 0` or `vicen <= 0` sets
+   !! `ICE_ERR_NEG_THICK`. Every comparison follows a finiteness check, since comparisons with NaN are false.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp

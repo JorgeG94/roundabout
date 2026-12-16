@@ -1,38 +1,22 @@
 !! Seam hooks of the CICE-port sea-ice transport: the rank-uniform reductions and the
 !! paired fluxes of the tripolar fold (roundabout-original, no upstream ancestry).
 module rdb_ice_transport_seam
-   !! Everything the incremental-remapping transport needs from the domain decomposition
-   !! and the north fold that is NOT a halo of its input (those are the caller's: the category
-   !! state, the face velocities and the metrics arrive with valid ghost rings).  The transport
-   !! lives in the standalone ice library, which may not use MPI, so the collectives and the
-   !! distributed fold exchange are PROCEDURE POINTERS the main library binds
-   !! (`rdb_ice_transport_seam_comm`); this module holds the type, the dispatch and the one
-   !! kernel that needs no communication.
-   !!
-   !! **Rank-uniform decisions.**  A step that stops (a CFL violation, a non-finite value, a
-   !! negative area, a geometry error, a refused reconstruction input, a conservation failure)
-   !! must stop on EVERY rank, or the ranks that go on enter a collective the others never
-   !! reach.  Each decision point of the driver therefore sums its local counts over the ranks
-   !! first (`seam_sum`) and decides on the global value, so after the call `res%n_*` and
-   !! `res%ierr` are GLOBAL and identical on every rank; the cell error word `ice_err` stays
-   !! per cell (the offender's own rank holds the bit).  The remap's clip record
-   !! (`res%ledger`) is a plain sum over the OWNED cells of this rank (a diagnostic); the conservation ledger reads the
-   !! per-cell planes (`fw%clip`) and reduces them with the EFP sums through `seam_sum_efp`, once per step.
-   !! The configuration refusals (`TRANSPORT_CFG_*`: range, workspace, table) depend on the tile shape and the tracer table, so a decomposition whose tiles differ in
-   !! them must be refused at configure; the land mask (`REMAP_CFG_MASK`) is checked on the
-   !! read ring of each tile and IS reduced.
-   !!
-   !! **The fold seam.**  On a tripolar grid the north face of row `je` at column `i` and at
-   !! its mirror column `i' = ni + 1 - i` are ONE face seen from its two sides: the area and
-   !! the tracer content leaving cell `i` northward enter cell `i'`.  Each side computes its
-   !! flux from its own (rotated) neighbourhood, so the two agree to round-off, not bitwise,
-   !! and the update would create or destroy that difference.  After the flux integrals of a
-   !! category batch and before the update the fold-row fluxes are PAIRED as the ocean pairs the
-   !! duplicated v-face of the fold line: the east half is authoritative, the west half takes its
-   !! negated mirror, and a self-conjugate column (odd `ni`) carries no flux.  Content
-   !! then leaves one cell and enters the other in exactly the same bits, whatever the
-   !! decomposition (`px = 1`: the local kernel here; `px > 1`: the owner-routed exchange of the
-   !! ocean's fold, bound through `pair_fold_dist`).
+   !! Everything the incremental-remapping transport needs from the domain decomposition and the north fold
+   !! that is NOT a halo of its input. The transport lives in the standalone ice library, which may not use MPI,
+   !! so the collectives and the distributed fold exchange are PROCEDURE POINTERS bound by the main library
+   !! (`rdb_ice_transport_seam_comm`).
+   !! **Rank-uniform decisions.** A step that stops (CFL, non-finite value, negative area, geometry or
+   !! reconstruction input error, conservation failure) must stop on EVERY rank. Each decision point therefore
+   !! sums its local counts over the ranks first (`seam_sum`), so `res%n_*` and `res%ierr` are GLOBAL and identical
+   !! on every rank; the cell error word `ice_err` stays per cell. The remap clip record `res%ledger` is a plain
+   !! sum over this rank's owned cells (a diagnostic). Configuration refusals (`TRANSPORT_CFG_*`) depend on the tile
+   !! shape, so decompositions whose tiles differ must be refused at configure; the land mask is checked and reduced.
+   !! **The fold seam.** On a tripolar grid the north face of row `je` at column `i` and at its mirror column
+   !! `i' = ni + 1 - i` are ONE face seen from two sides. Each side computes its flux from its own rotated
+   !! neighbourhood, so they agree to round-off, not bitwise. After the flux integrals and before the update the
+   !! fold-row fluxes are PAIRED as the ocean pairs its duplicated v-face: the east half is authoritative, the west
+   !! half takes its negated mirror, and a self-conjugate column (odd `ni`) carries no flux. Content then leaves one
+   !! cell and enters the other in the same bits, whatever the decomposition (`px > 1` uses `pair_fold_dist`).
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t

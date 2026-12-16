@@ -2,33 +2,20 @@
 !! upwind or incremental-remapping advection, conservation test, unpack,
 !! post-transport state update.
 module rdb_ice_transport_cice
-   !! Roundabout-original driver for donor-cell and incremental-remapping
-   !! advection (Lipscomb and Hunke 2004; Dukowicz and Baumgardner 2000).
-   !! `ice_step_transport` validates configuration, checks face CFL, packs,
-   !! checks inputs, advects into a second workspace, checks results, then
-   !! unpacks owned cells. Fatal errors leave the state unadvanced and are
-   !! reported in both the cell error word and `res%ierr`.
-   !!
-   !! The remap path requires its corner metrics, a remap workspace and three
-   !! ghost cells; packed state and mask need two valid rings. Upwind needs
-   !! one ring. See `rdb_ice_remap_geom` and the procedure docstrings for
-   !! exact input windows. Outputs update owned cells only: refresh ghosts
-   !! before reading them. Face velocities must be finite even over land;
-   !! CFL violations are refused, never clamped.
-   !!
-   !! Post modes select no update, aggregation, or ridging cleanup. The ice
-   !! step uses `ICE_TRANSPORT_POST_NONE`: ridging must consume the advected
-   !! `aice0` before aggregation, which would otherwise overwrite it.
-   !!
-   !! Multi-rank callers bind `w%seam` and supply valid state and velocity
-   !! halos. Collective decisions and error words are reduced before stages
-   !! advance; batch capacity is rank-uniform. EFP conservation sums are
-   !! combined globally, and remap fold-row fluxes are paired locally or by
-   !! distributed fold exchange. Upwind across the fold is refused. Diagnostic
-   !! error counts can depend on decomposition because ghost cells are counted.
-   !! Optional conservation checks allow round-off and use an absolute floor
-   !! for nearly empty categories; monotonicity checks are also optional.
-   !! Workspaces are mapped once, not allocated per call.
+   !! Roundabout-original driver for donor-cell and incremental-remapping advection (Lipscomb and Hunke 2004;
+   !! Dukowicz and Baumgardner 2000). `ice_step_transport` validates configuration, checks face CFL, packs,
+   !! checks inputs, advects into a second workspace, checks results, then unpacks owned cells. Fatal errors
+   !! leave the state unadvanced and are reported in the cell error word and `res%ierr`.
+   !! The remap path needs its corner metrics, a remap workspace and three ghost cells; packed state and mask
+   !! need two valid rings, upwind one (see `rdb_ice_remap_geom` for the windows). Outputs update owned cells
+   !! only, so refresh ghosts before reading them. Face velocities must be finite even over land; CFL
+   !! violations are refused, never clamped.
+   !! Post modes select no update, aggregation or ridging cleanup. The ice step uses `ICE_TRANSPORT_POST_NONE`:
+   !! ridging must consume the advected `aice0` before aggregation, which would overwrite it.
+   !! Multi-rank callers bind `w%seam` and supply valid halos; collective decisions and error words are reduced
+   !! before stages advance. EFP conservation sums are combined globally; remap fold-row fluxes are paired
+   !! locally or by distributed fold exchange, and upwind across the fold is refused. Diagnostic error counts
+   !! can depend on decomposition because ghost cells are counted. Workspaces are mapped once, not per call.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
@@ -382,18 +369,12 @@ contains
                                  hin_max, aice0, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
                                  aice, vice, vsno, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ice_err, res, &
                                  dxU, dyU, earea, narea, uvm)
-      !! One transport step of the owned cells `is:ie, js:je` over the
-      !! SoA state (see the module docstring for the order, the entry/exit
-      !! contract and what the post step is).  Every array must be
-      !! device-present on an offload build; the parameter bundle `p` is read
-      !! on the host and its scalars passed to the kernels.  `dt` is the
-      !! dynamics step [s].  `hin_max(0:ncat)` and the flux/aggregate arrays are
-      !! read or written only by `ICE_TRANSPORT_POST_CLEANUP`
-      !! (`aice`, `vice`, `vsno` also by `_AGGREGATE`).  `ice_err` is ORed into,
-      !! never reset.
-      !!
-      !! A pooled workspace (`w%pooled`) takes its buffers from the shared field pool for this call
-      !! (`rdb_field_pool`, owner `"ice_transport"`): `pool_hold` / `pool_drop` around the body.
+       !! One transport step of the owned cells `is:ie, js:je` over the SoA state (see the module docstring for the
+       !! order and the entry/exit contract). Arrays must be device-present on an offload build; `p` is read on the host.
+       !! `dt` is the dynamics step [s]. `hin_max(0:ncat)` and the flux/aggregate arrays are used only by
+       !! `ICE_TRANSPORT_POST_CLEANUP` (`aice, vice, vsno` also by `_AGGREGATE`). `ice_err` is ORed into, never reset.
+       !! A pooled workspace (`w%pooled`) takes its buffers from the shared field pool for this call (owner
+       !! `"ice_transport"`): `pool_hold` / `pool_drop` around the body.
       type(transport_cice_ws_t), intent(inout) :: w
       type(ice_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
@@ -688,17 +669,13 @@ contains
    end subroutine mark_first_cell
 
    subroutine transport_conservation_compare_floor(ncat, ntrace, before, after, puny, ierr, worst_rel, worst_q)
-      !! Conservation comparison with an absolute floor (host, a few scalars).  Quantity order as
-      !! `transport_nquantities`: the first `ncat + 1` are the category areas (`n = 0..ncat`), then
-      !! `ncat*ntrace` tracer contents.  With `Aref = sum of the category areas before` (the owned
-      !! area, to the extent the fractions sum to 1) the change of quantity `q` must satisfy
-      !! `|after - before| <= puny*max(|before|, floor_q)`, `floor_q = Aref` for an area and
-      !! `Aref*|before|/|area of its category|` for a tracer content (`Aref` times the category's
-      !! mean of that field): a category that holds almost nothing is allowed `puny*Aref*mean`,
-      !! which is what dropping the area-tracer content of its sub-`puny` cells costs, and a real
-      !! loss, far above that, still trips.  A non-finite total is a violation.  `worst_rel` is
-      !! the largest `|change|/max(|before|, floor_q)` (NaN if poisoned), `worst_q` its quantity.
-      !! The reference comparison (`transport_conservation_compare`) is unchanged for other users.
+       !! Conservation comparison with an absolute floor (host, a few scalars). Quantities as `transport_nquantities`:
+       !! the first `ncat + 1` are category areas, then `ncat*ntrace` tracer contents. With `Aref`, the sum of the
+       !! category areas before, the change of `q` must satisfy `|after - before| <= puny*max(|before|, floor_q)`,
+       !! `floor_q = Aref` for an area and `Aref*|before|/|area of its category|` for a tracer content. A nearly
+       !! empty category may thus lose `puny*Aref*mean` (the cost of dropping sub-`puny` cells), while a real loss
+       !! still trips. A non-finite total is a violation. `worst_rel` is the largest `|change|/max(|before|, floor_q)`
+       !! (NaN if poisoned), `worst_q` its quantity. `transport_conservation_compare` is unchanged.
       integer, intent(in) :: ncat, ntrace
       type(efp_t), intent(in) :: before(:), after(:)
       real(wp), intent(in) :: puny

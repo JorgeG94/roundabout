@@ -1,13 +1,7 @@
 !! CCSM3 sea-ice shortwave: category albedos and absorbed solar radiation (scalar kernels).
-!!
-!! **What this is.**  The two column-local arithmetic kernels of the CCSM3 shortwave scheme
-!! (Briegleb et al. 2004, NCAR/TN-463+STR): `ice_albedos_ccsm3` (thickness- and
-!! melt-dependent ice and snow albedos in the visible and near-IR bands) and
-!! `ice_absorbed_ccsm3` (the absorbed / penetrating / transmitted split and the Beer-law
-!! layer absorption).  They are `pure`, carry `!$acc routine seq`, hold no state and are
-!! callable from inside a `do concurrent` kernel.  The drivers, state and aggregation live in
-!! `rdb_ice_radiation` and `rdb_ice_sw_wiring`.
-!!
+!! `ice_albedos_ccsm3` (ice and snow albedos, visible and near-IR) and `ice_absorbed_ccsm3` (absorbed,
+!! penetrating and transmitted split, Beer-law layer absorption) follow Briegleb et al. (2004). Both are
+!! `pure`, `!$acc routine seq` and stateless. The drivers live in `rdb_ice_radiation` and `rdb_ice_sw_wiring`.
 ! SPDX-License-Identifier: BSD-3-Clause
 !
 ! Ported from CICE/Icepack (CICE Consortium, https://github.com/CICE-Consortium).
@@ -29,39 +23,21 @@
 ! Physics: Briegleb et al. (2004, NCAR/TN-463+STR); Maykut and Untersteiner
 ! (1971, JGR 76, 1550); Bitz and Lipscomb (1999, JGR 104, 15669).
 module rdb_ice_shortwave
-   !! Scalar CCSM3 albedo and absorbed-solar kernels.
-   !!
-   !! **Physics.**  Per ice category, with `hi` the mean ice thickness and `hs` the mean
-   !! snow thickness over the ice-covered area:
-   !!
-   !! * bare ice: `fh = min(atan(4 hi)/atan(4 ahmax), 1)`, `albedo = albice*fh + albocn*(1-fh)`,
-   !!   reduced by `dalb_mlt*fT` with `fT = min(-Tsfc/dT_melt - 1, 0)` (zero below -1 degC,
-   !!   linear to -1 at 0 degC) and floored at the ocean albedo;
-   !! * snow (only if `hs > puny`): cold snow albedo less `dalb_mltv*fT` (visible) or
-   !!   `dalb_mlti*fT` (near-IR); snow cover fraction `asnow = hs/(hs + snowpatch)`;
-   !! * direct and diffuse albedos are identical in this scheme, so only visible and
-   !!   near-IR albedos exist;
-   !! * all near-IR and the snow-covered / reflected-out part of the visible is absorbed
-   !!   at the surface; a fraction `i0vis` of the bare-ice visible absorbed flux penetrates
-   !!   and is attenuated by Beer's law with extinction `kappav` (Maykut and Untersteiner
-   !!   1971); nothing is absorbed inside the snow.
-   !!
-   !! **Energy identity.**  `SW_in = reflected + fswsfc + fswint + fswthru` and
-   !! `sum_k Iswabs(k) = fswint`, by construction (telescoping layer transmittances).
-   !!
-   !! **Conventions.**  Temperatures in degC (`Timelt = 0`), fluxes in W/m2 over the
-   !! ice-covered area of the category, layer index `k = 1` is the TOP ice layer (Icepack
-   !! order, the documented exception to the ocean's bottom-up rule).  The caller guards
-   !! `aicen > puny` (an empty category has albedo `ICE_ALBOCN` and zero fluxes) and
-   !! supplies finite `Tsfc`.
-   !!
-   !! **Transcendentals.**  `exp` and `atan` come from the safe-math included bodies
-   !! (`rdb_sm_exp`, `rdb_sm_atan`).  `atan(4 ahmax)` is per configuration, not per cell:
-   !! compute it ONCE with `ice_albedo_fhtan` and pass it down as `fhtan`.  `ahmax = 0` divides
-   !! by zero here exactly as upstream; `ice_config_check` refuses it.
-   !!
-   !! **Band split of the transmitted light.**  `fswthru` is all visible; its direct/diffuse
-   !! parts are recoverable as `fswthru*swvdr/SW_v` and `fswthru*swvdf/SW_v` (identical albedos).
+   !! Scalar CCSM3 albedo and absorbed-solar kernels, per ice category (`hi` mean ice thickness, `hs`
+   !! mean snow thickness). Bare ice: `fh = min(atan(4 hi)/atan(4 ahmax), 1)`,
+   !! `albedo = albice*fh + albocn*(1-fh)`, reduced by `dalb_mlt*fT` with `fT = min(-Tsfc/dT_melt - 1, 0)`
+   !! and floored at the ocean albedo. Snow (only if `hs > puny`): cold snow albedo less `dalb_mltv*fT`
+   !! (visible) or `dalb_mlti*fT` (near-IR), cover `asnow = hs/(hs + snowpatch)`. Direct and diffuse
+   !! albedos are identical. Near-IR and snow-covered visible is absorbed at the surface; a fraction
+   !! `i0vis` of bare-ice visible penetrates and is attenuated by Beer's law with extinction `kappav`
+   !! (Maykut and Untersteiner 1971); nothing is absorbed inside the snow.
+   !! Energy identity: `SW_in = reflected + fswsfc + fswint + fswthru` and `sum_k Iswabs(k) = fswint`.
+   !! Conventions: degC (`Timelt = 0`), W/m2 over the category's ice-covered area, `k = 1` is the TOP
+   !! layer (Icepack order, the exception to the ocean's bottom-up rule). The caller guards
+   !! `aicen > puny` and supplies finite `Tsfc`. `exp` and `atan` are the safe-math bodies (`rdb_sm_exp`,
+   !! `rdb_sm_atan`). `atan(4 ahmax)` is per configuration: compute it once with `ice_albedo_fhtan` and
+   !! pass `fhtan`. `ahmax = 0` divides by zero, as upstream; `ice_config_check` refuses it.
+   !! `fswthru` is all visible; its direct and diffuse parts are `fswthru*swvdr/SW_v` and `fswthru*swvdf/SW_v`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp

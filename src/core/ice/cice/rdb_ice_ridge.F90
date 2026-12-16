@@ -19,35 +19,18 @@ module rdb_ice_ridge
    ! Elizabeth C. Hunke (LANL).
    ! Physics: Rothrock (1975, JGR 80 4514); Hibler (1979, JPO 9 817).
    !
-   !! **`ice_compute_strength`.**  Fills `strength(i,j)` [N/m] over the index
-   !! window `(is:ie, js:je)` (halo cells included when the caller widens the
-   !! window: each cell is computed locally from the state it is given, no
-   !! exchange) from the category state, one `do concurrent` work item per cell
-   !! calling `ice_strength_cell`.  A cell outside `wet_mask`, or empty
-   !! (`aice <= puny`: open ocean, skipped), gets exactly zero.  The test is
-   !! explicit (`ieee_is_nan(aice) .or. aice > puny`) so a NaN `aice` is NOT skipped and reaches the cell kernel's
-   !! non-finite guard.  Per-cell error bits are ORed into `ice_err`.  The
-   !! dynamics' own ice mask (`dyn_area_min`, mass) is applied by the caller.
-   !! All arrays must be device-resident on the offload build.
-   !!
-   !! **`ice_step_ridge`.**  The ridging step of one dynamics step, run right after the transport
-   !! and before the next aggregation or thermodynamics: ONE `do concurrent` over the owned WET
-   !! cells, whose body is the ridging cell kernel (`ice_ridge_ice_cell`, `rdb_ice_ridge_shift`)
-   !! followed, in the same thread, by the clean-up cell kernel (`ice_cleanup_itd_cell`; thermodynamic
-   !! step `ndtd dt`, rebin on, area limit on, the cell aggregates refreshed once).  Cells are
-   !! independent, so this is bitwise the two-launch sequence ridge sweep then clean-up sweep, with one
-   !! launch and one read of the state.  A land cell is not touched at all (its `Tf` may be anything,
-   !! its aggregates are not refreshed, `niter = 0`).  A cell that ALREADY carries a fatal error bit on entry
-   !! is skipped (ridging and clean-up), and so is the clean-up of a cell whose ridging raised a fatal bit:
-   !! the caller must stop the run on any fatal bit instead of using the cell.
-   !! Inputs: the deformation rates `rdg_conv`, `rdg_shear` [1/s] of the same step (two `(nx,ny)` fields the
-   !! dynamics must keep alive across the transport), `dt` the dynamics step, `ndtd` the subcycle count:
-   !! it MUST be 1 (`ok = .false.` and nothing touched otherwise, as for an invalid ridging parameter set,
-   !! `ncat` outside `1..ICE_NCAT_MAX`, or `dt <= 0`; checked once per call at entry, never in the launch).
-   !! It updates the category state in place and ADDS to `fresh` (snow thrown into the ocean, plus the
-   !! clean-up zaps), `fsalt` (the zaps only), `fhocn`, and to the diagnostics `dardg1dt`, `dardg2dt`,
-   !! `dvirdgdt`, `opening`; `niter(i,j)` is the number of ridging passes (0: early-out, land or skipped).
-   !! The pass-count histogram bit (`ICE_ERR_RIDGE_PASSES`) is set by the step sequencer from `niter` (`ice_step_ridge`).
+   !! **`ice_compute_strength`** fills `strength(i,j)` [N/m] over the index window `(is:ie, js:je)`, one
+   !! `do concurrent` item per cell, each computed from the state it is given (no exchange). Cells outside
+   !! `wet_mask`, or with `aice <= puny`, get exactly zero. A NaN `aice` is not skipped; it reaches the
+   !! cell's non-finite guard. Error bits are ORed into `ice_err`; the dynamics' ice mask is applied by the caller.
+   !! **`ice_step_ridge`** runs one ridging step after transport: ONE `do concurrent` over owned wet cells,
+   !! each running the ridging kernel then the clean-up kernel (`ndtd dt`), bitwise the two-launch sequence.
+   !! Land cells are not touched. Cells already carrying a fatal bit are skipped; the caller must stop the
+   !! run on any fatal bit.
+   !! Inputs: `rdg_conv`, `rdg_shear` [1/s] and `dt`; `ndtd` MUST be 1, and an invalid parameter set,
+   !! `ncat` or `dt <= 0` is refused with `ok = .false.` and nothing touched. Updates the state in place and
+   !! ADDS to `fresh`, `fsalt`, `fhocn` and the diagnostics `dardg1dt`, `dardg2dt`, `dvirdgdt`, `opening`.
+   !! `niter(i,j)` counts ridging passes.
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX

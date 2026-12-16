@@ -1,76 +1,29 @@
 !! One-shot SIS2 -> Icepack ice-state conversion (roundabout-original; host code).
 module rdb_ice_restart_convert
-   !! `ice_restart_convert_sis2` turns the SIS2-derived category state
-   !! (`rdb_ice_state`: `part_size`, `m_ice`, `m_snow`, `enth_ice`, `sal_ice`,
-   !! `enth_snow`) into the Icepack state of `ice_cice_state_t` (`aicen`,
-   !! `vicen`, `vsnon`, `Tsfcn`, `qicen`, `sicen`, `qsnon`).  It is plain-array,
-   !! HOST-ONLY set-up code that runs ONCE at start-up before the device map, so
-   !! nothing here is a kernel: no `do concurrent`, no directives.
-   !!
-   !! **What the SIS2 slot stores** (read from `rdb_ice_state`, not assumed).
-   !! `part_size(0:ncat)` (category 0 = open water; NOT maintained when
-   !! `ncat = 1`, the legacy lumped mode, where a cell is ice-covered with
-   !! concentration 1 iff `m_ice(1) > 0`); `m_ice`, `m_snow` [kg/m2] per unit
-   !! ICE-covered area (per CELL area in the lumped mode, which is the same
-   !! thing at concentration 1); `enth_ice`, `enth_snow` [J/kg] specific
-   !! enthalpy, layers BOTTOM-UP (`k = 1` at the ice base), equal-mass layers;
-   !! `sal_ice` [ppt] bulk salinity, same order.  No surface temperature is
-   !! stored (`tsurf_out` is scratch and not in the restart file).
-   !!
-   !! The SIS2 enthalpy side is Winton (2000, J. Atmos. Oceanic Technol. 17, 525-531).
-   !!
-   !! **Lumped mode.**  `ncat = 1` masses are per CELL area.  A film with
-   !! `m/rhoi < hi_min` (`p%thermo%hi_min`) becomes a partial cover
-   !! `aicen = m/(rhoi*hi_min)` of `hi_min`-thick ice, mass exact; thicker slabs
-   !! are concentration 1.
-   !!
-   !! **Dropped mass.**  Snow on a category with no ice, and categories below
-   !! `puny` after merging, are not carried; their mass is in
-   !! `mass_*_dropped`, so `in = out + dropped` holds to rounding.
-   !!
-   !! **Rules.**
-   !!  1. MASS is conserved: `vicen = a*m_ice/rhoi`, `vsnon = a*m_snow/rhos`
-   !!     with the Icepack densities of `p%c` (917 and 330), so the ice THICKNESS
-   !!     changes by `905/917 - 1 = -1.3 %` while `rhoi*vicen = a*m_ice` holds
-   !!     to rounding (within 2 ulp: one division and one multiplication).
-   !!  2. Layers are reversed to the Icepack TOP-DOWN order.  When the layer count
-   !!     differs the specific enthalpy and the salinity are remapped
-   !!     conservatively over normalised depth (overlap-weighted means of
-   !!     equal-mass layers, `ice_restart_remap_layers`; the layer mean is
-   !!     preserved exactly) BEFORE the temperature is recovered.
-   !!  3. Layer TEMPERATURE is preserved, not enthalpy: `T = ice_temp_from_en_s`
-   !!     of the (remapped) SIS2 enthalpy and bulk salinity, capped at the new
-   !!     layer's melting point, then `qicen = ice_q_from_T(T, sicen)` with the
-   !!     Icepack (Bitz-Lipscomb) relation and the Bitz-Lipscomb salinity
-   !!     profile (the SIS2 bulk salinity is discarded).  Snow likewise, with
-   !!     `ice_qsno_init_from_T`.  The heat content therefore CHANGES (different
-   !!     heat capacity, density, liquidus) and the relative change is REPORTED
-   !!     (`ice_convert_report_t`), never hidden.  Preserving T (not enthalpy) is the
-   !!     convention.
-   !!  4. `Tsfcn` = the snow temperature capped at `Timelt` where the category
-   !!     carries snow, else the top ice-layer temperature capped at `Timelt` (the
-   !!     surface temperature is not in the SIS2 restart; area-weighted on merge).
-   !!     SIS2 snow enthalpy is the Winton (2000) form (`enth_from_TS` at zero
-   !!     salinity); partially melted snow (the 0 degC plateau) becomes fully
-   !!     FROZEN snow at 0 degC under `ice_qsno_init_from_T`, a heat change that
-   !!     is part of the reported figure.
-   !!  5. Categories are re-binned on the NEW bounds `hin_max` by their mean
-   !!     thickness `h = vicen/aicen` (lower-inclusive bounds, so a thickness
-   !!     exactly ON a bound goes to the UPPER bin; above the top bound goes to the top category).  Old categories landing in one bin are
-   !!     merged: areas and volumes add, layer enthalpies and salinities are
-   !!     volume-weighted, `Tsfcn` area-weighted, so volume and energy are
-   !!     conserved by the merge.
-   !!  6. Total area above 1 (round-off or legacy) is rescaled to 1 keeping the
-   !!     volumes (thickness rises), counted in the report.  Categories with
-   !!     `aicen <= puny` or `vicen <= puny` after merging are cleaned to the
-   !!     empty value, counted as dropped; every empty category (and every land
-   !!     or open-water cell) carries EXACT zero `aicen/vicen/vsnon` and the same
-   !!     don't-care tracers as `ice_seed_uniform_impl` (it is called with
-   !!     `aice = 0` to fill them), so the two paths agree.
-   !!
-   !! Non-finite or negative input is REFUSED (`ierr`, outputs untouched).  All
-   !! cells, ghosts included, are converted cell by cell, so the result does not
-   !! depend on a decomposition.
+   !! `ice_restart_convert_sis2` turns the SIS2 category state (`rdb_ice_state`: `part_size`, `m_ice`,
+   !! `m_snow`, `enth_ice`, `sal_ice`, `enth_snow`) into the Icepack state of `ice_cice_state_t`. It is
+   !! host-only start-up code run once before the device map; nothing here is a kernel.
+   !! SIS2 stores `part_size(0:ncat)` (category 0 is open water; not maintained when `ncat = 1`, where a
+   !! cell is ice-covered iff `m_ice(1) > 0`), `m_ice`, `m_snow` [kg/m2] per ice-covered area, and
+   !! `enth_ice`, `enth_snow` [J/kg], `sal_ice` [ppt] per equal-mass layer, BOTTOM-UP. No surface
+   !! temperature is stored. The SIS2 snow enthalpy is Winton (2000).
+   !! Lumped mode (`ncat = 1`): a film with `m/rhoi < hi_min` becomes `aicen = m/(rhoi*hi_min)` of
+   !! `hi_min`-thick ice, mass exact; thicker slabs are concentration 1.
+   !! Rules: (1) mass is conserved, `vicen = a*m_ice/rhoi`, `vsnon = a*m_snow/rhos` with the Icepack
+   !! densities; thickness changes by about -1.3 % (917 vs 905). (2) Layers are reversed to Icepack
+   !! TOP-DOWN order; if the count differs, enthalpy and salinity are remapped conservatively over
+   !! normalised depth before the temperature is recovered. (3) Layer TEMPERATURE is preserved, not
+   !! enthalpy: `qicen` and `qsnon` are rebuilt from `T` (Bitz-Lipscomb salinity profile; SIS2 bulk
+   !! salinity is discarded), so heat content changes and the relative change is reported
+   !! (`ice_convert_report_t`). (4) `Tsfcn` is the snow temperature capped at `Timelt` where snow is
+   !! present, else the top ice-layer temperature; area-weighted on merge. (5) Categories are re-binned
+   !! on the new `hin_max` bounds by mean thickness `h = vicen/aicen` (lower-inclusive); merged bins
+   !! add areas and volumes and volume-weight layer enthalpies and salinities. (6) Total area above 1
+   !! is rescaled to 1 keeping volumes. Categories at or below `puny` are cleaned to exact zero and
+   !! counted as dropped, so `in = out + dropped` holds to rounding. Empty cells match
+   !! `ice_seed_uniform_impl`.
+   !! Non-finite or negative input is REFUSED (`ierr`, outputs untouched). Conversion is cell by cell,
+   !! so the result does not depend on decomposition.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NILYR_MAX

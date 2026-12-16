@@ -1,31 +1,17 @@
 !! Communication side of the CICE-port transport's decomposition seam (roundabout-original).
 module rdb_ice_transport_seam_comm
-   !! Binds `transport_seam_t` (`rdb_ice_transport_seam`, the standalone ice library) to the ocean's
-   !! communication layer and holds the one halo the transport needs that no existing routine
-   !! provides as a bundle: the category state ring.  Part of the MAIN library (it uses the ocean's
-   !! halo, fold and reductions).
-   !!
-   !! **`ice_transport_seam_bind`** fills a seam from the rank's boundary state: the collectives
-   !! (`halo_allreduce_*` over the compute communicator, an identity on one rank), `fold` from the
-   !! rank-local `bc%north_fold`, `fold_dist` from the ocean's fold dispatch
-   !! (`ocean_fold_is_distributed`: `px > 1`), and the fold-row pairing of a split fold through the
-   !! ocean's owner-routed fold exchange with its `row_shift` option: the ice's north-face flux
-   !! `N(i,j)` is stored at the row of its cell `j`, one below the y-face row of the same face, so
-   !! the exchange is told `row_shift = -1` and moves the fold-line row `ng+nj` as the v-face fold
-   !! line `ng+nj+1`, with the ocean's own rule (east half authoritative, west half the negated
-   !! mirror, a self-conjugate column zeroed).  The north ghost rows of the flux buffers are also
-   !! written by that exchange; nothing reads them.  The exchange buffers are reserved for the
-   !! widest batch at bind time, so the step allocates nothing.
-   !!
-   !! **`ice_halo_category_state`** refreshes the ghost ring of the category state and of `aice0`
-   !! (the cell-centred scalars `aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, aice0`): the
-   !! ocean's two-pass centre exchange on a split axis, the local periodic wrap (the kernel the single-rank
-   !! hooks always used) on one rank; a wall edge keeps its ghosts, and then, on the north fold row, the tripolar fold as a plain
-   !! copy (scalars: no sign).  **`ice_halo_centre_pair`** is the same refresh for a TRUE-VECTOR pair held at cell
-   !! centres (the T-cell wind stress the face hand-off averages): its fold negates both components
-   !! (`ocean_fold_wrap_centre_vector_pair`, one exchange group on a split fold row); a scalar copy there would hand
-   !! the north-face stress of the fold row the wrong sign.  It is the multi-rank form of the single-rank wrap of
-   !! `rdb_ice_cice_hooks` and is what the transport asks for before its call (two rings valid).
+   !! Binds `transport_seam_t` (`rdb_ice_transport_seam`) to the ocean's communication layer and holds the
+   !! category state ring the transport needs. Part of the MAIN library (it uses the ocean's halo, fold and reductions).
+   !! **`ice_transport_seam_bind`** fills a seam from the rank's boundary state: the collectives (`halo_allreduce_*`,
+   !! identity on one rank), `fold` from `bc%north_fold`, `fold_dist` from `ocean_fold_is_distributed` (`px > 1`),
+   !! and the fold-row pairing through the ocean's owner-routed fold exchange with `row_shift = -1`, since the ice's
+   !! north-face flux `N(i,j)` sits one row below the y-face row of the same face. Exchange buffers are reserved at
+   !! bind time, so the step allocates nothing.
+   !! **`ice_halo_category_state`** refreshes the ghost ring of the category state and `aice0` (cell-centred scalars):
+   !! the ocean's centre exchange on a split axis, the local periodic wrap on one rank, and on the north fold row the
+   !! tripolar fold as a plain copy (no sign). **`ice_halo_centre_pair`** does the same for a TRUE-VECTOR pair at cell
+   !! centres (the T-cell wind stress): its fold negates both components, since a scalar copy would give the north-face
+   !! stress of the fold row the wrong sign. The transport asks for both before its call (two rings valid).
    use, intrinsic :: iso_fortran_env, only: int64, int32
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t
