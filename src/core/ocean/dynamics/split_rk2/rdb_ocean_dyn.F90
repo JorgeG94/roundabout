@@ -191,101 +191,37 @@ module rdb_ocean_dyn
    ! Outer split-explicit time-scheme selector (`[ocean.bt]
    ! split_scheme`, SPEC §4 S3/S4).
    integer, parameter, public :: SPLIT_SCHEME_SSP_RK2 = 0
-      !! Two identical stages + SSP average (`[ocean.bt] split_scheme
-      !! = "ssp_rk2"`).  **EXPERIMENTAL** — a label on the ANSWER, not a
-      !! deprecation: the path is fully supported, fully tested, and the
-      !! stability suite runs an `ssp_rk2` twin of every case whose
-      !! input does not pin a scheme.  It has the widest envelope
-      !! (every vcoord including `eulerian_z`, wet/dry,
-      !! `dt_tracer_advect_ratio > 1`) and is the only scheme wired
-      !! through the windowed tracer-advection path, which is why six
-      !! shipped inputs pin it.
-      !!
-      !! **What it costs you, measured.**  The two-stage average amplifies
-      !! an internal gravity wave by `√(1 + (ω·dt)⁴/4)` per step, so it
-      !! MANUFACTURES energy from a motionless stratified state.  On
-      !! `validation_examples/ocean/eady/resting_stratified_channel.toml`
-      !! — a flat-bottomed periodic channel at rest, stably stratified,
-      !! seeded with ±0.5 mK of noise and then left alone, with NO energy
-      !! source of any kind — En reaches **2.992E-05 m²/s² by day 25**
-      !! (7.7 mm/s of current out of nothing) and is still climbing on a
-      !! 2.5-day e-folding.  `pred_corr` on the identical file holds
-      !! **1.739E-09** (17 000× less, 83-day e-folding).  The cause is
-      !! the OUTER time splitting and nothing else: substituting the
-      !! Coriolis form (`sadourny_hk`, `sadourny_energy`), the ALE remap
-      !! (`vcoord = sigma`) and the PGF form (`fv_lite`) each moves the
-      !! answer by < 0.1 % — all three EXONERATED; `eady_dT_dz = 0` drops
-      !! En 119×, and REMOVING the lateral viscosity RAISES it —
-      !! viscosity damps the mode, it is not its source.
-      !!
-      !! Practically: the error is a gravity-wave-scale numerical noise
-      !! floor that grows with `(ω·dt)⁴`, so it is set by how hard you
-      !! push `dt` against the internal-wave period.  A forced,
-      !! energetic, viscous configuration runs decades above that floor
-      !! and never notices it; a quiescent, weakly-damped or long
-      !! spin-up one does, and there the manufactured energy IS the
-      !! signal.  Carried as a scoped XFAIL on
-      !! `resting_stratified_channel__ssp_rk2`.
+       !! Two identical stages + SSP average (`[ocean.bt] split_scheme`,
+       !! `"ssp_rk2"`).  **EXPERIMENTAL**: a label on the answer, not a
+       !! deprecation.  Widest envelope (every vcoord, wet/dry, tracer ratio
+       !! > 1) and the only scheme on the windowed tracer-advection path.
+       !!
+       !! Costs energy: the two-stage average amplifies internal gravity
+       !! waves by `sqrt(1 + (omega*dt)**4/4)` per step, so it manufactures
+       !! energy from a motionless state (outer time splitting is the cause).
+       !! Scoped XFAIL on `resting_stratified_channel__ssp_rk2`.
    integer, parameter, public :: SPLIT_SCHEME_PRED_CORR = 1
-      !! MOM6 predictor-corrector: off-centred predictor at `pc_be·dt`,
-      !! slow tendencies on the `u_av`/`h_av` step time-means, ONE
-      !! prognostic update in the corrector, forward-backward
-      !! gravity-wave pairing.  **The DEFAULT** (`[ocean.bt]
-      !! split_scheme = "pred_corr"`, since 2026-09-14).
+      !! MOM6 predictor-corrector: off-centred predictor at `pc_be*dt`, one
+      !! prognostic corrector update, forward-backward gravity-wave pairing.
+      !! **The DEFAULT** (`[ocean.bt] split_scheme = "pred_corr"`).
       !!
-      !! Neutrally stable to `ω·dt = 2`, so it does not have the
-      !! resting-state growth described above (17 000× less on the same
-      !! file) and it lifts the internal-wave `dt` ceiling.  It costs
-      !! about 7 % more wall time per step than `ssp_rk2` — not a
-      !! different order.  `validate_config` refuses it fail-loud
-      !! outside its v1 envelope (`eulerian_z`, wet/dry,
-      !! `dt_tracer_advect_ratio > 1`) rather than degrading silently;
-      !! those configurations must pin `ssp_rk2`.
+      !! Neutrally stable to `omega*dt = 2` (no resting-state growth).  Refused
+      !! fail-loud by `validate_config` outside its v1 envelope (`eulerian_z`,
+      !! wet/dry, `dt_tracer_advect_ratio > 1`); those must pin `ssp_rk2`.
       !!
-      !! **Was renamed twice.**  This scheme shipped as `"mom6_pc"`,
-      !! then briefly as `"split_rk2"` — a name that collided with
-      !! `dynamics/split_rk2/`, the directory holding the outer-loop
-      !! machinery of BOTH schemes, so it named the family as well as
-      !! one member.  An input still carrying EITHER dead spelling
-      !! fails loud naming `pred_corr` (`nml_enum`'s `retired` list),
-      !! never silently falls back to a default.
+      !! Dead spellings `"mom6_pc"` and `"split_rk2"` also fail loud, naming
+      !! `pred_corr` (`nml_enum`'s `retired` list).
 
    type :: ocean_dyn_t
       logical :: is_init = .false.
          !! True between `init` and `destroy`.  Prefer this to
          !! `allocated(...)` — tracks GPU device attachment too.
       integer :: split_scheme = SPLIT_SCHEME_PRED_CORR
-         !! Outer time-scheme selector (see the module constants).  Kept in
-         !! step with the `[ocean.bt] split_scheme` default in
-         !! `rdb_config.F90` — `ocean_setup` assigns this field from the
-         !! config on BOTH branches (`rdb_ocean_setup.F90`, "SPEC S3"), so no
-         !! production run reads this value, but a bare `ocean_dyn_t` built by
-         !! a unit test inherits it and a divergence would have the Fortran
-         !! suite exercising a scheme the model does not ship by default.
+         !! Outer time-scheme selector (see the module constants).  Must match
+         !! the `[ocean.bt] split_scheme` default in `rdb_config.F90`: production
+         !! takes it from the config in `ocean_setup` (`rdb_ocean_setup.F90`),
+         !! but a bare `ocean_dyn_t` (unit tests) inherits this initialiser.
          !! The two have diverged before; change them in the same commit.
-         !!
-         !! **Why the default moved (2026-09-14).**  `ssp_rk2` grows
-         !! internal gravity waves out of a stratified REST state — En
-         !! 2.992E-05 against pred_corr's 1.739E-09 at day 25 on
-         !! `resting_stratified_channel.toml`, 17 000× — and the three
-         !! things that kept the predictor-corrector off the default are
-         !! all closed: the land-mask NaN (the fast-loop Coriolis
-         !! reference was evaluated on the stage-entry `u^n` while the
-         !! slow Coriolis used `u_av`; see `set_cor_ref_velocity`), the
-         !! `nz = 1` vdiff tridiagonal defect, and SEVEN GPU-only
-         !! unit-test failures — `periodic`, `obc_baroclinic`,
-         !! `dyn_split`, `ice_restart`, `wetdry` (non-finite within 1-5
-         !! steps), plus `restart` bit-exactness and uniform-`p_surf`
-         !! gauge invariance — which had ONE cause, and it was not scheme
-         !! semantics: `scratch_3d_buffer_t` attached its payload with
-         !! `!$acc enter data create`, which carries no host value, and
-         !! the pred_corr PREDICTOR deliberately reads
-         !! `hv%du_visc`/`dv_visc` without recomputing them (MOM6's
-         !! `diffu(u[n-1])` reuse).  At step 1 there is no previous
-         !! producer, so the host read the zero `init` promised and the
-         !! device read the allocator's leftovers.  `enter_data` now
-         !! device-zeroes the payload (`rdb_test_scratch_3d_device` is the
-         !! gate), and `ctest -R rdb` is 187/187 on BOTH toolchains.
       real(wp) :: pc_be = 0.6_wp
          !! pred_corr predictor fraction (MOM6 `BE`, 0.6 in the control
          !! run): the predictor advances the provisional velocity to
@@ -380,17 +316,12 @@ module rdb_ocean_dyn
          !! bit-identical; when on, waits the device + reduces at each
          !! phase seam — the first-diverging-operator attribution probe.
       logical :: accel_visc_rem = .false.
-         !! MOM6 `MOM_dynamics_split_RK2` parity: attenuate the slow
-         !! EXPLICIT accelerations by the per-layer viscous remnant —
-         !! `u_new = u_entry + visc_rem·(u_applied − u_entry)` after the
-         !! CorAdv/PGF/hvisc/drag applies, before the BT correction —
-         !! so friction-dominated near-massless layers cannot receive a
-         !! full-strength dt·F kick (the 2026-07-28 forensics: explicit
-         !! force × dt on outcropped mm-layers is the dt=800 blow-up
-         !! injector; the fold/vdiff mopped ±30 m/s per stage until
-         !! escape).  `[ocean.vdiff] accel_visc_rem` — RETIRED (D1
-         !! follow-up): no MOM6 state-update equivalent, fail-loud at
-         !! configure.  Default off ⇒ bit-identical.  Split path only (v1).
+         !! MOM6 `MOM_dynamics_split_RK2` parity: attenuate the slow explicit
+         !! accelerations by the per-layer viscous remnant, `u_new = u_entry +
+         !! visc_rem*(u_applied - u_entry)`, after the CorAdv/PGF/hvisc/drag
+         !! applies and before the BT correction.  Split path only (v1).
+         !! `[ocean.vdiff] accel_visc_rem` is RETIRED (no MOM6 equivalent):
+         !! fail-loud at configure.  Default off is bit-identical.
       real(wp), allocatable :: avr_u0(:, :, :)
       real(wp), allocatable :: avr_v0(:, :, :)
          !! accel_visc_rem stage-entry velocity snapshots.  Eagerly
@@ -473,20 +404,14 @@ module rdb_ocean_dyn
 contains
 
    subroutine ocean_porous_refresh(grid, metrics, ms)
-      !! Recompute the porous-barrier layer-averaged open-area fractions
-      !! from the current layer thicknesses.  No-op (and untouched
-      !! placeholder arrays) when `[ocean.porous] enable` is off.
+      !! Recompute the porous-barrier layer-averaged open-area fractions from
+      !! the current layer thicknesses.  No-op (placeholder arrays untouched)
+      !! when `[ocean.porous] enable` is off.
       !!
-      !! Cadence: ONCE PER OUTER STEP, before the RK2 stages — the
-      !! fractions are then held fixed across both stages.  That is
-      !! MOM6's cadence (`porous_widths_layer` runs in `step_MOM` ahead
-      !! of the dynamics call and the porous type enters the split-RK2
-      !! driver `intent(in)`), and it keeps the widths consistent between
-      !! the two stages' continuity and Coriolis transports.
+      !! Once per outer step, before the RK2 stages, so the fractions are held
+      !! fixed across both stages (as in MOM6 `porous_widths_layer`).
       !!
-      !! Device-side `do concurrent`: every array it touches is already
-      !! mapped by `ocean_metrics_enter_data` / the multilayer state, so
-      !! there is no host round-trip and nothing to allocate.
+      !! Device-side: every array is already mapped; no allocation.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(inout) :: metrics
       type(multilayer_state_t), intent(in) :: ms
@@ -560,17 +485,13 @@ contains
    end subroutine ocean_dyn_init
 
    pure function ocean_dyn_is_thermo_step(this) result(yes)
-      !! Returns `.true.` if the thermodynamic / tracer kernels should
-      !! fire on this outer step.  `dt_therm_ratio <= 1` (default) →
-      !! always true (every step is a thermo step, bit-identical to
-      !! prior behaviour).  `ratio >= 2` → fires every Nth step,
-      !! aligned to `outer_step_count = 0` for the IC snapshot
-      !! (`diabatic_first`, default) or, with `diabatic_first = .false.`,
-      !! on the LAST step of each interval (`outer_step_count + 1` a
-      !! multiple of N: steps `N, 2N, ...`).  The same function of the
-      !! counter is read post-increment by the engine's ice/flux block, so
-      !! there the fluxes for the interval-end thermo step are prepared
-      !! after step `N-1`.
+      !! True if the thermodynamic / tracer kernels fire on this outer step.
+      !! `dt_therm_ratio <= 1` (default): every step.  `ratio >= 2`: every Nth
+      !! step, aligned to `outer_step_count = 0` (`diabatic_first`, default),
+      !! or with `diabatic_first = .false.` on the last step of each interval
+      !! (steps `N, 2N, ...`).  The engine's ice/flux block reads the same
+      !! counter post-increment, so fluxes for the interval-end step are
+      !! prepared after step `N-1`.
       class(ocean_dyn_t), intent(in) :: this
       logical :: yes
       if (this%dt_therm_ratio <= 1) then
@@ -625,20 +546,14 @@ contains
    end function ocean_dyn_therm_dt
 
    pure function ocean_dyn_is_tracer_advect_step(this) result(yes)
-      !! `.true.` when the windowed horizontal tracer-advect drain closes a
-      !! window on the current outer step.  Evaluated before the step's own
-      !! `outer_step_count` increment, so the step number is `count + 1` and
-      !! the drain fires on steps `ratio, 2*ratio, ...` counted from the
-      !! start (or restart) -- every window is exactly `ratio` steps long.
-      !! `ratio <= 1` => never (the every-step bypass owns that case).
+      !! True when the windowed tracer-advect drain closes a window on this outer
+      !! step.  Evaluated before the step's counter increment, so the drain fires
+      !! on steps `ratio, 2*ratio, ...` and every window is `ratio` steps long.
+      !! `ratio <= 1` never fires (the every-step bypass owns that case).
       !!
-      !! Ordering with the thermo work: the pre-step thermo kernels
-      !! (`is_thermo_step`, count `mod N == 0`, step `1, N+1, ...`) lead the
-      !! interval they cover; the interval's END (steps `N, 2N, ...`) is
-      !! where the window closes, the drain fires, and `is_remap_step`
-      !! relayers.  The config constraint `mod(dt_therm_ratio,
-      !! dt_tracer_advect_ratio) == 0` makes every remap step a drain step,
-      !! and the drain runs before the remap in the step body.
+      !! Thermo steps (`count mod N == 0`) lead their interval; the drain and
+      !! `is_remap_step` close it.  `mod(dt_therm_ratio, dt_tracer_advect_ratio)
+      !! == 0` (config) makes every remap step a drain step.
       class(ocean_dyn_t), intent(in) :: this
       logical :: yes
       if (this%dt_tracer_advect_ratio <= 1) then
@@ -699,18 +614,14 @@ contains
    end function drain_post_weight
 
    subroutine ocean_dyn_flush_tracer_window(grid, metrics, dyn, ct, ms, bc)
-      !! Mandatory end-of-segment flush of the windowed tracer-advect
-      !! accumulators (spec §(c) — MOM6's `n == n_max`).  Drains any OPEN
-      !! accumulation window (`t_dyn_rel_adv > 0`) so no Lagrangian-advanced
-      !! `h_layer` is ever paired with FROZEN `c` at an output write, a
-      !! restart checkpoint, or the end of a run segment whose length is not
-      !! an exact multiple of `dt_tracer_advect_ratio`.
+      !! Mandatory end-of-segment flush of the windowed tracer-advect accumulators
+      !! (spec §(c), MOM6's `n == n_max`).  Drains any OPEN window so no
+      !! Lagrangian-advanced `h_layer` is paired with FROZEN `c` at an output
+      !! write, a restart checkpoint or a segment end that is not a multiple of
+      !! `dt_tracer_advect_ratio`.
       !!
-      !! Hard no-op at `dt_tracer_advect_ratio <= 1` (ratio = 1 never
-      !! accumulates ⇒ `t_dyn_rel_adv` stays 0 ⇒ bit-identical).  Idempotent:
-      !! the drain resets the accumulators + clock, so a redundant flush over
-      !! an already-empty window reconstructs `hprev = h_end` (div of the
-      !! zeroed accumulators) and drains zero transport — an exact no-op.
+      !! No-op at `dt_tracer_advect_ratio <= 1`.  Idempotent: a redundant flush
+      !! over an empty window drains zero transport.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_dyn_t), intent(in) :: dyn
@@ -731,27 +642,16 @@ contains
    end subroutine ocean_dyn_flush_tracer_window
 
    pure function isopycnal_vanish_tol(angstrom_h, pd_floor) result(tol)
-      !! Shared vanish-tolerance for Phase-2/3 kernels: the layer is
-      !! considered vanished when its thickness is at or below this value.
-      !! Defined as max(angstrom_h, H_VANISHED) so both the physical
-      !! floor (Phase 1) and the skip/merge marker are covered by a
-      !! single threshold.  Providing this as a `pure` helper ensures
-      !! Phase 2 (`reset_vanished_layer_velocities`) and Phase 3
-      !! (`apply_velocity_truncation` gate + `compute_max_cfl` gate)
-      !! cannot drift in their vanish definition.
+      !! Shared vanish tolerance for Phase-2/3 kernels: a layer is vanished when
+      !! its thickness is at or below `max(angstrom_h, H_VANISHED)`.  A `pure`
+      !! helper so Phase 2 (`reset_vanished_layer_velocities`) and Phase 3
+      !! (`apply_velocity_truncation`, `compute_max_cfl`) cannot drift apart.
       !!
-      !! **`pd_floor` — the floor/tolerance collision fix (pdc 2c7ad0a1).**
-      !! Positive-definite continuity holds every floored layer at
-      !! `h >= h_lim = angstrom_h`, so a floored (dynamically dead) layer
-      !! sits AT or just-above the plain `max(angstrom_h, H_VANISHED) =
-      !! angstrom_h` tolerance — and the `h <= tol` guards then classify it
-      !! LIVE, leaving phantom maxvel velocities that the CFL clip can't
-      !! reach and that pin the panic MaxCFL (600² spoon, day-16 2.4696).
-      !! When `pd_floor = .true.` (PD active, `angstrom_h > H_VANISHED`)
-      !! the tolerance is lifted to `angstrom_h + H_VANISHED` — strictly
-      !! ABOVE the floor it now rests on — so the at-floor band
-      !! `[h_lim, h_lim + H_VANISHED]` reads as vanished.  `pd_floor`
-      !! absent / .false. ⇒ unchanged ⇒ bit-identical.
+      !! `pd_floor` (PD continuity active, `angstrom_h > H_VANISHED`): PD holds
+      !! floored layers at `h = angstrom_h`, which the plain tolerance would call
+      !! LIVE, leaving phantom maxvel velocities the CFL clip cannot reach.  The
+      !! tolerance is lifted to `angstrom_h + H_VANISHED`.  Absent or `.false.`
+      !! is unchanged.
       real(wp), intent(in) :: angstrom_h
          !! Phase-1 floor (m); 0.0 when Phase 1 is off.
       logical, intent(in), optional :: pd_floor
@@ -825,26 +725,15 @@ contains
 
    subroutine ocean_dyn_enable_bt_wide(dyn, grid, metrics, f_corner, refresh_widths, &
                                        ring_poison, eta_forcing_on)
-      !! Allocate, initialise, and GPU-attach the wide-halo shadow state
-      !! from `dyn%bt_halo` (already set by the caller).
+      !! Allocate, initialise, and GPU-attach the wide-halo shadow state from
+      !! `dyn%bt_halo` (set by the caller).  `metrics` and `f_corner` (host) are
+      !! copied in by offset plus one host-side wide exchange in `bt_wide%init`,
+      !! before `bt_wide%enter_data` moves them to the device.
       !!
-      !! The wide metrics and `f_corner` are filled from their OWNERS --
-      !! `metrics` / `f_corner`, the model's own final host arrays (land
-      !! mask, wall-ghost zeros, file metrics, closed-face / porous widths) --
-      !! by an offset copy and one host-side wide exchange inside
-      !! `bt_wide%init`, before `bt_wide%enter_data` copies them to the device.
-      !!
-      !! Preconditions:
-      !!   - `dyn%init` has been called.
-      !!   - `dyn%enter_data` has been called (bt_work is on the GPU; we add
-      !!     bt_wide to the same GPU context).
-      !!   - `dyn%bt_halo > 0`.
-      !!   - the halo module is initialised and reserved for `ng_wide`.
-      !!   - `metrics` and `f_corner` are final on the HOST.
-      !!
-      !! Odd bt_halo is rounded DOWN to even (with a warning).
-      !! ng_wide = nghost + bt_halo must be <= min(nx_phys, ny_phys)
-      !! (fail-loud: the wide halo must fit inside the local domain).
+      !! Preconditions: `dyn%init` and `dyn%enter_data` called; `dyn%bt_halo > 0`;
+      !! halo module initialised for `ng_wide`; `metrics` and `f_corner` final on
+      !! the host.  Odd `bt_halo` is rounded DOWN to even (warning).
+      !! `ng_wide = nghost + bt_halo` must be <= min(nx_phys, ny_phys) (fail-loud).
       type(ocean_dyn_t), intent(inout) :: dyn
          !! Dynamics state; `bt_halo` must be set before calling.
       type(hgrid_t), intent(in) :: grid
@@ -888,33 +777,15 @@ contains
    end subroutine ocean_dyn_enable_bt_wide
 
    pure subroutine ocean_dyn_step_barotropic(grid, metrics, dyn, cor, ct, bs, dt)
-      !! Public only for the unit-test suite (no production module imports it);
-      !! ignore when developing production code in other modules.
-      !! Unsplit SSP-RK2 (Heun's method) outer step on the barotropic
-      !! C-grid state.  Couples continuity-PPM (h-update) and the
-      !! Sadourny Coriolis-advection tendency (u, v update) into one
-      !! second-order-accurate step.
+      !! Public only for the unit-test suite (no production module imports it).
+      !! Unsplit SSP-RK2 (Heun) outer step on the barotropic C-grid state:
+      !! continuity-PPM (h-update) and Sadourny Coriolis-advection (u, v) in one
+      !! second-order step.  Shu-Osher form:
+      !!   u^(1)   = u^n + dt * L(u^n)
+      !!   u^(n+1) = 1/2 * u^n + 1/2 * (u^(1) + dt * L(u^(1)))
       !!
-      !! SSP-RK2 (Shu-Osher form):
-      !!   u^(1)    = u^n + dt * L(u^n)
-      !!   u^(n+1)  = 1/2 * u^n + 1/2 * (u^(1) + dt * L(u^(1)))
-      !!
-      !! In our code:
-      !!   1. Save u^n into the *_0 buffers on `bs`.
-      !!   2. Stage 1: compute continuity flux divergence and the
-      !!      Sadourny momentum tendency at u^n, apply both as a
-      !!      forward-Euler step.  State is now u^(1).
-      !!   3. Stage 2: compute tendencies at u^(1), apply another
-      !!      forward-Euler step.  State is u^(1) + dt * L(u^(1)).
-      !!   4. RK2 average: state <- 1/2 * (u_0 + state).
-      !!
-      !! Errors per step are O(dt^3); compared to plain FE, the
-      !! inertial-oscillator amplitude growth drops from O(dt^2) per
-      !! step to O(dt^4) per step.  At f*dt = 0.01 over 157 steps the
-      !! magnitude error drops from ~0.8% (FE) to ~2e-7 (RK2).
-      !!
-      !! `dyn` carries diagnostic state (step counter, CFL, KE) for
-      !! the outer step; Phase 4a only bumps `outer_step_count`.
+      !! Each stage is a forward-Euler step; the average is taken against the
+      !! `_0` buffers saved on `bs`.  Local error is O(dt^3) per step.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_dyn_t), intent(inout) :: dyn
@@ -972,32 +843,15 @@ contains
    subroutine ocean_dyn_step(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, bc, t, td, &
                              cav, &
                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! Multilayer extension of `ocean_dyn_step_barotropic`.  One
-      !! SSP-RK2 outer step that orchestrates the full per-layer
-      !! dynamical core:
+      !! One SSP-RK2 outer step of the full per-layer dynamical core: EOS,
+      !! continuity-PPM, Sadourny Coriolis-advection, Montgomery PGF, Laplacian
+      !! hvisc, bottom drag, surface stress, horizontal and vertical (Eulerian-z)
+      !! tracer advection, then the applies.  The two stages save the prognostic
+      !! state into the `*_0` buffers and average with it at the end.
       !!
-      !!   EOS  → continuity-PPM  → Sadourny Coriolis-adv
-      !!        → Mont pressure-force  → Laplacian hvisc
-      !!        → bottom drag  → surface stress
-      !!        → horizontal tracer advection
-      !!        → diagnose w  → vertical tracer advection (Eulerian z)
-      !!        → applies
-      !!
-      !! Each stage runs every compute kernel in sequence, then the
-      !! apply step.  The two SSP-RK2 stages save the prognostic
-      !! state into the *_0 buffers (h_layer0, u_face_x_layer0,
-      !! v_face_y_layer0, plus c0 on every registered tracer),
-      !! run two full FE substeps, and average with the saved
-      !! state to recover the second-order-accurate result.
-      !!
-      !! The Coriolis parameter lives on the `coriolis_adv_t` slot
-      !! as `f_corner(:, :)` (C-grid corners).  Defaults to a uniform
-      !! `f_0` at init; call `cor%set_beta_plane(grid, f_0, beta, y_ref)`
-      !! for the beta-plane variant `f(y) = f_0 + beta*(y - y_ref)`.
-      !!
-      !! Caller passes the individual slots rather than the full
-      !! `ocean_state_t` to avoid a circular module dependency
-      !! (rdb_ocean_state already `use`s rdb_ocean_dyn).
+      !! Coriolis is `f_corner(:, :)` on the `coriolis_adv_t` slot (C-grid
+      !! corners); beta-plane via `cor%set_beta_plane`.  Callers pass the slots,
+      !! not `ocean_state_t`, to avoid a circular module dependency.
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
@@ -1025,17 +879,12 @@ contains
          !! it.  Absent, or present and disabled, => no kernel launch and
          !! a bit-identical step.
       type(ocean_cavity_flux_t), intent(inout), optional :: cav
-         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).
-         !! OPTIONAL for the same reason `td` is: the direct
-         !! `ocean_dyn_step*` / `run_stage*` call sites in the test suite
-         !! need no churn, and the production driver always passes it.
-         !! Absent, disabled, or `freshwater="virtual"` => no kernel
-         !! launch and a bit-identical step.  It is threaded down here
-         !! rather than acted on in `engine_step_finalize` because the
-         !! real-freshwater volume must be spent in the SAME stage, at
-         !! the SAME stage weight and from the SAME `melt` value as the
-         !! salt and heat halves the surface-flux apply spends -- see
-         !! `ocean_cavity_mass_step`'s docstring.
+         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).  OPTIONAL like
+         !! `td`: absent, disabled or `freshwater="virtual"` => no kernel launch.
+         !! Threaded here, not applied in `engine_step_finalize`, so the real
+         !! freshwater volume is spent in the SAME stage, at the same weight and
+         !! `melt` value as the salt and heat surface-flux halves (see
+         !! `ocean_cavity_mass_step`).
       type(ocean_surface_stress_t), intent(inout) :: ss
       type(ocean_vertical_advection_t), intent(inout) :: va
       type(ocean_hdiff_tracer_t), intent(inout) :: hd
@@ -1173,27 +1022,16 @@ contains
 
    subroutine run_stage(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, stage, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, td, cav, &
                         ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! One FE stage of the multilayer step.  Order of operations:
-      !!
-      !!   1. EOS: rho_layer <- linear(T, S)
-      !!   2. Velocity-tendency computes — Coriolis, PGF, hvisc,
-      !!      bottom drag, surface stress.  All read h_old, u, v
-      !!      and write to their own tendency buffers; none touch
-      !!      h yet.
-      !!   3. continuity_tracer_step_split — interleaved
-      !!      Lie-split horizontal step: zonal flux + tracer zonal +
-      !!      apply zonal + meridional flux + tracer meridional +
-      !!      apply meridional.  Updates h AND c together; the
-      !!      CWC discrete theorem holds (uniform T stays uniform).
-      !!   4. tracer_hdiff — Laplacian diffusion on c.
-      !!   5. compute_w_from_continuity — diagnose w from the total
-      !!      horizontal divergence stored in `flux_h_layer`.
-      !!   6. tracer_advect_vertical — upwind-in-z + h update that
-      !!      cancels the horizontal h change (Eulerian-z mode).
-      !!   7. Velocity-tendency applies (Coriolis, PGF, hvisc, drag,
-      !!      surface stress) — all additive.
-      !!   8. Surface tracer fluxes (heat, salt).
-      !!   9. Vertical mixing closure + vdiff.
+      !! One FE stage of the multilayer step, in order:
+      !!   1. EOS: rho_layer <- linear(T, S).
+      !!   2. Velocity tendencies (Coriolis, PGF, hvisc, drag, surface stress)
+      !!      from h_old, u, v into their own buffers; h is not touched yet.
+      !!   3. continuity_tracer_step_split: Lie-split zonal then meridional flux
+      !!      and apply, updating h and c together (CWC: uniform T stays uniform).
+      !!   4. tracer_hdiff.  5. compute_w_from_continuity.
+      !!   6. tracer_advect_vertical (Eulerian-z only).
+      !!   7. Velocity-tendency applies.  8. Surface tracer fluxes.
+      !!   9. Vertical mixing closure and vdiff.
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
@@ -1220,17 +1058,12 @@ contains
          !! it.  Absent, or present and disabled, => no kernel launch and
          !! a bit-identical step.
       type(ocean_cavity_flux_t), intent(inout), optional :: cav
-         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).
-         !! OPTIONAL for the same reason `td` is: the direct
-         !! `ocean_dyn_step*` / `run_stage*` call sites in the test suite
-         !! need no churn, and the production driver always passes it.
-         !! Absent, disabled, or `freshwater="virtual"` => no kernel
-         !! launch and a bit-identical step.  It is threaded down here
-         !! rather than acted on in `engine_step_finalize` because the
-         !! real-freshwater volume must be spent in the SAME stage, at
-         !! the SAME stage weight and from the SAME `melt` value as the
-         !! salt and heat halves the surface-flux apply spends -- see
-         !! `ocean_cavity_mass_step`'s docstring.
+         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).  OPTIONAL like
+         !! `td`: absent, disabled or `freshwater="virtual"` => no kernel launch.
+         !! Threaded here, not applied in `engine_step_finalize`, so the real
+         !! freshwater volume is spent in the SAME stage, at the same weight and
+         !! `melt` value as the salt and heat surface-flux halves (see
+         !! `ocean_cavity_mass_step`).
       type(ocean_surface_stress_t), intent(inout) :: ss
       type(ocean_vertical_advection_t), intent(inout) :: va
       type(ocean_hdiff_tracer_t), intent(inout) :: hd
@@ -1264,22 +1097,15 @@ contains
       therm_active = dyn%enable_thermodynamics .and. dyn%is_thermo_step()
       therm_dt = dyn%therm_dt(dt)
 
-      ! EOS is DYNAMICS, not thermodynamics: rho_layer feeds the baroclinic
-      ! PGF every step. Gating it on `is_thermo_step()` zero-order-holds the
-      ! restoring force of the internal-gravity-wave oscillator for
-      ! tau = (dt_therm_ratio-1)*dt, which is a delayed-restoring-force
-      ! instability: sigma ~ omega^2*tau/2, unstable for ANY tau > 0, maximal
-      ! at the grid scale. Measured on eady: sigma ∝ alpha_T ∝ N^2, sigma ∝ k^2,
-      ! the mode is the diagonal 2-delta checkerboard, and the rate recovers
-      ! the mode-2 internal wave speed. Survival was only ever by viscosity
-      ! margin (nu*k^2 > sigma) — eady at nu_h=100 is marginal and blows up;
-      ! double_gyre at nu_h=10000 merely looks fine.
+      ! EOS is DYNAMICS, not thermodynamics: rho_layer feeds the baroclinic PGF
+      ! every step.  Gating it on `is_thermo_step()` zero-order-holds the restoring
+      ! force for tau = (dt_therm_ratio-1)*dt, a delayed-restoring instability
+      ! (unstable for any tau > 0, maximal at the grid scale).
       !
-      ! So recompute rho EVERY dynamics step whenever thermodynamics is on.
-      ! The EXPENSIVE thermo (mixing, ALE remap, tracer advection/hdiff,
-      ! surface fluxes) stays on the slow `therm_active` cadence below, which
-      ! is where the cost actually is. Bit-identical at dt_therm_ratio = 1,
-      ! where is_thermo_step() is always true.
+      ! So recompute rho EVERY dynamics step when thermodynamics is on.  The
+      ! expensive thermo (mixing, ALE remap, tracer advection/hdiff, surface
+      ! fluxes) stays on the slow `therm_active` cadence.  Bit-identical at
+      ! dt_therm_ratio = 1.
       call ocean_eos_compute(eos, ms, active=dyn%enable_thermodynamics)
       call coriolis_adv_compute_tendencies(grid, metrics, cor, ms)
       call ocean_pressure_force_compute(grid, metrics, pgf, ms, eos=eos)
@@ -1296,24 +1122,14 @@ contains
       ! velocity-tendency computes; the kernel returns immediately when the
       ! slot is disabled, so an ordinary run pays one host branch.
       if (present(td)) call ocean_top_drag_compute_tendencies(td, ms, dt)
-      ! Phase 4b: publish the ice-shelf base stress that BOTH boundary-
-      ! layer schemes take `u_*` from.  Under a shelf the wind has been
-      ! masked out of `tau` (so `stress_mag` is exactly 0 there) and the
-      ! turbulent boundary layer is driven by the ice-ocean stress
-      ! instead — `u_*^2 = |tau_top|/rho_0`.
+      ! Phase 4b: publish the ice-shelf base stress that both boundary-layer
+      ! schemes take `u_*` from (under a shelf the wind is masked out of `tau`, so
+      ! the BL is driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! Written INLINE as a `do concurrent`, not as a call handing
-      ! `ss%stress_shelf` to an external subroutine: a host-gated call
-      ! with a state array as an actual makes nvfortran treat the array
-      ! as escaping and pessimises every `do concurrent` in this routine
-      ! (CLAUDE.md, measured at +4.8%% on an inert porous pass).
-      !
-      ! Gated on `td%enable`, not `present(td)`: a DISABLED slot carries
-      ! a `(1,1)` placeholder `stress_top`.
-      !
-      ! Placed here — after the top-drag compute, before
-      ! `vmix_apply_in_stage` below — so KPP/EPBL read THIS stage's
-      ! stress.  No lag.
+      ! Written INLINE as a `do concurrent`: a host-gated call handing a state array
+      ! to an external subroutine makes nvfortran pessimise every kernel here.
+      ! Gated on `td%enable`, not `present(td)`: a disabled slot holds a placeholder.
+      ! Placed before `vmix_apply_in_stage` so KPP/EPBL read this stage's stress.
       publish_shelf = .false.
       if (present(td)) publish_shelf = td%enable
       if (publish_shelf) then
@@ -1325,18 +1141,14 @@ contains
       end if
       call ocean_surface_stress_compute_tendencies(grid, ss, ms)
 
-      ! Horizontal step + tracer chain.  Continuity-tracer is
-      ! unconditional (the h advection lives here regardless of
-      ! thermodynamics); the tracer-only kernels self-gate on
-      ! `therm_active`.
+      ! Horizontal step + tracer chain.  Continuity-tracer is unconditional (h
+      ! advection lives here regardless of thermodynamics); tracer-only kernels
+      ! self-gate on `therm_active`.
       !
-      ! Phase 2 (6b) horizontal-tracer-advect cadence dispatch
-      ! (`dt_tracer_advect_ratio`):
-      !   ratio == 1 (default) → the existing every-step fused
-      !     continuity+tracer kernel runs verbatim ⇒ bit-identical.
-      !   ratio  > 1 → TR_MODE_ACCUMULATE: advance h + accumulate
-      !     0.5·mass_flux·dt into ct%uhtr/vhtr per RK2 stage (c frozen);
-      !     the boundary drain in `ocean_dyn_step` spends them.
+      ! Phase 2 (6b) cadence (`dt_tracer_advect_ratio`):
+      !   ratio == 1 (default): the every-step fused continuity+tracer kernel, bit-identical.
+      !   ratio  > 1: TR_MODE_ACCUMULATE advances h and accumulates 0.5*mass_flux*dt
+      !     into ct%uhtr/vhtr per RK2 stage (c frozen); `ocean_dyn_step` drains them.
       if (dyn%dt_tracer_advect_ratio <= 1) then
          call continuity_tracer_step_split(grid, metrics, ct, ms, dt)
       else
@@ -1423,23 +1235,14 @@ contains
       end if
 
       !$acc wait(1)
-      ! No `bt_work` here: the unsplit path has no BT correction at all,
-      ! so there is no consumer for visc_rem — do_remnant stays .false.
-      ! The top-drag fold arrays are handed over as ARRAYS, not as the
-      ! slot: `td` is optional here, and dereferencing an absent
-      ! derived-type dummy is not allowed, whereas forwarding an absent
-      ! optional ARRAY dummy on to another optional dummy is.
+      ! No `bt_work` here: the unsplit path has no BT correction, so visc_rem has no
+      ! consumer.  Top-drag fold arrays are passed as ARRAYS, not the slot, because an
+      ! absent optional derived-type dummy cannot be dereferenced.
       !
-      ! GATED ON `implicit_fold`, NOT on `present(td)`.  A DISABLED
-      ! top-drag slot carries PLACEHOLDER-sized arrays, and the
-      ! explicit-shape `(nu, nv)` dummy down in
-      ! `diffuse_velocity_columns_impl` is mapped by nvfortran
-      ! UNCONDITIONALLY — the `if (do_top)` guard inside the kernel is a
-      ! runtime branch the compiler cannot see.  Handing over a `(2,1)`
-      ! placeholder therefore aborts the GPU build with "variable in data
-      ! clause is partially present", which is exactly what it did before
-      ! this gate.  The fold requires `[ocean.tdrag] enable`
-      ! (validate_config), so when it is on the arrays are full size.
+      ! Gated on `implicit_fold`, NOT `present(td)`: a disabled slot carries placeholder
+      ! arrays that the explicit-shape dummy in `diffuse_velocity_columns_impl` maps
+      ! unconditionally, and the GPU build aborts ("partially present").  The fold
+      ! requires `[ocean.tdrag] enable`, so when on the arrays are full size.
       fold_top = .false.
       if (present(td)) fold_top = td%implicit_fold
       if (fold_top) then
@@ -1456,25 +1259,14 @@ contains
    end subroutine run_stage
 
    subroutine apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, therm_active)
-      !! The two cell-centred surface kernels that do NOT route through
-      !! the assembler's `Q_heat` / `Q_salt`, with their ice-shelf-cover
-      !! dispatch.  Shortwave penetration reads a pristine `q_sw`
-      !! component (or moves a lump the masked deposit never added) and
-      !! restoring forms its flux in-kernel from the live SST/SSS, so
-      !! each needs the cover factor of its own; everything else the
-      !! atmosphere contributes is already masked inside
-      !! `ocean_surface_flux_assemble`.
+      !! The two cell-centred surface kernels that bypass the assembler's `Q_heat` /
+      !! `Q_salt`, with their ice-shelf-cover dispatch: shortwave penetration and
+      !! restoring each need their own cover factor.  Everything else is already
+      !! masked inside `ocean_surface_flux_assemble`.
       !!
-      !! Hoisted into its own routine rather than written inline in
-      !! `run_stage_split`: that routine hosts eight `do concurrent`
-      !! kernels, and handing a state array (`metrics%cover_frac`) to an
-      !! external subroutine from a `do concurrent` host is the
-      !! documented nvfortran escape-analysis pessimisation (CLAUDE.md,
-      !! measured at +4.8 % on `ocean_continuity`).  This wrapper has no
-      !! `do concurrent` of its own, so there is nothing to pessimise.
-      !!
-      !! Cavity off (`metrics%use_cavity = .false.`) ⇒ the original two
-      !! calls, byte-identical.
+      !! Own routine, not inline in `run_stage_split`: a state array (`metrics%cover_frac`)
+      !! passed from a `do concurrent` host to an external subroutine triggers the
+      !! nvfortran pessimisation (CLAUDE.md).  Cavity off gives the original two calls.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_surface_flux_t), intent(in), optional :: sf
@@ -1506,19 +1298,15 @@ contains
    end subroutine apply_sw_and_restore
 
    subroutine vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, refresh_slow, sf, epbl, kshear, vmix_tidal, metrics)
-      !! Assemble the vertical-mixing coefficients `vmix%kv/kt/ks`: interior
-      !! seed (PP81 / none) -> KPP overlay or EPBL merge -> kappa-shear
-      !! merge -> tidal merge -> law-of-the-wall BBL merge -> KV_ML_INVZ2
-      !! -> convective adjustment -> heat/salt split -> `vmix_assemble`
-      !! (see `vmix_apply_in_stage` for the contributor rules).  Extracted
-      !! verbatim from the stage chain so the SAME code runs in-stage
-      !! (`diabatic_first = .true.` / ratio 1) and at the interval end
-      !! (`diabatic_first = .false.`, from `apply_deferred_thermo`).
+      !! Assemble the vertical-mixing coefficients `vmix%kv/kt/ks`: interior seed
+      !! (PP81 / none) -> KPP overlay or EPBL merge -> kappa-shear, tidal and
+      !! law-of-the-wall BBL merges -> KV_ML_INVZ2 -> convective adjustment ->
+      !! heat/salt split -> `vmix_assemble` (see `vmix_apply_in_stage`).  Shared
+      !! verbatim by the in-stage and interval-end (`apply_deferred_thermo`) paths.
       !!
-      !! `refresh_slow` fires the slow column solves (`epbl_compute`,
-      !! `kappa_shear_compute`, `tidal_mixing_compute`, `bbl_mixing_compute`)
-      !! that refresh their persistent `kd_int` before the merges; the merges
-      !! themselves run on every call.  Requires `vmix%use_closure`.
+      !! `refresh_slow` fires the slow column solves (`epbl_compute`, `kappa_shear_compute`,
+      !! `tidal_mixing_compute`, `bbl_mixing_compute`) that refresh `kd_int`; merges run
+      !! every call.  Requires `vmix%use_closure`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_dyn_t), intent(in) :: dyn
       type(ocean_vmix_t), intent(inout) :: vmix
@@ -1672,35 +1460,15 @@ contains
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                   apply_tracers, metrics, dt_remnant, bc, &
                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! Bundle the per-stage vmix closure / KPP overlay / KV_ML_INVZ2 /
-      !! assembly gate / vdiff dispatch into one routine so the run_stage
-      !! drivers can call `vmix_apply_in_stage(grid, dyn, vmix, vd, ss,
-      !! ms, dt, sf)` instead of carrying 30 lines of nested if-branching.
+      !! Per-stage vmix closure, KPP overlay, KV_ML_INVZ2, assembly gate and vdiff
+      !! dispatch, in one call (`vmix_apply_in_stage`).
       !!
-      !! Closure chain (all upstream CONTRIBUTORS into kv/kt):
-      !!   PP81 interior → KPP overlay XOR EPBL merge → kappa-shear
-      !!   additive merge → tidal-mixing additive merge → KV_ML_INVZ2
-      !!   surface band → convective adjustment (Brunt-Vaisala trigger,
-      !!   interior-only, masked below the active KPP/EPBL boundary
-      !!   layer) → **vmix_split_kd_heat_salt** (derives ks from kt; NOT a
-      !!   contributor, must stay last) → **vmix_assemble** (the single
-      !!   downstream gate: background floors, kv_max/kd_max ceilings,
-      !!   optional smoothing, optional guard — applies to kv, kt, AND ks)
-      !!   → vdiff.
-      !!
-      !! Logic preserved verbatim from the prior in-driver dispatch:
-      !!   - When `vmix%use_closure` is true: optional PP81 / KPP
-      !!     overlay populate `vmix%kv`/`vmix%kt`, then vdiff reads
-      !!     them; KPP non-local γ is applied after the tracer vdiff
-      !!     solve when thermodynamics are active.
-      !!   - When `vmix%use_closure` is false: vdiff uses its scalar
-      !!     `K_v_*` defaults — kv_source not passed.
-      !!   - Tracer vdiff + KPP non-local fire only when
-      !!     `enable_thermodynamics .and. is_thermo_step()`.
-      !!
-      !! Profiler regions are emitted from here uniformly (the prior
-      !! run_stage path had no profiler regions around vmix; the
-      !! split path did — now both share the same labels).
+      !! Closure chain (upstream contributors into kv/kt): PP81 interior -> KPP overlay
+      !! XOR EPBL merge -> kappa-shear, tidal merges -> KV_ML_INVZ2 -> convective
+      !! adjustment -> **vmix_split_kd_heat_salt** (must stay last; derives ks) ->
+      !! **vmix_assemble** (the single gate: floors, ceilings, smoothing) -> vdiff.
+      !! With `vmix%use_closure` false, vdiff uses its scalar `K_v_*` defaults.  Tracer
+      !! vdiff and KPP non-local run only with thermodynamics on and `is_thermo_step()`.
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
@@ -1758,20 +1526,13 @@ contains
 
       real(wp), intent(in), optional :: lambda_top_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: lambda_top_v(grid%nx_total, grid%ny_total + 1)
-         !! Ice-shelf top-drag Rayleigh rate (1/s) at u / v faces — the
-         !! `ocean_top_drag_t` slot's `lambda_top_u/v`, forwarded
-         !! verbatim to `vdiff_apply_momentum`'s `k = nz` diagonal fold.
-         !! Passed as ARRAYS rather than the slot itself because the slot
-         !! is optional one level up: forwarding an absent optional
-         !! ARRAY dummy on to another optional dummy is legal Fortran,
-         !! whereas dereferencing an absent derived-type dummy is not.
-         !! Absent, or `vd%implicit_top_drag` off ⇒ bit-identical.
-         !!
-         !! EXPLICIT SHAPE, not `(:, :)`: the attribute has to hold on
-         !! EVERY frame that forwards the optional, or gfortran reinstates
-         !! the speculative pack (and its uninitialised packing flag) in
-         !! whichever frame still hands an assumed-shape actual down.  The
-         !! whole argument is written out on `vdiff_apply_momentum`.
+         !! Ice-shelf top-drag Rayleigh rate (1/s) at u/v faces: the
+         !! `ocean_top_drag_t` slot's `lambda_top_u/v`, forwarded to the `k = nz`
+         !! fold in `vdiff_apply_momentum`.  Passed as ARRAYS (an absent optional
+         !! array may be forwarded; an absent derived type cannot be dereferenced).
+         !! Absent, or `vd%implicit_top_drag` off => bit-identical.
+         !! EXPLICIT SHAPE, not `(:, :)`: every frame forwarding the optional must
+         !! keep the attribute, or gfortran reinstates a speculative pack.
       real(wp), intent(in), optional :: cover_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: cover_v(grid%nx_total, grid%ny_total + 1)
          !! Face ice-cover masks (the OR of the two abutting cells).
@@ -1969,22 +1730,14 @@ contains
    subroutine visc_rem_precompute(grid, bt_work, vmix, vd, ss, bd, ms, dt, kshear, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, bc, &
                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! Refresh `bt_work%visc_rem_u/v` from the CURRENT stage state
-      !! BEFORE the barotropic forcing assembly (PGF_BUG.md §9) — the
-      !! MOM6-order parity (`vertvisc_coef` runs before `btstep` every
-      !! stage).  The stage-end producer alone leaves visc_rem at its
-      !! init value (≡ 1) for the whole first stage, so the rem-weighted
-      !! `F_bt` degenerates to the plain mean exactly when the spurious
-      !! grounded-layer PGF is at its ballistic worst, and the Δu
-      !! corrector then deposits the spurious column-mean into wet
-      !! layers.  Remnant-only vdiff call: builds the same matrix the
-      !! stage-end solve will build (kv one stage stale — benign; the
-      !! thickness field, which the BBL glue keys on, is current) and
-      !! does NOT touch the velocities.  Vertex kappa-shear: the corner
-      !! Kv source enters this matrix too (same operator as the
-      !! stage-end momentum solve — a remnant built without it would
-      !! weight the BT corrector with a different friction operator
-      !! than the one actually applied).
+      !! Refresh `bt_work%visc_rem_u/v` from the CURRENT stage state before the
+      !! barotropic forcing assembly (PGF_BUG.md §9; MOM6 order: `vertvisc_coef`
+      !! runs before `btstep`).  The stage-end producer alone leaves visc_rem at
+      !! its init value (1) for the whole first stage, degenerating the rem-weighted
+      !! `F_bt` to the plain mean.  Remnant-only vdiff call: builds the matrix the
+      !! stage-end solve builds (kv one stage stale, benign) and does NOT touch
+      !! velocities.  Includes the vertex kappa-shear Kv source, so the BT corrector
+      !! uses the same friction operator as the one applied.
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
@@ -2070,20 +1823,13 @@ contains
    end subroutine visc_rem_precompute
 
    subroutine visc_rem_halo_refresh(grid, bt_work, bc)
-      !! Exchange `bt_work%visc_rem_u/v` face halos right after
-      !! production — MOM6's `pass_visc_rem` group pass, run after
-      !! every one of the three `vertvisc_remnant` calls.  MPI
-      !! halo first, then the periodic wrap, then the tripolar fold —
-      !! the same ordering contract every other seam fill in this module
-      !! follows (`ocean_halo_exchange_ml_state` then
-      !! `ocean_periodic_wrap_state` then `ocean_fold_wrap_state`).
-      !! `visc_rem` is a POSITIVE SCALAR on a face (the viscous-remnant
-      !! fraction), not a true-vector flux component, so the fold uses
-      !! `ocean_fold_wrap_visc_rem` (copy across the seam), NOT
-      !! `ocean_fold_wrap_stress`'s negate-on-fold vector contract.
-      !! `bc` absent (e.g. a direct unit-test call with no boundary
-      !! state) ⇒ periodic wrap + fold are skipped; the halo exchange
-      !! itself is unconditional (no-op on 1 rank, D0).
+      !! Exchange `bt_work%visc_rem_u/v` face halos right after production (MOM6
+      !! `pass_visc_rem`, after each of the three `vertvisc_remnant` calls).
+      !! Order: MPI halo, periodic wrap, tripolar fold, as for every seam fill.
+      !! `visc_rem` is a POSITIVE SCALAR, not a vector flux, so the fold copies
+      !! across the seam (`ocean_fold_wrap_visc_rem`), NOT `ocean_fold_wrap_stress`'s
+      !! negate-on-fold contract.  `bc` absent (unit-test call) => wrap and fold
+      !! skipped; the halo exchange is unconditional.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
       type(ocean_bc_state_t), intent(in), optional :: bc
@@ -2136,21 +1882,12 @@ contains
    end subroutine accel_visc_rem_snapshot
 
    subroutine accel_visc_rem_reweight(n1, n2, n3, snap, rem, vel)
-      !! accel_visc_rem post-apply reweight:
-      !! `vel = snap + rem·(vel − snap)` — the whole explicit-tendency
-      !! sum accumulated since the snapshot is attenuated by the
-      !! per-layer viscous remnant (linearity ⇒ identical to weighting
-      !! each tendency individually, MOM6 `u = u_init + dt·visc_rem·
-      !! (CAu + PFu + diffu)`).  Faces with `rem == 1` (the unconditioned
-      !! `source=1.0` init, and every face before the first vdiff fills
-      !! the producer) are SKIPPED, not rewritten — `snap + 1·(vel−snap)`
-      !! is not an FP identity, and the skip keeps rem≡1 bitwise inert.
-      !! Friction-dominated near-massless layers (`rem → 0`) keep their
-      !! entry velocity.  Public only for the unit-test suite.  Under
-      !! `mem:separate` this `do concurrent` runs on the device-resident
-      !! arrays in production (all mapped on the ocean state); unit tests
-      !! must map their own arrays explicitly.  The masked write stays
-      !! inside the `do concurrent` body (legal — no cross-iteration dep).
+      !! accel_visc_rem post-apply reweight: `vel = snap + rem*(vel - snap)`, so
+      !! the explicit tendency summed since the snapshot is attenuated by the
+      !! per-layer viscous remnant (MOM6 `u = u_init + dt*visc_rem*(CAu+PFu+diffu)`).
+      !! Faces with `rem == 1` are SKIPPED, not rewritten: `snap + 1*(vel-snap)` is
+      !! not an FP identity, and the skip keeps rem == 1 bitwise inert.  Public only
+      !! for the unit-test suite, which must map its own arrays (`mem:separate`).
       integer, intent(in) :: n1, n2, n3
       real(wp), intent(in) :: snap(n1, n2, n3)
       real(wp), intent(in) :: rem(n1, n2, n3)
@@ -2166,22 +1903,13 @@ contains
    end subroutine accel_visc_rem_reweight
 
    pure subroutine apply_maxvel_clamp(ms, maxvel)
-      !! Truncate face velocities to `|u| ≤ maxvel`.  MOM6's MAXVEL
-      !! analogue.  Called once at the end of each outer step (after
-      !! the RK2 average so the clipped state is what gets carried
-      !! into the next stage).  No-op when `maxvel <= 0`.
+      !! Truncate face velocities to `|u| <= maxvel` (MOM6 MAXVEL analogue).
+      !! Called once at the end of each outer step, after the RK2 average.  No-op
+      !! when `maxvel <= 0`.  Per-component clip with sign preserved, as MOM6's
+      !! `if (abs(u) > maxvel) u = sign(maxvel, u)`.
       !!
-      !! Clip preserves the sign and the velocity direction — it's
-      !! a per-component clip, not a magnitude clip.  Matches MOM6's
-      !! `if (abs(u) > maxvel) u = sign(maxvel, u)` form so the WBC
-      !! jet that pushes through 6 m/s gets clipped to ±6 m/s without
-      !! introducing direction-reversal artifacts.
-      !!
-      !! Not conservative: clipping a face velocity from 10 m/s to
-      !! 6 m/s loses momentum.  That's acceptable as a safety net —
-      !! when the clamp is active, momentum conservation is already
-      !! broken by whatever generated the runaway velocity.  In
-      !! production runs the clamp should fire rarely or never.
+      !! Not conservative: clipping loses momentum.  Acceptable as a safety net;
+      !! when active, conservation is already broken by whatever produced the runaway.
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: maxvel
       integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
@@ -2223,49 +1951,16 @@ contains
    subroutine apply_velocity_truncation(ms, metrics, dt, cfl_trunc, maxvel, ntrunc_step, &
                                         vanish_tol, n_nanzero, clip_cell_metric, &
                                         nan_i, nan_j, nan_k, nan_is_u, nan_dx, nan_visc_cfl, nu_h)
-      !! Post-RK2 velocity housekeeping: the advective-CFL truncation
-      !! (E7) followed by the absolute `maxvel` cap.  Called once at the
-      !! end of each outer step (after the RK2 average, before the ALE
-      !! remap) so the carried-forward / remapped velocity field is
-      !! bounded.  Replaces the bare `apply_maxvel_clamp` call at both
-      !! `ocean_dyn_step` / `ocean_dyn_step_split` sites.
-      !!
-      !! Order (well-defined, idempotent):
-      !!   0. **Vanished-layer zero** (Phase 3, gated `vanish_tol > 0`):
-      !!      a u-face where BOTH adjacent centre thicknesses are at or
-      !!      below `vanish_tol` is set to 0 and NOT counted as a CFL
-      !!      truncation (it is a diagnostic-clean zero, not a real clip).
-      !!      A face with at least one massive side is untouched (R1).
-      !!      Runs BEFORE the CFL clip so a zeroed face cannot re-trigger
-      !!      the clip.  Idempotent with Phase-2 reset (R6).
-      !!   1. **CFL clip** (gated `cfl_trunc > 0`): any face whose local
-      !!      advective CFL `|u|·dt·idx` exceeds `cfl_trunc` is reset to
-      !!      `sign(0.9·cfl_trunc/(dt·idx), u_old)` — i.e. magnitude
-      !!      `0.9·cfl_trunc·dx/dt`, sign preserved.  The `0.9`
-      !!      relaxation (`CFL_TRUNC_RELAX`) keeps the clipped face below
-      !!      threshold so it does not re-trip on round-off next step.
-      !!      idx is the stored reciprocal metric (`idxCu`/`idyCv`).
-      !!   2. **maxvel cap** (gated `maxvel > 0`, via `apply_maxvel_clamp`):
-      !!      the coarser absolute physical backstop.  Runs second, so a
-      !!      face clipped to `0.9·cfl_trunc·dx/dt > maxvel` is further
-      !!      bounded to `±maxvel`.
-      !!
-      !! The CFL count runs as a read-only `do concurrent reduce(+:n)` per
-      !! face component, in a SEPARATE pass from the masked-write clip
-      !! (fusing a conditional array write into the same reduction pass
-      !! silently dropped the write on the cc70 build — see the two-pass
-      !! split below) — *not* a bare `sum()` over scratch, which silently
-      !! returns 0 on GPU under stdpar (see the no-managed-memory gotcha).
-      !! `ntrunc_step` is the host-scalar reduction result (reset to 0
-      !! here each call).
-      !!
-      !! Not conservative — clipping a runaway face loses momentum; when
-      !! the truncation fires, conservation is already broken by whatever
-      !! produced the runaway.  PointAccel-style storage of the worst
-      !! offender's (i,j,k) + acceleration breakdown is a deferred future
-      !! extension; v1 ships the count only.
-      !!
-      !! `vanish_tol` absent / <= 0 ⇒ step 0 skipped ⇒ bit-identical.
+      !! Post-RK2 velocity housekeeping: advective-CFL truncation (E7), then the
+      !! absolute `maxvel` cap.  Once per outer step, after the RK2 average and
+      !! before the ALE remap.  Idempotent, in order:
+      !!   0. Vanished-layer zero (`vanish_tol > 0`): a u-face with BOTH adjacent
+      !!      thicknesses <= `vanish_tol` is zeroed, not counted as a clip.
+      !!   1. CFL clip (`cfl_trunc > 0`): `|u|*dt*idx > cfl_trunc` resets to
+      !!      `sign(0.9*cfl_trunc/(dt*idx), u)` (relaxed, so it does not re-trip).
+      !!   2. maxvel cap (`maxvel > 0`): coarser physical backstop.
+      !! The CFL count is a read-only reduction in a separate pass from the masked
+      !! write (fused, the write is dropped on cc70; a bare `sum()` returns 0 on GPU).
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: dt
@@ -2351,17 +2046,12 @@ contains
          end if
       end if
 
-      ! Step -1: NaN/Inf CATCH (loud, unconditional; pdc 8c2fd674).  A
-      ! non-finite face velocity — born of a 0/0 in an upstream producer
-      ! (implicit vdiff on an all-at-floor column, a per-column BT-fold/PGF
-      ! division at a grounding θ-edge) — is NaN-false to the CFL clip's
-      ! `abs(u)…>cfl_trunc` (no clip) and LAUNDERS to ±maxvel in
-      ! apply_maxvel_clamp (nvfortran lowers `if(u>hi)…else if(u<lo)…` to a
-      ! NaN-skipping min/max clamp on GPU).  It then transports mass at
-      ! maxvel.  Zero it here — BEFORE clip + maxvel — and count it loudly
-      ! (max-reductions are NaN-blind, so the count is explicit).  Split
-      ! count/zero (write out of the reduction loop, per the clip fix).
-      ! Finite fields ⇒ 0 non-finite ⇒ bit-identical.
+      ! Step -1: NaN/Inf CATCH (loud, unconditional).  A non-finite face velocity
+      ! is NaN-false to the CFL clip and LAUNDERS to +-maxvel in `apply_maxvel_clamp`
+      ! (nvfortran lowers that clamp to a NaN-skipping min/max on GPU), then
+      ! transports mass at maxvel.  Zero it here, BEFORE clip + maxvel, and count it
+      ! explicitly (max-reductions are NaN-blind).  Split count/zero, as for the clip.
+      ! Finite fields give 0 non-finite: bit-identical.
       nz = ms%nz_ml
       n_nan = 0
       nx_uface = size(ms%u_face_x_layer, 1)
@@ -2517,18 +2207,11 @@ contains
          n_u = 0
          n_v = 0
 
-         ! u-faces (Cu): clip in TWO passes — a read-only COUNT reduction,
-         ! then a masked-write `do concurrent` CLIP.  A conditional array
-         ! WRITE fused into an `!$acc parallel loop reduction` silently
-         ! fails to land on the cc70 600² build (the 6 m/s face survived
-         ! an unconditionally-true clip — the truncation was partially
-         ! inert, "truncations climb but don't save").  Both
-         ! passes read the ORIGINAL u ⇒ same faces, same ntrunc_step ⇒
-         ! bit-identical to a correct fused loop.
-         ! Clip metric: face idxCu by default; the CELL metric
-         ! max(idxT(i-1), idxT(i)) — the panic basis — under
-         ! clip_cell_metric.  On idxCu==idxT grids the two are identical
-         ! ⇒ bit-identical.
+         ! u-faces (Cu): clip in TWO passes: a read-only COUNT reduction, then a
+         ! masked-write `do concurrent` CLIP.  A conditional write fused into an
+         ! `!$acc parallel loop reduction` silently fails to land on cc70.  Both
+         ! passes read the ORIGINAL u.  Clip metric: face idxCu, or the CELL metric
+         ! max(idxT(i-1), idxT(i)) under clip_cell_metric (identical on idxCu == idxT).
          nx_centre = size(ms%h_layer, 1)
          ny_centre = size(ms%h_layer, 2)
          do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) local(idx_use) reduce(+:n_u)
@@ -2755,32 +2438,16 @@ contains
    end subroutine rk2_average
 
    pure subroutine mask_layer_velocities(grid, metrics, ms, bt_work)
-      !! Zero the per-layer face velocities at land faces (spec §14 C4 /
-      !! R4(b.2) / MOM6 `up = mask2dCu·(u+dt·accel)`).  Runs once per
-      !! RK2 stage AFTER
-      !! `apply_bt_correction` and inside the RK2 average so the
-      !! additive layer tendencies + the BT correction cannot leave a
-      !! re-ingested land-face velocity (a slow conservation leak).  The
-      !! transports themselves already ride zeroed metrics; this resets
-      !! the prognostic velocity so `derive_bt_from_layers` next step
-      !! sees zero there.  All-wet ⇒ `wet_u/v≡1` ⇒ literal no-op.
+      !! Zero the per-layer face velocities at land faces (spec §14 C4, MOM6
+      !! `up = mask2dCu*(u+dt*accel)`).  Once per RK2 stage, after `apply_bt_correction`
+      !! and inside the RK2 average, so no land-face velocity is re-ingested (a slow
+      !! conservation leak).  All-wet is a literal no-op.
       !!
-      !! When `bt_work` is passed AND wet/dry is enabled
-      !! (docs/ocean_wetdry_plan.md §4), the DYNAMIC bed-blocking face
-      !! mask (`wd_open_u/v`, filled by the last BT substep's Pass 2)
-      !! composes multiplicatively with the static one — layer momentum
-      !! at a dynamically blocked (drying-front) face resets to zero, so
-      !! rewetting starts from rest.  Knob off / absent ⇒ the ORIGINAL
-      !! loops run untouched (byte-identical).
-      !!
-      !! When `[vcoord] zfixed_closed_faces` is on, the PER-LAYER
-      !! z-level mask `metrics%open_u/open_v` composes multiplicatively
-      !! too — this is the "no normal velocity" half of the z-level wall
-      !! (the "no mass or tracer flux" half is continuity's, and
-      !! "free-slip" is the horizontal-viscosity kernels').  It runs
-      !! AFTER `apply_bt_correction` at every call site, so a barotropic
-      !! increment can never be left behind at a closed face.  Knob off
-      !! ⇒ the ORIGINAL loops, byte-identical.
+      !! With `bt_work` and wet/dry on, the DYNAMIC bed-blocking mask (`wd_open_u/v`)
+      !! composes multiplicatively, so rewetting starts from rest.  With
+      !! `[vcoord] zfixed_closed_faces`, the z-level mask `metrics%open_u/v` composes
+      !! too and runs after `apply_bt_correction`, so a barotropic increment cannot
+      !! survive at a closed face.  Knobs off give the original loops.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
@@ -2867,22 +2534,12 @@ contains
    end subroutine mask_time_mean_velocities
 
    pure subroutine reset_vanished_layer_velocities(ms, vanish_tol)
-      !! Zero the per-layer face velocity at any face where BOTH adjacent
-      !! centre-cell thicknesses are at or below `vanish_tol`
-      !! (`isopycnal_vanish_tol(angstrom_h)` = `max(angstrom_h, H_VANISHED)`).
-      !!
-      !! **Both-sided rule (R1/R6):** a face is reset only when BOTH
-      !! neighbouring centre cells are vanished.  A face with one massive
-      !! side (`h >> vanish_tol`) is LEFT UNTOUCHED — that flux is
-      !! legitimate (it may be re-wetting the thin layer at a grounding
-      !! FRONT) and zeroing it would create a spurious vorticity dipole.
-      !!
-      !! **Idempotency (R6):** faces zeroed here are already 0 when
-      !! Phase-3 CFL truncation runs (`apply_velocity_truncation`);
-      !! the composition is harmless.
-      !!
-      !! Mirroring `mask_layer_velocities`: plain `do concurrent`, no
-      !! `!$acc` annotations, pure, explicit dims before arrays.
+      !! Zero the per-layer face velocity where BOTH adjacent centre-cell thicknesses
+      !! are <= `vanish_tol` (`isopycnal_vanish_tol(angstrom_h)`).  A face with one
+      !! massive side is LEFT UNTOUCHED: that flux may be re-wetting a thin layer at
+      !! a grounding front, and zeroing it would create a spurious vorticity dipole.
+      !! Idempotent with the Phase-3 CFL truncation.  Plain `do concurrent`, pure,
+      !! explicit dims before arrays (mirrors `mask_layer_velocities`).
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: vanish_tol
       integer :: i, j, k, nz, nx_face, ny_uface, nx_vface, ny_face
@@ -2972,42 +2629,16 @@ contains
                                    lateral_mix, epbl, kshear, mle, slopes, gm, varmix, wavespeed, &
                                    redi, meke, vmix_tidal, tides, psurf, td, cav, &
                                    ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! Split-explicit SSP-RK2 outer step on the multilayer state.
-      !! Parallel to `ocean_dyn_step` (the unsplit driver
-      !! still ships for tests + reference).  Phase 4b-MVP scope:
-      !! gravity-wave-stability fix on momentum only.  ALE-aware
-      !! `h_layer` redistribution and full nonlinear-bt corrections
-      !! are deferred to a follow-up branch.
+      !! Split-explicit SSP-RK2 outer step on the multilayer state (parallel to the
+      !! unsplit `ocean_dyn_step`, which still ships for tests and reference).  Per
+      !! stage: slow tendencies are depth-averaged into F_bt, momentum and continuity
+      !! are applied, then the barotropic substeps run with F_bt as constant forcing
+      !! and the barotropic mode is replaced by the substep-resolved one (stable
+      !! under FBE for `dt_inner*c*k < 2`).  Two stages, then the average.
+      !! ALE `h_layer` redistribution and nonlinear bt corrections are not yet in scope.
       !!
-      !! Algorithm per SSP-RK2 stage:
-      !!   1. Derive (η^n, u_bt^n, v_bt^n) from current `ms` and stash
-      !!      u_bt^n, v_bt^n in `dyn%bt_work%ubt_at_n` / `dyn%bt_work%vbt_at_n`.
-      !!   2. Run all slow computes (writes the per-kernel scratch
-      !!      buffers).
-      !!   3. Sum the per-face slow tendency from those scratches
-      !!      into `dyn%bt_work%F_slow_u` / `dyn%bt_work%F_slow_v`.
-      !!   4. Depth-mean → `dyn%bt_work%F_bt_u` / `dyn%bt_work%F_bt_v`.  (Weighted by
-      !!      face thickness.)
-      !!   5. Existing applies for momentum + continuity (uses the
-      !!      same per-kernel scratches — produces u^*, v^*, h^* the
-      !!      unsplit driver would).
-      !!   6. Run the barotropic substep with F_bt as constant forcing for
-      !!      `n_inner` substeps at dt_inner = dt / n_inner — fills
-      !!      `dyn%bt_work%bt_eta` / `dyn%bt_work%bt_ubt` / `dyn%bt_work%bt_vbt` with the
-      !!      time-mean.
-      !!   7. Correction step: add (⟨u_bt⟩ - u_bt^n - dt·F_bt_u) to
-      !!      every layer's u, v.  This replaces the unsplit bt mode
-      !!      (which is FE-amplified on the gravity wave) with the
-      !!      barotropic-substep's resolved bt mode (stable under FBE for
-      !!      dt_inner·c·k < 2).
-      !!
-      !! Two RK2 stages, then RK2 average.  Per-tracer save/average
-      !! is identical to the unsplit driver.
-      !!
-      !! `dyn%bt_work%bt_H_ref` must be set BEFORE the first split step (the
-      !! caller initialises it from the time-mean total H of the
-      !! initial multilayer state; for Eulerian-z with a flat
-      !! bathymetry it's just the total column depth).
+      !! `dyn%bt_work%bt_H_ref` must be set BEFORE the first split step (from the
+      !! time-mean total H of the initial state).
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in), optional :: ice_lam_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
@@ -3035,17 +2666,12 @@ contains
          !! it.  Absent, or present and disabled, => no kernel launch and
          !! a bit-identical step.
       type(ocean_cavity_flux_t), intent(inout), optional :: cav
-         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).
-         !! OPTIONAL for the same reason `td` is: the direct
-         !! `ocean_dyn_step*` / `run_stage*` call sites in the test suite
-         !! need no churn, and the production driver always passes it.
-         !! Absent, disabled, or `freshwater="virtual"` => no kernel
-         !! launch and a bit-identical step.  It is threaded down here
-         !! rather than acted on in `engine_step_finalize` because the
-         !! real-freshwater volume must be spent in the SAME stage, at
-         !! the SAME stage weight and from the SAME `melt` value as the
-         !! salt and heat halves the surface-flux apply spends -- see
-         !! `ocean_cavity_mass_step`'s docstring.
+         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).  OPTIONAL like
+         !! `td`: absent, disabled or `freshwater="virtual"` => no kernel launch.
+         !! Threaded here, not applied in `engine_step_finalize`, so the real
+         !! freshwater volume is spent in the SAME stage, at the same weight and
+         !! `melt` value as the salt and heat surface-flux halves (see
+         !! `ocean_cavity_mass_step`).
       type(ocean_surface_stress_t), intent(inout) :: ss
       type(ocean_vertical_advection_t), intent(inout) :: va
       type(ocean_hdiff_tracer_t), intent(inout) :: hd
@@ -3205,19 +2831,12 @@ contains
          call tides_update_eta_sal(tides, dyn%bt_work%bt_eta)
       end if
 
-      ! Atmospheric surface-pressure loading / inverse barometer (PR-17).
-      ! Refresh the combined seam field ONCE per outer step (held static
-      ! across the inner substep loop, exactly like the tide): fold
-      ! `eta_ib = -p_surf/(rho0 g_bt)` into `eta_seam = eta_ib [+ tide
-      ! eta_forcing]`.  `g_bt` is the barotropic substep gravity (what the
-      ! seam consumer runs on).  `sf%p_surf` is the assembled total (read
-      ! only here; seeded from p_surf_atm at configure, and — once PR-18
-      ! lands — overwritten with the ice load via the ice path's own inout
-      ! access before this step).  The seam is differenced in the ghost
-      ! band, so a halo exchange follows the fill (single-rank no-op;
-      ! correct multi-rank).  `sf%p_surf` is mapped under the PR-12
-      ! component set; `validate_config` requires it (and `present(sf)`)
-      ! when psurf is enabled, so the read is always device-present.
+      ! Atmospheric surface-pressure loading / inverse barometer (PR-17).  Refresh the
+      ! combined seam field ONCE per outer step, held static across the inner substeps
+      ! (as for the tide): `eta_ib = -p_surf/(rho0 g_bt)` folded into `eta_seam`.  `g_bt`
+      ! is the barotropic substep gravity.  `sf%p_surf` is read only here.  The seam is
+      ! differenced in the ghost band, so a halo exchange follows.  `validate_config`
+      ! requires `sf` when psurf is enabled, so the read is device-present.
       psurf_on = .false.
       if (present(psurf) .and. present(sf)) then
          if (psurf%enable) psurf_on = .true.
@@ -3232,52 +2851,13 @@ contains
          call ocean_halo_centre(psurf%eta_seam, device_resident=.true.)
       end if
 
-      ! E3: the SAME assembled `sf%p_surf` also becomes the top-of-column
-      ! pressure the EOS's IN-SITU builders measure down from (`ms%p_top`,
-      ! Pa) when `[ocean.psurf] in_eos` is set — the ice-shelf-cavity
-      ! seam, where 1e6-2e7 Pa of overburden makes the historical
-      ! "in-situ pressure starts at 0 at the free surface" a systematic
-      ! ~4-5 kg/m^3 density error under a nonlinear EOS.  It does NOT
-      ! touch the POTENTIAL density `ms%rho_layer`, which stays at the
-      ! horizontally uniform `eos%p_ref` by design.  Refreshed here, once
-      ! per outer step, before the PGF of the step and held static across
-      ! the stages.
-      !
-      ! P5.0: the SAME refresh also covers `[ocean.pgf] p_top_in_bc`,
-      ! the second consumer of `ms%p_top` — it puts the load in the
-      ! FV_MOM6 pressure-stack surface BC (`pa(nz+1)`), independently of
-      ! whether it also reaches the EOS arguments.  The gate is the
-      ! DISJUNCTION so neither consumer can ever read a p_top that the
-      ! configure-time seed left behind while `sf%p_surf` moved on.
-      !
-      ! P5.2 completes the PARTITION: the assembled top-of-column load is
-      !
-      !     ms%p_top = metrics%p_ice_ref + sf%p_surf
-      !
-      ! — the STATIC isostatic ice load (absorbed into the barotropic
-      ! datum `bt_H_ref = b - z_draft`, and therefore deliberately NOT a
-      ! component of `sf%p_surf`, which the `eta_ib` seam is built from)
-      ! plus whatever atmospheric / anomaly load the psurf seam carries.
-      ! Without the cavity term this refresh would OVERWRITE the
-      ! configure-time ice load with `p_surf` alone on step 1, silently
-      ! unloading the column for every consumer of `p_top`.
-      !
-      ! A cavity WITHOUT the psurf seam needs no refresh at all: the
-      ! draft is static, so the configure-time seed in
-      ! `configure_ocean_cavity` is already the final value and this
-      ! whole block stays switched off (`psurf_on = .false.`).  That is
-      ! why the gate below is still the psurf gate.
-      !
-      ! Written INLINE as a `do concurrent` rather than as a call: a
-      ! host-gated call handing a state array to an EXTERNAL subroutine
-      ! makes nvfortran treat that array as escaping and pessimises EVERY
-      ! `do concurrent` in this routine, whether or not the branch is
-      ! taken (CLAUDE.md, measured at +4.8 % on `ocean_continuity`).
-      ! The copy spans the WHOLE array, ghosts included, so `p_top`
-      ! inherits exactly the halo validity `p_surf` has and needs no
-      ! exchange of its own (`p_ice_ref` is ghost-filled at configure,
-      ! from a `z_draft` that went through the bathymetry's own re-wrap
-      ! and halo exchange).
+      ! E3: `sf%p_surf` also feeds the EOS top-of-column pressure `ms%p_top` when
+      ! `[ocean.psurf] in_eos` is set (and `[ocean.pgf] p_top_in_bc`).  It does NOT
+      ! touch the potential density `ms%rho_layer`.  Refreshed once per outer step.
+      ! `ms%p_top = metrics%p_ice_ref + sf%p_surf`: the static ice load plus the
+      ! atmospheric load; dropping `p_ice_ref` would unload the column on step 1.
+      ! A cavity without the psurf seam needs no refresh.  Written INLINE as a
+      ! `do concurrent` (a host-gated external call pessimises every kernel here).
       p_top_live = .false.
       if (psurf_on) then
          if (psurf%in_eos .or. pgf%p_top_in_bc) p_top_live = .true.
@@ -3328,22 +2908,13 @@ contains
          end if
       end if
 
-      ! Wave speed (B1): refresh the first-baroclinic gravity-wave speed
-      ! `cg1` + the Rossby deformation radius `rd`/`rd_over_dx` ONCE per
-      ! outer step at THERMO cadence (further gated by `n_wavespeed`,
-      ! `mod(outer_step_count, n_wavespeed) == 0`; effective cadence is
-      ! lcm(dt_therm_ratio, n_wavespeed) when both are > 1).  Placed at the
-      ! TOP of the outer step — before both `varmix_compute` call sites
-      ! and `run_meke_step` — so `cg1` is fresh for all three consumers
-      ! this step; `rho_layer` is whatever the PREVIOUS outer step (or,
-      ! at `outer_step_count == 0`, the initial condition) left, the same
-      ! one-step lag GM/MEKE already accept and the same placement MOM6's
-      ! `calc_resoln_function` uses relative to `step_MOM`.  At step 0
-      ! this means `cg1 = 0` (if `rho_layer` is uniform-rho0 IC) so
-      ! `Res_fn = 1` for one step — a documented decision, not a bug.
-      ! No-op when absent / disabled ⇒ bit-identical.  `wavespeed_compute`
-      ! is `pure` (called from `do concurrent`-adjacent code), so the
-      ! profiler wrapper lives here, not inside it.
+      ! Wave speed (B1): refresh the first-baroclinic gravity-wave speed `cg1` and the
+      ! Rossby radius `rd`/`rd_over_dx` once per outer step at thermo cadence (also gated
+      ! by `mod(outer_step_count, n_wavespeed) == 0`).  At the top of the step, so `cg1`
+      ! is fresh for all three consumers; `rho_layer` lags one step (as GM/MEKE do).
+      ! At step 0 this gives `cg1 = 0` for uniform-rho0 IC, so `Res_fn = 1` for one step.
+      ! No-op when absent or disabled.  `wavespeed_compute` is `pure`, so the profiler
+      ! wrapper lives here.
       if (present(wavespeed)) then
          if (wavespeed%is_init .and. wavespeed%enable) then
             if (dyn%enable_thermodynamics .and. dyn%is_gm_refresh_step() .and. &
@@ -3434,30 +3005,12 @@ contains
          end if
       end if
 
-      ! SPEC S1 seed (pred_corr): before the very first step the time-mean
-      ! family must hold the initial state — the first predictor's
-      ! CorAd/hvisc read u_av/h_av, and the allocation default (0) would
-      ! hand them a zero-thickness field.
-      !
-      ! The seed MUST obey the land contract (`mask_time_mean_velocities`;
-      ! the prognostic itself is left to the stage-end
-      ! `mask_layer_velocities`, as before).  Nothing ever rewrites `u_av`
-      ! at a masked face afterwards:
-      ! its only writer is the transport renormaliser's `u_cor`, which
-      ! skips the physical walls and has `Σ h·dy_cu = 0` (no write) on
-      ! every land face.  A non-zero initial velocity there therefore
-      ! lived in `u_av` for the whole run — and the three Coriolis forms
-      ! read it differently: the enstrophy form's `v_at_u` sees it, the
-      ! energy / HK transport forms do not (their `vh` rides the masked
-      ! `dx_cv = 0`), and the fast-loop reference (`set_cor_ref_velocity`
-      ! → `subtract_fast_cor_ref`) does.  Under `sadourny_energy` /
-      ! `sadourny_hk` the reference then removed a Coriolis term the slow
-      ! forcing never contained, a constant `−(f/4)·(v̄_av(i−1)+v̄_av(i))`
-      ! on every barotropic substep of the wall-adjacent rows — measured
-      ! ×126 in KE+PE over 4.2 d on `test_ocean_cor_ref_seiche`'s basin,
-      ! its time-integrated work matching the gain to 0.1 %.  A masked IC
-      ! (every configured run: `ocean_state_seed_land_cells`) makes the
-      ! mask idempotent, i.e. byte-identical.
+      ! SPEC S1 seed (pred_corr): before the first step the time-mean family must hold
+      ! the initial state, or the first predictor reads zero-thickness `h_av`.  The seed
+      ! must obey the land contract (`mask_time_mean_velocities`): nothing rewrites `u_av`
+      ! at a masked face later, and a non-zero value there poisons the fast-loop Coriolis
+      ! reference (`set_cor_ref_velocity`) under `sadourny_energy` / `sadourny_hk`.  A
+      ! masked IC makes this idempotent (byte-identical for configured runs).
       if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR .and. dyn%outer_step_count == 0) then
          call copy_field_3d(ms%u_face_x_layer, ms%u_av_layer, &
                             size(ms%u_face_x_layer, 1), size(ms%u_face_x_layer, 2), &
@@ -3481,18 +3034,12 @@ contains
          end do
       end if
 
-      ! Forward all optionals straight through to `run_stage_split` —
-      ! Fortran 2008+ propagates `present(...)` correctly across
-      ! optional dummy arguments, so an absent optional passed as the
-      ! actual arg stays absent in the callee.  This collapses the
-      ! previous 4-branch cartesian-product dispatch (vcoord × bc)
-      ! into a single stage loop.
+      ! Forward all optionals straight through to `run_stage_split` (Fortran 2008+
+      ! propagates `present()` across optional dummies), giving a single stage loop.
       !
-      ! MOM6 `set_viscous_BBL` (`step_MOM_dynamics`, once per step before
-      ! the predictor): the per-face bottom boundary layer — `kv_bbl`,
-      ! `bbl_thick` — that the vdiff glue (and the visc_rem producer) read
-      ! in both stages / both schemes.  From the start-of-step state.  No-op
-      ! unless the per-face BBL glue is configured.
+      ! MOM6 `set_viscous_BBL` (once per step, before the predictor): the per-face BBL
+      ! (`kv_bbl`, `bbl_thick`) read by the vdiff glue and the visc_rem producer, from
+      ! the start-of-step state.  No-op unless the per-face BBL glue is configured.
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, cor%f_corner)
       ! Law-of-the-wall BBL mixing: cell u*, BBL KE loss and |f| from the
       ! per-face BBL just refreshed.  No-op unless enabled.
@@ -3647,21 +3194,15 @@ contains
       ! state the ALE remap + next step will consume.
       call chksum_state(grid, ms, dyn%chksum_probe, "post_trunc", 0, dyn%outer_step_count + 1)
 
-      ! Phase 2 (6b) windowed horizontal tracer-advect DRAIN.  Only active
-      ! when `dt_tracer_advect_ratio > 1`; the every-step path (ratio = 1)
-      ! never accumulated, so this is a hard no-op there (bit-identical).
-      ! Runs AFTER the RK2 average (c is the held window-start concentration,
-      ! h_layer is the RK2-averaged window-end thickness) and BEFORE the
-      ! ALE remap (spec §(c) ordering: advect-then-reset → remap).
+      ! Phase 2 (6b) windowed tracer-advect DRAIN.  Only active when
+      ! `dt_tracer_advect_ratio > 1` (hard no-op otherwise).  Runs after the RK2 average
+      ! and before the ALE remap (advect-then-reset, then remap).
       !
-      ! Fires when the window just filled (`is_tracer_advect_step`), OR as
-      ! a mandatory FLUSH before any ALE remap if the window is non-empty
-      ! (`t_dyn_rel_adv > 0`) — so no Lagrangian-then-remapped state is ever
-      ! emitted with un-drained accumulated transport.  The integer-multiple
-      ! config constraint makes the natural window-close coincide with the
-      ! thermo step, so the flush path is the safety net, not the norm.
-      ! TODO(flush): wire the same drain into the output/restart cadence in
-      ! the driver for the end-of-run segment (here it is remap-aligned).
+      ! Fires when the window fills (`is_tracer_advect_step`), or as a mandatory FLUSH
+      ! before any ALE remap if the window is non-empty, so no remapped state is emitted
+      ! with undrained transport.  The integer-multiple config constraint makes the window
+      ! close coincide with the thermo step; the flush is the safety net.
+      ! TODO(flush): wire the same drain into the output/restart cadence (end of segment).
       if (dyn%dt_tracer_advect_ratio > 1) then
          if (dyn%is_tracer_advect_step() .or. &
              (present(vcoord) .and. dyn%is_remap_step() .and. ct%t_dyn_rel_adv > 0.0_wp)) then
@@ -3700,21 +3241,14 @@ contains
          call probe_dS(grid, ms, "after deferred thermo", 3, dyn%outer_step_count + 1)
       end if
 
-      ! Lagrangian-then-remap: dynamics has advanced on the existing
-      ! grid; now relayer onto vcoord%target_h.  Orchestrator no-ops
-      ! for VCOORD_EULERIAN_Z, so the call is bit-safe when vcoord
-      ! is in its default configuration.
+      ! Lagrangian-then-remap: dynamics has advanced on the existing grid; now relayer
+      ! onto `vcoord%target_h`.  No-op for VCOORD_EULERIAN_Z, so bit-safe at the default.
       !
-      ! Gated on the THERMO cadence (`is_thermo_step()`): with the default
-      ! `dt_therm_ratio = 1` every outer step is a thermo step, so the
-      ! remap fires every step exactly as before (bit-identical).  With
-      ! `dt_therm_ratio > 1` the layers run Lagrangian (h_layer is
-      ! prognostic; continuity advances it every step) and relayer onto
-      ! `target_h` once per thermo interval — the MOM6 DT_THERM design
-      ! (Adcroft & Hallberg 2006).  The Lagrangian state between remaps is
-      ! self-consistent: diag output remaps to fixed-z independent of the
-      ! layer grid, and restart checkpoints carry `outer_step_count` so a
-      ! mid-Lagrangian resume re-aligns the cadence bit-exactly.
+      ! Gated on the THERMO cadence (`is_thermo_step()`): with `dt_therm_ratio = 1` every
+      ! step is a thermo step (bit-identical).  With `dt_therm_ratio > 1` layers run
+      ! Lagrangian (h_layer is prognostic) and relayer once per thermo interval (MOM6
+      ! DT_THERM; Adcroft & Hallberg 2006).  Restart checkpoints carry `outer_step_count`,
+      ! so a mid-interval resume re-aligns the cadence.
       if (present(vcoord) .and. dyn%is_remap_step()) then
          ! Real fresh-water mass moved the column sum: the remap builds its target from
          ! `h_ref = sum(h) - bt_eta`, so give it the free surface that matches the layers
@@ -3735,41 +3269,25 @@ contains
                                                dyn%outer_step_count + 1)
          call profiler_stop("ocean_ale_remap")
          call probe_dS(grid, ms, "after ALE remap", 3, dyn%outer_step_count + 1)
-         ! z-level closed faces: the ALE remap is the LAST velocity writer
-         ! of the outer step, and it is a COLUMN operator -- it redistributes
-         ! momentum along a face column without consulting any horizontal
-         ! mask.  Its own `min(h_L,h_R)` face column (see
-         ! `rdb_ocean_remap :: remap_face_velocity_ws`) already gives a closed layer an
-         ! exactly-zero target so nothing is poured IN, but the layers
-         ! ABOVE and BELOW it still shift, and a PPM reconstruction whose
-         ! stencil straddles the gap can leave a non-zero value in the
-         ! zero-thickness cell.  Re-assert the wall here: a closed face
-         ! carries exactly zero normal velocity at the END of the step, not
-         ! merely at the end of the last stage.  Gated inside
-         ! `mask_layer_velocities`, so this is a no-op with the knob off.
+         ! z-level closed faces: the ALE remap is the LAST velocity writer, and a
+         ! COLUMN operator that ignores horizontal masks.  Its `min(h_L,h_R)` face
+         ! column gives a closed layer a zero target, but neighbouring layers still
+         ! shift and a PPM stencil can leave a non-zero value in a zero-thickness cell.
+         ! Re-assert the wall so a closed face carries zero normal velocity at the END
+         ! of the step.  Gated inside `mask_layer_velocities` (no-op with knob off).
          if (metrics%use_closed_faces) then
             call mask_layer_velocities(grid, metrics, ms, bt_work=dyn%bt_work)
          end if
       end if
 
-      ! Ideal-age surface reset (PR-7): the Dirichlet BC `age = young_val`
-      ! on k=nz must be the LAST operator to touch the top layer this outer
-      ! step — applied per-RK2-stage it is halved by `rk2_average_field_3d`
-      ! above (a Dirichlet condition inside an averaged sub-step is not a
-      ! Dirichlet condition); applied before the ALE remap it is overwritten
-      ! by the remap's vertical redistribution of subsurface age into the
-      ! new top cell. So: after rk2_average, after continuity_tracer_drain,
-      ! after the ALE remap, before the ghost-SSH refill (SSH-only, doesn't
-      ! touch tracers). Thermo-cadence gated to compose with the remap;
-      ! self-gates internally on `ms%idx_age <= 0`.
-      !
-      ! The reset stays on the THERMO step (interval START, with the aging
-      ! source and the vertical mixing that carries subsurface age up),
-      ! NOT on the remap step: with `dt_tracer_advect_ratio > 1` the remap
-      ! closes the interval, and resetting there would leave the surface
-      ! layer un-reset for the whole interval (the column mixing runs
-      ! once, at the thermo step), aging the surface by the mixed-up
-      ! subsurface water that the ratio-1 run resets away immediately.
+      ! Ideal-age surface reset (PR-7): the Dirichlet `age = young_val` on k=nz must be
+      ! the LAST operator to touch the top layer this outer step.  Per RK2 stage it would
+      ! be halved by `rk2_average_field_3d`; before the ALE remap it would be overwritten
+      ! by the remap's redistribution.  So: after rk2_average, continuity_tracer_drain and
+      ! the ALE remap, before the ghost-SSH refill.  Thermo-cadence gated (self-gates on
+      ! `ms%idx_age <= 0`).  The reset stays on the THERMO step, not the remap step: with
+      ! `dt_tracer_advect_ratio > 1` a remap-step reset would leave the surface un-reset
+      ! for the whole interval.
       if (dyn%is_thermo_step()) then
          t_now = 0.0_wp
          if (present(t)) t_now = t
@@ -3903,17 +3421,13 @@ contains
                                    dt, therm_dt, therm_active, is_lagrangian, &
                                    h_min_floor, mass_out_weight, h_only, &
                                    stage_id, step_id, bc, mle)
-      !! The slow horizontal continuity + tracer chain (ghost fills →
-      !! constrained continuity+tracer split → reservoirs → halo/wrap →
-      !! tracer hdiff → Redi → vertical advection), extracted verbatim
-      !! from `run_stage_split` so the pred_corr path can run it AFTER the
-      !! velocity update + implicit friction (the forward-backward
-      !! pairing, SPEC §2 C8/§1 fact 5) while the historical ssp_rk2
-      !! path keeps it before the applies (bit-identical).
-      !! `h_only` selects the predictor's TR_MODE_NONE (SPEC §2 P9);
-      !! `mass_out_weight` is the per-call budget weight (0.5 per SSP
-      !! stage; 0 for the discarded predictor state, 1 for the
-      !! corrector).
+      !! The slow horizontal continuity + tracer chain (ghost fills, constrained
+      !! continuity+tracer split, reservoirs, halo/wrap, tracer hdiff, Redi, vertical
+      !! advection), extracted from `run_stage_split`.  pred_corr runs it AFTER the
+      !! velocity update and implicit friction (forward-backward pairing, SPEC §2 C8);
+      !! ssp_rk2 keeps it before the applies (bit-identical).  `h_only` selects the
+      !! predictor's TR_MODE_NONE (SPEC §2 P9); `mass_out_weight` is the per-call budget
+      !! weight (0.5 per SSP stage, 0 for the discarded predictor, 1 for the corrector).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_dyn_t), intent(inout) :: dyn
@@ -3935,20 +3449,11 @@ contains
       real(wp) :: h_min_pass, acc_wt
 
       ! ---- 5. Ghost fills at open edges (before continuity PPM) ----
-      ! Fill h_layer and tracer c ghost cells at any open-ish edge
-      ! using zero-gradient (h) and upwind-aware (c) logic.
-      ! This generalises the CLAMPED-only ghost fill inside
-      ! rdb_continuity::tracer_advect_zonal/meridional to cover OPEN /
-      ! TIDAL / CHAPMAN / NESTED as well.
-      !
-      ! Authority split (no conflict): on CLAMPED edges the old fill inside
-      ! rdb_continuity runs LAST (once per Lie-split sub-flux, after h_layer
-      ! has been updated mid-split) and is the authority — it unconditionally
-      ! clamps the ghost to clamped_tracer*h, matching what the BT mode
-      ! imposes.  This fill's CLAMPED writes here are simply overwritten by
-      ! it.  On the open-class edges (OPEN/TIDAL/CHAPMAN/NESTED) the old fill
-      ! is inert, so THIS fill's upwind-aware values survive and govern.
-      ! No-op when bc is absent or all edges are WALL.
+      ! Fill h_layer and tracer c ghosts at open-class edges (OPEN/TIDAL/CHAPMAN/NESTED)
+      ! with zero-gradient (h) and upwind-aware (c) logic.  On CLAMPED edges the fill in
+      ! rdb_continuity runs last and is the authority (clamps to clamped_tracer*h, matching
+      ! the BT mode), so this fill's CLAMPED writes are overwritten.  No-op when bc is
+      ! absent or all edges are WALL.
       if (present(bc)) then
          call ocean_obc_fill_ghosts(grid, bc, ms)
          ! The fill writes the open-edge ghost rows/columns over this tile's
@@ -3974,17 +3479,13 @@ contains
       ! needed afterwards.  Tracer rides the same renormalised
       ! fluxes ⇒ a uniform `c` stays exact.
       call profiler_start("ocean_continuity")
-      ! `mle_fold_active` is .true. on every step: the FK transports are
-      ! recomputed every dynamics step, so the fold is too.
+      ! `mle_fold_active` is .true. on every step (FK transports recomputed every step).
       !
-      ! Phase 2 (6b) horizontal-tracer-advect cadence: ratio == 1 ⇒
-      ! TR_MODE_ADVECT (fused every-step advect, bit-identical); ratio > 1
-      ! ⇒ TR_MODE_ACCUMULATE (advance h + accumulate ½·flux·dt into
-      ! ct%uhtr/vhtr per RK2 stage, c frozen).  The boundary drain runs
-      ! once per window in ocean_dyn_step_split.
-      ! Window-accumulator weight: ssp_rk2 averages two stages (0.5 each);
-      ! pred_corr accumulates only in its corrector (the predictor is
-      ! TR_MODE_NONE), whose transport IS the whole step mean (1.0).
+      ! Phase 2 (6b) cadence: ratio == 1 => TR_MODE_ADVECT (fused, bit-identical); ratio > 1
+      ! => TR_MODE_ACCUMULATE (advance h, accumulate 1/2 flux*dt into ct%uhtr/vhtr per RK2
+      ! stage, c frozen).  The drain runs once per window in `ocean_dyn_step_split`.
+      ! Window weight: ssp_rk2 averages two stages (0.5 each); pred_corr accumulates only
+      ! in its corrector (the predictor is TR_MODE_NONE), whose transport is the whole mean (1.0).
       acc_wt = merge(1.0_wp, 0.5_wp, dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
       if (h_only) then
          ! pred_corr PREDICTOR (SPEC §2 P9): continuity advances h (into the
@@ -4059,17 +3560,11 @@ contains
       ! MOM6 C9: h_av = 0.5*(h_in + h_out).
       call rk2_average_field_3d(ms%h_layer, ms%h_av_layer, &
                                 size(ms%h_layer, 1), size(ms%h_layer, 2), size(ms%h_layer, 3))
-      ! Conservative minimum-thickness borrow (isopycnal grounding stability).
-      ! Only when the knob is on AND we have a positive floor (⇒ VCOORD_LAGRANGIAN
-      ! by the setup fail-loud guard).  No-op on any ungrounded column ⇒ the
-      ! isopycnal interface structure is untouched where all layers meet floor.
-      ! NOT checked under `conservative_floor`: that mode deliberately passes
-      ! `h_min = 0`, and the three clamp sites are gated on `h_min_use > 0`, so
-      ! the h-update here is genuinely RAW — a transiently negative layer is
-      ! legal and is repaired by the borrow below (which flags any
-      ! `h < h_floor`, negatives included, and inflates it back). Checking here
-      ! would abort on the first benign intermediate. With the injecting floor
-      ! the clamp DOES hold, so a negative there is a real defect.
+      ! Conservative minimum-thickness borrow (isopycnal grounding stability), only when
+      ! the knob is on and a positive floor is set (VCOORD_LAGRANGIAN, by the setup guard).
+      ! The `check_h_positive` guard below is not applied under `conservative_floor`
+      ! (h_min = 0: h is RAW and may be transiently negative, repaired by the borrow).
+      ! With an injecting floor the clamp holds, so a negative there is a real defect.
       if (dyn%check_h_positive) then
          call check_h_positive_or_die(grid, ms, "after continuity_tracer_step_split", &
                                       0, dyn%outer_step_count + 1, &
@@ -4142,16 +3637,11 @@ contains
          call profiler_stop("ocean_redi")
       end if
       ! ---- Vertical advection (Eulerian-z only) ----
-      ! In Eulerian-z mode the vertical w-divergence cancels the
-      ! horizontal flux divergence per layer, pinning `h_layer` to
-      ! reference.  In Lagrangian mode (`vcoord` present and
-      ! coord_type /= EULERIAN_Z) we skip this — h_layer is allowed
-      ! to evolve under the MOM6-constrained horizontal continuity
-      ! alone, and the ALE remap at end of outer step relayers
-      ! conservatively onto `vcoord%target_h`.  Skipping here
-      ! removes the surface F(nz+1) = 0 vs w(nz+1) ≠ 0 CWC
-      ! inconsistency that seeds the salt-baroclinic instability
-      ! under realistic β_S.
+      ! In Eulerian-z the vertical w-divergence cancels the horizontal flux divergence per
+      ! layer, pinning `h_layer` to reference.  In Lagrangian mode it is skipped: h_layer
+      ! evolves under horizontal continuity alone, and the end-of-step ALE remap relayers
+      ! it onto `vcoord%target_h`.  Skipping avoids the surface F(nz+1) = 0 vs w(nz+1) != 0
+      ! CWC inconsistency that seeds salt-baroclinic instability under realistic beta_S.
       if (.not. is_lagrangian) then
          call profiler_start("ocean_vertical_advect")
          call compute_w_from_continuity(grid, va, ms)
@@ -4159,19 +3649,13 @@ contains
          call tracer_advect_vertical(grid, va, ms, therm_dt, active=therm_active)
          call probe_dS(grid, ms, "after tracer_advect_vertical", stage_id, step_id)
          call profiler_stop("ocean_vertical_advect")
-         ! The two column-local kernels above ran AFTER the post-continuity
-         ! exchange and advanced the ghost columns of h_layer and the tracers
-         ! with the tile's OWN `flux_h_layer`, which is never exchanged (its
-         ! outermost ghost face carries no flux).  A ghost column therefore
-         ! ends the step different from its owner, and the next reader of a
-         ! seam / wrap / fold ghost sees a tile-dependent value.  Refresh h and
-         ! the tracers from their owners (exchange, periodic wrap, tripolar
-         ! fold; on-device data, as the post-continuity refresh above).
-         ! Unconditional on decomposition: a periodic or folded axis on ONE
-         ! rank has the same defect as a seam.  (`run_gm_step` does the same
-         ! for the bolus path.)  The block cannot simply move before the
-         ! post-continuity refresh: tracer_hdiff / Redi sit in between and
-         ! would then act on post-vertical-advection tracers.
+         ! The two column-local kernels above ran AFTER the post-continuity exchange and
+         ! advanced ghost columns of h_layer and the tracers with the tile's OWN
+         ! `flux_h_layer` (never exchanged), so a ghost column ends the step different
+         ! from its owner.  Refresh h and the tracers from their owners (exchange,
+         ! periodic wrap, tripolar fold).  Unconditional on decomposition.  Cannot move
+         ! before the post-continuity refresh: tracer_hdiff / Redi sit between and would
+         ! act on post-vertical-advection tracers.
          call ocean_halo_exchange_ml_state(ms)
          if (present(bc)) then
             call ocean_periodic_wrap_state(grid, bc, ms, skip_x=ocean_halo_is_decomposed_x(), &
@@ -4183,33 +3667,16 @@ contains
 
    subroutine run_gm_step(grid, metrics, dyn, eos, ct, va, ms, dt, gm, slopes, varmix, &
                           wavespeed, vcoord, bc)
-      !! Gent-McWilliams thickness diffusion as its OWN sequential operator,
-      !! run once per outer step AFTER the dynamics (the stage loop and, under
-      !! ssp_rk2, the stage average) — where MOM6 calls `thickness_diffuse`
-      !! after `step_MOM_dyn_split_RK2`, every dynamics step:
+      !! Gent-McWilliams thickness diffusion as its OWN sequential operator, run once
+      !! per outer step AFTER the dynamics (MOM6 calls `thickness_diffuse` after the
+      !! dynamics step).  (1) `gm_compute_transports` fills `uhD`/`vhD` and `gm_src` from
+      !! the thickness the dynamics left; (2) `continuity_gm_apply` moves `h_layer` and
+      !! the tracers by them, so the per-face cap `A*(h - H_VANISHED)/(4*dt)` bounds what
+      !! is there; (3) `eulerian_z` only: the bolus divergence is cancelled vertically;
+      !! (4) h and tracer ghosts are refreshed.
       !!
-      !!   1. `gm_compute_transports` fills `uhD`/`vhD` + `gm_src` (replaced by
-      !!      `gm_work_source` under `gm_src_form = "work"`) from the
-      !!      thickness the dynamics LEFT, with the stored slopes and the
-      !!      VarMix/MEKE base KhTh refreshed at the top of the step;
-      !!   2. `continuity_gm_apply` moves `h_layer` and every tracer by them
-      !!      with the same `dt` — so the per-face availability cap
-      !!      `A·(h − H_VANISHED)/(4·dt)` bounds what is actually there;
-      !!   3. `eulerian_z` only: the bolus divergence is cancelled per layer by
-      !!      the vertical advection, exactly as the resolved one is;
-      !!   4. the h / tracer ghosts are refreshed (exchange, periodic wrap,
-      !!      fold), as after the resolved continuity.
-      !!
-      !! Until 2026-10 the transports were computed at the top of the step
-      !! from the stage-entry thickness and FOLDED into the resolved
-      !! continuity sweeps; the cap then bounded the wrong `h` and a partial
-      !! bed cell on an open z* step was driven negative (`rdb_ocean_gm`).
-      !!
-      !! Cadence: every outer step, with the outer `dt` (MOM6: every
-      !! dynamics step).  The fold path applied GM on thermo steps only, so
-      !! under `dt_therm_ratio > 1` it ran at 1/ratio of its strength.
-      !! No-op when GM is absent / disabled, the slopes slot is absent, or
-      !! thermodynamics is off.
+      !! Every outer step with the outer `dt`.  No-op when GM is absent or disabled, the
+      !! slopes slot is absent, or thermodynamics is off.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_dyn_t), intent(inout) :: dyn
@@ -4393,21 +3860,11 @@ contains
    end function lateral_mix_uses_resoln
 
    subroutine check_h_positive_or_die(grid, ms, label, stage, outer_step, check_layers)
-      !! `[ocean.isopycnal] check_h_positive` guard.  Abort on the FIRST
-      !! negative layer thickness, naming the pipeline stage that produced it,
-      !! the offending `(i,j,k)`, and that column's full thickness profile.
-      !!
-      !! Why this exists: a negative `h` surfaces much later and somewhere else
-      !! — as a console-stats NaN, or as an hourly diagnostic minimum — by
-      !! which point the producing kernel cannot be identified.  Under
-      !! `conservative_floor` it should not be reachable at all: continuity is
-      !! handed `h_min = 0`, so its `max(h - dt*div, h_min)` clamps at zero,
-      !! and the conservative borrow only redistributes WITHIN a column.  A
-      !! trip here therefore localises a real defect rather than a tuning
-      !! problem.
-      !!
-      !! Cheap on the healthy path: one device-side min-reduction, no H<-D
-      !! copy.  The host walk + column dump run only when already aborting.
+      !! `[ocean.isopycnal] check_h_positive` guard: abort on the FIRST negative layer
+      !! thickness, naming the producing stage, the offending `(i,j,k)` and the column's
+      !! thickness profile.  Unreachable under `conservative_floor` (`h_min = 0` clamps,
+      !! and the borrow only redistributes within a column), so a trip is a real defect.
+      !! Cheap: one device-side min-reduction on the healthy path.
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(inout) :: ms
       character(len=*), intent(in) :: label
@@ -4526,34 +3983,13 @@ contains
    end subroutine check_h_positive_or_die
 
    subroutine check_remap_preconditions_or_die(grid, vcoord, nz, outer_step)
-      !! `[vcoord] remap_check_preconditions` guard (audit findings V5, V6).
-      !!
-      !! The per-column overlap sweep every remap method shares has two
-      !! standing preconditions that nothing has ever asserted:
-      !!
-      !!   * non-negative thicknesses — a negative source `h` makes the
-      !!     cumulative interface stack NON-MONOTONE, and the sweep then
-      !!     integrates the reversed interval twice, CREATING tracer mass
-      !!     with no NaN, no bounds hit and no budget entry;
-      !!   * equal column totals — the sweep integrates only over the overlap
-      !!     of the two stacks, so a SHORT target silently deletes the
-      !!     non-overlapping tail and a LONG one integrates it as `q = 0`.
-      !!
-      !! Both are caller obligations, so a trip here localises a defect in
-      !! the PRODUCER (a vcoord target builder that manufactures thickness on
-      !! a degenerate column, or a continuity overshoot that wrote a negative
-      !! `h`) rather than in the remap — which is why this aborts instead of
-      !! clamping.  Clamping would convert a conservation break into a
-      !! plausible number, the exact failure mode the audit found.
-      !!
-      !! Runs AFTER `ocean_apply_ale_remap_step` on purpose: the pair it has
-      !! to judge is `(vcoord%remap_h_old, vcoord%target_h)`, and neither is
-      !! overwritten by the remap, while the step routine itself is `pure`
-      !! and so cannot log or abort.  The run is dying either way, so the
-      !! one remap that already ran on the bad column costs nothing.
-      !!
-      !! Cheap on the healthy path: one device-side reduction per THERMO
-      !! step, three scalars back to the host, no field copy.  Default off.
+      !! `[vcoord] remap_check_preconditions` guard (audit V5, V6).  The per-column
+      !! overlap sweep needs two caller-guaranteed preconditions: non-negative thicknesses
+      !! (a negative source `h` makes the interface stack non-monotone and creates tracer
+      !! mass silently) and equal column totals (a short target deletes the tail, a long
+      !! one integrates it as q = 0).  A trip localises a producer defect, so it aborts
+      !! rather than clamping.  Runs after `ocean_apply_ale_remap_step` so the judged pair
+      !! `(remap_h_old, target_h)` is intact.  Default off; one reduction per THERMO step.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vcoord_t), intent(in) :: vcoord
       integer, intent(in) :: nz
@@ -4714,17 +4150,12 @@ contains
          !! it.  Absent, or present and disabled, => no kernel launch and
          !! a bit-identical step.
       type(ocean_cavity_flux_t), intent(inout), optional :: cav
-         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).
-         !! OPTIONAL for the same reason `td` is: the direct
-         !! `ocean_dyn_step*` / `run_stage*` call sites in the test suite
-         !! need no churn, and the production driver always passes it.
-         !! Absent, disabled, or `freshwater="virtual"` => no kernel
-         !! launch and a bit-identical step.  It is threaded down here
-         !! rather than acted on in `engine_step_finalize` because the
-         !! real-freshwater volume must be spent in the SAME stage, at
-         !! the SAME stage weight and from the SAME `melt` value as the
-         !! salt and heat halves the surface-flux apply spends -- see
-         !! `ocean_cavity_mass_step`'s docstring.
+         !! Ice-shelf basal-melt slot (`[ocean.cavity_melt]`).  OPTIONAL like
+         !! `td`: absent, disabled or `freshwater="virtual"` => no kernel launch.
+         !! Threaded here, not applied in `engine_step_finalize`, so the real
+         !! freshwater volume is spent in the SAME stage, at the same weight and
+         !! `melt` value as the salt and heat surface-flux halves (see
+         !! `ocean_cavity_mass_step`).
       type(ocean_surface_stress_t), intent(inout) :: ss
       type(ocean_vertical_advection_t), intent(inout) :: va
       type(ocean_hdiff_tracer_t), intent(inout) :: hd
@@ -4891,21 +4322,12 @@ contains
       if (present(bc)) call ocean_fold_wrap_state(grid, bc, ms)
 
       ! ---- 0b. pred_corr: the SAME seam fill for the step time-means ----
-      ! Under `split_scheme = "pred_corr"` the Coriolis-advection and the
-      ! horizontal-viscosity tendencies are evaluated on `u_av`/`v_av`/`h_av`,
-      ! NOT on the prognostic fields that step 0 just wrapped.  Those means
-      ! come out of the continuity solve (`u_cor`) and the h_in/h_out average,
-      ! both of which write the INTERIOR only — so without this their ghost
-      ! band holds stale values (zeros on the first step) and the seam
-      ! tendency is wrong.
-      !
-      ! Symptom, and why this is not cosmetic: `periodic_shifted_domain_
-      ! identity` (tests/test_ocean_periodic.F90) runs the same physical IC
-      ! twice with run B's domain circularly shifted half a period and
-      ! demands shift(B) == A BIT-FOR-BIT.  With the ghosts unfilled the
-      ! answer depends on where the seam falls: max_diff = 8.6e-07 on h ~ 50
-      ! after 8 steps, from exactly 0 under ssp_rk2.  ssp_rk2 never reads
-      ! these arrays, so the `is_pc` gate keeps it bit-identical.
+      ! Under `pred_corr` the Coriolis-advection and horizontal-viscosity tendencies are
+      ! evaluated on `u_av`/`v_av`/`h_av`, which the continuity solve writes at the
+      ! INTERIOR only, so their ghost band must be filled too.  Without it
+      ! `periodic_shifted_domain_identity` (tests/test_ocean_periodic.F90) fails
+      ! bit-for-bit shift symmetry.  ssp_rk2 never reads these, so the `is_pc` gate
+      ! keeps it bit-identical.
       if (is_pc) then
          if (allocated(ms%u_av_layer)) then
             ! Multi-rank seam first, exactly as step 0 does for the
@@ -5022,19 +4444,15 @@ contains
       call profiler_stop("ocean_eos")
       call probe_dS(grid, ms, "after eos", stage_id, step_id)
       call profiler_start("ocean_coriolis_adv")
-      ! SPEC S3 (`split_scheme = "pred_corr"`): the Coriolis-advection
-      ! tendency reads the `u_av`/`h_av` step time-means, never the
-      ! prognostic (MOM6 `CorAdCalc(u_av, v_av, h_av, ...)`).
-      ! Default ⇒ prognostic, bit-identical.
+      ! SPEC S3 (`split_scheme = "pred_corr"`): the Coriolis-advection tendency reads
+      ! the `u_av`/`h_av` step time-means, never the prognostic (MOM6 `CorAdCalc(u_av, ...)`).
+      ! Default: prognostic, bit-identical.
       !
-      ! Mass-consistent CorAdCalc (`[ocean.coriolis] use_state_fluxes`):
-      ! in the pred_corr CORRECTOR, `ms%mass_flux_*_layer` still hold the
-      ! PREDICTOR chain's renormalised transports — the uh/vh from the same
-      ! solve that produced this `u_av` evaluation state.  Consuming them
-      ! (instead of the kernel's own `u·h_face` recompute) closes the
-      ! evaluate-at-u_av / transport-mismatch energy leak the KE-attribution
-      ! meter pinned on coriolis_adv (pdc M16, the rim-Kelvin slow
-      ! exponential).  Predictor stages keep the recompute.
+      ! Mass-consistent CorAdCalc (`[ocean.coriolis] use_state_fluxes`): in the pred_corr
+      ! CORRECTOR, `ms%mass_flux_*_layer` still hold the predictor chain's renormalised
+      ! transports from the same solve that produced `u_av`.  Consuming them (not the
+      ! kernel's own `u*h_face` recompute) closes the evaluate-at-u_av / transport-mismatch
+      ! energy leak.  Predictor stages keep the recompute.
       if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
          call coriolis_adv_compute_tendencies(grid, metrics, cor, ms, &
                                               u_src=ms%u_av_layer, &
@@ -5112,24 +4530,13 @@ contains
       call ocean_channel_drag_compute_tendencies(grid, metrics, bd, ms)
       ! Ice-shelf top drag (`[ocean.tdrag]`) — see `run_stage`.
       if (present(td)) call ocean_top_drag_compute_tendencies(td, ms, dt)
-      ! Phase 4b: publish the ice-shelf base stress that BOTH boundary-
-      ! layer schemes take `u_*` from.  Under a shelf the wind has been
-      ! masked out of `tau` (so `stress_mag` is exactly 0 there) and the
-      ! turbulent boundary layer is driven by the ice-ocean stress
-      ! instead — `u_*^2 = |tau_top|/rho_0`.
+      ! Phase 4b: publish the ice-shelf base stress that both boundary-layer schemes
+      ! take `u_*` from (under a shelf the wind is masked out of `tau`, so the BL is
+      ! driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! Written INLINE as a `do concurrent`, not as a call handing
-      ! `ss%stress_shelf` to an external subroutine: a host-gated call
-      ! with a state array as an actual makes nvfortran treat the array
-      ! as escaping and pessimises every `do concurrent` in this routine
-      ! (CLAUDE.md, measured at +4.8%% on an inert porous pass).
-      !
-      ! Gated on `td%enable`, not `present(td)`: a DISABLED slot carries
-      ! a `(1,1)` placeholder `stress_top`.
-      !
-      ! Placed here — after the top-drag compute, before
-      ! `vmix_apply_in_stage` below — so KPP/EPBL read THIS stage's
-      ! stress.  No lag.
+      ! Written INLINE as a `do concurrent` (see the note above), gated on `td%enable`
+      ! not `present(td)`.  Placed before `vmix_apply_in_stage` so KPP/EPBL read this
+      ! stage's stress.
       publish_shelf = .false.
       if (present(td)) publish_shelf = td%enable
       if (publish_shelf) then
@@ -5273,17 +4680,14 @@ contains
          call face_depth_mean_v(grid, dyn%bt_work%F_slow_v, ms%h_layer, dyn%bt_work%F_bt_v, ms%nz_ml, metrics, &
                                 dyn%bt_work%bt_H_ref, dyn%bt_work%frhat_scheme)
       end if
-      ! Remove from the forcing the part of the slow PGF the barotropic
-      ! substep re-represents with its own live `-G·∂η/∂x`, or the bt
-      ! mode integrates it twice and √(gH) inflates to √(2gH).
+      ! Remove from the forcing the part of the slow PGF that the barotropic substep
+      ! re-represents with its own live `-G*d(eta)/dx`, or the bt mode integrates it
+      ! twice and sqrt(gH) inflates to sqrt(2gH).
       !
-      ! `bc_pgf_forcing` (default, MOM6 `BT_force` + `eta_PF`): that part
-      ! is the free-surface term the slow PGF carries, `-g_pf·∇η_PF` at the
-      ! η it was built on (`g_pf = 0` for the surface-relative MONT/FV_LITE/
-      ! FV_WRIGHT forms) — so the depth-mean BAROCLINIC PGF stays in the
-      ! forcing.  Legacy (`.false.`): the WHOLE depth-mean PGF is
-      ! subtracted, which also throws away its baroclinic part (the JEBAR /
-      ! bottom-pressure forcing of the barotropic mode).
+      ! `bc_pgf_forcing` (default, MOM6 `BT_force` + `eta_PF`): that part is the
+      ! free-surface term `-g_pf*grad(eta_PF)` (`g_pf = 0` for surface-relative forms),
+      ! so the depth-mean BAROCLINIC PGF stays in the forcing.  Legacy (`.false.`)
+      ! subtracts the WHOLE depth-mean PGF, which also drops its baroclinic part.
       if (dyn%bt_work%bt_bc_pgf_forcing) then
          if (present(eta_pf_seam)) then
             call set_fast_forcing_eta_pf(grid, metrics, dyn%bt_work, grid%nx_total, grid%ny_total, &
@@ -5313,25 +4717,16 @@ contains
             dyn%bt_work%F_bt_v_fast(i, j) = dyn%bt_work%F_bt_v(i, j) - dyn%bt_work%F_bt_v_fast(i, j)
          end do
       end if
-      ! Subtract the fast-loop Coriolis + advection evaluated at the
-      ! stage-entry bt state — the Coriolis/advection analogue of the PGF
-      ! projection subtraction just above (MOM6 `Cor_ref_u/v`).  Without
-      ! it the barotropic Coriolis is integrated twice (frozen in F_bt_u
-      ! via `cor%pv_flux_*`'s depth mean AND live in the substep), which
-      ! pumps an exponential wall-trapped barotropic mode on shelf rims
-      ! (the 600² Lagrangian double-gyre h-guard trap).  `bt_ubt/bt_vbt`
-      ! still hold the stage-entry state here (`derive_bt_from_layers`
-      ! filled them; the substep's copy-in below re-sets them).  The
-      ! per-edge tags/flags are derived early (above) for this call.
+      ! Subtract the fast-loop Coriolis + advection evaluated at the stage-entry bt
+      ! state: the Coriolis analogue of the PGF projection subtraction above (MOM6
+      ! `Cor_ref_u/v`).  Without it the barotropic Coriolis is integrated twice, which
+      ! pumps a wall-trapped barotropic mode on shelf rims.  `bt_ubt/bt_vbt` still hold
+      ! the stage-entry state here.
       !
-      ! Wet/dry exclusion (v1 composition deferral, same class as the
-      ! wetdry × use_cont_type/upstream_h_face exclusions): the reference
-      ! is evaluated on the ungated stage-entry velocities, but the
-      ! substep's live terms are zeroed at dry faces by `wd_open_u/v` —
-      ! subtracting an ungated reference there injects net forcing at
-      ! dry faces and drives `h_layer` negative
-      ! (test_ocean_wetdry_driver).  Skipping keeps wetdry runs on the
-      ! pre-fix forcing (the double-count is mild at coastal scales).
+      ! Skipped under wet/dry (v1 composition deferral): the reference uses ungated
+      ! velocities, but the substep's live terms are zeroed at dry faces by `wd_open_u/v`,
+      ! so subtracting an ungated reference there drives `h_layer` negative.  Wet/dry
+      ! runs keep the pre-fix forcing (see test_ocean_wetdry_driver).
       if (.not. dyn%bt_work%wetdry_enable) then
          ! Reference velocity first.  Under `ssp_rk2` this is a copy of
          ! the stage-entry `bt_ubt/bt_vbt` the reference used to read
@@ -5462,18 +4857,12 @@ contains
             dyn%bt_work%bt_tilt_shift(i_ts, j_ts) = dyn%bt_work%bt_eta(i_ts, j_ts) - dyn%bt_work%bt_eta_end(i_ts, j_ts)
          end do
       end if
-      ! Dynamic wet/dry: owned-cell bit-identity does NOT come from this
-      ! refresh.  With nghost >= 3 the fast loop keeps the owned cells plus the
-      ! innermost ghost layer exact by induction (eta/ubt/vbt are images at every
-      ! substep start; the hysteresis mask updates each cell from its own exact
-      ! depth and history), provided the mask ENTERS exact (the cold-start image
-      ! or a restart carrying ghosts).  The outer ghosts are NOT images of their
-      ! owners after the loop; later full-array kernels (`mask_layer_velocities`,
-      ! the surface-flux wet gate, the legacy continuity renorm) read those
-      ! ghosts.  Refresh them once per stage -- not per substep, so the fast
-      ! loop is untouched.  Device-resident data (default `device_resident`);
-      ! collective, gated only on the rank-uniform wet/dry switch and
-      ! unconditional w.r.t. the decomposition (a local wrap when periodic).
+      ! Dynamic wet/dry: owned-cell bit-identity does NOT come from this refresh.  With
+      ! nghost >= 3 the fast loop keeps owned cells and the innermost ghost layer exact by
+      ! induction, provided the mask enters exact.  The outer ghosts are NOT images of
+      ! their owners after the loop, yet later full-array kernels read them, so refresh
+      ! them once per stage (not per substep).  Device-resident; collective, gated only on
+      ! the rank-uniform wet/dry switch.
       if (dyn%bt_work%wetdry_enable) then
          call profiler_start("ocean_comms_bt")
          call ocean_halo_bt_group_2d(dyn%bt_work%wd_wet_dyn, dyn%bt_work%wd_open_u, &
@@ -5488,26 +4877,15 @@ contains
       ! went non-finite — the producer the nan-catch cannot see.
       call chksum_bt(grid, dyn%bt_work, dyn%chksum_probe, "post_bt", stage_id, step_id)
 
-      ! Physical-wall reconciliation for the transport constraint.
-      ! The barotropic substep closes `bt_ubt` at array-edge faces (i=1,
-      ! i=nx+1) — convenient for its own integration but several
-      ! cells away from where the slow continuity closes (the
-      ! physical walls at i = nghost+1 and i = nghost+nx_phys+1).
-      ! Passing the raw barotropic-substep transport into continuity would
-      ! ask for nonzero mass flux through the physical wall, which
-      ! the wall-zero step then erases — leaving the constraint
-      ! unsatisfied at those faces and a small leak in
-      ! `sum_k(h_layer)` vs `H_ref + bt_eta_end`.  Zero the wall
-      ! faces of `bt_uhbt / bt_vhbt` so the constraint is
-      ! self-consistent with the closed-wall slow continuity.
+      ! Physical-wall reconciliation for the transport constraint.  The barotropic substep
+      ! closes `bt_ubt` at array-edge faces (i=1, i=nx+1), several cells from where the
+      ! slow continuity closes (the physical walls).  Raw barotropic transport into
+      ! continuity would ask for mass flux through the wall, which the wall-zero step then
+      ! erases, leaving `sum_k(h_layer)` vs `H_ref + bt_eta_end` slightly off.  So zero
+      ! the wall faces of `bt_uhbt / bt_vhbt`.
       !
-      ! OBC dispatch: for non-WALL edges, the barotropic substep already
-      ! computed a physical transport at the wall face (Flather,
-      ! Chapman, clamped data) — DON'T zero it.  The slow continuity
-      ! will honour the same `bc` tag and let the matching mass
-      ! flux through.  (Tags/flags bc_*_drv / has_*_drv are derived
-      ! earlier, before the F_slow assembly, for subtract_fast_cor_ref.)
-      ! Seam faces carry real transport; the halo owns them (O0, plan D4).
+      ! Non-WALL (OBC) edges keep their physical transport (Flather, Chapman, clamped):
+      ! the slow continuity honours the same `bc` tag.  Seam faces carry real transport.
       do concurrent(j=1:ny_uface)
          if (bc_w_drv == OBC_WALL .and. has_w_drv) dyn%bt_work%bt_uhbt(grid%nghost + 1, j) = 0.0_wp
          if (bc_e_drv == OBC_WALL .and. has_e_drv) dyn%bt_work%bt_uhbt(grid%nghost + grid%nx_phys + 1, j) = 0.0_wp
@@ -5528,19 +4906,13 @@ contains
       end if
 
       ! ---- 6. Velocity-tendency applies ----
-      ! Async-chained on OpenACC queue 1: these five applies are all
-      ! additive forward-Euler accumulations onto u_face/v_face with no
-      ! intervening default-queue or host-reading op between them (the
-      ! profiler calls are host-side wall-clock timers + NVTX markers; they
-      ! neither sync the device nor read device data).  Same queue ⇒ FIFO
-      ! ⇒ the additive sequence is order-preserved.  ONE `!$acc wait(1)`
-      ! before `apply_bt_correction` — the first device consumer that reads
-      ! the freshly-applied u_face/v_face — completes the chain.  This
-      ! eliminates the per-launch host sync gap (~half the per-stage apply
-      ! cost in nsys).
-      ! Legacy test path: snapshot the pre-apply velocity so the
-      ! post-apply reweight can attenuate the explicit tendency sum by
-      ! the per-layer viscous remnant.
+      ! Async-chained on OpenACC queue 1: the five applies are additive forward-Euler
+      ! accumulations with no intervening default-queue or host-reading op, so FIFO order
+      ! is preserved.  ONE `!$acc wait(1)` before `apply_bt_correction` (the first device
+      ! consumer of the new u_face/v_face) completes the chain, removing the per-launch
+      ! host sync gap.
+      ! Legacy test path: snapshot the pre-apply velocity so the post-apply reweight can
+      ! attenuate the explicit tendency sum by the per-layer viscous remnant.
       if (dyn%accel_visc_rem) then
          !$acc wait
          call accel_visc_rem_snapshot(grid%nx_total + 1, grid%ny_total, ms%nz_ml, &
@@ -5588,18 +4960,12 @@ contains
       call probe_dS(grid, ms, "after velocity applies", stage_id, step_id)
 
       ! ---- 7. bt correction ----
-      ! In Eulerian-z mode: Δu correction + h-rescale (the rescale
-      ! brings any small FP drift in `sum_k(h_layer)` back to
-      ! `H_ref + bt_eta_end`, important for gravity-wave temporal
-      ! continuity).  In Lagrangian mode: only the Δu correction —
-      ! the slow continuity's `h_layer` is authoritative, and any
-      ! FP residual gets absorbed by the ALE remap at end of outer
-      ! step rather than redistributed across layers (which would
-      ! corrupt S).
-      ! bc-PGF correction: form `e_anom` from the post-substep
-      ! η state and the pre-PGF snapshot.  Then apply_bt_correction
-      ! consumes it via the optional `use_bc_pgf` path.  Gated;
-      ! no-op when bt_correction_bc_pgf is off.
+      ! Eulerian-z: du correction plus h-rescale (brings FP drift in `sum_k(h_layer)` back
+      ! to `H_ref + bt_eta_end`).  Lagrangian: only the du correction; the slow continuity's
+      ! `h_layer` is authoritative and any residual is absorbed by the end-of-step ALE remap.
+      ! bc-PGF correction: `e_anom` is formed from the post-substep eta and the pre-PGF
+      ! snapshot and consumed by `apply_bt_correction` via `use_bc_pgf`.  Gated on
+      ! `bt_correction_bc_pgf`.
       if (dyn%bt_work%bt_correction_bc_pgf) then
          call compute_e_anom(dyn%bt_work)
       end if
@@ -5757,42 +5123,26 @@ contains
       call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, flux_active)
       call ocean_geothermal_apply_tracers(grid, geo, ms, therm_dt, active=flux_active)
       call probe_dS(grid, ms, "after surface flux", stage_id, step_id)
-      ! Ideal-age tracer: interior aging only (1 s/s), thermo-cadence
-      ! gated (PR-7).  The surface Dirichlet reset runs once per outer
-      ! step, after rk2_average + the ALE remap, in
-      ! `ocean_dyn_step_split` — see the ordering comment there.
+      ! Ideal-age tracer: interior aging only (1 s/s), thermo-cadence gated (PR-7).  The
+      ! surface Dirichlet reset runs once per outer step in `ocean_dyn_step_split`.
       !
-      ! `.not. is_pred` is what makes the source rate SCHEME-INDEPENDENT.
-      ! Under ssp_rk2 this fires on BOTH identical stages and `rk2_average`
-      ! turns the two `+therm_dt` into exactly one — the contract
-      ! `rdb_ocean_ideal_age`'s header documents.  Under pred_corr there is no
-      ! average, so a predictor application would simply survive into the
-      ! corrector's and age the ocean at 2x real time (caught by
-      ! `split_ideal_age_grows_linearly_via_driver`, which asserts
-      ! age == N*DT).  Skipping the predictor leaves ONE application per
-      ! outer step, which is the same +therm_dt.  ssp_rk2 is unaffected:
-      ! `is_pred` is false on both of its stages.
+      ! `.not. is_pred` makes the source rate SCHEME-INDEPENDENT.  Under ssp_rk2 it fires
+      ! on both identical stages and `rk2_average` turns the two into one.  Under pred_corr
+      ! there is no average, so a predictor application would survive and age the ocean at
+      ! 2x; skipping the predictor leaves one application per outer step.
       call ocean_ideal_age_apply(grid, ms, therm_dt, &
                                  active=dyn%is_thermo_step() .and. .not. is_pred &
                                  .and. .not. dyn%thermo_deferred())
 
       ! ---- 9. Vertical mixing (implicit, stable under any dt) ----
-      ! `bt_work=dyn%bt_work` is the visc_rem PRODUCER call: when
-      ! `bt_visc_rem_producer` is on (D1 follow-up — decoupled from the
-      ! retired `bt_correction_visc_rem`; true whenever forcing/renorm/
-      ! bt_rem_from_visc_rem is), this (re)fills `bt_work%visc_rem_u/v`
-      ! from THIS stage's momentum solve.  Any consumer that reads it
-      ! before the NEXT stage's refresh reads the PREVIOUS stage's γ — a
-      ! one-stage (Δt/2) lag, accepted for v1 (see
-      ! `vmix_apply_in_stage`'s `bt_work` docstring and PLAN_PR19 §11.1).
-      ! At stage 1 of step 1, γ is still at its `source=1.0` init, so the
-      ! very first correction is h-only ⇒ benign.
-      ! pred_corr predictor: MOM6 applies the implicit friction to the
-      ! provisional velocity too — `vertvisc(up, dt_pred)` (SPEC §1 fact 8's
-      ! coef-only claim is WRONG) — so the
-      ! spurious grounded-layer ballistics are absorbed BEFORE the
-      ! predictor continuity forms u_av.  Momentum-only there (tracers
-      ! untouched); dt_vel = BE·dt matches MOM6's dt_pred.
+      ! `bt_work=dyn%bt_work` is the visc_rem PRODUCER call (when `bt_visc_rem_producer` is
+      ! on): it refills `bt_work%visc_rem_u/v` from THIS stage's momentum solve.  Consumers
+      ! read the previous stage's gamma before the next refresh (one-stage lag, accepted for
+      ! v1); at stage 1 of step 1 gamma is at its `source=1.0` init, so the first correction
+      ! is h-only (benign).
+      ! pred_corr predictor: implicit friction is applied to the provisional velocity
+      ! (`vertvisc(up, dt_pred)`, MOM6), so grounded-layer ballistics are absorbed BEFORE the
+      ! predictor continuity forms u_av.  Momentum only; dt_vel = BE*dt matches MOM6's dt_pred.
       if (is_pred) then
          ! PR-1: thread `dt_remnant=dt` so the visc_rem PRODUCER (when
          ! `bt_visc_rem_producer` is on) is built at the outer step's
@@ -5843,19 +5193,12 @@ contains
       ! forward-backward gravity-wave pairing that lifts the
       ! internal-wave dt ceiling (SPEC §1 fact 5, §2 C8).
       if (is_pc) then
-         ! The surface fluxes and the vertical mixing above updated every
-         ! tracer column, ghosts included, but a ghost column's diffusivity
-         ! is computed from the TILE's data and is not the neighbour's
-         ! interior value wherever the boundary layer / smoothing stencil
-         ! reaches past the ghost band — so the ghosts the corrector's
-         ! tracer advection reads next are no longer images of the
-         ! neighbour.  Serial, that happened only at a periodic wrap; on a
-         ! decomposed run it happened at every seam, so the answer
-         ! depended on where the seam fell (1 ULP in c at a seam cell by
-         ! step 12 of the spherical 2x1 case, growing from there).  The
-         ! `ssp_rk2` chain runs straight after the stage-entry exchange
-         ! and never sees this.  Refresh the tracer ghosts (exchange, local
-         ! periodic wrap, north fold) first.
+         ! The surface fluxes and the vertical mixing above updated every tracer column,
+         ! ghosts included, but a ghost column's diffusivity comes from the TILE's data and
+         ! differs from the neighbour's interior value wherever the boundary layer or
+         ! smoothing stencil reaches past the ghost band.  The corrector's tracer advection
+         ! then reads ghosts that are not images of the neighbour, so the answer depended on
+         ! where a seam fell.  ssp_rk2 never sees this.  Refresh the tracer ghosts first.
          call refresh_tracer_ghosts(grid, ms, bc)
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt, therm_dt, therm_active, is_lagrangian, &
