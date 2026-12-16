@@ -2,51 +2,28 @@
 !! and flow-aware Laplacian operators, MOM6-style stress divergence,
 !! anisotropy, and biharmonic composition.
 module rdb_ocean_horizontal_viscosity
-   !! Holds the parameters and per-step tendency workspace for horizontal
-   !! momentum viscosity. `rdb_ocean_lateral_mix` provides the optional
-   !! flow-aware face coefficients consumed by this module.
+   !! Horizontal momentum viscosity on the ocean C-grid: scalar and flow-aware
+   !! Laplacians, the MOM6-style stress divergence, and biharmonic composition.
+   !! Holds the parameters and per-step tendency workspace; `rdb_ocean_lateral_mix`
+   !! provides the optional flow-aware face coefficients consumed here.
    !!
-   !! Each compute pass writes a per-face tendency
-   !! (`du_visc`, `dv_visc`); the apply step adds `dt * tendency` onto
-   !! `u_face_x_layer` / `v_face_y_layer`.  The two-step pattern
-   !! matches Coriolis and PGF — additive tendency buffers keep the
-   !! SSP-RK2 driver simple (order between applies doesn't matter).
+   !! Each compute pass writes a per-face tendency (`du_visc`, `dv_visc`); the apply
+   !! step adds `dt * tendency` onto `u_face_x_layer` / `v_face_y_layer`. Additive
+   !! buffers keep the SSP-RK2 driver simple (apply order does not matter).
    !!
-   !! The velocity-Laplacian operator uses a five-point stencil and
-   !! zeroes tendencies on closed wall faces. The stress-divergence
-   !! operator uses thickness-weighted stresses and wet masks.
+   !! Velocity Laplacian: five-point stencil, zero tendency on closed wall faces.
+   !! Stress divergence (`stress_tensor = .true.`): thickness-weighted stresses
+   !! `str_xx = A_T·(du/dx − dv/dy)·h_T` (T-cell), `str_xy = A_q·(dv/dx + du/dy)·h_q·slip`
+   !! (Bu corner), divergence `(1/(h_u + h_neglect))·∂str`, `h_neglect` an
+   !! `H_VANISHED`-class floor. Wet masks stop diffusion across coastlines; a per-cell
+   !! CFL limiter (`BOUND_KH` analogue) clamps `A` from the discrete stencil and `dt`.
+   !! On a uniform grid with uniform `h` and all-wet columns it reduces to `A·∇²u`.
    !!
-   !! MOM6 stress-divergence path (`stress_tensor = .true.`):
-   !! instead of the velocity Laplacian the kernel assembles a
-   !! thickness-weighted stress and takes its divergence:
-   !!   tension   `str_xx = A_T·(du/dx − dv/dy)·h_T`   (T-cell)
-   !!   shear     `str_xy = A_q·(dv/dx + du/dy)·h_q·slip` (Bu corner)
-   !!   `diffu = (1/(h_u + h_neglect))·iareaCu·∂(str)`,  `h_neglect`
-   !!   an `H_VANISHED`-class floor.  Momentum-conserving and
-   !!   down-weights vanishing layers.  A per-cell CFL viscosity
-   !!   limiter (MOM6 BOUND_KH) clamps `A` from the actual discrete
-   !!   stencil + `dt`, replacing the global `ah_max` cap; `wet_u`,
-   !!   `wet_v`, `wet_q` mask the stress so momentum is not diffused
-   !!   across coastlines.  On a uniform-grid + uniform-h + all-wet
-   !!   column the cross terms cancel discretely and the operator
-   !!   reduces to `A·∇²u` to round-off.
-   !!
-   !! Biharmonic composition: the constant-`nu_4` / flow-aware
-   !! (`smag_ah`, `leith_biharm`) biharmonic add-on composes with
-   !! **all three** harmonic operators — scalar Laplacian, face
-   !! (Leith/Smagorinsky) Laplacian, and the stress-divergence path —
-   !! matching MOM6 (`BIHARMONIC` "may be used with `LAPLACIAN`",
-   !! default `.true.`).  `kh_aniso` therefore also composes with the
-   !! biharmonic; it is no longer mutually exclusive.  The composition
-   !! happens at the *tendency* level, not the *stress* level: under
-   !! `stress_tensor`, the harmonic part is momentum-conserving and
-   !! coast-masked while the velocity-form biharmonic part is neither
-   !! (a documented fidelity divergence from MOM6, which sums both into
-   !! one stress tensor before differencing).  `biharm_stress` closes that
-   !! gap: the biharmonic is assembled from the strains of the stress-form
-   !! Laplacian into a thickness-weighted stress (Griffies & Hallberg
-   !! 2000), jointly bounded with the Laplacian, and the velocity-form
-   !! add-on is skipped.
+   !! Biharmonic (`nu_4`, `smag_ah`, `leith_biharm`) composes with all three harmonic
+   !! operators and with `kh_aniso`, as in MOM6. It enters at the tendency level, except
+   !! `biharm_stress`: under `stress_tensor` the biharmonic is assembled from the stress-form
+   !! strains (Griffies & Hallberg 2000), bounded jointly with the Laplacian, and the
+   !! velocity-form add-on is skipped.
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, PI
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -148,36 +125,22 @@ module rdb_ocean_horizontal_viscosity
          !! `stress_tensor` path and, when `bound_kh` is set, on the
          !! velocity-Laplacian paths too.
       logical :: bound_kh = .false.
-         !! MOM6 `BOUND_KH` analogue for the velocity-Laplacian paths
-         !! (scalar `nu_h` and the flow-aware per-face closure).  When
-         !! `.true.`, the per-face harmonic viscosity is clamped to
-         !! `bound_coef·0.125/(dt·(idx²+idy²))` — ~0.25× the forward-
-         !! Euler stability limit, matching MOM6's `Kh_Max_xx` margin.
-         !! Load-bearing beyond simple FE stability: the barotropic
-         !! mode receives the depth-mean viscous force FROZEN over the
-         !! outer step (via `F_bt`), and for grid-scale gravity modes
-         !! with `ω·dt ≳ 1` an unbounded `λ·dt = ν·k²·dt ≳ 0.6` frozen
-         !! force is applied with reversed phase — ANTI-damping — which
-         !! exponentially pumps rim-trapped barotropic modes through
-         !! the Δu corrector (the 600² Lagrangian double-gyre h-guard
-         !! blow-up; e-fold ~10 outer steps).  The clamp keeps
-         !! `λ·dt ≤ 0.5·bound_coef` at every face so the corrector
-         !! loop stays damped at any resolution.  Default `.false.`
-         !! ⇒ bit-identical.
+         !! MOM6 `BOUND_KH` analogue for the velocity-Laplacian paths (scalar `nu_h` and the
+         !! flow-aware closure). The per-face harmonic viscosity is clamped to
+         !! `bound_coef·0.125/(dt·(idx²+idy²))`, about 0.25× the forward-Euler limit
+         !! (MOM6 `Kh_Max_xx`). Load-bearing: the barotropic mode gets the depth-mean viscous force
+         !! frozen over the outer step (`F_bt`); for `λ·dt ≳ 0.6` a frozen force on grid-scale
+         !! gravity modes anti-damps rim-trapped modes (600² double-gyre h-guard blow-up).
+         !! The clamp keeps `λ·dt ≤ 0.5·bound_coef` at every face. Default `.false.` ⇒
+         !! bit-identical.
 
       ! ---- Anisotropic viscosity (Smith & McWilliams 2003) ----
       real(wp) :: kh_aniso = 0.0_wp
-         !! Anisotropic Laplacian viscosity magnitude (m²/s).  When
-         !! positive, a two-coefficient direction tensor splits the
-         !! harmonic viscosity into along- and cross-direction parts.
-         !! Only consulted on the `stress_tensor` path.  Default 0 ⇒
-         !! isotropic, bit-identical.  MOM6 `KH_ANISO` analogue
-         !! (Smith & McWilliams 2003, "Anisotropic horizontal
-         !! viscosity for ocean models", Ocean Modelling 5(2), §2).
-         !! Composes with the biharmonic add-on (`nu_4` / `smag_ah` /
-         !! `leith_biharm`) — the two are independent linear operators
-         !! that sum, matching MOM6's composition (`kh_aniso` inside
-         !! the harmonic block, biharmonic added to the same tensor).
+         !! Anisotropic Laplacian viscosity magnitude (m²/s), Smith & McWilliams (2003). When
+         !! positive, a direction tensor splits the harmonic viscosity into along- and
+         !! cross-direction parts. Only used on the `stress_tensor` path. Default 0 ⇒ isotropic,
+         !! bit-identical. Composes with the biharmonic add-on (`nu_4` / `smag_ah` /
+         !! `leith_biharm`), which sums as an independent linear operator.
       real(wp) :: aniso_n1n2 = 0.0_wp
          !! Precomputed direction-tensor factor `2·n1·n2/(n1²+n2²)`
          !! (MOM6 `n1n2`).  Set by `ocean_hvisc_set_aniso_direction`
@@ -188,18 +151,11 @@ module rdb_ocean_horizontal_viscosity
          !! Precomputed direction-tensor factor `(n1²−n2²)/(n1²+n2²)`
          !! (MOM6 `n1n1_m_n2n2`).  Default `(1,0)` ⇒ 1.
       real(wp) :: nu_4 = 0.0_wp
-         !! Constant biharmonic horizontal viscosity (m^4/s).  Scale-
-         !! selective damping for stratified closed-basin runs: damps
-         !! proportional to ν₄·k⁴, so it kills grid-scale baroclinic
-         !! noise without bleeding into resolved scales the way a
-         !! large Laplacian ν_h would.  Required to keep stratified
-         !! Tasman-class runs bounded past day ~10 (Laplacian-only
-         !! configurations grow exponentially via parametric
-         !! amplification of roundoff seeds).  Numerical-stability
-         !! cap: `ν₄ · dt · (1/dx² + 1/dy²)² <= 1/16`.  Typical 2 km
-         !! resolution value ~1e10 m^4/s.  Composes with **all** of
-         !! the harmonic dispatch arms, including `stress_tensor` — it
-         !! is no longer silently disabled by it.
+         !! Constant biharmonic horizontal viscosity (m⁴/s): scale-selective damping ∝ ν₄·k⁴ that
+         !! kills grid-scale baroclinic noise without bleeding into resolved scales. Laplacian-only
+         !! stratified closed-basin runs grow via parametric amplification of roundoff seeds.
+         !! Stability cap: `ν₄ · dt · (1/dx² + 1/dy²)² <= 1/16`. Typical 2 km value ~1e10 m^4/s.
+         !! Composes with all harmonic dispatch arms, including `stress_tensor`.
 
       type(scratch_3d_buffer_t) :: du_visc
          !! Per-step viscous tendency at east faces, shape
@@ -357,20 +313,16 @@ contains
 
    subroutine ocean_hvisc_build_biharm_stress(this, metrics, f_corner, ah_vel_scale, smag_bi_const, &
                                               smag_on, cor_on, cor_vel)
-      !! Host-side, once at configure and BEFORE `enter_data`: build the
-      !! 2-D statics of the stress-form biharmonic (`biharm_stress`) at the T
-      !! centres and the Bu corners:
-      !!   floor      `max(AH, c_A·Delta^3)`        (`AH` = `this%nu_4`)
-      !!   Smag       `C_b·Delta^4`                  (0 unless `smag_on`)
-      !!   Coriolis   `Delta^6·f/(5·V^2)`            (0 unless `smag_on .and. cor_on`)
-      !!   stencil    `1/D4`, the discrete forward-Euler limit of the
-      !!              biharmonic stress divergence (Griffies & Hallberg 2000):
-      !!              `Ah_max = bound_coef·0.5/(dt·D4)`; `D4 = 32/Delta^4` on a
-      !!              uniform square grid, so `Ah_max = c_b·Delta^4/(64·dt)`.
-      !! `Delta^2 = 2·dx^2·dy^2/(dx^2+dy^2)`.  `D4` is the larger of the u-row and
-      !! v-row absolute coefficient sums of `div(Ah·strain(L(u)))`, `L` the
-      !! stress-form Laplacian; cells whose stencil leaves the interior copy the
-      !! nearest fully interior value.
+      !! Host-side, once at configure and BEFORE `enter_data`: 2-D statics of the stress-form
+      !! biharmonic (`biharm_stress`) at T centres and Bu corners, with
+      !! `Delta^2 = 2·dx^2·dy^2/(dx^2+dy^2)`:
+      !!   floor     `max(AH, c_A·Delta^3)`  (`AH` = `this%nu_4`)
+      !!   Smag      `C_b·Delta^4`            (0 unless `smag_on`)
+      !!   Coriolis  `Delta^6·f/(5·V^2)`      (0 unless `smag_on .and. cor_on`)
+      !!   stencil   `1/D4`: `Ah_max = bound_coef·0.5/(dt·D4)`, the forward-Euler limit
+      !!             (Griffies & Hallberg 2000); `D4` is the larger u-row or v-row absolute
+      !!             coefficient sum of `div(Ah·strain(L(u)))`, `L` the stress-form Laplacian.
+      !! Cells whose stencil leaves the interior copy the nearest fully interior value.
       class(ocean_horizontal_viscosity_t), intent(inout) :: this
       type(ocean_metrics_t), intent(in) :: metrics
       real(wp), intent(in) :: f_corner(:, :)
@@ -601,19 +553,13 @@ contains
    end subroutine ocean_hvisc_build_biharm_stress
 
    pure subroutine ocean_hvisc_set_aniso_direction(this, n1, n2)
-      !! Precompute the constant Smith & McWilliams (2003) direction-
-      !! tensor factors from the anisotropy direction vector `(n1,n2)`
-      !! (grid-relative i,j components).  Normalises by `n1²+n2²` so the
-      !! caller need not pass a unit vector:
-      !!
-      !!     n1n2          = 2·n1·n2 / (n1²+n2²)
-      !!     n1n1_m_n2n2   = (n1²−n2²) / (n1²+n2²)
-      !!
-      !! The default grid-i direction `(1,0)` gives `n1n2 = 0`,
-      !! `n1n1_m_n2n2 = 1` — the cross terms vanish and only the tension
-      !! coefficient picks up `kh_aniso`.  A degenerate `(0,0)` vector
-      !! leaves the factors at their defaults (`n1n2=0`,
-      !! `n1n1_m_n2n2=1`), i.e. grid-i.
+      !! Precompute the Smith & McWilliams (2003) direction-tensor factors from the anisotropy
+      !! direction `(n1,n2)` (grid-relative i,j). Normalises by `n1²+n2²`, so the caller need
+      !! not pass a unit vector:
+      !!     n1n2        = 2·n1·n2 / (n1²+n2²)
+      !!     n1n1_m_n2n2 = (n1²−n2²) / (n1²+n2²)
+      !! Default grid-i `(1,0)` gives `n1n2 = 0`, `n1n1_m_n2n2 = 1` (cross terms vanish). A
+      !! degenerate `(0,0)` vector leaves the defaults, i.e. grid-i.
       class(ocean_horizontal_viscosity_t), intent(inout) :: this
       real(wp), intent(in) :: n1, n2
       real(wp) :: recip_norm
@@ -787,35 +733,16 @@ contains
    subroutine hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
                                     lap_u, lap_v, str_xx, ah_q, str_xy, ah_t, ah4_t, ah4_q, &
                                     lateral_mix, dt)
-      !! Fill `du_visc` and `dv_visc` with `nu_h * Laplacian` of the
-      !! face velocities, per layer.  Closed-wall faces (i=1, i=nx+1
-      !! for u; j=1, j=ny+1 for v) get zero tendency.  Interior y-
-      !! boundary rows on u (j=1, j=ny) and interior x-boundary
-      !! columns on v (i=1, i=nx) also get zero — equivalent to a
-      !! free-slip wall condition on the tangential velocity.
-      !!
-      !! Loop order: (k, j, i) — `j` outermost-but-one for NVHPC GPU
-      !! coalescing on the innermost-array-dimension `i`.
-      !!
-      !! Curvilinear (design §2): the face-velocity Laplacian is the
-      !! finite-volume divergence of the velocity gradient over the
-      !! face control volume — x-flux differenced across T-points
-      !! (`dy_dxT` ratio), y-flux across Bu corners (`dx_dyBu`),
-      !! normalised by `iareaCu`; the v-face mirror uses `dx_dyT` /
-      !! `dy_dxBu` / `iareaCv`.  On uniform SQUARE metrics every ratio
-      !! is 1 and `iareaCu = 1/(dx·dy)`, so the form collapses to the
-      !! decoupled `Δ²u·(1/dx²) + Δ²u·(1/dy²)` to round-off (the only
-      !! departure is FP reassociation of the 3-point grouping).
-      !!
-      !! Closure dispatch: when `lateral_mix` is present and its
-      !! `closure` field is non-default (i.e. `/= LMIX_NONE`), the
-      !! kernel reads per-face viscosity from
-      !! `lateral_mix%ah_face_x` / `ah_face_y` instead of the scalar
-      !! `nu_h`.  Caller must invoke
-      !! `ocean_lateral_mix_compute_leith` (or equivalent) first to
-      !! populate those fields.  Omitting the argument or leaving
-      !! `closure = LMIX_NONE` preserves the scalar-`nu_h` behaviour
-      !! bit-identically — existing call sites stay valid.
+      !! Fill `du_visc` and `dv_visc` with `nu_h * Laplacian` of the face velocities, per layer.
+      !! Closed-wall faces (i=1, i=nx+1 for u; j=1, j=ny+1 for v) and tangential interior
+      !! boundary rows/columns get zero tendency (free-slip wall). Loop order (k, j, i) is
+      !! deliberate for NVHPC GPU coalescing; keep it.
+      !! Curvilinear: finite-volume divergence of the velocity gradient over the face control
+      !! volume (`dy_dxT`, `dx_dyBu` ratios, normalised by `iareaCu`; v-faces mirror this).
+      !! Uniform square metrics reduce it to `Δ²u·(1/dx² + 1/dy²)`.
+      !! Closure dispatch: with `lateral_mix` present and `closure /= LMIX_NONE`, per-face
+      !! viscosity comes from `lateral_mix%ah_face_x` / `ah_face_y`; the caller runs
+      !! `ocean_lateral_mix_compute_leith` first. Otherwise the scalar `nu_h` path (bit-identical).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_horizontal_viscosity_t), intent(inout) :: this
@@ -1048,20 +975,12 @@ contains
       ! above, so the velocity-form add-on below is skipped.
       if (this%biharm_stress) return
 
-      ! Biharmonic add-on.  Independent of the harmonic dispatch above
-      ! (stress-tensor, face, or scalar) — sums into the same tendency
-      ! buffer whichever of the three wrote it.  When `nu_4 = 0` the
-      ! kernel is a no-op (early return).  Scale-selective damping for
-      ! stratified closed-basin runs: damps grid-scale modes
-      ! O(ν_4·k⁴) without spilling into basin-scale modes the way a
-      ! large Laplacian ν_h does.  Required for production Tasman-class
-      ! runs where the dyn-core has a parametric instability that the
-      ! standard Laplacian operator cannot reach.
-      ! Flow-aware biharmonic ν₄ (`nu4_face_*`) is filled either by the
-      ! strain-rate Smagorinsky_AH (`smag_ah_active`) or by the 2-D Leith
-      ! biharmonic closure (`LMIX_LEITH_BIHARM`); both engage the same
-      ! per-face biharmonic apply.  `dt_local` (hoisted above) drives the
-      ! per-cell biharmonic CFL clamp.
+      ! Biharmonic add-on, independent of the harmonic dispatch above (stress-tensor, face or
+      ! scalar): sums into the same tendency buffer. No-op when `nu_4 = 0`. Damps grid-scale
+      ! modes O(ν_4·k⁴) without spilling into basin-scale modes the way a large Laplacian ν_h
+      ! does. Flow-aware `nu4_face_*` is filled by `smag_ah_active` (strain-rate Smagorinsky_AH)
+      ! or by `LMIX_LEITH_BIHARM`; both use the same per-face apply. `dt_local` (hoisted above)
+      ! drives the per-cell biharmonic CFL clamp.
       if (present(lateral_mix)) then
          if (lateral_mix%is_init .and. &
              (lateral_mix%smag_ah_active .or. &
@@ -1155,28 +1074,14 @@ contains
       real(wp), intent(in)    :: ns
          !! 1 = no-slip (`[ocean.hvisc] no_slip`), 0 = free-slip.
       real(wp), intent(in), optional :: open_u(nx + 1, ny, nz)
-         !! Per-layer 0/1 u-face open mask
-         !! (`[vcoord] zfixed_closed_faces`).  ABSENT (the default
-         !! path) => the interior loops below are textually the ones this
-         !! routine has always run => bit-identical.
-         !!
-         !! PRESENT => the closed faces become FREE-SLIP walls, which is
-         !! what a z-level partial step is (Adcroft, Hill & Marshall
-         !! 1997).  Two things happen, and both are needed:
-         !!
-         !! 1. each neighbour difference is multiplied by the NEIGHBOUR
-         !!    face's open flag, so a closed neighbour -- whose velocity
-         !!    `mask_layer_velocities` has zeroed -- contributes nothing.
-         !!    Without it the zero reads as a Dirichlet-0 boundary, i.e.
-         !!    NO-SLIP: the wall would exert `nu*u/dx^2` of drag on the
-         !!    live face beside it every step, which is the opposite of
-         !!    the free-slip a partial step is supposed to be;
-         !! 2. the whole tendency is multiplied by the face's OWN open
-         !!    flag, so a closed face gets exactly zero viscous tendency
-         !!    (it is a wall; `mask_layer_velocities` would zero it
-         !!    anyway, but leaving a tendency there would make
-         !!    `ke_diss` -- which MEKE reads -- account for work done on
-         !!    water that is not there).
+         !! Per-layer 0/1 u-face open mask (`[vcoord] zfixed_closed_faces`). ABSENT (default) =>
+         !! interior loops unchanged, bit-identical.
+         !! PRESENT => closed faces become FREE-SLIP walls (z-level partial step, Adcroft, Hill &
+         !! Marshall 1997), needing both:
+         !! 1. each neighbour difference is multiplied by the NEIGHBOUR face's open flag. Otherwise
+         !!    the zeroed closed neighbour reads as Dirichlet-0, i.e. NO-SLIP drag `nu*u/dx^2`;
+         !! 2. the whole tendency is multiplied by the face's OWN open flag, so a closed face gets
+         !!    zero viscous tendency (else `ke_diss`, read by MEKE, books work on absent water).
       real(wp), intent(in), optional :: open_v(nx, ny + 1, nz)
          !! v-face twin.  Present iff `open_u` is.
       integer :: i, j, k
@@ -1403,30 +1308,15 @@ contains
                                                  dy_dxT, dx_dyBu, iareaCu, &
                                                  dx_dyT, dy_dxBu, iareaCv, &
                                                  nx, ny, nz, open_u, open_v)
-      !! Constant-coefficient biharmonic friction: applies
-      !! `-ν₄ · ∇²(∇²u)` to the face velocities via two chained 5-point
-      !! Laplacians.  Adds into the existing `du_visc` / `dv_visc`
-      !! buffers (which Laplacian friction has already filled), so the
-      !! caller can run with both `nu_h` and `nu_4` non-zero.
-      !!
-      !! Wall convention: the first Laplacian writes zero at every
-      !! C-grid wall face (i=1, i=nx+1 on u; j=1, j=ny+1 on v) and at
-      !! the interior tangential-boundary rows.  The second Laplacian
-      !! reads `lap_u / lap_v` and sees those zeros — equivalent to a
-      !! "no-stress on Δu" wall condition, which is the closure
-      !! MOM6's `BIHARMONIC` block uses for closed boundaries.
-      !!
-      !! Sign convention: the operator is `du/dt = -ν₄·∇⁴u` so the
-      !! sinusoid `u = e^{ikx}` has growth rate `-ν₄·k⁴` — damping for
-      !! positive ν₄, scaling as `k⁴` rather than `k²` (Laplacian).
-      !!
-      !! Stability: forward-Euler biharmonic CFL is
-      !! `ν₄ · dt · ((π/dx)² + (π/dy)²)² <= 2` (established project
-      !! constant).  The constant scalar `nu_4` is clamped per face to
-      !! this CFL ceiling (`hvisc_nu4_cfl_bound`, scaled by
-      !! `bound_coef`) in Pass 2, so an over-large input `nu_4`
-      !! cannot violate the local bound; below the ceiling the multiply
-      !! is by `nu_4` bit-for-bit.
+      !! Constant-coefficient biharmonic friction: `-ν₄ · ∇²(∇²u)` via two chained 5-point
+      !! Laplacians, added into the `du_visc` / `dv_visc` buffers already filled by Laplacian
+      !! friction, so `nu_h` and `nu_4` may both be non-zero.
+      !! Wall convention: the first Laplacian writes zero on C-grid wall faces; the second reads
+      !! those zeros (no-stress wall on Δu, as MOM6's `BIHARMONIC` for closed boundaries).
+      !! Sign: `du/dt = -ν₄·∇⁴u`, so `u = e^{ikx}` damps at `ν₄·k⁴`.
+      !! Stability: forward-Euler CFL `ν₄ · dt · ((π/dx)² + (π/dy)²)² <= 2`. Pass 2 clamps each
+      !! face's `nu_4` to this ceiling (`hvisc_nu4_cfl_bound`, times `bound_coef`); below it the
+      !! multiply is by `nu_4` bit-for-bit.
       integer, intent(in)    :: nx, ny, nz
       real(wp), intent(in)    :: u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
       real(wp), intent(inout) :: lap_u(nx + 1, ny, nz), lap_v(nx, ny + 1, nz)
@@ -1568,17 +1458,12 @@ contains
                                                       dy_dxT, dx_dyBu, iareaCu, &
                                                       dx_dyT, dy_dxBu, iareaCv, &
                                                       nx, ny, nz, open_u, open_v)
-      !! Flow-aware biharmonic friction (MOM6 SMAGORINSKY_AH analogue).
-      !! Identical to `hvisc_compute_biharmonic_impl` except Pass 2
-      !! multiplies the second Laplacian by the per-face viscosity
-      !! `nu4_face_x/y` instead of the scalar `nu_4`.  The face fields
-      !! are filled upstream by `ocean_lateral_mix_compute_smag_ah`,
-      !! which sets them to `C_b · L⁴ · |D|` clamped to
-      !! `[nu4_bg, nu4_max]`.  Pass 2 additionally clamps each face
-      !! coefficient to the per-face explicit-biharmonic CFL ceiling
-      !! (`hvisc_nu4_cfl_bound`, scaled by `bound_coef`) on top of the
-      !! static `nu4_max` floor/ceiling applied upstream — so a strain
-      !! spike on a fine cell can never violate the local CFL bound.
+      !! Flow-aware biharmonic friction (MOM6 `SMAGORINSKY_AH` analogue). Identical to
+      !! `hvisc_compute_biharmonic_impl` except Pass 2 multiplies the second Laplacian by the
+      !! per-face `nu4_face_x/y` instead of scalar `nu_4`. The faces are filled upstream by
+      !! `ocean_lateral_mix_compute_smag_ah` (`C_b · L⁴ · |D|` clamped to `[nu4_bg, nu4_max]`).
+      !! Pass 2 also clamps each face to the explicit-biharmonic CFL ceiling (`hvisc_nu4_cfl_bound`,
+      !! scaled by `bound_coef`), so a strain spike on a fine cell cannot violate the local bound.
       integer, intent(in)    :: nx, ny, nz
       real(wp), intent(in)    :: u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
       real(wp), intent(inout) :: lap_u(nx + 1, ny, nz), lap_v(nx, ny + 1, nz)
@@ -1709,39 +1594,16 @@ contains
    pure subroutine hvisc_biharm_lap_closed(u_face, v_face, lap_u, lap_v, wet_q, &
                                            dy_dxT, dx_dyBu, iareaCu, dx_dyT, dy_dxBu, iareaCv, &
                                            nx, ny, nz, open_u, open_v)
-      !! Pass 1 of BOTH velocity biharmonics (scalar `nu_4` and the
-      !! flow-aware `nu4_face_*`) under `[vcoord] zfixed_closed_faces`:
-      !! the intermediate Laplacian `lap_u`/`lap_v` with a closed
-      !! face-layer treated as a FREE-SLIP wall.
-      !!
-      !! Rule (gated by `tests/test_ocean_hvisc_biharm_zfixed.F90`): every
-      !! face-to-face difference `(f_b - f_a)` carries the weight
-      !! `open(a)*open(b)` — the neighbour's flag on the difference, the
-      !! face's own on the result.  This is TEXTUALLY the gating of the
-      !! harmonic closed-face kernels (`hvisc_compute_scalar_impl` /
-      !! `hvisc_compute_face_impl` with `open_u` present), with the
-      !! biharmonic's fixed free-slip corner factor `wet_q`, so this pass
-      !! IS the harmonic closed-face Laplacian; Pass 2 applies the same
-      !! gating to `lap`.  Consequences:
-      !!
-      !! * a closed neighbour contributes NOTHING — the stencil behaves as
-      !!   if the neighbour held the face's own value (Neumann / mirror),
-      !!   the per-layer analogue of the `wet_q` free-slip land corner.
-      !!   Ungated, the zero `mask_layer_velocities` stores there is read
-      !!   as a Dirichlet value: no-slip drag at every staircase step, and
-      !!   a `lap` that reads across the wall;
-      !! * a closed face holds `lap = 0` and its Pass-2 tendency is
-      !!   multiplied by its own flag, so it receives exactly zero;
-      !! * every difference weight is symmetric in (a, b), so the gated
-      !!   Laplacian is `A^-1 L` with `L` symmetric negative semi-
-      !!   definite, and for a constant `nu_4` the biharmonic
-      !!   `-nu_4 A^-1 L A^-1 L` dissipates: `dE/dt = -nu_4 (Lu)^T A^-1 (Lu)
-      !!   <= 0` (A = face areas).
-      !!
-      !! The gate is applied to the NORMAL differences as well as the
-      !! tangential ones, as in the harmonic kernel (a closed face's
-      !! normal velocity is a wall value, not an interior sample).  The
-      !! array-edge mirror rows below are unchanged from the ungated pass.
+      !! Pass 1 of BOTH velocity biharmonics (`nu_4`, `nu4_face_*`) under `[vcoord]
+      !! zfixed_closed_faces`: intermediate Laplacian `lap_u`/`lap_v` with closed faces as
+      !! FREE-SLIP walls (gated as in the harmonic closed-face kernels; see
+      !! `tests/test_ocean_hvisc_biharm_zfixed.F90`). Each face-to-face difference `(f_b - f_a)`
+      !! has weight `open(a)*open(b)`. Consequences:
+      !! - a closed neighbour contributes nothing (Neumann/mirror stencil); ungated, its stored
+      !!   zero reads as Dirichlet, i.e. no-slip drag at every staircase step;
+      !! - a closed face holds `lap = 0`, and its Pass-2 tendency is multiplied by its own flag;
+      !! - the weights are symmetric in (a, b), so `L` is symmetric negative semi-definite and the
+      !!   constant-`nu_4` biharmonic dissipates. The gate also applies to normal differences.
       integer, intent(in)    :: nx, ny, nz
       real(wp), intent(in)    :: u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
       real(wp), intent(inout) :: lap_u(nx + 1, ny, nz), lap_v(nx, ny + 1, nz)
@@ -2252,17 +2114,12 @@ contains
    end subroutine hvisc_clamp_A
 
    pure function hvisc_kh_cfl_bound(idx, idy, bound_coef, idt) result(kh_max_cfl)
-      !! Per-face harmonic-viscosity ceiling for the velocity-Laplacian
-      !! paths (MOM6 `Kh_Max_xx` analogue, uniform-grid reduction):
-      !!     `ν_max = bound_coef · 0.125 / (dt · (idx² + idy²))`
-      !! — one quarter of the forward-Euler stability limit
-      !! `ν·dt·4·(idx²+idy²) ≤ 2`, the same margin MOM6's harmonic
-      !! bound uses ("avoid overshoots when bound_coef < 1").  Keeps
-      !! the FROZEN depth-mean viscous forcing on the barotropic mode
-      !! (`F_bt`) out of the phase-reversed anti-damping regime for
-      !! grid-scale gravity modes (see the `bound_kh` docstring).
-      !! Returns huge (no clamp) for a fully-masked face.
-      !! `!$acc routine seq` — called from the Laplacian `do concurrent`.
+      !! Per-face harmonic-viscosity ceiling for the velocity-Laplacian paths (MOM6 `Kh_Max_xx`
+      !! analogue, uniform-grid form): `ν_max = bound_coef · 0.125 / (dt · (idx² + idy²))`, one
+      !! quarter of the forward-Euler limit `ν·dt·4·(idx²+idy²) <= 2`. Keeps the frozen
+      !! barotropic viscous forcing (`F_bt`) out of anti-damping (see `bound_kh`). Returns huge
+      !! (no clamp) for a fully-masked face. `!$acc routine seq`: called from the Laplacian
+      !! `do concurrent`.
       real(wp), intent(in) :: idx, idy
          !! Metric inverses `1/dx`, `1/dy` at the face.
       real(wp), intent(in) :: bound_coef
@@ -2281,21 +2138,13 @@ contains
    end function hvisc_kh_cfl_bound
 
    pure function hvisc_nu4_cfl_bound(idx, idy, bound_coef, idt) result(nu4_max_cfl)
-      !! Per-face explicit-biharmonic CFL ceiling on the biharmonic
-      !! viscosity `ν₄` (m⁴/s).  Forward-Euler stability for `−ν₄·∇⁴u`
-      !! on a local cell of spacing `(dx, dy)` requires (established
-      !! project constant)
-      !!     `ν₄ · dt · ((π/dx)² + (π/dy)²)² ≤ 2`,
-      !! so the per-face bound is
-      !!     `ν₄_max = bound_coef · 2 / (dt · ((π·idx)² + (π·idy)²)²)`
-      !! where `idx = 1/dx`, `idy = 1/dy` are the metric inverses at the
-      !! face (`idxCu`/`idyCu` at u-faces, `idxCv`/`idyCv` at v-faces).
-      !! `bound_coef` (MOM6 `HORVISC_BOUND_COEF`, default 0.8) is the
-      !! CFL safety margin shared with the harmonic `hvisc_clamp_A`.
-      !! Returns a huge value (no clamp) when the metric inverses are
-      !! both zero (a fully-masked land face) so the caller's `min`
-      !! leaves the coefficient untouched there.
-      !! `!$acc routine seq` — called from the biharmonic `do concurrent`.
+      !! Per-face explicit-biharmonic CFL ceiling on `ν₄` (m⁴/s). Forward-Euler stability for
+      !! `−ν₄·∇⁴u` on spacing `(dx, dy)` needs `ν₄ · dt · ((π/dx)² + (π/dy)²)² ≤ 2` (project
+      !! constant), so `ν₄_max = bound_coef · 2 / (dt · ((π·idx)² + (π·idy)²)²)` with `idx = 1/dx`,
+      !! `idy = 1/dy` at the face (`idxCu`/`idyCu` or `idxCv`/`idyCv`). `bound_coef` (MOM6
+      !! `HORVISC_BOUND_COEF`, default 0.8) is the CFL margin shared with `hvisc_clamp_A`. Returns
+      !! huge (no clamp) when both metric inverses are zero (fully-masked land face).
+      !! `!$acc routine seq`: called from the biharmonic `do concurrent`.
       real(wp), intent(in) :: idx, idy
          !! Metric inverses `1/dx`, `1/dy` at the face.
       real(wp), intent(in) :: bound_coef
@@ -2389,24 +2238,16 @@ contains
                                         dy_dxT, dx_dyT, dy_dxBu, dx_dyBu, &
                                         iareaCu, iareaCv, &
                                         wet_u, wet_v, wet_q, wet_T, thin, nx, ny, nz)
-      !! MOM6 thickness-weighted stress-divergence operator.  Three
-      !! phases: (1) tension `str_xx` at T-cells, (2) shear `str_xy` at
-      !! Bu corners, (3) the divergence `(1/(h_u+h_neglect))·∂str`.
-      !! `wet_u/wet_v/wet_q` mask the stress so no momentum is diffused
-      !! across a coastline; `h_neglect = H_VANISHED` floors the
-      !! velocity-point thickness.  See module header for the form +
-      !! the all-wet uniform-h Laplacian reduction.
+      !! MOM6 thickness-weighted stress-divergence operator: (1) tension `str_xx` at T-cells,
+      !! (2) shear `str_xy` at Bu corners, (3) divergence `(1/(h_u+h_neglect))·∂str`.
+      !! `wet_u/wet_v/wet_q` mask the stress so no momentum diffuses across a coastline;
+      !! `h_neglect = H_VANISHED` floors the velocity-point thickness.
       !!
-      !! Anisotropic cross terms (Smith & McWilliams 2003, §2): when
-      !! `kh_aniso > 0` the tension stress at T-cells gains
-      !! `+kh_aniso·n1n2·(n1²−n2²)·sh_xy_at_T·h_T` and the shear stress
-      !! at corners gains `+kh_aniso·n1n2·(n1²−n2²)·sh_xx_at_q·h_q`,
-      !! where the off-component strain is 4-point averaged onto the
-      !! stress location.  (Sign is `+` here because Roundabout's stress
-      !! convention `str = +A·strain·h` reduces the divergence to
-      !! `+A·∇²u`, opposite to MOM6's `str = −Kh·sh`.)  For the default
-      !! grid-i direction `n1n2 = 0` ⇒ the cross terms vanish and the
-      !! assembly is bit-identical to the isotropic path.
+      !! Anisotropic cross terms (Smith & McWilliams 2003) when `kh_aniso > 0`: tension gains
+      !! `+kh_aniso·n1n2·(n1²−n2²)·sh_xy·h_T`, shear gains `+kh_aniso·n1n2·(n1²−n2²)·sh_xx·h_q`,
+      !! off-component strain 4-point averaged to the stress location. The `+` is Roundabout's
+      !! `str = +A·strain·h` convention (MOM6 has `str = −Kh·sh`). With grid-i `n1n2 = 0` the
+      !! cross terms vanish and the result is bit-identical to the isotropic path.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in)    :: u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -2483,17 +2324,12 @@ contains
          str_xy(i, ny + 1, k) = 0.0_wp
       end do
 
-      ! ---- Phase 2.5: anisotropic cross terms (Smith & McWilliams 2003) ----
-      ! Folded ONLY when kh_aniso·n1n2·(n1²−n2²) /= 0 — i.e. an
-      ! off-grid-axis anisotropy direction.  The default grid-i
-      ! direction (n1n2 = 0) skips both passes ⇒ bit-identical.  The
-      ! cross terms couple the tension stress to the shear strain and
-      ! vice versa, using the RAW velocity-gradient strains (not the
-      ! already-formed stresses), recomputed inline:
-      !   sh_xx(T)  = du/dx − dv/dy   (Phase-1 strain)
-      !   sh_xy(Bu) = dv/dx + du/dy   (Phase-2 strain)
-      ! str_xx(T) += aniso_cross · ⟨sh_xy⟩_corners→T · h_T
-      ! str_xy(Bu)+= aniso_cross · ⟨sh_xx⟩_cells→Bu  · h_q · slip
+      ! Anisotropic cross terms (Smith & McWilliams 2003), folded only when
+      ! `kh_aniso·n1n2·(n1²−n2²) /= 0` (off-grid-axis direction). Grid-i skips both passes,
+      ! bit-identical. They couple tension and shear using raw velocity-gradient strains:
+      !   sh_xx(T)  = du/dx − dv/dy,   sh_xy(Bu) = dv/dx + du/dy
+      !   str_xx(T)  += aniso_cross · <sh_xy>_corners→T · h_T
+      !   str_xy(Bu) += aniso_cross · <sh_xx>_cells→Bu · h_q · slip
       if (aniso_cross /= 0.0_wp) then
          ! str_xx gains the shear-strain contribution: average sh_xy
          ! from the 4 corners around T-cell (i,j): (i,j),(i+1,j),
