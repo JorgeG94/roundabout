@@ -132,6 +132,11 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     if(RDB_PARALLEL_BACKEND STREQUAL "openmp")
       set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fopenmp")
       message(STATUS "CPU multicore (do concurrent + OpenMP host, gfortran)")
+      # The acc_to_omp-translated tree (the dc-openmp CI job) builds here: its
+      # OpenMP reductions combine the threads' partial sums in a varying order,
+      # so a plain floating-point sum is not bit-reproducible. Tests that pin
+      # such a sum bitwise relax to a stated tolerance under this define.
+      list(APPEND RDB_COMPILE_DEFS RDB_UNORDERED_REDUCE)
     else() # openacc / default
       set(RDB_NPROC
           "0"
@@ -260,6 +265,8 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "LLVMFlang")
           "${CMAKE_Fortran_FLAGS} -fopenmp -fdo-concurrent-to-openmp=host")
       message(STATUS "LLVM Flang OpenMP host "
                      "(-fopenmp -fdo-concurrent-to-openmp=host)")
+      # Host OpenMP lowering: reductions run unordered (see the gfortran branch).
+      list(APPEND RDB_COMPILE_DEFS RDB_UNORDERED_REDUCE)
     endif()
   elseif(RDB_ENABLE_GPU)
     message(
