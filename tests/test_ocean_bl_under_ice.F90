@@ -1,77 +1,21 @@
-!! Phase 4b — THE BOUNDARY-LAYER SCHEMES UNDER AN ICE SHELF.
+!! Boundary-layer schemes under an ice shelf.
 !!
-!! Both "surface" schemes in this model (KPP in `rdb_ocean_vmix`, EPBL in
-!! `rdb_ocean_epbl`) take their friction velocity from ONE place,
-!! `ocean_surface_stress_t`.  Under an ice shelf the wind is masked out of
-!! the `tau` pair at configure, so before this PR `stress_mag` — and
-!! therefore `u_*` — was EXACTLY ZERO under every covered column while the
-!! ice-ocean stress sat unread in the top-drag slot.  A covered column was
-!! being mixed as if nothing touched it.
-!!
-!! `ocean_surface_stress_t%stress_shelf` closes that: it is the
-!! cell-centred ice-base stress, always allocated, zero without a cavity,
-!! and both schemes now read
+!! Both surface schemes (KPP in `rdb_ocean_vmix`, EPBL in `rdb_ocean_epbl`) take friction
+!! velocity `u_*` from `ocean_surface_stress_t`. Under a cavity the wind is masked out of
+!! `tau`, so the ice-base stress lives in `stress_shelf` and both schemes use
 !!
 !!     u_*^2 = (stress_mag + stress_shelf) / rho_0.
 !!
-!! What this suite pins:
+!! Covered: `u_*` under a lid (`sqrt(C_d)*|U|`) and in open water; the quiescent floor; melt
+!! heat and salt reaching the surface buoyancy flux `B_0` through the production assembler
+!! (`B_0 > 0` is STABILISING); boundary-layer depth against `u_*` and `B_0`; publication of
+!! `stress_shelf` by the driver, both with top drag on and with melt only; and the EPBL in-situ
+!! pressure seam (`[ocean.psurf] in_eos`).
 !!
-!!   * `ustar_under_lid_is_sqrt_cd_u` (KPP) and `epbl_ustar_under_lid`
-!!     (EPBL) — under a full lid with zero wind, `u_*` is exactly
-!!     `sqrt(C_d)*|U|`, the SAME number `cavity_ustar` gives the melt
-!!     solve under the one-drag-coefficient rule; and an OPEN column on
-!!     the same grid still gets the wind's `sqrt(|tau|/rho_0)`.
-!!   * `quiescent_lid_is_the_documented_floor` — zero flow, zero tide,
-!!     zero wind under the lid: KPP's `u_*` is 0 and its overlay is
-!!     inert (no NaN, no 0/0), EPBL's is its `ustar_min` floor exactly.
-!!   * `b0_carries_the_cavity_fluxes_kpp` / `_epbl` — the melt heat and
-!!     salt fluxes reach the surface buoyancy flux of BOTH schemes,
-!!     through the PRODUCTION assembler, with the analytically expected
-!!     magnitude.  Sign convention (both schemes): **B_0 > 0 is
-!!     STABILISING**.
-!!   * `kpp_bl_deepens_with_ustar` / `epbl_mld_deepens_with_ustar` —
-!!     more ice-ocean stress ⇒ deeper boundary layer.
-!!   * `epbl_mld_shoals_with_melt_buoyancy` — a stabilising (melt-like)
-!!     surface buoyancy flux shoals EPBL's boundary layer, monotonically.
-!!   * `kpp_bl_is_insensitive_to_a_stabilising_b0` — the honest
-!!     counterpart, and a FINDING rather than an omission: this KPP is
-!!     the Large et al. (1994) bulk-Richardson depth, in which `B_0`
-!!     enters ONLY through `destabilizing = (B_0 < 0)` and
-!!     `w_*^3 = max(0, -B_0)*h_b`.  For any `B_0 >= 0` all three uses are
-!!     identical to `B_0 = 0`, so a stabilising flux cannot shoal the KPP
-!!     boundary layer WITHIN A CALL — it shoals it over time, through the
-!!     stratification the fresh meltwater builds.  Asserted here so the
-!!     behaviour is pinned rather than assumed; a future
-!!     Monin-Obukhov/Ekman stable-depth limiter is what would change it.
-!!   * `tau_writers_do_not_touch_stress_shelf` — `stress_shelf` is NOT
-!!     derived from `tau`: the wind setters and the cover mask must leave
-!!     it alone, which is the whole reason it is a second field.
-!!   * `driver_publishes_shelf_stress_end_to_end` — the wiring gate, run
-!!     through the public API: under a full lid with no wind, switching
-!!     `[ocean.tdrag]` on raises KPP's `kv` by orders of magnitude,
-!!     because the boundary layer now feels the ice.
-!!   * `melt_only_fallback_publishes_shelf_stress` — the OTHER filler:
-!!     with `[ocean.tdrag]` OFF and `[ocean.cavity_melt]` ON,
-!!     `engine_step_finalize` publishes `rho_0*u_*^2` from the melt
-!!     slot's own `u_*` instead, one outer step late.
-!!   * `epbl_p_top_*` — the EPBL in-situ pressure port
-!!     (`[ocean.psurf] in_eos`): the knob off is bit-identical even
-!!     under a loaded column; on, the pressure that reaches the EOS is
-!!     `>= p_top > 0` and increases toward the bed; a UNIFORM `p_top`
-!!     under a LINEAR (pressure-independent) EOS is gauge-neutral to a
-!!     derived bound; and under the nonlinear Wright EOS the same uniform
-!!     load DOES move the answer, through `alpha(p)`/`beta(p)` alone.
-!!
-!! `mem:separate` discipline throughout: every kernel is given
-!! device-present arrays (state objects through their own `enter_data`,
-!! bare scratch through its own `!$acc enter data ... exit data`), host-set
-!! inputs are pushed with `!$acc update device`, and every read-back is an
-!! `!$acc update self` of COMPONENT arrays — never of an aggregate derived
-!! type.  All of it is inert on a host build, which is exactly why it is
-!! written unconditionally.
-!!
-!! Tolerances are STATED and derived; nothing here asserts bit-equality
-!! across two different code paths.
+!! Tolerances are stated per test and derived from the arithmetic. No test asserts bit-equality
+!! across two code paths. `mem:separate`: kernels get device-present arrays, host inputs are
+!! pushed with `!$acc update device`, read-backs are `!$acc update self` of component arrays
+!! only. Inert on a host build, so written unconditionally.
 module test_ocean_bl_under_ice
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -359,23 +303,13 @@ contains
    ! ==================================================================
 
    subroutine test_kpp_ustar_lid(error)
-      !! Full-strength statement of the fix, read back out of KPP itself.
+      !! `u_*` under the lid, read back out of KPP. With no stratification and no surface
+      !! fluxes, `w_s = u_*`, so inverting the shape function returns `u_*` directly.
       !!
-      !! Unstratified column ⇒ no bulk-Ri crossing ⇒ `h_b` is the exact
-      !! column depth.  Zero surface fluxes ⇒ `B_0 = 0` ⇒ `w_* = 0` ⇒
-      !! `w_s = u_*`.  So inverting the shape function at any interior
-      !! interface returns `u_*` directly.
-      !!
-      !! West of the calving front the wind is masked (`stress_mag = 0`)
-      !! and the lid supplies `sqrt(C_d)*|U|`.  East of it the lid is
-      !! absent (`stress_shelf = 0`) and the wind supplies
-      !! `sqrt(|tau|/rho_0)`.  BOTH are asserted: a fix that simply
-      !! replaced the wind everywhere would pass the first and fail the
-      !! second.
-      !!
-      !! The third assertion is the one-drag-coefficient rule: the melt
-      !! solve's own `cavity_ustar` returns the SAME number, so the
-      !! boundary layer and the melt rate are being driven by one stress.
+      !! Wind and lid are both asserted: west of the calving front the lid gives
+      !! `sqrt(C_d)*|U|`, east of it the wind gives `sqrt(|tau|/rho_0)`. A fix that replaced
+      !! the wind everywhere would pass the first and fail the second. `cavity_ustar` must return
+      !! the same number, so mixing and melt share one stress.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -537,20 +471,16 @@ contains
    ! ==================================================================
 
    subroutine test_quiescent_floor(error)
-      !! Zero flow, zero tide, zero wind, full lid.  `|tau_top| = 0`
-      !! (`drag_bg_vel = 0`), so:
+      !! Zero flow, tide and wind under a full lid, so `|tau_top| = 0`.
       !!
-      !!   * KPP's `u_*` is 0.  Its floor is not a constant — it is the
-      !!     `w_s > 0` guard, which makes the overlay INERT.  `kv` must
-      !!     therefore be exactly the PP81 interior value, and finite.
-      !!   * EPBL's floor IS a constant, `epbl%ustar_min`, applied by the
-      !!     `max()` at the `u_*` site; `tke_wind` must be
-      !!     `mstar*dt*rho_0*ustar_min^3` exactly, and `idecay`
-      !!     (`tke_decay*|f|/u_*`) must not have divided by zero.
+      !!   * KPP `u_*` is 0. Its floor is the `w_s > 0` guard, which makes the overlay inert:
+      !!     `kv` must equal the PP81 interior value and be finite.
+      !!   * EPBL's floor is `epbl%ustar_min`, applied by `max()` at the `u_*` site: `tke_wind`
+      !!     must equal `mstar*dt*rho_0*ustar_min^3` exactly, and `idecay`
+      !!     (`tke_decay*|f|/u_*`) must not divide by zero.
       !!
-      !! Everything is checked for finiteness, because the failure this
-      !! guards is a silent NaN in `kd_int` that only shows up decades
-      !! later as a dead column.
+      !! Everything is checked for finiteness: a silent NaN in `kd_int` shows up later as a dead
+      !! column.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -651,31 +581,15 @@ contains
    end subroutine assemble_cavity_fluxes
 
    subroutine test_b0_kpp(error)
-      !! KPP's surface buoyancy flux is
+      !! KPP surface buoyancy flux from `kpp_surface_buoyancy_flux`:
       !!
-      !!     B_0 = (g/rho_0)*(alpha_T*Q_heat/(rho_0*cp)
-      !!                      - beta_S*Q_salt/rho_0),
-      !!     B_0 > 0 STABILISING          (rdb_ocean_vmix, KPP pass 1/2)
+      !!     B_0 = (g/rho_0)*(alpha_T*Q_heat/(rho_0*cp) - beta_S*Q_salt/rho_0),  B_0 > 0 STABILISING
       !!
-      !! i.e. `kpp_surface_buoyancy_flux` itself — the dimensional
-      !! `alpha_T`/`beta_S` of this tree cost a `1/rho_0` to become a
-      !! buoyancy flux, and the expectation is built through the
-      !! production helper so the units can only ever be applied once.
+      !! The expectation goes through that helper, so `1/rho_0` is applied once. The test recovers
+      !! `B_0` from the scheme's own output, built from the assembler's `sf%Q_heat` / `sf%Q_salt`.
       !!
-      !! and it is built from `sf%Q_heat` / `sf%Q_salt` — the ASSEMBLER's
-      !! outputs — so the cavity's `heat_cavity` / `salt_cavity` reach it
-      !! with no change to KPP at all.  This test proves that rather than
-      !! assuming it, by RECOVERING `B_0` from the scheme's own output.
-      !!
-      !! To make `B_0` observable the case is DESTABILISING (brine
-      !! rejection: a positive salt flux into the ocean), because that is
-      !! the branch KPP responds to.  With zero stress, `u_* = 0`, so
-      !! `w_s = w_* = (-B_0*h_b)^(1/3)` exactly and the shape-function
-      !! inversion returns `w_*`.
-      !!
-      !! The stabilising (melting) sign is covered by
-      !! `kpp_bl_is_insensitive_to_a_stabilising_b0` — a documented
-      !! property of this KPP, not an omission.
+      !! The case is DESTABILISING (brine rejection), the branch KPP responds to. The stabilising
+      !! (melt) sign is covered by `kpp_bl_is_insensitive_to_a_stabilising_b0`.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -764,21 +678,13 @@ contains
    end subroutine test_b0_kpp
 
    subroutine test_b0_epbl(error)
-      !! EPBL stores its surface buoyancy flux verbatim (`epbl%b0`,
-      !! persisted for the Bodner MLE convective velocity scale), so no
+      !! EPBL stores `b0` verbatim (`epbl%b0`, used by the Bodner MLE velocity scale), so no
       !! inversion is needed:
       !!
       !!     b0 = g*rho_0*(dSV/dT * q_T + dSV/dS * q_S),  > 0 STABILISING
       !!
-      !! With a LINEAR EOS the specific-volume derivatives are
-      !! `dSV/dT = alpha_T/rho^2` and `dSV/dS = -beta_S/rho^2` at the
-      !! surface layer's own density, so the expected value is analytic.
-      !!
-      !! Here the MELTING sign is used — cold AND fresh — and the
-      !! assertion is that the net `b0` comes out POSITIVE: melting under
-      !! an ice shelf is stabilising, the freshening beating the cooling.
-      !! That is the physical claim of Phase 4b, and it is checked
-      !! against a number rather than a sign alone.
+      !! With a linear EOS the specific-volume derivatives are analytic. The melting sign (cold
+      !! and fresh) must give a POSITIVE net `b0`, checked against a number, not a sign alone.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -925,21 +831,15 @@ contains
    end subroutine test_kpp_deepens
 
    subroutine test_kpp_stable_b0(error)
-      !! THE HONEST COUNTERPART, and a documented finding.
+      !! The honest counterpart: a documented property of this scheme, not an omission.
       !!
-      !! In the Large et al. (1994) bulk-Richardson boundary-layer depth
-      !! this model implements, `B_0` is consumed in exactly three
-      !! places, all of them `max(0, -B_0)` or `B_0 < 0`.  A STABILISING
-      !! `B_0` (which is what basal melting produces — see
-      !! `b0_carries_the_cavity_fluxes_epbl`) is therefore
-      !! indistinguishable from no buoyancy flux at all WITHIN one call:
-      !! KPP shoals under melt over TIME, through the stratification the
-      !! meltwater builds, not instantaneously through `B_0`.
+      !! In the Large et al. (1994) bulk-Richardson boundary-layer depth, `B_0` is used in exactly
+      !! three places, all as `max(0, -B_0)` or `B_0 < 0`. A stabilising `B_0` (basal melt, see
+      !! `b0_carries_the_cavity_fluxes_epbl`) is therefore identical to no buoyancy flux within one
+      !! call. KPP shoals under melt over time, through the stratification the meltwater builds.
       !!
-      !! This is asserted so the property is pinned.  Adding a
-      !! Monin-Obukhov / Ekman stable-depth limiter (MOM6 carries one;
-      !! this port does not) is what would legitimately change it, and
-      !! that change must then fail this test and update it.
+      !! Pinned so the behaviour is asserted, not assumed. A Monin-Obukhov or Ekman stable-depth
+      !! limiter would legitimately change it, and must then fail this test.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1168,35 +1068,14 @@ contains
    ! ==================================================================
 
    subroutine test_driver_publish(error)
-      !! THE WIRING GATE.  Everything above calls the kernels directly;
-      !! this one runs the real split solver through `rdb_ocean_api` and
-      !! asks whether the stage driver actually published the shelf
-      !! stress into `ss%stress_shelf` before `vmix_apply_in_stage` read
-      !! it.
+      !! Wiring gate. The other tests call the kernels directly; this one runs the real split
+      !! solver through `rdb_ocean_api` and checks that the stage driver publishes the shelf stress
+      !! into `ss%stress_shelf` before `vmix_apply_in_stage` reads it.
       !!
-      !! Configuration: a flat 300 m ice draft over the WHOLE domain, no
-      !! wind (and under full cover there could be none anyway), a seeded
-      !! zonal jet, KPP on.  Two runs, identical but for
-      !! `[ocean.tdrag] enable`.
-      !!
-      !! With the top drag OFF the covered column has `stress_mag = 0`
-      !! and `stress_shelf = 0`, so `u_* = 0` and the KPP overlay is
-      !! INERT: `kv` can rise no higher than what the PP81 interior
-      !! closure alone produces, which is bounded above by its own
-      !! `nu_0 + kv_bg` ceiling — measured `1.01e-2 m^2/s`, i.e. the
-      !! closure is already saturated and MORE shear cannot raise it.
-      !! That bound is what makes the comparison a test of the seam and
-      !! not of the top drag's other effect on the flow.
-      !!
-      !! With it ON, `u_* = sqrt(C_d)*|U| ~ 1e-2 m/s` over the
-      !! boundary layer gives `kv = h_b*u_**g(sigma)` — measured
-      !! `2.75e-1 m^2/s`, a factor 27 above the saturated interior
-      !! closure.  The assertions below are `kv_off` at or below the
-      !! interior ceiling, `kv_on` an order of magnitude past it, and a
-      !! ratio of at least 5 (a fifth of the measured margin).
-      !!
-      !! Measured, gfortran 15.1 Release, 2026-09-20:
-      !!   kv_off = 1.010e-02 m^2/s,  kv_on = 2.753e-01 m^2/s  (27.3x)
+      !! Setup: flat 300 m ice draft, no wind, seeded zonal jet, KPP on; two runs differing only in
+      !! `[ocean.tdrag] enable`. With top drag off `u_* = 0`, so `kv` cannot exceed the PP81
+      !! interior ceiling `nu_0 + kv_bg`. With it on, `kv` must exceed that ceiling by an order of
+      !! magnitude. The ratio bound of 5 is well below the expected separation, leaving headroom.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: kv_off, kv_on
       checks: block
@@ -1355,22 +1234,16 @@ contains
    end function lid_config
 
    subroutine test_melt_fallback(error)
-      !! THE OTHER FILLER.  `[ocean.tdrag]` is OFF here and
-      !! `[ocean.cavity_melt]` is ON, so the stage drivers publish
-      !! nothing and `engine_step_finalize` fills `ss%stress_shelf` from
-      !! `rho_0*u_*^2` with the MELT slot's own `u_*` instead — the same
-      !! `C_d` under the one-drag-coefficient rule.  Without it a
-      !! melt-only cavity would mix its covered columns on `u_* = 0`,
-      !! which is the whole defect Phase 4b closes.
+      !! Melt-only fallback. `[ocean.tdrag]` is off and `[ocean.cavity_melt]` is on, so the stage
+      !! drivers publish nothing and `engine_step_finalize` fills `ss%stress_shelf` from
+      !! `rho_0*u_*^2`, using the melt slot's own `u_*` (the same `C_d`). Without this fill a
+      !! melt-only cavity would mix its covered columns on `u_* = 0`.
       !!
-      !! That fill runs at the END of an outer step, so it reaches the
-      !! boundary-layer schemes ONE STEP LATE.  The test therefore runs
-      !! five steps, and asserts the same decisive separation the
-      !! top-drag gate uses: `kv` rises an order of magnitude past the
-      !! saturated PP81 interior ceiling.
+      !! The fill runs at the end of an outer step, so it reaches the boundary-layer schemes one
+      !! step late. The test runs five steps and checks that `kv` rises an order of magnitude above
+      !! the saturated PP81 interior ceiling.
       !!
-      !! `u_tide = 0` so the melt `u_*` is exactly `sqrt(C_d)*|U_far|`,
-      !! the same number the top drag would have published.
+      !! With `u_tide = 0` the melt `u_*` is exactly `sqrt(C_d)*|U_far|`.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: kv_plain, kv_melt
       checks: block
@@ -1496,14 +1369,11 @@ contains
    end subroutine test_epbl_ptop_off
 
    subroutine test_epbl_ptop_monotone(error)
-      !! The `p_top` seam contract's standing requirement for a joining
-      !! builder: the pressure that reaches the EOS must be `>= p_top > 0`
-      !! and must INCREASE toward the bed (`k = 1`).  MOM6 shipped a
-      !! NEGATIVE EOS pressure in one path for years, which is why this is
-      !! asserted by INVERTING the scheme's own output rather than by
-      !! re-deriving the stack.
+      !! Seam contract for a joining builder: the pressure reaching the EOS must be `>= p_top > 0`
+      !! and increase toward the bed (`k = 1`). A negative EOS pressure would break this, so the
+      !! test inverts the scheme's own output rather than re-deriving the stack.
       !!
-      !! The inversion is exact and duplicates no coefficient:
+      !! The inversion is exact and uses no coefficient:
       !!
       !!     dpe_t    = dmass * p_mid * dSV/dT
       !!     dcolht_t = dmass *         dSV/dT
@@ -1548,39 +1418,16 @@ contains
    end subroutine test_epbl_ptop_monotone
 
    subroutine test_epbl_ptop_gauge(error)
-      !! THE PE-LEDGER DECISION, tested rather than asserted.
+      !! PE-ledger decision. The seed moves both consumers of the column stack, the EOS argument
+      !! and the PE weight `dpe = dmass*p_mid*dSV`, because under a floating shelf the ice is part
+      !! of the hydrostatic load.
       !!
-      !! The seed moves BOTH consumers of the column stack: the in-situ
-      !! EOS argument and the PE weight `dpe = dmass*p_mid*dSV`.  That is
-      !! deliberate -- the weight is the hydrostatic load a layer's centre
-      !! of mass has to lift, and under a floating shelf the ice is part
-      !! of that load, so it is the SAME pressure and splitting the two
-      !! would put two conventions in one column.
-      !!
-      !! The risk that decision carries is that a UNIFORM load, which is
-      !! pure gauge (it has no gradient and moves no dynamics), would
-      !! nevertheless change the mixing energetics.  It must not, and
-      !! with a LINEAR EOS -- whose `dSV/dT`, `dSV/dS` are CONSTANTS,
-      !! independent of pressure -- the uniform offset `P` enters only
-      !! through `dpe -> dpe + P*dcolht`, i.e. only through the column
-      !! HEIGHT change of a mixing event.  A linear EOS conserves that
-      !! exactly (mixing at fixed mass conserves `sum mass*T` and
-      !! `sum mass*S`, and the height is a fixed linear functional of
-      !! them), so the offset must cancel to round-off.
-      !!
-      !! Bound: the cancellation is between terms of size `P*dcolht`
-      !! against a `pec_core` of size `p_mid*dcolht`, so the relative
-      !! residual is `O(n_ops * eps * P/p_mid)`.  With `P = 3e6 Pa`,
-      !! `p_mid ~ O(1e6 Pa)` and `O(100)` operations in the sweep that is
-      !! `~ 1e-12` relative -- the bound below is `1e-9`, three decades of
-      !! headroom, and still eleven decades below any physical effect.
-      !!
-      !! MEASURED, gfortran 15.1 Release, 2026-09-20: the difference is
-      !! EXACTLY ZERO -- the cancellation is algebraic, not statistical,
-      !! because `pec_core -> pec_core + P*colht_core` and `colht_core`
-      !! is itself identically zero for constant `dSV/dX`.  The bound is
-      !! kept rather than asserting `== 0` because an FMA-contracting
-      !! build is free to associate the two expression trees differently.
+      !! A UNIFORM load is pure gauge but could still change mixing energetics. With a linear EOS
+      !! the offset `P` enters only as `dpe -> dpe + P*dcolht`. Mixing at fixed mass conserves
+      !! `sum mass*T` and `sum mass*S`, so the column height is conserved and the offset must
+      !! cancel to round-off. Bound `1e-9` relative: the residual is `O(n_ops*eps*P/p_mid)`, with
+      !! three decades of headroom. The check is `<= 1e-9`, not `== 0`, because an FMA-contracting
+      !! build may associate the expression trees differently.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_epbl_t) :: e_zero, e_loaded
       real(wp) :: scale, worst

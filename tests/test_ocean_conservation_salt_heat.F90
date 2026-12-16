@@ -1,41 +1,26 @@
-!! Unit tests for the ocean salt/heat conservation budget feed.
+!! Unit tests for the ocean salt and heat conservation budget feed.
 !!
-!! Verifies that:
-!!   (1) `horiz_adv_accumulation` — `tracer_advect_zonal`/`_meridional`
-!!       correctly fill `*_budget_horiz_adv` with the right sign/magnitude,
-!!       and that the S/T dispatch gate is respected (passive tracers do
-!!       NOT write into either array).
-!!   (2) `salt_heat_error_closes` — algebraic fill-consistency identity on a
-!!       closed basin with surface flux (total_change = Σsurface + Σadv).
-!!   (3) `console_residual_closes` — a FAITHFUL RK2 step + manual average that
-!!       exercises the real console arithmetic via the shared pure helpers
-!!       (the 0.5 weight, the leading minus on `out`, the ρ scaling); the
-!!       residual closes to round-off while the raw drift is O(src).
-!!   (4) `passive_tracer_no_budget_leak` — an ideal-age passive tracer routes
-!!       through the wrapper's `else` (no-`budget_adv`) branch; its advection
-!!       must not leak into the salt/heat accumulators (proves the
-!!       present(budget_adv)-ABSENT path is taken and isolated).
-!!   (5) `windowed_advect_falls_back` — the `dt_tracer_advect_ratio>1` gate
-!!       (`ocean_budget_is_active`) falls back to raw drift, plus a direct
-!!       pin on the `ocean_budget_src`/`_out` weight+sign+ρ arithmetic.
-!!   (6) `geothermal_folds_into_heat_src` — the geothermal bottom-heat source
-!!       is folded into `heat_src` via `ocean_heat_src_sum` (heat-only); the
-!!       heat residual closes only because of the fold.
-!!   (7) `open_boundary_out_closes` — a uniform through-flow + linear tracer
-!!       drives a genuinely NONZERO boundary transport `out`, pinning
-!!       `ocean_budget_out` end-to-end on an OPEN-BC residual.
-!!   (8) `prognostic_state_byte_identical` — drives the advect IMPLs WITH vs
-!!       WITHOUT `budget_adv` on identical inputs; the `hTr` update must be
-!!       bit-identical (a `hTr`-corrupting mutation in the budget-fill loop
-!!       makes the WITH run diverge from the clean WITHOUT run).
-!!   (9) `windowed_drain_with_surface_flux` — the windowed tracer-advect
-!!       drain (`dt_tracer_advect_ratio > 1`) driven TOGETHER WITH an active
-!!       surface flux, the combination no test covered before 2026-09-12.
-!!       The budget must close mid-window and after the drain.
-!!  (10) `windowed_drain_pred_corr_budget` -- the same under `pred_corr`
-!!       accounting: one accumulate call per step at weight 1.0, drain
-!!       `post_weight` 1.0, console stage weight 1.0.  Fails if the drain
-!!       keeps the ssp_rk2 post-average weight 2.0 (2x double count).
+!! Each test pins one part of the budget chain:
+!!   (1) `horiz_adv_accumulation`: advection fills `*_budget_horiz_adv` with the right sign and
+!!       magnitude, and the S/T gate keeps passive tracers out.
+!!   (2) `salt_heat_error_closes`: the fill identity on a closed basin with surface flux.
+!!   (3) `console_residual_closes`: the console arithmetic (0.5 RK2 weight, sign on `out`,
+!!       rho scaling) closes the residual to round-off.
+!!   (4) `passive_tracer_no_budget_leak`: a passive tracer on the no-`budget_adv` branch does not
+!!       leak into the S/T accumulators.
+!!   (5) `windowed_advect_falls_back`: `ocean_budget_is_active` suppresses the closed budget when a
+!!       transport path is not instrumented.
+!!   (6) `geothermal_folds_into_heat_src`: the geothermal source is folded into `heat_src`.
+!!   (7) `open_boundary_out_closes`: a nonzero boundary transport `out` closes an open-BC residual.
+!!   (8) `prognostic_state_byte_identical`: the budget fill never touches `hTr`.
+!!   (9) `windowed_drain_with_surface_flux`: the windowed drain with a surface flux closes
+!!       mid-window and after the drain.
+!!  (10) `windowed_drain_pred_corr_budget`: the same under `pred_corr` accounting. Fails on a
+!!       double-counted post-average weight of 2.0.
+!!
+!! Closure residuals are checked against round-off relative to the state. The correction-matters
+!! checks require the raw drift to exceed the residual by a large factor, so a missing term fails
+!! loudly rather than passing by accident.
 module test_ocean_conservation_salt_heat
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, RHO_WATER
@@ -164,27 +149,14 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_horiz_adv_accumulation(error)
-      !! Directly exercises `tracer_advect_zonal` (and `_meridional`)
-      !! with a known mass-flux pattern and asserts the accumulator
-      !! integrates the correct divergence with the right sign.
+      !! Drives `tracer_advect_zonal` and `_meridional` with a known mass-flux pattern and checks
+      !! that the accumulator integrates the correct divergence with the right sign.
       !!
-      !! Part A — uniform tracer under uniform flux:
-      !!   mass_flux_x = M (constant), hTr = T0·h (uniform field)
-      !!   ⇒ Tr_face = T0 everywhere ⇒ Tr_face_left = M·T0 uniform
-      !!   ⇒ divergence per interior cell = 0 ⇒ budget_horiz_adv ≈ 0.
-      !!   (CWC zero check + sign check.)
-      !!
-      !! Part B — linearly ramped mass flux:
-      !!   mass_flux_x(i,j,k) = a·i (ramp), hTr = T0·h (uniform)
-      !!   ⇒ Tr_face_left(i) = a·i·T0
-      !!   ⇒ per-cell divergence (F(i+1)-F(i)) = a·T0 (constant)
-      !!   ⇒ budget_horiz_adv(i,j,k) += -dt·a·T0·iareaT(i,j)
-      !!   Assert to ~1e-13 relative.
-      !!
-      !! Part C — S/T gate: salt budget fills, heat budget fills, a
-      !!   passive tracer (registered as 3rd) does NOT land in either.
-      !!   We also assert heat_budget_horiz_adv is distinct from
-      !!   salt_budget_horiz_adv (tracers carry different values).
+      !!   A: uniform tracer, uniform flux. The divergence is zero, so the budget is zero.
+      !!   B: ramped flux `a*i`, uniform tracer. The divergence is `a*T0` per cell, so the budget is
+      !!      `-dt*a*T0*iareaT`, asserted to ~1e-13 relative.
+      !!   C: S/T gate. Salt and heat budgets fill, a passive third tracer lands in neither, and the
+      !!      heat and salt accumulators differ.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -315,25 +287,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_salt_heat_error_closes(error)
-      !! Closed-basin (all-wall) kernel-level conservation closure test.
+      !! Closed-basin (all-wall) closure test on the kernel fill, in `hTr*area*rho_0` units:
+      !! `total_change = sum_budget_surface + sum_budget_adv` over interior cells.
       !!
-      !! Verifies the algebraic identity:
-      !!   total_change = sum_budget_surface + sum_budget_adv
-      !! over all interior cells (ghosts excluded), where both sides are
-      !! in hTr·area·ρ₀ units.
+      !! On an all-wall basin the advective budget telescopes to zero, so this reduces to
+      !! `total_change = sum_budget_surface`, testing the surface-fill convention. The advective
+      !! term is kept so the test stays general. Two advection and surface-flux stages per outer
+      !! step, with no `rk2_average`; the identity holds with or without it.
       !!
-      !! On a closed (all-wall) basin the advection budget telescopes to
-      !! zero (net open-boundary flux = 0), so the identity reduces to
-      !! `total_change = sum_budget_surface`, directly testing the surface
-      !! fill convention.  Including the adv term makes the test general.
-      !!
-      !! Two tracer-advection + surface-flux stages are run per outer step
-      !! (matching the production RK2 pattern without the rk2_average that
-      !! the driver applies).  The budget arrays accumulate the raw sum over
-      !! all stages; the algebraic identity holds exactly whether or not the
-      !! rk2_average has been applied.
-      !!
-      !! Also asserts raw drift > 0 to confirm the surface flux ran.
+      !! Also asserts raw drift > 0, so the surface flux actually ran.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -460,34 +422,16 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_console_residual_closes(error)
-      !! Exercises the ACTUAL console conservation arithmetic — the 0.5 RK2
-      !! weight, the leading minus on `out`, and the RHO_WATER scaling — as
-      !! opposed to `salt_heat_error_closes` which only checks the fill
-      !! consistency (an identity that stays true even if the console weight
-      !! or sign is wrong).
+      !! Exercises the console arithmetic (0.5 RK2 weight, sign on `out`, RHO_WATER scaling), which
+      !! `salt_heat_error_closes` cannot see: its identity holds for any weight or sign.
       !!
-      !! A FAITHFUL RK2 outer step is run: two stages from the same starting
-      !! state, then a manual RK2 average of the tracers (mirroring
-      !! `rk2_average_field_3d`, which is not public).  Because we average,
-      !!   total_change = 0.5·Σ_stages  and  src = 0.5·Σ_surface
-      !! so they balance ONLY if the console weight is 0.5.  Flip the console
-      !! to 1.0 (or drop the leading minus on `out`) and check (a) fails.
+      !! Two RK2 stages from one state, then a manual average mirroring `rk2_average_field_3d`.
+      !! Console residual (`emit_conservation_line`, `rdb_console_stats`):
+      !! `residual = (total - ref) + out - src`, `out = -RK2_W*(sum budget_horiz_adv + sum
+      !! budget_hdiff)*dx*dy*RHO_WATER`. On a closed basin `out` is about 0, so `src` is tested.
       !!
-      !! Console residual (see `emit_conservation_line` in rdb_console_stats):
-      !!   residual = (total − ref) + out − src
-      !!   src = +RK2_W·Σ(budget_surface)·dx·dy·RHO_WATER
-      !!   out = −RK2_W·(Σ(budget_horiz_adv) + Σ(budget_hdiff))·dx·dy·RHO_WATER
-      !! On a closed (all-wall, no bc arg) basin the advection budget
-      !! telescopes to ~0, so `out ≈ 0` and the residual reduces to
-      !! `(total − ref) − src` — directly testing that the console's src term
-      !! (weight + sign + scaling) matches the state change.  hdiff is 0
-      !! (kappa_h default 0); the term is kept in the formula for generality.
-      !!
-      !! Asserts:
-      !!   (a) |residual| ≤ 1e-10·|ref|  for S and T          (the closure).
-      !!   (b) |total_change| > 1e3·|residual|  for at least T (proves the
-      !!       correction MATTERS — without it the Error would read the
-      !!       O(src) drift, not the round-off residual).
+      !! Asserts (a) `|residual| <= 1e-10*|ref|` for S and T, so a wrong weight or sign fails, and
+      !! (b) `|total_change| > 1e3*|residual|` for T, so the correction matters.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -640,22 +584,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_passive_tracer_no_budget_leak(error)
-      !! Exercises the wrapper's `else` branch — the `tracer_advect_*` call
-      !! that passes NO `budget_adv` arg (so the impl runs the
-      !! `.not. present(budget_adv)` path).  The S/T-only test states never
-      !! reach it; a passive tracer does.
+      !! Exercises the wrapper's `else` branch: a `tracer_advect_*` call with no `budget_adv`, so
+      !! the impl takes the `.not. present(budget_adv)` path. The S/T-only tests never reach it.
       !!
-      !! Method: two identical advection runs, differing ONLY by the presence
-      !! of a third (ideal-age) passive tracer.
-      !!   Run A — S + T only.  Snapshot salt/heat budget_horiz_adv.
-      !!   Run B — S + T + age (age carries a spatially-varying field).
-      !! Asserts:
-      !!   (1) the AGE tracer's hTr CHANGED under advection (proves the else
-      !!       branch actually ran on it — the advect call took the no-budget
-      !!       path), AND
-      !!   (2) salt/heat budget_horiz_adv are BIT-IDENTICAL between A and B
-      !!       (the passive tracer's advection did NOT leak into either S/T
-      !!       accumulator — the dispatch routes age → else, never S/T).
+      !! Two identical advection runs differ only by an ideal-age passive tracer. Run A is S + T
+      !! only; run B adds age. Asserts (1) the age `hTr` changed, proving the no-budget branch ran,
+      !! and (2) salt and heat `budget_horiz_adv` are bit-identical between A and B.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -776,18 +710,13 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_windowed_advect_falls_back(error)
-      !! Pins the console fallback: when `horiz_adv_budget_valid = .false.`
-      !! -- i.e. some horizontal transport moved `hTr` without filling
-      !! `*_budget_horiz_adv` -- the closed budget must be suppressed so the
-      !! console reverts to raw drift rather than print a wrong "closed"
-      !! residual.  Tests the production gate helper `ocean_budget_is_active`
-      !! directly (the reporter uses the same call).
+      !! When `horiz_adv_budget_valid = .false.`, some transport moved `hTr` without filling
+      !! `*_budget_horiz_adv`. The closed budget must then be suppressed, so the console reverts to
+      !! raw drift instead of printing a wrong closed residual. Tests `ocean_budget_is_active`
+      !! directly, the same call the reporter makes.
       !!
-      !! NOTE (2026-09-12): the windowed tracer-advect path
-      !! (`dt_tracer_advect_ratio > 1`) used to be the gate's only live
-      !! producer and no longer is -- it is fully instrumented now, see
-      !! `windowed_drain_with_surface_flux`.  The gate itself stays, for the
-      !! next un-instrumented transport path.
+      !! The windowed tracer-advect path is fully instrumented (see
+      !! `windowed_drain_with_surface_flux`). The gate stays for the next un-instrumented path.
       type(error_type), allocatable, intent(out) :: error
 
       checks: block
@@ -836,21 +765,14 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_geothermal_folds_into_heat_src(error)
-      !! Verifies the geothermal bottom-heat flux is accounted in the Heat
-      !! Error (MF1): the reporter folds `heat_budget_geothermal` into
-      !! `heat_src`, so an otherwise-unaccounted bottom source does NOT show
-      !! up as a spurious leak.
+      !! The reporter folds `heat_budget_geothermal` into `heat_src`, so an otherwise unaccounted
+      !! bottom source does not show up as a leak.
       !!
-      !! Runs the real geothermal kernel (no advection, no surface flux —
-      !! isolates the geothermal limb) over a faithful RK2 outer step +
-      !! manual RK2 average, then closes the heat budget using the SAME
-      !! production helper the reporter uses, with the src fed
-      !! surface(=0) + geothermal exactly as the reporter does:
-      !!   residual = (total − ref) + out − src,  src = 0.5·(0 + Σgeo)·ρ
-      !! Asserts (a) residual closes to round-off, and (b) dropping the
-      !! geothermal term from src would leave an O(src) "leak" — i.e. the
-      !! fold is load-bearing (change_heat is dominated by the geothermal
-      !! source).  Salt is untouched by geothermal (heat-only) — asserted.
+      !! Runs the real geothermal kernel alone (no advection, no surface flux) over an RK2 outer
+      !! step
+      !! and manual average, then closes the heat budget with the production helper. Asserts (a) the
+      !! residual closes to round-off, and (b) dropping the geothermal term from `src` leaves an
+      !! O(src) leak, so the fold is load-bearing. Salt is untouched by geothermal, and asserted so.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -983,24 +905,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_open_boundary_out_closes(error)
-      !! The headline scenario: a NON-closed budget where the boundary
-      !! transport `out` is genuinely nonzero — proving `ocean_budget_out`
-      !! actually closes an open-BC residual (every other closure case is a
-      !! closed basin where `out` telescopes to ~0 and can't distinguish the
-      !! term).
+      !! A non-closed budget where the boundary transport `out` is genuinely nonzero. Other closure
+      !! cases are closed basins where `out` telescopes to about 0 and cannot isolate the term, so
+      !! this pins `ocean_budget_out` end to end (weight, sign, rho) on a real through-flow.
       !!
-      !! Setup drives `tracer_advect_zonal_one_impl` DIRECTLY with a UNIFORM
-      !! through-flow mass flux `M > 0` at EVERY x-face (including the two
-      !! domain-boundary faces — bypassing the wrapper's wall closure) and a
-      !! LINEAR tracer `T(i) = a + b·i` (so the per-face tracer values differ
-      !! ⇒ the interior divergence does NOT telescope to zero ⇒ net advective
-      !! transport crosses the boundary).  Faithful 2-stage RK2 + manual
-      !! average, no surface flux (src = 0), so:
-      !!   residual = (total − ref) + out − 0,   out = ocean_budget_out(Σadv, 0)
-      !! Because `budget_adv` IS exactly the per-stage hTr change, the identity
-      !! closes by construction — but with a genuinely NONZERO `out`, which is
-      !! the point: it pins `ocean_budget_out` end-to-end (weight + sign + ρ)
-      !! against a real through-flow.
+      !! Drives `tracer_advect_zonal_one_impl` directly with a uniform through-flow `M > 0` on every
+      !! x-face, including the domain-boundary faces, bypassing the wall closure. The tracer is
+      !! linear, `T(i) = a + b*i`, so the interior divergence does not telescope. A 2-stage RK2 with
+      !! manual average and no surface flux. The identity closes by construction, with `out`
+      !! nonzero.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1118,23 +1031,15 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_prognostic_byte_identical(error)
-      !! Prove the budget-fill loop does NOT perturb the prognostic hTr —
-      !! by CONTRASTING the `present(budget_adv)`-PRESENT vs -ABSENT paths of
-      !! the impls directly on identical inputs.
+      !! Shows the budget-fill loop does not perturb the prognostic `hTr`, by contrasting the
+      !! `present(budget_adv)` and absent paths on identical inputs.
       !!
-      !! The wrapper-level S/T tests can't do this: they always pass
-      !! `budget_adv` for both salinity and temperature, so a mutation that
-      !! wrote into `hTr` inside the budget loop would corrupt BOTH runs
-      !! equally and slip past a state-vs-state comparison.  Here we drive
-      !! `tracer_advect_zonal_one_impl` (and `_meridional`) TWICE on two
-      !! copies of the same `hTr`: run A WITH `budget_adv`, run B WITHOUT.
-      !! The prognostic update loop is shared and runs before the guarded
-      !! fill, so the two must be bit-identical iff the fill never touches
-      !! `hTr` — a `hTr`-corrupting mutation in the budget loop makes run A
-      !! diverge from the clean run B and fails the ==0.0 assertion.
-      !!
-      !! Each impl mutates its face buffers (they double as the tracer-flux
-      !! scratch), so runs A and B get their OWN face buffers.
+      !! The wrapper tests always pass `budget_adv`, so a mutation writing `hTr` inside the budget
+      !! loop would corrupt both runs equally and slip past. Here `tracer_advect_zonal_one_impl`
+      !! (and
+      !! `_meridional`) run on two copies of one `hTr`, run A with `budget_adv` and run B without.
+      !! The prognostic loop runs before the guarded fill, so the results must match bit for bit
+      !! (`== 0.0`). Each run gets its own face buffers, since the impls use them as flux scratch.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1314,46 +1219,16 @@ contains
    end subroutine rk2_avg_conc_3d
 
    subroutine test_windowed_drain_with_surface_flux(error)
-      !! REGRESSION (2026-09-12): the windowed tracer-advection drain
-      !! (`[ocean.vmix] dt_tracer_advect_ratio > 1`) TOGETHER WITH an
-      !! active surface tracer flux.  That exact combination was uncovered:
-      !! every windowed test ran adiabatically and every surface-flux test ran
-      !! at ratio = 1, so nothing drove both.
+      !! Windowed tracer-advection drain (`dt_tracer_advect_ratio > 1`) with an active surface flux.
       !!
-      !! What went wrong.  In `TR_MODE_ACCUMULATE` the fused
-      !! `tracer_advect_*` kernels are skipped, so nothing filled
-      !! `ms%*_budget_horiz_adv`; the driver therefore declared the closed
-      !! budget invalid and the console fell back to RAW DRIFT
-      !! `(Q − Q0)/Q0`.  Raw drift cannot subtract a source, so a perfectly
-      !! conservative run with `q_heat = −40 W/m²` reported the heat the flux
-      !! legitimately added as a 5.6e-5 "leak" — 1e5x the corpus, on four
-      !! shipped `acc_channel` inputs.
+      !! Guarded failure: in accumulate mode the fused `tracer_advect_*` kernels are skipped, so
+      !! `*_budget_horiz_adv` stayed unfilled and the console fell back to raw drift, which reads a
+      !! surface source as a leak. The drain and the concentration-hold halves now accumulate into
+      !! the same arrays (`DRAIN_BUDGET_POST_AVERAGE_WEIGHT`, `rdb_continuity`).
       !!
-      !! The fix instruments the windowed path end to end: the drain
-      !! sub-cycle AND both halves of the concentration hold accumulate into
-      !! the same `*_budget_horiz_adv` arrays (see
-      !! `DRAIN_BUDGET_POST_AVERAGE_WEIGHT` in `rdb_continuity`), so the
-      !! closed budget is valid at ratio > 1 and the gate is gone.
-      !!
-      !! Two outer steps in accumulate mode with a surface heat + salt flux
-      !! on every stage, a faithful RK2 average of `h` and `hTr` between
-      !! them, then the drain.  Asserts:
-      !!
-      !!   (a) MID-WINDOW (after outer step 1, before the drain) the console
-      !!       residual `(total − ref) + out − src` closes to round-off.  The
-      !!       per-stage concentration hold `hTr := Tr·h` moves
-      !!       `Σ areaT·hTr` by `Σ areaT·Tr·δh ≠ 0` for a non-uniform tracer,
-      !!       so this only closes if the HOLD is instrumented too.
-      !!   (b) mid-window `|out|` is materially non-zero — the accumulator is
-      !!       carrying that correction rather than being all zeros (drop the
-      !!       hold instrumentation and this is the assertion that dies
-      !!       loudly instead of silently).
-      !!   (c) at the END of the window, after the drain, the residual still
-      !!       closes to round-off for BOTH salt and heat.
-      !!   (d) the correction matters: the raw drift the old fall-back would
-      !!       have printed is >= 1e3x the closed residual — i.e. this test
-      !!       reproduces the 1e5x-over-budget signature if the fix is
-      !!       reverted.
+      !! Two outer steps with surface heat and salt flux. Asserts: (a) the residual closes to
+      !! round-off mid-window and after the drain, with a nonzero mid-window `|out|`; (b) the raw
+      !! drift the fall-back would print is at least 1e3 times the closed residual.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

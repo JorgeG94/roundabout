@@ -1,57 +1,26 @@
-!! Analytic tests for the single-column Winton NkIce-layer sea-ice
-!! thermodynamics (`rdb_ice_column`, sea-ice PR 3a) — the SIS2 port
-!! (`ice_temp_SIS2`/`laytemp_SIS2`/`update_lay_enth`) plus the mass
-!! bookkeeping (`rdb_ice_mass`) and shortwave optics (`rdb_ice_optics`)
-!! it composes.
+!! Analytic tests for the single-column Winton NkIce-layer sea-ice thermodynamics
+!! (`rdb_ice_column`): the SIS2 port (`ice_temp_SIS2`, `laytemp_SIS2`, `update_lay_enth`) with
+!! the mass bookkeeping (`rdb_ice_mass`) and shortwave optics (`rdb_ice_optics`) it composes.
 !!
-!! Cases (SPEC_ice-pr3a-column.md §7):
-!!   * `stefan_growth` — the TRAP-#1/#2/#3/#5 physics gate: growth of a
-!!     conduction-limited ice cap under a cold stiff-pinned surface
-!!     matches the classical Stefan analytic solution to < 1% at days
-!!     1/5/10/30, plus a mass-bookkeeping identity (net ocean<->ice
+!! Cases:
+!!   * `stefan_growth`: conduction-limited growth under a cold, stiff-pinned surface matches the
+!!     classical Stefan solution to < 1% at days 1/5/10/30, plus a mass identity (net ocean-ice
 !!     water flux equals the ice mass change).
-!!   * `conduction_solve_energy_closure` (formerly `column_energy_closure`
-!!     — renamed, PR-60: the old name read as "the column conserves
-!!     energy", which it does not test) — `ice_temp_sis2`'s own internal
-!!     energy-closure identity holds to the 1e-9 SIS2 budget every step
-!!     over a 30-day run. Covers the CONDUCTION SOLVE ONLY — not the
-!!     resize/peel/rebalance chain `ice_column_step` runs after it
-!!     (`column_step_energy_closes_cold` below is the end-to-end case);
-!!     deliberately excludes the liq-lim clamp (SIS2 checks it, this
-!!     port does not — `rdb_ice_column.F90:310-316`); the identity omits
-!!     the `-e_extra_sum` term and is exact only on a snow-free,
-!!     non-pinning column (every case in this file), which is why it
-!!     never surfaces.
-!!   * `column_step_energy_closes_cold` / `_with_sw` / `_thick` (PR-60,
-!!     RESUME item b) — the END-TO-END cold-column total-energy budget:
-!!     drives the full `ice_column_step` (optics + conduction + resize +
-!!     rebalance) and pins `Delta(E_col) ==
-!!     dtt*((1-albedo)*sw_dn - sw_thru + fb) + h2o_ocn_to_ice*enth_ocean`
-!!     to SIS2's 1e-9 sum-of-magnitudes budget, at sw_dn in {0,200},
-!!     fb in {0,5}, h0 in {1,3} m — the property `conduction_solve_
-!!     energy_closure`'s name used to (falsely) claim.
-!!   * `equilibrium_fixed_point` — a column seeded exactly at the
-!!     analytic equilibrium thickness (conductive supply = constant
-!!     ocean heat flux) drifts by < 1e-6 m over 10 days.
-!!   * `rebalance_conserves` — `ice_rebalance_layers` on an unequal
-!!     2-layer column conserves total ice mass, enthalpy, and salt.
-!!   * `optics_csim4` — `ice_optics_csim4` closed forms (bare cold ice,
-!!     snow-covered, melting bare ice) plus the shortwave-partition
-!!     identity.
-!!   * `laytemp_quadratic` — `laytemp_sis2` and `update_lay_enth` satisfy
-!!     their own implicit energy-balance identities to round-off.
-!!   * `snow_ice_archimedes` — PR 27: `ice_snow_ice_flood` on a flooded
-!!     column hits the Archimedes equilibrium EXACTLY in one call, and
-!!     conserves mass/enthalpy/salt to round-off (the physics gate).
-!!   * `snow_ice_threshold_and_clamp` — PR 27: below-threshold columns
-!!     are bit-unchanged; the SIS2 `min(...)` clamp is provably dead
-!!     code in this pond-free model (the branch gate).
-!!   * `snow_ice_column_device` — PR 27: full `ice_thermo_columns` with
-!!     snow present, `do_snow_ice=.true.` — the GPU `mem:separate`
-!!     canary for `snow_to_ice` (the wiring gate).
-!!   * `snow_ice_disabled_bitident` — PR 27: `do_snow_ice=.false.` is a
-!!     bit-for-bit no-op against the same trajectory (the default-off
-!!     gate).
+!!   * `conduction_solve_energy_closure`: `ice_temp_sis2`'s internal energy identity holds to 1e-9
+!!     every step over 30 days. Covers the conduction solve only, not the resize/peel/rebalance
+!!     chain; `column_step_energy_closes_cold` is the end-to-end case.
+!!   * `column_step_energy_closes_cold` / `_with_sw` / `_thick`: the end-to-end cold-column budget
+!!     through `ice_column_step`, to 1e-9 sum-of-magnitudes.
+!!   * `equilibrium_fixed_point`: a column at the analytic equilibrium thickness drifts < 1e-6 m
+!!     over 10 days.
+!!   * `rebalance_conserves`, `optics_csim4`, `laytemp_quadratic`: mass, enthalpy and salt
+!!     conservation, optics closed forms, and the implicit energy balances to round-off.
+!!   * `melt_ablation` (warm branch), `snow_ice_*`: snow flooding to the Archimedes waterline,
+!!     the threshold and clamp branches, the device wiring (`mem:separate`), and the
+!!     default-off bit-identity of `do_snow_ice`.
+!!
+!! Tolerances are stated per test. The sum-of-magnitudes normalisation is used so that a
+!! near-cancelling net heat cannot manufacture fake error from round-off.
 module test_ocean_ice_column
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -302,17 +271,11 @@ contains
    end subroutine test_stefan_growth
 
    subroutine test_melt_ablation(error)
-      !! Melt-side coverage gate (complements the cold Stefan growth
-      !! test, which never exercises the warm branches). Seed a 1.5 m cap
-      !! ISOTHERMAL at tfw (so the fixed-tfw base BC drives no spurious
-      !! basal freezing), then force a WARM surface (tsurf_target=+2 degC,
-      !! above the melt point, so the tsurf>tsf melting-pin branch banks
-      !! the excess into surface melt) plus a positive ocean base flux
-      !! (fb=5 W/m^2, basal melt). Over a 12-day hourly run assert: the
-      !! ice thins (net m_ice decrease), ice->ocean meltwater is produced
-      !! (`ice_top_melt_peel`/`ice_bottom_melt_peel` fire), and the
-      !! ocn<->ice water-mass identity holds. Without this case the entire
-      !! warm/melt half of the port runs in no test.
+      !! Melt-side gate, complementing the cold Stefan growth test. Seeds a 1.5 m cap isothermal at
+      !! `tfw` (no spurious basal freezing), then forces a warm surface (`tsurf_target` = +2 degC,
+      !! so the melting pin banks the excess into surface melt) and a positive ocean base flux
+      !! (basal melt). Over 12 hourly days, asserts the ice thins, melt peels fire, and the
+      !! ocean-ice water-mass identity holds.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_sea_ice_t) :: ice
@@ -426,37 +389,16 @@ contains
    end subroutine test_melt_ablation
 
    subroutine test_conduction_solve_energy_closure(error)
-      !! Formerly `column_energy_closure` — renamed (PR-60): the old name
-      !! read as "the column conserves energy", a claim this test does
-      !! NOT establish. Three verified exclusions:
-      !! (a) covers `ice_temp_sis2` (the conduction solve) only, not the
-      !!     resize/peel/rebalance chain `ice_column_step` runs after it
-      !!     (bottom-freeze, top/bottom melt-peel, rebalance) — this test
-      !!     *runs* those branches below only to ADVANCE the trajectory,
-      !!     asserting nothing about them;
-      !! (b) deliberately excludes the liq-lim clamp
-      !!     (`rdb_ice_column.F90:310-316`: `col_enth_out` is measured
-      !!     BEFORE it) — SIS2's own `col_check` DOES check that clamp
-      !!     (`SIS2_ice_thm.F90:526-537`), this port does not;
-      !! (c) the identity omits a `-e_extra_sum` term
-      !!     (`rdb_ice_column.F90:494,511,529,544,561` — accumulated,
-      !!     never read) and is exact only on a snow-free, non-pinning
-      !!     column: EVERY column in this file is seeded `m_snow=0` and
-      !!     cold, so the omission never surfaces here.
-      !! `column_step_energy_closes_cold` (below) is the end-to-end
-      !! answer to "does the column conserve energy" this test's old name
-      !! implied.
+      !! Conduction solve only: `ice_temp_sis2` is checked, not the resize/peel/rebalance chain that
+      !! `ice_column_step` runs after it (those branches run here only to advance the trajectory).
+      !! The identity is not checked against the liquid-limit clamp (`rdb_ice_column`, the clamp
+      !! block; SIS2 checks it, this port does not). It omits the `-e_extra_sum` term and is exact
+      !! only on a snow-free, non-pinning column, which every case in this file is. For the
+      !! end-to-end answer see `column_step_energy_closes_cold`.
       !!
-      !! Host-side drive of `ice_temp_sis2` directly (the same routine
-      !! the device calls). Every hourly step over a 30-day run, form
-      !! `residual = (col_enth_out - col_enth_in) - (sum_sol +
-      !! tflux_sfc + tflux_bot)` and assert `|residual| <=
-      !! 1e-9*(sum of magnitudes)` — SIS2's own tfb_resid_err
-      !! normalization convention (sum-of-magnitudes, not the
-      !! near-cancelling net heat, which would manufacture fake error
-      !! out of O(1e-15) roundoff). Advances resize/rebalance host-side
-      !! after each conduction step so the run stays on the production
-      !! trajectory.
+      !! Drives `ice_temp_sis2` on the host over a 30-day hourly run, with
+      !! `residual = (col_enth_out - col_enth_in) - (sum_sol + tflux_sfc + tflux_bot)`. Asserts
+      !! `|residual| <= 1e-9*(sum of magnitudes)`, SIS2's own `tfb_resid_err` convention.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: TFW = -1.9_wp
       real(wp), parameter :: TSURF_TARGET = -20.0_wp
@@ -770,19 +712,13 @@ contains
    end subroutine test_optics_csim4
 
    subroutine test_laytemp_quadratic(error)
-      !! `laytemp_sis2`: for a grid of salty-quadratic inputs, the
-      !! result T satisfies the per-layer implicit balance
-      !! `m*(E(T)-E(tp)) - dtt*(qf-bf*T) == 0` (mushy energy E(x) =
-      !! Cp_ice*(x-t_fr) - Lat_fus*(1-t_fr/x)) to <= 1e-9 relative to
-      !! m*Lat_fus, skipping the pinned-to-freezing branch (identity
-      !! does not apply there).
+      !! `laytemp_sis2`: for salty-quadratic inputs, T satisfies the per-layer implicit balance
+      !! `m*(E(T)-E(tp)) - dtt*(qf-bf*T) == 0` to <= 1e-9 relative to `m*Lat_fus`, skipping the
+      !! pinned-to-freezing branch where the identity does not apply.
       !!
-      !! `update_lay_enth`: for a small case matrix including an
-      !! m_lay=0 diagnostic branch and a pin-to-max branch, the
-      !! conservation identity `m_lay*(enth_new-enth_in) + extra_heat
-      !! == dtt*((ht_body+ftop_new)-fbot_new)` holds to <= 1e-9
-      !! relative, across all three flux-bookkeeping branches (driven
-      !! via small vs. large dftop_dt/dfbot_dt magnitudes).
+      !! `update_lay_enth`: the conservation identity holds to <= 1e-9 relative across all three
+      !! flux-bookkeeping branches, including an `m_lay = 0` diagnostic branch and a pin-to-max
+      !! branch.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: M = 452.5_wp
       real(wp), parameter :: DTT = 3600.0_wp
@@ -882,18 +818,11 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_snow_ice_archimedes(error)
-      !! PR 27 physics gate (PLAN_PR27_snow_ice_flooding.md §9.1). The
-      !! plan's worked golden: h_i=1.0 m, h_s=0.5 m, nk=2 => m_lay =
-      !! [165.0, 452.5, 452.5]. Distinct enthalpies (snow -10 degC, ice
-      !! layers -5/-1 degC), salin = [0, 4, 4]. Asserts snow_to_ice
-      !! equals the analytic 35.145631... kg/m^2 EXACTLY (to 1e-9
-      !! relative), the post-flood column sits EXACTLY at the
-      !! Archimedes waterline (to 1e-12 relative -- the property that
-      !! proves the physics, not just "some snow converts"), mass/
-      !! enthalpy/salt conservation to round-off, and that the
-      !! snow's cold/fresh mass landed in the TOP ice layer (local
-      !! index 1 -- TRAP #2 in rdb_ice_column's module docstring) while
-      !! layer 2 is untouched.
+      !! Archimedes gate on the worked golden: h_i = 1.0 m, h_s = 0.5 m, nk = 2, `m_lay =
+      !! [165.0, 452.5, 452.5]`. Asserts `snow_to_ice` equals the analytic value to 1e-9 relative,
+      !! the post-flood column sits exactly on the waterline to 1e-12 relative (this is what proves
+      !! the physics), and mass, enthalpy and salt are conserved to round-off. The snow's mass lands
+      !! in the top ice layer (local index 1), and layer 2 is untouched.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: RHO_RATIO = ICE_RHO_ICE/ICE_RHO_OCEAN
       real(wp), parameter :: SNOW_TO_ICE_GOLDEN = 35.145631067961_wp
@@ -963,19 +892,12 @@ contains
    end subroutine test_snow_ice_archimedes
 
    subroutine test_snow_ice_threshold_and_clamp(error)
-      !! PR 27 branch gate (plan §9.2). Three sub-cases on
-      !! `ice_snow_ice_flood` directly.
-      !! (a) Below threshold (h_i=1.0, h_s=0.30 < 0.37879 m): asserts
-      !!     `snow_to_ice == 0.0` EXACTLY and the column bit-unchanged.
-      !! (b) At threshold (h_s = h_i*(rho_w-rho_i)/rho_s exactly, so
-      !!     m_s = 125.0 kg/m^2 when h_i=1.0): asserts
-      !!     `|snow_to_ice| < 1e-9` -- already exactly at the waterline.
-      !! (c) Deep snow, a ~20-pair sweep over h_i in [0.01,5], h_s in
-      !!     [0,3]: asserts the SIS2 `min(...)` clamp is PROVABLY DEAD
-      !!     CODE in this pond-free model (`snow_to_ice < m_lay(0)`
-      !!     strictly whenever snow is present, so a genuine flood never
-      !!     consumes all the snow), and that every flooded column hits
-      !!     the exact Archimedes equilibrium.
+      !! Branch gate on `ice_snow_ice_flood` directly.
+      !!   (a) Below threshold: `snow_to_ice == 0.0` exactly and the column is bit-unchanged.
+      !!   (b) At threshold: `|snow_to_ice| < 1e-9`, already on the waterline.
+      !!   (c) Deep snow, a sweep over h_i and h_s: the SIS2 `min(...)` clamp is dead code in this
+      !!       pond-free model (`snow_to_ice < m_lay(0)` whenever snow is present), and every
+      !!       flooded column hits the exact Archimedes equilibrium.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: RHO_RATIO = ICE_RHO_ICE/ICE_RHO_OCEAN
       integer, parameter :: N_HI = 5, N_HS = 4
@@ -1049,26 +971,15 @@ contains
    end subroutine test_snow_ice_threshold_and_clamp
 
    subroutine test_snow_ice_column_device(error)
-      !! PR 27 wiring gate (plan §9.3). Full `ice_thermo_columns` device
-      !! driver on ONE physical cell/category, snow-carrying (m_ice=905,
-      !! m_snow=165 kg/m^2 -- the §9.1 golden), forcing held at a
-      !! GENUINE numerical fixed point: isothermal AT tfw across snow
-      !! AND ice, stiff SEB pin AT tfw, sw_dn=0, fb=0 -- the same
-      !! established idiom `test_snow_arrives_at_layer_enthalpy` (part
-      !! b, `test_ocean_ice_snowfall.F90`) uses to guarantee conduction
-      !! moves no mass this step, so only the Archimedes flood acts.
-      !! `do_snow_ice=.true.`.
+      !! Wiring gate: full `ice_thermo_columns` on one snow-carrying cell (`m_ice = 905`,
+      !! `m_snow = 165` kg/m^2), with forcing held at a numerical fixed point (isothermal at `tfw`
+      !! across snow and ice, stiff SEB pin at `tfw`, `sw_dn = 0`, `fb = 0`) so conduction moves no
+      !! mass and only the Archimedes flood acts. `do_snow_ice = .true.`.
       !!
-      !! Asserts `snow_to_ice(ip,jp,1) > 0` -- the `mem:separate`
-      !! canary (CLAUDE.md): if `snow_to_ice` were not mapped in
-      !! `enter_data`/`exit_data`, the device write would land in
-      !! unmapped memory and this would read a stale host 0.0 with no
-      !! crash -- meaningful ONLY on the GPU build, per CLAUDE.md's own
-      !! warning that a green multicore run proves nothing here. Also
-      !! asserts m_ice+m_snow conservation, the mass moving the right
-      !! direction, column enthalpy conservation (looser tolerance --
-      !! the conduction solve legitimately runs), and that every OTHER
-      !! cell (including the ghost band) is exactly untouched.
+      !! Asserts `snow_to_ice(ip,jp,1) > 0`. This is the `mem:separate` canary: an unmapped
+      !! `snow_to_ice` would read a stale host 0.0 with no crash, so this is only meaningful on a
+      !! GPU build. Also asserts mass and enthalpy conservation (looser, since conduction runs), and
+      !! that every other cell, ghost band included, is untouched.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_sea_ice_t) :: ice
@@ -1191,23 +1102,13 @@ contains
    end subroutine test_snow_ice_column_device
 
    subroutine test_snow_ice_disabled_bitident(error)
-      !! PR 27 default-off gate (plan §9.4) -- MANDATORY. A snow-carrying
-      !! column (m_ice=905, m_snow=165 kg/m^2, well past the flood
-      !! threshold, so a wrongly-wired gate would show up immediately)
-      !! run for 12 hourly steps through `ice_thermo_columns` TWICE from
-      !! the identical seed and forcing, both times with
-      !! `do_snow_ice=.false.`. Asserts (a) `snow_to_ice` is EXACTLY
-      !! 0.0 on the seeded cell every step in BOTH runs (the gate
-      !! actually gates -- with snow present and well past threshold, a
-      !! broken gate would flood and this would catch it), and (b) the
-      !! two independent runs are BIT-FOR-BIT identical in every
-      !! prognostic (m_ice, m_snow, enth_ice, enth_snow, sal_ice) --
-      !! `do_snow_ice=.false.` is a reproducible, deterministic no-op.
-      !! The companion half of the acceptance criterion -- the EXISTING
-      !! `test_stefan_growth`/`test_melt_ablation` passing at their
-      !! ORIGINAL tolerances with the new `do_snow_ice`/`snow_to_ice`
-      !! arguments threaded through, no tolerance edited -- is exercised
-      !! by those two tests directly (see this file's other cases).
+      !! Default-off gate, mandatory. A snow-carrying column (`m_ice = 905`, `m_snow = 165` kg/m^2,
+      !! well past the flood threshold so a broken gate would show at once) runs 12 hourly steps
+      !! through `ice_thermo_columns` twice from the same seed and forcing, with
+      !! `do_snow_ice = .false.`.
+      !! Asserts `snow_to_ice == 0.0` every step in both runs, and that the two runs are bit-for-bit
+      !! identical in every prognostic. The existing `test_stefan_growth` and `test_melt_ablation`
+      !! also exercise the new arguments at their original tolerances.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: m_ice_a, m_snow_a, enth_snow_a
       real(wp) :: enth_ice_a(NK), sal_ice_a(NK)
@@ -1363,28 +1264,16 @@ contains
    end function col_enth
 
    subroutine test_column_step_energy_closes_cold(error)
-      !! The RESUME's item b, in its sharpest form (PR-60 plan §3.2).
-      !! Seed via `make_initial_column(1.0, TFW=-1.9, TSURF_TARGET=-20,
-      !! has_target=.true.)`. Force a column CLOSED TO HEAT: `sf_0=0`,
-      !! `dsf_dt=0` (adiabatic top — zero SEB flux regardless of surface
-      !! temperature), `sw_dn=0`, `fb=0`; `sst=tfw`, `s_surf=S_INIT`.
-      !! Drive `ice_column_step` (the FULL end-to-end orchestrator —
-      !! optics + conduction + resize + rebalance, not just the
-      !! conduction solve `conduction_solve_energy_closure` covers) for
-      !! 24 hourly steps. Every step: (a) `h2o_ice_to_ocn == 0` and
-      !! `heat_to_ocn == 0` EXACTLY — the cold-branch precondition and
-      !! scope fence (no melt anywhere, base only freezes: Stefan
-      !! growth); (b) `sw_thru == 0` exactly (no shortwave in); (c) the
-      !! closure: with a column exchanging energy with the outside ONLY
-      !! through mass, `Delta(E_col) == h2o_ocn_to_ice*enth_ocean`
-      !! (`enth_ocean = ice_enthalpy_liquid(sst,s_surf)`, the SAME public
-      !! liquid-ocean formula the kernel itself uses — TRAP #1's exact
-      !! gate: substituting the mushy `ice_enth_from_ts(tfw,sice)` here
-      !! (~8-9x more negative) would break this by ~8x, not by the ~3%
-      !! rate-error margin `stefan_growth` catches it at), bounded by
-      !! SIS2's own `IMBALANCE_TOLERANCE` (1e-9, sum-of-magnitudes
-      !! normalisation — same convention as
-      !! `conduction_solve_energy_closure`, reused verbatim).
+      !! Cold-column total energy budget, with `ice_column_step` run end to end (optics, conduction,
+      !! resize, rebalance). Seeded with `make_initial_column(1.0, TFW=-1.9, TSURF_TARGET=-20)`,
+      !! adiabatic top (`sf_0 = 0`, `dsf_dt = 0`), `sw_dn = 0`, `fb = 0`, `sst = tfw`.
+      !! 24 hourly steps.
+      !! Every step: (a) `h2o_ice_to_ocn == 0` and `heat_to_ocn == 0` exactly, so the base only
+      !! freezes; (b) `sw_thru == 0`; (c) `Delta(E_col) == h2o_ocn_to_ice*enth_ocean`, where
+      !! `enth_ocean` is the public liquid-ocean enthalpy `ice_enthalpy_liquid(sst, s_surf)`. This
+      !! is the one used by the kernel. Using the mushy enthalpy here would be off by about 8x, and
+      !! is caught by this check, not by the 3% rate check in `stefan_growth`. Bounded by
+      !! `IMBALANCE_TOLERANCE` (1e-9, sum-of-magnitudes).
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: TFW = -1.9_wp
       real(wp), parameter :: TSURF_TARGET = -20.0_wp
@@ -1441,23 +1330,12 @@ contains
    end subroutine test_column_step_energy_closes_cold
 
    subroutine test_column_step_energy_closes_cold_with_sw(error)
-      !! As `column_step_energy_closes_cold` but `sw_dn=200 W/m^2`,
-      !! `fb=5 W/m^2` (still cold overall — the base still nets freeze,
-      !! not melt: `h2o_ice_to_ocn==0`/`heat_to_ocn==0` hold every step,
-      !! asserted not assumed). Closes the loop through the OPTICS
-      !! partition and the `fb` post-hoc fold (TRAP #3), neither
-      !! exercised at `sw_dn=fb=0`. `albedo`/`sw_thru` are obtained by
-      !! calling the PUBLIC `ice_optics_csim4` on the PRE-step state,
-      !! exactly as `ice_column_step` does internally (`rdb_ice_column.
-      !! F90:678-688`) — snow-free here, so the top-down layer-1 temp
-      !! (== the bottom-up top layer, `enth_ice_bu(NK)`) feeds
-      !! `ice_temp_from_en_s`. Full budget:
-      !! `Delta(E_col) == DTT*((1-albedo)*sw_dn - sw_thru + fb) +
-      !! h2o_ocn_to_ice*enth_ocean`. Also `sw_thru > 0` (the term is
-      !! live, not incidentally zero) — this is also the analytical
-      !! statement of the `sw_thru`-to-ocean leak PR-31 fixes: the
-      !! magnitude subtracted from the ice's own budget here and given
-      !! to nobody downstream is now an asserted number.
+      !! As `column_step_energy_closes_cold`, with `sw_dn = 200 W/m^2` and `fb = 5 W/m^2`. The base
+      !! still nets freeze (asserted each step). This closes the loop through the optics partition
+      !! and the `fb` fold, neither exercised at zero forcing. `albedo` and `sw_thru` come from the
+      !! public `ice_optics_csim4` on the pre-step state, as `ice_column_step` does internally.
+      !! Snow-free here. Full budget: `Delta(E_col) == DTT*((1-albedo)*sw_dn - sw_thru + fb) +
+      !! h2o_ocn_to_ice*enth_ocean`. Also asserts `sw_thru > 0`, so the term is live.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: TFW = -1.9_wp
       real(wp), parameter :: TSURF_TARGET = -20.0_wp
