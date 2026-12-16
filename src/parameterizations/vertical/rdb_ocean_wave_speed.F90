@@ -1,32 +1,22 @@
 !! First-baroclinic gravity-wave speed + Rossby deformation radius.
 module rdb_ocean_wave_speed
-   !! Per-column first-baroclinic internal gravity-wave speed `cg1`
-   !! (m/s) and first-mode Rossby radius `Rd` (m), plus `Rd/dx` (the
-   !! GM/Redi/MEKE resolution ratio).  Solves the rigid-lid
-   !! Sturm-Liouville eigenproblem discretised from layer thicknesses
-   !! and per-interface reduced gravities `gprime = (g/rho0)*max(0,drho)`
-   !! (rho_layer authoritative); largest c^2 via a fixed-budget
-   !! Sturm-count bisection (no early exit -> warp-divergence-free).
-   !! Reference: Chelton et al. (1998).
+   !! Per-column first-baroclinic internal gravity-wave speed `cg1` (m/s) and first-mode Rossby
+   !! radius `Rd` (m), plus `Rd/dx` (the GM/Redi/MEKE resolution ratio). Solves the rigid-lid
+   !! Sturm-Liouville eigenproblem from layer thicknesses and reduced gravities `gprime =
+   !! (g/rho0)*max(0,drho)` (`rho_layer` authoritative) by a fixed-budget Sturm-count bisection (no
+   !! early exit, so no warp divergence). Reference: Chelton et al. (1998).
    !!
-   !! Optional equivalent-barotropic (EBT) mode (`use_ebt`): the gravest
-   !! PRESSURE mode of the same layered Sturm-Liouville problem
-   !! (Killworth, Chelton & de Szoeke 1997; de Szoeke & Chelton 1999;
-   !! Killworth & Blundell 2003), used as the vertical shape of mesoscale
-   !! eddy stirring (Hallberg 2013).  Unknowns live at the `kc` LAYER
-   !! centres of the committed (merged) stack; surface Neumann, bed
-   !! Dirichlet (p'=0 at the bed interface, half-cell ghost).  Gives the
-   !! speed `cg1_ebt = 1/sqrt(lambda_min)` (-> 2NH/pi for constant N, twice
-   !! the first-baroclinic NH/pi) and the one-signed structure
-   !! `ebt_struct(i,j,k)`, normalised to 1 at the surface, remapped
-   !! conservatively (PLM) from the merged stack onto the raw layers.
+   !! Optional equivalent-barotropic mode (`use_ebt`): the gravest PRESSURE mode of the same problem
+   !! (Killworth, Chelton & de Szoeke 1997; de Szoeke & Chelton 1999; Killworth & Blundell 2003),
+   !! the vertical shape of mesoscale eddy stirring (Hallberg 2013). Speed `cg1_ebt =
+   !! 1/sqrt(lambda_min)` and the one-signed structure `ebt_struct(i,j,k)`, normalised to 1 at the
+   !! surface and remapped conservatively (PLM) onto the raw layers.
    !!
-   !! Vertical ordering (load-bearing): rdb is bottom-up (k=1 bed,
-   !! k=nz surface); the eigensolve is surface-down so the column kernel
-   !! FLIPS on gather (local k_loc=1 is the surface layer).
+   !! Vertical ordering (load-bearing): rdb is bottom-up (k=1 bed); the eigensolve is surface-down,
+   !! so the column kernel FLIPS on gather (local k_loc=1 is the surface layer).
    !!
-   !! Diagnostic, default off (`[ocean.wavespeed] enable=false`) ⇒
-   !! kernel never called, bit-identical.
+   !! Diagnostic, default off (`[ocean.wavespeed] enable=false`): kernel never called,
+   !! bit-identical.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: wp, GRAVITY
 #else
@@ -281,25 +271,16 @@ contains
    end subroutine ocean_wave_speed_exit_data_impl
 
    subroutine ocean_wave_speed_build_static(this, grid, metrics, f_centre)
-      !! Copy a pre-filled cell-centre Coriolis magnitude |f| (1/s) onto
-      !! the slot (mirror of `ocean_meke_set_f_centre` — the caller
-      !! builds `f_centre` via `fill_coriolis_centre` /
-      !! `metrics_fill_coriolis`, which handles beta-plane AND
-      !! planetary/spherical), and fill the static `beta_centre =
-      !! |grad f|` field with the SAME centred-difference stencil
-      !! `meke_length_scales` uses (edge rows/columns left at 0 -> the
-      !! extratropical `Rd = cg1/|f|` branch there).
+      !! Copy a pre-filled cell-centre `|f|` (1/s) onto the slot (mirror of
+      !! `ocean_meke_set_f_centre`), and fill the static `beta_centre = |grad f|` with the
+      !! `meke_length_scales` stencil (edge rows and columns left at 0, so the extratropical `Rd =
+      !! cg1/|f|` branch applies there).
       !!
-      !! Divergence note (documented, not fixed here): this takes the
-      !! gradient of `f_centre`, which is `|f|` (matching the VarMix /
-      !! MEKE house idiom) rather than the signed Coriolis field, so
-      !! `|grad|f||` has a kink at the equator where `|grad f|` would be
-      !! smooth.  Shared pre-existing divergence with VarMix/MEKE — not
-      !! fixed by this PR (see docs/CLOSURE_MATRIX.md).
+      !! Divergence (documented, not fixed here): the gradient is taken of `|f|` (the VarMix/MEKE
+      !! house idiom), not the signed Coriolis field, so `|grad|f||` has a kink at the equator (see
+      !! `docs/CLOSURE_MATRIX.md`).
       !!
-      !! Host loops only — these are static (functions of geometry +
-      !! planetary f) and never change with time.  Call after `init`,
-      !! AFTER the metrics are filled + finalized, BEFORE `enter_data`.
+      !! Host loops only, before `enter_data`: call after `init` and the metrics are finalized.
       class(ocean_wave_speed_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -350,31 +331,16 @@ contains
 
    pure subroutine wavespeed_mode_column(nz, h_rak, rho_rak, rho0, use_ebt, &
                                          cg1, cg1_ebt, phi_rak)
-      !! First-baroclinic wave speed `cg1` and (when `use_ebt`) the
-      !! equivalent-barotropic speed `cg1_ebt` + structure `phi_rak` for ONE
-      !! column.  `h_rak`/`rho_rak`/`phi_rak` are in Roundabout ordering
-      !! (k=1 bed, k=nz surface), `nz` layers each.  `cg1` is 0 for land / homogeneous / `kc<2` /
-      !! sub-floor columns; those columns also get `cg1_ebt = 0` and
-      !! `phi_rak = 0` (structure 0, not 1).  With `use_ebt = .false.`,
-      !! `cg1_ebt`/`phi_rak` are set to 0 and the `cg1` arithmetic is
-      !! untouched (bit-identical).
-      !! Gathers+flips surface-down, backtracking convective merge,
-      !! tridiag, fixed-budget Sturm-count bisection.
+      !! First-baroclinic speed `cg1` and (when `use_ebt`) the equivalent-barotropic `cg1_ebt` and
+      !! structure `phi_rak` for ONE column. `cg1` is 0 for land, homogeneous, `kc<2` or sub-floor
+      !! columns, which also get `cg1_ebt = 0`, `phi_rak = 0`. With `use_ebt = .false.` the EBT
+      !! outputs are 0 and `cg1` is bit-identical.
       !!
-      !! EBT: with the merged stack surface-down (layer 1 = surface), layer
-      !! `k` has upper interface `k` and lower interface `k+1`, `Igu(K) =
-      !! 1/(g'_K h_{K-1})`, `Igl(K) = 1/(g'_K h_K)`.  Pressure rows,
-      !!   lam p_1  = Igu(2) (p_1 - p_2)                      (surface Neumann)
-      !!   lam p_k  = Igl(k) (p_k - p_{k-1}) + Igu(k+1) (p_k - p_{k+1})
-      !!   lam p_kc = Igl(kc) (p_kc - p_{kc-1}) + 2 Igl(kc) p_kc  (bed Dirichlet)
-      !! (the bed ghost is a half cell, hence the factor 2).  `lam =
-      !! 1/c_ebt^2` is the smallest eigenvalue (Sturm-count bisection on the
-      !! LDL pivots, fixed budget); the eigenvector is `EBT_NINV` inverse
-      !! iterations at `lam (1 - EBT_SHIFT)`, normalised to 1 at the surface
-      !! and remapped (conservative PLM, no boundary extrapolation) from the
-      !! merged thicknesses to the raw ones.
-      !!
-      !! Host entry of `wavespeed_mode_core` (`ldi = 1`, a one-column workspace).
+      !! EBT: pressure rows on the merged stack, solved surface-down, with surface Neumann and a
+      !! half-cell bed Dirichlet. `lam = 1/c_ebt^2` is the smallest eigenvalue (fixed-budget Sturm
+      !! bisection); the eigenvector is `EBT_NINV` inverse iterations at `lam (1 - EBT_SHIFT)`,
+      !! normalised to 1 at the surface, remapped (conservative PLM) onto the raw layers. Host entry
+      !! of `wavespeed_mode_core` (`ldi = 1`).
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_rak(nz), rho_rak(nz)
       real(wp), intent(in) :: rho0

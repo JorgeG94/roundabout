@@ -1,56 +1,13 @@
 ! -*- f90 -*-  (vim: set ft=fortran: )
-!
-! rdb_vanished_layer.inc — THE vanished-layer predicate and donor read, as
-! inlinable bodies.
-!
-! `#include` this file in the `contains` section of any module that needs to
-! know whether a layer is live, or what a vanished layer should read as when a
-! consumer integrates its concentration over a depth the layer does not
-! occupy.  You get a module-LOCAL, `private` copy of each procedure, which
-! NVHPC's device codegen CAN inline into a `do concurrent` kernel — it does
-! not inline a `pure !$acc routine seq` helper across a module boundary
-! (CLAUDE.md, "Cross-TU helper inlining").  One source of truth, no
-! hand-duplicated `*_impl` twins to drift.
-!
-! Contract (see also `src/shared_module_utilities/README.md`):
-!
-!   Tracers are stored as CONCENTRATION `c`; the conserved content is
-!   `h_layer·c`, formed only where a budget or console total needs it.
-!   Several vertical coordinates (`z_fixed`, `zstar`, `zstar_full`, wet/dry)
-!   place inert FILLER layers with `h <= H_VANISHED`.  A filler keeps the
-!   last concentration it held: transport weights it by its own thickness, so
-!   it carries no content of its own to maintain, and nothing is pooled,
-!   merged or policed.  Only a consumer that integrates a filler's
-!   concentration over a depth the filler does not occupy (the FV-MOM6
-!   cross-face Boole integral, the BBL stratification, Redi) reads through
-!   the donor substitution below.
-!
-!   Substituting something OTHER than `c_live` on a vanished layer is
-!   legal when the consumer answers a different question.  Do NOT route
-!   these through `rdb_vl_column_conc`; document any new one in the table:
-!
-!     consumer                          substitution            why
-!     rdb_eos (eos_*_impl)              reference T/S, rho=rho0 a filler must not perturb the PGF density column
-!     rdb_ocean_sponge                  nearest massive layer   relaxation target must be a physical water mass
-!     diag fills / rho_layer / MLD      NaN / never marks       a plot shows a gap; a filler's rho0 is no pycnocline
-!     rdb_ocean_pseudo_salt deviation   NaN                     0 is the perfect score, a filler must not read as one
-!     diag output-vcoord remap          zero weight             a NaN would be smeared over the target cells
-!     rdb_ocean_cavity_flux sampler     `cycle`                 a filler carries no water to melt against
-!     rdb_ocean_kappa_shear             massless merge          the solve needs a well-conditioned grid
-!
-!   A filler's own stored concentration is only safe where the value is
-!   multiplied by the filler's OWN thickness.  The FV-MOM6 PGF's cross-face
-!   Boole integral reads a filler's T/S over tens of metres of live water, so
-!   it reads `c_live` off the donor
-!   (`test_ocean_pgf_insitu :: open_step_filler_faces_*`).
-!   The FV-lite / FV-Wright `rho_face*dz_centre` correction has the same
-!   hazard and is not yet ported.
-!
+! `#include` in a module's `contains` for the live-layer predicate or donor read: a module-LOCAL
+! private copy that NVHPC can inline into `do concurrent` kernels (no cross-module inlining).
+! Fillers (`h <= H_VANISHED`) keep their last concentration `c`, right for transport. Only a
+! consumer integrating `c` over depth the filler does not occupy (FV-MOM6 cross-face Boole, BBL
+! stratification, Redi) reads the donor substitution (`rdb_vl_column_conc`). Other consumers
+! substitute differently (`rdb_eos` reference T/S, sponge nearest massive layer, NaN for
+! diagnostics, `cycle` for cavity flux): never route those through `rdb_vl_column_conc`.
+! Everything here is `pure` and device-callable; do NOT add state, logging or anything impure.
 ! The consuming module must already `use rdb_constants, only: wp, H_VANISHED`.
-! Everything here
-! is `pure` and device-callable.
-!
-! Do NOT add state, logging, or anything impure to this file.
 
    pure logical function rdb_vl_is_live(h)
       !$acc routine seq
@@ -65,17 +22,12 @@
 
    pure integer function rdb_vl_first_live(nx, ny, nz, h_layer, i, j, kstart)
       !$acc routine seq
-      !! The first LIVE layer counting DOWN from `kstart` in column `(i,j)`:
-      !! the layer a surface flux must land on, and the layer whose
-      !! concentration is the sea-surface value.  `kstart` is the static
-      !! first-live index `ms%k_top` (or `nz`); the scan only ever moves
-      !! DOWN from it, so a column whose layer `kstart` is live returns
-      !! `kstart` after one test and every existing configuration is
-      !! bit-identical.  A top layer that collapses at run time (rho or
-      !! Lagrangian coordinates, wet/dry, an outcrop) is skipped, so the
-      !! deposit is not refused by `rdb_conc_add_source` and booked as 0.
-      !! A column with NO live layer returns `kstart`, so the refusal and
-      !! the 0 booking of a fully dry column still hold.
+      !! The first LIVE layer counting DOWN from `kstart` in column `(i,j)`: where a surface flux
+      !! lands and whose `c` is the sea-surface value. `kstart` is the static first-live index
+      !! `ms%k_top` (or `nz`); a column whose layer `kstart` is live returns `kstart` after one test
+      !! (bit-identical to the static case). A top layer that collapses at run time (rho or
+      !! Lagrangian coordinates, wet/dry, outcrop) is skipped, so the deposit is not refused and
+      !! booked as 0. A column with NO live layer returns `kstart`.
       integer, intent(in) :: nx, ny, nz
          !! Array extents; `k = nz` is the surface.
       real(wp), intent(in) :: h_layer(nx, ny, nz)
@@ -119,18 +71,14 @@
 
    pure subroutine rdb_vl_column_conc_l(ld_vl, nz, h_col, c_in, c_col)
       !$acc routine seq
-      !! DONOR-SUBSTITUTED concentration of every layer of a column: the
-      !! stored `c` on a live layer; on a vanished layer, the concentration of
-      !! its DONOR (the nearest live layer above it; the topmost live layer
-      !! for a run of fillers that reaches the top of the column).  A column
-      !! with no live layer reads `0` throughout.
+      !! DONOR-SUBSTITUTED concentration of every layer of a column: `c` on a live layer; on a
+      !! vanished layer, the concentration of its DONOR (the nearest live layer above, or the
+      !! topmost live layer for fillers reaching the column top). A column with no live layer reads
+      !! `0`.
       !!
-      !! The tracer is stored as concentration, so a filler holds a finite
-      !! value of its own (the last water it held).  That value is right for
-      !! transport (it is weighted by the filler's own thickness) and WRONG
-      !! for a consumer that integrates it over a depth the filler does not
-      !! occupy (the FV-MOM6 cross-face Boole integral, the BBL stratification):
-      !! those read through this substitution.
+      !! A filler's stored `c` is right for transport (weighted by its own thickness) but wrong for
+      !! a consumer integrating it over depth the filler does not occupy (FV-MOM6 cross-face Boole,
+      !! BBL stratification); those read through this substitution.
       integer, intent(in) :: ld_vl
          !! Layer stride: 1 for a plain column, `WS_LANES` for one lane of a
          !! warp-blocked workspace (`rdb_constants :: WS_LANES`), `nx*ny` for

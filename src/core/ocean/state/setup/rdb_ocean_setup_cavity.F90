@@ -6,37 +6,27 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_cavity
 contains
 
    module subroutine configure_ocean_cavity(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Build the static ice-shelf cavity LOAD field `metrics%p_ice_ref =
-      !! (rho_ref*GRAVITY)*z_draft` (Pa), ASSEMBLE it into the top-of-column pressure
-      !! `multilayer_state_t%p_top`, and assert the counted-once datum invariant.
+      !! Build the static ice-shelf cavity LOAD `metrics%p_ice_ref = (rho_ref*GRAVITY)*z_draft`
+      !! (Pa), assemble it into `multilayer_state_t%p_top`, and assert the counted-once datum
+      !! invariant.
       !!
-      !! The GEOMETRY (`z_draft`, `cover_frac`) is filled earlier, in
-      !! `ocean_state_seed_from_cfg`, because the wet mask and layer split are seeded from
-      !! `b - z_draft`. This part needs the PGF's reference density, which
-      !! `configure_ocean_pgf` / `configure_ocean_reference_density` settle, so it runs after
-      !! them and before `ocean_state_enter_data`.
+      !! The geometry (`z_draft`, `cover_frac`) is filled earlier in `ocean_state_seed_from_cfg`,
+      !! since the wet mask and layer split are seeded from `b - z_draft`. This part needs the PGF
+      !! reference density, so it runs after `configure_ocean_pgf` /
+      !! `configure_ocean_reference_density` and before `ocean_state_enter_data`.
       !!
-      !! `rho_ref*GRAVITY` is formed as ONE product, the same one the FV_MOM6 Pass-1 surface BC
-      !! forms, so `pa(nz+1) = rho_ref*g*(-z_draft) + p_ice_ref` cancels to bit-zero at rest
-      !! (under FMA contraction, to the rounding of `p_ice_ref`).
+      !! `rho_ref*GRAVITY` is formed as ONE product, as the FV_MOM6 Pass-1 surface BC forms it, so
+      !! `pa(nz+1) = rho_ref*g*(-z_draft) + p_ice_ref` cancels to bit-zero at rest.
       !!
-      !! ### The partition
+      !!     p_top = p_ice_ref + p_surf      (static ice load + atmospheric / anomaly load)
       !!
-      !! ```
-      !! ms%p_top = metrics%p_ice_ref  +  sf%p_surf
-      !!            (static ice load)     (atmospheric / anomaly load)
-      !! ```
-      !!
-      !! `p_ice_ref` goes HERE and to the datum (`bt_H_ref = b - z_draft`) and NOWHERE else; it
-      !! is never added into `sf%p_surf`, because `eta_ib = -p_surf/(rho0 g_bt)` is built from the
-      !! assembled total and the datum already carries this much. Only the load ANOMALY reaches
-      !! the `eta_forcing` seam, which for the Boussinesq-isostatic default is `sf%p_surf` (a
-      !! cavity with no atmospheric load sends the seam nothing). See the `p_top` comment on
-      !! `multilayer_state_t` and the `eta_forcing` seam text in `rdb_ocean_p_surf`.
-      !!
-      !! This seed is FINAL for a cavity without the psurf seam (the draft is static); with
-      !! psurf enabled, `ocean_dyn_step_split` rebuilds the same sum once per outer step from
-      !! the live `sf%p_surf`. Host-side plain `do` loops, before `ocean_state_enter_data`.
+      !! `p_ice_ref` goes here and to the datum (`bt_H_ref = b - z_draft`) and NOWHERE else: never
+      !! add it into `sf%p_surf`, since `eta_ib = -p_surf/(rho0 g_bt)` is built from the assembled
+      !! total and the datum already carries this load. Only the load anomaly reaches the
+      !! `eta_forcing` seam (`sf%p_surf`); a cavity with no atmospheric load sends that seam
+      !! nothing. With psurf enabled, `ocean_dyn_step_split` rebuilds the sum each outer step from
+      !! the live `sf%p_surf`; otherwise this seed is final (the draft is static). Host-side plain
+      !! `do` loops.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -61,21 +51,14 @@ contains
                                  ocean_state%pressure_force%rho_ref*GRAVITY, nx, ny)
 
       ! THE LOAD MUST HAVE A CONSUMER WHEN IT HAS A GRADIENT.
+      ! `[ocean.pgf] p_top_in_bc` is the only route for a cavity load into the pressure stack. A
+      ! cavity whose draft varies is out of hydrostatic balance without it: `pa(nz+1)` keeps the
+      ! uncancelled `-rho_ref*g*z_draft`, and the unsplit driver feels a raw `g*grad(z_draft)`.
+      ! Refused, not auto-enabled; `validate_config` carries the config-level refusal.
       !
-      ! `[ocean.pgf] p_top_in_bc` is the only route by which a cavity load reaches the pressure
-      ! stack, and a cavity whose draft VARIES is not in hydrostatic balance without it:
-      ! `pa(nz+1)` carries the uncancelled `-rho_ref*g*z_draft` (~5e6 Pa off the anomaly scale,
-      ! growing every `h_neglect` face-divisor leak), the UNSPLIT driver feels a raw
-      ! `g*grad(z_draft)` ~ 0.1 m/s^2, and a non-uniform barotropic-correction weight turns the
-      ! uncancelled depth-uniform force into a per-layer shear. Refused, not auto-enabled.
-      !
-      ! EXEMPTION: a draft UNIFORM over the whole array has a gradient-free load, which is
-      ! bit-identically inert in the top BC
-      ! (`test_ocean_pgf_p_top_bc::uniform_p_top_bit_identical`).
-      !
-      ! Tested on the FILLED array, not the input shape: land exclusion can zero `z_draft`
-      ! under a formula that looks uniform. `validate_config` carries the same refusal on the
-      ! config-level predicate.
+      ! EXEMPTION: a draft uniform over the array is gradient-free and inert in the top BC
+      ! (`test_ocean_pgf_p_top_bc::uniform_p_top_bit_identical`). Test the FILLED array: land
+      ! exclusion can zero `z_draft`.
       if (.not. ocean_state%pressure_force%p_top_in_bc) then
          ! GLOBAL max/min: a tile-local test would let a uniform-draft tile carry on while its
          ! neighbours refuse (desynchronised ranks, a hang at the next collective).
@@ -173,19 +156,15 @@ contains
       end if
 
       ! ---- Cover mask on the atmospheric forcing ----
-      ! There is no atmosphere under an ice shelf. Two static forcing fields are masked ONCE
-      ! here, the first point where `cover_frac` exists AND the forcing has been seeded:
-      !
-      !   * the wind-stress PAIR, masked on every face touching a covered cell, followed by the
-      !     `stress_mag` refresh (`ocean_surface_stress_apply_cover`). Masking the source rather
-      !     than the derived views also silences the implicit vdiff stress fold and the MLE
-      !     front sampler, which read `ss%tau_x` raw;
-      !   * the SCALAR `[ocean.thermo] q_heat` / `q_salt` fill, ONLY when the component set is
-      !     off (with components on, those are assembler outputs and the mask belongs in
-      !     `ocean_surface_flux_assemble`; the call no-ops itself in that case).
-      !
-      ! Both are host-side, idempotent, and run BEFORE `ocean_state_enter_data`. The
-      ! time-varying twin of the wind mask lives in `ocean_seam_refresh_surface_stress`.
+      ! No atmosphere sits under an ice shelf: mask the two static forcing fields ONCE here,
+      ! where `cover_frac` and the forcing both exist.
+      !   * wind-stress pair, masked on faces touching a covered cell, then `stress_mag` refreshed
+      !     (`ocean_surface_stress_apply_cover`); masking the source also silences the vdiff stress
+      !     fold and MLE sampler, which read `ss%tau_x` raw.
+      !   * scalar `[ocean.thermo] q_heat`/`q_salt`, ONLY when components are off (else the mask
+      !     belongs in `ocean_surface_flux_assemble`, which no-ops here).
+      ! Host-side, idempotent, before `ocean_state_enter_data`; the time-varying wind mask is in
+      ! `ocean_seam_refresh_surface_stress`.
       call ocean_surface_stress_apply_cover(ocean_state%surface_stress, &
                                             ocean_state%metrics%cover_frac)
       call ocean_surface_flux_apply_cover_const(ocean_state%surface_flux, &
