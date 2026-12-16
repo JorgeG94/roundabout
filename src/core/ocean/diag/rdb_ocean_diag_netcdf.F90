@@ -34,17 +34,13 @@ module rdb_ocean_diag_netcdf
 contains
 
    function diag_xtype_from_name(name) result(xtype)
-       !! Map the `[ocean.diag] output_precision` string onto a NetCDF element type for the
-       !! diagnostic DATA variables.
-       !!
-       !!   * `"double"` (default, or empty) => `NC_WP`, the working-precision type.
-       !!   * `"single"` => `NC_R4`, halving the bytes written per frame.
-       !!
-       !! The input schema validates the value; an unknown string is warned about and falls back to
-       !! `NC_WP` (never silently downgrades precision).
-       !!
-       !! This governs the diagnostic stream ONLY: restart files, gauges and the console
-       !! conservation totals cannot be made single precision.
+        !! Map the `[ocean.diag] output_precision` string onto a NetCDF element type for the
+        !! diagnostic DATA variables.
+        !!
+        !! `"double"` (default, or empty) => `NC_WP`; `"single"` => `NC_R4` (half the bytes per
+        !! frame). The input schema validates the value; an unknown string warns and falls back to
+        !! `NC_WP` (never silently downgrades). This governs the diagnostic stream ONLY: restarts,
+        !! gauges and console conservation totals cannot be single precision.
       character(len=*), intent(in) :: name
       integer :: xtype
 
@@ -64,21 +60,15 @@ contains
                           px, py, i_start, j_start, &
                           nx_global, ny_global, nx_local, ny_local, nghost, &
                           output_precision, ierr)
-       !! Create the NetCDF file, define dims + vars for every currently-registered diag var, and
-       !! bind the post-fire emit hook. Must be called AFTER all `register` calls: vars registered
-       !! later get no NetCDF binding and are not written.
-       !!
-       !! `deflate_level` (0-9, default 0 = uncompressed) enables gzip compression on data vars;
-       !! level 1 is usually optimal (3-5× compression, near-zero CPU).
-       !!
-       !! The optional decomposition attrs (`px`, `py`, `i_start`, `j_start`, `nx_global`,
-       !! `ny_global`, `nx_local`, `ny_local`, `nghost`) are written as global integer attributes
-       !! when present, making the file mergeable by `tools/merge_output.py`.
-       !!
-       !! `ierr`: when present, any failure (from `nc_create_file` through the last attribute
-       !! write) closes the partially-created file, logs + rings the specific NetCDF reason (via
-       !! `nc_check`/`fail`), sets `ierr = OCEAN_STATUS_ERR_IO`, and returns with `is_open` left
-       !! `.false.`. Absent `ierr` aborts with `error stop`.
+        !! Create the NetCDF file and define dims and vars for every registered diag var, and bind
+        !! the post-fire emit hook. Call AFTER all `register` calls (later vars are not written).
+        !!
+        !! `deflate_level` (0-9, default 0 = off) gzips the data vars (level 1 is usually optimal).
+        !! Optional decomposition attrs (`px`, `i_start`, ..., `nghost`) are written as global
+        !! attributes for `tools/merge_output.py`.
+        !!
+        !! `ierr` present: any failure closes the partial file, logs the NetCDF reason, sets `ierr =
+        !! OCEAN_STATUS_ERR_IO` and returns with `is_open = .false.`. Absent: `error stop`.
       class(ocean_diag_t), intent(inout) :: diag
       character(len=*), intent(in) :: filename
       integer, intent(in), optional :: deflate_level

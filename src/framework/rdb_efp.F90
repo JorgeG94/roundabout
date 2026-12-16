@@ -1,44 +1,28 @@
 !! Extended-Fixed-Point (EFP) order-invariant reduction primitives.
 module rdb_efp
-   !! Order-invariant real-to-integer summation (Hallberg & Adcroft, 2014,
-   !! *An Order-invariant Real-to-Integer Conversion Sum*, Parallel Computing
+   !! Order-invariant real-to-integer summation (Hallberg & Adcroft, 2014, Parallel Computing
    !! 40(5-6), doi:10.1016/j.parco.2014.04.007).
    !!
-   !! Floating-point addition is not associative, so `Sum x_i` depends on the reduction tree
-   !! shape, the rank count and the decomposition.  This module maps each real onto a fixed-point
-   !! integer vector (`efp_t`) so accumulation is plain `integer(int64)` addition, which is
-   !! associative and exact.  A base exponent `P` (`EFP_PREC_WIDTH`) splits the mantissa into
-   !! `EFP_DIGITS = 6` bins of weight `2**(P*(3-n))` for `n = 1..6`; the decomposition
-   !! (`efp_decompose`) is a pure function of the input value, so summing bins (`efp_plus`) is
-   !! order-invariant by construction.
+   !! Floating-point addition is not associative, so `Sum x_i` depends on reduction-tree shape, rank
+   !! count and decomposition. Each real maps onto a fixed-point integer vector (`efp_t`), so
+   !! accumulation is exact `integer(int64)` addition. A base exponent `P` (`EFP_PREC_WIDTH`) splits
+   !! the mantissa into `EFP_DIGITS = 6` bins of weight `2**(P*(3-n))`; `efp_decompose` is a pure
+   !! function of the value, so summing bins (`efp_plus`) is order-invariant. Pure arithmetic:
+   !! depends only on `iso_fortran_env` and `pic_logger`, so `src/comm/` (`halo_allreduce_efp_list`)
+   !! and `rdb_console_stats` can use it.
    !!
-   !! Pure arithmetic; depends only on `iso_fortran_env` and `pic_logger` (the
-   !! `efp_summands_guard` abort message; no MPI, no grid, no state), so `src/comm/` (`halo_allreduce_efp_list`)
-   !! and `rdb_console_stats` can consume it without a dependency cycle.
+   !! **Parameter choice**: `EFP_PREC_WIDTH = 36` (MOM6 uses 46). The cross-rank transport has no
+   !! int64 MPI allreduce (`pic_mpi_lib` binds only `dp`/`sp`/`i32`), so bins travel as `real64`
+   !! summed by `MPI_SUM`, exact only while partial sums stay within the 53-bit mantissa. At `P =
+   !! 36` this bounds the rank count (`EFP_MAX_RANKS`) and the summands per block
+   !! (`EFP_MAX_SUMMANDS`); see `docs/CAPABILITIES_AND_LIMITATIONS.md`. **Do NOT** widen
+   !! `EFP_PREC_WIDTH` without re-deriving both (`test_efp_bounds` pins the arithmetic).
    !!
-   !! **Parameter choice**: `EFP_PREC_WIDTH = 36` (MOM6 uses 46).  The cross-rank transport (see
-   !! `halo_allreduce_efp_list` in `src/comm/`) has no `integer(int64)` MPI allreduce
-   !! (`pic_mpi_lib` binds only `dp`/`sp`/`i32`), so it transports the bins as exactly
-   !! represented `real64` values summed by `MPI_SUM`, exact only while every partial sum stays
-   !! within the 53-bit double mantissa.  At `P = 36` that bounds the rank count to
-   !! `EFP_MAX_RANKS = 2**17 = 131072`, while `EFP_MAX_SUMMANDS = 2**27 ~= 1.34e8` per local
-   !! reduction block covers a single k-slab of an 11500^2 grid.  See
-   !! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the bound table.
-   !!
-   !! **Do NOT** widen `EFP_PREC_WIDTH` without re-deriving `EFP_MAX_RANKS` and
-   !! `EFP_MAX_SUMMANDS` -- both are `parameter`s computed FROM it, and `test_efp_bounds` pins
-   !! the arithmetic.
-   !!
-   !! **Non-finite propagation.** A fixed-point decomposition has nowhere to put a NaN or `+-Inf`
-   !! (`int(NaN, int64)` is compiler-undefined), and zeroing the bins would make a poisoned
-   !! summand silently vanish from a REDUCTION (the NaN-blind-clamp hazard of CLAUDE.md, in the
-   !! reduction layer).  `efp_t` therefore carries a `poison` counter: every entry point
-   !! (`efp_decompose`/`efp_from_real`/`efp_plus`/`efp_minus`/`efp_to_real`/`efp_to_transport`/
-   !! `efp_from_transport`) propagates it, so a single NaN/`+-Inf`/bin-1-overflow summand ANYWHERE
-   !! in an accumulation, local or cross-rank, makes `efp_to_real` return a quiet NaN identically
-   !! on every rank.  The device twin
-   !! `efp_decompose_impl` (below) must keep the same handling; see
-   !! `tests/test_efp.F90` `test_efp_poison_propagates_nan`/`_inf`.
+   !! **Non-finite propagation.** A fixed-point decomposition cannot hold NaN or `+-Inf`, and
+   !! zeroing the bins would silently drop a poisoned summand. `efp_t` therefore carries a `poison`
+   !! counter that every entry point propagates, so a NaN/`+-Inf`/bin-1-overflow summand anywhere
+   !! makes `efp_to_real` return a quiet NaN on every rank. The device twin `efp_decompose_impl`
+   !! keeps the same handling.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, &
                                                                                ieee_value, ieee_quiet_nan
@@ -279,17 +263,12 @@ contains
    end function efp_to_real
 
    pure function efp_plus(a, b) result(c)
-      !! Exact bin-wise integer addition, REGULARISED (not merely carried).  Order-invariant
-      !! BIT-FOR-BIT: `efp_plus(a,b)%v == efp_plus(b,a)%v`, and a running fold over any permutation
-      !! of the summands converges to the SAME raw bins (`test_efp_order_invariant` asserts this on
-      !! `%v(:)`).
-      !!
-      !! `efp_carry` alone is NOT sufficient: it bounds each bin's magnitude, but a mixed-sign bin
-      !! vector is a redundant representation of a value (e.g. `[e2=1, e3=-(2**P-100)]` and
-      !! `[e2=0, e3=100]` both represent `100`), so different accumulation orders could land on
-      !! different members.  `efp_regularize` forces a common sign, which is unique per value.
-      !! Non-finite propagation: `c%poison = a%poison + b%poison`, purely additive, so it composes
-      !! through any accumulation order.
+       !! Exact bin-wise integer addition, REGULARISED (not merely carried). Order-invariant
+       !! bit-for-bit: `efp_plus(a,b)%v == efp_plus(b,a)%v`, and a fold over any permutation of the
+       !! summands converges to the SAME raw bins (`test_efp_order_invariant`). `efp_carry` alone is
+       !! not sufficient: a mixed-sign bin vector is a redundant representation of a value, so
+       !! `efp_regularize` forces a common sign. Non-finite propagation: `c%poison = a%poison +
+       !! b%poison`, additive, so it composes in any order.
       type(efp_t), intent(in) :: a, b
       type(efp_t) :: c
       c%v = a%v + b%v
@@ -381,24 +360,16 @@ contains
    end function efp_bin1_within_transport_bound
 
    pure subroutine efp_decompose_impl(r, e1, e2, e3, e4, e5, e6, epoison)
-       !! `!$acc routine seq` twin of `efp_decompose`, with six SCALAR bin
-       !! outputs (not an `int64(6)` array) so call sites can accumulate directly into
-       !! `reduction(+:e1..e6,epoison)` clauses (OpenACC has no portable array reduction).
-       !! It lives next to the canonical procedure so one module owns both;
-       !! `test_efp_impl_matches_canonical` (`RDB_ENABLE_TESTING`) pins it bin-for-bin.
-       !! Kernels in other modules call it OUT OF LINE: nvfortran 26.9 does not inline a helper
-       !! this size across a module boundary (the console reduction kernels' PTX carries a `call`
-       !! per use). Negligible at the console's status cadence; measure before adding a caller in
-       !! a per-step kernel.
-       !!
-       !! `epoison` is the device-reduction twin of `rdb_efp::efp_t%poison`: 1 when `r` is NaN,
-       !! +-Inf, or exceeds bin 1's representable ceiling, else 0. The caller sums it with its own
-       !! `reduction(+:epoison)` across the k-slab and folds it into the running `efp_t%poison`
-       !! (`compute_total_h_efp` etc.), so a non-finite summand makes the FINAL total read NaN via
-       !! `efp_to_real`, not a plausible finite number, and the console's NaN panic
-       !! (`rdb_console_stats.F90`) sees it. `ieee_is_finite` (not a `>=`/`<`
-       !! chain) is the guard: a dedicated test not subject to `-fast` reassociation (see the
-       !! NaN-blind clamp gotcha in CLAUDE.md).
+        !! `!$acc routine seq` twin of `efp_decompose` with six SCALAR bin outputs (not an
+        !! `int64(6)` array), so callers accumulate into `reduction(+:e1..e6,epoison)` (OpenACC has
+        !! no portable array reduction). Called OUT OF LINE from other modules (nvfortran does not
+        !! inline this size across a module boundary). `test_efp_impl_matches_canonical` pins it.
+        !!
+        !! `epoison` is the device twin of `efp_t%poison`: 1 when `r` is NaN, +-Inf, or exceeds bin
+        !! 1's ceiling, else 0. The caller sums it into the running `efp_t%poison`, so a non-finite
+        !! summand makes the final total read NaN. `ieee_is_finite` (not a `>=`/`<` chain) is the
+        !! guard: it is immune to `-fast` reassociation (see the NaN-blind clamp gotcha in
+        !! CLAUDE.md).
       !$acc routine seq
       real(real64), intent(in) :: r
       integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6

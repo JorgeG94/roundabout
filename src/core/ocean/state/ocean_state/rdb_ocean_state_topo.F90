@@ -234,41 +234,24 @@ contains
    end subroutine set_bathymetry_seamount
 
    module subroutine set_bathymetry_isomip_plus(b, grid, max_depth, x_origin, m_per_grid)
-      !! Public only for the unit-test suite (no production module imports it); ignore when
-      !! developing production code in other modules.
+      !! Public only for the unit-test suite (no production module imports it).
       !!
-      !! Fill `b(:,:)` with the MISMIP+ / ISOMIP+ analytic bedrock, Asay-Davis et al. (2016)
-      !! Eqs. (1)-(4) + Table 1:
+      !! Fill `b(:,:)` with the MISMIP+ / ISOMIP+ bedrock, Asay-Davis et al. (2016) Eqs. (1)-(4) and
+      !! Table 1: `z_b = max( Bx(x) + By(y), z_b,deep )`. `z_b` is an elevation (up positive) and
+      !! `b` is a depth (down positive), `b = -z_b`, floored at 0 so a bed above sea level is dry
+      !! land (`b = 0` is below `LAND_DEPTH_THRESHOLD`, so the ordinary land path masks it; no
+      !! ISOMIP+ branch downstream).
       !!
-      !!     z_b(x,y) = max( Bx(x) + By(y), z_b,deep )      [Eq. (1)]
+      !! `max_depth` is the deep clip `-z_b,deep` (protocol `ISOMIP_ZB_DEEP` = 720, i.e.
+      !! `[ocean.topo] max_depth = 720.0`). The minimum water column is not set here:
+      !! `[ocean.cavity_dyn] h_min_cavity` applies it through `seed_wet_mask_impl`.
       !!
-      !! `z_b` is an ELEVATION (positive up, sea level at 0), negative throughout the ISOMIP+ box;
-      !! `b` is a DEPTH (positive down), so `b = -z_b`, floored at 0 so a bed the formula puts
-      !! ABOVE sea level (`x < ~140 km`, reachable with a smaller `x_origin`) is dry land rather
-      !! than a negative depth.  `b = 0` is below `LAND_DEPTH_THRESHOLD`, so `seed_wet_mask_impl`
-      !! masks the column through the ordinary land path; there is no ISOMIP+ branch downstream.
+      !! Table-1 constants are metres. Grid positions are in grid units (degrees on spherical
+      !! grids), so `m_per_grid` converts them to metres first (`m_per_grid = 1` on Cartesian
+      !! grids).
       !!
-      !! `max_depth` is the deep clip, i.e. `-z_b,deep`; the protocol value is `ISOMIP_ZB_DEEP`
-      !! => `[ocean.topo] max_depth = 720.0`.
-      !!
-      !! MINIMUM WATER COLUMN.  The protocol (their Sect. 3.1.5) leaves the value to the modeller,
-      !! either modifying the topography or marking the column land.  Roundabout marks it land, and
-      !! that is NOT this routine's job: `[ocean.cavity_dyn] h_min_cavity` is the threshold and
-      !! `seed_wet_mask_impl(water, land_cutoff=h_min_cavity)` applies it, on `water = b - z_draft`.
-      !!
-      !! UNITS.  Every Table-1 constant is METRES.  Grid positions are in GRID coordinate units
-      !! (metres on Cartesian, DEGREES on spherical/curvilinear), so `m_per_grid` converts them to
-      !! metres before the formula sees them (the inverse of the `topo_length_to_grid_units`
-      !! conversion the spoon/seamount dispatch applies to `slope_scale`).  On a Cartesian grid
-      !! `m_per_grid = 1` exactly.  (The protocol prescribes a Cartesian box; the conversion keeps
-      !! a curvilinear caller from silently collapsing the basin flat.)
-      !!
-      !! Fills the FULL array INCLUDING ghost rows by evaluating the formula at the ghost index,
-      !! as every formula bathymetry setter must: a ghost row at the alloc-time zero sends the EOS
-      !! into its `rho_0` vanishing-layer fallback (a spurious density jump at wall-adjacent faces).
-      !!
-      !! MPI: positions come off the GLOBAL index offsets + extents, so each rank fills its window
-      !! of ONE global bed; on one rank the fill is byte-identical to the undecomposed formula.
+      !! Fills the FULL array including ghost rows (a ghost left at the alloc-time zero trips the
+      !! EOS vanishing-layer fallback). MPI: positions use the GLOBAL index offsets.
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: max_depth
@@ -320,45 +303,27 @@ contains
    end function nw2_spike
 
    module subroutine set_bathymetry_neverworld2(b, grid, max_depth, nl_continent_amp, nl_roughness_amp, min_depth)
-      !! Public only for the unit-test suite (no production module imports it); ignore when
-      !! developing production code in other modules.
+      !! Public only for the unit-test suite (no production module imports it).
       !!
       !! Fill `b(:,:)` with the **Neverworld2** idealized-basin bathymetry (Marques et al. 2022,
-      !! GMD): a single Pangaea-style basin spanning a 60x140 deg spherical sector with a
-      !! re-entrant (periodic-x) southern channel, the Drake-Passage analog.  Depth is built in
-      !! **normalized coordinates**
+      !! GMD): a Pangaea-style basin on a 60x140 deg spherical sector with a re-entrant (periodic-x)
+      !! southern channel. In normalised coordinates `x = (i_phys - 0.5)/nx_global`, `y = (j_phys -
+      !! 0.5)/ny_global` (in [0,1]; no metrics access needed) the fractional depth is
       !!
-      !!     x = (i_phys - 0.5)/nx_phys in [0,1],   y = (j_phys - 0.5)/ny_phys in [0,1]
+      !!     D_frac = 1 - 1.1*spike(y-1, 0.12) - 1.1*spike(y, 0.12) - A_c*[continents + ridges]
+      !!              - A_r*cos(14πx)*sin(14πy) - A_r*cos(20πx)*cos(20πy)
       !!
-      !! which equal MOM6's `(lon - west)/len_lon` and `(lat - south)/len_lat` on a uniform grid,
-      !! so no metrics access is needed.  The fractional depth is
+      !! with `A_c = nl_continent_amp`, `A_r = nl_roughness_amp`, clamped at 0, then `D =
+      !! D_frac*max_depth`. `A_c = 0` gives an aquaplanet with the southern channel only. Land
+      !! emerges where D_frac -> 0.
       !!
-      !!     D_frac(x,y) = 1
-      !!        - 1.1*spike(y-1, 0.12)              ! great northern wall
-      !!        - 1.1*spike(y,   0.12)              ! Antarctica (south wall)
-      !!        - A_c*[ continents + ridges ]        ! A_c = nl_continent_amp
-      !!        - A_r*cos(14 pi x)*sin(14 pi y)      ! A_r = nl_roughness_amp
-      !!        - A_r*cos(20 pi x)*cos(20 pi y)
+      !! `b` is positive-down depth. GHOST ROWS (load-bearing): the loop covers the FULL array
+      !! including ghosts, since a ghost left at the alloc-time zero trips the EOS vanishing-layer
+      !! fallback. Host only; call `enter_data` afterwards.
       !!
-      !! clamped `D_frac = max(D_frac, 0)`, then `D = D_frac*max_depth`.  The continent/ridge block
-      !! carves two meridional barriers (S-America at the x-edges, Africa mid-basin) that wall the
-      !! northern gyres, plus the Drake/Scotia ridge system that sets the channel sill; `A_c=0`
-      !! gives an aquaplanet with the southern channel only.
-      !!
-      !! Sign convention: `b` is bottom depth positive-down (as the spoon + flat branches).  Land
-      !! emerges where D_frac -> 0 (the wet/dry mask is seeded downstream from
-      !! `b >= LAND_DEPTH_THRESHOLD`).
-      !!
-      !! GHOST ROWS (load-bearing): the loop runs over the FULL array incl. ghost rows.  Ghosts at
-      !! the alloc-time zero give `h_layer = 0` there, sending the EOS into its vanishing-layer
-      !! fallback (`rho_layer = rho_0`), a spurious density jump at wall-adjacent faces (the same
-      !! trap the spoon/seamount setters guard).  Host only; call `enter_data` afterwards.
-      !!
-      !! MPI: the normalised coordinates divide by the GLOBAL extents `grid%nx_global` /
-      !! `grid%ny_global`, and local indices map to global physical indices with
-      !! `grid%i_offset_global` / `grid%j_offset_global`, so `x`/`y` sweep [0,1] across the WHOLE
-      !! basin.  Normalised by the LOCAL extents, every rank would rebuild the entire basin inside
-      !! its own tile.  On one rank the fill is byte-identical.
+      !! MPI: normalise by the GLOBAL extents and offset with `i_offset_global`/`j_offset_global`,
+      !! so x/y sweep [0,1] across the whole basin (local extents would rebuild the basin inside
+      !! each tile).
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: max_depth, nl_continent_amp, nl_roughness_amp
@@ -409,34 +374,18 @@ contains
    end subroutine set_bathymetry_neverworld2
 
    module subroutine set_bathymetry_benchmark(b, grid, max_depth)
-      !! Public only for the unit-test suite (no production module imports it);
-      !! ignore when developing production code in other modules.
+      !! Public only for the unit-test suite (no production module imports it).
       !!
-      !! Fill `b(:,:)` with the **benchmark** basin bathymetry (MOM6
-      !! `TOPO_CONFIG = "benchmark"`): a shallow shelf along the southern edge,
-      !! a full-width deep band (to ~max_depth) over the southern third, and
-      !! north of it two meridional land ridges (the `cos(4πx)` term) that widen
-      !! as the floor shoals northward; the `cos(10πx)` term ripples it zonally.
-      !! In normalised coordinates
+      !! Fill `b(:,:)` with the **benchmark** basin bathymetry (MOM6 `TOPO_CONFIG = "benchmark"`): a
+      !! shallow southern shelf, a deep band over the southern third and two meridional land ridges
+      !! (`cos(4πx)`) north of it, rippled zonally by `cos(10πx)`. With `x = (i_phys -
+      !! 0.5)/nx_global`, `y = (j_phys - 0.5)/ny_global` (grid-spacing independent):
       !!
-      !!     x = (i_phys - 0.5)/nx_global,   y = (j_phys - 0.5)/ny_global
+      !!     D = -2·max_depth · ( y·(1 + 0.6·cos(4πx)) + 0.75·exp(-6y) + 0.05·cos(10πx) - 0.7 )
       !!
-      !! (equal to `(lon - lon_west)/len_lon`, `(lat - lat_south)/len_lat` at a
-      !! cell centre of a uniform grid, so the depth does not depend on the
-      !! grid spacing or units) the depth is
-      !!
-      !!     D = -2·max_depth · ( y·(1 + 0.6·cos(4πx)) + 0.75·exp(-6y)
-      !!                          + 0.05·cos(10πx) - 0.7 )
-      !!
-      !! clipped above at `max_depth`; a cell with D below
-      !! `LAND_DEPTH_THRESHOLD` is set to 0 (land), so the wet/dry mask
-      !! seeded downstream from `b` is the benchmark coastline.
-      !!
-      !! GHOST ROWS: the loop covers the FULL array including ghosts (the
-      !! formula is evaluated at the extrapolated coordinate), so no ghost is
-      !! left at the alloc-time zero (the EOS-fallback footgun).
-      !! MPI: global indices via `i_offset_global`/`j_offset_global`.
-      !! Host only - call `enter_data` afterwards.
+      !! clipped at `max_depth`; `D` below `LAND_DEPTH_THRESHOLD` is set to 0 (land). Covers the
+      !! FULL array including ghosts. MPI: global indices via `i_offset_global`/`j_offset_global`.
+      !! Host only: call `enter_data` afterwards.
       real(wp), intent(inout) :: b(:, :)
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: max_depth

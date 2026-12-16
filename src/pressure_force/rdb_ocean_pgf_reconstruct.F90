@@ -1,32 +1,21 @@
 !! Generic 5-point Boole density integrals for the FV pressure-gradient force.
 module rdb_ocean_pgf_reconstruct
-   !! The 5-point Boole-quadrature density integrals, through the generic `eos_t` handle, that
-   !! feed the finite-volume pressure-gradient force (FV_MOM6 variant of
-   !! `rdb_ocean_pressure_force`): the in-layer vertical rule over a PCM / PLM / PPM sub-layer
-   !! T/S profile (`boole_dpa_intz_layer`) and the cross-face rules (`boole_dpa_face`,
-   !! `boole_dpa_face_pcm`).  They are the REFERENCE the per-EOS fast paths are tested against,
-   !! and the rule the kernel runs for an EOS without a twin (the linear EOS).
+   !! The 5-point Boole-quadrature density integrals, through the generic `eos_t` handle, that feed
+   !! the FV pressure-gradient force (FV_MOM6 variant of `rdb_ocean_pressure_force`): the in-layer
+   !! vertical rule over a PCM / PLM / PPM sub-layer T/S profile (`boole_dpa_intz_layer`) and the
+   !! cross-face rules (`boole_dpa_face`, `boole_dpa_face_pcm`). They are the REFERENCE the per-EOS
+   !! fast paths are tested against, and the rule the kernel runs for an EOS without a twin (the
+   !! linear EOS). The PLM / PPM edge reconstruction and the Wright / Roquet twins live in
+   !! `rdb_ocean_pressure_force`.
    !!
-   !! The PLM / PPM edge reconstruction (`plm_edges_layer`, `ppm_edges_layer`,
-   !! `boundary_edges_linear`) and the Wright / Roquet twins of these rules live in
-   !! `rdb_ocean_pressure_force`, next to the kernel that calls them, so they inline into it.
+   !! References: Adcroft, Hallberg & Harrison (2008), Ocean Modelling 24: analytic FV pressure
+   !! gradient (`dpa`, `intz_dpa`). White, Adcroft & Hallberg (2009), J. Comput. Phys. 228:
+   !! high-order in-layer T/S reconstruction. Reconstruction matters because the PCM layer-mean
+   !! density integral is exact only for in-layer-uniform density; on thick sloped layers the moment
+   !! error does not cancel in the PGF difference.
    !!
-   !! References:
-   !!   * Adcroft, Hallberg & Harrison (2008), Ocean Modelling 24, 1-2: analytic finite-volume
-   !!     pressure gradient; the layer-integrated pressure anomaly `dpa` and its first moment
-   !!     `intz_dpa`.
-   !!   * White, Adcroft & Hallberg (2009), J. Comput. Phys. 228: high-order in-layer T/S
-   !!     reconstruction for the density integral.
-   !!
-   !! Why reconstruct: the PCM (layer-mean) density integral is exact only for in-layer-uniform
-   !! density.  On thick, sloped layers the moment error does NOT cancel in the horizontal PGF
-   !! difference (spurious acceleration); a monotone PLM/PPM sub-layer profile removes it to
-   !! high order.
-   !!
-   !! Conventions: bottom-up k (k=1 bed, k=nz surface); within a layer the `_t` (top) edge is
-   !! SHALLOWER (toward k+1), the `_b` (bottom) edge DEEPER (toward k).  z is surface-relative
-   !! and negative below the surface; the Boussinesq pressure at a sub-point is
-   !! `p = -g*rho0*z = g*rho0*depth`.
+   !! Conventions: bottom-up k (k=1 bed); within a layer `_t` (top) is SHALLOWER and `_b` (bottom)
+   !! DEEPER. z is surface-relative and negative below; Boussinesq `p = -g*rho0*z = g*rho0*depth`.
    use rdb_constants, only: wp, GRAVITY
    use rdb_eos, only: eos_t, eos_density_point
    implicit none
@@ -57,18 +46,12 @@ contains
                                         parabolic, dpa, intz_dpa)
       !$acc routine seq
       !! 5-point Boole-quadrature density-anomaly integral over one layer (Adcroft, Hallberg &
-      !! Harrison 2008; White, Adcroft & Hallberg 2009).  Returns the layer-integrated
-      !! pressure-anomaly increment `dpa = g * int rho' dz` and its first moment (from the layer
-      !! TOP edge inward) `intz_dpa = 0.5 * g * dz^2 * bracket`.
+      !! Harrison 2008; White, Adcroft & Hallberg 2009). Returns `dpa = g * int rho' dz` and its
+      !! first moment from the layer TOP edge inward, `intz_dpa = 0.5 * g * dz^2 * bracket`.
       !!
-      !! Sub-layer T/S vary between the top (shallower) edge `_t` and the bottom (deeper) edge
-      !! `_b`: linear in the fractional depth for PLM (`parabolic` false); for PPM the curvature
-      !! `q6 = 3*(2*q_mean - (q_t + q_b))` is added, giving the parabola through `_t`, `_b` and
-      !! the layer mean.
-      !!
-      !! The density anomaly at each of the 5 evenly-spaced sub-points (top -> bottom) is
-      !! rho'(z) = EOS(T,S,p) - rho_ref with p = -g*rho0*z; rho_ref is subtracted from the
-      !! absolute EOS density per sub-point.
+      !! T/S vary linearly in fractional depth from the top edge `_t` to the bottom edge `_b` (PLM);
+      !! for PPM the curvature `q6 = 3*(2*q_mean - (q_t + q_b))` is added. Sub-points run top to
+      !! bottom: `rho' = EOS(T,S,p) - rho_ref`, `p = -g*rho0*z`.
       type(eos_t), intent(in) :: eos
       real(wp), intent(in)  :: rho0
          !! Boussinesq reference density used in the pressure estimate.
@@ -131,37 +114,15 @@ contains
                                   s_t_l, s_b_l, s_m_l, s_t_r, s_b_r, s_m_r, &
                                   dpa_l, dpa_r, parabolic, dpa_face)
       !$acc routine seq
-      !! HORIZONTAL (cross-face) Boole quadrature of the layer pressure increment
-      !! `dpa = g * int rho' dz`, the face integral the FV pressure-gradient contour needs
-      !! (Adcroft, Hallberg & Harrison 2008 §3; Yung, Hallberg, Adcroft & Morrison 2026 §2.4).
+      !! HORIZONTAL (cross-face) Boole quadrature of `dpa = g * int rho' dz` for the FV PGF contour
+      !! (Adcroft, Hallberg & Harrison 2008 §3). A two-column mean is a trapezoid, exact only if `p`
+      !! is linear along the edge; a tilted interface under linear stratification leaves a curvature
+      !! residual (Haney 1991; Mellor, Ezer & Oey 1994).
       !!
-      !! WHY A QUADRATURE AND NOT A MEAN.  The FV assembly evaluates the top/bottom edges of the
-      !! control volume as `Delta_e * pbar`, `pbar` the mean pressure ALONG the edge, marched
-      !! down from the surface by adding this routine's result layer by layer.  That is the
-      !! exact `int p dz` only when `pbar` is the true along-face mean.  The two-column average
-      !! `0.5*(dpa_L + dpa_R)` is a TRAPEZOID, exact only if `p` is linear in x along the edge.
-      !! With a tilted interface `z` is linear in x but `p` is QUADRATIC in z under a linear
-      !! stratification, leaving a curvature residual `g*(-drho/dz)*Delta_e^2/12` at every
-      !! interface: the "pressure gradient error of the second kind" (Haney 1991; Mellor, Ezer
-      !! & Oey 1994), the LINEAR pressure reconstruction of Yung et al. (2026) §3.1, cured there
-      !! by the same device.
-      !!
-      !! THE FIX.  Sample five evenly-spaced sub-columns across the face.  At fraction `w` from
-      !! the left column, interpolate the interface height, the thickness, and the T/S edge +
-      !! mean triples linearly, then run the in-layer vertical Boole quadrature.  Both
-      !! interpolations use the SAME parameter, so a sub-column's profile is the true profile at
-      !! the interpolated depth: for T/S linear in z the reconstruction is exact and `dpa(w)` is
-      !! quadratic in `w`, which the 5-point closed Newton-Cotes rule integrates exactly.  The
-      !! PGF then vanishes to round-off on a resting linear-EOS/linear-stratification column
-      !! under ANY layer geometry.
-      !!
-      !! THE END POINTS ARE THE COLUMNS' OWN INTEGRALS.  At `w = 0` and `w = 1` the sub-column
-      !! IS the left / right column, so the caller passes its `dpa` in (`dpa_l` / `dpa_r`,
-      !! recovered from the `pa` stack as MOM6 `int_density_dz_generic_plm` does) and only the
-      !! three interior sub-columns are integrated here.
-      !!
-      !! COST: 3 sub-columns x 5 sub-points = 15 EOS evaluations per face per layer, against 0
-      !! for the trapezoid.  `reconstruct_for_pressure` is opt-in.
+      !! Five sub-columns are sampled across the face with one interpolation parameter, so the rule
+      !! is exact for linear T/S and the PGF vanishes on a resting linear-EOS column. The ends `w =
+      !! 0, 1` reuse the caller's `dpa_l`/`dpa_r`; three interior sub-columns are integrated (15 EOS
+      !! calls per face per layer, opt-in via `reconstruct_for_pressure`).
       type(eos_t), intent(in) :: eos
       real(wp), intent(in)  :: rho0
          !! Boussinesq reference density used in the pressure estimate.

@@ -480,28 +480,22 @@ contains
       !! Fan the ONE configured Boussinesq reference density out to every remaining slot that
       !! carries its own `rho0` copy.
       !!
-      !! `[ocean.ic] rho_0` lands on `eos%rho0` in `ocean_state_init_from_config`; that is the
-      !! rho0 of record. EPBL, kappa-shear, tidal mixing, wave speed, the `eta_ib`
-      !! surface-pressure seam, GM / MEKE / Redi / MLE, the isopycnal slopes and the PGF copy it
-      !! in their own `configure_ocean_*`. A slot left on its 1035 type default would run the
-      !! surface forcing, wind stress and KPP buoyancy on a different reference density than
-      !! the EOS whenever `rho_0 /= 1035`. The slots wired here:
+      !! `[ocean.ic] rho_0` lands on `eos%rho0` in `ocean_state_init_from_config`: the rho0 of
+      !! record. Each other slot is wired in its own `configure_ocean_*`; one left on its 1035 type
+      !! default would run on a different reference density than the EOS whenever `rho_0 /= 1035`.
+      !! The slots wired here:
       !!
-      !!   * `surface_flux%rho0`: the `dt/(rho0*cp)` heat and `dt/rho0` salt divisors for EVERY
-      !!     surface tracer source, including what the sea-ice coupler delivers through
-      !!     `Q_heat`/`Q_salt`.
-      !!   * `surface_stress%rho0`: the `tau/(rho0*h_top)` acceleration (both the top-layer and
-      !!     the DIRECT_STRESS distributed form).
-      !!   * `vmix%rho0`: KPP N^2 = -g/rho0*d(rho)/dz, u* = sqrt(|tau|/rho0), the kinematic
-      !!     surface fluxes q_T = Q_heat/(rho0*cp), q_S = Q_salt/rho0 feeding B_0, and the PP81 /
+      !!   * `surface_flux%rho0`: `dt/(rho0*cp)` and `dt/rho0` divisors for every surface tracer
+      !!     source, including the sea-ice `Q_heat`/`Q_salt`.
+      !!   * `surface_stress%rho0`: the `tau/(rho0*h_top)` acceleration (top-layer and
+      !!     DIRECT_STRESS forms).
+      !!   * `vmix%rho0`: KPP N^2 and u*, the kinematic surface fluxes feeding B_0, and the PP81 /
       !!     convective-adjustment N^2.
-      !!   * `geothermal%rho0`: the `dt*Q_geo/(rho0*cp)` bed heat source. The geothermal slot
-      !!     lives on the engine, not on `ocean_state`, so it is passed in (optional).
+      !!   * `geothermal%rho0`: the `dt*Q_geo/(rho0*cp)` bed heat source (passed in, optional).
       !!
       !! Device contract (`mem:separate`): `surface_flux`, `surface_stress` and `geothermal` read
-      !! their `rho0` HOST-side, so they owe nothing. `vmix%rho0` IS read on-device (inside the
-      !! `do concurrent` bodies of `vmix_compute_pp81`, `vmix_kpp_overlay_impl` and
-      !! `vmix_convective_impl`), but this routine runs in the configure phase, strictly BEFORE
+      !! `rho0` host-side. `vmix%rho0` IS read on-device (in the `do concurrent` bodies of
+      !! `vmix_compute_pp81`, `vmix_kpp_overlay_impl`, `vmix_convective_impl`), but this runs before
       !! `ocean_state_enter_data`'s `copyin`, so no `!$acc update device` is owed. **A configure
       !! step that ever moves after `enter_data` must add one.**
       type(ocean_state_t), intent(inout) :: ocean_state
@@ -628,19 +622,15 @@ contains
       end if
 
       ! Reference densities. BOTH PGF reference densities follow the SINGLE configured rho0
-      ! (`[ocean.ic] rho_0`, landed on `eos%rho0` by `ocean_state_init_from_config`, the same
-      ! scalar EPBL, kappa-shear, tidal mixing, the `eta_ib` seam, MEKE/GM and the isopycnal
-      ! slopes take). Otherwise the PGF slot would keep its 1035 type default while the EOS
-      ! followed the input.
+      ! (`[ocean.ic] rho_0` on `eos%rho0`, which EPBL, mixing, `eta_ib`, MEKE/GM and the isopycnal
+      ! slopes also take). Otherwise the PGF slot keeps its 1035 type default while the EOS follows.
       !
-      ! `rho0` (Boussinesq divisor, `du/dt = -(1/rho0) dp/dx`) and `rho_ref` (the baseline
-      ! subtracted from layer densities when building the FV_MOM6 `pa` anomaly stack, and the
-      ! `g*rho_ref/rho0` surface value in `compute_pbce`) stay SEPARATE MEMBERS (the roles
-      ! differ and interchanging them is a known MOM6 bug class), but there is no separate
-      ! anomaly-reference knob, so both take the one configured rho0.
+      ! `rho0` (Boussinesq divisor) and `rho_ref` (baseline for the FV_MOM6 `pa` anomaly stack and
+      ! the `g*rho_ref/rho0` surface value in `compute_pbce`) stay SEPARATE MEMBERS (interchanging
+      ! them is a known MOM6 bug class). No separate anomaly-reference knob exists: both take rho0.
       !
-      ! Plain host scalars: every consumer reads them host-side (a local `inv_rho0`, or by value
-      ! into a `*_impl`), so no `!$acc update device` is owed.
+      ! Plain host scalars: every consumer reads them host-side, so no `!$acc update device` is
+      ! owed.
       ocean_state%pressure_force%rho0 = ocean_state%eos%rho0
       ocean_state%pressure_force%rho_ref = ocean_state%eos%rho0
 
@@ -697,21 +687,15 @@ contains
       end if
       ! BEBT projection (MOM6 BT_PROJECT_VELOCITY); 0 = pure forward-backward.
       ocean_state%dyn%bt_work%bebt = cfg%ocean%bt%bebt
-      ! FV_MOM6: BT gravity is ALWAYS gfs_scale*GRAVITY (the Pass-5 Montgomery correction
-      ! supplies the complementary share when gfs_scale < 1). The gate must NOT condition on
-      ! nz_layers (NK=1 SSH bug).
+      ! FV_MOM6: BT gravity is ALWAYS gfs_scale*GRAVITY (the Pass-5 Montgomery correction supplies
+      ! the complementary share when gfs_scale < 1). Must NOT condition on nz_layers (NK=1 SSH bug).
       !
-      ! UNCONDITIONAL on gfs_scale: `pgf_free_surface_gravity` builds the slow PGF's shed
-      ! free-surface term as `gfs_scale*GRAVITY*rho_ref/rho0` (GRAVITY = 9.80665,
-      ! `rdb_constants`), and `set_fast_forcing_eta_pf` subtracts `g_pf*grad(eta)` from the
-      ! depth-mean slow PGF so the fast loop's own `-g_bt*grad(eta)` re-supplies exactly that
-      ! term. With `g_pf /= g_bt` (a gate leaving `g_bt` at `barotropic_workstate_t`'s struct
-      ! default 9.81 whenever `gfs_scale >= 1`, a ~3.4e-4 relative mismatch) they do not cancel
-      ! and the fast loop carries a leftover forcing `(g_bt - g_pf)*grad(eta)`, exposed whenever
-      ! `eta` starts with a static gradient at rest (e.g. `[ocean.cavity_dyn]
-      ! trim_ic_for_p_surf` under a sloping ice draft). End-to-end regression:
-      ! `tests/test_ocean_cavity_load.F90::test_trim_uniform_rho_rest` (sibling:
-      ! `test_trim_balances_pfu_uniform_rho`).
+      ! UNCONDITIONAL on gfs_scale: the slow PGF's shed free-surface term
+      ! `gfs_scale*GRAVITY*rho_ref/rho0` must match the fast loop's `-g_bt*grad(eta)`, or a leftover
+      ! `(g_bt - g_pf)*grad(eta)` forcing
+      ! appears when `eta` starts with a static gradient at rest (e.g. `[ocean.cavity_dyn]
+      ! trim_ic_for_p_surf` under a sloping draft). `g_bt` must not stay at its 9.81 struct default.
+      ! Regression: `tests/test_ocean_cavity_load.F90::test_trim_uniform_rho_rest`.
       if (ocean_state%pressure_force%variant == OPGF_VARIANT_FV_MOM6) then
          ocean_state%dyn%bt_work%g_bt = ocean_state%pressure_force%gfs_scale*GRAVITY
       end if
