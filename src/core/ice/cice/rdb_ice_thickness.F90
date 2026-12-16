@@ -26,30 +26,17 @@ module rdb_ice_thickness
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and McPhee (1995,
    ! JGR 100 24691).
    !
-   !! `ice_thickness_changes` applies condensation, basal growth, snow and
-   !! ice sublimation/top melt, basal melt, snowfall, freeboard and relayering
-   !! in that order. Unspent melt energy returns to the ocean in `fhocnn`;
-   !! history fluxes accumulate, so the caller zeroes them once per step.
-   !! The fresh-ice (`l_brine=.false.`) path retains upstream's pre-clamp
-   !! enthalpy in the melt cascade.
-   !!
-   !! Ice and snow layers are TOP-DOWN. `ice_freeboard` converts submerged
-   !! snow to ice conserving mass and enthalpy; the thermodynamic driver
-   !! books ocean freshwater and salt afterwards, excluding new snowfall.
-   !! `ice_relayer` conserves thickness and `sum(h*q)`; multi-layer snow
-   !! relayering is untested with the current one-layer limit.
-   !! `ice_update_state_vthermo` zeroes a vanished ice category; if only snow
+   !! Column thickness bookkeeping of the Bitz-Lipscomb thermodynamics. `ice_thickness_changes` applies
+   !! condensation, basal growth, sublimation and top melt, basal melt, snowfall, freeboard and relayering in
+   !! that order; unspent melt energy returns to the ocean in `fhocnn`. History fluxes accumulate, so the
+   !! caller zeroes them once per step. Ice and snow layers are TOP-DOWN. `ice_freeboard` converts submerged
+   !! snow to ice conserving mass and enthalpy; `ice_relayer` conserves thickness and `sum(h*q)` (multi-layer
+   !! snow relayering is untested). `ice_update_state_vthermo` zeroes a vanished ice category; if only snow
    !! vanishes it leaves snow enthalpy and surface temperature unchanged.
-   !!
-   !! The conservation check compares the energy residual against
-   !! `1.1*ICE_FERRMAX` and sets `ICE_ERR_THERMO_CONSERV`. Invalid or
-   !! non-finite inputs, negative thickness and invalid basal temperature
-   !! set the corresponding error bits; outputs are unspecified on error.
-   !! A snow-free layer with non-negative enthalpy is reset to `-rhos*Lfresh`.
-   !! Thickness changes write in place; other routines buffer finite results.
-   !! Cell wrappers gather/scatter one category and use explicit-shape,
-   !! fixed-size local arrays for device execution. Unsupported mushy and
-   !! snow-grain physics are not ported.
+   !! The conservation check compares the energy residual against `1.1*ICE_FERRMAX` and sets
+   !! `ICE_ERR_THERMO_CONSERV`. Invalid or non-finite inputs, negative thickness and invalid basal temperature
+   !! set their error bits; outputs are unspecified on error. Cell wrappers gather and scatter one category
+   !! with fixed-size local arrays. Mushy and snow-grain physics are not ported.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
@@ -74,18 +61,13 @@ contains
                                          fsnow, zSin_bot, hin, hilyr, hsn, hslyr, zqin, zqsn, &
                                          meltt, melts, meltb, congel, snoice, dsnow, &
                                          hsn_new, fhocnn, evapn, evapsn, evapin, efinal, ierr)
-      !! Growth, melt, sublimation/condensation and snowfall of one column over
-      !! `dt` [s] from the flux imbalances, then freeboard and relayering.
-      !! In: `Tbot` [degC] base temperature (= the freezing point), `fbot` [W/m2]
-      !! ocean-to-ice flux (<= 0), `flatn, fsurfn, fcondtopn, fcondbotn` [W/m2]
-      !! (positive downward), `fsnow` [kg/m2/s] snowfall, `zSin_bot` [ppt]
-      !! salinity of the bottom layer.  State, updated in place: `hin, hsn` [m]
-      !! (total thicknesses), `hilyr, hslyr` [m] (layer thicknesses; equal
-      !! layers on entry and exit), `zqin, zqsn` [J/m3].  Accumulated [m]:
-      !! `meltt, melts, meltb, congel, snoice, dsnow`.  Out: `hsn_new` [m]
-      !! (new snow), `fhocnn` [W/m2] (+ into the ocean), `evapn, evapsn, evapin`
-      !! [kg/m2/s] (total, over snow, over ice; < 0 sublimation), `efinal`
-      !! [J/m2] (the column energy after the step, for the conservation check).
+      !! Growth, melt, sublimation/condensation and snowfall of one column over `dt` [s] from the flux
+      !! imbalances, then freeboard and relayering. In: `Tbot` [degC] (the freezing point), `fbot` [W/m2]
+      !! ocean-to-ice flux (<= 0), `flatn, fsurfn, fcondtopn, fcondbotn` [W/m2] (positive downward), `fsnow`
+      !! [kg/m2/s], `zSin_bot` [ppt] bottom-layer salinity. Updated in place: `hin, hsn` [m], `hilyr, hslyr` [m]
+      !! (equal layers on entry and exit), `zqin, zqsn` [J/m3], and the accumulators `meltt, melts, meltb,
+      !! congel, snoice, dsnow` [m]. Out: `hsn_new` [m], `fhocnn` [W/m2] (+ into the ocean), `evapn, evapsn,
+      !! evapin` [kg/m2/s] (< 0 sublimation), `efinal` [J/m2].
       !$acc routine seq
       integer, intent(in) :: nilyr, nslyr
       type(ice_constants_t), intent(in) :: c
@@ -395,23 +377,14 @@ contains
                                               hin, hsn, hilyr, hslyr, qicen, qsnon, &
                                               meltt, melts, meltb, congel, snoice, dsnow, &
                                               hsn_new, fhocnn, evapn, evapsn, evapin, efinal, ierr)
-      !! One `(i, j, n)` column of `ice_thickness_changes` on the state arrays:
-      !! the column is gathered once, the column routine run, and the results
-      !! scattered once.  `i, j, n` are passed by value (a compiler fault
-      !! passes a bare non-innermost `do concurrent` index by reference as its
-      !! lower bound).  `Tbot, fbot, fsnow` are per cell `(nx, ny)`; `flatn,
-      !! fsurfn, fcondtopn, fcondbotn, hin, hsn, hilyr, hslyr` and every
-      !! output are per category `(nx, ny, ncat)`; `sicen`, `qicen` are `(nx, ny,
-      !! ncat, nilyr)` (only the bottom layer of `sicen` is read), `qsnon` is
-      !! `(nx, ny, ncat, nslyr)`.  Updated in place: `hin, hsn, hilyr, hslyr,
-      !! qicen, qsnon` and the accumulators `meltt, melts, meltb, congel, snoice,
-      !! dsnow`; written: `hsn_new, fhocnn, evapn, evapsn, evapin, efinal`; the
-      !! error word of the category is OR-ed into `ierr(i, j, n)`.  When a bit is
-      !! set the scattered state is UNSPECIFIED (mid-way returns happen after some
-      !! writes); that is acceptable only because every bit this routine sets
-      !! (`ICE_ERR_NONFINITE`, `ICE_ERR_TBOT`, `ICE_ERR_NEG_THICK`) is FATAL in
-      !! `rdb_ice_errors` and the driver does not commit the column.  None of
-      !! them may become a counted (non-fatal) bit without revisiting this routine.
+      !! One `(i, j, n)` column of `ice_thickness_changes`: gather once, run the column routine, scatter once.
+      !! `i, j, n` are passed by value (a compiler fault passes a bare non-innermost index by reference).
+      !! Per cell: `Tbot, fbot, fsnow`. Per category: `flatn, fsurfn, fcondtopn, fcondbotn, hin, hsn, hilyr,
+      !! hslyr` and all outputs; `qicen` is `(nx, ny, ncat, nilyr)`, `qsnon` `(..., nslyr)`, `sicen` is read at
+      !! its bottom layer only. Its error word is OR-ed into `ierr(i, j, n)`. When a bit is set the scattered
+      !! state is UNSPECIFIED; that is acceptable only because every bit this routine sets (`ICE_ERR_NONFINITE`,
+      !! `ICE_ERR_TBOT`, `ICE_ERR_NEG_THICK`) is FATAL and the driver does not commit the column. None may become
+      !! a non-fatal bit without revisiting this routine.
       !$acc routine seq
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

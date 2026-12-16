@@ -22,89 +22,22 @@ module rdb_ice_transport_pack
    ! Physics: Lipscomb and Hunke (2004, Mon. Wea. Rev. 132 1341); Dukowicz and
    ! Baumgardner (2000, J. Comput. Phys. 160 318).
    !
-   !! **What is transported.**  The horizontal transport advects, per category
-   !! `n = 1..ncat`, the category area `aim(:,:,n)` and the INTENSIVE tracers
-   !! `trm(:,:,nt,n)`; open water `aim(:,:,0)` is a mass-only category.  The
-   !! tracer list is `nt = 1` ice thickness `hi = vicen/aicen`, `nt = 2` snow
-   !! thickness `hs = vsnon/aicen`, then the `ntrcr` state tracers
-   !! (`Tsfc | qice(1:nilyr) | qsno | sice(1:nilyr)`, the packed order of
-   !! `rdb_ice_params`), so `ntrace = 2 + ntrcr`.
-   !!
-   !! **The dependency hierarchy** (`transport_tracer_table_t`): a tracer is
-   !! a density of the field it depends on (`depend`): `0` = area (type 1:
-   !! `aim*T` is conserved: `hi`, `hs`, `Tsfc`), `1` = ice volume (type 2:
-   !! `aim*hi*T`: ice enthalpy, ice salinity), `2` = snow volume (type 2:
-   !! `aim*hs*T`: snow enthalpy); a value `> 2` names the PARENT TRACER by its
-   !! `trm` index (`2 + parent tracer`).  A parent must precede its dependent
-   !! (the update divides by the already-updated parent), a parent may not
-   !! itself depend on a tracer (type 3 is not carried), and counts above the
-   !! fixed maxima are refused: `transport_tracer_table_from_depend` returns a
-   !! nonzero `ierr` (`TT_ERR_*`) instead of building a half-valid table.
-   !!
-   !! **Layout of the packed buffers** (`transport_workspace_t`, mapped once):
-   !!
-   !! | array | shape | role |
-   !! |---|---|---|
-   !! | `aim` | `(nx, ny, 0:ncat)` | area; `0` is open water |
-   !! | `trm` | `(nx, ny, ntrace, ncat)` | tracers; category LAST, so `trm(:,:,:,n)` is contiguous (a category-batched consumer passes it to an explicit-shape dummy, no copy) |
-   !!
-   !! Horizontal indices first (coalesced in `i`), the full local extent
-   !! `(nx_total, ny_total)` of the state, so packed and state arrays share
-   !! the SAME `(i, j)`.  The workspace is allocated and device-mapped ONCE
-   !! (`init` + `enter_data`), never per call.  Pack and unpack work on the
-   !! index range the caller gives (`is:ie, js:je`: the owned cells plus
-   !! whatever ghost ring the advection scheme needs; entries outside it are
-   !! not touched).
-   !!
-   !! **Pack** (per `(n, j, i)`, ONE `do concurrent` launch over
-   !! `n = 0:ncat`): `aim = aicen`; where `aim > puny`: `hi = vicen*(1/aim)`,
-   !! `hs = vsnon*(1/aim)`, `trm(2+it) = trcrn(it)` EXCEPT the snow enthalpy,
-   !! which is shifted by `+rhos*Lfresh` ([J/m3], so it is `<= 0` and `0` at
-   !! the melting point: the monotone limiter needs a sign-definite field);
-   !! elsewhere `trm = 0`.  The reciprocal multiply is the reference
-   !! arithmetic, so the packed values agree with it bit for bit.
-   !!
-   !! **Precondition: the entry state is already zapped.**  A category with
-   !! `0 < aicen <= puny` (a sliver) loses its volumes and tracers in the pack,
-   !! so ice mass and energy vanish from the transported fields.  The
-   !! reference is safe only because the small-area cleanup kernel has already
-   !! removed slivers, with the removed mass booked in the fluxes.  The driver
-   !! MUST run that cleanup before the pack; under `transport_check` it is
-   !! verified by `rdb_ice_transport_checks::transport_check_slivers` (run on
-   !! the state before the pack: a conservation sum taken after the pack cannot
-   !! see the loss).  A scheme that carries the volumes as extensive fields
-   !! lifts the precondition by passing `thick_floor` to `transport_pack` (see
-   !! there): the thicknesses and volume tracers of a category are then packed
-   !! down to that area, and only the area tracers (the surface temperature)
-   !! still need `aim > puny`.  Only `nslyr = 1` is supported (one snow-enthalpy
-   !! tracer).
-   !!
-   !! **Unpack** (same shape): where `aim > 0`: `aicen = aim`,
-   !! `vicen = aim*hi`, `vsnon = aim*hs`, `trcrn = trm` (snow enthalpy shifted
-   !! back); where `aim <= 0`: `aicen = vicen = vsnon = 0` and the tracers are
-   !! LEFT UNTOUCHED (stale values of an empty category are never read, and
-   !! writing them would cost bandwidth).  So a category with
-   !! `0 < aim <= puny` comes back with its area but zero volumes and zero
-   !! tracers (the pack zeroed them): the reference behaviour, which only
-   !! matters for sub-`puny` slivers.
-   !!
-   !! **Identity.**  `unpack(pack(state))` reproduces the state exactly for the
-   !! area, for every tracer except the snow enthalpy and for any category
-   !! with `aicen == 0` (and zero volumes); it reproduces `vicen`, `vsnon` to
-   !! round-off (`aim*(v*(1/aim))` is not `v`: at most ~2 ulp) and the snow
-   !! enthalpy to round-off of the shift (`(q + c) - c`, error of order
-   !! `ulp(rhos*Lfresh)`, about 1e-16 relative to `q`).  The tests state the
-   !! measured worst.
-   !!
-   !! **Signs and units.**  `aim` is a fraction of the cell area; `hi`, `hs`
-   !! are m per unit CATEGORY area; `Tsfc` degC; `qice` J/m3 of ice;
-   !! `qsno + rhos*Lfresh` J/m3 of snow; `sice` ppt.  Ice layers are top-down.
-   !!
-   !! **Errors.**  Non-finite input never disappears into the `> puny` /
-   !! `> 0` branch: pack and unpack count every non-finite value they read
-   !! (`nbad`, a one-accumulator `reduce(+)`) and return
-   !! `ICE_ERR_NONFINITE` in `ierr`.  The per-cell attribution is the job of
-   !! `rdb_ice_transport_checks`.
+   !! Tracer dependency table and pack/unpack between the category state and the transport fields.
+   !! Transported per category `n = 1..ncat`: the area `aim` and the INTENSIVE tracers `trm`, in the order
+   !! `hi = vicen/aicen`, `hs = vsnon/aicen`, then the state tracers. Open water `aim(:,:,0)` is mass-only.
+   !! A tracer is a density of the field named by `depend`: `0` area, `1` ice volume, `2` snow volume; a value
+   !! `> 2` names the PARENT tracer by its `trm` index. A parent precedes its dependent and may not depend on
+   !! a tracer itself (type 3 is refused); the table builder returns `ierr` (`TT_ERR_*`) instead.
+   !! Pack: `aim = aicen`; where `aim > puny` the intensive values are copied, EXCEPT the snow enthalpy, shifted
+   !! by `+rhos*Lfresh` so it is `<= 0` for the monotone limiter; elsewhere `trm = 0`. Unpack reverses this.
+   !! PRECONDITION: the entry state is already zapped. A sliver `0 < aicen <= puny` loses its volumes and tracers
+   !! in the pack, so the small-area cleanup must run first (checked by `transport_check_slivers` under
+   !! `transport_check`). `thick_floor` lifts this. Only `nslyr = 1`.
+   !! Identity: `unpack(pack(state))` is exact for the area and tracers except the snow enthalpy (shift round-off,
+   !! ~1e-16 relative), and `vicen, vsnon` agree to ~2 ulp. Units: `aim` a fraction of cell area, `hi, hs` m per
+   !! unit category area, `Tsfc` degC, `qice` J/m3, `sice` ppt; ice layers top-down.
+   !! Errors: non-finite input never falls into the `> puny` branch; pack and unpack count non-finite reads (`nbad`)
+   !! and return `ICE_ERR_NONFINITE` in `ierr`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -460,19 +393,12 @@ contains
 
    subroutine transport_pack(ws, c, nilyr, nslyr, is, ie, js, je, aice0, aicen, vicen, vsnon, &
                              Tsfcn, qicen, sicen, qsnon, ierr, thick_floor)
-      !! Pack the state into `ws%aim`, `ws%trm` over `is:ie, js:je` (one
-      !! launch).  `c` supplies `puny`, `rhos`, `Lfresh`.  `ierr` is
-      !! `ICE_ERR_NONFINITE` when any read value was non-finite.  All arrays
-      !! must be device-present on an offload build.
-      !!
-      !! `thick_floor` (optional, default `puny`; must not exceed `puny`) is the
-      !! area above which the THICKNESS fields `hi`, `hs` and the tracers that
-      !! are densities of a volume (`depend /= 0`) are packed; the area
-      !! tracers (`depend = 0`: the surface temperature) always need
-      !! `aim > puny`.  Absent, the packing is the reference one, bit for bit.
-      !! A scheme that carries the volumes as extensive fields (the upwind
-      !! advection) passes a tiny floor so the volume of a category of
-      !! negligible area survives the pack.
+       !! Pack the state into `ws%aim`, `ws%trm` over `is:ie, js:je` (one launch). `c` supplies `puny`, `rhos`,
+       !! `Lfresh`; `ierr` is `ICE_ERR_NONFINITE` on any non-finite read. Arrays must be device-present on an offload build.
+       !! `thick_floor` (optional, default `puny`, must not exceed it) is the area above which the thickness fields
+       !! `hi`, `hs` and the volume densities (`depend /= 0`) are packed; area tracers (`depend = 0`) always need
+       !! `aim > puny`. Absent, the packing is the reference one, bit for bit. Upwind passes a tiny floor so that
+       !! volumes of negligible-area categories survive the pack.
       type(transport_workspace_t), intent(inout) :: ws
       type(ice_constants_t), intent(in) :: c
       integer, intent(in) :: nilyr, nslyr, is, ie, js, je

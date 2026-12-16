@@ -1,41 +1,19 @@
 !! Uniform-slab seeding of the CICE-port ice state (roundabout-original).
 module rdb_ice_seed
-   !! `ice_seed_uniform_impl` fills the per-category state arrays with one
-   !! uniform slab: every cell (ghosts included) gets concentration `aice`,
-   !! mean ice thickness `hi` and mean snow depth `hs`.  It is SETUP code that
-   !! runs on the host BEFORE the device map (or is followed by an
-   !! `!$acc update device` of the component arrays by the slot wrapper): it
-   !! executes once, evaluates a handful of column profiles and broadcasts
-   !! them, so a kernel would only add a launch and a mapping requirement.
-   !!
-   !! Placement.  The slab is one category, the one whose bounds contain `hi`:
-   !! `hin_max(n-1) <= hi < hin_max(n)`.  There `aicen = aice`, `vicen =
-   !! aice*hi`, `vsnon = aice*hs` (volumes per cell area), so the requested
-   !! volume `aice*hi` is conserved exactly by the placement.  All other
-   !! categories are empty.
-   !!
-   !! Profiles (Bitz and Lipscomb 1999 thermodynamics; layer `k = 1` is the TOP,
-   !! the documented exception to the ocean's bottom-up order).  With
-   !! `zn = (k - 1/2)/nilyr`:
-   !!   * salinity `sicen(k) = max(S_prof(zn), min_salin)` (`ice_salinity_profile`;
-   !!     all zero when brine pockets are off), in EVERY category, as the
-   !!     thermodynamics treats it as a stored tracer;
-   !!   * temperature linear in `zn` from the surface value `Ts = min(Tsfc, Timelt)`
-   !!     to the ocean freezing point `Tf` at the base, capped at the layer's
-   !!     melting point `Tmlt(k) = -depressT*sicen(k)`:
-   !!     `T(k) = min(Ts + (Tf - Ts)*zn, Tmlt(k))`;
-   !!   * `qicen(k) = ice_q_from_T(T(k), sicen(k))` and
-   !!     `qsnon = ice_qsno_init_from_T(Ts)` (the initialisation form, clamped at
-   !!     the melting point); `Tsfcn = Ts`.
-   !! An EMPTY category carries the isothermal base column: `Ts = min(Tf, Timelt)`,
-   !! so every array is finite and brine-consistent, never zero (zero enthalpy is
-   !! warmer than any ice).  Only `Tsfcn = Tf` is the upstream value of an empty
-   !! cell (the area tracer's empty value); the empty-category LAYER tracers
-   !! (`qicen`, `sicen`, `qsnon`) are DON'T-CARE, since every one of them is
-   !! volume-weighted and an empty category has zero volume: a golden comparison
-   !! against a reference must mask them (compare occupied categories only).
-   !! A thickness exactly on a bound, `hi == hin_max(n)`, goes to category n+1
-   !! (the bounds are lower-inclusive).
+   !! `ice_seed_uniform_impl` fills the per-category state with one uniform slab: every cell (ghosts
+   !! included) gets concentration `aice`, mean ice thickness `hi` and snow depth `hs`. It is host SETUP
+   !! code run before the device map (or followed by an `!$acc update device`), so it is not a kernel.
+   !! Placement: the slab is the one category with `hin_max(n-1) <= hi < hin_max(n)`, with `aicen = aice`,
+   !! `vicen = aice*hi`, `vsnon = aice*hs`, so the volume `aice*hi` is conserved. Other categories are empty.
+   !! Profiles (Bitz and Lipscomb 1999; layer `k = 1` is the TOP, the exception to the ocean's bottom-up
+   !! order), with `zn = (k - 1/2)/nilyr`: salinity `sicen(k) = max(S_prof(zn), min_salin)` in every
+   !! category (zero when brine pockets are off); `T(k) = min(Ts + (Tf - Ts)*zn, Tmlt(k))` with
+   !! `Ts = min(Tsfc, Timelt)`, `Tf` the freezing point and `Tmlt(k) = -depressT*sicen(k)`;
+   !! `qicen(k) = ice_q_from_T(T(k), sicen(k))`; `qsnon = ice_qsno_init_from_T(Ts)`; `Tsfcn = Ts`.
+   !! An EMPTY category carries the isothermal base column `Ts = min(Tf, Timelt)`, so no array is zero
+   !! (zero enthalpy is warmer than any ice). Its `Tsfcn = Tf` is the upstream empty value; its layer
+   !! tracers are DON'T-CARE (volume-weighted), so a golden comparison must mask them.
+   !! A thickness exactly on a bound, `hi == hin_max(n)`, goes to category n+1.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NILYR_MAX

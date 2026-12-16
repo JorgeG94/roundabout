@@ -23,48 +23,20 @@ module rdb_ice_remap_geom
    ! Rev. 132 1341); the edge flux adjustment is the idea of M. Bentsen
    ! discussed there.
    !
-   !! Builds departure-region triangles once per step for all categories and
-   !! tracers; `rdb_ice_remap_flux` integrates their reconstructed fields.
-   !! Corner velocities are masked and averaged from faces unless supplied by
-   !! the caller; midpoint trajectories yield the departure points. Edge
-   !! areas use face velocity, edge length and dt, positive out of the cell.
-   !!
-   !! `E(i,j)` and `N(i,j)` are the east and north edges of cell `(i,j)`;
-   !! `U(i,j)` is its NE corner. North-edge coordinates point east/north;
-   !! east-edge coordinates are rotated to point south/east. The departure
-   !! quadrilateral overlaps up to six source cells. Displacement beyond one
-   !! cell, crossing departure points or vertices beyond the allowed region
-   !! set `ICE_ERR_TRANSPORT_CFL`.
-   !!
-   !! Edge-flux adjustment shifts the centre polygon to match the prescribed
-   !! face area; the triangle sum must agree within `1e-13*areafac` or it sets
-   !! `ICE_ERR_TRANSPORT_CONSERV`. Without adjustment the summed area is the
-   !! output. Nearly degenerate crossings are bracketed for rounding safety;
-   !! an ill-conditioned pinned shift can still be refused by the CFL check.
-   !!
-   !! Each direction has up to six slots: `src=0` marks unused, otherwise
-   !! `remap_src_di/dj` decode the source-cell offset. `area` is signed:
-   !! positive leaves the edge's cell, negative enters it. `xp/yp` are
-   !! vertices in the source cell's frame; signed pairs can extend outside
-   !! the cell, so flux integration must extrapolate rather than clip them.
-   !! `icase` records the branch for coverage. With adjustment, a zero-area
-   !! face with no prescribed area is inactive even if its corners move.
-   !! Invalid non-finite geometry sets `ICE_ERR_NONFINITE`.
-   !!
-   !! Callers provide `nghost >= 3` and the owned window `is:ie,js:je`.
-   !! East outputs span `is-1:ie,js:je`, north outputs `is:ie,js-1:je`;
-   !! departure points cover `U(is-1:ie,js-1:je)` and corner velocities
-   !! `U(is-2:ie+1,js-2:je+1)`. To compute corner velocities, faces `u,v`
-   !! cover `(is-2:ie+2,js-2:je+2)`, masks `epm,npm,uvm` cover
-   !! `(is-2:ie+1,js-2:je+1)`, `earea` covers `(is-3:ie+1,js-2:je+2)`
-   !! and `narea` covers `(is-2:ie+2,js-3:je+1)`. With supplied corners,
-   !! faces need only `u(is:ie+1,js:je)` and `v(is-1:ie,js:je+1)`.
-   !! Always provide `dxU,dyU` on the departure window, `HTE,HTN` on
-   !! their output edge windows, `earea(is-1:ie,js-1:je+1)` and
-   !! `narea(is-1:ie+1,js-1:je)`. Nothing outside the output windows is
-   !! written; `test_cice_remap_geom` checks these ranges.
-   !! Kernels use persistent component-mapped workspace, explicit-shape
-   !! dummies and per-edge local storage; errors are OR-ed into `ierr`.
+   !! Incremental-remapping geometry of the sea-ice transport on the C grid: departure points, edge
+   !! areas and departure-region triangles (Dukowicz and Baumgardner 2000; Lipscomb and Hunke 2004).
+   !! `E(i,j)`, `N(i,j)` are the east and north edges and `U(i,j)` the NE corner.
+   !! Triangles are built once per step for all categories and tracers; `rdb_ice_remap_flux` integrates them.
+   !! Edge areas use face velocity, edge length and dt, positive out of the cell. The departure
+   !! quadrilateral overlaps up to six source cells; slot `src=0` is unused, else `remap_src_di/dj`
+   !! give the source offset. `area` is signed: positive leaves the edge's cell. `xp/yp` may lie
+   !! outside the source cell, so flux integration must extrapolate, not clip.
+   !! Edge-flux adjustment (an idea of M. Bentsen) matches the prescribed face area within
+   !! `1e-13*areafac`, else `ICE_ERR_TRANSPORT_CONSERV`. Displacement beyond one cell or crossing
+   !! departure points sets `ICE_ERR_TRANSPORT_CFL`; non-finite geometry sets `ICE_ERR_NONFINITE`.
+   !! Callers provide `nghost >= 3` and the owned window `is:ie,js:je`; east outputs span
+   !! `is-1:ie,js:je`, north outputs `is:ie,js-1:je`. Nothing outside the output windows is written;
+   !! `test_cice_remap_geom` checks the input and output window extents. Errors are OR-ed into `ierr`.
    use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -517,17 +489,12 @@ contains
    end function tri_area
 
    pure function shifted_crossing(xa, ya, xb, yb, slope, puny) result(x)
-      !! Where the segment from a departure point `(xa, ya)` to the SHIFTED midpoint `(xb, yb)` of the edge flux
-      !! adjustment meets the axis `y = 0`; `slope` is the segment's.  A slope above `puny`: the reference's
-      !! expression, unchanged.  A flatter segment whose ends are NOT strictly on one side of the axis does cross it,
-      !! at a point the centre table uses as a triangle vertex: the crossing is then the interpolate between the
-      !! ends, held to the segment.  (The ordinates have opposite signs or one is zero, so their difference does not
-      !! cancel; it can still be lost where a flush-to-zero mode drops a denormal, and the quotient is then infinite:
-      !! the hold to the segment absorbs that case.)
-      !! The reference returns 0 for every flat segment, which is the crossing only by accident; the
-      !! triangles that share the vertex then miss the prescribed area by up to `puny/8` cell areas per crossing
-      !! (half a cell of abscissa times an ordinate of `puny/2`).  A flat segment strictly on one side (or along the
-      !! axis) has no crossing and none is read: 0, as before.
+      !! Where the segment from departure point `(xa, ya)` to the SHIFTED midpoint `(xb, yb)` meets
+      !! the axis `y = 0`; `slope` is the segment's. Steep segments (`abs(slope) > puny`) use the
+      !! reference expression. A flatter segment whose ends straddle the axis is interpolated between
+      !! its ends and held to the segment, since the quotient can be infinite under flush-to-zero.
+      !! The reference returned 0 for every flat segment, missing the prescribed area by up to
+      !! `puny/8` per crossing. A flat segment on one side of the axis has no crossing: 0.
       !$acc routine seq
       real(wp), intent(in) :: xa, ya, xb, yb, slope, puny
       real(wp) :: x
@@ -545,22 +512,13 @@ contains
 
    pure subroutine remap_locate_edge(iedge, efa, puny, dlx, dly, drx, dry, fc, f_tl, f_bl, f_tr, f_br, f_l, f_r, &
                                      edgearea, px, py, ar, sc, icase, areasum, ibits)
-      !! The case table for ONE edge, on scalars.  `iedge` is
-      !! `REMAP_EDGE_NORTH` or `REMAP_EDGE_EAST`, `efa` 1 (adjusted to
-      !! `edgearea`) or 0.  `(dlx, dly)`, `(drx, dry)` are the SCALED
-      !! displacements of the left and right corners in the EDGE frame
-      !! (north: `dp/dxU`, `dp/dyU` of `U(i-1,j)`, `U(i,j)`; east: `(-dp_y/dyU,
-      !! dp_x/dxU)` of `U(i,j)`, `U(i,j-1)`).  Area factors: `fc` the edge
-      !! cell's own (`narea` / `earea`), `f_tl, f_bl, f_tr, f_br` the
-      !! other-edge cell areas of the four side cells (`earea` of
-      !! `(i-1,j+1), (i-1,j), (i,j+1), (i,j)` for a north edge; `narea` of
-      !! `(i+1,j), (i,j), (i+1,j-1), (i,j-1)` for an east edge), `f_l, f_r` the
-      !! same-edge areas of the left / right neighbour (`narea(i-1,j)`,
-      !! `narea(i+1,j)`; `earea(i,j+1)`, `earea(i,j-1)`).  Outputs: vertices
-      !! `px, py(3, 6)` in the SOURCE cell frame, signed areas `ar(6)`, source
-      !! codes `sc(6)` (0 = unused), the branch code `icase`, the area sum
-      !! `areasum` and the error bits `ibits`.  On `ibits /= 0` the other
-      !! outputs are unspecified.
+      !! The case table for ONE edge, on scalars. `iedge` is `REMAP_EDGE_NORTH` or `REMAP_EDGE_EAST`,
+      !! `efa` 1 (adjusted to `edgearea`) or 0. `(dlx, dly)`, `(drx, dry)` are the SCALED displacements
+      !! of the left and right corners in the edge frame. `fc` is the edge cell's own area; `f_tl, f_bl,
+      !! f_tr, f_br` are the other-edge areas of the side cells `(i-1,j+1), (i-1,j), (i,j+1), (i,j)`
+      !! (north) or `(i+1,j), (i,j), (i+1,j-1), (i,j-1)` (east); `f_l, f_r` the same-edge areas of the
+      !! left and right neighbours. Outputs: source-frame vertices `px, py(3, 6)`, signed areas `ar(6)`,
+      !! source codes `sc(6)`, `icase`, `areasum`, `ibits`; on `ibits /= 0` the rest is unspecified.
       !$acc routine seq
       ! `iedge`/`efa` are plain `intent(in)`, NOT `value`: under nvfortran 26.5 `-O2`+ on the CPU, once this routine is
       ! inlined into `remap_edge_one` (which is itself `value`-dummied and inlined into the `do concurrent` caller) the

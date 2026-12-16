@@ -23,95 +23,20 @@ module rdb_ice_therm1
    ! Physics: Bitz and Lipscomb (1999, JGR 104 15669); Maykut and McPhee (1995,
    ! JGR 100 24691); Jordan, Andreas and Makshtas (1999, JGR 104 7785).
    !
-   !! **What one step is.**  `ice_step_therm1` runs, in this order and each as
-   !! ONE kernel launch over the owned cells: (1) the basal heat flux and the
-   !! lateral-melt fraction per cell (`ice_basal_heat_step`: `fbot, rside,
-   !! wlat`); (2) the category-parallel column thermodynamics
-   !! (`ice_therm1_impl`, `do concurrent (n, j, i)`); (3) the merge of the
-   !! per-category fluxes into the cell accumulators with the start-of-step area
-   !! `aicen_init` as weight (the existing `ice_flux_merge_impl`); (4) the stress
-   !! merge and the OR-reduction of the per-category error words
-   !! (`ice_therm1_merge_impl`).  Nothing is gathered to the host, nothing is
-   !! launched per category.
-   !!
-   !! **The per-category column** (`ice_therm1_cell`, in the upstream order).  A
-   !! category with `aicen_init <= puny` is skipped: its STATE is not touched
-   !! (bitwise), and its per-category outputs are set to zero so the merge adds
-   !! nothing for it.  Otherwise, on the start-of-step column: the atmosphere
-   !! boundary layer at the start-of-step surface temperature (`ice_atm_boundary_ice`:
-   !! the coefficients `shcoef, lhcoef` and the wind stress); the vertical profile
-   !! (`ice_init_vertical_profile`: thicknesses, layer temperatures, `einit`);
-   !! the temperature solve (`ice_temperature_changes`, which also redistributes
-   !! the absorbed shortwave when `sw_redist`); the thickness changes
-   !! (`ice_thickness_changes`); the energy check
-   !! (`ice_conservation_check_vthermo`); the ocean-flux bookkeeping below; and
-   !! the category state update (`ice_update_state_vthermo`).  The column is
-   !! gathered ONCE from the `(nx, ny, ncat[, nlyr])` state arrays into fixed
-   !! `ICE_*_MAX` locals, every stage works on those locals, and the state is
-   !! scattered ONCE at the end.  Only per-category arrays are written, never a
-   !! cell `(nx, ny)` accumulator (different categories would race on it).
-   !!
-   !! **Ocean-flux bookkeeping** (upstream `thermo_vertical`, after the thickness
-   !! change).  With `dhi = hin - worki` the TOTAL ice thickness change (growth,
-   !! melt and snow-ice) and `dhs = hsn - works - hsn_new` the snow change with
-   !! the new snowfall excluded: `freshn = evapn - (rhoi*dhi + rhos*dhs)/dt`,
-   !! `fsaltn = -rhoi*dhi*Sref*1e-3/dt`, `fhocnn` as returned by the thickness
-   !! change (`fbot` plus the leftover energy), `fswabsn = fswsfcn + fswintn +
-   !! fswthrun` (after the shortwave redistribution).  The history accumulators
-   !! `melttn, meltbn, congeln, snoicen` [m] are SET per category each step.
-   !! Signs are Icepack's (see `rdb_ice_flux_state`): positive into the ocean for
-   !! `freshn, fsaltn, fhocnn`; `fsensn, flatn` positive downward; `flwoutn`
-   !! negative; `evapn > 0` condensation.
-   !!
-   !! **The merge.**  `x += sum_n aicen_init(n)*xn(n)` for `fresh, fsalt, fhocn,
-   !! evap, fsens, flat, fswabs, meltt, meltb, congel, snoice` and `flwout +=
-   !! sum_n aicen_init*(flwoutn - (1 - emis)*flw)` (the existing kernel; the
-   !! weight is the PRE-thermodynamics area, so a category that melts out is
-   !! still weighted).  The wind stress on the ice is merged the same way and
-   !! SET (`strair_x_T = sum_n aicen_init*strairxn`, likewise y): nothing else
-   !! produces it, so there is no accumulation to zero first.  Valid on the owned
-   !! cells only.  `fswthru`/`fswthru_vis` are the shortwave aggregate's
-   !! (`sum aicen*fswthrun`), not merged here.
-   !!
-   !! **What the caller owes.**  Per cell `(nx, ny)`: the atmosphere (`uatm, vatm`
-   !! [m/s] on the model axes, `wind` [m/s] (read without `highfreq`), `potT` [K],
-   !! `Qa` [kg/kg], `rhoa` [kg/m3], `flw` [W/m2]), the snowfall `fsnow`
-   !! [kg/m2/s] (it lands on the ice categories at the cell value: the area
-   !! weighting is the merge's), the T-averaged start-of-step ice velocity `uvel,
-   !! vvel` [m/s] (read with `highfreq`), the freezing point `Tf` [degC], and for
-   !! the basal heat `frzmlt` [W/m2], `sst` [degC] and the previous step's
-   !! ice-ocean stress per ICE area `tau_x, tau_y` at the T point (see
-   !! `rdb_ice_basal_heat`).  Scalars: the step `dt`, the heights `zlvl, zlvs` [m].
-   !! Per category: the start-of-step area `aicen_init` (`ice_save_init`), the
-   !! state, and the shortwave absorbed in the category from the radiation
-   !! driver: `fswsfcn, fswintn, fswthrun` [W/m2], `Iswabsn` per ice layer and
-   !! `Sswabsn` per snow layer [W/m2] (all ZERO when the radiation driver is not
-   !! wired).  They are updated in place only by `sw_redist` (upstream does the
-   !! same).  `sw_redist` is an argument (`[ocean.ice_sw] sw_redist`); its
-   !! `sw_frac`/`sw_dtemp` thresholds come from `p%sw`, the iteration cap is the BL99 constant.
-   !!
-   !! **Errors.**  Per-category word `ierr_n(i, j, n)` is WRITTEN (not OR-ed) each
-   !! call; the merge kernel ORs the categories of a cell into `ice_err(i, j)`
-   !! (so no kernel writes a shared word from the category loop).  Every bit
-   !! this step can set is FATAL: a flagged category is NOT committed (state and
-   !! shortwave arrays untouched), its per-category flux outputs are zero, and
-   !! other cells are unaffected.  The cell word `ice_err` is read-only in the
-   !! category launch: a cell that already carries a fatal bit after the basal-heat
-   !! launch (a non-finite stress or enthalpy, ...) is SKIPPED whole (no category
-   !! commits with `fbot = 0`).  The stages of a category chain on separate
-   !! per-stage words (a compiler fault with one word threaded through the calls,
-   !! see the cell routine).  A non-finite `aicen_init` is
-   !! flagged (it is never silently treated as "no ice"); any non-finite input
-   !! of a category, or a non-finite result, flags it with `ICE_ERR_NONFINITE`.
-   !! A non-finite cell forcing flags every category of that cell with ice.
-   !!
-   !! **Not ported.**  Melt ponds, aerosols, isotopes, the first-year area and age
-   !! tracers, snow grains, the form-drag atmosphere, `calc_Tsfc = .false.` and
-   !! `calc_strair = .false.` (the configuration refuses them), the reference-height
-   !! diagnostics `Tref, Qref, Uref`, and the `fsurf, fcondtop, fcondbot` cell
-   !! diagnostics.  `sfc_kind, sf_0, dsf_dT` of the cell and flat routines are the
-   !! BL99 test hook (`ICE_SFC_LINEAR` fixes the surface balance for closed-form
-   !! tests); `ice_step_therm1` always uses the production bulk formula.
+   !! Vertical thermodynamics of the sea ice, per category: atmosphere boundary layer, Bitz-Lipscomb
+   !! (1999) temperature solve, thickness change and ocean fluxes, then the merge into cell fluxes.
+   !! `ice_step_therm1` runs ONE launch each for the basal heat, the category column (`do concurrent (n, j, i)`),
+   !! the flux merge weighted by the start-of-step `aicen_init`, and the stress merge with the error OR.
+   !! A category with `aicen_init <= puny` is skipped (state untouched, outputs zero). Ocean fluxes follow
+   !! Icepack signs: `freshn, fsaltn, fhocnn` positive into the ocean; `fsensn, flatn` positive downward;
+   !! `flwoutn` negative; `evapn > 0` is condensation. `flwout` uses `flwoutn - (1 - emis)*flw`, so a
+   !! category that melts out is still weighted. The stress is SET, not accumulated.
+   !! Caller: per cell the atmosphere, `fsnow`, ice velocity, `Tf` and the basal-heat forcing; per category the
+   !! start-of-step state and the radiation fields (ZERO unless the radiation driver is wired).
+   !! Errors: a flagged category is NOT committed (state and shortwave untouched, fluxes zero), and a cell
+   !! already fatal after the basal-heat launch is skipped whole. Non-finite input or output flags `ICE_ERR_NONFINITE`.
+   !! Not ported: melt ponds, aerosols, isotopes, age tracers, snow grains, form drag, `calc_Tsfc = .false.`,
+   !! `calc_strair = .false.` (refused), and the reference-height and `fsurf, fcondtop, fcondbot` diagnostics.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
@@ -145,19 +70,13 @@ contains
                                    fswsfcn, fswintn, fswthrun, Iswabsn, Sswabsn, &
                                    freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
                                    melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, ice_err, ierr_n)
-      !! One `(i, j, n)` category: the whole upstream per-category sequence (see
-      !! the module header).  `i, j, n` are passed BY VALUE (a compiler fault
-      !! passes a bare non-innermost `do concurrent` index by reference as its
-      !! lower bound).  The stages chain on SEPARATE per-stage error words (`ie_a ... ie_u`) merged into `ie`
-      !! after each call: with one word threaded through all six `intent(inout)` calls, nvfortran 26.5
-      !! (`-stdpar=gpu -fast`) let later stages run after the atmosphere layer had flagged the cell.
-      !! Cell inputs are `(nx, ny)`, category arrays `(nx, ny, ncat)`,
-      !! layer arrays `(nx, ny, ncat, nilyr|nslyr)`.  Updated in place on success:
-      !! `aicen, vicen, vsnon, Tsfcn, qicen, qsnon` and, only with `sw_redist`,
-      !! `fswsfcn, fswintn, Iswabsn, Sswabsn`.  Written: the 12 flux outputs
-      !! `freshn ... snoicen`, the three history outputs `thxn` (`ICE_TH_*`: ice and snow evaporation, snow melt), the stress `strairxn, strairyn` [N/m2, on the model
-      !! axes, on the ice] and the category error word `ierr_n`.  A skipped or
-      !! flagged category writes zeros to the flux outputs and leaves the state alone.
+      !! One `(i, j, n)` category: the upstream per-category sequence (see the module header). `i, j, n`
+      !! are passed BY VALUE (a compiler fault passes a bare non-innermost index by reference). The stages
+      !! chain on SEPARATE error words (`ie_a ... ie_u`), merged after each call: one shared word let later
+      !! stages run after the atmosphere layer had flagged the cell (nvfortran 26.5, `-stdpar=gpu -fast`).
+      !! Updated in place on success: `aicen, vicen, vsnon, Tsfcn, qicen, qsnon` and, with `sw_redist`, the
+      !! shortwave arrays. Written: the flux outputs, `thxn`, the stress `strairxn, strairyn` [N/m2, model
+      !! axes, on the ice] and `ierr_n`. A skipped or flagged category writes zeros to the fluxes and leaves the state alone.
       !$acc routine seq
       integer, value :: i, j, n
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, conduct, nitermax, sfc_kind
@@ -491,27 +410,14 @@ contains
    end subroutine ice_therm1_merge_impl
 
    subroutine ice_step_therm1(cice, flux, work, rad, Sswabsn, is, ie, js, je, dt, istat)
-      !! The host shim of the whole step (see the module header): basal heat
-      !! launch, category launch, flux merge launch, stress/error merge launch.
-      !! It takes the owning objects and unpacks them into the explicit-shape
-      !! kernels here and only here: `cice` (the category state, `p`, `ice_err`,
-      !! the extents), `flux` (cell accumulators and per-category outputs), `work`
-      !! (atmosphere and ocean inputs, `zlvl, zlvs`, the stress and `fbot, rside,
-      !! wlat, ierr_n` outputs) and the radiation slot `rad` (`fswsfcn, fswintn,
-      !! fswthrun, Iswabsn`; filled by `ice_step_radiation`).  `Sswabsn(nx, ny,
-      !! ncat, nslyr)` is the snow shortwave absorption the caller owns (zero under
-      !! the CCSM3 scheme; the redistribution can only write zero into it).
-      !! `sw_redist` is `cice%p%sw%sw_redist`.  The parameter bundle `cice%p` is
-      !! unpacked into scalars and its two all-scalar sub-bundles (`p%c`, `p%atm`)
-      !! here; on an offload build it must have been mapped ONCE (`cice%enter_data`)
-      !! so the launch does not copy it.
-      !! `is:ie, js:je` are the owned cells (`ice_therm1_cell` requires the
-      !! ghost-extent arrays `(nx, ny, ...)`).  The cell accumulators `fresh ...
-      !! snoice` are ADDED to (zeroed once per step by `ice_flux_zero`), the
-      !! per-category outputs, `strair_*_T`, `fbot, rside, wlat` and `ierr_n` are
-      !! overwritten, and `ice_err` is OR-ed into.  Cell fluxes are valid on the
-      !! owned cells only.  `istat` is 1 for a layer or category count outside the `ICE_*_MAX`
-      !! bounds and 2 for a non-finite or non-positive `dt, zlvl, zlvs`; nothing runs then.
+      !! Host shim of the whole step: basal heat launch, category launch, flux merge launch, stress/error merge.
+      !! It unpacks `cice` (category state, `p`, `ice_err`, extents), `flux`, `work` and the radiation slot `rad`
+      !! into the explicit-shape kernels, and only here. `Sswabsn` is the snow shortwave the caller owns (zero
+      !! under CCSM3; redistribution can only write zero). `sw_redist` is `cice%p%sw%sw_redist`. On an offload
+      !! build `cice%p` must be mapped once (`cice%enter_data`). Owned cells only: cell accumulators `fresh ...
+      !! snoice` are ADDED to (zeroed once per step by `ice_flux_zero`); per-category outputs, `strair_*_T`,
+      !! `fbot, rside, wlat` and `ierr_n` are overwritten; `ice_err` is OR-ed into. `istat` is 1 for a count
+      !! outside the `ICE_*_MAX` bounds and 2 for a non-finite or non-positive `dt, zlvl, zlvs`; nothing runs then.
       type(ice_cice_state_t), intent(inout) :: cice
       type(ice_flux_t), intent(inout) :: flux
       type(ice_step_work_t), intent(inout) :: work
