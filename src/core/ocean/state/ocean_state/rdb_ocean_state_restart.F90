@@ -13,73 +13,29 @@ submodule(rdb_ocean_state) rdb_ocean_state_restart
 contains
 
    module subroutine ocean_state_build_restart_registry(state, grid, reg)
-      !! Walk the ocean god state and register every field that must checkpoint for a bit-exact
-      !! step-(N+1) resume.
+      !!Walk the ocean god state and register every field that must checkpoint for a bit-exact
+      !!step-(N+1) resume.
       !!
-      !! Registered (always):
-      !!   barotropic prognostics h, u_face_x, v_face_y;
-      !!   multilayer prognostics h_layer, u/v_face_x/y_layer, every tracers(:)%c
-      !!   (registry-of-registries: iterating the tracer registry lets passive tracers join).
-      !! Registered (conditionally, only when the slot's persistent array is allocated):
-      !!   vmix%bl_depth: KPP's lagged BL-depth seed; the V_t^2 wstar3 term reads the PREVIOUS
-      !!     step's value, so a restart between steps reads it stale unless checkpointed.  Alloc
-      !!     tracks slot existence, not whether the closure is active, so it always registers.
-      !!   epbl%mld + epbl%kd_int, kshear%kd_int + kshear%tke_int: these refresh only at thermo
-      !!     cadence but are *merged every stage*, so a restart between refreshes reads them
-      !!     stale.  Register-always; the enable-state is fixed at config and validated by the
-      !!     schema metadata, so a flipped flag is a fresh run, not a resume.
-      !!   ml_rho_layer: diagnosed each stage from S/T, but NOT recomputed on the slow steps that
-      !!     skip the EOS when `dt_therm_ratio > 1`, so the value carried into the next step
-      !!     depends on the last thermo step; checkpointing it is the cheapest correct fix.
-      !!   bc%eta_old_chapman_{w,e,s,n}: Chapman radiation persistent corner state (host
-      !!     scalars).  bc%tres_* tracer reservoirs: registered when allocated (device-mapped, so
-      !!     they join the update-self walk).
+      !!Always registered: barotropic `h`, `u_face_x`, `v_face_y`; multilayer `h_layer`,
+      !!`u/v_face_x/y_layer`; every `tracers(:)%c`. Registered when allocated: `vmix%bl_depth`,
+      !!`vmix%kv` (read before recomputed), the `epbl` and `kshear` diagnostics, `ml_rho_layer`
+      !!(skipped on slow steps), `bc%eta_old_chapman_*`, `bc%tres_*`, and the cavity and
+      !!ice-coupling carried state (see the body).
       !!
-      !! Deliberately EXCLUDED:
-      !!   sf%Q_heat / sf%Q_salt with the surface-flux component set OFF (default): configure-
-      !!     static, re-seeded from `[ocean.thermo] q_heat / q_salt` on every resume, and the
-      !!     sea-ice couplers' contributions are folded back in from the registered
-      !!     `ice_salt_flux_diag` / `ice_heat_flux_diag` / `ice_sw_thru_diag` (`engine_setup`),
-      !!     exactly the sums the couplers form.  With the component set ON they ARE registered
-      !!     (`sf_Q_heat`/`sf_Q_salt`, below): `ocean_surface_flux_assemble` rebuilds them at the
-      !!     END of each thermo step and every step until the next reads that assembly, which is
-      !!     carried state with SST-dependent terms no configure-time re-assembly could reproduce.
-      !!   RK saves (h_layer0, *_layer0) + bt accumulators (bt_eta/ubt/...): step-internal
-      !!     scratch, re-zeroed at the top of every outer step (restart is step-aligned).
-      !!   bt_H_ref: recomputed from `b` by configure_ocean_bt_split; `b` is bathymetry (static),
-      !!     reconstructed at config time.
-      !!   metrics%z_draft / cover_frac / p_ice_ref: the ice-shelf cavity statics
-      !!     (`[ocean.cavity_dyn]`) follow the same rule.  The draft is a PRESCRIBED, static
-      !!     geometry rebuilt at configure by `seed_cavity_draft` from the input before the
-      !!     restart read runs, like `b` and `bt_H_ref`.  Checkpointing it would create a
-      !!     file-vs-input ambiguity (does a saved draft beat an edited input?), and a resume
-      !!     whose draft disagreed with its datum would be silently wrong: `bt_H_ref = b - z_draft`
-      !!     ties the two together, so they are rebuilt together or not at all.  A TIME-VARYING
-      !!     draft (a coupled ice sheet) is a different field with a different owner and would
-      !!     register itself, as a time-varying surface-flux component must.
-      !!   vcoord target_h / z_ref: recomputed per step (z_ref rebuilt from `b` in the seed);
-      !!     never prognostic.
-      !!   w_interface, mass_flux_*: diagnosed each stage from the prognostics before first use.
-      !!   diag accumulators: MEAN/MAX windows RESET on restart by design; the bit-exact gate
-      !!     covers the prognostic trajectory, not mid-window diag aggregates.
+      !!Excluded on purpose:
+      !!   * `Q_heat`/`Q_salt` as derived views, unless the surface-flux component is on.
+      !!   * RK saves and barotropic accumulators (step-internal, re-zeroed each step).
+      !!   * `bt_H_ref` and the cavity draft `metrics%z_draft`: rebuilt at configure from the input
+      !!     (a saved draft would be ambiguous against the input, and `bt_H_ref = b - z_draft` must
+      !!     move with it).
+      !!   * `vcoord` target_h and z_ref, `w_interface`, `mass_flux_*` (recomputed per stage), and
+      !!     the diag MEAN/MAX windows (reset on restart by design).
+      !!   * The unused `ocean_obc_t` scaffold: `update self` on its host-only buffers would crash
+      !!     on GPU.
       !!
-      !! The unused `ocean_obc_t` scaffold (`state%obc`) is NOT registered: it is never enabled,
-      !! never device-mapped and has no enter_data, so registering it (and issuing `update self`
-      !! on its host-only buffers) would crash on GPU.
-      !!
-      !! HOW A SLOT JOINS THE CHECKPOINT.  A new prognostic-owning slot registers its arrays here
-      !! via `reg%register_2d` / `register_3d` / `register_scalar` (or `register_full_3d`).  Each
-      !! entry is REQUIRED on read by default (a missing field is fatal); mark genuinely optional
-      !! ones `optional=.true.`.  Host-only scalars use `register_scalar` and are skipped by the
-      !! device-pull walk.  The manager (`ocean_state_restart_write`/`_read`) does the
-      !! `!$acc update self` pulls on write (device-mapped entries only), writes each field as a
-      !! full local array to a per-rank `restart_rank_NNNNNN.nc` (to `.tmp`, then POSIX-rename),
-      !! and validates decomposition, grid/vcoord/tracer and schema metadata on read; slots do no
-      !! per-slot I/O.  Read runs BEFORE `ocean_state_enter_data`, so the H->D copy carries the
-      !! restored state up.  Same-decomposition resume only.  The ice->ocean EVP stress mediation
-      !! is carried on the ICE slot (`ice_tau_ocn_x/y` + `ice_tau_ocn_valid`) and folded into
-      !! `surface_stress%tau_x/y` after the configure-time wind re-seed (gate
-      !! `restart_bit_exact_ice_evp`).
+      !!A slot joins with `reg%register_2d` / `register_3d` / `register_scalar` (or
+      !!`register_full_3d`). Entries are required on read unless `optional=.true.`. Read runs before
+      !!`ocean_state_enter_data`; same-decomposition resume only.
       type(ocean_state_t), intent(in), target :: state
       type(hgrid_t), intent(in) :: grid
       type(restart_registry_t), intent(inout) :: reg
@@ -96,19 +52,10 @@ contains
 #endif
       call reg%clear()
 
-      ! Ghost-cell policy: the structured prognostic + closure arrays are checkpointed as FULL
-      ! local arrays (interior + ghosts), registered with ng=0 over the total extent.  Three
-      ! kinds of ghost cell:
-      !   * physical domain-edge (wall) ghosts are GENUINE owned boundary state: the slow-tendency
-      !     operators (EOS / face-thickness / hvisc) read `h_layer` etc. at wall-adjacent ghost
-      !     faces and no stage-entry wall-mirror op re-establishes them, so an owned-only write
-      !     loses information and breaks the bit-exact gate.
-      !   * periodic / tripolar-fold seam ghosts are redundant: the stage-entry wrap
-      !     (`ocean_periodic_wrap_state` / fold) rebuilds them from the interior every step.
-      !   * inter-rank halo ghosts are refilled by the halo exchange on resume (and, under the
-      !     same-decomp rule, round-trip identically anyway).
-      ! The owned-slice machinery in restart_entry_t serves the ghostless edge buffers (OBC rings).
-      ! --- Barotropic prognostics ---
+      !Ghost policy: physical wall ghosts are owned state (the slow-tendency operators read them and
+      !no wall-mirror op rebuilds them), so they are written. Periodic/fold seam and halo ghosts are
+      !redundant (rebuilt by the stage-entry wrap and the halo exchange on resume). The owned-slice
+      !machinery in `restart_entry_t` serves the ghostless edge buffers (OBC rings).
       call reg%register_2d("bt_h", state%barotropic%h, 0, &
                            size(state%barotropic%h, 1), size(state%barotropic%h, 2))
       call reg%register_2d("bt_u_face_x", state%barotropic%u_face_x, 0, &
@@ -180,20 +127,13 @@ contains
                               size(state%vmix%bl_depth, 1), size(state%vmix%bl_depth, 2))
       end if
 
-      ! --- vmix%kv.  `visc_rem_precompute` runs at the START of every pred_corr stage (MOM6
-      !     order: `vertvisc_coef` before `btstep`), BEFORE that stage's own
-      !     `vmix_apply_in_stage` recomputes `vmix%kv`, so it always reads the PREVIOUS stage's
-      !     `kv`, one stage stale by design.  MOM6 checkpoints this class of field too
-      !     (`set_visc_register_restarts` registers `Kv_shear`/`Kd_shear`/`Kv_shear_Bu`/`MLD` for
-      !     the same "read before recomputed" reason).  Unregistered, a warm restart re-seeds `kv`
-      !     from the COLD background value (`vmix_seed_backgrounds`, `pp81_nu_bg`) rather than the
-      !     spun-up profile, so the first resumed stage's visc_rem matrix (hence `F_bt`'s weighting
-      !     under `bt_forcing_visc_rem`/`bt_renorm_visc_rem`, and `bt_rem_from_visc_rem`'s
-      !     av_rem/bt_rem) differs from the continued run and every prognostic drifts (gate:
-      !     `tests/regression/compat_expect.py::restart_visc_rem`).  `kv` is allocated
-      !     UNCONDITIONALLY by `ocean_vmix_init` (every vmix consumer shares it), so this registers
-      !     on every run: one extra `(nx, ny, nz+1)` field, like `epbl_kd_int` below.
-      !     `optional=.true.`: an older checkpoint re-seeds `kv` cold. ---
+      ! --- vmix%kv. `visc_rem_precompute` runs at the start of every pred_corr stage, before this
+      !     stage's `vmix_apply_in_stage` recomputes `kv`, so it reads the previous stage's `kv` by
+      !     design. Unregistered, a warm restart re-seeds `kv` from the cold background and perturbs
+      !     the first resumed `visc_rem` (gate:
+      !     `tests/regression/compat_expect.py::restart_visc_rem`). Always registered (one extra
+      !     `(nx, ny, nz+1)` field); `optional=.true.`, so an older checkpoint re-seeds `kv` cold.
+      !     ---
       if (allocated(state%vmix%kv)) then
          call register_full_3d_opt(reg, "vmix_kv", state%vmix%kv)
       end if
@@ -277,24 +217,13 @@ contains
                               size(state%ice%frazil_heat, 2), optional=.true.)
       end if
 
-      ! --- Sea-ice brine-rejection flux diag.  `salt_flux_diag` is REQUIRED for restart-exact
-      !     Q_salt refill: `rdb_ice_ocean_coupler` rebuilds Q_salt from this field every thermo
-      !     step, and the driver's configure-time resume fold re-applies it so the first
-      !     post-resume window sees the same flux the uninterrupted run would have (Q_salt itself
-      !     is configure-static and NOT registered).  `m_frozen_diag` is registered alongside for
-      !     post-resume diagnostic continuity only.  optional: an ice-on resume from an older
-      !     checkpoint re-seeds 0 (a one-window cold start of the brine flux) rather than failing.
-      !
-      !     The melt side follows the same contract: `heat_flux_diag` is REQUIRED for
-      !     restart-exact Q_heat refill (`ice_ocean_heat_flux` rebuilds Q_heat from it every
-      !     thermo step and the driver resume fold re-applies it); `m_melt_diag` is diagnostic
-      !     continuity only.  So is `sw_thru_diag`: `ice_ocean_sw_flux` rebuilds the ocean
-      !     shortwave from it every thermo step and the resume fold re-applies it.  The coupleable
-      !     atmospheric-forcing seam (`atm_sf0`/`atm_dsfdt`/`atm_sw_dn`) and the column-driver
-      !     scratch (`fb`/`sst_seam`/`ssurf_seam`/`tfw_seam`/`tsurf_out`/`h2o_ocn_to_ice`/
-      !     `h2o_ice_to_ocn`/`heat_to_ocn`/`sw_thru`) are ALL recomputed every thermo step and
-      !     deliberately NOT registered (the per-category `sw_thru` stays unregistered; only its
-      !     per-cell reduction `sw_thru_diag` is carried). ---
+      ! --- Sea-ice flux diagnostics. `salt_flux_diag`, `heat_flux_diag` and `sw_thru_diag` are
+      !     REQUIRED for restart-exact Q_salt/Q_heat/shortwave refill (the coupler rebuilds them
+      !     from these every thermo step; the resume fold re-applies them). `m_frozen_diag` and
+      !     `m_melt_diag` are diagnostic continuity only. All optional: an older checkpoint re-seeds
+      !     0 (a one-window cold start) rather than failing. Per-step scratch (the
+      !     atmospheric-forcing seam, the column driver buffers, `sw_thru`) is recomputed every
+      !     thermo step and deliberately NOT registered. ---
       if (allocated(state%ice%m_frozen_diag)) then
          call reg%register_2d("ice_m_frozen_diag", state%ice%m_frozen_diag, 0, &
                               size(state%ice%m_frozen_diag, 1), &
@@ -341,23 +270,15 @@ contains
                               size(state%ice%sw_thru_diag, 2), optional=.true.)
       end if
 
-      ! --- Ice-shelf cavity basal melt: the TWO OWNED surface-flux components.  These ARE
-      !     registered, per the exclusion rule above: `Q_heat`/`Q_salt` are derived views and stay
-      !     out, but "any filler that makes a COMPONENT time-varying MUST register it".  The melt
-      !     rate is a function of the live state, so `heat_cavity`/`salt_cavity` are time-varying,
-      !     written at the END of outer step N and integrated on step N+1 (the ice coupler's
-      !     one-step lag); without them a warm restart would apply zero melt for its first step.
-      !     `optional=.true.`: an older checkpoint resumes with the zero seed.
-      !     The slot's own arrays are NOT all derived: the ones the FIRST resumed step reads
-      !     before the finalize that rewrites them are carried state, registered below
-      !     (`cavity_melt`, `cavity_active`, `cavity_s_far`, `cavity_t_b` for
-      !     `freshwater='mass'`, whose in-stage mass step spends the previous step's melt;
-      !     `cavity_ustar` and `shelf_stress` for the melt-only under-ice `u_*`: KPP/EPBL read
-      !     `stress_shelf` as the previous OUTER step's finalize left it, `rho0*ustar^2` from the
-      !     latest thermo-cadence `ustar`, so `shelf_stress` is derivable from `cavity_ustar` and
-      !     registering both is harmless).  The remaining slot arrays (`t_far`, `u_far`, `s_b`,
-      !     `q_ocean`, `gamma_*`, `status`, `comp_scale`) are written by the finalize before
-      !     anything reads them, the same derived-field rule as `mass_flux_*`. ---
+      ! --- Ice-shelf cavity basal melt: the two OWNED surface-flux components are registered
+      !     (`Q_heat`/`Q_salt` stay derived). `heat_cavity`/`salt_cavity` are time-varying (written
+      !     at the end of step N, integrated on N+1), so without them a warm restart applies zero
+      !     melt on its first step; `optional=.true.` resumes an older checkpoint with the zero
+      !     seed. Carried slot state the first resumed step reads before the finalize rewrites it:
+      !     `cavity_melt`, `cavity_active`, `cavity_s_far`, `cavity_t_b` (for `freshwater='mass'`),
+      !     `cavity_ustar` and `shelf_stress` (KPP/EPBL read the previous outer step's
+      !     `stress_shelf`). The other slot arrays are written by the finalize before anything reads
+      !     them. ---
       if (allocated(state%surface_flux%heat_cavity)) then
          call reg%register_2d("sf_heat_cavity", state%surface_flux%heat_cavity, 0, &
                               size(state%surface_flux%heat_cavity, 1), &
@@ -465,22 +386,15 @@ contains
          end if
       end if
 
-      ! --- Sea-ice C-grid EVP dynamics prognostics.  u_ice/v_ice are PROGNOSTIC under
-      !     dynamics=.true.; str_d/str_t/str_s are the H&D stress tensor components; fxoc/fyoc are
-      !     carried for DIAGNOSTIC CONTINUITY only (they do not make tau_x/tau_y restart-exact,
-      !     see below).  All optional: an older checkpoint re-seeds 0 (a one-window cold start of
-      !     the ice velocity/stress) rather than failing.  tau_a_x/tau_a_y are deliberately NOT
-      !     registered (configure-time snapshot, rebuilt from the wind-stress config on every run).
+      ! --- Sea-ice C-grid EVP prognostics. `u_ice`/`v_ice` are prognostic under dynamics; `str_d`,
+      !     `str_t`, `str_s` are the H&D stress tensor. `fxoc`/`fyoc` are diagnostic continuity
+      !     only. All optional: an older checkpoint re-seeds 0 (a one-window cold start).
+      !     `tau_a_x/y` are NOT registered (rebuilt from the wind-stress config on every run).
       !
-      !     tau_ocn_x/tau_ocn_y + tau_ocn_valid make the ice->ocean tau MEDIATION restart-exact.
-      !     ice_ocean_stress_flux mirrors its own blended output into tau_ocn_x/y every outer step;
-      !     ice_ocean_stress_resume_apply COPIES them into surface_stress%tau_x/y at configure
-      !     (after the wind re-seed).  Reconstructing the blend from the checkpoint's POST-thermo
-      !     ci would be wrong whenever the checkpoint step's thermo/transport changed ci after the
-      !     blend.  fxoc/fyoc are write-only-within-a-call accumulators (`ice_evp_dynamics` zeros
-      !     them at entry), so nothing reads them across a step boundary.  tau_ocn_valid is
-      !     register_scalar (device_mapped forced .false.) and gated on the SAME allocated(...)
-      !     check as the arrays, so an ocean-only restart file never grows this variable. ---
+      !`tau_ocn_x/y` + `tau_ocn_valid` make the ice->ocean stress mediation restart-exact:
+      !`ice_ocean_stress_resume_apply` copies them into `surface_stress%tau_x/y` after the wind
+      !re-seed. Rebuilding the blend from the post-thermo `ci` would be wrong. `tau_ocn_valid` is a
+      !host-only scalar gated on the same `allocated` check as the arrays. ---
       if (allocated(state%ice%u_ice)) then
          call reg%register_2d("ice_u_ice", state%ice%u_ice, 0, &
                               size(state%ice%u_ice, 1), &
@@ -664,18 +578,12 @@ contains
          call register_full_3d(reg, "kshear_tke_int", state%kshear%tke_int)
       end if
 
-      ! --- Kappa-shear VERTEX corner diffusivity: `kd_corner` is the Pass-B -> Pass-C carrier
-      !     `kappa_shear_compute` writes and `vdiff_apply_momentum`'s `kv_corner_source` reads,
-      !     but it is only refreshed at STAGE 1 of a thermo step (`vmix_apply_in_stage`,
-      !     "stage-invariant by design"), while `visc_rem_precompute`, called at the START of every
-      !     stage BEFORE that refresh (MOM6 order: `vertvisc_coef` before `btstep`), reads it on
-      !     EVERY stage including stage 1.  A continued run's stage-1 `visc_rem_precompute` sees the
-      !     previous step's converged `kd_corner`; on a warm restart `kd_corner` is a plain
-      !     workspace (allocated zero by `init_vertex`), so that first call would drop the vertex
-      !     kappa-shear's corner viscosity from the remnant matrix and perturb `bt_visc_rem_u/v` at
-      !     the `kappa_trunc` scale (~1e-9) and every consumer of the BT-correction weighting
-      !     (compat row c069).  `optional=.true.`: an older checkpoint re-seeds `kd_corner` at 0
-      !     for the first stage only. ---
+      ! --- Kappa-shear vertex corner diffusivity `kd_corner`: written by `kappa_shear_compute` and
+      !     read by `vdiff_apply_momentum`'s `kv_corner_source`, but refreshed only at stage 1 of a
+      !     thermo step, while `visc_rem_precompute` reads it at the start of every stage.
+      !     Unregistered, a warm restart drops the corner viscosity from the first stage's remnant
+      !     matrix (compat row c069). `optional=.true.`: an older checkpoint re-seeds 0 for the
+      !     first stage only. ---
       if (allocated(state%kshear%kd_corner)) then
          call register_full_3d_opt(reg, "kshear_kd_corner", state%kshear%kd_corner)
       end if
