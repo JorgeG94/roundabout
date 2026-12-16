@@ -1,34 +1,23 @@
 !! Unit tests for the Q6 ocean windowed-drain WENO tracer reconstruction.
 !!
-!! The ocean windowed horizontal tracer-advection drain
-!! (`continuity_tracer_drain`, the `dt_tracer_advect_ratio > 1` path) gains
-!! an alternative face scheme: instead of the CW-PPM swept parabola it can
-!! reconstruct the swept-average donor concentration with the WENO5/7/9-Z
-!! ladder reused verbatim from the coastal multilayer path.  These tests
-!! exercise that path ON DEVICE:
+!! The windowed horizontal tracer-advection drain (`continuity_tracer_drain`, the
+!! `dt_tracer_advect_ratio > 1` path) can reconstruct the swept-average donor concentration with
+!! the WENO5/7/9-Z ladder (shared with the coastal multilayer path) instead of CW-PPM. These
+!! tests run that path ON DEVICE:
 !!
-!!   * uniform invariance (weno5/7/9): a horizontally uniform tracer stays
-!!     uniform under a genuinely divergent windowed drain — the reconstruction
-!!     reproduces constants to round-off (catches a broken stencil / mirror /
-!!     rung ladder).
-!!   * front / peak retention: advecting a narrow blob many windows, WENO5
-!!     retains a HIGHER peak than the monotone CW-PPM (less numerical
-!!     diffusion) while conserving mass and staying bounded (no runaway
-!!     extrema).
-!!   * u<0 coverage: the uniform-invariance test is repeated with NEGATIVE
-!!     transport, and a mirror-symmetry test advects the same symmetric blob
-!!     rightward and leftward and demands the leftward field equal the
-!!     rightward field reflected to round-off — the strongest guard against a
-!!     transposition in the u<0 branch (its swapped avail ladder + reversed
-!!     stencil), which every positive-only test would pass silently.
-!!   * wall-axis + interior-land: nonzero MERIDIONAL transport on the
-!!     non-periodic y-axis exercises weno_face_conc_y's position-ladder
-!!     degradation, and a single interior land T-cell inside a live blob
-!!     exercises the ppm_mirror_h reflection.  Both assert conservation +
-!!     finite + positive.
+!!   * uniform invariance (weno5/7/9): a uniform tracer stays uniform under a divergent windowed
+!!     drain, to round-off (catches a broken stencil, mirror or rung ladder).
+!!   * front / peak retention: a narrow blob advected many windows keeps a HIGHER peak under WENO5
+!!     than under the monotone CW-PPM, while conserving mass and staying bounded.
+!!   * u<0 coverage: uniform invariance repeated with NEGATIVE transport, and a mirror-symmetry
+!!     test (a symmetric blob advected right and left must match to round-off). This guards the
+!!     u<0 branch (swapped avail ladder, reversed stencil) against a transposition that
+!!     positive-only tests would pass silently.
+!!   * wall-axis + interior land: nonzero MERIDIONAL transport on the non-periodic y-axis
+!!     exercises the position-ladder degradation in `weno_face_conc_y`, and an interior land cell
+!!     inside a live blob exercises `ppm_mirror_h`. Both assert conservation, finite, positive.
 !!
-!! Default off (tracer_recon = ppm) is covered by the existing
-!! test_ocean_tracer_advect_window suite (unchanged ⇒ byte-identical).
+!! Default off (`tracer_recon = ppm`) is covered by `test_ocean_tracer_advect_window` (unchanged).
 module test_ocean_tracer_weno
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

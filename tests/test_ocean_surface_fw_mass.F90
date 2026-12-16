@@ -1,29 +1,27 @@
 !! Real fresh-water MASS at the ocean surface, `[ocean.forcing] freshwater = "mass"`
-!! (`ocean_surface_fw_mass_step`, module `rdb_ocean_surface_fw_mass`).  Analytical gates:
+!! (`ocean_surface_fw_mass_step`, module `rdb_ocean_surface_fw_mass`). Analytical gates:
 !!
 !!   1. `rain_grows_column_exactly`: N steps of uniform rain: the top layer grows by N*P*dt/rho0,
-!!      T keeps its exact bits, S = S0*h0/h, the content h*S is unchanged, the tracked source is
+!!      T keeps its exact bits, S = S0*h0/h, h*S is unchanged, and the tracked source is
 !!      RHO_WATER * sum(dh * area).
-!!   2. `evap_concentrates_salt_t_unchanged`: the same with evaporation: S rises as h0/h.
-!!   3. `evap_cfl_passdown`: a 1 mm top layer under a large evaporation ends at 0.2*h0, the rest is
-!!      drawn from the next live layer, the column total is exact, every layer stays positive, the
-!!      pass-down is counted and flagged per column.
+!!   2. `evap_concentrates_salt_t_unchanged`: the same with evaporation; S rises as h0/h.
+!!   3. `evap_cfl_passdown`: a 1 mm top layer under large evaporation ends at 0.2*h0, the rest is
+!!      drawn from the next live layer; the column total is exact and all layers stay positive.
 !!   4. `column_exhaustion_is_fatal`: a stack that cannot supply the request is clamped at
 !!      `(1-f)*h` per layer, counted over OWNED columns only, and the verdict is fatal.
-!!   5. `passive_and_age_diluted` and `pseudo_salt_matches_salinity_bitwise`: dissolved tracers
-!!      keep their content; the pseudo-salt mirror equals salinity bit for bit.
-!!   6. `b0_identical_virtual_vs_mass`: `Q_salt` (the boundary-layer buoyancy forcing) is bitwise
-!!      the same under "virtual" and "mass"; `Q_salt_tracer = Q_salt - salt_fw`.
-!!   7. `virtual_vs_mass_second_order`: one step of each: the salinities differ by exactly
-!!      `S0 eps^2/(1+eps)` (the cavity identity), not by zero.
-!!   8. `mass_budget_closes` / 9. `heat_budget_closes`: the console residual
-!!      `(M - M0) + out - src` through the production reducers, ssp_rk2, pred_corr, ratio 2 and the
-!!      deferred (`diabatic_first = .false.`) order; the source is non-zero.
+!!   5. `passive_and_age_diluted`, `pseudo_salt_matches_salinity_bitwise`: dissolved tracers keep
+!!      their content; the pseudo-salt mirror equals salinity bit for bit.
+!!   6. `b0_identical_virtual_vs_mass`: `Q_salt` (boundary-layer buoyancy forcing) is bitwise the
+!!      same under "virtual" and "mass"; `Q_salt_tracer = Q_salt - salt_fw`.
+!!   7. `virtual_vs_mass_second_order`: one step of each: salinities differ by exactly
+!!      `S0 eps^2/(1+eps)` (the cavity identity), not zero.
+!!   8. `mass_budget_closes` / 9. `heat_budget_closes`: console residual `(M - M0) + out - src`
+!!      through the production reducers (ssp_rk2, pred_corr, ratio 2, deferred order).
 !!  10. `uniform_rain_closed_basin_no_flow`: eta rises by P*t/rho0 everywhere, no current.
-!!  11. `zstar_interfaces_after_rain`: after the remap the interfaces equal the z* target built from
+!!  11. `zstar_interfaces_after_rain`: after the remap, interfaces equal the z* target built from
 !!      H and eta = sum(h) - H (a stale `bt_eta` builds it on H + dh).
 !!  12. `none_and_virtual_bitidentical`: the assembler under "none" and "virtual" reproduces the
-!!      legacy sums bitwise, and leaves `fw_net` / `Q_salt_tracer` untouched.
+!!      legacy sums bitwise and leaves `fw_net` / `Q_salt_tracer` untouched.
 !!  13. `refusals_by_name`: the configure-time envelope.
 module test_ocean_surface_fw_mass
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

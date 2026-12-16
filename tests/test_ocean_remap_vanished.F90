@@ -1,30 +1,23 @@
 !! Vanishing / refilling layers through the ALE tracer remap, CONCENTRATION form.
 !!
-!! The tracer prognostic `c` is a concentration (White & Adcroft 2008).  A
-!! layer at or below `H_VANISHED` (a "filler": z-fixed / z* bed layers, ice
-!! shelf lids, land) carries NO content of its own and just keeps its last
-!! concentration: the remap reads that `c` as a cell value of the stencil
-!! (limited by its neighbours) and a waking filler takes a concentration from
-!! the water it sits in.  There is no donor map, no pool merge and no
-!! tail sweep: the old content-form filler rule (I1′: `hTr = h·c_donor`) and its
-!! enforcement point, scan, merge helper and host twin are gone, and so are
-!! the tests of them.  What the remap itself guarantees, asserted here:
-!!   - the content `Σ h·c` of a column is conserved to round-off once the
-!!     recorded bounding amount is added back, and every target concentration
-!!     (filler targets included) lies inside the source range;
-!!   - a layer that wakes up (bed layer going live) takes its neighbour's
-!!     concentration, never `0`;
+!! The tracer prognostic `c` is a concentration (White & Adcroft 2008). A layer at or below
+!! `H_VANISHED` (a "filler": z-fixed / z* bed layers, ice shelf lids, land) carries no content
+!! and keeps its last concentration. The remap reads that `c` as a cell value of the stencil
+!! (limited by its neighbours), and a waking filler takes a concentration from the water it
+!! sits in. There is no donor map, pool merge or tail sweep.
+!! Asserted here:
+!!   - the content `sum(h*c)` of a column is conserved to round-off once the recorded bounding
+!!     amount is added back, and every target concentration (filler targets included) lies
+!!     inside the source range;
+!!   - a layer that wakes up (bed layer going live) takes its neighbour's concentration, not `0`;
 !!   - a UNIFORM column stays uniform, fillers included;
-!!   - a column with no sub-threshold layer equals the plain `remap_column`
-!!     pipeline exactly, except where the bounding acted, and there by the
-!!     recorded amount;
-!!   - the degenerate column with no live layer (land / grounded) invents
-!!     nothing;
-!!   - a target a few ulp short of the source loses exactly `c·δh` of water;
-!!   - end-to-end through `ocean_apply_ale_remap_centres` with a
-!!     `VCOORD_ZSTAR_FULL` filler column: the live-layer content `h·c` is
-!!     conserved, the `*_budget_remap` contributor telescopes to zero per
-!!     column, and a uniform tracer stays uniform in every layer.
+!!   - a column with no sub-threshold layer equals the plain `remap_column` pipeline, except
+!!     where the bounding acted, and there by the recorded amount;
+!!   - a column with no live layer (land / grounded) invents nothing;
+!!   - a target a few ulp short of the source loses exactly `c*dh` of water;
+!!   - end-to-end through `ocean_apply_ale_remap_centres` with a `VCOORD_ZSTAR_FULL` filler
+!!     column: live-layer `h*c` is conserved, the `*_budget_remap` contributor telescopes to
+!!     zero per column, and a uniform tracer stays uniform in every layer.
 module test_ocean_remap_vanished
    use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, H_VANISHED, &
                             VCOORD_ZSTAR_FULL

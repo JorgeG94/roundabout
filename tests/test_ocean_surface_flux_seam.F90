@@ -1,40 +1,26 @@
 !! Surface-flux ghost columns on a periodic seam, through the real engine.
 !!
-!! The boundary-layer schemes (KPP, EPBL) loop the FULL array and read the
-!! assembled `Q_heat` / `Q_salt` (and `sw_net` under `sw_source = 'q_sw'`)
-!! in the GHOST columns; the momentum vertical-viscosity face average then
-!! reads the ghost-column `kv` at the first owned face.  The assembler sums
-!! components, and the atmosphere-driven bulk consumer writes its components
-!! (`q_sens`, `q_lat`, `q_sw`, `q_lw`, `evap`, ...) on PHYSICAL cells only, so
-!! without a refresh the ghost `Q_heat` lacks the whole bulk part and the
-!! seam column mixes as if it were unforced.  An MPI seam shows the same
-!! thing as a decomposed run that differs from the serial one
-!! (`bulk_flux_bl*` in `test_ocean_decomp_bitid_mpi`); on one rank the
-!! periodic wrap is the seam, which is what this test exercises.
+!! The boundary-layer schemes (KPP, EPBL) loop the FULL array and read the assembled `Q_heat`
+!! / `Q_salt` (and `sw_net` under `sw_source = 'q_sw'`) in the GHOST columns. The bulk consumer
+!! writes its components on PHYSICAL cells only, so without a ghost refresh the ghost `Q_heat`
+!! lacks the bulk part and the seam mixes as if unforced. On one rank the wrap is the seam.
 !!
-!! Cases: KPP, EPBL, KPP with `sw_source = 'q_sw'`, EPBL with `sw_source = 'q_sw'`
-!! and `epbl_sw_ctke` (the penetrating-shortwave TKE ledger reads `sw_net`),
-!! KPP with a data-override SALT file on top of the bulk forcing (a non-zero
-!! `Q_salt` exchange), and a components-OFF data-override HEAT file (the
-!! reader exchanges the `Q_heat` it writes, no bulk consumer).  Plus
-!! `api_setters`: `rdb_ocean_set_heat_flux`/`set_salt_flux`/`set_wind` write
-!! physical cells only and must leave valid ghosts.
+!! Cases: KPP; EPBL; KPP and EPBL with `sw_source = 'q_sw'` (EPBL also with `epbl_sw_ctke`,
+!! whose TKE ledger reads `sw_net`); KPP with a data-override SALT file (non-zero `Q_salt`);
+!! and a components-OFF data-override HEAT file. Plus `api_setters`: `rdb_ocean_set_heat_flux`,
+!! `set_salt_flux` and `set_wind` write physical cells only and must leave valid ghosts.
 !!
 !! Two gates per case:
-!!   * `ghost_flux_is_the_wrapped_interior` -- after the steps, the west
-!!     ghost columns of `Q_heat` and `Q_salt` equal the east physical
-!!     columns and vice versa, over the physical rows.
-!!     Under `sw_source = 'q_sw'` the same holds for `sw_net`.
-!!   * `shift_invariant` -- the same ocean on a domain rolled by half a period
-!!     (the atmosphere and the data files have zonal wavenumber 2, so the roll
-!!     is exact) gives the same `kv`, `u`, `v`, `h`, `T`, `S`, `eta` cell for
-!!     cell: the answer cannot depend on where the seam falls.
+!!   * `ghost_flux_is_the_wrapped_interior`: after the steps, the west ghost columns of `Q_heat`
+!!     and `Q_salt` equal the east physical columns and vice versa, over the physical rows (and
+!!     `sw_net` under `q_sw`).
+!!   * `shift_invariant`: the same ocean on a domain rolled by half a period (zonal wavenumber 2
+!!     forcing, so the roll is exact) gives the same `kv`, `u`, `v`, `h`, `T`, `S`, `eta` cell
+!!     for cell: the answer cannot depend on where the seam falls.
 !!
-!! NON-VACUITY (the way this bug hid): the cold dry wind over 20 C water
-!! cools the surface so hard that the boundary layer is deeper than the top
-!! interface, so the overlay's `kv` at the first interface below the surface
-!! is orders above the interior value in every column, and the ghost-column
-!! flux error (~1e2 W/m2) is far above its tolerance.  Both are asserted.
+!! NON-VACUITY: the cold dry wind over 20 C water deepens the boundary layer past the top
+!! interface, so `kv` there sits far above the interior value and the ghost-flux error is far
+!! above tolerance. Both are asserted.
 !!
 !! Own ctest binary: `rdb_ocean_api` keeps one live handle per process.
 module test_ocean_surface_flux_seam

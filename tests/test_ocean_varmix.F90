@@ -53,16 +53,10 @@ contains
 
    ! ------------------------------------------------------------------
    ! Tests 8-9: resolution-function power p (Hallberg 2013 form).
-   !   Uniform f-plane (beta_dx2 = 0), dx = 10 km, f = 1e-4 s^-1:
-   !   f2_dx2 = (dx_u^2 + dy_u^2)*f^2 = 2*(1e4)^2*(1e-4)^2 = 2 ⇒ dx_term = 2,
-   !   s = sqrt(2).  cg1 = 1, alpha = 1.5 ⇒ alpha*cg1 = 1.5.
-   !   p=1 hand value: s/(s + 1.5) = 1.4142136/2.9142136 = 0.485281.
-   !   p=3 hand value: s^3/(s^3 + 1.5^3) = 2.8284271/6.2034271 = 0.455946.
-   !   The pre-fix code (integer p/2 = 1 on odd p) gave
-   !   dx_term/(dx_term + 1.5^3) = 2/5.375 = 0.372093 — a 0.084 gap, so this
-   !   test fails on the old formula.
-   !   p=4 hand value: dx_term^2/(dx_term^2 + 1.5^4) = 4/9.0625 = 0.441379
-   !   (even branch unchanged; kept as a regression anchor).
+   !   Uniform f-plane, dx = 10 km, f = 1e-4 s^-1, alpha = 1.5, cg1 = 1, so s = sqrt(2) and
+   !   dx_term = 2. Oracles: p=1 s/(s + 1.5); p=3 s^3/(s^3 + 1.5^3); p=4 dx_term^2/(dx_term^2 +
+   !   1.5^4). The odd-p branch must use the real power, not integer p/2: integer division
+   !   gives a 0.084 gap at p=3, so the test fails on that formula.
    ! ------------------------------------------------------------------
    subroutine test_resfn_odd_power(error)
       type(error_type), allocatable, intent(out) :: error

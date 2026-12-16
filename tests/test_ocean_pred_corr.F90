@@ -1,33 +1,22 @@
-!! Dedicated coverage for the `split_scheme = "pred_corr"`
-!! (`SPLIT_SCHEME_PRED_CORR`) predictor-corrector split integrator in
-!! `ocean_dyn_step_split`.  The scheme is otherwise only exercised
-!! incidentally (`test_ocean_bt_substep_zeta_ke` drives it to probe the
-!! fast-loop knob), leaving the predictor/corrector trajectory itself
-!! without a direct guard.
+!! Dedicated coverage for `split_scheme = "pred_corr"` (`SPLIT_SCHEME_PRED_CORR`), the
+!! predictor-corrector split integrator in `ocean_dyn_step_split`. Otherwise it is only
+!! exercised incidentally (`test_ocean_bt_substep_zeta_ke` drives it to probe the fast-loop
+!! knob), so the predictor/corrector trajectory has no direct guard.
 !!
 !! Three properties, in ascending sensitivity:
 !!
-!!   1. REST INVARIANT (the high-leverage gate) — a quiescent basin
-!!      (zero velocity, flat free surface, uniform density, no forcing)
-!!      integrated a dozen pred_corr steps must stay at rest to round-off.
-!!      The predictor's discarded-h advance, the between-stage
-!!      barotropic reset (SPEC §2), and the S1 time-mean seed each get a
-!!      chance to inject a spurious acceleration into an ocean that
-!!      should not move; any of those bugs shows up here as `|u|` growing
-!!      far above round-off.  This is the pattern that has repeatedly
-!!      caught real bugs in this core.
-!!
-!!   2. MASS CONSERVATION under a NON-trivial trajectory — a depth-
-!!      uniform barotropic shear jet (so the corrector integrates a
-!!      genuine `∇·(hu)`) must conserve total column mass `Σh` to
-!!      round-off over the same run.  A predictor whose h advance leaks
-!!      into the corrector (instead of being weighted out) breaks this.
-!!
-!!   3. CROSS-SCHEME STABILITY — the same benign jet run under BOTH
-!!      `pred_corr` and `ssp_rk2` stays finite and conserves mass.  The two
-!!      integrators are NOT expected to agree bit-for-bit (different
-!!      schemes); the guard is only that pred_corr is not categorically
-!!      less stable than the reference SSP-RK2 path on a case the latter
+!!   1. REST INVARIANT (the high-leverage gate): a quiescent basin (zero velocity, flat free
+!!      surface, uniform density, no forcing) run for a dozen pred_corr steps must stay at
+!!      rest to round-off. The predictor's discarded-h advance, the between-stage barotropic
+!!      reset and the S1 time-mean seed could each inject a spurious acceleration; any such
+!!      bug shows as `|u|` growing above round-off.
+!!   2. MASS CONSERVATION on a non-trivial trajectory: a depth-uniform barotropic shear jet
+!!      (so the corrector integrates a genuine `div(hu)`) must conserve total column mass
+!!      `sum(h)` to round-off. A predictor h advance that leaks into the corrector, instead
+!!      of being weighted out, breaks this.
+!!   3. CROSS-SCHEME STABILITY: the same benign jet under BOTH `pred_corr` and `ssp_rk2` stays
+!!      finite and conserves mass. The two are not expected to agree bit-for-bit; the guard is
+!!      that pred_corr is not categorically less stable than SSP-RK2 on a case the latter
 !!      handles cleanly.
 module test_ocean_pred_corr
    use testdrive, only: new_unittest, unittest_type, error_type, check

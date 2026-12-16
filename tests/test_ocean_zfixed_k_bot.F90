@@ -1,34 +1,26 @@
-!! `k_bot` — the shared index of the first LIVE layer counting UP from the
-!! bed, and the bed-side consumers routed through it.
+!! `k_bot`: the shared index of the first LIVE layer counting UP from the bed, and the bed-side
+!! consumers routed through it.
 !!
-!! Under `vcoord_type = "z_fixed"` every column shallower than the
-!! nominal stack carries inert FILLERS (`h <= H_VANISHED`) below its
-!! partial bed cell, so `k = 1` is not the bed-adjacent layer.  Before
-!! `k_bot`, the bottom drag (explicit, HBBL and the implicit-fold rate),
-!! the vdiff bed row and the tidal-mixing bed anchor all sat on `k = 1`.
-!! The vdiff solve cuts every interface that touches a filler, so an
-!! implicit drag folded into row 1 never reached water: the measured
-!! day-10 kinetic energy of the 1-degree Southern Ocean was bit-identical
-!! with and without it.
+!! Under `vcoord_type = "z_fixed"` every column shallower than the nominal stack carries inert
+!! FILLERS (`h <= H_VANISHED`) below its partial bed cell, so `k = 1` is not the bed-adjacent
+!! layer. The bottom drag (explicit, HBBL and implicit-fold rate), the vdiff bed row and the
+!! tidal-mixing bed anchor are all routed through `k_bot`. Without it, the vdiff solve cuts every
+!! interface touching a filler, so an implicit drag folded into row 1 never reaches the water.
 !!
 !! Cases:
-!!   1. the builder on a hand-built staircase: centre rule, the `max` face
-!!      rule, agreement with the closed-face mask, the `1` fallback;
-!!   2. explicit linear + quadratic bottom drag act on the face's first
-!!      live layer and decelerate it at the analytic rate on a uniform-
-!!      flow staircase channel, and touch nothing else;
-!!   3. the implicit fold (`implicit_drag`) decelerates the first live
-!!      layer at the backward-Euler rate `1/(1 + dt·r)` per step and
-!!      REMOVES kinetic energy (zero before `k_bot`);
-!!   4. a filler column and its sigma twin give the same live-layer answer
-!!      through the implicit fold with interior viscosity and through the
-!!      HBBL-distributed walk;
+!!   1. the builder on a hand-built staircase: centre rule, `max` face rule, agreement with the
+!!      closed-face mask, the `1` fallback;
+!!   2. explicit linear + quadratic bottom drag act on the face's first live layer and decelerate
+!!      it at the analytic rate on a uniform-flow staircase channel, and touch nothing else;
+!!   3. the implicit fold (`implicit_drag`) decelerates the first live layer at the backward-Euler
+!!      rate `1/(1 + dt·r)` per step and REMOVES kinetic energy;
+!!   4. a filler column and its sigma twin give the same live-layer answer through the implicit
+!!      fold with interior viscosity and through the HBBL-distributed walk;
 !!   5. geothermal heat lands in the first live layer and the budget closes;
-!!   6. tidal mixing with the `e_compute` energy source: a filler column
-!!      mixes exactly like its sigma twin (before, `N_bot` was read across
-!!      two fillers and the source was ZERO);
-!!   7. sigma: with `k_bot ≡ 1` the drag tendency is the
-!!      literal `k = 1` formula (the bit-identity gate is the goldens).
+!!   6. tidal mixing with the `e_compute` energy source: a filler column mixes exactly like its
+!!      sigma twin (`N_bot` is read from the first live layer, not across fillers);
+!!   7. sigma: with `k_bot ≡ 1` the drag tendency is the literal `k = 1` formula (the bit-identity
+!!      gate is the goldens).
 module test_ocean_zfixed_k_bot
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED

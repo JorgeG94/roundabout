@@ -1,36 +1,22 @@
-!! Full-driver + surface-flux-gate coverage for ocean dynamic
-!! wetting/drying (docs/ocean_wetdry_plan.md §4.2, §4.4, §8).
+!! Full-driver and surface-flux-gate coverage for ocean dynamic wetting/drying
+!! (`docs/ocean_wetdry_plan.md` §4.2, §4.4, §8).
 !!
-!! The sibling `test_ocean_wetdry` drives `barotropic_substep_nonlinear`
-!! in ISOLATION — no tracers, no layers, no ALE remap / vdiff / clamp.
-!! That leaves the plan's most consequential downstream claims
-!! (§4.2 "hTr → 0 conservatively", §4.4 "surface fluxes masked on dry
-!! columns") with NO test coverage.  This module closes that gap:
+!! `test_ocean_wetdry` drives `barotropic_substep_nonlinear` in isolation (no tracers, layers,
+!! ALE remap, vdiff or clamp). This module covers the downstream claims that need the full
+!! driver: §4.2 (hTr → 0 conservatively) and §4.4 (surface fluxes masked on dry columns).
 !!
-!!   1. `wetdry_tracer_conserv_cycle` — drives the FULL split-explicit
-!!      driver (`ocean_dyn_step_split`) on a flat shallow basin
-!!      (VCOORD_SIGMA, S/T tracers, ppm_limit_pos, closed walls) whose
-!!      rest depth sits in the wet/dry band.  A gravest-mode cosine
-!!      seiche sweeps each column's depth D across dry_depth and
-!!      rewet_depth every half period, so `wd_wet_dyn` toggles
-!!      1 -> 0 -> 1 (the operational dry->wet->dry cycle) while D stays
-!!      strictly positive.  Asserts global tracer CONTENT (`Σ hS`,
-!!      `Σ hT`) is conserved to round-off, no NaN/Inf anywhere, and
-!!      positivity (`h_layer ≥ 0`, `D ≥ 0`) throughout — the
-!!      coastal-ZSTAR_FULL salt-leak failure mode reachable on sigma.
-!!      NOTE: the stricter collapse to D -> 0 / below-H_VANISHED is NOT
-!!      stably reachable through this driver (it NaNs in `h_layer`);
-!!      see the review report.
-!!
-!!   2. `wetdry_sflux_gate` — the surface-flux gate (§4.4, plan §8
-!!      `test_ocean_wetdry_sflux`).  A dynamically-dry column
-!!      (`wd_wet_dyn = 0`) must receive NO surface heat/salt flux (its
-!!      top-layer T/S untouched).  Separately CHARACTERISES a held-wet
-!!      thin-band column (`dry_depth < D < rewet_depth`): the binary
-!!      `wet_dyn` gate applies the FULL flux into a mm-scale top layer
-!!      with NO thickness-aware throttle, so its ΔT dwarfs a deep
-!!      column's — the review's S1 concern.  The magnitudes are
-!!      asserted against the analytic `Q·dt/(ρ·cp·h_top)` and reported.
+!!   1. `wetdry_tracer_conserv_cycle`: drives `ocean_dyn_step_split` on a flat shallow basin
+!!      (VCOORD_SIGMA, S/T tracers, ppm_limit_pos, closed walls) whose rest depth sits in the
+!!      wet/dry band. A gravest-mode cosine seiche sweeps each column's depth across dry_depth
+!!      and rewet_depth every half period, so `wd_wet_dyn` cycles 1 -> 0 -> 1 while D stays
+!!      strictly positive. Asserts global `sum(hS)` and `sum(hT)` are conserved to round-off, no
+!!      NaN/Inf, and positivity (`h_layer >= 0`, `D >= 0`). The stricter collapse to D -> 0
+!!      (below H_VANISHED) is not stably reachable through this driver: it NaNs in `h_layer`.
+!!   2. `wetdry_sflux_gate`: the surface-flux gate (§4.4). A dynamically dry column
+!!      (`wd_wet_dyn = 0`) receives NO surface heat or salt flux. A held-wet thin-band column
+!!      (`dry_depth < D < rewet_depth`) is characterised separately: the binary `wet_dyn` gate
+!!      applies the FULL flux into a mm-scale top layer with no thickness-aware throttle. The
+!!      magnitudes are asserted against the analytic `Q·dt/(ρ·cp·h_top)`.
 module test_ocean_wetdry_driver
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY, VCOORD_SIGMA

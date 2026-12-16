@@ -1,35 +1,28 @@
 !! Interval-mean surface fluxes at `[ocean.vmix] dt_therm_ratio = N > 1`.
 !!
-!! The thermodynamic step spends its surface flux over `N*dt`, so the assembled `Q_heat` / `Q_salt` /
-!! `fw_net` must be built from the TIME MEAN of the atmospheric / data-forcing components received during
-!! the interval, not from the single dynamic step that happened to precede the assembly; and `sw_net`
-!! (what the penetration, KPP and EPBL read) must be the shortwave that is INSIDE `Q_heat`.  Wind stress
-!! is not averaged.
+!! The thermodynamic step spends its surface flux over `N*dt`, so the assembled `Q_heat`,
+!! `Q_salt` and `fw_net` are built from the TIME MEAN of the forcing components over the
+!! interval, not the single step before the assembly. `sw_net` (read by penetration, KPP and
+!! EPBL) is the shortwave INSIDE `Q_heat`. Wind stress is not averaged.
 !!
 !! Gates:
-!!   1. `ifm_assembly_of_means` (unit level, "virtual" and "mass"): N = 4 steps whose components differ
-!!      on every step and in every cell; accumulate, apply the mean, assemble.  `Q_heat`, `Q_salt`,
-!!      `fw_net`, `Q_salt_tracer` and `sw_net` equal those of a slot that was handed the arithmetic
-!!      MEANS directly, and differ from the assembly of the last sample alone (non-vacuous).
-!!   2. `ifm_energy_closure`: the heat the ocean receives over the interval, `Q_heat * N * dt`, equals
-!!      `dt * sum over the steps` of the per-step open-water heat (bands, enthalpy of the mass fluxes,
-!!      `cp*SST*evap`), to round-off.
-!!   3. `ifm_accumulators_empty_and_ratio1_inert`: after the assembly the sums and the count are zero;
-!!      with the treatment off (ratio 1) nothing is allocated and the accumulate / mean / clear calls
-!!      leave every component bitwise untouched.
-!!   4. `ifm_engine_wiring`: through the real engine at ratio 4, for `diabatic_first` true and false:
-!!      the assembly fires on exactly the expected steps (after steps `N-1, 2N-1, ...`, resp.
-!!      `N-2, 2N-2, ...`), the count after every other step is the number of dynamic steps since the
-!!      last assembly, every mean is over `N` samples (`N-1` in the first deferred interval), and
-!!      `Q_heat`, `fw_net`, `Q_salt`, `sw_net` are those means with the sums empty afterwards and
-!!      `sw_net` held in between.  Two further cases drive a REAL per-step filler (time-varying
-!!      `[ocean.dataovr]` heat and lprec ramps, nothing hand-set), so an accumulate placed before
-!!      the fillers (a one-step shift of a strictly increasing ramp) fails.
-!!   5. `ifm_restart_registered`: the sums, the count and `sw_net` are restart state; ratio-1 restart
-!!      files do not carry them.
-!!   6. `ifm_midinterval_restart`: ratio 4, checkpoint after step 5 (two samples in the sums), resume:
-!!      bitwise equal to the straight run at the next two assemblies; a checkpoint without
-!!      `sf_sw_net` resumes with `sw_net` formed once from the first resumed step.
+!!   1. `ifm_assembly_of_means` (unit, "virtual" and "mass"): N = 4 steps whose components
+!!      differ on every step and cell. `Q_heat`, `Q_salt`, `fw_net`, `Q_salt_tracer` and
+!!      `sw_net` must equal those of a slot handed the arithmetic MEANS, and differ from the
+!!      assembly of the last sample alone (non-vacuous).
+!!   2. `ifm_energy_closure`: `Q_heat * N * dt` equals `dt * sum` of the per-step open-water
+!!      heat (bands, mass-flux enthalpy, `cp*SST*evap`), to round-off.
+!!   3. `ifm_accumulators_empty_and_ratio1_inert`: sums and count are zero after assembly; at
+!!      ratio 1 nothing is allocated and the accumulate / mean / clear calls are no-ops.
+!!   4. `ifm_engine_wiring`: at ratio 4 through the real engine (`diabatic_first` true and
+!!      false): assembly fires on the expected steps, means are over `N` samples (`N-1` in the
+!!      first deferred interval), sums are emptied after. Two cases use a REAL per-step filler
+!!      (time-varying `[ocean.dataovr]` ramps), so an accumulate placed before the fillers (a
+!!      one-step shift) fails.
+!!   5. `ifm_restart_registered`: the sums, count and `sw_net` are restart state.
+!!   6. `ifm_midinterval_restart`: ratio 4, checkpoint after step 5 (two samples in the sums),
+!!      resume: bitwise equal to the straight run. Without `sf_sw_net`, `sw_net` is formed
+!!      once from the first resumed step.
 module test_ocean_surface_flux_interval_mean
    use, intrinsic :: iso_fortran_env, only: output_unit
    use testdrive, only: new_unittest, unittest_type, error_type, check
