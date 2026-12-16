@@ -329,22 +329,13 @@ contains
       call destroy_cartesian_metrics(metrics)
    end subroutine test_equilibrium
 
-   ! ------------------------------------------------------------------
-   ! Test (PR-5): analytic E^{3/2} equilibrium with cdrag /= 0.
-   !
-   ! With cdrag=0 (test_equilibrium above) the sink is LINEAR in E and the
-   ! fixed point is the textbook src/damp.  With cdrag/=0 the bottom-drag
-   ! sink is `drag_rate*bf2*E ~ E^{3/2}` (drag_rate itself ~ sqrt(E)), so
-   ! the fixed point of `dE/dt = bgsrc - drag_rate*bf2*E` is NOT src/damp:
-   !
-   !   bf2=1 (cd_scale=0, no wavespeed/varmix ⇒ ldeform=0)
-   !   rho0*i_mass = 1/depth_tot exactly (uniform rho_layer=RHO0=gm%rho0)
-   !   S = bgsrc = drag_rate*E = (1/H)*cdrag*sqrt(2*E)*E = (cdrag/H)*sqrt(2)*E^1.5
-   !   ⇒ E_eq = ( S*H / (cdrag*sqrt(2)) )^(2/3)
-   !
-   ! This is PR-5's bug signature to the power 2/3: a missing/spurious rho0
-   ! factor moves E_eq by rho0^(2/3) (~102x for RHO0=1025), not linearly.
-   ! ------------------------------------------------------------------
+    ! ------------------------------------------------------------------
+    ! Test (PR-5): analytic E^{3/2} equilibrium with cdrag /= 0. The bottom-drag sink is
+    ! `drag_rate*bf2*E ~ E^{3/2}`, so the fixed point is not src/damp:
+    !   bf2 = 1 (cd_scale = 0, ldeform = 0), rho0*i_mass = 1/depth_tot, bgsrc = S:
+    !   S = (cdrag/H)*sqrt(2)*E^1.5  ⇒  E_eq = ( S*H / (cdrag*sqrt(2)) )^(2/3)
+    ! A missing or spurious rho0 factor moves E_eq by rho0^(2/3), not linearly.
+    ! ------------------------------------------------------------------
    subroutine test_drag_equilibrium_cdrag(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

@@ -411,19 +411,14 @@ contains
    end subroutine test_wind_deepening
 
    subroutine test_budget_closure(error)
-      !! Combined wind + cooling on a rotating column: the column TKE
-      !! ledger must close to round-off every step:
-      !!   wind + conv + forcing - mixing - mech_decay - conv_decay = 0
-      !! (forcing <= 0; the leftover stocks at the bed are folded into
-      !! the decay terms).  This validates the whole bookkeeping
-      !! incl. the proportional-drain and rotation-reduction paths.
+      !! Wind + cooling on a rotating column: the column TKE ledger must close to round-off
+      !! every step, `wind + conv + forcing - mixing - mech_decay - conv_decay = 0` (forcing
+      !! <= 0; leftover stocks at the bed are folded into the decay terms). This covers the
+      !! proportional-drain and rotation-reduction paths.
       !!
-      !! (PR-21) Extended with penetrating shortwave via the `q_sw` source
-      !! (`q_sw > 0` while `Q_heat < 0` — sunny-but-net-cooling), so the
-      !! ledger carries `d_forcing`/`d_mixing`/`d_cdecay` increments from
-      !! the sub-surface SW TKE drain (steps 2 + 3b of epbl_column_kernel)
-      !! in addition to the surface seed.  The closure must still hold to
-      !! round-off — every drain branch posts its ledger increment.
+      !! Extended with penetrating shortwave (`q_sw > 0` with `Q_heat < 0`): the ledger then
+      !! also carries the sub-surface SW drain increments (`d_forcing`, `d_mixing`, `d_cdecay`,
+      !! steps 2 and 3b of `epbl_column_kernel`). Every drain branch must post its increment.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

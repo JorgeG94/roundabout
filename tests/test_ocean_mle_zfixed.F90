@@ -1,35 +1,26 @@
-!! Fox-Kemper mixed-layer-eddy restratification on `z_fixed` with
-!! partial-step CLOSED faces (`[vcoord] zfixed_closed_faces`).  Every
-!! case runs the production device kernels — `mle_compute_transports`
-!! (+ `continuity_tracer_step_split(mle=mle)`
-!! for the multi-step case) — over a hand-specified staircase whose layer
-!! thicknesses AND closed-face masks come from the SAME production builders
-!! a configured run uses (`ocean_vcoord_z_fixed_target_uniform` →
-!! `ocean_vcoord_closed_face_masks`), so "filler" and "closed" have their
-!! one production definition.
+!! Fox-Kemper mixed-layer-eddy restratification on `z_fixed` with partial-step CLOSED faces
+!! (`[vcoord] zfixed_closed_faces`). Each case runs the production kernels
+!! `mle_compute_transports` (plus `continuity_tracer_step_split(mle=mle)` for the multi-step
+!! case) over a hand-specified staircase. Thicknesses and closed-face masks come from the SAME
+!! production builders a run uses (`ocean_vcoord_z_fixed_target_uniform` ->
+!! `ocean_vcoord_closed_face_masks`), so "filler" and "closed" have one definition.
 !!
-!! Bottom-up (k = 1 bed, k = nz top).  `rho_layer` is a linear function of
-!! T on live layers; fillers carry a deliberately WRONG density (the EOS
-!! reference stands in there in production), so a walk that read them
-!! would show.  The MLD (200 m) is deeper than the shallow columns of the
-!! staircase, so the open-column `H_vel` clamp is exercised.
+!! Bottom-up (k = 1 bed). `rho_layer` is linear in T on live layers; fillers carry a
+!! deliberately WRONG density, so a walk that read them would show. The 200 m MLD is deeper
+!! than the shallow columns, exercising the open-column `H_vel` clamp.
 !!
-!!  1. `closed_faces_zero_flux` — an ML buoyancy front in x AND y over the
-!!     staircase: a closed or filler face-layer carries EXACTLY zero MLE
-!!     transport, every face column sums to zero to round-off, the
-!!     transport is non-trivial.  Fails on the pre-port kernel (full-column
-!!     weights put O(1e4) m^3/s on closed face-layers).
-!!  2. `ice_top_open_column` — fillers ABOVE the open column (a 120 m ice
-!!     draft): sigma = 0 at the ice base, nothing on the `k = nz` filler,
-!!     closed layers zero, column sums zero.  The kernel property only
-!!     (MLE needs EPBL, which is refused under a cavity).
-!!  3. `restrat_front_staircase` — NSTEP MLE + continuity steps from a
-!!     vertically uniform ML front: the ML stratification increases from
-!!     exactly zero, no new T extrema, mass + T content conserved, filler
+!!  1. `closed_faces_zero_flux`: an ML buoyancy front in x and y. Closed or filler
+!!     face-layers carry EXACTLY zero MLE transport, each face column sums to zero, and the
+!!     transport is non-trivial. Fails on the pre-port kernel (full-column weights leak onto
+!!     closed layers).
+!!  2. `ice_top_open_column`: fillers above the open column (120 m ice draft): sigma = 0 at
+!!     the ice base, closed layers zero, column sums zero. A kernel-only property (MLE needs
+!!     EPBL, which is refused under a cavity).
+!!  3. `restrat_front_staircase`: NSTEP MLE + continuity steps from a vertically uniform ML
+!!     front: stratification rises from zero, no new T extrema, mass and T conserved, filler
 !!     thickness unchanged, closed face-layers exactly zero every step.
-!!  4. `flat_bed_knob_on_equals_off` — no closed face anywhere: the open
-!!     path is the full-column form BIT FOR BIT (`uhml`/`vhml` identical
-!!     with `use_closed_faces` on and off).
+!!  4. `flat_bed_knob_on_equals_off`: no closed face, so the open path is the full-column form
+!!     BIT FOR BIT (`uhml`/`vhml` identical with `use_closed_faces` on and off).
 module test_ocean_mle_zfixed
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED, GRAVITY

@@ -1,40 +1,25 @@
 !! A sigma-seeded LAGRANGIAN stack over a staircase shelf must stay bounded.
 !!
-!! The defect this pins
-!! --------------------
-!! `[ocean.isopycnal] pgf_skip_nonoverlap` (default ON under
-!! `vcoord_type="lagrangian"`) zeroes the face PGF of a layer whose z-extents in
-!! the two abutting columns do not overlap.  That is right for what it was
-!! written for — an isopycnal layer GROUNDED against the bed, squeezed onto the
-!! floor on one side and massive on the other — and wrong for a layer that is
-!! MASSIVE on both sides and merely sits at different depths.  A sigma-seeded
-!! stack (the default `thickness_config`) over a staircase is exactly that: at a
-!! 100 m -> 250 m step a 10 m layer at 90-100 m faces a 25 m layer at
-!! 225-250 m, and nine of the ten layers of every such face were gated (17 % of
-!! all wet layer-faces on the compat-matrix domain).  Continuity kept moving
-!! their mass across the face while the momentum equation no longer felt the
-!! pressure gradient that mass flux works against, so the PGF-work / PE
-!! exchange was broken: `En` grew ~200x between steps 50 and 150 and the run
-!! hit the MaxCFL panic at step 178 (`pred_corr`) / 154 (`ssp_rk2`).  The same
-!! geometry under `vcoord_type="sigma"` is bounded, and so is the Lagrangian
+!! `[ocean.isopycnal] pgf_skip_nonoverlap` (default ON under `vcoord_type="lagrangian"`)
+!! zeroes the face PGF of a layer whose z-extents do not overlap across the two abutting
+!! columns. That is right for a layer GROUNDED against the bed, but wrong for a layer that
+!! is massive on both sides and merely sits at different depths, which is what a sigma-seeded
+!! stack over a staircase looks like at a step. Mass then keeps moving across the face while
+!! the momentum equation no longer feels the PGF that mass flux works against, and the energy
+!! exchange breaks down. The same geometry under `sigma` is bounded, and so is the Lagrangian
 !! run once the gate requires the layer to be vanished on one side
 !! (`ocean_pressure_force_t%nonoverlap_vanish_tol`).
 !!
-!! The case
-!! --------
-!! The compatibility matrix's base domain (24 x 16 x 10, dx = 20 km, f + beta,
-!! staircase shelf with an along-shelf offset so steps face both ways, a 3 x 2
-!! island), staged in memory through `rdb_ocean_stage_bathymetry`; analytic
-!! linear T/S, wind 0.1 Pa, 60 W/m^2 cooling, KPP, Smagorinsky, `fv_mom6`.
-!! The analytic IC tilts every layer's density with the bed, so the run spins up
-!! a real shelf-break current in the first ~25 steps (En ~0.1 m^2/s^2, the same
-!! as the sigma twin) and must then stay at that level.
+!! The case: the compatibility matrix's base domain (24 x 16 x 10, dx = 20 km, f + beta,
+!! staircase shelf with an along-shelf offset so steps face both ways, a 3 x 2 island),
+!! staged through `rdb_ocean_stage_bathymetry`, with analytic linear T/S, wind, cooling,
+!! KPP, Smagorinsky and `fv_mom6`. The IC tilts every layer's density with the bed, so a
+!! shelf-break current spins up in the first ~25 steps and must then stay at that level.
 !!
-!! What is asserted, for BOTH split schemes, over `N_STEPS` outer steps:
+!! Asserted, for BOTH split schemes, over `N_STEPS` outer steps:
 !!   * every chunk steps cleanly and the state stays finite;
-!!   * the layer KE at the end is at most `GROWTH_MAX` x its value at
-!!     `N_SPINUP` (measured: 1.3x after the fix; on the defect it is > 100x and
-!!     the CFL wall is reached).
+!!   * the layer KE at the end is at most `GROWTH_MAX` x its value at `N_SPINUP`
+!!     (the defect grows well beyond that and reaches the CFL wall).
 module test_ocean_lagrangian_staircase
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

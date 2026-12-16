@@ -1,31 +1,19 @@
-!! Atmospheric surface-pressure loading / inverse barometer (PR-17).
+!! Atmospheric surface-pressure loading / inverse barometer (PR-17). Three properties, two tiers:
+!!  (a) SEAM FOLD (unit): `p_surf_update_seam` gives `eta_ib = -p_surf/(rho0 g)` to round-off
+!!      with the correct NEGATIVE sign, `eta_seam = eta_ib` (no tide) or `eta_ib + eta_tide`,
+!!      at the ~1 cm/hPa magnitude. The positive-sign reference must NOT match.
+!!  (b) INVERSE-BAROMETER EQUILIBRIUM (integration): on a closed uniform-density Cartesian
+!!      basin, SSH initialised to `eta = eta_ib` is a discrete fixed point. The seam forcing
+!!      `-g grad(eta - eta_seam)` cancels to round-off and the flow stays quiescent. The same
+!!      p_surf from a FLAT SSH is strongly forced. That contrast is the negative control: the
+!!      wrong sign would make the equilibrium loud.
+!!  (c) GAUGE INVARIANCE (integration): a uniform p_surf is byte-identical to p_surf = 0. Only
+!!      grad(p_surf) is physical.
 !!
-!! Three properties, two tiers:
-!!  (a) SEAM FOLD (unit, no time-stepping) — `p_surf_update_seam` gives
-!!      `eta_ib = -p_surf/(rho0 g)` to round-off with the CORRECT (negative)
-!!      sign, `eta_seam = eta_ib` (no tide) / `eta_ib + eta_tide` (tide), and
-!!      the ~1 cm/hPa magnitude.  Carries its own NEGATIVE CONTROL: the
-!!      positive-sign reference must NOT match (the minus sign is the one
-!!      thing the roadmap got wrong).
-!!  (b) INVERSE-BAROMETER EQUILIBRIUM (integration) — on a closed Cartesian
-!!      basin with uniform density, initialising the SSH to the analytical
-!!      response `eta = eta_ib = -p_surf/(rho0 g)` is a discrete FIXED POINT:
-!!      the seam forcing `-g grad(eta - eta_seam)` cancels to round-off, so
-!!      the flow stays quiescent.  The SAME p_surf started from a FLAT SSH is
-!!      strongly forced.  The contrast (equilibrium quiet << flat loud) is
-!!      the defining inverse-barometer property AND its own negative control:
-!!      with the wrong sign the equilibrium IC would be the LOUD one.
-!!  (c) GAUGE INVARIANCE (integration) — a spatially UNIFORM p_surf has no
-!!      gradient, so it is byte-for-byte identical to p_surf = 0 (only
-!!      grad(p_surf) is physical).
-!!
-!! GPU/mem:separate: every state object AND its scratch companion is
-!! enter_data'd before the first kernel; host-set inputs (sf%p_surf) are
-!! update device'd via sf%enter_data; fields read back are update self'd.
-!! All directives are inert on the multicore build — a green multicore run
-!! proves nothing about device data motion; verify on the GPU build.
-!! Single-rank: the ghost-band halo exchange of eta_seam is a no-op here, so
-!! this test cannot see a missing exchange (it is a multi-rank-only bug).
+!! mem:separate: state objects and scratch are `enter_data`'d before the first kernel;
+!! `sf%p_surf` is pushed via `sf%enter_data`; read-backs are `update self`. Directives are
+!! inert on multicore, so verify device data motion on the GPU build. Single-rank: the halo
+!! exchange of `eta_seam` is a no-op here, so a multi-rank-only missing exchange is invisible.
 module test_ocean_p_surf
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

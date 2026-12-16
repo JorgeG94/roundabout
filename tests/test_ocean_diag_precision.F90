@@ -1,30 +1,22 @@
-!! `[ocean.diag] output_precision` — diagnostic-stream output width.
+!! `[ocean.diag] output_precision`: diagnostic-stream output width.
 !!
-!! Diagnostic NetCDF output is write-bandwidth bound, so halving the
-!! element width is the lever on its cost.  The knob decouples the
-!! DIAGNOSTIC stream from `NC_WP` (compile-time working precision) — and
-!! nothing else: restarts, gauges, coastal output, console conservation
-!! totals and checksums stay fp64 unconditionally.  A restart that does
-!! not round-trip exactly makes a resumed run a different run, so there is
-!! deliberately no spelling that can request a lossy one.
+!! Only the DIAGNOSTIC stream follows the knob. Restarts, gauges, coastal output,
+!! console conservation totals and checksums stay fp64, because a lossy restart would
+!! make a resumed run a different run. No spelling requests one.
 !!
-!! Five gates, in the order they matter:
+!! Five gates:
 !!
-!!   1. `default_is_byte_identical` — absent knob and `"double"` produce
-!!      byte-identical files, and the variables are still `NF90_DOUBLE`.
-!!      This is what lets the change land without re-baselining anything.
-!!   2. `single_round_trips_to_fp32` — a known analytic field written at
-!!      `"single"` reads back to fp32 epsilon, is genuinely lossy relative
-!!      to the fp64 host values (so the knob demonstrably did something),
-!!      and the variable is `NF90_FLOAT`.
-!!   3. `fill_value_type_matches_var` — `_FillValue` reads back as the
-!!      variable's own type in BOTH modes and equals `DIAG_MISSING_VALUE`.
-!!      A mismatch is a NetCDF error at define time, so this fails loudly.
-!!   4. `missing_cells_survive_conversion` — sentinel-carrying cells still
-!!      compare equal to the file's `_FillValue` after fp64 -> fp32.
-!!   5. `single_file_is_about_half` — catches "the knob parsed but nothing
-!!      actually changed" (netcdf will silently narrow fp64 data handed to
-!!      an NF90_FLOAT variable, so a type-only change would still pass 2).
+!!   1. `default_is_byte_identical`: absent knob and `"double"` give byte-identical
+!!      files, with variables still `NF90_DOUBLE`.
+!!   2. `single_round_trips_to_fp32`: an analytic field written at `"single"` reads back
+!!      to fp32 epsilon, is lossy against fp64 (the knob acted), and is `NF90_FLOAT`.
+!!   3. `fill_value_type_matches_var`: `_FillValue` has the variable's own type in both
+!!      modes and equals `DIAG_MISSING_VALUE` (a mismatch fails loudly at define time).
+!!   4. `missing_cells_survive_conversion`: sentinel cells still equal `_FillValue`
+!!      after fp64 -> fp32.
+!!   5. `single_file_is_about_half`: catches a knob that parsed but changed nothing.
+!!      netCDF silently narrows fp64 data into an NF90_FLOAT variable, so a type-only
+!!      check would pass gate 2.
 module test_ocean_diag_precision
    use, intrinsic :: iso_fortran_env, only: int8, real32, real64
    use rdb_constants, only: wp

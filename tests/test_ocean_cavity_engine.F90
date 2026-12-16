@@ -1,37 +1,28 @@
 module test_ocean_cavity_engine
-   !! Engine-driven ice-shelf cavity cases, built from inputs and stepped
-   !! through the production `engine_*` sequence on ONE rank, with the
-   !! interesting geometry placed ON the seams of the MPI bit-identity gate
-   !! (`tests/mpi/test_ocean_decomp_bitid_mpi.F90`: 26 x 18, nghost = 3, so the
-   !! 2 x 2 split lines are i = 13 | 14 and j = 9 | 10).
+   !! Engine-driven ice-shelf cavity cases, stepped through the production
+   !! `engine_*` sequence on ONE rank, with the geometry placed on the seams of
+   !! the MPI bit-identity gate (`tests/mpi/test_ocean_decomp_bitid_mpi.F90`:
+   !! 26 x 18, nghost = 3, split lines i = 13 | 14 and j = 9 | 10).
    !!
-   !! The geometry (both cases): a Gaussian seamount centred on the domain
-   !! centre (the corner of the 2 x 2 split) pierces the ice base, so a
-   !! GROUNDED disc straddles both split lines; the shelf is the box
-   !! `x <= draft_x1, y <= draft_y1` with a draft that slopes in x, so the
-   !! calving front is an L (an x-normal leg crossing the j split line and a
-   !! y-normal leg crossing the i split line) and is not symmetric; open
-   !! water lies north and east of it.  Virtual-freshwater melt and
-   !! quadratic top drag are ON.
+   !! Geometry (both cases): a Gaussian seamount at the domain centre (the 2 x 2
+   !! split corner) pierces the ice base, so a grounded disc straddles both split
+   !! lines. The shelf is `x <= draft_x1, y <= draft_y1` with an x-sloping draft,
+   !! giving an asymmetric L-shaped calving front across both split lines. Virtual
+   !! freshwater melt and quadratic top drag are on.
    !!
-   !! What the suite asserts, per case and split scheme:
+   !! Asserted per case and split scheme:
    !!
-   !!  * every prognostic stays finite over `N_STEPS` (the gate's 48) and
-   !!    over twice that;
-   !!  * the mass / salt / heat budget residuals the console prints stay at
-   !!    round-off (`BUDGET_TOL`, the same 1e-12 `test_ocean_cavity_grounded_budget`
-   !!    holds), step by step;
-   !!  * NON-VACUITY: on BOTH sides of BOTH split lines (two columns / rows
-   !!    each side) there are ice-covered wet cells, open-water wet cells,
-   !!    grounded cells, cells with a non-zero melt rate, covered cells with a
-   !!    non-zero top-drag stress and, for `z_fixed`, columns whose `k_top < nz`
-   !!    (layers outcropping into the ice).  Any zero count fails the test, so
-   !!    a geometry that drifts off the seams can not pass quietly.
+   !!  * every prognostic stays finite over `N_STEPS` (the gate's 48) and twice that;
+   !!  * mass, salt and heat budget residuals stay at round-off, step by step
+   !!    (`BUDGET_TOL` = 1e-12, as in `test_ocean_cavity_grounded_budget`);
+   !!  * NON-VACUITY: on both sides of both split lines there are ice-covered and
+   !!    open-water wet cells, grounded cells, melt, covered cells with top drag
+   !!    and, for `z_fixed`, columns with `k_top < nz`. Any zero count fails, so a
+   !!    geometry drifting off the seams cannot pass quietly.
    !!
-   !! `cavity_case_nml` is public so the bit-identity gate can paste the same
-   !! text: it opens with the gate's own `common` groups (nz_layers is the
-   !! only difference: 8 for z_fixed) and, like the gate's other cases, leaves
-   !! `[output] output_to_file = false` to the caller.
+   !! `cavity_case_nml` is public so the bit-identity gate can reuse its text
+   !! (`nz_layers` 8 for `z_fixed`). It leaves `[output] output_to_file = false`
+   !! to the caller.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, RHO_WATER

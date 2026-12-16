@@ -628,18 +628,13 @@ contains
    end subroutine test_stress_reduces_to_laplacian
 
    subroutine test_stress_momentum_conservation(error)
-      !! Spec test b: the stress-divergence operator is
-      !! momentum-conserving on a closed box.  The thickness-weighted
-      !! momentum tendency `areaCu·h_u·diffu` is the discrete
-      !! divergence of an interior stress flux; with a velocity field
-      !! of COMPACT SUPPORT (zero in a band next to every wall) all the
-      !! boundary stresses vanish, so the interior fluxes telescope and
-      !! the total layer x- and y-momentum change must each vanish to
-      !! round-off.  (A closed wall otherwise exerts a tangential
-      !! free-slip stress, so compact support is what isolates the
-      !! conservation property — equivalent to a periodic box with no
-      !! flux through the seam.)  Large uniform h keeps the `h_neglect`
-      !! floor negligible.
+      !! Spec test b: the stress-divergence operator conserves momentum on a closed box. The
+      !! thickness-weighted tendency `areaCu·h_u·diffu` is the discrete divergence of an interior
+      !! stress flux. A velocity field of COMPACT SUPPORT (zero in a band next to every wall)
+      !! makes the boundary stresses vanish, so the interior fluxes telescope and the total layer
+      !! x- and y-momentum change must vanish to round-off. (Compact support isolates the
+      !! property: a wall otherwise exerts a free-slip stress.) Large uniform h keeps the
+      !! `h_neglect` floor negligible.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

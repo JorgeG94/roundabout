@@ -1,62 +1,28 @@
-!! Top-of-column pressure in the EOS's IN-SITU pressure arguments (E3),
-!! and the potential-density reference pressure that must NOT carry it.
+!! Top-of-column pressure in the EOS's IN-SITU pressure arguments, and the potential-
+!! density reference pressure that must NOT carry it.
 !!
-!! An in-situ EOS pressure on the ocean path used to be measured down from
-!! **0 Pa at the free surface**.  Under an Antarctic ice shelf that is wrong
-!! by the whole ice load (1e6-2e7 Pa), which with a nonlinear EOS is a
-!! systematic several-kg/m^3 density error.  `multilayer_state_t%p_top` (Pa,
-!! filled from the assembled `sf%p_surf` when `[ocean.psurf] in_eos`) is
-!! the offset the ported IN-SITU builder now starts from.
+!! In-situ EOS pressures start from `multilayer_state_t%p_top` (Pa, from `sf%p_surf` when
+!! `[ocean.psurf] in_eos`), not 0 Pa at the free surface: under an ice shelf the missing
+!! load (1e6-2e7 Pa) is a several-kg/m^3 error. `ms%rho_layer` is a POTENTIAL density at
+!! uniform `[ocean.eos] p_ref`, so a per-column reference would give a spurious
+!! along-layer gradient (~2 kg/m^3 at a calving front) and a false PGF.
 !!
-!! The load must reach IN-SITU pressures ONLY.  `ms%rho_layer` is a
-!! POTENTIAL density at the horizontally uniform `[ocean.eos] p_ref`, and
-!! its consumers difference it ALONG a layer (the Montgomery PGF, the
-!! FV-lite / FV-MOM6-PCM integrands) and VERTICALLY (the vmix N^2 builders).
-!! A per-column reference pressure would give two columns of IDENTICAL water
-!! at the same geopotential depth densities differing by `dRho/dp * dp_top`
-!! (~2 kg/m^3 across a calving front) — a large, entirely spurious
-!! along-layer density gradient, hence a spurious pressure gradient force.
-!! `rho_layer_independent_of_p_top` is the standing guard against
-!! reintroducing exactly that.
+!!   * `p_top_sign_and_monotone`: the in-situ pressure reaching the EOS, recovered by
+!!     bisection on `eos_density_point`, is `>= p_top > 0` and rises toward the bed.
+!!   * `p_top_column_sweep_analytic`: the FV-Wright sweep's in-situ density matches
+!!     `eos_density_point` at `p_top + p_above + 0.5*g*rho_seed*h`; `p_edge` stays 0.
+!!   * `rho_layer_independent_of_p_top`: THE REGRESSION GUARD. Varying `p_top` over
+!!     uniform (T, S, h) leaves `ms%rho_layer` exactly uniform.
+!!   * `p_ref_uniform_shifts_wright`: `p_ref = 1e7` moves Wright `rho_layer` to the scalar
+!!     EOS at 1e7; `p_ref = 0` is byte-identical to the scalar EOS at 0.
+!!   * `p_ref_linear_unchanged`: the linear EOS ignores pressure, so `p_ref` 1e7 and 0
+!!     are byte-identical.
+!!   * `p_top_gate_off_leaves_p_top_zero`: through `ocean_dyn_step_split`, `ms%rho_layer`
+!!     is byte-identical whether or not `p_top` is filled.
+!!   * `p_top_validate_config`: `in_eos` without `enable`, or with the unported kappa-shear
+!!     builder, is refused. EPBL and a PGF form lacking an in-situ pressure are accepted.
 !!
-!! Cases:
-!!   * `p_top_sign_and_monotone` — the MANDATORY sign test.  MOM6 handed its
-!!     EOS a NEGATIVE pressure for years in one code path, so the pressure
-!!     that actually reached the EOS is RECOVERED (bisection on the monotone
-!!     `eos_density_point`, no coefficient duplication) and asserted
-!!     `>= p_top > 0` and strictly increasing toward the bed (`k = 1`).
-!!   * `p_top_column_sweep_analytic` — the FV-Wright Picard sweep's in-situ
-!!     density equals `eos_density_point` at `p_top + p_above +
-!!     0.5*g*rho_seed*h`, layer by layer, while its `p_edge` anomaly stack
-!!     stays seeded at 0 (the PGF top boundary condition is deliberately NOT
-!!     changed here).
-!!   * `rho_layer_independent_of_p_top` — THE REGRESSION GUARD.  A
-!!     horizontally VARYING `p_top` over a column of uniform (T, S, h) must
-!!     leave `ms%rho_layer` exactly uniform.  Any future edit that routes
-!!     the load into the potential-density reference fails here.
-!!   * `p_ref_uniform_shifts_wright` — the now-live `[ocean.eos] p_ref`:
-!!     `p_ref = 1e7` moves the Wright `rho_layer` to the scalar EOS value at
-!!     1e7 (several kg/m^3 away from the surface answer), and `p_ref = 0` is
-!!     BYTE-identical to the scalar EOS at 0.
-!!   * `p_ref_linear_unchanged` — the linear EOS is pressure-independent, so
-!!     `p_ref = 1e7` must be BYTE-identical to `p_ref = 0`.
-!!   * `p_top_gate_off_leaves_p_top_zero` — knob-OFF bit-identity through the
-!!     REAL gate: `ocean_dyn_step_split` with the psurf seam enabled and
-!!     `sf%p_surf = 1e7 Pa` fills `ms%p_top` only when `in_eos = .true.`,
-!!     and `ms%rho_layer` is BYTE-identical either way (the end-to-end
-!!     statement that the load never reaches the potential density).
-!!   * `p_top_validate_config` — the envelope: `in_eos` without `enable` and
-!!     `in_eos` with a STILL-unported in-situ builder (kappa-shear) are
-!!     REFUSED; `in_eos` with EPBL is ACCEPTED (ported in Phase 4b — see
-!!     `test_ocean_bl_under_ice`); `in_eos` with a PGF form that has no
-!!     in-situ pressure is ACCEPTED (documented inert, warning only), which
-!!     is the deliberate no-op decision.
-!!
-!! GPU/mem:separate: every object and its scratch companion is
-!! `enter_data`'d, host-set inputs (`p_top` included) are pushed with
-!! `!$acc update device`, and read-back is `!$acc update self` on the
-!! COMPONENT arrays, never the aggregate.  All directives are inert
-!! no-ops on the host build — verify on the actual GPU build.
+!! GPU: map and update COMPONENT arrays (`!$acc update`), never the aggregate.
 module test_ocean_eos_p_top
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY

@@ -1,35 +1,28 @@
 !! Unit tests for double diffusion (`vmix_split_ddiff_impl`, dispatched by
 !! `vmix_split_kd_heat_salt` when `vmix%ddiff_enable`).
 !!
-!! Double diffusion is NOT a kv/kt contributor -- it is folded INTO the
-!! heat/salt split, producing an ASYMMETRIC divergence between the salt
-!! diffusivity `ks` and the temperature diffusivity `kt`:
-!!     ks = kt_pre + kd_extra_s ;  kt = kt_pre + kd_extra_t
-!! both from the SAME pre-split kt.  Interior interfaces only; branched on
-!! the SIGNED alpha*dT / beta*dS (never a pre-divided R_rho).  CVMix
-!! `cvmix_coeffs_ddiff` algebra: Large, McWilliams & Doney (1994) fingering
-!! + Marmorino-Caldwell (1976) / Kelley (1990) diffusive convection.
+!! Double diffusion is folded INTO the heat/salt split, not a kv/kt contributor. It
+!! gives an asymmetric divergence, ks = kt_pre + kd_extra_s and kt = kt_pre + kd_extra_t,
+!! both from the same pre-split kt. Interior interfaces only, branched on the SIGNED
+!! alpha*dT / beta*dS (never a pre-divided R_rho). Algebra: CVMix `cvmix_coeffs_ddiff`,
+!! Large, McWilliams & Doney (1994) fingering, Marmorino-Caldwell (1976) / Kelley
+!! (1990) diffusive convection.
 !!
-!! Every case isolates the double-diffusion contribution by setting the
-!! pre-split `kt` to zero on the device (so `ks == kd_extra_s`,
-!! `kt == kd_extra_t`) and driving `vmix_split_kd_heat_salt` directly, via
-!! the `run_ddiff` harness (mem:separate mapping mirrors `test_ocean_pp81`
-!! / `test_ocean_convection`).  Column T/S are set as thickness-integrals
-!! `hTr = T*h_layer` on the two default registry tracers.
+!! Each case zeroes the pre-split kt on the device (so ks == kd_extra_s, kt == kd_extra_t)
+!! and drives `vmix_split_kd_heat_salt` via `run_ddiff`, with mem:separate mapping as in
+!! `test_ocean_pp81`. Column T/S are thickness integrals `hTr = T*h_layer` on the two
+!! default registry tracers.
 !!
-!! Golden K_S / K_T values are the closed CVMix forms, cross-checked in
-!! Python (docs/ocean_double_diffusion_plan.md).  Bottom-up convention:
-!! interface k is at the bottom of layer k, upper = layer k, lower = k-1.
+!! Golden K_S / K_T: closed CVMix forms (`docs/ocean_double_diffusion_plan.md`).
+!! Interface k is at the bottom of layer k.
 !!
-!! Cases:
-!!   * dd_disabled_bit_identical -- default-off: ks := kt exactly.
-!!   * dd_fingering_exact        -- warm/salty over cool/fresh (Rrho=1.3):
-!!                                  K_S > K_T > 0, exact; K_T = 0.7*K_S.
-!!   * dd_convection_exact       -- cool/fresh over warm/salty (Rrho=0.7):
-!!                                  K_T > K_S > 0, exact MC76 + flux ratio.
-!!   * dd_above_cutoff_zero      -- Rrho >= strat_param_max: both zero.
-!!   * dd_doubly_stable_untouched-- neither regime fires: ks == kt.
-!!   * dd_boundary_interfaces_zero-- k=1 (bed) / k=nz+1 (surface) stay zero.
+!!   * dd_disabled_bit_identical: default off, ks := kt exactly.
+!!   * dd_fingering_exact: warm/salty over cool/fresh (Rrho = 1.3), K_S > K_T = 0.7*K_S > 0.
+!!   * dd_convection_exact: cool/fresh over warm/salty (Rrho = 0.7), K_T > K_S > 0,
+!!     MC76 and flux ratio.
+!!   * dd_above_cutoff_zero: Rrho >= strat_param_max, both zero.
+!!   * dd_doubly_stable_untouched: neither regime fires, ks == kt.
+!!   * dd_boundary_interfaces_zero: k = 1 (bed) and k = nz+1 (surface) stay zero.
 module test_ocean_double_diffusion
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
