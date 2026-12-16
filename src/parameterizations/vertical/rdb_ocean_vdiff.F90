@@ -1,38 +1,22 @@
-!! Backward-Euler vertical diffusion solver for the ocean multilayer
-!! C-grid.  Two public entry points:
+!! Backward-Euler vertical diffusion solver for the ocean multilayer C-grid.
+!! Public entry points:
+!!   * `vdiff_apply_momentum`: implicit vertical viscosity on `u_face_x_layer`
+!!     and `v_face_y_layer`.
+!!   * `vdiff_apply_tracers`: implicit vertical diffusivity on every registered
+!!     tracer, operating on the concentration `c` (`h_layer` untouched). Takes
+!!     `kt_source` (temperature) and `ks_source` (salinity and passive tracers,
+!!     MOM6 `Kd_salt` convention); see that routine for the dispatch.
 !!
-!!   * `vdiff_apply_momentum` — implicit vertical viscosity
-!!     on `u_face_x_layer` and `v_face_y_layer`.
-!!   * `vdiff_apply_tracers` — implicit vertical diffusivity on every
-!!     registered tracer (operates on the concentration `c`;
-!!     `h_layer` is untouched).  Takes TWO diffusivity
-!!     sources, `kt_source` (temperature) and `ks_source` (salinity +
-!!     every passive tracer, MOM6's `Kd_salt` convention) — see the
-!!     routine's own docstring for the three-case dispatch.
-!!
-!! Both routines build a tridiagonal system per cell column and
-!! solve in-place via the Thomas algorithm:
-!!
+!! Each column is a tridiagonal system solved in place by the Thomas algorithm:
 !!   (1 + α_k + β_k) T_k^{n+1} - α_k T_{k+1}^{n+1} - β_k T_{k-1}^{n+1} = T_k^n
+!!   α_k = dt K_v / (h_k dz_face_{k+1}),  β_k = dt K_v / (h_k dz_face_k),
+!!   dz_face_k = 0.5 (h_{k-1} + h_k).
+!! The bed (`k = 1`) has β_1 = 0 and the surface (`k = nz`) has α_nz = 0, so top
+!! and bottom are closed. Surface heat and wind-stress fluxes are separate kernels
+!! that add to the right-hand side.
 !!
-!! with
-!!   α_k = dt * K_v / (h_k * dz_face_{k+1})
-!!   β_k = dt * K_v / (h_k * dz_face_k)
-!!   dz_face_k = 0.5 * (h_{k-1} + h_k)
-!!
-!! Bed (`k = 1`) sets `β_1 = 0`; surface (`k = nz`) sets `α_nz = 0`
-!! → closed top and bottom (no surface heat / wind-stress flux here;
-!! those are separate kernels that add to the right-hand side).
-!!
-!! Backward-Euler is unconditionally stable, so the per-step
-!! constraint is purely accuracy — `dt * K_v / h² ≲ 1` for the
-!! diffusion-time scale to be resolved.  KPP-style large K_v in the
-!! surface boundary layer (~1e-1 m²/s) over a 1 m layer at dt = 10 min
-!! ⇒ `dt*K_v/h² ~ 60` — still stable, but the resolved decay rate
-!! is heavily damped (which is the right thing under strong mixing).
-!!
-!! Per-column work is serial in k (Thomas recurrence); parallelism
-!! is `do concurrent (j, i)`.
+!! Backward Euler is unconditionally stable; accuracy needs dt K_v / h^2 <~ 1.
+!! Per-column work is serial in k; parallelism is `do concurrent (j, i)`.
 module rdb_ocean_vdiff
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, GRAVITY
    use rdb_grid, only: hgrid_t
@@ -93,50 +77,27 @@ module rdb_ocean_vdiff
          !! is not double-counted.  Default `.false.` ⇒ matrix + RHS built
          !! exactly as before ⇒ bit-identical to the explicit path.
       logical :: implicit_drag = .false.
-         !! Fold the quadratic / linear bottom drag into the backward-Euler
-         !! vertical-friction tridiagonal as a stress bottom-BC diagonal
-         !! coupling (`[ocean.vdiff] implicit_drag`).  Roundabout bed is
-         !! `k = 1`: the drag rate `λ_bot` adds to the `b_diag(:, :, 1)`
-         !! diagonal only (a positive add ⇒ unconditionally stable on thin
-         !! bottom layers where the explicit `u·(1 − dt·c_d|U|/h)` reverses
-         !! sign once `dt·c_d|U|/h > 2`).  `λ_bot` is the SAME Rayleigh rate
-         !! (`c_d·|U_bbl|/h_1` quadratic, `r` linear, `|U|` frozen at uⁿ)
-         !! the bottom-drag slot already forms; the row is already
-         !! normalized by `h_1` so the diagonal increment is `dt·λ_bot`
-         !! directly.  Mutually exclusive with `[ocean.bdrag] implicit`
-         !! (configure fails loud); the explicit drag apply is gated off
-         !! when on.  Default `.false.` ⇒ bit-identical.
+         !! Fold the bottom drag into the bed (`k = 1`) diagonal of the vertical-friction
+         !! tridiagonal (`[ocean.vdiff] implicit_drag`) as a positive add of `dt*λ_bot`,
+         !! where `λ_bot` is the Rayleigh drag rate with `|U|` frozen at uⁿ. This keeps thin
+         !! bottom layers stable: the explicit `u(1 - dt c_d|U|/h)` reverses sign once
+         !! `dt c_d|U|/h > 2`. Mutually exclusive with `[ocean.bdrag] implicit` (configure
+         !! fails); the explicit drag apply is then gated off. Default `.false.` is bit-identical.
       logical :: implicit_top_drag = .false.
-         !! Fold the ICE-SHELF TOP drag into the `k = nz` DIAGONAL
-         !! (`[ocean.vdiff] implicit_top_drag`) instead of the explicit
-         !! pre-solve add, and MASK the wind-stress RHS off on the faces
-         !! the ice covers.  The mirror of `implicit_drag` at the other
-         !! end of the column: a drag is a diagonal term and the wind is
-         !! an RHS term, so the two share the surface row without either
-         !! being approximated, and the cover mask is what makes the
-         !! sharing physical (there is no atmosphere under a shelf).
-         !! `λ_top` is the SAME Rayleigh rate (`C_d·|U|/h_nz` quadratic,
-         !! `r` linear, `|U|` frozen at uⁿ) the top-drag slot forms, and
-         !! it arrives already cover- and wet-masked.  Requires
-         !! `[ocean.tdrag] enable`; mutually exclusive with
-         !! `[ocean.tdrag] implicit` and with `htbl > 0`; all fail loud
-         !! at configure.  The explicit top-drag apply is gated off when
-         !! on.  Default `.false.` ⇒ bit-identical.
+         !! Fold the ice-shelf top drag into the `k = nz` diagonal (`[ocean.vdiff]
+         !! implicit_top_drag`) instead of the explicit pre-solve add, and mask the wind-stress
+         !! RHS off on faces the ice covers. `λ_top` is the same Rayleigh rate as the top-drag
+         !! slot and arrives already cover- and wet-masked.
+         !! Requires `[ocean.tdrag] enable`; mutually exclusive with `[ocean.tdrag] implicit`
+         !! and with `htbl > 0` (all fail at configure). Default `.false.` is bit-identical.
       logical :: hvel_mom6 = .false.
-         !! MOM6 `HARMONIC_VISC = True` parity for the MOMENTUM face thickness
-         !! (`hvel`).  Roundabout's `h_u` is the
-         !! ARITHMETIC mean unconditionally while MOM6's is the HARMONIC mean
-         !! blended back toward arithmetic near the bed when the flow runs
-         !! thick->thin -- and MOM6's `h_shear` is then the ARITHMETIC mean of
-         !! those hvels.  The two means are effectively SWAPPED relative to
-         !! MOM6.  For a grounded sliver `harm(1e-10, 20) ~ 2e-10` against
-         !! `arith ~ 10`: eleven orders, and that gap IS the ~1e19 suppression
-         !! that renders the spurious sliver PGF harmless in MOM6.
+         !! MOM6 `HARMONIC_VISC = True` parity for the momentum face thickness `hvel`.
+         !! Roundabout's `h_u` is the arithmetic mean; MOM6's is the harmonic mean, blended
+         !! back toward arithmetic near the bed on thick-to-thin flow, so the two means are
+         !! effectively swapped. The harmonic mean is what suppresses the spurious sliver PGF.
          !!
-         !! **Both halves must move together.** LAGRANGIAN_PGF_BUG.md 6.2
-         !! records harmonic-`h_u` alone (and harmonic-`h_u` + arithmetic-`dz`)
-         !! each making things WORSE -- because neither carried `botfn`.  Plain
-         !! harmonic over-suppresses asymmetrically.
+         !! **Both halves must move together.** Harmonic `h_u` alone, or with arithmetic
+         !! `dz`, makes things worse because neither carries `botfn` (LAGRANGIAN_PGF_BUG.md 6.2).
       real(wp) :: hbbl_visc = 10.0_wp
          !! Bottom-boundary-layer scale for the `botfn` blend (MOM6 `HBBL`,
          !! 10.0 m in the double_gyre reference) when the BBL glue is off.
@@ -156,36 +117,16 @@ module rdb_ocean_vdiff
          !! solve can't handle gracefully.  Default `.false.`
          !! preserves the arithmetic-mean behaviour bit-identically.
       logical :: bbl_glue = .false.
-         !! MOM6 `bottomdraglaw` parity for the interface coupling
-         !! (`[ocean.vdiff] bbl_glue`, PGF_BUG.md §9).  MOM6 holds a
-         !! layered basin at rest NOT by computing a clean PGF — its PFu
-         !! over grounded/sliver layers is identical to ours — but by
-         !! absorbing it viscously every step (`du_dt_visc = −PFu` to
-         !! machine precision, measured): `find_coupling_coef` raises the
-         !! interface coupling to `a_cpl = kv_bbl/h_shear` within the
-         !! bottom boundary layer (botfn weight, `z_i` accumulated from
-         !! HARMONIC thicknesses so grounded stacks sit at z≈0), and the
-         !! BED coupling is the piston `kv_bbl/(h₁/2)` — unbounded as the
-         !! bottom layer thins (measured a_cpl 3e7–1.3e8 m/s on the
-         !! rest-state reproducer).  This knob
-         !! ports both halves into the momentum tridiagonal:
-         !!   * interface kv → `kv + (kv_bbl − KV)·botfn` (`KV` =
-         !!     `kv_bbl_bg`), with `h_shear` capped toward `bbl_thick` under
-         !!     the same botfn weight;
-         !!   * bed row → `dt·kv_bbl/(hf₁·(min(hvel₁/2, bbl_thick)))` — THE
-         !!     bed sink whenever the glue is on: it replaces the
-         !!     `dt·λ_bot` Rayleigh fold, and the driver skips the explicit
-         !!     drag apply (the explicit `du_drag` still feeds the
-         !!     barotropic `F_slow`, the split `implicit_drag` takes).
-         !! `kv_bbl` and `bbl_thick` are PER FACE: `vdiff_set_viscous_bbl`
-         !! (MOM6 `set_viscous_BBL`, quadratic or linear drag law, KW99
-         !! rotation/stratification-limited thickness) fills them once per
-         !! outer step when `bbl_per_face` (configure: a bottom drag is
-         !! configured).  A hand-built slot without `bbl_per_face` gets the
-         !! historical constants `bbl_piston·hbbl_visc` / `hbbl_visc`.
-         !! Requires `hvel_mom6` (supplies the height-above-bed
-         !! bookkeeping), enforced at configure.  With no bottom drag
-         !! configured the configure latch turns it off (nothing to glue).
+         !! MOM6 `bottomdraglaw` parity for the interface coupling (`[ocean.vdiff] bbl_glue`,
+         !! PGF_BUG.md §9). MOM6 holds a layered basin at rest by absorbing the PGF viscously
+         !! each step. Here the interface kv rises to `kv + (kv_bbl - KV)·botfn` inside the
+         !! bottom boundary layer (with `h_shear` capped at `bbl_thick`), and the bed row takes
+         !! the piston `dt·kv_bbl/(hf₁·min(hvel₁/2, bbl_thick))`, replacing the
+         !! `dt·λ_bot` fold.
+         !! The driver then skips the explicit drag apply.
+         !! `kv_bbl` and `bbl_thick` are per face, filled by `vdiff_set_viscous_bbl` once per
+         !! outer step when `bbl_per_face`. Requires `hvel_mom6` (height-above-bed bookkeeping),
+         !! enforced at configure; with no bottom drag configured the latch turns it off.
       real(wp) :: bbl_piston = 3.0e-4_wp
          !! BBL drag piston velocity u* (m/s) for `bbl_glue` —
          !! MOM6 `CDRAG·DRAG_BG_VEL` (0.003·0.1 with reference defaults).
@@ -199,19 +140,12 @@ module rdb_ocean_vdiff
          !! collapses the BBL glue at flipped faces (PGF_BUG.md §9.8) —
          !! the rest-state envelope runs with it off.
       logical :: hvel_harmonic = .false.
-         !! Which MOM6 face-thickness branch `hvel_mom6` builds.  `.false.`
-         !! (default) is MOM6's DEFAULT, `HARMONIC_VISC = False`
-         !! (`vertvisc_coef`): the face thickness is the ARITHMETIC mean,
-         !! blended toward the harmonic mean near the bed when the flow runs
-         !! from the thin side to the thick one, and the height above the
-         !! bed is `max(zh, z_clear)` — `z_clear` the height of the higher of
-         !! the two cells' interfaces above the SHALLOWER of the two beds.
-         !! So every face layer below the shallower bed of a step sits at
-         !! `z_i ≈ 0`, inside the bottom boundary layer, and the BBL glue
-         !! couples it.  `.true.` is MOM6 `HARMONIC_VISC = True`: harmonic
-         !! face thickness, blended toward arithmetic when the flow runs
-         !! thick -> thin, height above bed from harmonic thicknesses alone
-         !! (the historical roundabout `hvel_mom6`, gated by `hvel_upwind`).
+         !! Which MOM6 face-thickness branch `hvel_mom6` builds. `.false.` (default) is MOM6's
+         !! `HARMONIC_VISC = False`: arithmetic mean, blended toward harmonic near the bed on
+         !! thin-to-thick flow, with height above bed `max(zh, z_clear)`. Every face layer below
+         !! the shallower bed then sits at `z_i ≈ 0`, inside the BBL, where the glue couples it.
+         !! `.true.` is `HARMONIC_VISC = True`: harmonic face thickness, blended toward arithmetic
+         !! on thick-to-thin flow, height above bed from harmonic thicknesses alone.
       logical :: bbl_per_face = .false.
          !! The MOM6 bottom boundary layer (`set_viscous_BBL`) is computed
          !! per face once per outer step by `vdiff_set_viscous_bbl` into
@@ -368,126 +302,26 @@ contains
                                    kv_corner_source, kv_corner_prandtl, &
                                    lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                    ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
-      !! Backward-Euler vertical viscosity applied to
-      !! `ms%u_face_x_layer` and `ms%v_face_y_layer`.  Per-face
-      !! `h_face` averaged from the two abutting cell columns.
-      !!
-      !! Diffusivity source: either a 3D cell-centred field from a
-      !! closure (PP81 / KPP) passed as `kv_source` (shape (nx, ny,
-      !! nz+1) — interface-located, k=1 bed, k=nz+1 surface) OR the
-      !! scalar `this%K_v_momentum` broadcast into the
-      !! `kv_scalar_buf` workspace.  No-op when neither path
-      !! supplies a non-zero diffusivity.
-      !!
-      !! Corner viscosity add-on (`kv_corner_source`, optional): a
-      !! CORNER-staggered interface viscosity `(nx+1, ny+1, nz+1)`
-      !! (corner (i,j) = SW corner of cell (i,j); k=1 bed interface,
-      !! k=nz+1 surface), scaled by `kv_corner_prandtl` and ADDED to
-      !! the face viscosity as the 2-point average of the face's two
-      !! END corners — u-face (i,j) reads corners (i,j)/(i,j+1), v-face
-      !! (i,j) reads corners (i,j)/(i+1,j).  This is the vertex
-      !! kappa-shear `Kv` seam (JHL08 vertex form): the corner
-      !! viscosity reaches the momentum solve WITHOUT passing through a
-      !! tracer point, so it is NOT smoothed by a corner->centre->face
-      !! round trip.  The add lands BEFORE the BBL-glue transform (the
-      !! reference formulation folds all viscosity contributions into
-      !! `Kv_tot` ahead of the coupling-coefficient bottom-boundary
-      !! blend).  Absent ⇒ bit-identical.
-      !!
-      !! Implicit surface-stress / bottom-drag folding (optional, gated
-      !! on `this%implicit_stress` / `this%implicit_drag`):
-      !!   * `tau_u(nu, nv)` / `tau_v(nu, nv)` — wind stress (N/m²) on the
-      !!     respective faces.  Divided by `rho0` and added to the surface
-      !!     (`k = nz`) RHS row.  Only read when `implicit_stress`.
-      !!   * `lambda_bot_u` / `lambda_bot_v` — bottom-drag Rayleigh rate
-      !!     `λ` (1/s) on the respective faces, added to the bed row
-      !!     (`k = kb_live`, the first LIVE row at/above the static
-      !!     `k_bot_u/v` — #178) diagonal as `dt·λ`.  Only read when
-      !!     `implicit_drag`.
-      !!   * `lambda_top_u` / `lambda_top_v` + `cover_u` / `cover_v` —
-      !!     the ICE-SHELF TOP-drag twin (`implicit_top_drag`): the rate
-      !!     is added to the SURFACE (`k = nz`) diagonal as `dt·λ`, and
-      !!     the wind-stress RHS on that same row is scaled by
-      !!     `(1 − cover)` so an ice-covered face takes the drag and NOT
-      !!     the wind.  All four are read only when `implicit_top_drag`
-      !!     AND all four are supplied.
-      !! All optional + device-resident; absent ⇒ the matrix is built
-      !! exactly as before (bit-identical).
-      !!
-      !! `ice_lam_u/_v`, `ice_uref_u/_v` — optional, ALL FOUR or none: the implicit
-      !! ice-ocean drag (`[ocean.ice_dyn] implicit_ocean_drag`, rate `lambda` [m/s] and
-      !! the ocean velocity the ice saw, on the faces; `ocean_sea_ice_t%dync%lam_u` ...).
-      !! They fold the drag into the SURFACE row (`k_top`) of the backward-Euler solve,
-      !! `u_new = u + dt (tau_rest + lambda (u_ref - u_new)) / h`, i.e. `dt lambda / h` on
-      !! the diagonal and `dt lambda u_ref / h` on the right-hand side, where `tau_rest`
-      !! is whatever the stress array carries (Hunke and Dukowicz 1997 for the law
-      !! `lambda = a Cw cos(w) |u_ocn - u_ice|` the EVP linearises about its last
-      !! iterate).  Consequences, all by design:
-      !!   * the fold acts on EVERY call: the full solve at `dt`, the predictor at
-      !!     `pc_be*dt` and the `remnant_only` solves (so `visc_rem` carries the drag);
-      !!   * only the `cos(w)` part is implicit, a `sin(w)` turning-angle part stays
-      !!     explicit in the stress;
-      !!   * ice + ocean momentum is not exactly conserved within a step: the
-      !!     difference is `rho0 lambda (u_ref - u_new)` per unit area;
-      !!   * the ice-shelf top drag (`lambda_top`) and `lambda` can share the surface
-      !!     row (they add; a face is not both under an ice shelf and sea ice today);
-      !!   * a K_v = 0 column still takes the fold (the no-op short-circuit below is off).
-      !! Absent (the default, and every run without the C-grid ice dynamics) is a
-      !! bit-identical no-op.
-      !!
-      !! `visc_rem_u(nu, nv, nz)` / `visc_rem_v(nu, nv, nz)` — optional
-      !! viscous-remnant γ_k output (`bt_work%visc_rem_u/v`). Both
-      !! present ⇒ the SAME already-factorized tridiagonal
-      !! solved a second time with RHS ≡ 1, written into these arrays
-      !! (see `diffuse_velocity_columns_impl`).  Absent ⇒ no remnant
-      !! work is done and the momentum answer is unperturbed
-      !! (bit-identical) — this is a pure add-on, not a new physics
-      !! path.
+      !! Backward-Euler vertical viscosity on `ms%u_face_x_layer` and `ms%v_face_y_layer`.
+      !! Diffusivity: `kv_source` (interface field, shape (nx, ny, nz+1), k=1 bed) or else
+      !! `this%K_v_momentum`; a no-op when both are zero.
+      !! Optional, device-resident, all absent by default (bit-identical):
+      !! `kv_corner_source` adds a corner viscosity (scaled by `kv_corner_prandtl`) before the
+      !! BBL-glue transform; `tau_*` (N/m^2, over `rho0`) feed the surface RHS if
+      !! `implicit_stress`; `lambda_bot_*` / `lambda_top_*` (+ `cover_*`) fold `dt*λ` into the
+      !! bed / surface row; `ice_lam_*`/`ice_uref_*` (all four or none) fold the implicit
+      !! ice-ocean drag into the surface row; `visc_rem_*` receive the viscous remnant from a
+      !! second solve with RHS = 1.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vdiff_t), intent(inout) :: this
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
-      ! EXPLICIT SHAPE — not `(:, :)` — on every optional array below, and
-      ! the same on the two `rdb_ocean_dyn` frames that FORWARD them
-      ! (`vmix_apply_in_stage`, `visc_rem_precompute`).  Load-bearing, not
-      ! decoration.  Each of these is handed straight on to the
-      ! EXPLICIT-SHAPE `(nu, nv)` / `(nx, ny, nz)` dummies of
-      ! `diffuse_velocity_columns_impl`, i.e. sequence-associated.  An
-      ! ASSUMED-SHAPE actual in that position forces the compiler to decide,
-      ! at the call, whether the descriptor is contiguous or has to be
-      ! packed into a temporary — and gfortran 15 computes that decision
-      ! UNCONDITIONALLY, from descriptor extents/strides it only loaded
-      ! under the `present()` guard.  An ABSENT optional therefore leaves
-      ! the packing flag uninitialised, and the post-call cleanup
-      ! (`if (.not. packed .and. ptr /= NULL) free(ptr)`) branches on it:
-      ! 160 valgrind "conditional jump depends on uninitialised value(s)"
-      ! from 10 contexts on `test_driver_ocean`, all rooted in this
-      ! routine's stack frame.  Benign (the null check still gates the free)
-      ! but real, and it is the compiler reading OUR uninitialised stack.
-      !
-      ! Declaring the shape removes the decision at its source: an
-      ! explicit-shape dummy is contiguous by definition, so there is no
-      ! flag, no temporary, no free, nothing to read — and, unlike the
-      ! CONTIGUOUS attribute (tried and reverted during the cavity stack), it
-      ! keeps working on nvfortran.  CONTIGUOUS on an assumed-shape OPTIONAL
-      ! makes nvfortran
-      ! 26.5 hand the callee an offset-adjusted, NON-NULL address for an
-      ! ABSENT actual; the implicit present-or-copyin the compiler emits for
-      ! the impl's explicit-shape dummy then loses its null short-circuit
-      ! and issues a real `cuMemcpyHtoD` off that garbage pointer
-      ! (`__pgi_uacc_dataonb ... 'tau_face(:,:)'` -> SIGSEGV, 44/220 tests
-      ! on `-stdpar=gpu -gpu=cc70,mem:separate`).  An explicit-shape dummy
-      ! carries no descriptor at all, so an absent actual stays a clean
-      ! null and the runtime skips it, exactly as it does today.
-      !
-      ! The bounds are the ones the body already derives and the impl
-      ! already assumes: `multilayer_state_t%init` allocates the u-face
-      ! arrays `(nx_total + 1, ny_total, nz_ml)` and the v-face arrays
-      ! `(nx_total, ny_total + 1, nz_ml)` off this same `grid`.  Every
-      ! actual is a whole allocatable slot component or a whole local array,
-      ! never a strided section (the GPU path already requires that: these
-      ! arrays are device-mapped whole).  Bit-identical: the packing path
-      ! was never taken, only speculated about.
+      ! EXPLICIT SHAPE on every optional array below (and on the two `rdb_ocean_dyn` frames
+      ! that forward them). An assumed-shape optional actual leaves gfortran's packing flag
+      ! uninitialised when absent, and CONTIGUOUS on an optional makes nvfortran 26.5 pass a
+      ! non-null address for an absent actual (SIGSEGV on GPU). Explicit shape carries no
+      ! descriptor, so an absent actual stays a clean null. Bounds match `multilayer_state_t%init`.
+      ! Pass whole arrays, never strided sections.
       real(wp), intent(in), optional :: kv_source(grid%nx_total, grid%ny_total, ms%nz_ml + 1)
       real(wp), intent(in), optional :: tau_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: tau_v(grid%nx_total, grid%ny_total + 1)
@@ -670,26 +504,14 @@ contains
 
    subroutine vdiff_bbl_configure(this, nx, ny, nz, form, cd, r_linear, hbbl, bg_vel, &
                                   thick_min, rino_cap, rho0, kv_bg)
-      !! Latch the MOM6 per-face bottom boundary layer (`bbl_per_face`) from
-      !! the bottom-drag configuration and size its workspace.  Called once
-      !! at configure, BEFORE `enter_data`, by `rdb_ocean_setup` when
-      !! `bbl_glue` is on.  MOM6 `set_visc_init` is the parameter map:
+      !! Latch the MOM6 per-face bottom boundary layer (`bbl_per_face`) from the bottom-drag
+      !! configuration and size its workspace. Called once at configure, before `enter_data`,
+      !! by `rdb_ocean_setup` when `bbl_glue` is on.
       !!
-      !!   * quadratic: `CDRAG = cd`, `LINEAR_DRAG = False`;
-      !!   * linear: `LINEAR_DRAG = True` with `CDRAG·DRAG_BG_VEL = r·hbbl`,
-      !!     the stress `r·hbbl·u` of roundabout's HBBL-distributed linear
-      !!     drag, so `CDRAG = r·hbbl/bg_vel` (needs `bg_vel > 0`);
-      !!   * `HBBL = hbbl`, `DRAG_BG_VEL = bg_vel`, `BBL_THICK_MIN =
-      !!     thick_min`, `KV = kv_bg`, `RiNo_mix = rino_cap`;
-      !!   * `BBL_USE_EOS = True` (mandatory in ALE mode),
-      !!     `CORRECT_BBL_BOUNDS = False`, `BBL_USE_TIDAL_BG = False`,
-      !!     `CHANNEL_DRAG = False`, `BODY_FORCE_DRAG = False`.
-      !!
-      !! A form with no drag (`cd <= 0` quadratic, `r <= 0` / `bg_vel <= 0`
-      !! linear) or `hbbl <= 0` leaves the glue OFF (`bbl_glue = .false.`)
-      !! and the caller's drag path untouched — there is no MOM6
-      !! bottom-drag law to port without a drag, and MOM6 has no HBBL-less
-      !! one.
+      !! Parameter map (MOM6 `set_visc_init`): quadratic `CDRAG = cd`; linear
+      !! `CDRAG = r·hbbl/bg_vel` (needs `bg_vel > 0`), so `CDRAG·DRAG_BG_VEL = r·hbbl`;
+      !! `HBBL = hbbl`, `KV = kv_bg`, `BBL_USE_EOS = True` (mandatory in ALE mode).
+      !! The glue is left off (`bbl_glue = .false.`) when the form has no drag or `hbbl <= 0`.
       class(ocean_vdiff_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, nz
          !! Cell-centred extents (ghosts included) of the workspace.
@@ -735,41 +557,15 @@ contains
    end subroutine vdiff_bbl_configure
 
    subroutine vdiff_set_viscous_bbl(grid, this, ms, eos, f_corner)
-      !! MOM6 `set_viscous_BBL` (the
-      !! `BOTTOMDRAGLAW` branch): the per-face bottom-boundary-layer
-      !! viscosity `kv_bbl_u/v` and thickness `bbl_thick_u/v` that the
-      !! vertical-friction glue reads.  Called ONCE per outer step, before
-      !! the stage loop, from the state at the start of the step — MOM6
-      !! calls it once per step, from `step_MOM_dynamics`, before the
-      !! predictor.  No-op unless `bbl_glue .and. bbl_per_face`.
+      !! MOM6 `set_viscous_BBL` (bottom-drag-law branch): fills the per-face BBL viscosity
+      !! `kv_bbl_u/v` and thickness `bbl_thick_u/v` read by the vertical-friction glue. Called
+      !! once per outer step before the predictor; a no-op unless `bbl_glue .and. bbl_per_face`.
+      !! Bed up: MOM6's `k = nz` is our `k = 1`.
       !!
-      !! Per face (bed up; MOM6 counts from the surface, so its `k = nz`
-      !! is our `k = 1`):
-      !!
-      !!   1. `h_at_vel`: harmonic mean of the two cells when the flow runs
-      !!      thin -> thick (`u·Δh >= 0`), else arithmetic;
-      !!      T and S at the face are plain averages of the two cells'
-      !!      CONCENTRATIONS (donor-substituted through `rdb_vl_column_conc`).
-      !!   2. `u_bbl`: the `h_at_vel`-weighted mean, over the bottom `HBBL`,
-      !!      of `sqrt(u² + v_at_u² + DRAG_BG_VEL²)` (`v_at_u` the masked
-      !!      thickness-weighted average of the four transverse faces,
-      !!      `set_v_at_u`); `u* = sqrt(CDRAG)·u_bbl`, or
-      !!      `sqrt(CDRAG)·DRAG_BG_VEL` for the linear law or an empty
-      !!      average.
-      !!   3. `h_N`: the stratification-limited thickness, integrating the
-      !!      density jump up from the bed until `h·Δρ` reaches
-      !!      `400·ρ₀·u*²/g` (Killworth & Edwards 1999 eq. 2.22), with
-      !!      `∂ρ/∂T`, `∂ρ/∂S` at the BBL-mean T/S and the
-      !!      bottom pressure `ρ₀·g·Σh` (no surface-pressure term).
-      !!   4. `bbl_thick = h_N/(1/2 + sqrt(1/4 + (2f·h_N/u*)²))` (rotation,
-      !!      Killworth & Edwards 1999 eq. 2.20), floored at `BBL_THICK_MIN`,
-      !!      capped at `HBBL/2` under kappa-shear.
-      !!   5. `kv_bbl = sqrt(CDRAG)·u*·bbl_thick` — the viscosity whose
-      !!      stress over `bbl_thick` is `CDRAG·u_bbl²`.
-      !!
-      !! A dry face gets `kv_bbl = 0`, `bbl_thick = HBBL`.  Open-boundary
-      !! faces are NOT given MOM6's zero-gradient projection: they read
-      !! their two cells like any interior face.
+      !! Thickness is stratification- and rotation-limited (Killworth & Edwards 1999, eqs 2.20,
+      !! 2.22), floored at `BBL_THICK_MIN`, capped at `HBBL/2` under kappa-shear;
+      !! `kv_bbl = sqrt(CDRAG)·u*·bbl_thick`. A dry face gets `kv_bbl = 0`, `bbl_thick = HBBL`.
+      !! Open-boundary faces read their cells like any interior face (no zero-gradient projection).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vdiff_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1087,19 +883,13 @@ contains
    end subroutine fill_bbl_constants
 
    subroutine vdiff_apply_tracers(grid, this, ms, dt, kt_source, ks_source)
-      !! Backward-Euler vertical diffusivity on every registered
-      !! tracer.  The tridiagonal solve runs on the stored
-      !! concentration `c` directly (identity rows on vanished layers).
-      !! `h_layer` is untouched.  Per-tracer
-      !! `do_vertical_diffusion` flag gates participation.
+      !! Backward-Euler vertical diffusivity on every registered tracer, solved on the
+      !! concentration `c` (identity rows on vanished layers). `h_layer` is untouched; each
+      !! tracer's `do_vertical_diffusion` flag gates participation.
       !!
-      !! Diffusivity dispatch:
-      !!   * Without `ks_source`, use `kt_source` or the scalar fallback
-      !!     for all tracers.
-      !!   * `ks_source` without `kt_source` is a programming error.
-      !!   * With both, factorize separately for temperature and for
-      !!     salinity plus passive tracers (MOM6 `Kd_salt` convention),
-      !!     reusing the same tridiagonal buffers.
+      !! Dispatch: without `ks_source`, `kt_source` (or the scalar fallback) serves all tracers.
+      !! `ks_source` without `kt_source` is a programming error. With both, temperature and
+      !! salinity-plus-passive tracers are factorized separately (MOM6 `Kd_salt` convention).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vdiff_t), intent(inout) :: this
       type(multilayer_state_t), intent(inout) :: ms
@@ -1286,18 +1076,13 @@ contains
 
    pure subroutine build_factorize_tracer_matrix(nx, ny, nz, use_harmonic, dt, kv_centre, &
                                                  h_layer, a_diag, b_diag, c_diag)
-      !! Build the backward-Euler tridiagonal per cell column and run the
-      !! Thomas forward factorization — the tracer-INDEPENDENT half of the
-      !! vertical-diffusion solve (depends only on kv/h/dt).  Run once per
-      !! stage; every registered tracer then reuses the factored
-      !! coefficients via `apply_factored_tracer`.
+      !! Build the backward-Euler tridiagonal per column and run the Thomas forward
+      !! factorization: the tracer-independent half of the solve (depends only on kv, h, dt).
+      !! Run once per stage; each tracer then reuses it via `apply_factored_tracer`.
       !!
-      !! `kv_centre(:, :, k)` is the diffusivity at the BOTTOM interface
-      !! of layer `k`; `kv_centre(:, :, nz+1)` is the surface interface.
-      !! On exit:
-      !!   a_diag = sub-diagonal (unchanged), for the per-tracer RHS sweep
-      !!   b_diag = the Thomas pivots (b(1) = raw diagonal, b(k>1) = denom)
-      !!   c_diag = super-diagonal already divided by its pivot
+      !! `kv_centre(:, :, k)` is the diffusivity at the bottom interface of layer `k`;
+      !! `kv_centre(:, :, nz+1)` the surface one. On exit `a_diag` is the unchanged
+      !! sub-diagonal, `b_diag` the Thomas pivots, `c_diag` the super-diagonal divided by its pivot.
       integer, intent(in) :: nx, ny, nz
       logical, intent(in) :: use_harmonic
       real(wp), intent(in) :: dt
@@ -1311,19 +1096,11 @@ contains
       real(wp) :: dz_face, alpha, beta, denom
       real(wp) :: hc, hm, hp
 
-      ! Vanishing-layer handling (load-bearing for conservation under
-      ! Fox-Kemper × windowed tracer advect): a thin z* surface layer can be
-      ! driven to h ≤ 0 on an intermediate RK2 stage by the combined FK +
-      ! resolved transport (Lagrangian, before the ALE remap).  The raw
-      ! 1/h in α/β would then go negative/Inf and corrupt the WHOLE column's
-      ! solve, dropping tracer mass.  We floor the per-layer thickness to
-      ! H_VANISHED in the denominators (the SAME h̃ apply_factored_tracer
-      ! uses) and ZERO the diffusive flux at any interface touching a
-      ! vanishing layer (h ≤ H_VANISHED) — so a collapsed layer is decoupled
-      ! (identity row) and its frozen tracer mass is preserved exactly,
-      ! while its thick neighbours conserve among themselves.  For
-      ! h ≫ H_VANISHED (sigma / double_gyre) h̃ = h and every interface is
-      ! active ⇒ bit-identical.
+      ! Vanishing layers (conservation under Fox-Kemper x windowed advection): a thin z*
+      ! surface layer can reach h <= 0 on an RK2 stage. Floor the thickness at H_VANISHED in
+      ! the denominators (the same h~ `apply_factored_tracer` uses) and zero the diffusive flux
+      ! at any interface touching a vanished layer, so that layer is an identity row and keeps
+      ! its frozen tracer mass. For h >> H_VANISHED the result is bit-identical.
       do concurrent(j=1:ny, i=1:nx) local(dz_face, alpha, beta, denom, k, hc, hm, hp)
          ! k = 1: bed BC (no flux below).  α uses the interface above
          ! layer 1 (= kv_centre(:, :, 2)).
@@ -1389,19 +1166,13 @@ contains
 
    pure subroutine apply_factored_tracer(nx, ny, nz, h_layer, c, &
                                          a_diag, b_diag, c_diag, rhs, budget)
-      !! Apply the pre-factored tridiagonal (from
-      !! `build_factorize_tracer_matrix`) to one tracer's CONCENTRATION: run
-      !! the Thomas RHS sweep + back-substitution against the stored pivots
-      !! and store `c_new`.  The matrix is weighted by the floored thickness
-      !! `h̃ = max(h, H_VANISHED)`, so Σ h̃·c is conserved and a layer at or
-      !! below `H_VANISHED` is an identity row that keeps its `c` exactly;
-      !! `h_layer` and the factored `a/b/c` are read-only (shared across
-      !! every tracer).
+      !! Apply the pre-factored tridiagonal (from `build_factorize_tracer_matrix`) to one
+      !! tracer's concentration: Thomas RHS sweep and back-substitution, storing `c_new`.
+      !! The matrix uses the floored thickness `h~ = max(h, H_VANISHED)`, so sum(h~ c) is
+      !! conserved and a layer at or below `H_VANISHED` keeps its `c` exactly. `h_layer` and
+      !! `a/b/c` are read-only, shared across tracers.
       !!
-      !! When `budget` is present, accumulate the per-cell increment
-      !! `h·c_new − h·c_old` into the contributor slot before overwriting
-      !! (two standalone products so the budget telescopes with the console
-      !! total).
+      !! With `budget` present, accumulate `h c_new - h c_old` into the contributor slot first.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(inout) :: c(nx, ny, nz)
@@ -1469,21 +1240,12 @@ contains
                                                  kv_bbl_face, bbl_thick_face, kv_bbl_bg, &
                                                  do_corner, kv_prandtl, kv_corner, &
                                                  zlevel_faces, k_top_face, k_bot_face)
-      !! Build + solve the tridiagonal system per face column.
-      !! `u_face` is either `u_face_x_layer` (`x_face = .true.`,
-      !! shape (nx+1, ny)) or `v_face_y_layer` (`x_face = .false.`,
-      !! shape (nx, ny+1)).  `h_layer` is cell-centred (nx, ny, nz)
-      !! and we average across the face direction to get the face
-      !! thickness.  `kv_centre` is the same cell-centred diffusivity
-      !! field used by the tracer kernel — we average it across the
-      !! face to get a face-located value at each interface.
+      !! Build and solve the tridiagonal system per face column. `u_face` is `u_face_x_layer`
+      !! (`x_face = .true.`) or `v_face_y_layer` (`.false.`). Face thickness and diffusivity
+      !! are averaged across the face from the cell-centred `h_layer` and `kv_centre`.
       !!
-      !! For wall faces (i = 1 / i = nx_cells+1 for x_face;
-      !! j = 1 / j = ny_cells+1 for y-face), there's no neighbour
-      !! cell to average with — we fall back to the single available
-      !! cell's thickness + diffusivity.  Mass through walls is
-      !! forced to zero by the continuity kernel anyway, so the
-      !! wall-face viscosity is only there to keep the system
+      !! At wall faces there is no neighbour, so the single available cell's values are used.
+      !! Continuity forces wall mass flux to zero, so the wall viscosity only keeps the system
       !! non-singular.
       integer, intent(in) :: nu, nv, nz
       integer, intent(in) :: nx_cells, ny_cells
@@ -1589,66 +1351,28 @@ contains
          !! (cheap FP insurance on a quantity the maximum principle
          !! already bounds to (0, 1]).  Present iff `do_remnant`.
       integer, intent(in) :: k_top_face(nu, nv)
-         !! `ms%k_top_u` / `k_top_v` — the index of the first layer that
-         !! is LIVE on BOTH sides of this face, `nz` wherever nothing
-         !! vanishes against the top.  The surface row of the column
-         !! solve, the ice-shelf top-drag diagonal fold and the
-         !! wind-stress RHS fold all sit on THIS row instead of on `nz`:
-         !! under a quasi-geopotential coordinate beneath a shelf the
-         !! rows above it are inert fillers, decoupled to the identity by
-         !! the `zlevel_faces` gates, so a `dt*lambda_top` added at `nz`
-         !! would damp a row that is not coupled to the ocean at all —
-         !! and the drag rate `lambda_top` is itself captured at
-         !! `k_top_face` by `rdb_ocean_top_drag`, so the two MUST agree.
-         !! With `k_top_face ≡ nz` every expression below is the one it
-         !! replaced, bit for bit.
+         !! `ms%k_top_u` / `k_top_v`: first layer LIVE on both sides of the face (`nz` where
+         !! nothing vanishes at the top). The surface row of the solve, the ice-shelf top-drag
+         !! diagonal and the wind-stress RHS sit on THIS row, not on `nz`: rows above a shelf are
+         !! inert fillers. `lambda_top` is captured at the same row by `rdb_ocean_top_drag`, so the
+         !! two must agree. With `k_top_face == nz` every expression is bit-identical to before.
       integer, intent(in) :: k_bot_face(nu, nv)
-         !! `ms%k_bot_u` / `k_bot_v` — the first layer LIVE on BOTH sides
-         !! of this face counting UP from the bed (`max` of its two
-         !! columns), `1` wherever nothing vanishes against the bed.  The
-         !! bed row of the column solve (no-flux-below BC, the implicit
-         !! bottom-drag diagonal fold and the `bbl_glue` piston) sits on
-         !! THIS row instead of on `k = 1`, and the rows below it — inert
-         !! `z_fixed` bed fillers — are the identity.  The drag rate
-         !! `lambda_bot` is itself captured at `k_bot_face` by
-         !! `ocean_bottom_drag_compute_tendencies`, so the two MUST agree.
-         !! The height-above-bed stack `zint` (BBL glue, upwind blend)
-         !! also starts accumulating here.  With `k_bot_face ≡ 1` every
-         !! expression below is the one it replaced, bit for bit.
+         !! `ms%k_bot_u` / `k_bot_v`: first layer LIVE on both sides of the face counting up from
+         !! the bed (`1` where nothing vanishes). The bed row (no-flux BC, implicit bottom-drag
+         !! fold, `bbl_glue` piston) sits on THIS row; rows below are identity. `lambda_bot` is
+         !! captured at the same row by `ocean_bottom_drag_compute_tendencies`, so the two must
+         !! agree. The height-above-bed stack `zint` starts here. With `k_bot_face == 1` every
+         !! expression is bit-identical to before.
       logical, intent(in) :: zlevel_faces
-         !! `[vcoord] zfixed_closed_faces` — z-level partial steps.
-         !!
-         !! Changes TWO things about the face column, and only when on
-         !! (`.false.` ⇒ every expression below is textually and
-         !! bit-identically what it has always been):
-         !!
-         !! 1. the face thickness becomes `min(h_L, h_R)` instead of the
-         !!    arithmetic (or MOM6-harmonic) mean — the standard
-         !!    partial-cell choice, and the one that makes "this layer is
-         !!    an inert FILLER on at least one side" visible locally as
-         !!    `hvel(k) <= H_VANISHED`;
-         !! 2. the tridiagonal coupling across an interface touching such
-         !!    a layer is CUT (`alpha = beta = 0`), and the layer's own
-         !!    row is forced to the identity.
-         !!
-         !! Without (2) an OPEN layer is frictionally coupled, every
-         !! single step, to the CLOSED layer above or below it — whose
-         !! velocity `mask_layer_velocities` has just zeroed — so the
-         !! wall acts as a spurious side drag instead of as free-slip.
-         !! The floor `max(hvel, H_VANISHED)` does not save it: it makes
-         !! the coupling huge-but-finite (`dt·nu/1.5e-4`), i.e. a rigid
-         !! glue to zero, which is the worst of the three options.
-         !!
-         !! This is the DYNAMIC twin of `metrics%open_u/open_v`: "filler
-         !! on either side" is `min(h_L,h_R) <= H_VANISHED` here and
-         !! `target_h <= H_VANISHED` on either side there, and under
-         !! `z_fixed` the two agree (η is absorbed by the first LIVE
-         !! layer).  It is derived locally rather than threaded as a 3-D
-         !! mask because this kernel is reached through four flat-impl
-         !! call sites and five dispatcher call sites, none of which sees
-         !! `ocean_metrics_t`, and a scalar costs nothing.
-         !! The equivalent tracer decoupling already exists, unconditionally,
-         !! in `build_factorize_tracer_matrix`.
+         !! `[vcoord] zfixed_closed_faces`: z-level partial steps. When `.true.` (default `.false.`
+         !! is bit-identical):
+         !! 1. face thickness is `min(h_L, h_R)` instead of the mean, so a layer that is an inert
+         !!    filler on either side shows as `hvel(k) <= H_VANISHED`;
+         !! 2. the coupling across an interface touching such a layer is cut (`alpha = beta = 0`)
+         !!    and that layer's row is the identity.
+         !! Without (2) an open layer is frictionally glued to a closed neighbour and acts as a
+         !! spurious side drag. The floor `max(hvel, H_VANISHED)` does not help: it gives a
+         !! huge-but-finite coupling, a rigid glue to zero. Dynamic twin of `metrics%open_u/open_v`.
       logical, intent(in) :: do_corner
          !! Add the corner-staggered viscosity to every face interface.
          !! Gated INSIDE the single DC (no split loop — NVHPC penalty);
@@ -1762,24 +1486,11 @@ contains
          end if
          d_min = min(-zcol_l, -zcol_r)
 
-         ! #178: the static bed index `kb` (`ms%k_bot_u/v`, filled once at
-         ! configure from the η=0 target) can be a vanished z_fixed bed
-         ! filler once a free-surface drawdown eats the nominal bed sliver
-         ! on the live run (`h <= H_VANISHED` on one or both sides of the
-         ! face) — `kb` itself never moves, so the bed BC / drag piston
-         ! placed there would be glued to a massless row and decoupled
-         ! from the live rows above by the `zlevel_faces` gates (visc_rem
-         ! = 1 exactly, no bottom drag reaches the water).  `kb_live` is
-         ! the first row at/above `kb` whose face thickness is LIVE by the
-         ! shared `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc` —
-         ! `ocean_bottom_drag_compute_tendencies` walks the SAME search so
-         ! the drag law samples the row the solver glues the BC to) —
-         ! fall back to `kb` itself when every row at/above it is vanished
-         ! (should not happen for a face with any live water, but keeps
-         ! the row index in-bounds).  Only the BED-BC ROW PLACEMENT moves
-         ! to `kb_live`; the height-above-bed accumulator (`zint`, gated
-         ! on `k >= kb`) keeps referencing the true physical bed `kb`,
-         ! unchanged.  `kb_live = kb` ⇒ bit-identical to the pre-#178 path.
+         ! #178: `kb` (`ms%k_bot_u/v`, set once at configure) can be a vanished z_fixed filler after
+         ! a free-surface drawdown, which would glue the bed BC to a massless row. `kb_live` is the
+         ! first row at or above `kb` that is LIVE by `rdb_blf_is_live` (the search
+         ! `ocean_bottom_drag_compute_tendencies` also uses), falling back to `kb`. Only the BC row
+         ! moves; the height-above-bed accumulator `zint` still uses the true bed `kb`.
          kb_live = kb
          do k = kb, nz
             if (rdb_blf_is_live(h_layer(i_left, j_below, k), h_layer(i_right, j_above, k), &
@@ -1909,18 +1620,11 @@ contains
                   b_k = b_k + dt*lam_ice
                   r_k = r_k + dt*lam_ice*ice_uref(i, j)
                end if
-               ! Surface wind-stress Neumann BC (MIRROR of MOM6 k=1): the
-               ! kinematic stress τ/ρ₀ is a RHS source, pre-normalized by
-               ! the face thickness, so with no interior coupling it reduces
-               ! EXACTLY to the explicit `du = dt·τ/(ρ₀·h_top)`.  `tau_face`
-               ! is masked by the face `min` of the two cells' wet mask (no
-               ! stress at a land face) and by `(1 − cover_face)` under an
-               ! ice shelf.  The cover factor is belt and braces — P2c
-               ! already zeroes `tau` on every covered face at its source
-               ! (`ocean_surface_stress_apply_cover`, face-for-face the same
-               ! OR rule as `top_drag_fill_face_cover_impl`) — kept so the
-               ! fold remains correct if a caller supplies `tau` after
-               ! the configure-time mask.
+               ! Surface wind-stress Neumann BC (MOM6 k=1 mirror): stress tau/rho0 is a RHS source
+               ! over the face thickness, reducing to the explicit `du = dt tau/(rho0 h_top)` with
+               ! no interior coupling. `tau_face` is masked to wet faces and by `(1 - cover_face)`
+               ! under an ice shelf; P2c already zeros `tau` under cover (kept in case `tau` is set
+               ! after configure).
                if (do_stress) then
                   wind_open = 1.0_wp
                   if (do_top) wind_open = 1.0_wp - cover_face(i, j)
@@ -1981,23 +1685,11 @@ contains
    end subroutine diffuse_velocity_columns_impl
 
    pure function face_thick(h_a, h_b, use_harmonic) result(dz)
-      !! Public only for the unit-test suite (no production module imports it);
-      !! ignore when developing production code in other modules.
-      !! Face-thickness for the vdiff implicit operator.
-      !!
-      !! When `use_harmonic = .false.` (default): arithmetic mean
-      !! `0.5 · (h_a + h_b)`.  Standard MOM6 / ROMS behaviour.
-      !!
-      !! When `use_harmonic = .true.`: harmonic mean
-      !! `2 · h_a · h_b / max(h_a + h_b, eps)`.  Better-conditioned
-      !! when one of `h_a`, `h_b` is small — arithmetic mean is
-      !! dominated by the thicker neighbour, generating stiff
-      !! tridiagonal coefficients at thin/vanishing layers.
-      !! Equivalent to arithmetic when `h_a = h_b`.
-      !!
-      !! Marked `pure` + `!$acc routine seq` so NVHPC can inline the
-      !! body into the `do concurrent` callers without descriptor
-      !! marshalling.
+      !! Public only for the unit-test suite; ignore it when developing production code.
+      !! Face thickness for the vdiff implicit operator. `use_harmonic = .false.` (default) gives
+      !! the arithmetic mean `0.5 (h_a + h_b)`. `.true.` gives the harmonic mean
+      !! `2 h_a h_b / max(h_a + h_b, eps)`, better conditioned when one neighbour is thin.
+      !! Marked `pure` and `!$acc routine seq` so NVHPC can inline it into `do concurrent` callers.
       !$acc routine seq
       real(wp), intent(in) :: h_a, h_b
       logical, intent(in) :: use_harmonic
@@ -2077,20 +1769,10 @@ contains
          h_arith = 0.5_wp*(hl_c + hr_c)
          h_delta = hr_c - hl_c
          hvel = h_harm
-         ! Upwind bias: only when the flow runs from the THICK side to the
-         ! THIN side does the near-bed face take the arithmetic (donor)
-         ! thickness.  Without this the harmonic mean over-suppresses
-         ! asymmetrically -- the reason bare-harmonic attempts regressed
-         ! (LAGRANGIAN_PGF_BUG.md 6.2).
-         !
-         ! `hvel_upwind = .false.` disables the blend (pure harmonic hvel).
-         ! The sign test keys on u itself, so at (near-)rest it flip-flops
-         ! faces between harmonic and arithmetic on ROUNDOFF-sign
-         ! velocities, collapsing the BBL glue at whichever faces flip —
-         ! measured ×200-800/stage residual amplification on the rest-state
-         ! reproducer (PGF_BUG.md §9.8).  MOM6 carries the same test and the
-         ! same hazard; it never bites there only because its state stays
-         ! at 1e-14.
+         ! Upwind bias: near-bed face takes the arithmetic (donor) thickness only for thick-to-thin
+         ! flow; otherwise the harmonic mean over-suppresses asymmetrically (LAGRANGIAN_PGF_BUG.md
+         ! 6.2). `hvel_upwind = .false.` disables the blend. Trap: the sign test keys on roundoff
+         ! velocities at rest, flip-flopping faces and collapsing the BBL glue (PGF_BUG.md §9.8).
          if (hvel_upwind .and. u_k*h_delta < 0.0_wp) then
             z2 = zacc
             botfn = 1.0_wp/(1.0_wp + 0.09_wp*z2*z2*z2*z2*z2*z2)
