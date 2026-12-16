@@ -22,6 +22,10 @@ module rdb_ice_cice_state
    !! `sicen` is stored although BL99 never changes it (a prescribed profile), so every tracer routine,
    !! the ITD and the restart are index-identical to the reference.
    !!
+   !! **Layering.**  This module is in `rdb_ice_core_objs`: `init` takes the horizontal extents as an
+   !! `ice_extents_t` (`rdb_ice_dims`; the ocean layer builds one from the grid with
+   !! `ice_extents_from_grid`), and nothing here uses the grid, the restart registry or `rdb_mem_report`.
+   !!
    !! **Coexistence with the SIS2 ice.**  The slot is composed into `ocean_sea_ice_t%cice` but is never
    !! initialised unless `scheme = "cice"` is selected; under `scheme = "sis2"` nothing here is
    !! allocated, mapped or registered.
@@ -44,7 +48,8 @@ module rdb_ice_cice_state
    !! transport result.  A ghost aggregate holds the aggregate of its own ghost state only when
    !! `include_ghosts = .true.`; otherwise ghosts need a halo exchange before anything reads them.
    !!
-   !! **Restart.**  `register_restart` adds the persistent arrays under the v2 tags (`ice_aicen`,
+   !! **Restart.**  `ice_cice_register_restart` (module `rdb_ice_restart_register`, ocean layer: the
+   !! registry type is not in the ice core) adds the persistent arrays under the v2 tags (`ice_aicen`,
    !! `ice_vicen`, `ice_vsnon`, `ice_Tsfcn`, and the rank-4 arrays as rank-3 slices `ice_qicen_k<n>`,
    !! `ice_sicen_k<n>`, `ice_qsnon_k<n>`), all optional, plus the version scalar `ice_state_version`
    !! (= `ICE_STATE_VERSION`, 2: Icepack layout; the SIS2 state is version 1 and carries
@@ -57,11 +62,8 @@ module rdb_ice_cice_state
    !! `MAX_RESTART_ENTRIES = 256` in `rdb_ocean_restart`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ocean_restart, only: restart_registry_t
-   use pic_strings, only: to_string
    use rdb_ice_params, only: ice_params_t
+   use rdb_ice_dims, only: ice_extents_t
    use rdb_ice_itd_params, only: ice_itd_bounds, ITD_BOUNDS_OK
    use rdb_ice_aggregate, only: ice_aggregate_state_impl
    use rdb_ice_seed, only: ice_seed_uniform_impl, ICE_SEED_OK, ICE_SEED_BAD_EXTENT
@@ -164,13 +166,12 @@ module rdb_ice_cice_state
       procedure, non_overridable :: enter_data => cice_state_enter_data
       procedure, non_overridable :: exit_data => cice_state_exit_data
       procedure, non_overridable :: bytes => cice_state_bytes
-      procedure, non_overridable :: register_restart => cice_state_register_restart
    end type ice_cice_state_t
 
 contains
 
-   subroutine cice_state_init(this, grid, p, ierr)
-      !! Allocate and zero the slot for `grid` and the parameter bundle `p`
+   subroutine cice_state_init(this, ext, p, ierr)
+      !! Allocate and zero the slot for the extents `ext` and the parameter bundle `p`
       !! (its `ncat`, `nilyr`, `nslyr`, category-bound knobs).  State arrays
       !! are zero, `aice0 = 1` (open water everywhere) and `hin_max` is built
       !! from `p%itd`; a zero state is NOT a thermodynamically valid ice state
@@ -178,7 +179,7 @@ contains
       !! `ice_state_seed_uniform` or read a restart before stepping.  `ierr` is
       !! `ICE_STATE_INIT_*`; on a non-zero value nothing is allocated.
       class(ice_cice_state_t), intent(inout) :: this
-      type(hgrid_t), intent(in) :: grid
+      type(ice_extents_t), intent(in) :: ext
       type(ice_params_t), intent(in) :: p
       integer, intent(out) :: ierr
 
@@ -198,19 +199,19 @@ contains
       end if
       if (this%is_init) call this%destroy()
 
-      nx = grid%nx_total
-      ny = grid%ny_total
+      nx = ext%nx
+      ny = ext%ny
       nc = p%ncat
       nl = p%nilyr
       ns = p%nslyr
       this%nx = nx
       this%ny = ny
-      this%nghost = grid%nghost
-      this%nx_phys = grid%nx_phys
-      this%ny_phys = grid%ny_phys
-      this%i_offset_global = grid%i_offset_global
-      this%j_offset_global = grid%j_offset_global
-      this%nx_global = grid%nx_global
+      this%nghost = ext%nghost
+      this%nx_phys = ext%nx_phys
+      this%ny_phys = ext%ny_phys
+      this%i_offset_global = ext%i_offset_global
+      this%j_offset_global = ext%j_offset_global
+      this%nx_global = ext%nx_global
       this%ncat = nc
       this%nilyr = nl
       this%nslyr = ns
@@ -319,31 +320,40 @@ contains
    end subroutine cice_state_exit_data_impl
 
    pure function cice_state_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the slot (one `arr_bytes` term per array).
+      !! Counted allocatable footprint of the slot (one term per array).  Counts with
+      !! `storage_size`: this module lives in `rdb_ice_core_objs`, which cannot use `arr_bytes`.
       class(ice_cice_state_t), intent(in) :: this
       integer(int64) :: nbytes
 
       nbytes = 0_int64
       if (.not. this%is_init) return
-      nbytes = arr_bytes(this%aicen) &
-               + arr_bytes(this%vicen) &
-               + arr_bytes(this%vsnon) &
-               + arr_bytes(this%Tsfcn) &
-               + arr_bytes(this%qicen) &
-               + arr_bytes(this%sicen) &
-               + arr_bytes(this%qsnon) &
-               + arr_bytes(this%aice0) &
-               + arr_bytes(this%aice) &
-               + arr_bytes(this%vice) &
-               + arr_bytes(this%vsno) &
-               + arr_bytes(this%aice_init) &
-               + arr_bytes(this%aicen_init) &
-               + arr_bytes(this%vicen_init) &
-               + arr_bytes(this%vsnon_init) &
-               + arr_bytes(this%Tsfcn_init) &
-               + arr_bytes(this%hin_max) &
-               + arr_bytes(this%ice_err)
+      nbytes = rb(size(this%aicen, kind=int64), storage_size(this%aicen)) &
+               + rb(size(this%vicen, kind=int64), storage_size(this%vicen)) &
+               + rb(size(this%vsnon, kind=int64), storage_size(this%vsnon)) &
+               + rb(size(this%Tsfcn, kind=int64), storage_size(this%Tsfcn)) &
+               + rb(size(this%qicen, kind=int64), storage_size(this%qicen)) &
+               + rb(size(this%sicen, kind=int64), storage_size(this%sicen)) &
+               + rb(size(this%qsnon, kind=int64), storage_size(this%qsnon)) &
+               + rb(size(this%aice0, kind=int64), storage_size(this%aice0)) &
+               + rb(size(this%aice, kind=int64), storage_size(this%aice)) &
+               + rb(size(this%vice, kind=int64), storage_size(this%vice)) &
+               + rb(size(this%vsno, kind=int64), storage_size(this%vsno)) &
+               + rb(size(this%aice_init, kind=int64), storage_size(this%aice_init)) &
+               + rb(size(this%aicen_init, kind=int64), storage_size(this%aicen_init)) &
+               + rb(size(this%vicen_init, kind=int64), storage_size(this%vicen_init)) &
+               + rb(size(this%vsnon_init, kind=int64), storage_size(this%vsnon_init)) &
+               + rb(size(this%Tsfcn_init, kind=int64), storage_size(this%Tsfcn_init)) &
+               + rb(size(this%hin_max, kind=int64), storage_size(this%hin_max)) &
+               + rb(size(this%ice_err, kind=int64), storage_size(this%ice_err))
    end function cice_state_bytes
+
+   pure function rb(n, bits) result(b)
+      !! Bytes of `n` elements of `bits` bits each.
+      integer(int64), intent(in) :: n
+      integer, intent(in) :: bits
+      integer(int64) :: b
+      b = n*int(bits, int64)/8_int64
+   end function rb
 
    subroutine ice_update_state(this, include_ghosts)
       !! Rebuild `aice, vice, vsno, aice0` from the category state: ONE
@@ -413,34 +423,5 @@ contains
          !$acc update device(this%aice0, this%aice, this%vice, this%vsno, this%ice_err)
       end if
    end subroutine ice_state_seed_uniform
-
-   subroutine cice_state_register_restart(this, reg)
-      !! Register the persistent arrays and the version scalar with the restart
-      !! registry under the v2 tags (module docstring).  Every entry is
-      !! `optional`.  Full local arrays: `ng = 0`, extents `(nx, ny)`.
-      class(ice_cice_state_t), target, intent(in) :: this
-      type(restart_registry_t), intent(inout) :: reg
-      integer :: k
-
-      if (.not. this%is_init) return
-      call reg%register_scalar("ice_state_version", this%state_version, optional=.true.)
-      call reg%register_3d("ice_aicen", this%aicen, 0, this%nx, this%ny, optional=.true.)
-      call reg%register_3d("ice_vicen", this%vicen, 0, this%nx, this%ny, optional=.true.)
-      call reg%register_3d("ice_vsnon", this%vsnon, 0, this%nx, this%ny, optional=.true.)
-      call reg%register_3d("ice_Tsfcn", this%Tsfcn, 0, this%nx, this%ny, optional=.true.)
-      do k = 1, this%nilyr
-         call reg%register_3d("ice_qicen_k"//to_string(k), this%qicen(:, :, :, k), 0, &
-                              this%nx, this%ny, optional=.true.)
-         call reg%register_3d("ice_sicen_k"//to_string(k), this%sicen(:, :, :, k), 0, &
-                              this%nx, this%ny, optional=.true.)
-      end do
-      do k = 1, this%nslyr
-         call reg%register_3d("ice_qsnon_k"//to_string(k), this%qsnon(:, :, :, k), 0, &
-                              this%nx, this%ny, optional=.true.)
-      end do
-      call reg%register_scalar("ice_ncat", this%ncat_tag, optional=.true.)
-      call reg%register_scalar("ice_nilyr", this%nilyr_tag, optional=.true.)
-      call reg%register_scalar("ice_nslyr", this%nslyr_tag, optional=.true.)
-   end subroutine cice_state_register_restart
 
 end module rdb_ice_cice_state

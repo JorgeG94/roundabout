@@ -32,7 +32,7 @@ module rdb_ice_flux_state
    !! | `frazil_vol, meltl` | new ice, lateral melt |
    !! | `dardg1dt, dardg2dt, dvirdgdt, opening` | ridging driver (D6.3) |
    !!
-   !! **Lifecycle.**  `init(grid, ncat)` allocates every array at the ghosted extent, zeroed.
+   !! **Lifecycle.**  `init(ext, ncat)` (`ext`: an `ice_extents_t`) allocates every array at the ghosted extent, zeroed.
    !! `enter_data` maps the COMPONENT arrays (never the aggregate type) with `copyin`, so the device
    !! holds defined zeros from the start; `exit_data` deletes them (per-step scratch, not restart
    !! state).  `bytes()` counts every array.
@@ -60,9 +60,7 @@ module rdb_ice_flux_state
    !! `scheme = "sis2"` nothing here is allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NTHX
+   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NTHX, ice_extents_t
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux, only: ice_flux_zero_impl, ice_flux_merge_impl, ice_save_init_impl, ice_snap_thermo_impl
    implicit none
@@ -197,11 +195,11 @@ module rdb_ice_flux_state
 
 contains
 
-   subroutine flux_init(this, grid, ncat, ierr)
-      !! Allocate and zero the slot for `grid` and `ncat` categories.  `ierr` is
+   subroutine flux_init(this, ext, ncat, ierr)
+      !! Allocate and zero the slot for the extents `ext` and `ncat` categories.  `ierr` is
       !! `ICE_FLUX_INIT_*`; on a non-zero value nothing is allocated.
       class(ice_flux_t), intent(inout) :: this
-      type(hgrid_t), intent(in) :: grid
+      type(ice_extents_t), intent(in) :: ext
       integer, intent(in) :: ncat
       integer, intent(out) :: ierr
 
@@ -213,14 +211,14 @@ contains
          return
       end if
       if (this%is_init) call this%destroy()
-      nx = grid%nx_total
-      ny = grid%ny_total
+      nx = ext%nx
+      ny = ext%ny
       nc = ncat
       this%nx = nx
       this%ny = ny
-      this%nghost = grid%nghost
-      this%nx_phys = grid%nx_phys
-      this%ny_phys = grid%ny_phys
+      this%nghost = ext%nghost
+      this%nx_phys = ext%nx_phys
+      this%ny_phys = ext%ny_phys
       this%ncat = nc
       allocate (this%fresh(nx, ny), source=0.0_wp)
       allocate (this%fsalt(nx, ny), source=0.0_wp)
@@ -363,51 +361,60 @@ contains
    end subroutine flux_exit_data_impl
 
    pure function flux_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the slot (one `arr_bytes` term per array).
+      !! Counted allocatable footprint of the slot (one term per array).  Counts with
+      !! `storage_size`: this module lives in `rdb_ice_core_objs`, which cannot use `arr_bytes`.
       class(ice_flux_t), intent(in) :: this
       integer(int64) :: nbytes
 
       nbytes = 0_int64
       if (.not. this%is_init) return
       nbytes = 0_int64 &
-               + arr_bytes(this%fresh) &
-               + arr_bytes(this%fsalt) &
-               + arr_bytes(this%fhocn) &
-               + arr_bytes(this%fswthru) &
-               + arr_bytes(this%fswthru_vis) &
-               + arr_bytes(this%evap) &
-               + arr_bytes(this%fsens) &
-               + arr_bytes(this%flat) &
-               + arr_bytes(this%flwout) &
-               + arr_bytes(this%fswabs) &
-               + arr_bytes(this%frazil_vol) &
-               + arr_bytes(this%meltt) &
-               + arr_bytes(this%meltb) &
-               + arr_bytes(this%meltl) &
-               + arr_bytes(this%congel) &
-               + arr_bytes(this%snoice) &
-               + arr_bytes(this%dardg1dt) &
-               + arr_bytes(this%dardg2dt) &
-               + arr_bytes(this%dvirdgdt) &
-               + arr_bytes(this%opening) &
-               + arr_bytes(this%thx) &
-               + arr_bytes(this%thxn) &
-               + arr_bytes(this%aice_th) &
-               + arr_bytes(this%vice_th) &
-               + arr_bytes(this%freshn) &
-               + arr_bytes(this%fsaltn) &
-               + arr_bytes(this%fhocnn) &
-               + arr_bytes(this%evapn) &
-               + arr_bytes(this%fsensn) &
-               + arr_bytes(this%flatn) &
-               + arr_bytes(this%flwoutn) &
-               + arr_bytes(this%fswabsn) &
-               + arr_bytes(this%melttn) &
-               + arr_bytes(this%meltbn) &
-               + arr_bytes(this%congeln) &
-               + arr_bytes(this%snoicen) &
+               + rb(size(this%fresh, kind=int64), storage_size(this%fresh)) &
+               + rb(size(this%fsalt, kind=int64), storage_size(this%fsalt)) &
+               + rb(size(this%fhocn, kind=int64), storage_size(this%fhocn)) &
+               + rb(size(this%fswthru, kind=int64), storage_size(this%fswthru)) &
+               + rb(size(this%fswthru_vis, kind=int64), storage_size(this%fswthru_vis)) &
+               + rb(size(this%evap, kind=int64), storage_size(this%evap)) &
+               + rb(size(this%fsens, kind=int64), storage_size(this%fsens)) &
+               + rb(size(this%flat, kind=int64), storage_size(this%flat)) &
+               + rb(size(this%flwout, kind=int64), storage_size(this%flwout)) &
+               + rb(size(this%fswabs, kind=int64), storage_size(this%fswabs)) &
+               + rb(size(this%frazil_vol, kind=int64), storage_size(this%frazil_vol)) &
+               + rb(size(this%meltt, kind=int64), storage_size(this%meltt)) &
+               + rb(size(this%meltb, kind=int64), storage_size(this%meltb)) &
+               + rb(size(this%meltl, kind=int64), storage_size(this%meltl)) &
+               + rb(size(this%congel, kind=int64), storage_size(this%congel)) &
+               + rb(size(this%snoice, kind=int64), storage_size(this%snoice)) &
+               + rb(size(this%dardg1dt, kind=int64), storage_size(this%dardg1dt)) &
+               + rb(size(this%dardg2dt, kind=int64), storage_size(this%dardg2dt)) &
+               + rb(size(this%dvirdgdt, kind=int64), storage_size(this%dvirdgdt)) &
+               + rb(size(this%opening, kind=int64), storage_size(this%opening)) &
+               + rb(size(this%thx, kind=int64), storage_size(this%thx)) &
+               + rb(size(this%thxn, kind=int64), storage_size(this%thxn)) &
+               + rb(size(this%aice_th, kind=int64), storage_size(this%aice_th)) &
+               + rb(size(this%vice_th, kind=int64), storage_size(this%vice_th)) &
+               + rb(size(this%freshn, kind=int64), storage_size(this%freshn)) &
+               + rb(size(this%fsaltn, kind=int64), storage_size(this%fsaltn)) &
+               + rb(size(this%fhocnn, kind=int64), storage_size(this%fhocnn)) &
+               + rb(size(this%evapn, kind=int64), storage_size(this%evapn)) &
+               + rb(size(this%fsensn, kind=int64), storage_size(this%fsensn)) &
+               + rb(size(this%flatn, kind=int64), storage_size(this%flatn)) &
+               + rb(size(this%flwoutn, kind=int64), storage_size(this%flwoutn)) &
+               + rb(size(this%fswabsn, kind=int64), storage_size(this%fswabsn)) &
+               + rb(size(this%melttn, kind=int64), storage_size(this%melttn)) &
+               + rb(size(this%meltbn, kind=int64), storage_size(this%meltbn)) &
+               + rb(size(this%congeln, kind=int64), storage_size(this%congeln)) &
+               + rb(size(this%snoicen, kind=int64), storage_size(this%snoicen)) &
                + 0_int64
    end function flux_bytes
+
+   pure function rb(n, bits) result(b)
+      !! Bytes of `n` elements of `bits` bits each.
+      integer(int64), intent(in) :: n
+      integer, intent(in) :: bits
+      integer(int64) :: b
+      b = n*int(bits, int64)/8_int64
+   end function rb
 
    subroutine ice_flux_zero(flux)
       !! Zero every accumulator and every per-category output, ghosts included, in

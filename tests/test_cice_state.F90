@@ -32,6 +32,8 @@ module test_cice_state
    use rdb_ice_seed, only: ICE_SEED_OK, ICE_SEED_BAD_ARG
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state, ice_state_seed_uniform, &
                                  ICE_STATE_VERSION, ICE_STATE_INIT_BAD_PARAMS
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_restart_register, only: ice_cice_register_restart
    implicit none
    private
 
@@ -74,7 +76,7 @@ contains
       if (present(nilyr_in)) nl = nilyr_in
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, nc, nl, 1)
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
    end subroutine make_state
 
    pure function tol_for(scale) result(t)
@@ -148,7 +150,7 @@ contains
 
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, 9, 4, 1)   ! ncat > ICE_NCAT_MAX
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
       call check(error, ierr, ICE_STATE_INIT_BAD_PARAMS, "ncat beyond the compile-time bound is refused")
       if (allocated(error)) return
       call check(error,.not. st%is_init .and. .not. allocated(st%aicen), "nothing allocated on refusal")
@@ -671,7 +673,7 @@ contains
       call make_state(st, ierr)
       call check(error, ierr, 0, "init")
       if (allocated(error)) return
-      call st%register_restart(reg)
+      call ice_cice_register_restart(st, reg)
  call check(error, reg%n, 1 + 4 + 2*NILYR + 1 + 3, "entry count: version + 4 + qicen/sicen per layer + qsnon + 3 structure scalars")
       if (allocated(error)) goto 900
       call check(error, trim(reg%entries(1)%tag) == "ice_state_version" .and. reg%entries(1)%rank == 0, &
@@ -750,8 +752,8 @@ contains
             end do
          end do
       end do
-      call a%register_restart(ra)
-      call b%register_restart(rb)
+      call ice_cice_register_restart(a, ra)
+      call ice_cice_register_restart(b, rb)
       call decomp_init(d, NXP, NYP, 1, 1, 0)
       meta%nghost = NG
       open (newunit=lun, file=FN, status="replace")

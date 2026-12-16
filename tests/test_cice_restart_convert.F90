@@ -28,6 +28,8 @@ module test_cice_restart_convert
                                       ice_convert_report_t, ICE_CONV_OK, ICE_CONV_NONFINITE, &
                                       ICE_CONV_NEGATIVE, ICE_CONV_BAD_EXTENT
    use rdb_ice_cice_state, only: ice_cice_state_t, ICE_STATE_VERSION
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_restart_register, only: ice_cice_register_restart
    use rdb_ice_cice_restart, only: ice_legacy_t, ice_cice_restart_resume, ICE_RESUME_V2, &
                                    ICE_RESUME_CONVERTED, ICE_RESUME_COLD, ICE_RESUME_FAILED
    implicit none
@@ -798,7 +800,7 @@ contains
       real(wp) :: t
       integer :: step, osc, ierr
 
-      call st%register_restart(rn)
+      call ice_cice_register_restart(st, rn)
       call lg%register_restart(rl)
       call ocean_restart_read_local(fn, rn, d, meta, t, step, osc, ierr)
       if (ierr /= 0) error stop "read_start: run registry read"
@@ -875,7 +877,7 @@ contains
 
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
       p = params()
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
       call check(error, ierr, 0, "slot init")
       if (allocated(error)) return
       call decomp_init(d, NXP, NYP, 1, 1, 0)
@@ -919,7 +921,7 @@ contains
 
       ! ---- (2) v2 file written from the converted slot; SIS2 tags present TOO: v2 must win ----
       call rw%clear()
-      call st%register_restart(rw)
+      call ice_cice_register_restart(st, rw)
       call reg_sis2(rw, lw, "")
       call write_reg(FN, rw, d, meta, ierr)
       if (allocated(error)) goto 900
@@ -927,7 +929,7 @@ contains
       block
          type(ice_cice_state_t), target :: st2
          type(ice_legacy_t), target :: l2
-         call st2%init(g, p, ierr)
+         call st2%init(ice_extents_from_grid(g), p, ierr)
          call l2%init(NX, NY, 3, 4, NG)
          call read_start(FN, st2, l2, d, meta, TF, status, rep)
          if (allocated(error)) goto 900
@@ -946,7 +948,7 @@ contains
       block
          type(ice_cice_state_t), target :: st3
          type(ice_legacy_t), target :: l3
-         call st3%init(g, p, ierr)
+         call st3%init(ice_extents_from_grid(g), p, ierr)
          call l3%init(NX, NY, 3, 4, NG)
          st3%aicen = 0.9_wp
          st3%state_version = 1.0_wp
@@ -1014,7 +1016,7 @@ contains
       call rw%clear()
       call reg_sis2(rw, lw, "")
       call write_reg(FN, rw, d, meta, ierr)
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
       call lr%init(NX, NY, 3, 4, NG + 1)
       call read_start(FN, st, lr, d, meta, TF, status, rep)
       if (allocated(error)) return
@@ -1025,7 +1027,7 @@ contains
       call lr%destroy()
 
       ! partial v2: version + aicen only
-      call a%init(g, p, ierr)
+      call a%init(ice_extents_from_grid(g), p, ierr)
       call rw%clear()
       call rw%register_scalar("ice_state_version", a%state_version)
       call rw%register_3d("ice_aicen", a%aicen, 0, NX, NY)
@@ -1034,14 +1036,14 @@ contains
       ! structure mismatch
       a%nilyr_tag = 6.0_wp
       call rw%clear()
-      call a%register_restart(rw)
+      call ice_cice_register_restart(a, rw)
       call write_reg(FN, rw, d, meta, ierr)
       call try_v2(error, "nilyr mismatch")
       a%nilyr_tag = real(NILYR, wp)
       ! newer version
       a%state_version = 3.0_wp
       call rw%clear()
-      call a%register_restart(rw)
+      call ice_cice_register_restart(a, rw)
       call write_reg(FN, rw, d, meta, ierr)
       call try_v2(error, "version 3")
       call a%destroy()
@@ -1055,7 +1057,7 @@ contains
       subroutine try_sis2(err, what)
          type(error_type), allocatable, intent(inout) :: err
          character(len=*), intent(in) :: what
-         call st%init(g, p, ierr)
+         call st%init(ice_extents_from_grid(g), p, ierr)
          call lr%init(NX, NY, 3, 4, NG)
          call read_start(FN, st, lr, d, meta, TF, status, rep)
          if (.not. allocated(err)) call check(err, status, ICE_RESUME_FAILED, what//": refused")
@@ -1070,7 +1072,7 @@ contains
          character(len=*), intent(in) :: what
          type(ice_cice_state_t), target :: b
          type(ice_legacy_t), target :: l
-         call b%init(g, p, ierr)
+         call b%init(ice_extents_from_grid(g), p, ierr)
          call l%init(NX, NY, 3, 4, NG)
          call read_start(FN, b, l, d, meta, TF, status, rep)
          if (.not. allocated(err)) call check(err, status, ICE_RESUME_FAILED, what//": refused")

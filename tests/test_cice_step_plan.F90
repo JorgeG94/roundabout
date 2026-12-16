@@ -21,6 +21,8 @@ module test_cice_step_plan
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ice_q_from_T, ice_qsno_from_T, &
                              ice_salinity_profile, ICE_ADVECT_UPWIND
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_restart_register, only: ice_cice_register_restart, ice_work_register_restart
    use rdb_ice_flux_state, only: ice_flux_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_sw_wiring, only: ice_sw_wiring_cleanup
@@ -403,10 +405,10 @@ contains
       call wd%g%init(NXP, NYP, ng, 1000.0_wp, 1000.0_wp)
       wd%p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NIL, 1)
       wd%p%transport%advection = ICE_ADVECT_UPWIND
-      call wd%st%init(wd%g, wd%p, ierr)
+      call wd%st%init(ice_extents_from_grid(wd%g), wd%p, ierr)
       call check(error, ierr, 0, "state init")
       if (allocated(error)) return
-      call wd%fx%init(wd%g, NCAT, ierr)
+      call wd%fx%init(ice_extents_from_grid(wd%g), NCAT, ierr)
       call check(error, ierr, 0, "flux init")
       if (allocated(error)) return
       call wd%rad%init(wd%st%nx, wd%st%ny, NCAT, NIL, ierr)
@@ -1169,8 +1171,8 @@ contains
       end do
       call pull_state(wa%st, wa%fx)      ! the writer is host I/O: pull first
       call pull_work(wa%wk)
-      call wa%st%register_restart(ra)
-      call wa%wk%register_restart(ra)
+      call ice_cice_register_restart(wa%st, ra)
+      call ice_work_register_restart(wa%wk, ra)
       call decomp_init(d, NXP, NYP, 1, 1, 0)
       meta%nghost = NG
       open (newunit=lun, file=FN, status="replace")
@@ -1201,8 +1203,8 @@ contains
       wb%st%aicen = 0.0_wp
       wb%wk%tau_x = 0.0_wp
       wb%wk%tau_y = 0.0_wp
-      call wb%st%register_restart(rb)
-      call wb%wk%register_restart(rb)
+      call ice_cice_register_restart(wb%st, rb)
+      call ice_work_register_restart(wb%wk, rb)
       call ocean_restart_read_local(FN, rb, d, meta, t, step_r, osc, ierr)
       call check(error, ierr, 0, "restart read")
       if (.not. allocated(error)) then

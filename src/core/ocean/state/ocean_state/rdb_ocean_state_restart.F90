@@ -3,6 +3,7 @@ submodule(rdb_ocean_state) rdb_ocean_state_restart
    !! `rdb_ocean_state.F90`, because it is the D->H pull side; see it for the public interface).
    use rdb_ice_cice_restart, only: ice_legacy_t, ice_cice_restart_resume, ICE_RESUME_V2, ICE_RESUME_FAILED, ICE_RESUME_COLD
    use rdb_ice_restart_convert, only: ice_convert_report_t
+   use rdb_ice_restart_register, only: ice_cice_register_restart
 #ifndef RDB_NO_NETCDF
    use netcdf, only: nf90_open, nf90_close, nf90_inq_varid, nf90_inquire_variable, nf90_inquire_dimension, &
                      nf90_nowrite, nf90_noerr
@@ -577,7 +578,7 @@ contains
 
       ! --- CICE-port ice state (v2 tags, `ice_state_version`): only when the
       !     slot is live, i.e. `scheme = "cice"`; never under "sis2". ---
-      if (state%ice%cice%is_init) call state%ice%cice%register_restart(reg)
+      if (state%ice%cice%is_init) call ice_cice_register_restart(state%ice%cice, reg)
       ! The run slots of the same scheme: the persistent centre ice-ocean stress and the
       ! mid-window flux averager.
       if (state%icec%is_init) call state%icec%register_restart(reg)

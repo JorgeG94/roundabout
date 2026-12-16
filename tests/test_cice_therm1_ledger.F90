@@ -17,6 +17,7 @@ module test_cice_therm1_ledger
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK, ice_q_from_T, ice_qsno_from_T, &
                              ice_salinity_profile
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
    use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
    use rdb_ice_therm1, only: ice_step_therm1
@@ -59,10 +60,10 @@ contains
 
       call g%init(1, 1, NG, 1000.0_wp, 1000.0_wp)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NIL, 1)
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
       call check(error, ierr, 0, "state init")
       if (allocated(error)) return
-      call fx%init(g, NCAT, ierr)
+      call fx%init(ice_extents_from_grid(g), NCAT, ierr)
       call check(error, ierr, 0, "flux init")
       if (allocated(error)) return
       call ice_salinity_profile(NIL, p%c%saltmax, p%c%min_salin, Sp)
