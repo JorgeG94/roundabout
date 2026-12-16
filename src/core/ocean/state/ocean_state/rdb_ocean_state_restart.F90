@@ -14,27 +14,14 @@ contains
 
    module subroutine ocean_state_build_restart_registry(state, grid, reg)
       !!Walk the ocean god state and register every field that must checkpoint for a bit-exact
-      !!step-(N+1) resume.
-      !!
-      !!Always registered: barotropic `h`, `u_face_x`, `v_face_y`; multilayer `h_layer`,
-      !!`u/v_face_x/y_layer`; every `tracers(:)%c`. Registered when allocated: `vmix%bl_depth`,
-      !!`vmix%kv` (read before recomputed), the `epbl` and `kshear` diagnostics, `ml_rho_layer`
-      !!(skipped on slow steps), `bc%eta_old_chapman_*`, `bc%tres_*`, and the cavity and
-      !!ice-coupling carried state (see the body).
-      !!
-      !!Excluded on purpose:
-      !!   * `Q_heat`/`Q_salt` as derived views, unless the surface-flux component is on.
-      !!   * RK saves and barotropic accumulators (step-internal, re-zeroed each step).
-      !!   * `bt_H_ref` and the cavity draft `metrics%z_draft`: rebuilt at configure from the input
-      !!     (a saved draft would be ambiguous against the input, and `bt_H_ref = b - z_draft` must
-      !!     move with it).
-      !!   * `vcoord` target_h and z_ref, `w_interface`, `mass_flux_*` (recomputed per stage), and
-      !!     the diag MEAN/MAX windows (reset on restart by design).
-      !!   * The unused `ocean_obc_t` scaffold: `update self` on its host-only buffers would crash
-      !!     on GPU.
-      !!
-      !!A slot joins with `reg%register_2d` / `register_3d` / `register_scalar` (or
-      !!`register_full_3d`). Entries are required on read unless `optional=.true.`. Read runs before
+      !!step-(N+1) resume: barotropic `h`, `u_face_x`, `v_face_y`; multilayer `h_layer`,
+      !!`u/v_face_x/y_layer`; every `tracers(:)%c`; and the allocated extras in the body (`vmix%kv`
+      !!is read before it is recomputed, so it must persist).
+      !!Excluded: `Q_heat`/`Q_salt` views (unless the surface flux is on), RK saves, barotropic
+      !!accumulators, `bt_H_ref` and `metrics%z_draft` (rebuilt from the input at configure),
+      !!per-stage `mass_flux_*`, and the unused `ocean_obc_t` scaffold (`update self` on its
+      !!host-only buffers crashes on GPU). A slot joins with `reg%register_2d`/`_3d`/`_scalar`;
+      !!entries are required on read unless `optional=.true.`. Read runs before
       !!`ocean_state_enter_data`; same-decomposition resume only.
       type(ocean_state_t), intent(in), target :: state
       type(hgrid_t), intent(in) :: grid
@@ -909,8 +896,8 @@ contains
    end subroutine convert_legacy_tracer_content
 
    pure function restart_mismatch_kind(code) result(kind)
-      !! Map the check-decomp ierr code (INTERNAL 1/2/3 convention, see `ocean_restart_check_decomp`)
-      !! to a human-readable kind for the legacy `error stop` message.
+      !! Map the check-decomp ierr code (INTERNAL 1/2/3 convention, see
+      !! `ocean_restart_check_decomp`) to a human-readable kind for the legacy `error stop` message.
       integer, intent(in) :: code
       character(len=:), allocatable :: kind
       select case (code)
