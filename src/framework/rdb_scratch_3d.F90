@@ -31,10 +31,12 @@ module rdb_scratch_3d
    !!   2. **One GPU-mapping site.**  `enter_data` / `exit_data` live on the type, so every slot
    !!      inherits the mapping.
    !!
-   !! Device contract: `enter_data` attaches with `copyin` of the HOST payload (zero from `init`,
-   !! or what a warm-restart read restored), so a buffer whose producer is SKIPPED for a step
-   !! reads as zero on every toolchain and a checkpointed buffer keeps its restored value (gate:
-   !! `tests/test_scratch_3d_device.F90`).
+   !! Device contract: after `enter_data` the device copy holds zero, so a buffer whose producer
+   !! is SKIPPED for a step reads as zero on every toolchain; a buffer that called
+   !! `keep_host_payload` instead holds its HOST payload (zero, or what a warm-restart read restored
+   !! before the map), so a checkpointed buffer keeps its restored value.  Default buffers are mapped
+   !! `create` and zeroed on the device (`rdb_lazy_fill`): their host copy is never written and is
+   !! undefined on an offload build until an `update self`.  Gate: `tests/test_scratch_3d_device.F90`.
    use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
@@ -92,8 +94,8 @@ module rdb_scratch_3d
 contains
 
    subroutine scratch_3d_buffer_init(this, n1, n2, n3, name)
-      !! Allocate the storage at (n1, n2, n3).  Zero-filled on a build without OpenACC; on the
-      !! offload build the host pages are left untouched and `enter_data` zeroes the DEVICE copy
+      !! Allocate the storage at (n1, n2, n3).  Zero-filled on a build that does not offload; on the
+      !! offload build (`RDB_GPU_OFFLOAD`) the host pages are left untouched and `enter_data` zeroes the DEVICE copy
       !! (see `host_payload` / `keep_host_payload` for buffers whose host payload matters).
       class(scratch_3d_buffer_t), intent(inout) :: this
       integer, intent(in) :: n1, n2, n3
@@ -140,10 +142,11 @@ contains
    end subroutine scratch_3d_buffer_enter_data
 
    subroutine scratch_3d_buffer_enter_data_impl(this)
-      !! Attach the scratch payload to the device holding the HOST payload: zero from `init`
-      !! (`allocate(..., source = 0.0_wp)`), or whatever a warm-restart read restored before the
-      !! map.  The zero half is a contract: a consumer whose producer was SKIPPED this step must
-      !! read zero on a cold start on BOTH toolchains.  `type(...)` (not `class`) dummy on purpose:
+      !! Attach the scratch payload to the device: zeroed there (`create` + `device_fill`) by
+      !! default, or the HOST payload (`copyin`) for a buffer that called `keep_host_payload`, i.e.
+      !! zero on a cold start or whatever a warm-restart read restored before the map.  The zero is a
+      !! contract: a consumer whose producer was SKIPPED this step must read zero on a cold start on
+      !! every toolchain.  `type(...)` (not `class`) dummy on purpose:
       !! a by-reference non-polymorphic dummy aliases the heap object, so `copyin(this%data)`
       !! attaches against a heap base (no polymorphic stack box for AMD to reject).
       !!

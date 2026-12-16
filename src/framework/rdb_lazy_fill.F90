@@ -11,9 +11,15 @@ module rdb_lazy_fill
    !! The pair below gives exactly the old contents on either build:
    !!
    !!   * `alloc_fill(a, v)`, right after `allocate(a)` (no `source=`): fills the HOST array on a
-   !!     build without OpenACC, where the host copy IS the array; a no-op on the offload build.
+   !!     build that does not offload, where the host copy IS the array; a no-op on the offload build.
    !!   * `device_fill(a, v)`, right after `!$acc enter data create(a)`: fills the DEVICE copy on the
-   !!     offload build (a `do concurrent` over the present array); a no-op without OpenACC.
+   !!     offload build (a `do concurrent` over the present array); a no-op otherwise.
+   !!
+   !! "Offload build" is `RDB_GPU_OFFLOAD` (cmake/compiler_flags.cmake), NOT `_OPENACC`: the OpenMP
+   !! offload builds (NVHPC `-stdpar=gpu -mp=gpu`, LLVM Flang `--offload-arch`, ifx `spir64`) do not
+   !! define `_OPENACC`, yet the `!$acc` -> `!$omp` translation turns `create` into `map(alloc:)`, so
+   !! they need the device fill; and NVHPC `-acc=multicore` defines `_OPENACC` but shares one copy,
+   !! so it needs the host fill (an array no `enter_data` ever maps is still initialised there).
    !!
    !! So the device starts from the values `source=` + `copyin` gave it, bit for bit, and the host
    !! twin stays untouched.  Use it only for arrays the HOST never reads or writes between the
@@ -68,64 +74,64 @@ contains
    ! ---- alloc_fill: host fill on the build without OpenACC ---------------------------------------
 
    subroutine alloc_fill_r1(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       real(wp), intent(inout), contiguous :: a(:)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine alloc_fill_r1
 
    subroutine alloc_fill_r2(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       real(wp), intent(inout), contiguous :: a(:, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine alloc_fill_r2
 
    subroutine alloc_fill_r3(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       real(wp), intent(inout), contiguous :: a(:, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine alloc_fill_r3
 
    subroutine alloc_fill_r4(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       real(wp), intent(inout), contiguous :: a(:, :, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine alloc_fill_r4
 
    subroutine alloc_fill_i1(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       integer, intent(inout), contiguous :: a(:)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine alloc_fill_i1
 
    subroutine alloc_fill_i2(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       integer, intent(inout), contiguous :: a(:, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine alloc_fill_i2
 
    subroutine alloc_fill_i3(a, v)
-      !! Host fill without OpenACC; no-op on the offload build.
+      !! Host fill unless the build offloads (`RDB_GPU_OFFLOAD`); no-op on the offload build.
       integer, intent(inout), contiguous :: a(:, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifndef _OPENACC
+#ifndef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine alloc_fill_i3
@@ -133,64 +139,64 @@ contains
    ! ---- device_fill: device fill on the offload build --------------------------------------------
 
    subroutine device_fill_r1(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       real(wp), intent(inout), contiguous :: a(:)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine device_fill_r1
 
    subroutine device_fill_r2(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       real(wp), intent(inout), contiguous :: a(:, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine device_fill_r2
 
    subroutine device_fill_r3(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       real(wp), intent(inout), contiguous :: a(:, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine device_fill_r3
 
    subroutine device_fill_r4(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       real(wp), intent(inout), contiguous :: a(:, :, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       real(wp), intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_r(size(a), a, v)
 #endif
    end subroutine device_fill_r4
 
    subroutine device_fill_i1(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       integer, intent(inout), contiguous :: a(:)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine device_fill_i1
 
    subroutine device_fill_i2(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       integer, intent(inout), contiguous :: a(:, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine device_fill_i2
 
    subroutine device_fill_i3(a, v)
-      !! Device fill of a `create`-mapped array on the offload build; no-op without OpenACC.
+      !! Device fill of a `create`-mapped array on the offload build (`RDB_GPU_OFFLOAD`); no-op otherwise.
       integer, intent(inout), contiguous :: a(:, :, :)  ! assumed-shape-ok: host shim, forwards a whole contiguous array
       integer, intent(in) :: v
-#ifdef _OPENACC
+#ifdef RDB_GPU_OFFLOAD
       call fill_flat_i(size(a), a, v)
 #endif
    end subroutine device_fill_i3
