@@ -4,7 +4,6 @@
     python3 tools/check_comment_length.py [paths...]          # default: src app tests benchmarks
     python3 tools/check_comment_length.py --max-lines 7 src
     python3 tools/check_comment_length.py --sort length --per-file src/core/ice
-    python3 tools/check_comment_length.py --baseline tools/comment_length_baseline.json  # pre-commit
 
 A comment block is a run of consecutive full-line comments: `!` comments and
 `!!` FORD docstrings alike, so a `!` header that runs straight into a `!!`
@@ -24,16 +23,10 @@ paragraph of a long docstring is measured on its own.
 Prints `file:start-end: N lines` (`[header]` marked) for each block over its
 limit and exits 1 when there is at least one. Build trees, .git and
 tmp_local_artifacts are skipped.
-
-With --baseline (the pre-commit hook), the over-limit blocks recorded per file
-in the baseline are tolerated: a file fails only when it has more of them, or
-more comment lines in them, than its entry (a file with no entry allows none).
-The baseline is a ratchet: lower it after a cleanup with --write-baseline.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import signal
 import sys
@@ -131,10 +124,6 @@ def main(argv: list[str]) -> int:
                     help='order of the listing (default: file, then line)')
     ap.add_argument('--per-file', action='store_true',
                     help='after the listing, count the long blocks per file, most first')
-    ap.add_argument('--baseline', type=Path,
-                    help='JSON of tolerated over-limit blocks per file; fail only on growth')
-    ap.add_argument('--write-baseline', type=Path,
-                    help='record the current over-limit blocks per file to this JSON and exit 0')
     args = ap.parse_args(argv)
 
     hits = []  # (path, start, end, length, is_header)
@@ -147,48 +136,6 @@ def main(argv: list[str]) -> int:
             is_header = (start, end) in headers
             if length > (args.header_lines if is_header else args.max_lines):
                 hits.append((f.as_posix(), start, end, length, is_header))
-
-    per_file: dict[str, list[int]] = {}
-    for h in hits:
-        entry = per_file.setdefault(h[0], [0, 0])
-        entry[0] += 1
-        entry[1] += h[3]
-
-    if args.write_baseline:
-        data = {path: {'blocks': c, 'lines': n} for path, (c, n) in sorted(per_file.items())}
-        args.write_baseline.write_text(json.dumps(data, indent=1) + '\n')
-        print(f'check_comment_length: wrote {len(data)} file(s), {len(hits)} block(s) to {args.write_baseline}')
-        return 0
-
-    if args.baseline:
-        base = json.loads(args.baseline.read_text())
-        grew, shrank = [], []
-        for path, (c, n) in sorted(per_file.items()):
-            b = base.get(path, {'blocks': 0, 'lines': 0})
-            if c > b['blocks'] or n > b['lines']:
-                grew.append(f"{path}: {c} block(s), {n} lines over the limit (baseline {b['blocks']}, {b['lines']})")
-        for f in sources(args.paths):
-            path = f.as_posix()
-            b = base.get(path)
-            c, n = per_file.get(path, [0, 0])
-            if b and (c < b['blocks'] or n < b['lines']):
-                shrank.append(path)
-        hits = [h for h in hits if any(g.startswith(h[0] + ':') for g in grew)]
-        if args.sort == 'length':
-            hits.sort(key=lambda h: (-h[3], h[0], h[1]))
-        for path, start, end, length, is_header in hits:
-            print(f'{path}:{start}-{end}: {length} lines' + (' [header]' if is_header else ''))
-        for g in grew:
-            print(g)
-        if shrank:
-            print(f'check_comment_length: {len(shrank)} file(s) now below the baseline; lower it with '
-                  f'--write-baseline {args.baseline}')
-        if grew:
-            print(f'check_comment_length: {len(grew)} file(s) grew past the baseline: shorten the blocks listed '
-                  f'({args.max_lines} lines, {args.header_lines} for a module header; FORTRAN_STYLE.md)')
-            return 1
-        print('check_comment_length: no file past its baseline')
-        return 0
 
     if args.sort == 'length':
         hits.sort(key=lambda h: (-h[3], h[0], h[1]))
