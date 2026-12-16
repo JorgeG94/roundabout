@@ -2,154 +2,33 @@
 !! upwind or incremental-remapping advection, conservation test, unpack,
 !! post-transport state update.
 module rdb_ice_transport_cice
-   !! Roundabout-original driver (no upstream ancestry; the kernels it calls
-   !! carry their own attribution).  Donor-cell advection: Lipscomb and Hunke
-   !! (2004, Mon. Wea. Rev. 132 1341) for the tracer hierarchy it carries; the
-   !! remap branch is the incremental remapping of Dukowicz and Baumgardner
-   !! (2000, J. Comput. Phys. 160 318) and Lipscomb and Hunke (2004).
+   !! Roundabout-original driver for donor-cell and incremental-remapping
+   !! advection (Lipscomb and Hunke 2004; Dukowicz and Baumgardner 2000).
+   !! `ice_step_transport` validates configuration, checks face CFL, packs,
+   !! checks inputs, advects into a second workspace, checks results, then
+   !! unpacks owned cells. Fatal errors leave the state unadvanced and are
+   !! reported in both the cell error word and `res%ierr`.
    !!
-   !! **What one call does** (`ice_step_transport`, in this order; every step
-   !! is one device launch over the cells, no host loop over cells, no
-   !! transfer of fields):
+   !! The remap path requires its corner metrics, a remap workspace and three
+   !! ghost cells; packed state and mask need two valid rings. Upwind needs
+   !! one ring. See `rdb_ice_remap_geom` and the procedure docstrings for
+   !! exact input windows. Outputs update owned cells only: refresh ghosts
+   !! before reading them. Face velocities must be finite even over land;
+   !! CFL violations are refused, never clamped.
    !!
-   !! 0. host: the configuration (`advection`, counts, range, tracer table) is
-   !!    checked before any launch;
-   !! 1. ALWAYS: face copy + CFL check on the velocities (a face displacement
-   !!    above the narrower of its two cells, either sign, is an error, never
-   !!    clamped);
-   !! 2. pack the state into the workspace (`transport_pack`, with
-   !!    `thick_floor = UPWIND_THICK_FLOOR`: the volume of a category of
-   !!    negligible area is carried, as the reference's extensive fields do);
-   !! 3. non-finite and negative-area entry checks on the packed fields (per
-   !!    cell; always when the pack counted a non-finite value, and under
-   !!    `transport_check`), and under `transport_check` the EFP conservation
-   !!    sums "before" and the monotonicity bounds (only if the workspace was
-   !!    built `want_bounds`);
-   !! 4. if any entry check fired: STOP here (the state was never written);
-   !! 5. advection into the second workspace: `advection = "upwind"` runs
-   !!    `rdb_ice_upwind` (one launch); `advection = "remap"` runs
-   !!    `rdb_ice_remap_flux::remap_advect` (departure geometry once, the
-   !!    reconstruction, then per category batch the edge fluxes and the update;
-   !!    five launches per category batch plus nine once), see below;
-   !! 6. the advection counts non-finite new products and new areas below
-   !!    `-puny`; when it counted any, and under `transport_check`, the per-cell
-   !!    checks run on the result; under `transport_check` also the EFP sums
-   !!    "after", their comparison and the monotonicity check;
-   !! 7. if any fatal bit fired: STOP (the state is untouched: the advection
-   !!    wrote only the second workspace);
-   !! 8. unpack over the owned cells, then `upwind_empty_tsfc`
-   !!    (`Tsfc = Tf` on an emptied category, `0` on land);
-   !! 9. the post step selected by `post`:
-   !!    `ICE_TRANSPORT_POST_NONE` (state only; aggregates stale),
-   !!    `ICE_TRANSPORT_POST_AGGREGATE` (`ice_aggregate_state_impl`: `aice`,
-   !!    `vice`, `vsno`, and `aice0 = max(1 - aice, 0)`) or
-   !!    `ICE_TRANSPORT_POST_CLEANUP` (the clean-up of the ridging step,
-   !!    `ice_cleanup_itd_step` with rebin, `limit_aice` and the aggregate).
+   !! Post modes select no update, aggregation, or ridging cleanup. The ice
+   !! step uses `ICE_TRANSPORT_POST_NONE`: ridging must consume the advected
+   !! `aice0` before aggregation, which would otherwise overwrite it.
    !!
-   !! **The remap branch.**  It needs the corner metrics of the C grid
-   !! (`dxU, dyU, earea, narea, uvm`, the optional trailing arguments; without them
-   !! the call is refused with `TRANSPORT_CFG_PARAMS`) and a workspace built with
-   !! `init(..., remap = .true.)` (`TRANSPORT_CFG_REMAP` otherwise).  HALO: three
-   !! ghost cells (`is >= 4`, `ie <= nx - 3`, likewise in `j`: `TRANSPORT_CFG_RANGE`)
-   !! with the state valid on the owned window plus TWO rings (the packed fields are
-   !! formed on `is-2:ie+2, js-2:je+2`; the reconstruction reads one ring, the flux
-   !! integrals of an owned edge one more), the face velocities and the metrics on the
-   !! geometry's documented windows (`rdb_ice_remap_geom`).  The geometry's own error
-   !! word (CFL: a departure displacement beyond a corner length, crossing departure
-   !! points; non-finite input; the edge flux adjustment not closing) is folded into
-   !! `ice_err` and `res%n_geom` counts the cells; a non-finite value in the
-   !! reconstruction's read ring, or a land mask other than 0/1, refuses the step.
-   !! `hm` must be exactly 0/1.  Memory: the geometry, the reconstruction and the
-   !! flux and reconstruction buffers of one category batch (`remap_flux_bytes_max`, default 1 GiB)
-   !! on top of the two packed workspaces; `tcw_bytes` reports the total.
-   !!
-   !! **The reference sequence, and which post step the step driver uses.**
-   !! The reference runs transport, then the ridging (which closes the ADVECTED
-   !! open-water fraction `aice0` and whose own clean-up removes slivers), then
-   !! the aggregate.  The step sequencer therefore calls this driver
-   !! with `ICE_TRANSPORT_POST_NONE`, run the ridging on the advected state
-   !! (the advected open-water category stays in `aice0`), and aggregate after
-   !! it.  `POST_AGGREGATE` before the ridging would replace the open water by
-   !! `max(1 - aice, 0)` and so change the closing rate; `POST_CLEANUP` raises
-   !! the FATAL `ICE_ERR_AICE_RANGE` bit on every convergent cell (aice above
-   !! `1 + puny`, which only the ridging removes).  Both are for tests and
-   !! diagnostics, not for the model step.
-   !!
-   !! **Fatal means "step not taken", and the cell error word says so.**  The
-   !! error bits of `rdb_ice_errors` (`ICE_ERR_NONFINITE`,
-   !! `_TRANSPORT_CFL`, `_TRANSPORT_NEG_AREA`, `_TRANSPORT_CONSERV`) are ORed
-   !! into `ice_err(i,j)` AND into `res%ierr`, with `transport_check` on or
-   !! off, so a caller that enforces through the cell error word (`ice_err`
-   !! reduction and `ice_err_enforce`) never sees a silently skipped
-   !! transport: a refused step has `res%stepped = .false.` and at least one
-   !! cell bit.  With the checks off the attribution is by cell of the result
-   !! (a NaN velocity marks the cells it reached), not of the first offence.
-   !! A CFL violation is counted (`res%n_cfl` cells), never clamped.  A NaN
-   !! face velocity refuses the step even on a masked (land) face: the
-   !! dynamics must hand over finite velocities on every face.
-   !!
-   !! **What must be valid on entry** (owned range `is:ie, js:je`, one ghost
-   !! ring around it, `is >= 2`, `ie <= nx - 1`, likewise in `j`):
-   !! the state arrays (`aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon`,
-   !! `aice0`) over `is-1:ie+1, js-1:je+1` (the ring is a copy of the
-   !! neighbour's owned cells: after a halo exchange / periodic wrap /
-   !! fold); `u(is:ie+1, js-1:je)` and `v(is-1:ie, js:je+1)` (the owned faces
-   !! and the ring faces the CFL check reads; the seam face is stored on both
-   !! sides, equal); `HTE, HTN, epm, npm` at `i = is-1:ie`, `j = js-1:je`;
-   !! `tarea` over the owned cells; `dxT, dyT` over `is-1:ie+1, js-1:je+1`;
-   !! `Tf` and `hm` on the owned cells.  Slivers (`0 < aicen <= puny`) are
-   !! allowed: their volume is carried (the reference removes them in the
-   !! ridging step's clean-up).  **On exit** the state is advanced on the OWNED
-   !! cells only; its ghost ring is the old one and MUST be refreshed (halo
-   !! exchange, periodic wrap, fold) before anything reads it.
-   !!
-   !! **Several ranks and the tripolar fold (D10.6).**  The input arrives with valid
-   !! rings (the caller's halos: `ice_halo_category_state` for the category state and
-   !! `aice0`, `ice_halo_faces` for the face velocities, the metrics from the ocean's
-   !! own halo; two state rings and three metric rings for the remap) and `w%seam`
-   !! (`rdb_ice_transport_seam`, bound by `ice_transport_seam_bind`) says what else the
-   !! step needs.  (a) EVERY decision is rank-uniform: the counts and the error word
-   !! of the CFL check, the pack, the entry checks, the geometry, the reconstruction
-   !! input, the result checks and the unpack are summed (OR-ed) over the ranks before
-   !! the step goes on or stops, so `res%ierr` and `res%cfg` are the same on every rank
-   !! (`res%ledger` stays this rank's owned plain sum, a diagnostic; the conservation ledger books the per-cell record `fw%clip` with the EFP sums instead).  The configuration
-   !! verdict (tile range, table, workspace) and the `ok` flags of the conservation sums and
-   !! the bounds are reduced too (a refusing or unable tile refuses/disables everywhere).  The
-   !! counts `res%n_*` are decomposition-DEPENDENT diagnostics: the CFL check and the entry
-   !! checks run over the ghost rings, so a seam face or cell is counted by both ranks, and a
-   !! failure with no cell of its own marks the first owned cell of EVERY rank; only their
-   !! being zero or not is serial-equal.  (b) the category BATCH is the minimum of the ranks'
-   !! capacities (`w%seam%nbatch`, set by `ice_transport_seam_bind`): the fold pairing is a
-   !! collective per batch, so tiles of different width (hence different buffers under the
-   !! same `transport_buffer_mib`) must still run the same batches.  Binding the seam is
-   !! REQUIRED before a multi-rank call;
-   !! (c) the EFP sums "before"/"after" are combined bin-wise over the ranks, so the
-   !! conservation comparison and `res%worst_rel` are the global ones, bitwise the
-   !! same for every layout; (d) at the fold the north fluxes of the fold row are
-   !! PAIRED before the update (what leaves a cell enters its mirror cell in the same
-   !! bits), locally at `px = 1` and by the ocean's owner-routed fold exchange at
-   !! `px > 1`.  Each face flux is otherwise computed by both cells it joins from the
-   !! same (halo-exchanged) inputs, so the cross-rank face needs no exchange of fluxes.
-   !! Pinned by `test_cice_remap_decomp_mpi` (every px x py layout of 1, 2 and 4 ranks
-   !! against the serial run, owned cells bitwise, the fold with `px = 1` and `px > 1`).
-   !! Not gated: the `upwind` advection's fold seam (it computes each face flux from
-   !! one donor, and its fold row is not paired: `TRANSPORT_CFG_FOLD` refuses it across the fold), and the configuration refusals (range, table) are assumed uniform: a
-   !! tile too small for the ring is refused on that rank only.
-   !!
-   !! **Conservation** is to round-off (one division by the cell area, the
-   !! packed-frame re-multiply, possible FMA asymmetry of a face flux on the
-   !! device), checked under `transport_check` by
-   !! `transport_conservation_compare_floor`: per quantity the change must stay
-   !! within `puny` times the quantity, or, for a nearly empty category, within
-   !! `puny * (total area) * (the category's mean of that field)` (the area
-   !! tracer content of cells whose new area is `<= puny` is dropped by design,
-   !! so a relative-only test would fail on categories that hold almost
-   !! nothing).  A genuine loss of a non-negligible amount still trips it.
-   !!
-   !! **Memory.**  Two packed workspaces (`2 x (1 + ntrace*ncat/(ncat+1)) *
-   !! (ncat + 1)` fields of the grid), the check scratch (`rows`, `tot`, and
-   !! `tmin`/`tmax` only with `want_bounds`) and two face copies; mapped once
-   !! (`enter_data`), never allocated per call.
+   !! Multi-rank callers bind `w%seam` and supply valid state and velocity
+   !! halos. Collective decisions and error words are reduced before stages
+   !! advance; batch capacity is rank-uniform. EFP conservation sums are
+   !! combined globally, and remap fold-row fluxes are paired locally or by
+   !! distributed fold exchange. Upwind across the fold is refused. Diagnostic
+   !! error counts can depend on decomposition because ghost cells are counted.
+   !! Optional conservation checks allow round-off and use an absolute floor
+   !! for nearly empty categories; monotonicity checks are also optional.
+   !! Workspaces are mapped once, not allocated per call.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp

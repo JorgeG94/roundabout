@@ -1,123 +1,47 @@
 !! The named-term conservation ledger of the CICE-port sea ice (roundabout-original).
 module rdb_ice_ledger_terms
-   !! `ice_term_ledger_t` books, for ONE ice step, every change of the three conserved
-   !! quantities of the ice (ice + snow mass, salt, heat) against the sources and sinks the
-   !! step booked, BY STAGE.  The sequencer (`ice_step_cice`) probes the state and the flux
-   !! accumulators between the stages; a stage is a named TERM of the ledger.  Everything is
-   !! summed with the order-invariant EFP reproducing sums (Hallberg and Adcroft, 2014): a sum does
-   !! not depend on the summation order, the thread count or the device reduction tree, which is
-   !! what lets the accumulators be restart state (a restart reproduces them bitwise).  The
-   !! fluxes and the state being summed are the model's own, so two backends still differ by
-   !! what the model differs by.
+   !! `ice_term_ledger_t` records each ice step's mass, salt and enthalpy
+   !! changes by stage against its sources and ocean-ward fluxes. Totals over
+   !! owned cells are `M = sum A*(rhoi*vice+rhos*vsno)`,
+   !! `S = sum A*rhoi*vice*Sref*1e-3`, and
+   !! `E = sum A*(sum(qice*vicen/nilyr)+sum(qsno*vsnon/nslyr))`.
+   !! Enthalpy is relative to fresh liquid water at 0 degC (Bitz and
+   !! Lipscomb, 1999); ice and snow values are negative. Icepack signs apply:
+   !! `fresh`, `fsalt`, `fhocn` are positive into the ocean, `fswthru` is
+   !! positive down, and `evap > 0` is condensation.
    !!
-   !! **Conserved totals** (area-weighted over the owned cells, cell areas `A`): the mass
-   !! `M = sum A (rhoi vice + rhos vsno)` [kg], the salt `S = sum A rhoi vice Sref 1e-3` [kg]
-   !! (the flux convention: the ice is charged the reference salinity, not its stored
-   !! profile) and the enthalpy `E = sum A sum_n (sum_k qice vicen/nilyr + sum_k qsno
-   !! vsnon/nslyr)` [J].  Icepack's reference is FRESH LIQUID WATER AT 0 degC (enthalpy zero), so
-   !! ice and snow enthalpy are negative.  Water that leaves the ocean at its own temperature
-   !! carries `cp T dM` relative to that reference (`H_mass_conv`, about 2 % of the latent heat
-   !! at the freezing point): it is booked NOWHERE, and is invisible only because the ocean
-   !! volume never changes (the virtual-salt hand-off gives the ocean no water).  The closure test
-   !! computes its magnitude independently and reports it.
+   !! Stages (`ICE_LT_*`) are `therm1`, `remap`, `newice`, `lateral`,
+   !! `cleanup`, `dynamics`, `transport`, and `ridging`. Dynamics changes
+   !! velocity only; transport includes post-transport cleanup and remap
+   !! clipping; cleanup and post-ridging zaps are booked through the ocean
+   !! fluxes. For example, `dM = [snow+rain+evap]_ext - dt*sum(A*dfresh)`,
+   !! `dS = -dt*sum(A*dfsalt)`, and
+   !! `dE = [lw_in-snow_enth+atm_rad+atm_lat+frz_lat]_ext -
+   !! dt*sum(A*(dfhocn+dfswthru))`. New ice has
+   !! `frz_lat = -rhoi*Lfresh*dt*sum(A*frazil_vol)` (Bitz and Lipscomb,
+   !! 1999). Per stage, `res = dstate - (sources - ocean-ward fluxes)` and
+   !! relative residual is `abs(res)/scale`, with `scale` the sum of absolute
+   !! terms. Mass and salt should close to round-off; therm1 heat includes
+   !! the vertical solver tolerance `ICE_FERRMAX`.
    !!
-   !! **Stages = terms** (`ICE_LT_*`, in step order):
-   !! | stage | what moves state | what it books |
-   !! |---|---|---|
-   !! | `therm1` | surface/basal growth and melt, snowfall, sublimation | atmosphere exchange (`fswabs`, `flwout`, `fsens`, vapour), ocean exchange, snow and longwave sources |
-   !! | `remap` | rain pass-through, ITD remap (state-neutral) | rain: external source and `fresh` |
-   !! | `newice` | frazil / new ice in open water | the latent heat (a SINK of stored energy), `fresh`/`fsalt` when `update_ocn_f` |
-   !! | `lateral` | lateral melt | `fresh`, `fsalt`, `fhocn` |
-   !! | `cleanup` | rebin, zaps of vanishing categories, aggregates | the zap residual in `fresh`, `fsalt`, `fhocn` |
-   !! | `dynamics` | nothing (EVP changes velocities, not state) | NOT probed: its (null) effect is inside the `transport` probe, which spans both stages |
-   !! | `transport` | advection (zero net on a closed domain) | the zaps of the post-transport cleanup, if any; the remap's CLIP RECORD (below) |
-   !! | `ridging` | redistribution between categories | the ridged-snow fraction lost to the ocean |
+   !! The remap clip record accounts for area clipped in `[-puny,0)` and
+   !! tracer content dropped when new area or its parent is zero. Its
+   !! transport sinks are `clip_w = -(rhoi*vice+rhos*vsno)`,
+   !! `clip_s = -rhoi*vice*Sref*1e-3`, and
+   !! `clip_h = -(eice+esno-rhos*Lfresh*vsno)`; upwind has no such record.
+   !! A thin-snow reset to `-rhos*Lfresh` before the thermodynamic energy
+   !! check is reported as `snow_reset`, not booked or subtracted. Since the
+   !! virtual-salt hand-off gives the ocean no water, its `cp*T*dM`
+   !! reference-enthalpy term is not included.
    !!
-   !! **The transport clip record (named term of `transport`).**  The remap update clips a new area in `[-puny, 0)` to 0
-   !! and leaves the tracer products of a cell whose new area (or parent) is 0 behind: that content is DROPPED from the
-   !! state with no flux to the ocean.  The remap writes it per cell (`remap_flux_workspace_t%clip`: clipped count, area
-   !! created, ice and snow volume, ice and snow enthalpy; the snow one in the packed frame, shifted by `rhos Lfresh`),
-   !! `book_clip` reduces the planes with the EFP sums, and `end_step` books it as a SOURCE of the `transport` stage
-   !! (`clip_w = -(rhoi vice + rhos vsno)`, `clip_s = -rhoi vice Sref 1e-3`, `clip_h = -(eice + esno - rhos Lfresh vsno)`,
-   !! all NEGATIVE: sinks of the state), so the stage closes to round-off whatever the guards removed.
-   !! (The clip area is reported, not a line of the ledger.)  With `advection = "upwind"` no record
-   !! exists and none is booked: the first-order scheme's own
-   !! sub-`puny` drop (a new area in `(-puny, 0]` unpacked as 0 with its volume, at most `puny` times the thickness per
-   !! cell, round-off of the scheme) stays in the `transport` residual, where it has been below the closure tolerance in every run.
-   !!
-   !! **The zaps (named term of `cleanup`, and of the post-transport and post-ridging clean-ups).**  The ITD clean-up's
-   !! zaps (a category with `|aicen| <= puny`, the round-off excess `1 < aice < 1 + puny`, cells with `aice` or the ice
-   !! mass below the minimum, snow outside its temperature range) hand the removed ice, snow, salt and enthalpy to the
-   !! ocean through `fresh`, `fsalt`, `fhocn` with the flux slot's signs (mass and salt positive, heat negative): in the
-   !! table they are `fout(:, cleanup)` (and `fout(:, transport)`), and `cum_zap` accumulates exactly those two.  The
-   !! post-ridging clean-up's zaps are in `fout(:, ridging)`, together with the ridged snow lost to the ocean, and are not in
-   !! `cum_zap`.
-   !!
-   !! **The thin-snow reset (REPORTED, not booked).**  The vertical-profile initialisation resets snow thinner than
-   !! `hs_min` to the melting enthalpy `-rhos Lfresh` BEFORE the thermodynamics' own energy check forms its initial
-   !! energy (upstream behaviour).  The energy that adds,
-   !! `sum A (-rhos Lfresh - q_k) vsno/nslyr` over the categories with `aicen > puny` and a snow layer thickness not above
-   !! `hs_min/nslyr`, from the START-of-step state, is `tab%snow_reset` (cumulative `cum_snow_reset`, restart
-   !! `ice_led_snow_reset`): a diagnostic that ATTRIBUTES part of the `therm1` heat residual; the closure bound is
-   !! unchanged and the term is not subtracted.
-   !!
-   !! **The lines** (Icepack signs; `fresh`, `fsalt`, `fhocn` positive INTO the ocean,
-   !! `fswthru` positive down; `evap > 0` condensation):
-   !! - water:  `dM = [snow + rain + evap]_ext - dt sum A dfresh`;  `snow = dt sum A fsnow aice_init`
-   !!   (falls on the ice-covered fraction of the START of the step), `rain = dt sum A frain aice_init`
-   !!   (passes through: it enters `fresh` in the same stage, so its net effect on the ice is zero);
-   !! - salt:   `dS = -dt sum A dfsalt`;
-   !! - heat:   `dE = [lw_in - snow_enth + atm_rad + atm_lat + frz_lat]_ext - dt sum A (dfhocn + dfswthru)`
-   !!   with `lw_in = dt sum A aice_init flw` (the merge stores the longwave net of the reflected
-   !!   share), `snow_enth = Lfresh dt sum A aice_init fsnow` (falling snow carries `-rhos Lfresh`),
-   !!   `atm_rad = dt sum A (fswabs + flwout + fsens)`, `atm_lat = Lvap dt sum A evap` (the vapour
-   !!   side of the energy check; `flat` is NOT a term: it cancels inside `fsurf - flat`).
-   !! **The sign of the new-ice energy (D11.5).**  New ice is made of the pure latent enthalpy
-   !! `qi0new = -rhoi Lfresh` (Bitz and Lipscomb, 1999), so freezing a bank of `E_frz = frzmlt dt` of
-   !! heat stores `-E_frz`: the stored energy FALLS by the latent heat the ocean kept (the frazil
-   !! clamp warmed the water back to freezing and banked that heat; the new ice carries the latent
-   !! enthalpy against the 0 degC reference above).  The new-ice term is therefore `frz_lat = -rhoi
-   !! Lfresh dt sum A frazil_vol`, a NEGATIVE source of the ice.  Ocean plus ice conserve because the
-   !! ocean's bank is `+E_frz` of ocean heat.
-   !!
-   !! **Residuals.**  Per stage and line `res = dstate - (sources - ocean-ward fluxes)`, its
-   !! scale is the sum over the stages of every absolute term of the line (`scale(line)`), and the
-   !! relative residual of a stage is `|res|/scale`.  There are no dropped-flux terms: this port
-   !! conserves, so a non-zero residual is a bug (heat carries the vertical solver's tolerance,
-   !! `ICE_FERRMAX`, in `therm1` only).  Mass and salt residuals are round-off.  ONE known extra in the `therm1`
-   !! heat residual: the vertical-profile initialisation resets snow thinner than `hs_min` to the melting enthalpy
-   !! before the thermodynamics' own energy check forms its initial energy (upstream behaviour, ported verbatim), an
-   !! energy creation that check cannot see; `test_cice_closure` computes it independently (96 % of the `therm1` heat
-   !! residual in a supercooled-ocean run, 1.8e12 J in 96 steps).
-   !!
-   !! **Cost and cadence.**  Opt-in (`[ocean.ice] ledger`).  A probe is one state-fill launch plus 6 host-synchronised
-   !! LOCAL EFP reductions (three totals, `fresh`, `fsalt`, `fhocn`); the `therm1` probe adds a fill and four more
-   !! (`fswthru`, `evap`, atmosphere), the `newice` probe one (`frazil_vol`); `begin` is 3 + 5 (the state, the three
-   !! sources, the thin-snow reset and the heat bound, one more fill each for the products); the transport clip record
-   !! adds one launch inside the remap and six reductions.  Seven probes per step (the dynamics stage is not probed: EVP
-   !! changes no total) and `therm2` runs as its four sweeps instead of three.  Off: the sequencer takes none of this
-   !! and the run is bit-identical (the ledger is an OBSERVER: it reads the state and the flux accumulators and writes
-   !! only its own arrays).
-   !!
-   !! **Several ranks.**  Every probe sums over this rank's owned cells only and keeps the LOCAL EFP value (the
-   !! integer bins and the poison counter, `lv`); nothing is communicated until `end_step`, which combines the whole
-   !! step's vector (`NV` values: every total, flux sum, source, the clip record, the thin-snow reset and the bound) in
-   !! ONE collective (`seam_sum_efp`, bin-wise over the ranks, poison counters included) and only then forms the
-   !! differences, residuals and scales on the host.  That is ONE collective per ice step, a no-op on one rank.  The
-   !! combined bins are exact integers, so every number the ledger reports is the GLOBAL value and is the same bits
-   !! on every rank and on every `px x py` split, and the same as one rank's (`test_ocean_decomp_bitid_mpi`); a
-   !! non-finite summand on any rank makes every rank read NaN identically (the poison counter rides the same
-   !! `MPI_SUM`).  The ledger must be called on every rank at the same places (the sequencer's decisions are
-   !! rank-uniform, so a stopped step stops everywhere before `end_step`).
-   !!
-   !! **Restart.**  The cumulative residuals, the cumulative scales, the worst relative residual per line, the
-   !! cumulative transport clip record, the cumulative thin-snow reset and zap terms, and the step counter are host scalars
-   !! registered `optional` (`register_restart`).  They are built from the GLOBAL step values (after `end_step`'s
-   !! reduction), so EVERY rank holds the same numbers: a decomposed run's per-rank checkpoint resumes bitwise (each
-   !! rank restores the global value) and its cumulative report equals the one-rank report.  The alternative
-   !! (per-rank partials reduced at report time) would need a collective at every report and would make the file
-   !! depend on the decomposition.  A file without them (ledger off when written) restarts the accumulators at zero.
-   !! The ledger's global clip record is `ice_led_clip_*`.
+   !! Opt-in via `[ocean.ice] ledger`; off, the observer leaves the run
+   !! bit-identical. EFP reproducing sums (Hallberg and Adcroft, 2014) make
+   !! local probes order-independent. At `end_step`, one collective combines
+   !! rank-local bins and poison counters, then forms global residuals; call
+   !! it at the same points on every rank. Cumulative residuals, scales,
+   !! clip/zap and snow-reset totals, worst relative residuals, and step
+   !! count are optional restart scalars. `ice_led_clip_*` names the global
+   !! clip record; files written with the ledger off restart them at zero.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp

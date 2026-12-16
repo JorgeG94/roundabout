@@ -22,132 +22,29 @@ module rdb_ice_remap_recon
    ! Physics: Lipscomb and Hunke (2004, Mon. Wea. Rev. 132 1341); Dukowicz and
    ! Baumgardner (2000, J. Comput. Phys. 160 318).
    !
-   !! **What is reconstructed.**  Per category `n = 0..ncat` (`0` is open
-   !! water, mass only) the packed area `aim` (the "mass" field `m`) and per
-   !! category `n >= 1` the intensive tracers `trm(:,:,nt,n)` of
-   !! `rdb_ice_transport_pack` are given a LINEAR profile inside each cell,
-   !! in SCALED coordinates: the cell is the unit square `x, y in [-1/2, 1/2]`
-   !! about its geometric centre, so the gradients are per cell width (index
-   !! space) and NO metric factor enters this module: the cell lengths and
-   !! areas belong to the departure-point and flux-integration steps.  A
-   !! consequence is that the reconstruction is exact for fields linear in the
-   !! INDEX coordinates, and on a stretched grid a field linear in physical
-   !! distance is reproduced only to the order of the stretching (second
-   !! order), as in the reference.
+   !! Reconstructs packed area (`n=0` is open water) and intensive tracers
+   !! as limited linear profiles on the unit cell in index coordinates;
+   !! metrics enter the geometry and flux integration, not this reconstruction.
+   !! The mass-gradient mask is the land mask `hm`; an ice-free ocean
+   !! neighbour counts as zero. `mmask` marks area above `puny`, and `tmask`
+   !! marks a nonzero tracer only for tracers with dependents. Neighbours
+   !! outside the applicable mask are replaced by the centre value; the
+   !! gradient limiter keeps the profile within the 3x3 neighbourhood's bounds.
    !!
-   !! ```
-   !!    m(x, y)  = mc + mx x + my y                    (mass)
-   !!    T(x, y)  = tc + tx x + ty y                    (tracer)
-   !! ```
+   !! Tracers are reconstructed in parent-first order. Type 1 is weighted by
+   !! area, type 2 by area and its parent; type 3 is refused. Their centroids
+   !! preserve the packed cell means: `<m>=aim`, `<m*T>=aim*tm`, and for
+   !! type 2 `<m*T_parent*T>=aim*tm_parent*tm` where the parent mask is set.
+   !! `remap_recon_t` describes output shapes.
    !!
-   !! **Masks** (`recon_masks_impl`).  `mmask(i,j,n) = 1` where
-   !! `aim(i,j,n) > puny` (open water included), else `0`.  For a tracer that
-   !! HAS DEPENDENTS (`hi`, `hs` in the shipped set) `tmask(i,j,nt,n) = 1`
-   !! where `mmask = 1` and `|trm| > puny`; every other `tmask` is `0`.  The
-   !! masks are `integer(int8)` 0/1 (the reference carries them as real 0/1
-   !! and blends arithmetically; the selection used here is the same value for
-   !! every finite neighbour).
-   !!
-   !! **Limited gradient** (`recon_limited_gradient`, Dukowicz and Baumgardner
-   !! 2000 section 4, Lipscomb and Hunke 2004 section 2).  For a field `phi`
-   !! with validity mask `M`, in a cell where `M` holds: the eight neighbours
-   !! with `M = 0` are REPLACED by the cell's own value (so a masked neighbour
-   !! contributes a zero difference and the stencil never sees a meaningless
-   !! value); centred differences `gx = (phi_e - phi_w)/2`,
-   !! `gy = (phi_n - phi_s)/2`; the extreme deviations of the neighbourhood
-   !! `pmn = min(3x3) - phi`, `pmx = max(3x3) - phi`; the deviations of the
-   !! linear profile at the four cell corners from the cell VALUE, with the
-   !! value located at `(cnx, cny)` (the centroid of the weight the value is
-   !! the mean of): `w = (+-1/2 - cnx) gx + (+-1/2 - cny) gy`, `qmn`, `qmx` their
-   !! extremes; and the single limiter
-   !! `alpha = min(a1, a2)`, `a1 = max(0, pmn/qmn)` if `|qmn| > |pmn|` else
-   !! `1`, `a2 = max(0, pmx/qmx)` if `|qmx| > |pmx|` else `1` (a quotient is
-   !! formed only when its denominator is strictly the larger magnitude, so
-   !! it never divides by zero).  Result `alpha*gx`, `alpha*gy`; zero
-   !! where `M = 0`.  Consequence (the monotonicity bound): the profile at
-   !! every point of the cell lies within `[min, max]` of the nine cell values,
-   !! to round-off; a local extremum gets a zero gradient.
-   !!
-   !! **The reconstruction (`construct_fields`).**  Mass: `phi = aim`, mask =
-   !! the land mask `hm` (an ice-free ocean neighbour counts as value zero:
-   !! its mass IS zero), `cn = 0`; `mc = aim` where `aim > puny` else `0`.
-   !! The centre of mass of the cell is `mxav = mx/(12 mc)`, `myav = my/(12 mc)`
-   !! (`xxav = yyav = 1/12` is the second moment of the unit square).
-   !! Tracers, in index order (parents first):
-   !!
-   !! * type 1 (`depend = 0`, a density of area): mask `mmask`, `cn = (mxav,
-   !!   myav)`, `tc = tm - tx mxav - ty myav`; when the tracer has dependents
-   !!   also the centroid of area times tracer
-   !!   `mtxav = (mc tx + mx tc) xxav/(mm tm)`, `mtyav` likewise (zero where
-   !!   `tmask = 0`);
-   !! * type 2 (`depend = parent`, a density of area times the parent): mask
-   !!   `tmask(parent)`, `cn = (mtxav, mtyav)` OF THE PARENT in the same cell,
-   !!   `tc = tm - tx mtxav(parent) - ty mtyav(parent)`;
-   !! * type 3 is not carried: the tracer table builder refuses it.
-   !!
-   !! Every value is nonzero only where `aim > puny` (otherwise all of
-   !! `mc, tc, tx, ty` are written `0`); `mx, my` follow the mass mask `hm`
-   !! alone, exactly as the reference (they vanish where `aim = 0`, and the
-   !! flux integration reads them through `mc`).
-   !!
-   !! **Identities (the mean-preservation contract the flux integration relies
-   !! on).**  With `<.>` the mean over the unit cell, in every cell with
-   !! `aim > puny`: `<m> = mc = aim`; for a type-1 tracer
-   !! `<m T> = aim tm`; for a type-2 tracer whose parent has `tmask = 1`,
-   !! `<m T_parent T> = aim tm_parent tm`.  (Products of linear profiles:
-   !! `<x^2> = <y^2> = 1/12`, `<x> = <y> = <xy> = 0`.)  They hold for any
-   !! gradients, limited or not; the tests integrate with a quadrature that
-   !! shares no code with this module.
-   !!
-   !! **Layout of the outputs** (`remap_recon_t`; every array `(nx, ny, ...)`
-   !! with the packed state's extents, horizontal indices first):
-   !!
-   !! | array | shape | meaning |
-   !! |---|---|---|
-   !! | `mmask` | `(nx, ny, 0:ncat)` int8 | area present |
-   !! | `tmask` | `(nx, ny, ntrace, ncat)` int8 | parent tracer present (has-dependents slots only) |
-   !! | `mc`, `mx`, `my` | `(nx, ny, 0:ncat)` | area at the cell centre, gradients per cell width |
-   !! | `tc`, `tx`, `ty` | `(nx, ny, ntrace, ncat)` | tracer likewise (`ntrace` index = the `trm` index; category last) |
-   !!
-   !! **Halo contract.**  The outputs are written on the cells `is:ie, js:je`
-   !! (every entry of every output there, zeros included) and nothing else is
-   !! touched.  The masks are written on `is-1:ie+1, js-1:je+1`.  The INPUTS
-   !! `aim`, `trm` and `hm` must be valid on `is-1:ie+1, js-1:je+1`; the range
-   !! must satisfy `is >= 2`, `ie <= nx-1`, `js >= 2`, `je <= ny-1`.  So the
-   !! reconstruction is valid on the range `is:ie, js:je`, which the caller sets to the
-   !! owned cells plus one ring (`is:ie` = owned `+- 1`), because the flux
-   !! integration of an edge reads the cells on both of its sides (and the
-   !! diagonal ones for a departure region crossing a corner).  The packed
-   !! fields (and `hm`) must therefore be valid on owned `+- 2` rings: THE
-   !! MINIMUM VALID GHOST WIDTH OF THE PACKED FIELDS IS 2 RINGS.
-   !!
-   !! **Contracts the caller owns.**  (1) The land mask `hm` must be EXACTLY
-   !! 0 or 1: the reference blends `hm*phi + (1 - hm)*phi_centre`, this port
-   !! selects on `hm > puny`, and the two agree only for 0/1.  The masks
-   !! kernel counts finite `hm` values other than 0 and 1 on the whole read
-   !! ring and `remap_reconstruct` refuses (`RECON_CFG_MASK`, no
-   !! reconstruction launched).  (2) The non-finite count `nbad` covers the
-   !! whole READ ring, land cells included.  A NaN area fails every `>` test
-   !! and would come out as an ice-free cell (zero outputs), so the caller
-   !! (the flux-integration driver) MUST turn `nbad > 0` into the fatal
-   !! `ICE_ERR_NONFINITE` bit; nothing else flags it.
-   !!
-   !! **GPU shape.**  Two launches, both `do concurrent` over
-   !! `(n = 0:ncat, j, i)` on persistent device buffers: (1) the masks (they
-   !! need only the packed fields, and the next stage reads NEIGHBOURS' masks,
-   !! so they cannot be formed in the same launch); (2) the reconstruction,
-   !! which reads neighbours' VALUES and masks and never a neighbour's
-   !! reconstruction.  The tracer loop is sequential INSIDE the thread
-   !! (hierarchy order): a child needs only its parent's quantities in the
-   !! SAME cell, which the thread re-derives from the parent's already-written
-   !! `tc, tx, ty, mc, mx, my` (the identical expression, so no centroid
-   !! array exists); one launch per hierarchy level would cost a launch and a
-   !! full re-read per level for no extra parallelism, the tracer count being
-   !! far smaller than the cell count.  No stencil array is formed: the nine
-   !! values go through scalars into `recon_limited_gradient`
-   !! (`!$acc routine seq`).  Non-finite packed input is counted (`nbad`,
-   !! `ICE_ERR_NONFINITE`) because a NaN fails every `>` test and would pass
-   !! as an ice-free cell.
+   !! Outputs cover `is:ie,js:je`; masks and inputs require one ring around
+   !! that window. Flux integration requests reconstruction on owned cells plus
+   !! one ring, so packed inputs need two valid rings. `hm` must be exactly
+   !! 0 or 1; invalid masks are refused. The non-finite input count covers the
+   !! full read ring, including land, and the caller must treat it as fatal.
+   !! Masks and reconstruction run in separate device launches; tracer
+   !! hierarchy traversal is sequential within each cell, on persistent
+   !! buffers with no per-call allocation.
    use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
