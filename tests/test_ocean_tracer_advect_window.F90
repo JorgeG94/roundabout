@@ -589,32 +589,16 @@ contains
    end subroutine test_uniform_preserved
 
    subroutine test_accumulate_holds_conc(error)
-      !! REGRESSION (windowed-advect instability, eady dt=600 ratio=2):
-      !! `continuity_tracer_step_split` in TR_MODE_ACCUMULATE must leave every
-      !! tracer's CONCENTRATION `T = c` pointwise unchanged, however
-      !! divergent the flow.
+      !! Regression for the windowed-advect instability: `continuity_tracer_step_split` in
+      !! TR_MODE_ACCUMULATE must leave every tracer's concentration `T = c` pointwise unchanged,
+      !! however divergent the flow.
       !!
-      !! The windowed path defers horizontal tracer advection to the
-      !! end-of-window drain.  Roundabout's prognostic is the thickness-weighted
-      !! CONTENT `hTr`, so "defer" was implemented as "freeze hTr" — while
-      !! continuity kept advancing `h_layer` underneath it.  Every consumer
-      !! that derives `T = c` (the EOS above all, hence ρ → PGF)
-      !! then read a concentration corrupted by the full window thickness
-      !! divergence, `δT/T = −δh/h`.  In the eady benchmark that grid-scale
-      !! buoyancy error closed an exponentially growing EOS→PGF→divergence
-      !! loop: kinetic energy doubled hourly and the run NaN'd inside day 1
-      !! at dt = 600 s, while dt = 300/150 survived (the injection scales
-      !! with the window length).  Conserved budgets stayed EXACT throughout,
-      !! so no mass/heat/salt check could see it — only the concentration.
-      !!
-      !! MOM6 cannot have this failure mode: its prognostic tracer `Tr%t` is a
-      !! CONCENTRATION (MOM_tracer_registry), which is thickness-invariant for
-      !! free, and `h` evolves freely across the whole DT_TRACER_ADVECT window.
-      !! The fix (`drain_rescale_hTr`) reproduces that semantics in Roundabout's
-      !! content-based state by re-weighting `hTr` onto the new `h` each stage.
-      !!
-      !! Guards against a vacuous pass by also asserting the thickness really
-      !! moved (a non-divergent flow would satisfy the invariant trivially).
+      !! The prognostic is the thickness-weighted content `hTr`. Freezing `hTr` over the window
+      !! while continuity advances `h_layer` corrupts `T = c` by the window thickness divergence,
+      !! `δT/T = −δh/h`. Consumers that derive `T` (the EOS above all, hence ρ → PGF) then feed that
+      !! error back. Conserved budgets stay exact, so only the concentration shows it. The fix,
+      !! `drain_rescale_hTr`, re-weights `hTr` onto the new `h` each stage. Also asserts the
+      !! thickness moved, so a non-divergent flow cannot pass vacuously.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -707,17 +691,12 @@ contains
    end subroutine test_accumulate_holds_conc
 
    subroutine test_seam_ghost_robustness(error)
-      !! The drain must be ROBUST to the incoming `hTr` ghost-halo state.  The
-      !! dynamics keep `h_layer`'s ghosts periodic-consistent but NOT the
-      !! frozen `hTr`, so the drain must wrap `hTr` itself before the first
-      !! sub-cycle pass — otherwise the pass-1 PPM parabola at seam cells reads
-      !! stale ghosts (a ~1e-6 seam asymmetry).  Guard: run the SAME interior
-      !! tracer through the drain twice — once with correct periodic ghosts,
-      !! once with ZEROED (stale) ghosts — and assert the interior output is
-      !! bit-for-bit identical.  Uniform transport ⇒ cfl ≈ 0.1 ⇒ max_iter = 1,
-      !! so the result depends entirely on pass 1's ghosts: with the hTr-wrap
-      !! fix both runs see the same periodic ghosts (identical); without it the
-      !! zeroed-ghost run diverges at the seam (this test FAILS).
+      !! The drain must be robust to the incoming `hTr` ghost halo. The dynamics keep `h_layer`'s
+      !! ghosts periodic-consistent but not the frozen `hTr`, so the drain must wrap `hTr` before
+      !! the first sub-cycle pass. Otherwise the pass-1 PPM parabola at seam cells reads stale
+      !! ghosts. Runs the same interior tracer through the drain with periodic ghosts and with
+      !! zeroed ghosts, and asserts the interior output is bitwise identical. Uniform transport at
+      !! cfl ≈ 0.1 gives max_iter = 1, so the result depends only on pass-1 ghosts.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

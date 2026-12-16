@@ -1,60 +1,24 @@
-!! Analytical tests for the Montgomery-potential PGF
-!! (`[ocean.pgf] form = "mont"` → `OPGF_VARIANT_MONT`).
+!! Analytical tests for the Montgomery-potential PGF (`[ocean.pgf] form = "mont"` →
+!! `OPGF_VARIANT_MONT`).
 !!
-!! The defect these pin
-!! --------------------
-!! `form="mont"` used to compute its faces as
+!! The face PGF is `PGF_x = -(M_R − M_L)/dx + (rho_star_R − rho_star_L)·z_eff/dx`, with `M = p/rho0
+!! + rho_star·z`, `rho_star = g·rho_layer/rho0`, and `M` built bottom-up from the free surface
+!! (`M(nz) = 0`). `M` already carries `g·z`, so one difference of it is the acceleration. `z_eff =
+!! (e_L·h_R + e_R·h_L − h_L·h_R)/(h_L + h_R)` is the thickness-weighted face height, with `e_edge`
+!! the layer top. The `z_eff` term is load-bearing: `−dM/dx` alone is right only where density is
+!! uniform within the layer, and without the term a horizontal density contrast gets the wrong sign.
+!! A pure pressure difference with no geopotential term is exact only where the layer centres sit at
+!! the same z, so on a sloping bed it gives a spurious gradient on a motionless ocean.
 !!
-!!     PGF_x = -(1/rho0) * (p_centre^R - p_centre^L) / dx
-!!
-!! and nothing else.  That is a horizontal difference of layer-centre
-!! pressure ALONG the coordinate surface with NO geopotential term — the one
-!! term that makes differencing a layer quantity legitimate in the first
-!! place.  It is exact only where the two layer centres either side of a face
-!! sit at the same z; the moment the bed slopes, or the layer thickness
-!! varies across the face, what is left is a pressure gradient on a
-!! MOTIONLESS ocean.  Every sloping shipped case NaN'd within a day.
-!!
-!! A genuine Boussinesq Montgomery potential
-!!
-!!     M = p/rho0 + rho_star*z,        rho_star = g*rho_layer/rho0
-!!
-!! is CONSTANT through a layer of uniform density (rising by `dz` costs
-!! `-g*rho*dz/rho0` of `p/rho0` and gains exactly `rho_star*dz`), so ONE
-!! horizontal difference of `M` IS the acceleration — `M` already carries
-!! `g*z`.  Built bottom-up (k=1 bed, k=nz surface) from the free surface,
-!! where the surface-relative interface height and the pressure both vanish:
-!!
-!!     e_edge(k) = z_centre(k) + 0.5*h_layer(k)          ! TOP of layer k
-!!     M(nz)     = 0
-!!     M(k)      = M(k+1) + (rho_star(k) - rho_star(k+1)) * e_edge(k+1)
-!!
-!!     PGF_x = -(M_R - M_L)*idxCu + (rho_star_R - rho_star_L)*z_eff*idxCu
-!!     z_eff = (e_L*h_R + e_R*h_L - h_L*h_R) / (h_L + h_R)
-!!
-!! The second term is not a refinement.  `-dM/dx` alone is the PGF only where
-!! density is horizontally uniform WITHIN the layer; where it is not, the
-!! exact relation picks up `+ z * d(rho_star)/dx`, and `z_eff` is the
-!! thickness-weighted height at which to evaluate it.  Without it the scheme
-!! gets the sign of a horizontal density contrast wrong.
-!!
-!! Cases
-!! -----
-!!   * `mont_is_at_rest_over_a_sloping_bed` — the regression proper.  Flat
-!!     interior isopycnals with the bathymetry absorbed entirely by the bed
-!!     layer: an EXACT rest state (pressure horizontally uniform at every
-!!     depth).  Montgomery must report zero.  NON-VACUITY: the OLD
-!!     no-geopotential arithmetic is evaluated on the SAME state and asserted
-!!     to produce a large spurious gradient, so the case cannot pass by being
-!!     trivially quiet.
-!!   * `mont_matches_fv_lite_on_aligned_columns` — on columns of equal layer
-!!     thickness `z_eff` collapses to the mean layer centre and the whole
-!!     expression reduces ALGEBRAICALLY to `fv_lite`.  Asserted against a live
-!!     `fv_lite` compute over a horizontal density wave, to round-off.
-!!   * `mont_density_term_is_load_bearing` — the same density wave, with
-!!     `-dM/dx` evaluated ALONE.  Asserted to be badly wrong (and, in the
-!!     deep layers, of the WRONG SIGN), which is what makes the previous
-!!     case a real test of the `z_eff` term rather than of the recursion.
+!! Cases:
+!!   * `mont_is_at_rest_over_a_sloping_bed` — the regression. Flat interior isopycnals with the
+!!     bathymetry absorbed by the bed layer: an exact rest state, so Montgomery must give zero.
+!!     Non-vacuity: the no-geopotential arithmetic on the same state must give a large spurious
+!!     gradient.
+!!   * `mont_matches_fv_lite_on_aligned_columns` — on equal-thickness columns `z_eff` collapses and
+!!     the expression reduces to `fv_lite`, checked to round-off on a horizontal density wave.
+!!   * `mont_density_term_is_load_bearing` — `−dM/dx` alone on the same wave must be badly wrong
+!!     (wrong sign in the deep layers), so the previous case really tests the `z_eff` term.
 module test_ocean_pgf_mont
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -238,17 +202,12 @@ contains
    end subroutine build_sloping_bed_rest_state
 
    subroutine build_aligned_density_wave(ms, grid)
-      !! Columns of IDENTICAL layer thickness (250 m x 8 = 2000 m) carrying a
-      !! horizontal density wave.  Aligned columns are exactly the regime
-      !! where the Montgomery face expression must reduce to `fv_lite`, and
-      !! the density wave is what switches the `z_eff` term on.
-      !!
-      !! The wave amplitude is DEPTH-WEIGHTED — full strength in the bed
-      !! layer, zero at the surface, like a dense bottom-water tongue.  A
-      !! depth-UNIFORM wave would be degenerate for the third case: it leaves
-      !! every `rho_star` difference between adjacent layers untouched, so
-      !! `dM/dx` vanishes identically and there is nothing left to compare the
-      !! `z_eff` term against.
+      !! Columns of identical layer thickness (250 m × 8 = 2000 m) carrying a horizontal density
+      !! wave. Aligned columns are where the Montgomery face must reduce to `fv_lite`, and the wave
+      !! is what switches the `z_eff` term on. The amplitude is depth-weighted, full strength in the
+      !! bed layer and zero at the surface, like a dense bottom-water tongue. A depth-uniform wave
+      !! leaves every adjacent `rho_star` difference untouched, so `dM/dx` vanishes and there is
+      !! nothing to test.
       type(multilayer_state_t), intent(inout) :: ms
       type(hgrid_t), intent(in) :: grid
       integer :: i, j, k, nx, ny

@@ -1,58 +1,28 @@
-!! Coverage for the `[ocean.vdiff] hvel_mom6` + `bbl_glue`
-!! momentum-vdiff path (the MOM6 HARMONIC_VISC face-thickness build and
-!! the rest-state BBL-glue viscous absorber, `diffuse_velocity_columns_impl`).
+!! Coverage for the `[ocean.vdiff] hvel_mom6` + `bbl_glue` momentum-vdiff path
+!! (`diffuse_velocity_columns_impl`): harmonic HARMONIC_VISC face thicknesses and the
+!! rest-state BBL-glue absorber. `test_ocean_visc_rem` covers only the plain path.
 !!
-!! `test_ocean_visc_rem` already exercises the plain `implicit_drag` +
-!! `lambda_bot` remnant path thoroughly, but every one of its cases runs
-!! with `hvel_mom6 = .false.` and `bbl_glue = .false.`, so the harmonic
-!! `hvel` / `h_shear` build, the near-bed upwind blend, the `zint`/`botfn`
-!! bookkeeping, and the piston bed-coupling all had ZERO coverage.
-!!
-!! Convention reminder (Roundabout is bottom-up): `k = 1` is the BED
-!! (γ → smallest), `k = nz` is the SURFACE (γ → 1).
+!! Convention: `k = 1` is the BED (γ → smallest), `k = nz` is the SURFACE (γ → 1).
 !!
 !! Cases:
-!!   1. hvel_mom6_visc_rem_bounded — with the harmonic hvel/h_shear build
-!!      on (drag on, stratified physical column), the viscous remnant γ
-!!      obeys the discrete maximum principle (finite, 0 < γ ≤ 1,
-!!      non-decreasing bed→surface).  Exercises the whole hvel_mom6
-!!      branch that the existing suite never enters.
-!!   2. bbl_glue_visc_rem_finite_thin_bed — the full glue path
-!!      (hvel_mom6 + bbl_glue + implicit_drag) on a grounded-stack column
-!!      (a thin bed sliver thickening upward): γ must stay FINITE (no NaN
-!!      from an unguarded `hf_k` / `dz` division — the failure mode the
-!!      pre-merge review flagged) and bounded 0 < γ ≤ 1.
-!!   3. bbl_glue_damps_near_bed — the absorber does its job: with a thin
-!!      bed layer and a uniform velocity, turning bbl_glue ON (piston bed
-!!      coupling `kv_bbl/(hf₁·min(hf₁/2, bbl_thick))`, which diverges as
-!!      the bed layer thins) damps the near-bed velocity strictly harder
-!!      than the plain-`lambda` bed drag with everything else identical.
-!!   4. face_thick_blend_pointwise — a direct pointwise check of the
-!!      public face-thickness blend for known `h_a`/`h_b`: arithmetic
-!!      mean when `use_harmonic = .false.`, harmonic mean when `.true.`.
-!!   5. hvel_upwind_gate — the near-bed upwind (arithmetic-donor) blend
-!!      is gated EXACTLY on `u_face·(h_r − h_l) < 0`: with no thick→thin
-!!      flow (uniform layers) `hvel_upwind` on vs off is bit-identical
-!!      (blend never triggers); with a thick→thin bed column and the
-!!      matching velocity sign it triggers and the two differ.
-!!   6. collapsed_interior_layer_gamma_finite — REGRESSION for the
-!!      momentum-vdiff `hf_k` floor: an EXACTLY-collapsed interior layer
-!!      (both neighbour cells `h_layer = 0` ⇒ `hvel = 0` at that face)
-!!      with `kv > 0` at that interface.  Without flooring the face
-!!      thicknesses at `H_VANISHED`, the α/β denominators `hf_k·dz` go to
-!!      0 ⇒ Inf diagonal ⇒ NaN viscous remnant γ.  With the floor γ stays
-!!      finite and bounded 0 < γ ≤ 1 (the tracer path was already
-!!      guarded; the momentum path was the gap the review flagged).
-!!   7. set_viscous_bbl_unstratified_rotation — MOM6 `set_viscous_BBL`
-!!      (quadratic law): u* from the HBBL-mean speed with the background
-!!      velocity in quadrature, the whole-column h_N of an unstratified
-!!      column and the KW99 rotation limit, to round-off; the v-face reads
-!!      the same speed through the transverse average.
-!!   8. set_viscous_bbl_stratified_hN — the stratification limit: a strong
-!!      bed-layer density jump stops the BBL at `h1·sqrt(ustarsq/Δfn)`.
-!!   9. glue_quadratic_single_layer_piston — configure -> BBL -> momentum
-!!      solve on one layer: the bed piston `kv_bbl/min(H/2, bbl_thick)`
-!!      with `kv_bbl = cd·u_bbl·H`, to round-off.
+!!   1. hvel_mom6_visc_rem_bounded — harmonic hvel on a stratified column: γ obeys the discrete
+!!      maximum principle (finite, 0 < γ ≤ 1, non-decreasing bed to surface).
+!!   2. bbl_glue_visc_rem_finite_thin_bed — glue path on a thin bed sliver: γ stays finite (no NaN
+!!      from an unguarded `hf_k` or `dz` division) and 0 < γ ≤ 1.
+!!   3. bbl_glue_damps_near_bed — the piston coupling `kv_bbl/(hf₁·min(hf₁/2, bbl_thick))` damps
+!!      near-bed velocity harder than plain `lambda` drag.
+!!   4. face_thick_blend_pointwise — arithmetic mean when `use_harmonic = .false.`, harmonic when
+!!      `.true.`.
+!!   5. hvel_upwind_gate — the upwind blend is gated exactly on `u_face·(h_r − h_l) < 0`:
+!!      bit-identical on uniform layers, different on a thick-to-thin column.
+!!   6. collapsed_interior_layer_gamma_finite — collapsed interior layer with `kv > 0`: without the
+!!      `H_VANISHED` floor `hf_k·dz` reaches zero and γ is NaN; with it γ stays in (0, 1].
+!!   7. set_viscous_bbl_unstratified_rotation — MOM6 `set_viscous_BBL` (quadratic law): u* from the
+!!      HBBL-mean speed, background velocity in quadrature, whole-column h_N and the KW99 limit.
+!!   8. set_viscous_bbl_stratified_hN — a strong bed-layer density jump stops the BBL at
+!!      `h1·sqrt(ustarsq/Δfn)`.
+!!   9. glue_quadratic_single_layer_piston — the bed piston `kv_bbl/min(H/2, bbl_thick)` with
+!!      `kv_bbl = cd·u_bbl·H`, to round-off.
 module test_ocean_vdiff_bbl
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -457,18 +427,13 @@ contains
    end subroutine run_upwind_pair
 
    subroutine test_collapsed_layer_finite(error)
-      !! REGRESSION for the momentum-vdiff hf_k floor.  Build a column with
-      !! an EXACTLY-collapsed interior layer (h_layer = 0 at k = 2 in BOTH
-      !! neighbour cells ⇒ hvel(2) = 0 at the face) and a positive uniform
-      !! kv, then run the momentum vdiff solve requesting the viscous
-      !! remnant γ.  Without the `hf_k = max(hvel, H_VANISHED)` floor the
-      !! α/β denominators `hf_k·dz` collapse to 0 → Inf diagonal → NaN γ
-      !! (the tracer path was already floored; the momentum path was not —
-      !! the gap the pre-merge review flagged).  With the floor γ must stay
-      !! finite and bounded 0 < γ ≤ 1 for EVERY layer, including the
-      !! collapsed one.  Runs the default (non-mom6) hvel build so hvel(2)
-      !! is an EXACT 0.5·(0 + 0); no drag/stress needed — the interior
-      !! coupling alone hits the zero denominator.
+      !! Builds a column with an exactly collapsed interior layer (h_layer = 0 at k = 2 in both
+      !! neighbour cells, so hvel(2) = 0 at the face) and a positive uniform kv, then runs the
+      !! momentum vdiff solve for the viscous remnant γ. Without the `hf_k = max(hvel, H_VANISHED)`
+      !! floor the α/β denominators `hf_k·dz` go to 0, giving an Inf diagonal and NaN γ. With the
+      !! floor γ stays finite and in 0 < γ ≤ 1 for every layer, including the collapsed one. The
+      !! default (non-mom6) hvel build gives an exact hvel(2) = 0.5·(0 + 0), and no drag or stress
+      !! is needed: the interior coupling alone hits the zero denominator.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
