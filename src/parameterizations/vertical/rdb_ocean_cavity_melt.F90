@@ -1,43 +1,22 @@
-!! Pure scalar solvers used by `rdb_ocean_cavity_flux`, checked against a
-!! 17-significant-digit reference. Given far-field (T,S), interface pressure
-!! and friction velocity, they return interface state, melt mass flux and
-!! heat/salt fluxes. `m_mass` is canonical ice mass leaving per unit area
-!! [kg/m^2/s]: positive melts, negative freezes. This avoids ambiguity among
-!! ice, freshwater and seawater density-based melt rates; conversion helpers
-!! report ice- or seawater-equivalent rates only.
+!! Pure scalar solvers used by `rdb_ocean_cavity_flux`, checked against a 17-digit reference.
+!! Given far-field (T,S), interface pressure and friction velocity, they return the interface
+!! state, melt mass flux and heat and salt fluxes. `m_mass` is the canonical ice mass leaving
+!! per unit area [kg/m^2/s]: positive melts, negative freezes. Ice- and seawater-equivalent
+!! rates are conversion helpers only.
 !!
-!! Pressure `p_b=g*rho_i*h_ice` is always Pa. The equations are
-!! `T_b=lambda1*S_b+lambda2+lambda3*p_b` (liquidus),
-!! `m_mass*L_eff(T_b)=q_ocean-q_ice`, with
-!! `q_ocean=rho_w*c_w*gamma_t*(T_w-T_b)`, and
-!! `m_mass*(S_b-S_i)=rho_w*gamma_s*(S_w-S_b)`.
-!! Holland & Jenkins (1999) eqs. (1)-(5),(9)-(10); Jenkins, Nicholls & Corr
-!! (2010) eq. (4); Asay-Davis et al. (2016) eqs. (24)-(26).
+!! Pressure `p_b = g*rho_i*h_ice` is in Pa. Equations: `T_b = lambda1*S_b + lambda2 + lambda3*p_b`
+!! (liquidus); `m_mass*L_eff(T_b) = q_ocean - q_ice`, `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b)`;
+!! `m_mass*(S_b - S_i) = rho_w*gamma_s*(S_w - S_b)`. Holland & Jenkins (1999), Jenkins et al.
+!! (2010), Asay-Davis et al. (2016), McPhee et al. (1987), Yung et al. (2025).
 !!
-!! The liquidus comes from `eos_freezing_point(eos,S,p)` and shared `eos_t`
-!! coefficients, selected by `[ocean.eos] tfreeze_set` (`"seaice"` or
-!! `"isomip"`); no coefficient is duplicated here. The sets differ enough
-!! near S=34.5 to reverse melt sign, so cavity runs must choose deliberately.
-!! Every solver returns a `CAVITY_MELT_*` status, not `error stop`. On
-!! failure its safe outputs are exactly `m_mass=0`, `S_b=S_w`,
-!! `T_b=T_f(S_w,p_b)`; callers count/report failures. Non-finite inputs are
-!! never hidden by relaxed-FP clamps or comparisons: each clamp/threshold is
-!! guarded by `ieee_is_finite`.
+!! The liquidus is `eos_freezing_point(eos,S,p)` with `eos_t` coefficients chosen by
+!! `[ocean.eos] tfreeze_set` (`"seaice"` or `"isomip"`). The sets differ near S=34.5 enough to
+!! reverse melt sign, so choose deliberately. Solvers return a `CAVITY_MELT_*` status, not
+!! `error stop`; on failure `m_mass=0`, `S_b=S_w`, `T_b=T_f(S_w,p_b)`. Non-finite inputs are
+!! never hidden by relaxed-FP clamps: each clamp or threshold is guarded by `ieee_is_finite`.
 !!
-!! References: Holland, D. M. & Jenkins, A. (1999), "Modeling thermodynamic
-!! ice-ocean interactions at the base of an ice shelf," J. Phys. Oceanogr. 29,
-!! 1787-1800; Jenkins, A., Nicholls, K. W. & Corr, H. F. J. (2010),
-!! "Observation and parameterization of ablation at the base of Ronne Ice
-!! Shelf, Antarctica," J. Phys. Oceanogr. 40, 2298-2312; Asay-Davis, X. S. et
-!! al. (2016), "Experimental design for three interrelated marine ice sheet
-!! and ocean model intercomparison projects," Geosci. Model Dev. 9, 2471-2497;
-!! McPhee, M. G., Maykut, G. A. & Morison, J. H. (1987), J. Geophys. Res.
-!! 92(C7), 7017-7031; Yung, C. K. et al. (2025), The Cryosphere 19, 5827-5861.
-!!
-!! Under NVHPC `-acc=gpu`, avoid default-initialized derived types in device
-!! routines (`fort2` can crash); `*_f` variants pass Coriolis as a scalar.
-!! Transcendentals use `rdb_sm_*`, and configuration constants are precomputed
-!! and passed through the solve.
+!! Under NVHPC `-acc=gpu`, avoid default-initialized derived types in device routines (`fort2`
+!! can crash); `*_f` variants pass Coriolis as a scalar. Transcendentals use `rdb_sm_*`.
 module rdb_ocean_cavity_melt
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
@@ -195,24 +174,11 @@ module rdb_ocean_cavity_melt
       !! p. 2485 explicitly instructs participants NOT to use the H&J99
       !! advection-diffusion scheme).  `T_ice` is then unread.
    integer, parameter, public :: CAVITY_ICE_ADV_DIFF = 2
-      !! **SHIPS.**  Holland & Jenkins (1999) constant-vertical-advection
-      !! + diffusion in the linearised eq. (31) p. 1794 form, where the
-      !! amplification factor is replaced by its asymptote `Pi = w_I
-      !! H_I/kappa_I` for MELTING and `Pi = 0` for FREEZING.  Substituting
-      !! (31) into (26)+(6) cancels `H_I` and `kappa_I` identically and
-      !! collapses the whole ice column to
-      !!
-      !!   `q_ice = m_mass*c_i*(T_b - T_ice)`  (melting),  `0` (freezing)
-      !!
-      !! i.e. the melt flux must additionally warm the incorporated ice
-      !! from `T_ice` to `T_b`.  It is LINEAR in `m_mass`, so the
-      !! closed-form quadratic survives — it merely replaces `L_f` by an
-      !! effective latent heat `L_eff = L_f + c_i*(T_b - T_ice)`.  The ice
-      !! thickness and diffusivity are NOT needed in this mode.  The
-      !! zeroing on freezing IS what the paper prescribes (eq. 31), not an
-      !! approximation added here: p. 1796, "The model with constant
-      !! vertical heat advection in the ice shelf has no effect unless the
-      !! mixed layer is warmer than the freezing point."
+       !! **SHIPS.** Holland & Jenkins (1999) eq. (31) with the amplification factor at its
+       !! asymptote (`Pi = w_I*H_I/kappa_I` when melting, `Pi = 0` when freezing). This cancels
+       !! `H_I` and `kappa_I`, leaving `q_ice = m_mass*c_i*(T_b - T_ice)` on melting and `0` on
+       !! freezing. The melt flux thus also warms the incorporated ice, which is `L_eff = L_f +
+       !! c_i*(T_b - T_ice)`: still linear in `m_mass`. `H_I` and `kappa_I` are unused.
    integer, parameter, public :: CAVITY_ICE_DIFFUSIVE = 3
       !! RESERVED.  Holland & Jenkins (1999) section 2d(2) eq. (21)
       !! p. 1793, `q_ice = k_ice*(T_b - T_ice)/h_ice`: steady, no
@@ -394,18 +360,15 @@ module rdb_ocean_cavity_melt
    ! ======================================================================
 
    type :: ocean_cavity_const_t
-      !! Thermodynamic + turbulence constants.  All SI.
-      !!
-      !! DENSITY TRAP: `rho_w` multiplies the OCEAN-side turbulent fluxes
-      !! in (E2)/(E3); `rho_i` and `rho_fw` are used ONLY to convert the
-      !! canonical mass flux into a thickness rate for REPORTING.  They
-      !! are three different numbers in three different papers and must
-      !! never be interchanged.
-      !!
-      !! Defaults are the ISOMIP+ protocol set (Asay-Davis et al. (2016)
-      !! Table 4 p. 2483) plus the turbulence constants that protocol does
-      !! not specify, taken from Holland & Jenkins (1999) Table 1 p. 1790
-      !! and Yung et al. (2025) Table A1 p. 5849.
+       !! Thermodynamic and turbulence constants, all SI.
+       !!
+       !! DENSITY TRAP: `rho_w` multiplies the OCEAN-side turbulent fluxes in (E2)/(E3). `rho_i`
+       !! and `rho_fw` only convert the canonical mass flux to a thickness rate for REPORTING.
+       !! The three differ and must never be interchanged.
+       !!
+       !! Defaults are the ISOMIP+ set (Asay-Davis et al. (2016) Table 4), plus the turbulence
+       !! constants that protocol does not give, from Holland & Jenkins (1999) Table 1 and
+       !! Yung et al. (2025) Table A1.
       real(wp) :: L_f = 3.34e5_wp
          !! Latent heat of fusion (J/kg) — Holland & Jenkins (1999)
          !! Table 1 p. 1790; Asay-Davis et al. (2016) Table 4 p. 2483;
@@ -506,17 +469,14 @@ module rdb_ocean_cavity_melt
    end type ocean_cavity_ice_t
 
    type :: ocean_cavity_solution_t
-      !! Everything `cavity_solve_melt` returns: the interface state, the
-      !! fluxes a coupling seam needs, and the solver diagnostics.
-      !!
-      !! DELIBERATELY WITHOUT DEFAULT INITIALISERS.  A derived type that
-      !! carries them cannot be a `do concurrent` `local(...)` variable on
-      !! gfortran 15 ("LOCAL specifier ... of derived type with default
-      !! initializer is not yet supported"), which would bar the coupling
-      !! kernel — and this suite's device test — from declaring one per
-      !! column.  `cavity_solve_melt` therefore DEFINES every component on
-      !! every path (`cavity_solution_reset` first, before any early
-      !! return), so `intent(out)` never leaves one undefined.
+       !! Everything `cavity_solve_melt` returns: the interface state, the fluxes a coupling
+       !! seam needs, and the solver diagnostics.
+       !!
+       !! DELIBERATELY WITHOUT DEFAULT INITIALISERS: a derived type with them cannot be a
+       !! `do concurrent` `local(...)` variable on gfortran 15, which would bar the coupling
+       !! kernel from declaring one per column. `cavity_solve_melt` therefore defines every
+       !! component on every path (`cavity_solution_reset` first), so `intent(out)` never leaves
+       !! one undefined.
       real(wp) :: T_b
          !! Interface temperature (degC), on the liquidus by construction.
       real(wp) :: S_b
@@ -666,29 +626,16 @@ contains
    ! ======================================================================
 
    pure subroutine cavity_ustar(u, v, cd, u_tide, ustar_min, u_star, ierr)
-      !! Interface friction velocity (m/s),
-      !!
-      !!   `u* = max( sqrt( cd*(u^2 + v^2 + u_tide^2) ), ustar_min )`
-      !!
-      !! Jenkins, Nicholls & Corr (2010) eq. (10) p. 2309 introduces the
-      !! tidal variance term `u*^2 = C_d (U^2 + <U_T^2>)`; the ISOMIP+
-      !! protocol adopts it as eq. (27) p. 2485 with `u_tidal = 0.01 m/s`
-      !! RMS.  The floor `ustar_min` is Yung et al. (2025) eq. (14)
-      !! p. 5836.  Both exist for the same stated reason: an ocean at rest
-      !! under an ice shelf would otherwise melt exactly nothing even with
-      !! heat available.  With `u = v = 0`, `cd = 2.5e-3` and
-      !! `u_tide = 0.01` this returns 5e-4 m/s, the operative ISOMIP+
-      !! floor.
-      !!
-      !! TRAP: the tidal term belongs to the MELT friction velocity only —
-      !! ISOMIP+ p. 2486, "The computation of top and bottom drag do not
-      !! incorporate utidal".  Do not reuse this `u*` for the momentum
-      !! drag.
-      !!
-      !! GUARD: the `max()` is reached only after every input has been
-      !! PROVEN finite.  Reversing that order is the documented
-      !! NaN-laundering bug — a NaN velocity would come back out as
-      !! `ustar_min` and produce a small, plausible melt rate forever.
+       !! Interface friction velocity (m/s), `u* = max( sqrt( cd*(u^2 + v^2 + u_tide^2) ),
+       !! ustar_min )`. The tidal term follows Jenkins et al. (2010) eq. (10) and ISOMIP+ eq. (27);
+       !! the floor `ustar_min` is Yung et al. (2025) eq. (14). Both keep an ocean at rest from
+       !! melting exactly nothing. With `u = v = 0`, `cd = 2.5e-3`, `u_tide = 0.01`: 5e-4 m/s.
+       !!
+       !! TRAP: the tidal term belongs to the MELT friction velocity only (ISOMIP+: tidal velocity
+       !! is not in the drag). Do not reuse this `u*` for the momentum drag.
+       !!
+       !! GUARD: the `max()` is reached only after every input is PROVEN finite. Reversing that
+       !! order would let a NaN velocity come out as `ustar_min` and give a plausible melt rate.
       !$acc routine seq
       real(wp), intent(in) :: u
          !! Far-field velocity component (m/s).
@@ -731,24 +678,14 @@ contains
    ! ======================================================================
 
    pure function cavity_l_plus_is_neutral(l_plus) result(is_neutral)
-      !! Is this trial `L+` the neutral / unsuppressed limit?
-      !!
-      !! TRUE for a non-finite `L+`, for `L+ <= 0` and for the
-      !! `CAVITY_L_PLUS_NEUTRAL` sentinel.  A non-positive `L+` means the
-      !! interfacial buoyancy flux is DESTABILISING (or zero), which every
-      !! stratification-dependent law treats as its neutral limit: Holland
-      !! & Jenkins (1999) p. 1792, "If the Obukhov length is negative
-      !! (i.e., the buoyancy flux is destabilizing) the stability
-      !! parameter is set to 1"; Yung et al. (2025) pp. 5832-5833, "Since
-      !! the LES studies we follow do not explore freezing conditions, we
-      !! use the ConstCoeff transfer coefficients ... when L+ < 0".
-      !!
-      !! It also keeps `log()` off a negative argument in the outer
-      !! residual — a real excursion, not a hypothetical: for `hj99` at
-      !! strong suppression `Gamma_Turb -> infinity` makes the heat and
-      !! salt denominators converge, so `gamma_s/gamma_t -> 1`,
-      !! `S_b -> S_w`, the stabilising salt term vanishes and the
-      !! destabilising temperature term is left holding the sign.
+       !! Is this trial `L+` the neutral / unsuppressed limit?
+       !!
+       !! TRUE for a non-finite `L+`, for `L+ <= 0` and for the `CAVITY_L_PLUS_NEUTRAL` sentinel.
+       !! A non-positive `L+` means the interfacial buoyancy flux is destabilising (or zero), which
+       !! every stratification-dependent law takes as its neutral limit (Holland & Jenkins (1999);
+       !! Yung et al. (2025)). It also keeps `log()` off a negative argument: for `hj99` at strong
+       !! suppression `Gamma_Turb -> infinity`, `gamma_s/gamma_t -> 1` and `S_b -> S_w`, leaving
+       !! the destabilising temperature term to hold the sign.
       !$acc routine seq
       real(wp), intent(in) :: l_plus
          !! Viscous Obukhov scale, or `CAVITY_L_PLUS_NEUTRAL`.
@@ -758,34 +695,16 @@ contains
    end function cavity_l_plus_is_neutral
 
    pure subroutine cavity_gamma_hj99(u_star, l_plus, f_cor, const, pr23, sc23, gamma_t, gamma_s, ierr)
-      !! Holland & Jenkins (1999) eqs. (14)-(18) p. 1792:
-      !!
-      !!   `gamma_{T,S} = u* / (Gamma_Turb + Gamma_Mole^{T,S})`        (14)
-      !!   `Gamma_Turb  = (1/k)*ln( u* xi_N eta*^2/(|f| h_nu) )
-      !!                  + 1/(2 xi_N eta*) - 1/k`                     (15)
-      !!   `Gamma_Mole  = 12.5*(Pr,Sc)^(2/3) - 6`                      (16)
-      !!   `h_nu        = 5 nu/u*`                                     (17)
-      !!   `eta*        = ( 1 + xi_N u*/(|f| L_O R_c) )^(-1/2) <= 1`   (18)
-      !!
-      !! Identical to McPhee, Maykut & Morison (1987) eq. (10) p. 7029
-      !! with the roughness length replaced by the viscous-sublayer
-      !! thickness (the hydraulically-smooth assumption, H&J99 p. 1792).
-      !!
-      !! Check value: `u* = 1e-2 m/s`, `eta* = 1`, `|f| = 1e-4` gives
-      !! `gamma_T = 1.06e-4 m/s` and `gamma_S/gamma_T = 0.041`, against
-      !! H&J99 Table 1's `gamma_T ~ 1.0e-4` and their p. 1797 ratio of
-      !! 0.04.  (Table 1's companion `gamma_S ~ 5.05e-7` is a Hellmer &
-      !! Olbers constant-coefficient value, NOT this formulation — the two
-      !! are not a self-consistent check pair.)
-      !!
-      !! BRANCH (must be reproduced exactly for oracle agreement): a
-      !! destabilising or vanishing buoyancy flux sets `eta* := 1`.
-      !!
-      !! GUARDS: `|f| = 0` is refused outright (`CAVITY_MELT_NO_CORIOLIS`)
-      !! — the law has `|f|` inside a logarithm and divides by it, so it
-      !! does not exist on the equator.  A non-positive logarithm
-      !! argument, a non-positive `eta*` argument and a non-positive
-      !! denominator are all refused rather than clamped.
+       !! Holland & Jenkins (1999) eqs. (14)-(18): `gamma_{T,S} = u* / (Gamma_Turb +
+       !! Gamma_Mole^{T,S})`,
+       !! with `Gamma_Turb = (1/k)*ln(u* xi_N eta*^2/(|f| h_nu)) + 1/(2 xi_N eta*) - 1/k`. Same as
+       !! McPhee et al. (1987) eq. (10), with the viscous sublayer as the roughness length.
+       !! Check: `u* = 1e-2 m/s`, `eta* = 1`, `|f| = 1e-4` gives `gamma_T = 1.06e-4 m/s`,
+       !! `gamma_S/gamma_T = 0.041`.
+       !! BRANCH (must match for oracle agreement): a destabilising or zero buoyancy flux sets
+       !! `eta* := 1`.
+       !! GUARD: `|f| = 0` is refused (`CAVITY_MELT_NO_CORIOLIS`); bad log or denominator arguments
+       !! are refused, not clamped.
       !$acc routine seq
       real(wp), intent(in) :: u_star
          !! Friction velocity (m/s), > 0.
@@ -877,30 +796,14 @@ contains
    end subroutine cavity_gamma_hj99
 
    pure subroutine cavity_gamma_yung25(u_star, l_plus, gamma_t, gamma_s, ierr)
-      !! Yung et al. (2025) "StratFeedback", eqs. (7)-(8) p. 5832:
-      !!
-      !!   `Gamma_T = min( 10^A_T*(L+)^n_T , Gamma_T,CC )`
-      !!   `Gamma_S = min( 10^A_S*(L+)^n_S , Gamma_S,CC )`
-      !!
-      !! with `gamma = Gamma*u*`.  The caps are the Vreugdenhil & Taylor
-      !! (2019) passive-scalar maxima, and the fit is forced toward them
-      !! at `L+ = 1e4` so that the law reduces to a constant-Gamma law in
-      !! the well-mixed / shear-dominated limit (p. 5834, "StratFeedback
-      !! limits to ConstCoeff at high friction velocities and lower
-      !! thermal driving").
-      !!
-      !! BRANCH: `L+ <= 0` (freezing / destabilising) takes the caps —
-      !! the paper's own prescription, pp. 5832-5833, because the LES
-      !! studies it follows do not explore freezing.
-      !!
-      !! NOTE this law IGNORES `par%gamma_t_coeff` by design: its neutral
-      !! limit is its own published cap, not the configured `Gamma_T`.  A
-      !! gate that asserts "reduces to the configured constant-Gamma law"
-      !! is therefore the wrong gate; "reduces to its own documented
-      !! neutral limit" is the right one.
-      !!
-      !! GUARD: the two `min()` caps are reached only after the power laws
-      !! have been proven finite.
+       !! Yung et al. (2025) "StratFeedback" eqs. (7)-(8): `Gamma_T = min(10^A_T*(L+)^n_T,
+       !! Gamma_T,CC)`,
+       !! likewise `Gamma_S` (`gamma = Gamma*u*`). The caps are the Vreugdenhil & Taylor (2019)
+       !! passive-scalar maxima, approached at `L+ = 1e4`.
+       !! BRANCH: `L+ <= 0` (freezing or destabilising) takes the caps.
+       !! NOTE: this law ignores `par%gamma_t_coeff` by design. Its neutral limit is its own cap, so
+       !! a gate should check that limit, not the configured `Gamma_T`.
+       !! GUARD: the `min()` caps are reached only after the power laws are proven finite.
       !$acc routine seq
       real(wp), intent(in) :: u_star
          !! Friction velocity (m/s), > 0.
@@ -974,30 +877,13 @@ contains
 
    pure subroutine cavity_exchange_velocities_f(par, f_cor, const, pr23, sc23, u_star, l_plus, &
                                                 T_w, S_w, T_b, S_b, gamma_t, gamma_s, ierr)
-      !! Exchange-velocity dispatch — ONE argument list for every law, so
-      !! a later `do concurrent` kernel dispatches with a single
-      !! `select case` and no reshaping.  `l_plus` is the viscous Obukhov
-      !! scale of the CURRENT iterate: the single scalar that carries the
-      !! stratification feedback for every implicit law.  Pass
-      !! `CAVITY_L_PLUS_NEUTRAL` for the neutral / unsuppressed
-      !! evaluation.
-      !!
-      !! `T_w`, `S_w`, `T_b`, `S_b` are in the list for `CAVITY_LAW_MK18`
-      !! (reserved), the only law whose exchange velocities depend on the
-      !! interface state; every law that ships ignores them.  They are
-      !! carried now precisely so that adding MK18 later does not
-      !! re-signature this seam or any kernel that calls it.
-      !!
-      !! `f_cor` is a SEPARATE scalar rather than `par%f_cor` so the 2-D
-      !! driver can give each column its own Coriolis parameter WITHOUT
-      !! building a modified copy of `ocean_cavity_exchange_t` in device
-      !! code.  That type has default initialisers, and instantiating one
-      !! inside an `!$acc routine seq` procedure makes nvfortran (23.9 to
-      !! 26.5, `-acc=gpu`) emit a device default-init template whose
-      !! generated name embeds the hex-encoded source filename — long
-      !! enough names SIGSEGV the compiler's `fort2` pass.  The public
-      !! `cavity_exchange_velocities` passes `par%f_cor`; the bundle's
-      !! member is otherwise ignored here.
+       !! Exchange-velocity dispatch, ONE argument list for every law. `l_plus` is the viscous
+       !! Obukhov scale of the current iterate (`CAVITY_L_PLUS_NEUTRAL` for the neutral evaluation).
+       !! `T_w`, `S_w`, `T_b`, `S_b` serve only `CAVITY_LAW_MK18` (reserved), the one law that
+       !! depends on the interface state. They are carried now so adding it changes no signature.
+       !! `f_cor` is a separate scalar so a 2-D driver can pass per-column Coriolis without a
+       !! modified `ocean_cavity_exchange_t` on device (nvfortran fails on its default initialisers
+       !! in an OpenACC routine seq). `cavity_exchange_velocities` passes `par%f_cor`.
       !$acc routine seq
       type(ocean_cavity_exchange_t), intent(in) :: par
          !! Law selector + parameters (its `f_cor` member is NOT read).
@@ -1066,74 +952,14 @@ contains
       end select
    end subroutine cavity_exchange_velocities_f
 
-   ! ======================================================================
-   ! The three-equation system
-   ! ======================================================================
-   !
-   ! DERIVATION (ours; no paper states the root selection — Yung et al.
-   ! (2025) p. 5830 says only "this system of equations reduces to a
-   ! quadratic equation", Burchard et al. (2022) p. 7 says "the positive
-   ! root", and the others do not mention the quadratic at all).
-   !
-   ! Write the liquidus as `T_b = a*S_b + b`, `a = lambda1`,
-   ! `b = lambda2 + lambda3*p`, and let `D = T_w - b`, so
-   ! `T_w - T_b = D - a*S_b`.
-   !
-   ! Heat (E2), with `L_eff = E0 + E1*S_b` and `q_ice = kh*(T_b - T_ice)`:
-   !     E0 = L_f + c_i_eff*(b - T_ice)        E1 = c_i_eff*a
-   !     kh = k_ice/h_ice  (reserved DIFFUSIVE mode)  else 0
-   !     c_i_eff = c_i     (ADV_DIFF and melting)     else 0
-   !     m*(E0 + E1*S_b) = rho_w*c_w*gamma_t*(D - a*S_b)
-   !                       - kh*(a*S_b + b - T_ice)  =  H0 + H1*S_b
-   !     H0 = rho_w*c_w*gamma_t*D - kh*(b - T_ice)
-   !     H1 = -a*(rho_w*c_w*gamma_t + kh)
-   ! Salt (E3):  m*(S_b - S_i) = P1*(S_w - S_b),  P1 = rho_w*gamma_s
-   ! Eliminating m (valid for S_b /= S_i) gives A*S_b^2 + B*S_b + C = 0:
-   !     A = -P1*E1 - H1
-   !     B =  P1*(S_w*E1 - E0) - H0 + H1*S_i
-   !     C =  P1*S_w*E0 + H0*S_i
-   !
-   ! WHICH ROOT IS PHYSICAL — the LARGER one, always.  With
-   ! `f(S) = A S^2 + B S + C`:
-   !   * `A = a*(rho_w*c_w*gamma_t + kh - rho_w*gamma_s*c_i_eff)`, and
-   !     `a = lambda1 < 0` while the bracket is positive for any sane
-   !     parameter set, so A < 0 — the parabola opens DOWNWARD;
-   !   * `f(S_i) = P1*(S_w - S_i)*L_eff(S_i) > 0` whenever `S_w > S_i`,
-   !     so `S_i` lies strictly BETWEEN the two roots.
-   !   Hence `r_minus < S_i <= r_plus` and the larger root is the only one
-   !   with `S_b >= S_i >= 0`.  This holds for melting (`S_i < S_b < S_w`),
-   !   for freezing (`S_b > S_w`) and for `S_i = 0` alike.
-   !
-   ! MELT/FREEZE BRANCH, decided BEFORE the solve.  For the two shipped
-   ! ice modes (`kh = 0`),
-   !     f(S_w) = -rho_w*c_w*gamma_t*T_star*(S_w - S_i)
-   ! so `sign(S_w - S_b) = sign(T_star) = sign(m)` exactly.  Deciding the
-   ! conduction branch from `T_star` up front makes it impossible for the
-   ! branch to disagree with its own answer.  (This breaks for the
-   ! reserved DIFFUSIVE mode — see `CAVITY_ICE_DIFFUSIVE`.)
-   !
-   ! NUMERICAL STABILITY — why not `(-B - sqrt(disc))/(2A)`.  The larger
-   ! root of a downward parabola is exactly that expression, and it
-   ! cancels catastrophically whenever `|B| >> sqrt(4AC)` — which is the
-   ! strong-double-diffusion limit `gamma_s/gamma_t -> 0`, i.e. where this
-   ! model spends most of its life (`Gamma_S = Gamma_T/35`).  The standard
-   ! two-branch form is used instead:
-   !     q = -0.5*(B + sign(sqrt(disc), B));  roots are q/A and C/q
-   !     B >= 0: q < 0 and q/A is the LARGER root
-   !     B <  0: q > 0 and C/q is the LARGER root
-   !
-   ! A NONLINEAR LIQUIDUS would break the closed form: `T_b = T_f(S_b, p)`
-   ! would no longer be affine in `S_b`, so the quadratic would have to be
-   ! replaced by a bracketed bisection of
-   !     f(S) = rho_w*gamma_s*(S_w - S)*L_eff(S) - (q_ocean(S) - q_ice(S))*(S - S_i)
-   ! over `[S_i, S_hi]` (`f(S_i) > 0` by the argument above; grow `S_hi`
-   ! geometrically from `S_w` for the freezing branch).  That solver is
-   ! implemented in the prototype as `three_equation_bracketed` and agrees
-   ! with the closed form to ~1e-14 on a linear liquidus.  It is NOT
-   ! ported here because `eos_freezing_point` is linear by construction —
-   ! this is where it would go if `[ocean.eos]` ever grows a
-   ! Millero/TEOS-10 `tfreeze_form`.
-   ! ======================================================================
+    ! Three-equation solve. Eliminating `m` gives `A*S_b^2 + B*S_b + C = 0` with
+    !   `A = -P1*E1 - H1`, `B = P1*(S_w*E1 - E0) - H0 + H1*S_i`, `C = P1*S_w*E0 + H0*S_i`
+    ! (`E0, E1` the effective-latent-heat terms, `H0, H1` the heat terms, `P1 = rho_w*gamma_s`).
+    ! The physical root is the LARGER one: `A < 0` and `S_i` lies between the roots.
+    ! Melt/freeze is fixed from `T_star` before the solve, since `sign(S_w - S_b) = sign(m)`
+    ! (not valid for the reserved DIFFUSIVE mode). Use `q = -0.5*(B + sign(sqrt(disc), B))` with
+    ! roots `q/A` and `C/q`: the naive `(-B - sqrt(disc))/(2A)` cancels when `gamma_s/gamma_t -> 0`.
+    ! A nonlinear liquidus would need a bracketed bisection instead of this closed form.
 
    pure function cavity_t_ice(ice) result(T_ice)
       !! Ice temperature actually used: exactly zero when the mode ignores
@@ -1192,17 +1018,10 @@ contains
    end subroutine cavity_ice_terms
 
    pure subroutine cavity_safe_state(eos, S_w, p_b, T_b, S_b, m_mass)
-      !! The documented SAFE STATE returned on every non-OK status: zero
-      !! melt, interface salinity equal to the far field, interface
-      !! temperature on the liquidus there.  `m_mass` is EXACTLY zero, so
-      !! a failed column contributes nothing to a heat/salt budget rather
-      !! than contributing a plausible wrong number.
-      !!
-      !! `T_b`/`S_b` inherit whatever `S_w`/`p_b` were: if the caller
-      !! handed in a NaN, a NaN comes back.  That is deliberate — this
-      !! routine must not INVENT a finite interface state out of
-      !! corrupted input.  The melt flux, the one output that would
-      !! silently poison a budget, is the one pinned to zero.
+       !! The documented SAFE STATE returned on every non-OK status: zero melt, interface salinity
+       !! equal to the far field, interface temperature on the liquidus there. `m_mass` is exactly
+       !! zero, so a failed column adds nothing to a budget. `T_b`/`S_b` inherit any NaN in
+       !! `S_w`/`p_b` on purpose: the routine must not invent a finite state from corrupt input.
       !$acc routine seq
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle — carries the liquidus coefficient set.
@@ -1365,29 +1184,14 @@ contains
 
    pure subroutine cavity_two_equation(T_w, S_w, p_b, gamma_t, ice, eos, const, &
                                        T_b, S_b, m_mass, ierr)
-      !! Two-equation variant: the interface salinity is the FAR-FIELD
-      !! salinity, `S_b = S_w` exactly, i.e. the `gamma_s -> infinity`
-      !! limit of the three-equation form (NOT the `gamma_s -> 0` limit,
-      !! which sends `T_b -> T_w` and the melt rate to zero).  Holland &
-      !! Jenkins (1999) section 2b(2) p. 1791; Jenkins, Nicholls & Corr
-      !! (2010) eq. (6) p. 2302, where the single transfer coefficient is
-      !! `Gamma_TS ~ 0.006` and the freezing point is evaluated at the
-      !! far-field salinity.
-      !!
-      !! **IDENTITY WITH THE SHIPPED SEA-ICE BASAL FLUX.**  This form, at
-      !! `gamma_t*dt = h`, IS `rdb_ice_basal_flux`'s
-      !! "relax the top layer to the freezing point in one thermo step"
-      !! law: that kernel forms
-      !! `fb = rho*c_p*max(0, SST - T_f)*h/dt_therm`, and setting
-      !! `gamma_t = h/dt` in `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b)`
-      !! with `T_b = T_f(S_w, p)` reproduces it term for term.  It is an
-      !! exact identity, not an asymptote — the two differences are that
-      !! the sea-ice kernel clamps the supercooled branch away with a
-      !! `max(0, .)` (frazil owns that side) and evaluates the liquidus at
-      !! `p = 0`.  The practical reading: the shipped sea-ice law already
-      !! has an implied exchange velocity, and it is resolution- and
-      !! timestep-dependent by construction, which is exactly the
-      !! far-field-sampling problem the cavity literature is about.
+       !! Two-equation variant: the interface salinity is the far-field salinity, `S_b = S_w`
+       !! (the `gamma_s -> infinity` limit; `gamma_s -> 0` would send `T_b -> T_w`). Holland &
+       !! Jenkins (1999) section 2b(2); Jenkins et al. (2010) eq. (6), with `Gamma_TS ~ 0.006`.
+       !!
+       !! This form at `gamma_t*dt = h` is exactly `rdb_ice_basal_flux`'s "relax the top layer to
+       !! the freezing point in one thermo step" law, which uses `max(0, .)` on the supercooled side
+       !! and `p = 0`. The shipped sea-ice law thus has an implied exchange velocity that depends on
+       !! resolution and timestep.
       !$acc routine seq
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
@@ -1453,21 +1257,13 @@ contains
 
    pure function cavity_buoyancy_flux(const, T_w, S_w, T_b, S_b, gamma_t, gamma_s) &
       result(b_flux)
-      !! Interfacial buoyancy flux `B_b` (m^2/s^3), NEGATIVE = stabilising
-      !! — Yung et al. (2025) eq. (6) p. 5831,
-      !!
-      !!   `B_b = -g*( beta*(S_w - S_b)*gamma_s - alpha*(T_w - T_b)*gamma_t )`
-      !!
-      !! (their form carries `gamma = Gamma*u*` explicitly).  Equivalent to
-      !! the McPhee, Maykut & Morison (1987) p. 7029 expression once their
-      !! dimensional expansion coefficients are written as `rho_0*beta`,
-      !! `rho_0*alpha` and the kinematic fluxes as `gamma*(far - interface)`.
-      !!
-      !! SIGN CHECK: melting FRESHENS the interface (`S_b < S_w`), which is
-      !! stabilising, and COOLS it (`T_b < T_w`), which is destabilising;
-      !! the salt term wins by about an order of magnitude at seawater
-      !! salinities, so melting gives `B_b < 0` and therefore a POSITIVE
-      !! Obukhov length.
+       !! Interfacial buoyancy flux `B_b` (m^2/s^3), NEGATIVE = stabilising. Yung et al. (2025) eq.
+       !! (6): `B_b = -g*( beta*(S_w - S_b)*gamma_s - alpha*(T_w - T_b)*gamma_t )`, equivalent to
+       !! McPhee et al. (1987) with `rho_0*beta` and `rho_0*alpha` as the expansion coefficients.
+       !!
+       !! SIGN CHECK: melting freshens the interface (stabilising) and cools it (destabilising). The
+       !! salt term wins at seawater salinities, so melting gives `B_b < 0` and a POSITIVE Obukhov
+       !! length.
       !$acc routine seq
       type(ocean_cavity_const_t), intent(in) :: const
          !! Constants bundle — `g`, `alpha_T`, `beta_S`.
@@ -1541,24 +1337,14 @@ contains
 
    pure subroutine cavity_heat_fluxes(T_w, T_b, m_mass, gamma_t, ice, const, &
                                       q_ocean, q_ice, q_latent)
-      !! The three heat fluxes of (E2), W/m^2:
-      !!
-      !!   `q_ocean  = rho_w*c_w*gamma_t*(T_w - T_b)`  ocean → interface
-      !!   `q_ice    = kh*(T_b - T_ice) + m_mass*c_i_eff*(T_b - T_ice)`
-      !!   `q_latent = m_mass*L_f`
-      !!
-      !! The closure `q_ocean - q_ice - q_latent = 0` is what the unit
-      !! tests assert to round-off, independently of any golden number.
-      !!
-      !! The melt/freeze branch is taken here from `sign(m_mass)`, which
-      !! for both shipped ice modes is identical to the `sign(T_star)`
-      !! branch the solve used (see the derivation block) — the two agree
-      !! by construction, including at exactly zero melt.
-      !!
-      !! This is a DIAGNOSTIC re-evaluation, so it carries no status: a
-      !! reserved or invalid ice mode leaves `c_i_eff = kh = 0`, i.e. the
-      !! insulating fluxes, and the refusal is reported by the SOLVER
-      !! that produced `m_mass` in the first place.
+       !! The three heat fluxes of (E2), W/m^2: `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b)`,
+       !! `q_ice = (kh + m_mass*c_i_eff)*(T_b - T_ice)`, `q_latent = m_mass*L_f`. The closure
+       !! `q_ocean - q_ice - q_latent = 0` is asserted to round-off by the unit tests.
+       !!
+       !! The melt/freeze branch comes from `sign(m_mass)`, which matches the solve's `sign(T_star)`
+       !! for both shipped ice modes, including at exactly zero melt. This is a DIAGNOSTIC: a
+       !! reserved or invalid ice mode leaves `c_i_eff = kh = 0`, and the solver reports the
+       !! refusal.
       !$acc routine seq
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
@@ -1827,38 +1613,14 @@ contains
 
    pure subroutine cavity_solve_melt_f(T_w, S_w, p_b, u_star, S_i, par, f_cor, ice, eos, &
                                        const, sol, ierr)
-      !! Solve the three-equation system with any implemented exchange
-      !! law, and return the full interface state plus the fluxes a
-      !! coupling seam will consume.
-      !!
-      !! For an EXPLICIT law (`const_gamma`) this is one call to the
-      !! closed-form quadratic.
-      !!
-      !! For a STRATIFICATION-DEPENDENT law (`hj99`, `yung25`) the system
-      !! is implicit — the exchange coefficients depend on the interfacial
-      !! buoyancy flux, which depends on the melt rate they produce — and
-      !! the outer iteration is BISECTION on `x = ln(L+)` over
-      !! `[CAVITY_LP_X_LO, CAVITY_LP_X_HI]`.  It is guaranteed convergent
-      !! because the residual `G(x) = ln(L+_new(x)) - x` provably changes
-      !! sign across that bracket:
-      !!
-      !!   * `x -> x_lo` (maximal suppression): `gamma -> 0`, so
-      !!     `|B_b| -> 0` and `L+_new -> +infinity`, giving `G > 0`;
-      !!   * `x -> x_hi` (neutral): `gamma` sits at its cap, `|B_b|` is
-      !!     maximal and `L+_new` is finite, giving `G < 0`.
-      !!
-      !! UNLESS the interface is DESTABILISING (`B_b >= 0`, i.e. freezing
-      !! or a strongly cooling interface), in which case `L+_new` is
-      !! `+infinity` everywhere and the neutral limit IS the fixed point —
-      !! short-circuited, not iterated.  That is the branch KINK: H&J99
-      !! sets `eta* := 1` there (p. 1792) and Yung et al. (2025) falls
-      !! back to the ConstCoeff values (pp. 5832-5833).  The melt rate is
-      !! continuous across it; its derivative is not, which is exactly why
-      !! this is bisection and not Newton.
-      !!
-      !! After convergence the whole column is re-evaluated ONCE at the
-      !! converged scalar, so the returned exchange velocities and the
-      !! returned `(T_b, S_b, m_mass)` belong to ONE value of `L+`.
+       !! Solve the three-equation system with any exchange law; return the interface state and
+       !! the fluxes a coupling seam consumes. `const_gamma` is one closed-form quadratic call.
+       !!
+       !! For `hj99` and `yung25` the system is implicit, so the outer iteration is BISECTION on
+       !! `x = ln(L+)` over `[CAVITY_LP_X_LO, CAVITY_LP_X_HI]`. The residual `G(x) = ln(L+_new) - x`
+       !! changes sign across the bracket. A destabilising interface (`B_b >= 0`) takes the neutral
+       !! limit directly. Bisection, not Newton: the melt rate is continuous across that kink but
+       !! its derivative is not. The column is re-evaluated once at the converged `L+`.
       !$acc routine seq
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
@@ -2074,25 +1836,14 @@ contains
    pure subroutine cavity_melt_point_gamma(T_w, S_w, p_b, u_star, S_i, par, ice, eos, &
                                            const, T_b, S_b, m_mass, q_ocean, &
                                            gamma_t, gamma_s, ierr)
-      !! `cavity_melt_point` plus the two EXCHANGE VELOCITIES the solve
-      !! converged on.
-      !!
-      !! A separate entry point rather than two more `intent(out)`
-      !! arguments on `cavity_melt_point`: that procedure's signature is
-      !! the scalar oracle the 17-digit kernel suite is written against,
-      !! and widening it would re-signature every one of those calls to
-      !! carry two values they do not check.  The bundle
-      !! (`ocean_cavity_solution_t`) already carries `gamma_t`/`gamma_s`,
-      !! so this wrapper costs nothing but the two extra stores — it is
-      !! the SAME `cavity_solve_melt` call, not a second solve.
-      !!
-      !! `gamma_t`/`gamma_s` exist so the diagnostic catalog can report
-      !! `exch_vel_t`/`exch_vel_s` without re-deriving the exchange law
-      !! outside the module that owns it: under `hj99` or `yung25` they
-      !! are implicit functions of the converged interface state, and a
-      !! diagnostic that re-computed them from `u*` alone would quietly
-      !! report the neutral values instead of the stratification-
-      !! suppressed ones.
+       !! `cavity_melt_point` plus the two EXCHANGE VELOCITIES the solve converged on.
+       !!
+       !! A separate entry point, not extra `intent(out)` arguments on `cavity_melt_point`, which is
+       !! the scalar oracle the 17-digit suite is written against. It is the SAME
+       !! `cavity_solve_melt`
+       !! call, not a second solve. `gamma_t`/`gamma_s` are reported from the converged state: under
+       !! `hj99` or `yung25` they are implicit in it, so re-deriving them from `u*` alone would
+       !! silently report the neutral values.
       !$acc routine seq
       real(wp), intent(in) :: T_w
          !! Far-field temperature (degC).
@@ -2188,36 +1939,12 @@ contains
 
    pure subroutine cavity_melt_columns(n, T_w, S_w, p_b, u_star, S_i, par, ice, eos, &
                                        const, T_b, S_b, m_mass, q_ocean, ierr_col)
-      !! Data-parallel driver: solve `n` independent columns.
-      !!
-      !! WHY THIS EXISTS, and it is not only convenience.  On the GPU
-      !! build the whole kernel lives in `librdb_core.so`, and nvlink
-      !! cannot resolve a `!$acc routine seq` device symbol from a SHARED
-      !! library into a `do concurrent` compiled in a DIFFERENT
-      !! translation unit — the test that first tried it failed with
-      !! `nvlink error: Undefined reference to
-      !! 'rdb_ocean_cavity_melt_cavity_solve_melt_'`, on the GPU
-      !! toolchain only (gfortran linked and ran it happily).  So the
-      !! column loop must live in the same object as the routine it
-      !! calls: HERE, not in the caller.  The coupling PR's cavity kernel
-      !! should therefore extend this routine (or sit beside it in this
-      !! module), not write its own `do concurrent` over
-      !! `cavity_solve_melt` in the engine.
-      !!
-      !! No locality clause is needed: every iteration writes only its
-      !! own `i`-th elements, and `cavity_melt_point` keeps the solution
-      !! bundle inside the callee.  Explicit-shape dummies throughout,
-      !! per the repo's `do concurrent` descriptor rule.
-      !!
-      !! `mem:separate` contract: this routine moves NOTHING.  The caller
-      !! owns the mapping — every one of the ten arrays must already be
-      !! device-present (`!$acc enter data copyin(...)` for the five
-      !! inputs, `create(...)` for the five outputs) and the results must
-      !! be pulled back with `!$acc update self(...)`.
-      !!
-      !! HOST routine — it LAUNCHES the kernel, so it carries no
-      !! `!$acc routine seq` of its own; `cavity_melt_point` and
-      !! everything below it do.
+       !! Data-parallel driver: solve `n` independent columns. The loop must sit in the same object
+       !! as the routine it calls: nvlink cannot resolve an `!$acc routine seq` symbol from a shared
+       !! library into another translation unit. Callers extend this routine, not their own loop.
+       !!
+       !! `mem:separate` contract: this routine moves NOTHING. The caller maps all ten arrays and
+       !! pulls results back with `update self`. HOST routine: it launches the kernel.
       integer, intent(in) :: n
          !! Number of columns.
       real(wp), intent(in) :: T_w(n)
@@ -2264,54 +1991,16 @@ contains
                                           par, ice, eos, const, &
                                           u_star, T_b, S_b, m_mass, q_ocean, &
                                           gamma_t, gamma_s, ierr_col)
-      !! Masked 2-D driver: form the friction velocity and solve the
-      !! interface on every ICE-COVERED column of an `(nx, ny)` plane,
-      !! leaving the rest untouched at exactly zero.
-      !!
-      !! **This routine exists for the same reason `cavity_melt_columns`
-      !! does, and the reason is a linker one.**  On the GPU build the
-      !! kernel lives in `librdb_core.so` and nvlink cannot resolve an
-      !! `!$acc routine seq` device symbol out of a shared library into a
-      !! `do concurrent` compiled in a DIFFERENT translation unit.  So the
-      !! coupling layer (`rdb_ocean_cavity_flux`) samples the far field
-      !! and then calls THIS routine — it does not write its own column
-      !! loop over `cavity_ustar` / `cavity_melt_point`.  `u*` is folded
-      !! in here for the same reason, and because it keeps ONE status per
-      !! column: a non-finite far-field velocity comes back as
-      !! `CAVITY_MELT_NONFINITE_INPUT` rather than being laundered into
-      !! `ustar_min` and then into a small, plausible melt rate.
-      !!
-      !! It is additive: `cavity_melt_columns`' 1-D signature is
-      !! untouched, and so are its tests.
-      !!
-      !! `cover` is the ICE-COVER MASK (v1 binary, `metrics%cover_frac`,
-      !! composed by the caller with the wet mask and with "the far-field
-      !! sample found mass"), tested `> 0.5`.  An UNCOVERED column is not
-      !! open ocean with zero melt — it is a column the interface physics
-      !! does not apply to at all — so it gets
-      !! `u_star = T_b = S_b = m_mass = q_ocean = 0` exactly and
-      !! `CAVITY_MELT_OK`, and the caller's flux components stay zero
-      !! there.  Counting an uncovered column as a solver failure would
-      !! drown the real failures.
-      !!
-      !! `f_cor` is a per-column ARRAY (not `par%f_cor`):
-      !! `CAVITY_LAW_HJ99` divides by `|f|` and takes `ln(.../|f| h_nu)`,
-      !! so on a beta plane or a spherical sector the law's domain is a
-      !! property of the COLUMN, not of the input.
-      !! It reaches the law as a scalar (`cavity_melt_point_gamma_f`), and
-      !! `CAVITY_MELT_NO_CORIOLIS` comes back for any covered column at
-      !! `f = 0` instead of a plausible number.  `S_i` stays SCALAR: the
-      !! ice salinity is an input constant in v1 (`s_ice`, 0 by the
-      !! ISOMIP+ protocol), and a 2-D array of one repeated number is
-      !! device traffic for nothing.
-      !!
-      !! `mem:separate` contract, unchanged from the 1-D driver: this
-      !! routine MOVES NOTHING.  Every array must already be
-      !! device-present, and the caller owns the `update self` of the
-      !! outputs it reads on the host.
-      !!
-      !! HOST routine — it LAUNCHES the kernel, so it carries no
-      !! `!$acc routine seq` of its own.
+       !! Masked 2-D driver: form `u*` and solve the interface on every ICE-COVERED column of an
+       !! `(nx, ny)` plane, leaving the rest at zero. Same linker reason as `cavity_melt_columns`.
+       !! A non-finite far-field velocity returns `CAVITY_MELT_NONFINITE_INPUT`, not `ustar_min`.
+       !!
+       !! `cover` is the ICE-COVER mask, tested `> 0.5`. An UNCOVERED column gets zero fluxes and
+       !! `CAVITY_MELT_OK`, not a solver failure. `f_cor` is a per-column ARRAY, since
+       !! `CAVITY_LAW_HJ99` divides by `|f|`; `f = 0` on a covered column is
+       !! `CAVITY_MELT_NO_CORIOLIS`.
+       !!
+       !! `mem:separate` as for `cavity_melt_columns`: MOVES NOTHING. HOST routine.
       integer, intent(in) :: nx
          !! First dimension (ghosts included — the caller decides).
       integer, intent(in) :: ny
