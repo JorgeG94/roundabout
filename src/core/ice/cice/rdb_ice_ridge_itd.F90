@@ -21,47 +21,20 @@ module rdb_ice_ridge_itd
    ! Hibler (1979, JPO 9 817; 1980, MWR 108 1943); Flato and Hibler (1995, JGR
    ! 100 18611); Lipscomb et al. (2007, JGR 112 C03S91).
    !
-   !! **Participation function.**  `apartic(n)` is the fraction of the area
-   !! lost to ridging and closing that comes from category `n` (`n = 0` is open
-   !! water, which takes part only when `aice0 > puny`; categories with
-   !! `aicen <= puny` are skipped).  With `G(n)` the normalised cumulative area
-   !! over categories `0..n` (`G(ncat) = 1`):
-   !!   * `krdg_partic = 0` (Thorndike et al. 1975): `b(G) = (2/G*)(1 - G/G*)`
-   !!     for `G < G*` (`G* = 0.15`), zero above;
-   !!   * `krdg_partic = 1` (Lipscomb et al. 2007): `b(G) = exp(-G/a*)/(a*(1 -
-   !!     exp(-1/a*)))`, `a* = 0.05`; `apartic(n) = (e(n-1) - e(n))/(1 -
-   !!     exp(-1/a*))`, which telescopes to a sum of exactly 1.
-   !!
-   !! **Redistribution.**  A ridging category of mean thickness `hi` raises
-   !! ridges no thinner than `hrmin = min(2 hi, hi + maxraft)` (rafting for thin
-   !! ice).  `krdg_redist = 0` (Hibler 1980, modified): uniform on
-   !! `[hrmin, hrmax]`, `hrmax = max(2 sqrt(Hstar hi), hrmin + puny)`;
-   !! `krdg_redist = 1` (Lipscomb et al. 2007): negative exponential beyond
-   !! `hrmin` with e-folding thickness `hrexp = mu_rdg sqrt(hi)` (`hi` floored
-   !! at `puny`).  `krdg = (mean ridge thickness)/hi`, and `aksum = apartic(0) +
-   !! sum_n apartic(n)(1 - 1/krdg(n))` is the net area removed per unit area
-   !! participating.  Unlike upstream, `hin_max` is not touched: the thickness
-   !! categories enter only the later `ridge_shift` step, not this preparation.
-   !!
-   !! **Strength.**  `kstrength = 1` (Rothrock 1975): the potential-energy
-   !! change integrated over those functions, `P = Cf Cp sum_n apartic(n)
-   !! (h2rdg(n)/krdg(n) - hi(n)^2) / aksum`, `h2rdg` the mean `h^2` of the new
-   !! ridge.  `kstrength = 0` (Hibler 1979): `P = Pstar vice exp(-Cstar (1 -
-   !! aice))`.  An empty or inconsistent cell with `aksum <= 0` (upstream divides
-   !! by zero) gets `strength = 0` and `ICE_ERR_RIDGE_DEGENERATE` (set by the
-   !! strength kernel with no closing involved, unlike the ridging step's use of
-   !! the bit).  A strength of exactly zero means free drift: no consumer may
-   !! divide by it.
-   !!
-   !! All procedures are `pure`, `!$acc routine seq`, explicit-shape, with
-   !! fixed-size (`ICE_NCAT_MAX`) locals and no allocation.  `ridge_itd_cell`
-   !! needs finite inputs (the strength cell guards them).  `exp` is the
-   !! reproducible `rdb_sm_exp`, so values agree with a libm evaluation to a
-   !! few ulp, not bitwise.  The constants upstream fixes are module parameters
-   !! (`RIDGE_*`); nothing derived is stored in `ice_ridge_params_t`, so nothing
-   !! can go stale: `1/G*`, `1/a*` are parameters, the exponential normaliser is one
-   !! `exp` per `ridge_itd_cell` call outside the category loop, and `Cp` is three
-   !! flops from the constants bundle in `ice_strength_cell`.
+   !! Ridging preparation: participation and redistribution functions, and ice strength.
+   !! `apartic(n)` is the fraction of the area lost to ridging that comes from category `n` (`n = 0` is open
+   !! water, which participates only when `aice0 > puny`; `aicen <= puny` is skipped). `krdg_partic = 0`
+   !! is Thorndike et al. (1975); `= 1` is Lipscomb et al. (2007) with `a* = 0.05`, telescoping to a sum of 1.
+   !! Ridges are no thinner than `hrmin = min(2 hi, hi + maxraft)`. `krdg_redist = 0` (Hibler 1980, modified)
+   !! is uniform on `[hrmin, hrmax]`; `= 1` (Lipscomb et al. 2007) is exponential beyond `hrmin`.
+   !! `krdg = (mean ridge thickness)/hi`; `aksum` is the net area removed per unit area participating.
+   !! Unlike upstream, `hin_max` is not touched here.
+   !! `kstrength = 1` (Rothrock 1975) is the potential-energy change over these functions divided by `aksum`;
+   !! `kstrength = 0` (Hibler 1979) is `Pstar vice exp(-Cstar (1 - aice))`. A cell with `aksum <= 0` gets
+   !! `strength = 0` and `ICE_ERR_RIDGE_DEGENERATE`. Zero strength means free drift: no consumer may divide
+   !! by it.
+   !! Procedures are `pure`, `!$acc routine seq`, with fixed-size `ICE_NCAT_MAX` locals; `ridge_itd_cell`
+   !! needs finite inputs. `exp` is `rdb_sm_exp`, so results agree with libm to a few ulp, not bitwise.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

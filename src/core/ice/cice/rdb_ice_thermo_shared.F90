@@ -23,38 +23,16 @@ module rdb_ice_thermo_shared
    ! pressure over ice as the single-exponential fit used by CICE (Hunke et al.
    ! 2015).
    !
-   !! **Surface heat flux** (W/m2, positive INTO the ice):
-   !! `fsurf = fsw + eps*flw - eps*sigma*TsfK^4 + shcoef*(potT - TsfK)
-   !! + lhcoef*(Qa - Qsfc)`, with `Qsfc = qsat(TsfK)/rhoa` and
-   !! `qsat = qqqice*exp(-TTTice/TsfK)`.  `dsurface_heat_flux_dTsf` returns
-   !! the analytic derivative of every term.  The exponential is the
-   !! reproducible `rdb_sm_exp` (included body), so the value does not depend on
-   !! the compiler's libm.
-   !!
-   !! **`sfc_kind` test hook.**  `ICE_SFC_BULK` (0) is the production bulk
-   !! formula.  `ICE_SFC_LINEAR` (1) replaces the whole surface balance by the
-   !! linearised upward-positive form `fsurf = -(sf_0 + dsf_dT*Tsf)`, which
-   !! makes the steady conduction problem exactly solvable in tests; the
-   !! component fluxes and their derivatives are returned as zero.
-   !!
-   !! **`adjust_enthalpy`.**  Conserving relayering of a per-layer quantity
-   !! (enthalpy, salinity) from unequal old layers to equal new layers by
-   !! overlap integration; the column total of `h*q` and the thickness are
-   !! preserved.  Locals are `ICE_NILYR_MAX`-sized (no allocation).
-   !!
-   !! Every procedure is `pure` with `!$acc routine seq`; the physical
-   !! constants arrive in the `ice_constants_t` bundle.  The error word
-   !! (`ierr`, `rdb_ice_errors` bits) is only ever OR-ed into: a non-finite
-   !! input or output sets `ICE_ERR_NONFINITE`; so does a surface temperature at
-   !! or below absolute zero and a layer count outside `1..ICE_NILYR_MAX` (the
-   !! registry has no better-fitting bit).  A non-finite
-   !! `z1`, `z2`, `qn`, `hn` or `hlyr` leaves the column untouched.
-   !!
-   !! **Constants.**  `ICE_QQQICE`/`ICE_TTTICE` live here, not in
-   !! `ice_constants_t`, because no constant set overrides them.  Upstream's
-   !! atmosphere routine evaluates `exp(-TTT/TsfK)` with a divide and also needs
-   !! the OCEAN pair, so `ice_qsat_surface` differs from upstream by about 4e-15 relative.
-   !! `sfc_kind` is a TEST HOOK only and must never become an input knob.
+   !! Surface heat flux (W/m2, positive INTO the ice): `fsurf = fsw + eps*flw - eps*sigma*TsfK^4 +
+   !! shcoef*(potT - TsfK) + lhcoef*(Qa - Qsfc)`, `Qsfc = qsat(TsfK)/rhoa`, `qsat = qqqice*exp(-TTTice/TsfK)`.
+   !! `dsurface_heat_flux_dTsf` is its analytic derivative; `exp` is the reproducible `rdb_sm_exp`.
+   !! `sfc_kind` is a TEST HOOK only, never an input knob: `ICE_SFC_BULK` (0) is production; `ICE_SFC_LINEAR`
+   !! (1) replaces the balance by `fsurf = -(sf_0 + dsf_dT*Tsf)`, component fluxes returned as zero.
+   !! `adjust_enthalpy` is conserving relayering of a per-layer quantity (enthalpy, salinity) from unequal old
+   !! layers to equal new layers by overlap; the `h*q` total and the thickness are preserved.
+   !! Procedures are `pure`, `!$acc routine seq`. The error word is only OR-ed into: a non-finite input or
+   !! output, a surface temperature at or below absolute zero, or a layer count outside `1..ICE_NILYR_MAX`
+   !! sets `ICE_ERR_NONFINITE`. `ICE_QQQICE`/`ICE_TTTICE` live here, not in `ice_constants_t`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

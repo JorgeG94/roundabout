@@ -21,75 +21,20 @@ module rdb_ice_upwind
    ! and Dukowicz and Baumgardner (2000, J. Comput. Phys. 160 318) for the
    ! tracer hierarchy.
    !
-   !! **What is advected.**  The EXTENSIVE products of the packed fields
-   !! (`rdb_ice_transport_pack`): per category the area `aim`, the ice volume
-   !! `aim*hi` and snow volume `aim*hs` (the first two tracers), and for each
-   !! state tracer the product with the field it is a density of: `aim*T`
-   !! (`depend = 0`), `(aim*hi)*T` (`1`), `(aim*hs)*T` (`2`); open water
-   !! `aim(:,:,0)` is a mass-only field.  Each product `P` obeys
-   !! `P_new = P - ((Fe - Fw) + (Fn - Fs))/tarea` (the reference sums
-   !! `((Fe - Fw) + Fn) - Fs`; the pairing here makes the arithmetic exactly
-   !! mirror-symmetric in both axes, and differs from it by round-off) with the donor-cell face flux
-   !! `F = (dt/2) L ((u+|u|) P_donor_west + (u-|u|) P_donor_east)`, `L` the face
-   !! length and `u` the face-normal velocity times the face mask (a land face
-   !! carries no flux).  The new intensive tracers are recovered from the new
-   !! products, the new base first: `hi = vice/aim`, `hs = vsno/aim` (any
-   !! `aim > 0`, so the volume of a sliver category is kept for the clean-up to
-   !! book; only a vanishing `aim <= 1e-100` is not divided), an area tracer
-   !! `T = P/aim` where `aim > puny` (else 0), a volume tracer `T = P/V` where
-   !! `V > 0` (else 0).  Where a cell's net product flux AND its base flux are
-   !! exactly zero the OLD intensive value is copied, so an empty domain and
-   !! zero velocity are bitwise no-ops of the packed fields.  A volume tracer
-   !! on a zero base volume is 0 in the PACKED frame, which for the snow
-   !! enthalpy (stored shifted by `+rhos*Lfresh`) comes back from the unpack as
-   !! `-rhos*Lfresh` (the melting point) where the reference writes 0: inert
-   !! (no snow), and the physical one of the two.
-   !!
-   !! **Velocities.**  The C-grid face velocities are used DIRECTLY (no
-   !! corner-to-edge averaging): `u(nx+1, ny)` with the EAST face of cell
-   !! `(i,j)` at `u(i+1,j)` (its WEST face at `u(i,j)`), `v(nx, ny+1)` with
-   !! the NORTH face at `v(i,j+1)`; `HTE(i,j)`, `HTN(i,j)` the east / north
-   !! face lengths of cell `(i,j)`, `epm(i,j)`, `npm(i,j)` the 0/1 masks of
-   !! those faces (`rdb_ice_cgrid_metrics`).
-   !!
-   !! **Ranges and halos.**  The kernel updates the cells `is:ie, js:je` and
-   !! reads the packed fields one cell beyond (`is-1:ie+1, js-1:je+1`), the
-   !! face velocities at `u(is:ie+1, js:je)`, `v(is:ie, js:je+1)` and the
-   !! lengths / masks at `i = is-1:ie`, `j = js-1:je`; nothing outside
-   !! `is:ie, js:je` of the OUTPUT is written (the ghost ring of the output is
-   !! the caller's to refresh).  The packed input must therefore have been
-   !! packed over the one-cell-wider range from a state whose ghost ring is
-   !! valid.
-   !!
-   !! **GPU shape.**  ONE launch for the whole advection: `do concurrent`
-   !! over `(n = 0:ncat, j, i)`, the tracer loop sequential inside the thread
-   !! (it carries the hierarchy: a dependent tracer reads the new products of
-   !! its base, which the same thread has just formed).  No flux array exists:
-   !! each face flux is a pure function of the two cells it joins, evaluated
-   !! by both neighbours from the OLD input (the output goes to a second
-   !! workspace), so the two evaluations are the same expression and a
-   !! neighbour's new value is never read.  The remaining per-thread state is
-   !! scalars.  Only `depend <= 2` (area, ice volume, snow volume) is carried;
-   !! a table with a dependent of a parent tracer (`depend > 2`, not in the
-   !! shipped set) is refused (`cfg = UPWIND_CFG_DEPEND`).
-   !!
-   !! **Volumes of negligible areas.**  The products are the reference's
-   !! extensive fields, so a category of tiny area keeps its volume and
-   !! enthalpy through the advection (the driver packs with `thick_floor =
-   !! UPWIND_THICK_FLOOR`); only the area tracer (the surface temperature) of
-   !! a cell whose new area is `<= puny` is set to 0 (then `Tf`).  A new area
-   !! in `(-puny, 0]` is unpacked as 0, with its volume: the content lost is
-   !! at most `puny` times the thickness, round-off of the scheme and not
-   !! booked.  Conservation is TO ROUND-OFF: one division by the cell area, the
-   !! packed-frame re-multiply and, on the device, FMA contraction (which can
-   !! make the two evaluations of a face flux differ in the last bit).
-   !!
-   !! **Counters.**  `nbad` counts non-finite new products (a NaN velocity or
-   !! field reaches every product it touches, so it is never silently
-   !! absorbed by the `> puny` branches), `nneg` the categories (open water
-   !! included) whose new area is below `-puny`.  Positivity holds only inside
-   !! `dt (|u|/dx + |v|/dy) <= 1` per cell; outside it `nneg` counts the
-   !! violation and the new area stays as computed.
+   !! Donor-cell (upwind) advection of the EXTENSIVE products of the packed fields: area `aim`, ice volume `aim*hi`,
+   !! snow volume `aim*hs`, and each state tracer times the field it densifies. Each product obeys
+   !! `P_new = P - ((Fe - Fw) + (Fn - Fs))/tarea` with the donor-cell face flux `F = (dt/2) L ((u+|u|) P_west +
+   !! (u-|u|) P_east)`, `u` the face-normal velocity times the face mask. Intensive tracers are recovered base
+   !! first (`hi = vice/aim`, area tracers `P/aim` where `aim > puny`, volume tracers `P/V` where `V > 0`); a cell
+   !! with zero net and base flux keeps its OLD values, so zero velocity is a bitwise no-op.
+   !! Velocities are the C-grid face values: `u(i+1,j)` the east face of `(i,j)`, `v(i,j+1)` its north face; `HTE, HTN`
+   !! are the face lengths and `epm, npm` the 0/1 face masks. Updates `is:ie, js:je` and reads the packed fields one
+   !! cell wider.
+   !! GPU shape: ONE `do concurrent (n = 0:ncat, j, i)` launch, the tracer loop sequential inside the thread (a
+   !! dependent reads its base's new product). Only `depend <= 2` is carried; `depend > 2` is refused
+   !! (`UPWIND_CFG_DEPEND`). Volumes of negligible areas survive (packed with `thick_floor = UPWIND_THICK_FLOOR`).
+   !! Counters: `nbad` counts non-finite new products; `nneg` counts categories whose new area is below `-puny`,
+   !! which can happen only outside `dt (|u|/dx + |v|/dy) <= 1` per cell.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_transport_pack, only: transport_workspace_t

@@ -20,50 +20,21 @@ module rdb_ice_transport_checks
    ! Physics: Lipscomb and Hunke (2004, Mon. Wea. Rev. 132 1341); Dukowicz and
    ! Baumgardner (2000, J. Comput. Phys. 160 318).
    !
-   !! Six runtime checks around the horizontal transport, switched together by
-   !! `[ocean.ice_dyn] transport_check`.  Each is a device kernel; the
-   !! per-cell ones set a bit in the per-cell word `ice_err(nx, ny)` of
-   !! `rdb_ice_errors` (a thread owns its cell, so no race and no atomics) and
-   !! return the number of flagged cells through a ONE-accumulator
-   !! `reduce(+)`:
-   !!
-   !! | # | check | kernel | bit |
-   !! |---|---|---|---|
-   !! | 1 | non-finite area / tracer / face velocity | `transport_check_finite`, `transport_check_cfl` | `ICE_ERR_NONFINITE` |
-   !! | 2 | negative area below `-puny` (a finite round-off negative is tolerated) | `transport_check_neg_area` | `ICE_ERR_TRANSPORT_NEG_AREA` |
-   !! | 2b | slivers `0 < aicen <= puny` entering the pack (its volumes would be dropped): precondition | `transport_check_slivers` | `ICE_ERR_TRANSPORT_CONSERV` |
-   !! | 3 | CFL: a face displacement `|u| dt` beyond the narrower of the two cells it joins (checked in BOTH directions) | `transport_check_cfl` | `ICE_ERR_TRANSPORT_CFL` |
-   !! | 4 | conservation of area, per category incl. open water | `transport_conserved_sums` + `transport_conservation_compare` | `ICE_ERR_TRANSPORT_CONSERV` (global) |
-   !! | 5 | conservation of area-weighted tracer content per category | same | same |
-   !! | 6 | monotonicity: new tracer inside the quasi-local (5x5) bound | `transport_bounds`, `transport_check_monotone` | `ICE_ERR_TRANSPORT_CONSERV` (per cell) |
-   !!
-   !! The registry has no separate monotonicity bit; it shares the conservation
-   !! bit (both mean "an invariant of the remapping failed").  Upwind is
-   !! monotone only inside its CFL limit, so check 6 is a remap tool and an
-   !! upwind regression guard.
-   !!
-   !! **Conservation sums are EFP reproducing sums** (`rdb_efp`): each summand
-   !! `area*aim` or `area*aim*tracer[*parent]` is decomposed into six `int64`
-   !! fixed-point bins on the device, so the totals are bitwise independent of
-   !! summation order, backend and (with a bin-wise `MPI_SUM`) rank count.  A
-   !! non-finite summand poisons the total (`efp_to_real` returns NaN).  The
-   !! kernel shape is thread-per-`(quantity, i)` with a sequential `j` loop and
-   !! seven `int64` locals, writing one row of bins per thread: no reduction
-   !! clause is needed (integer addition is exact and order-free), so there is
-   !! no accumulator count to keep small, `i` is last (coalesced), and one
-   !! launch sums all `(ncat + 1) + ncat*ntrace` quantities; a second tiny
-   !! launch sums the rows.  Conservation compares the totals before and after
-   !! with the reference tolerance (relative `puny`, only where the initial
-   !! total exceeds `puny` in magnitude).
-   !!
-   !! **Monotonicity bounds.**  `transport_bounds` stores, per `(i, j, nt, n)`,
-   !! the min/max over the 5x5 neighbourhood of the 3x3 local extrema, where a
-   !! neighbour that holds no ice (area test for tracers of area; parent test
-   !! for dependent tracers) is replaced by the home cell, so non-physical
-   !! values never widen the bound.  It reads `i +- 2`, `j +- 2`: the caller's
-   !! range must keep two valid rings (`nghost >= 2` beyond the owned range or
-   !! the range shrunk by two).  The scratch is `2*ntrace*ncat` arrays of the
-   !! grid size: a DEBUG cost, allocated only when `transport_check` is on.
+   !! Six runtime checks around the horizontal transport, switched together by `[ocean.ice_dyn] transport_check`.
+   !! Per-cell checks set a bit in `ice_err(nx, ny)` (one owner thread per cell) and return the flagged-cell
+   !! count through a one-accumulator `reduce(+)`:
+   !! 1. non-finite area, tracer or face velocity: `ICE_ERR_NONFINITE`;
+   !! 2. negative area below `-puny` (a finite round-off negative is tolerated): `ICE_ERR_TRANSPORT_NEG_AREA`;
+   !!    slivers `0 < aicen <= puny` entering the pack are a precondition: `ICE_ERR_TRANSPORT_CONSERV`;
+   !! 3. CFL: `|u| dt` beyond the narrower of the two cells a face joins, in both directions: `ICE_ERR_TRANSPORT_CFL`;
+   !! 4-5. conservation of area and of area-weighted tracer content per category, incl. open water (global):
+   !!    `ICE_ERR_TRANSPORT_CONSERV`;
+   !! 6. monotonicity: new tracer inside the quasi-local 5x5 bound (per cell), sharing the conservation bit.
+   !!    Upwind is monotone only inside its CFL limit, so this is a remap tool and an upwind regression guard.
+   !! Conservation sums are order-independent EFP (`rdb_efp`) sums; a non-finite summand poisons the total.
+   !! `transport_bounds` takes, per `(i, j, nt, n)`, the min/max over the 5x5 neighbourhood of 3x3 local
+   !! extrema, with ice-free neighbours replaced by the home cell. It reads `i +- 2`, `j +- 2`, so the caller
+   !! keeps two valid rings. Its scratch is a DEBUG cost, allocated only when `transport_check` is on.
    use, intrinsic :: iso_fortran_env, only: int32, int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
@@ -367,19 +338,12 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine transport_check_cfl(nx, ny, is, ie, js, je, dt, uE, vN, dxT, dyT, ice_err, nviol)
-      !! Check 3 (with 1b): face velocities `uE(i,j)` on the EAST face of cell
-      !! `(i,j)` and `vN(i,j)` on its NORTH face.  The displacement `|u| dt`
-      !! must not exceed the width of either cell the face joins
-      !! (`min(dxT(i,j), dxT(i+1,j))`, and `dyT` for `v`): the remapping
-      !! departure region then stays inside the four neighbouring cells.  The
-      !! test is SYMMETRIC in the sign of the velocity (the reference tests
-      !! only one direction).  A non-finite velocity sets `ICE_ERR_NONFINITE`,
-      !! an excess `ICE_ERR_TRANSPORT_CFL`.  The kernel checks exactly the faces
-      !! `(i, j)`, `i = is:ie`, `j = js:je`: the east/north face of each cell in
-      !! the range, so to cover every face bounding the owned cells
-      !! `ilo:ihi, jlo:jhi` the caller passes `is = ilo - 1`, `ie = ihi`,
-      !! `js = jlo - 1`, `je = jhi` (one west/south face more).  It also reads
-      !! `dxT(ie+1, :)` and `dyT(:, je+1)`.
+       !! Check 3 (with 1b): face velocities `uE(i,j)` (east face) and `vN(i,j)` (north face). `|u| dt` must not
+       !! exceed the width of either cell the face joins (`min(dxT(i,j), dxT(i+1,j))`, and `dyT` for `v`), so the
+       !! departure region stays in the four neighbouring cells. The test is SYMMETRIC in the sign of the velocity.
+       !! A non-finite velocity sets `ICE_ERR_NONFINITE`, an excess `ICE_ERR_TRANSPORT_CFL`. The kernel checks the
+       !! faces `(i, j)` in `is:ie, js:je`; to cover every face bounding owned cells `ilo:ihi, jlo:jhi` pass
+       !! `is = ilo - 1`, `ie = ihi`, `js = jlo - 1`, `je = jhi`. It reads `dxT(ie+1, :)` and `dyT(:, je+1)`.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: uE(nx, ny), vN(nx, ny), dxT(nx, ny), dyT(nx, ny)
