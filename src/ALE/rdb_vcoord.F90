@@ -263,18 +263,15 @@ contains
    pure subroutine vcoord_target_dz_column(coord_type, nz, H, dsig, z_ref, &
                                            depth_transition, blend_width, dz)
       !$acc routine seq
-      !! Compute target layer thicknesses for a single water column.
-      !! Pure, called from `do concurrent` (one thread per column).
+      !! Target layer thicknesses for one water column.  Pure, called from `do concurrent`.
       !!
-      !! Output `dz` is bottom-up (ROMS): dz(1) = BOTTOM, dz(nz) = SURFACE;
-      !! matches the solvers' `h_layer` indexing (consumers write
-      !! h_layer(k,...) = dz(k) with no reversal). sum(dz) = H in all cases.
-      !!   SIGMA:       dz(k) = dsig(k)*H (terrain-following).
-      !!   ZSIGMA:      smooth blend sigma (shallow) → fixed z-levels (deep).
-      !!   ZSTAR:       z*-lite, dz(k) = (z_ref(nz-k+1)-z_ref(nz-k))*H/z_ref(nz);
-      !!                interfaces stay at fixed relative position as η changes.
-      !!   ZSTAR_SIGMA: smoothstep blend of sigma (shallow) and z*-lite (deep);
-      !!                each branch sums to H so no surface trim needed.
+      !! `dz` is bottom-up (ROMS): dz(1) = BOTTOM, dz(nz) = SURFACE, matching the solvers'
+      !! `h_layer` indexing (no reversal).  sum(dz) = H in all cases.
+      !!   SIGMA:       dz(k) = dsig(k)*H.
+      !!   ZSIGMA:      smooth blend of sigma (shallow) into fixed z-levels (deep).
+      !!   ZSTAR:       z*-lite, dz(k) = (z_ref(nz-k+1)-z_ref(nz-k))*H/z_ref(nz); interfaces keep
+      !!                a fixed relative position as eta changes.
+      !!   ZSTAR_SIGMA: smoothstep blend of sigma (shallow) and z*-lite (deep); each sums to H.
       integer, intent(in) :: coord_type
       integer, intent(in) :: nz
       real(wp), intent(in) :: H
@@ -597,27 +594,16 @@ contains
    ! ---- `zstar_h_min` contract predicates (D4 thin-layer taxonomy) ----
 
    pure integer function vcoord_h_min_role(coord_type) result(role)
-      !! Which of the TWO contracts `zstar_h_min` carries for `coord_type` (decided by the
-      !! coordinate family, not by the value):
+      !! Which of the two `zstar_h_min` contracts applies to `coord_type` (by family, not value):
       !!
-      !!  * `VCOORD_HMIN_INERT` -- the GEOMETRIC families (`VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED`,
-      !!    `VCOORD_ZSTAR`, whose bed fillers are `z_fixed`'s). `zstar_h_min` is the thickness of
-      !!    filler layers BELOW the local bed (or above the column top). They hold no water; the
-      !!    floor only keeps `target_h` from being exactly zero so h-dividing kernels cannot 1/0
-      !!    (see `ocean_vcoord_build_zref_full`). They must read as vanished downstream, so the
-      !!    floor stays AT OR BELOW the D4 marker `H_VANISHED` (gates are a strict `>`). Above it,
-      !!    a filler becomes dynamically LIVE (EOS density from ghost T/S, PGF, remap-drain
-      !!    concentration, vdiff interface) while the surface-trim branch still treats it as
-      !!    throwaway.
-      !!
-      !!  * `VCOORD_HMIN_KEEPALIVE` -- the DENSITY families (`VCOORD_RHO`, `VCOORD_HYCOM`).
-      !!    Collapsed layers are real layers the density inversion squeezed shut anywhere in the
-      !!    column; they carry tracer mass and must SURVIVE the remap drain, so that path floors
-      !!    at `max(zstar_h_min, 2*H_VANISHED)` (`ocean_vcoord_compute_target_h_rho_impl`).
-      !!    `zstar_h_min` is also the pre-compaction strip threshold there, so a large value is
-      !!    meaningful.
-      !!
-      !!  * `VCOORD_HMIN_UNUSED` -- every other family never reads the knob.
+       !!  * `VCOORD_HMIN_INERT`: geometric families (`ZSTAR_FULL`, `Z_FIXED`, `ZSTAR`), whose
+       !!    below-bed fillers hold no water.  The floor only keeps `target_h` off zero; it must
+       !!    stay at or below `H_VANISHED` (gates are a strict `>`), or the fillers turn live.
+       !!  * `VCOORD_HMIN_KEEPALIVE`: density families (`RHO`, `HYCOM`).  Collapsed layers carry
+       !!    tracer mass and must survive the remap drain, so that path floors at
+       !!    `max(zstar_h_min, 2*H_VANISHED)` (`ocean_vcoord_compute_target_h_rho_impl`), also the
+       !!    pre-compaction strip threshold.
+      !!  * `VCOORD_HMIN_UNUSED`: every other family never reads the knob.
       integer, intent(in) :: coord_type
          !! `VCOORD_*` code (from `parse_vcoord_type`).
       select case (coord_type)
@@ -631,22 +617,15 @@ contains
    end function vcoord_h_min_role
 
    pure logical function vcoord_h_min_is_coherent(coord_type, h_min) result(ok)
-      !! Is `zstar_h_min` coherent with the contract `coord_type` gives it?
-      !! Is `zstar_h_min` coherent with the contract `coord_type` gives it? `.false.` for exactly
-      !! two silently-wrong configurations:
-      !!
-      !!  1. `h_min <= 0` (any family): defeats the knob's purpose (never hand a kernel an
-      !!     exactly-zero `target_h`); a negative value gives negative thicknesses.
-      !!     `validate_config` REFUSES this.
-      !!  2. `h_min > H_VANISHED` under an INERT-role family: below-bed fillers stop being vanished
-      !!     and join the physics (see `vcoord_h_min_role`). A genuinely LIVE minimum thickness is
-      !!     the D4 floor knob (`[ocean.isopycnal] angstrom_h`), not this one.
-      !!     `validate_config` only WARNS on this one, so promoting it to a refusal is a
-      !!     one-line change at the call site.
-      !!
-      !! `h_min == H_VANISHED` is accepted: every vanish gate is a strict `> H_VANISHED`. It is the
-      !! boundary, though, and shipped inputs sit on it, so a gate relaxed to `>=` changes their
-      !! answers.
+      !! Is `zstar_h_min` coherent with the contract `coord_type` gives it?  `.false.` for two
+      !! silently-wrong configurations:
+      !!   1. `h_min <= 0` (any family): a zero `target_h` is never handed to a kernel; a negative
+      !!      value gives negative thicknesses.  `validate_config` REFUSES this.
+       !!   2. `h_min > H_VANISHED` under an INERT-role family: below-bed fillers stop being
+       !!      vanished and join the physics (see `vcoord_h_min_role`).  A live minimum thickness
+       !!      is the D4 floor knob (`[ocean.isopycnal] angstrom_h`).  `validate_config` only WARNS.
+      !! `h_min == H_VANISHED` is accepted (gates are strict `>`), but shipped inputs sit on that
+      !! boundary, so relaxing a gate to `>=` would change their answers.
       integer, intent(in) :: coord_type
          !! `VCOORD_*` code (from `parse_vcoord_type`).
       real(wp), intent(in) :: h_min
@@ -746,25 +725,15 @@ contains
 
    pure subroutine z_fixed_nominal_dz(profile, nz, h_ref, dz_list, dz_top, center, width, &
                                       dz, ierr)
-      !! Nominal layer thicknesses of a `VCOORD_Z_FIXED` column, SURFACE FIRST (`dz(1)` is the top
-      !! layer), the order MOM6 writes `ALE_COORDINATE_CONFIG = "PARAM:..."` lists and `vgrid`
-      !! files in. The caller flips to the bottom-up state convention.
-      !!
-      !! * `ZFIXED_PROFILE_UNIFORM` -- `dz = h_ref/nz`.
-      !! * `ZFIXED_PROFILE_LIST` -- the leading positive entries of `dz_list`, which must number
-      !!   exactly `nz` (later entries unset, `<= 0`). The total depth is their sum; a deeper
-      !!   column puts the excess in the bed layer, as the uniform profile does below `h_ref`.
-      !! * `ZFIXED_PROFILE_TANH` -- a tanh ramp in the layer INDEX `n = 1..nz` (surface first),
-      !!   from exactly `dz_top` at the surface to an emergent bottom thickness, scaled so the
-      !!   column sums to `h_ref`:
-      !!
-      !!       s(n)  = [tanh((n-c)/w) - tanh((1-c)/w)] / [tanh((nz-c)/w) - tanh((1-c)/w)]
-      !!       dz(n) = dz_top + A s(n),   A = (h_ref - nz dz_top) / sum_n s(n)
-      !!
-      !!   with `c = 1 + center (nz-1)` and `w = width (nz-1)`. `s(1) = 0`, `s(nz) = 1`, `s`
-      !!   increasing, so `dz(1) = dz_top` and the profile is monotone (OM4-like z* grids:
-      !!   `h_ref = 6500`, `nz = 50`, `dz_top = 2`, `center = 0.5`, `width = 0.25` gives 2 m at the
-      !!   top and ~250 m at depth).
+      !! Nominal layer thicknesses of a `VCOORD_Z_FIXED` column, SURFACE FIRST (`dz(1)` is the top),
+      !! as MOM6's `ALE_COORDINATE_CONFIG = "PARAM:..."` lists them.  The caller flips to bottom-up.
+      !!   * `ZFIXED_PROFILE_UNIFORM`: `dz = h_ref/nz`.
+       !!   * `ZFIXED_PROFILE_LIST`: the leading positive `dz_list` entries (exactly `nz`).  The
+       !!     sum is the depth; a deeper column puts the excess in the bed layer.
+      !!   * `ZFIXED_PROFILE_TANH`: `dz(n) = dz_top + A s(n)` with
+      !!     `s(n) = [tanh((n-c)/w) - tanh((1-c)/w)] / [tanh((nz-c)/w) - tanh((1-c)/w)]`,
+      !!     `A = (h_ref - nz dz_top) / sum(s)`, `c = 1 + center (nz-1)`, `w = width (nz-1)`.
+      !!     Monotone, `dz(1) = dz_top`, sums to `h_ref`.
       integer, intent(in) :: profile
          !! `ZFIXED_PROFILE_*` code.
       integer, intent(in) :: nz

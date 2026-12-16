@@ -3,30 +3,21 @@ module rdb_ocean_vmix
    !! Transcendentals use the position-independent `rdb_sm_*` helpers.
    !! Quantities constant per step or column are hoisted out of cell loops.
    !!
-   !! Builds the interface diffusivities `kv`, `kt`, and `ks` from the
-   !! interior and boundary-layer contributors. `rdb_ocean_vdiff`
-   !! consumes them in the momentum and tracer solves.
+   !! Builds the interface diffusivities `kv`, `kt`, `ks` from the interior and
+   !! boundary-layer contributors, consumed by `rdb_ocean_vdiff`.
    !!
-   !! Interface convention: `kv(:, :, k)` is at the bottom of layer k
-   !! (between layers k-1 and k); `k=1` is the bed and `k=nz+1` the
-   !! surface. Boundary interfaces follow the closed-boundary convention
-   !! used by `rdb_ocean_vdiff`.
+   !! `kv(:, :, k)` is at the bottom of layer k (between k-1 and k); `k=1` is the bed and
+   !! `k=nz+1` the surface, with closed-boundary zeros as in `rdb_ocean_vdiff`.
    !!
-   !! Convective adjustment applies where `N^2 < n2_thresh` below the
-   !! active KPP or EPBL boundary-layer depth (zero when neither is active):
-   !! `kt = max(kt, kd_conv)` and `kv = max(kv, prandtl_conv*kd_conv)`.
-   !! Its trigger uses `ms%rho_layer` at the configured reference
-   !! pressure, rather than MOM6's locally referenced density. The
-   !! `max()` floors rely on diffusivities being rebuilt each stage;
-   !! convection runs after the active boundary layer is computed and
-   !! before assembly. `ks` is derived from `kt` immediately before the
-   !! final assembly gate, including salt-specific double-diffusion
-   !! contributions when enabled.
+   !! Convection (`N^2 < n2_thresh`, below the active KPP/EPBL depth) applies
+   !! `kt = max(kt, kd_conv)` and `kv = max(kv, prandtl_conv*kd_conv)`, using `ms%rho_layer`
+   !! at the configured reference pressure.  The `max()` floors need diffusivities rebuilt
+   !! each stage.  `ks` is derived from `kt` just before the final assembly gate, including
+   !! double-diffusion contributions.
    !!
-   !! The vertical-diffusion solves are backward-Euler tridiagonal
-   !! systems, so large convective diffusivities are stable. The final
-   !! assembly gate applies `kd_max`; values below `kd_conv` cap the
-   !! convective coefficient.
+   !! The vertical solves are backward-Euler tridiagonal, so large convective diffusivities
+   !! are stable.  The assembly gate applies `kd_max` (below `kd_conv` it caps the convective
+   !! coefficient).
    use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -113,18 +104,12 @@ module rdb_ocean_vmix
       !! with no symptom).
 
    real(wp), parameter, public :: HENYEY_MIN_SINLAT = 1.0e-10_wp
-      !! Floor on |sin(latitude)| used ONLY inside the `N0_2Omega /
-      !! |sin(latitude)|` ratio of the Henyey factor
-      !! (`henyey_lat_factor_impl`) to avoid the 1/0 singularity exactly at
-      !! the equator — Henyey, Wright & Flatte (1986) JGR 91:8487; the
-      !! constant-`N0` simplification implemented here is Harrison &
-      !! Hallberg (2008) JPO 38:1894.  A fixed constant, not an input
-      !! knob.  The OUTER multiplication in the factor uses the TRUE
-      !! (unfloored) |sin(latitude)|, so the assembled factor still goes
-      !! smoothly to zero at the equator rather than blowing up.  PUBLIC so
-      !! the unit tests can DERIVE the poleward-clamp oracle from it
-      !! instead of hard-coding a magic number that would silently rot if
-      !! this value ever changed.
+      !! Floor on |sin(latitude)| in the `N0_2Omega / |sin(latitude)|` ratio of
+      !! `henyey_lat_factor_impl`, avoiding the 1/0 at the equator.  Henyey, Wright &
+      !! Flatte (1986) JGR 91:8487; constant-`N0` form of Harrison & Hallberg (2008)
+      !! JPO 38:1894.  The outer multiplication uses the true |sin(latitude)|, so the
+      !! factor still goes to zero at the equator.  PUBLIC so the tests derive the
+      !! clamp oracle from it.
 
    real(wp), parameter, public :: HENYEY_KD_MIN_FRAC = 0.01_wp
       !! Fraction of the scalar background tracer diffusivity used as the
@@ -139,17 +124,10 @@ module rdb_ocean_vmix
          !! True between `init` and `destroy`.  Prefer this to
          !! `allocated(...)` — tracks GPU device attachment too.
       logical :: kv_from_restart = .false.
-         !! PR-2 (bt-rem-from-av-rem review): set by `ocean_state_restart_read`
-         !! (`ocean_state/rdb_ocean_state_restart.F90`) immediately after a restart read, from
-         !! the registry's `entry_found("vmix_kv")` — `.true.` iff THIS
-         !! read actually found `vmix_kv` in the checkpoint (an older
-         !! checkpoint without the field, or a cold start, both leave it
-         !! `.false.`).  `configure_ocean_lateral`'s mandatory `pp81_*`
-         !! config-copy (`vmix_seed_backgrounds`) reads it to decide
-         !! whether to skip reseeding `kv` — see that routine's docstring.
-         !! Pure host bookkeeping: never device-mapped, never itself in
-         !! the restart registry (it describes a read that already
-         !! happened, not state to carry forward).
+         !! `.true.` iff the restart read found `vmix_kv` in the checkpoint (set by
+         !! `ocean_state_restart_read`; a cold start or older checkpoint leaves it
+         !! `.false.`).  `vmix_seed_backgrounds` reads it to skip reseeding `kv`.  Host
+         !! bookkeeping only: not device-mapped, not in the restart registry.
 
       ! ---- Scheme selection ----
       logical :: use_closure = .false.
@@ -179,37 +157,20 @@ module rdb_ocean_vmix
          !! Richardson-number multiplier in (1 + α*Ri).  Original
          !! paper uses 5; some implementations use 4 or 10.
       real(wp) :: rho0 = 1035.0_wp
-         !! Boussinesq reference density (kg/m^3).  Used in the
-         !! N² = -g/ρ_0 * dρ/dz expression, in the friction velocity
-         !! u_* = √(|τ|/ρ_0), and in the kinematic surface fluxes
-         !! q_T = Q_heat/(ρ_0·cp) / q_S = Q_salt/ρ_0 that set the KPP
-         !! surface buoyancy flux B_0.
-         !!
-         !! ASSIGNED FROM CONFIG by `configure_ocean_reference_density`,
-         !! which copies the single rho0 of record (`[ocean.ic] rho_0`
-         !! -> `eos%rho0`).  The literal here is only the pre-configure
-         !! type default.  UNLIKE the other reference densities this one
-         !! IS read on-device (`this%rho0` inside the `do concurrent`
-         !! bodies of `vmix_compute_pp81` / `vmix_kpp_overlay_impl` /
-         !! `vmix_convective_impl`), so under `mem:separate` it is only
-         !! correct because the configure pass runs strictly BEFORE
-         !! `ocean_state_enter_data`'s `copyin` — same as the `pp81_*`
-         !! scalars beside it.  A later write needs `!$acc update device`.
+         !! Boussinesq reference density (kg/m^3), used in N^2, u_* and the kinematic
+         !! surface fluxes.  Assigned from config by `configure_ocean_reference_density`
+         !! (`[ocean.ic] rho_0`); the literal is only the pre-configure default.  Read
+         !! on-device, so it must be set before `ocean_state_enter_data`'s `copyin`
+         !! (as the `pp81_*` scalars are); a later write needs `!$acc update device`.
       real(wp) :: shear2_floor = 1.0e-10_wp
          !! Lower bound on |∂u/∂z|² to avoid Ri = N²/0 blow-up in
          !! quiescent water columns.
 
       ! ---- EOS handle for the KPP buoyancy flux ----
-      ! Shared flat-POD copy of `ocean_state%eos`, set once at
-      ! configure.  The KPP convective-velocity scale B_0 needs the
-      ! surface α (thermal expansion) and β (haline contraction);
-      ! it reads `eos%alpha_T` / `eos%beta_S` so the closure tracks
-      ! the dyn-core EOS coefficients (previously a private pair that
-      ! was NEVER refreshed from the eos slot — the latent staleness
-      ! bug this centralization fixes).  Maps onto the device with
-      ! the parent `this`.  Both are DIMENSIONAL (kg/m^3 per degC /
-      ! psu) — see `kpp_surface_buoyancy_flux` for the `1/rho_0` that
-      ! turns them into a buoyancy flux.
+      ! Flat-POD copy of `ocean_state%eos`, set once at configure.  KPP B_0 reads
+      ! `eos%alpha_T` / `eos%beta_S` so the closure tracks the dyn-core EOS.  Maps onto
+      ! the device with the parent `this`.  Both are dimensional (kg/m^3 per degC /
+      ! psu); see `kpp_surface_buoyancy_flux` for the `1/rho_0`.
       type(eos_t) :: eos
 
       ! ---- Source of the α/β pair (E4, `[ocean.vmix] buoyancy_coeffs`) ----
@@ -312,23 +273,14 @@ module rdb_ocean_vmix
          !! nothing.
 
       ! ---- C7 background mixing: Bryan-Lewis XOR Henyey ----
-      ! Two MUTUALLY EXCLUSIVE alternatives to the scalar background floor,
-      ! matching the reference code's one-background-scheme rule:
-      !   * `bkgnd_profile` — Bryan & Lewis (1979) depth profile, replacing
-      !     the scalar floor with a per-interface `kd_bg` field.
-      !   * `bkgnd_henyey`  — Henyey (1986) latitude factor on the SCALAR
-      !     `kt_bg`/`ks_bg`, floored at `bkgnd_kd_min`.
-      ! Enabling both fails loud at configure.  Both default off ⇒ the
-      ! scalar path is used verbatim (bit-identical).
-      !
-      ! When `bkgnd_profile` is on, the SCALAR `kt_bg`/`ks_bg` additive
-      ! floor in `vmix_assemble` is replaced by a per-interface
-      ! Bryan & Lewis (1979) JGR 84:2503 depth profile
-      !   Kd_bg(z) = Kd_sfc + (Kd_deep - Kd_sfc)*(0.5 + atan((|z|-z0)/Delta)/PI)
-      ! evaluated from the CURRENT column interface depths (cumulative
-      ! h_layer from the surface down) so it is correct under any vcoord.
-      ! Momentum follows MOM6: Kv_bg = bkgnd_prandtl * Kd_bg.  Default off
-      ! ⇒ the scalar background path is used verbatim (bit-identical).
+      ! Mutually exclusive alternatives to the scalar floor (both on fails at configure):
+      !   * `bkgnd_profile`: Bryan & Lewis (1979) JGR 84:2503 depth profile giving a
+      !     per-interface `kd_bg` from the current interface depths:
+      !       Kd_bg(z) = Kd_sfc + (Kd_deep - Kd_sfc)*(0.5 + atan((|z|-z0)/Delta)/PI)
+      !   * `bkgnd_henyey`: Henyey (1986) latitude factor on `kt_bg`/`ks_bg`, floored at
+      !     `bkgnd_kd_min`.
+      ! Momentum floor under `bkgnd_profile`: `Kv_bg = bkgnd_prandtl * Kd_bg`.
+      ! Both off is bit-identical (the scalar floor is used verbatim).
       logical :: bkgnd_profile = .false.
          !! Master switch for the depth-varying Bryan-Lewis background.
          !! Default `.false.` ⇒ `vmix_assemble` uses the scalar
@@ -344,71 +296,28 @@ module rdb_ocean_vmix
       real(wp) :: bkgnd_delta = 222.0_wp
          !! Transition half-width (m): atan argument is (|z|-z0)/Delta.
       real(wp) :: bkgnd_prandtl = -1.0_wp
-         !! Background Prandtl number (MOM6 `PRANDTL_BKGND`).  Default
-         !! `-1` = OFF: the scalar/Henyey momentum floor is the independent
-         !! `kv_bg` (bit-identical).  `> 0` ties the interior momentum
-         !! floor to the tracer background actually in use:
-         !! `kv floor = bkgnd_prandtl * kt_background + kv_bg`, where
-         !! `kt_background` is `kt_bg` (scalar), `max(bkgnd_kd_min,
-         !! kt_bg*L(phi))` (Henyey) -- so the latitude factor and
-         !! `bkgnd_kd_min` carry into momentum.  Under `bkgnd_profile` the
-         !! floor is `bkgnd_prandtl * kd_bg` (`kv_bg` is not added there)
-         !! and an unset (`<= 0`) value resolves to 1, the historical
-         !! Bryan-Lewis behaviour.
+         !! Background Prandtl number (MOM6 `PRANDTL_BKGND`).  `-1` = off: the momentum
+         !! floor is the independent `kv_bg` (bit-identical).  `> 0` gives the floor
+         !! `kv_bg + bkgnd_prandtl * kt_background`, with `kt_background` the tracer floor
+         !! actually in use (`kt_bg`, or the Henyey `max(bkgnd_kd_min, kt_bg*L(phi))`).
+         !! Under `bkgnd_profile` the floor is `bkgnd_prandtl * kd_bg` (no `kv_bg`); an
+         !! unset (`<= 0`) value resolves to 1, the historical Bryan-Lewis behaviour.
       logical :: bkgnd_henyey = .false.
-         !! Henyey, Wright & Flatte (1986) JGR 91:8487 latitude-dependent
-         !! internal-wave factor, scaling the SCALAR background tracer
-         !! diffusivities `kt_bg`/`ks_bg` by a horizontal-only factor
-         !! `L(phi)` computed from `geolatT` (see `henyey_lat_factor_impl`
-         !! for the exact form), with the result floored at `bkgnd_kd_min`:
-         !!
-         !!   kt_floor(i,j) = max(bkgnd_kd_min, kt_bg * L(phi))
-         !!
-         !! The implemented variant is the SIMPLIFIED one of Harrison &
-         !! Hallberg (2008) JPO 38:1894, which assumes the in-situ
-         !! stratification equals a constant reference `N0` rather than the
-         !! evolving column N — so the factor depends only on latitude +
-         !! `bkgnd_henyey_n0_2omega` / `bkgnd_henyey_max_lat` and needs no
-         !! per-step recompute.
-         !!
-         !! MUTUALLY EXCLUSIVE with `bkgnd_profile` (Bryan-Lewis), matching
-         !! the reference formulation, which selects ONE background scheme
-         !! and FATALs when a second is requested.  Enabling both fails loud
-         !! at configure.  This is also the cheaper arrangement: no
-         !! per-interface `kd_bg` field is filled at all, the latitude
-         !! factor is a per-column scalar folded straight into the existing
-         !! floor/ceiling clip.
-         !!
-         !! Also requires a non-cartesian `grid_config` (validated fail-loud
-         !! at configure): `geolatT` is identically zero on a cartesian grid,
-         !! so every column would take the equatorial factor `L(0 deg) = 0`
-         !! and the background would collapse to a uniform `bkgnd_kd_min`
-         !! everywhere — a latitude parameterisation on a grid with no
-         !! meaningful latitude.  Default `.false.` ⇒ the scalar background
-         !! floor path is used verbatim (bit-identical).
-         !!
-         !! SCOPE: the factor scales the two TRACER background floors only;
-         !! the momentum floor `kv_bg` is left alone.  Roundabout's scalar
-         !! background path deliberately carries `kv_bg` as an INDEPENDENT
-         !! momentum floor rather than `prandtl * kt_bg` (the shipped
-         !! defaults 1e-4 / 1e-5 imply Pr = 10), so there is no single
-         !! background `Kd` for the reference code's `Kv_bkgnd =
-         !! PRANDTL_BKGND * Kd` tie to reproduce here.  Henyey scales the
-         !! diapycnal DIFFUSIVITY, which is what `kt_bg`/`ks_bg` are.
+         !! Henyey, Wright & Flatte (1986) JGR 91:8487 latitude factor `L(phi)` scaling the
+         !! scalar `kt_bg`/`ks_bg`: `kt_floor = max(bkgnd_kd_min, kt_bg * L(phi))`, with `L` from
+         !! `geolatT` (`henyey_lat_factor_impl`).  Simplified form of Harrison & Hallberg (2008)
+         !! JPO 38:1894 (constant reference `N0`, so no per-step recompute).  Mutually exclusive
+         !! with `bkgnd_profile` (fails at configure).  Needs a non-cartesian `grid_config`:
+         !! `geolatT` is zero there and the background would collapse to `bkgnd_kd_min`.
+         !! Scales the tracer floors only; `kv_bg` is unchanged.  Default `.false.` is
+         !! bit-identical.
       real(wp) :: bkgnd_kd_min = -1.0_wp
-         !! Minimum background tracer diffusivity (m^2/s) under the Henyey
-         !! latitude scaling — MOM6 `KD_MIN`, applied as
-         !! `max(Kd_min, Kd * L(phi))`.  Without it `kd_bg` would collapse
-         !! toward zero at the equator (`L(0 deg) = 0` exactly) and at the
-         !! poleward `max_lat` clamp, instead of the documented behaviour
-         !! "the Henyey profile is returned to the MINIMUM diffusivity".
-         !!
-         !! NEGATIVE = unset sentinel ⇒ resolved to
-         !! `HENYEY_KD_MIN_FRAC * kt_bg` (MOM6's `0.01*KD` default) by
-         !! `vmix_resolve_kd_min`, which `vmix_assemble` calls on every
-         !! entry so a directly-constructed slot (unit tests) gets the same
-         !! default as the configure path.  Read only when `bkgnd_henyey`
-         !! is on.
+         !! Minimum background tracer diffusivity (m^2/s) under the Henyey scaling (MOM6
+         !! `KD_MIN`): `max(bkgnd_kd_min, kt_bg * L(phi))`, so the floor is not zero at the
+         !! equator or the `max_lat` clamp.  Negative = unset, resolved to
+         !! `HENYEY_KD_MIN_FRAC * kt_bg`
+         !! (MOM6's `0.01*KD`) by `vmix_resolve_kd_min` on every `vmix_assemble` entry.  Read only
+         !! when `bkgnd_henyey` is on.
       real(wp) :: bkgnd_henyey_n0_2omega = 20.0_wp
          !! Ratio of the assumed reference buoyancy frequency `N0` to twice
          !! the planetary rotation rate (nondim).  Physically
@@ -443,17 +352,12 @@ module rdb_ocean_vmix
          !! does not trigger.
 
       ! ---- Double diffusion (salt fingering + diffusive convection) ----
-      ! `[ocean.ddiff]`.  NOT a kv/kt contributor -- it is folded INTO
-      ! `vmix_split_kd_heat_salt` (a pre-split ks write would be clobbered
-      ! by `ks := kt`), producing an ASYMMETRIC ks-vs-kt divergence:
-      !   ks = kt_pre + kd_extra_s ;  kt = kt_pre + kd_extra_t
-      ! Interior interfaces only, branched on the SIGNED alpha*dT / beta*dS
-      ! (never a pre-divided R_rho -- dodges R_rho<=0, ->inf, 0/0).  The
-      ! CVMix (Large et al. 1994 / Marmorino-Caldwell 1976 / Kelley 1990)
-      ! closed forms; constants are the CVMix defaults.  Default off =>
-      ! bit-identical.  v1 uses the constant linear-EOS alpha_T/beta_S off
-      ! `this%eos` (bitwise-exact for the linear EOS); nonlinear
-      ! per-interface derivatives are a deferred refinement.
+      ! Not a kv/kt contributor: folded into `vmix_split_kd_heat_salt` (a pre-split ks write
+      ! would be clobbered by `ks := kt`), giving `ks = kt_pre + kd_extra_s` and
+      ! `kt = kt_pre + kd_extra_t`.  Interior interfaces only, branched on the signed
+      ! alpha*dT / beta*dS (never a divided R_rho, which avoids R_rho<=0 and 0/0).  CVMix
+      ! closed forms (Large et al. 1994; Marmorino & Caldwell 1976; Kelley 1990).  v1 uses the
+      ! constant linear-EOS alpha_T/beta_S from `this%eos`; nonlinear derivatives are deferred.
       logical :: ddiff_enable = .false.
          !! Master switch (MOM6 `USE_CVMIX_DDIFF`).  Requires
          !! thermodynamics (validated at configure).  Default off.
@@ -597,30 +501,15 @@ contains
    end function parse_vmix_interior_closure
 
    pure subroutine vmix_seed_interior_none(grid, this, ms, geolat)
-      !! The `interior_closure = "none"` replacement for `vmix_compute_pp81`:
-      !! seeds the interior `kv`/`kt` with the BACKGROUND, so that every
-      !! contributor that follows ADDS to it (final interior value =
-      !! background + sum of contributors, the additive structure of the
-      !! PP81 path).
-      !!
-      !! Derivation.  PP81 writes the background inside its own kernel:
-      !! `kv = pp81_nu_bg + nu0/(1+alpha Ri)^2`, `kt = pp81_kappa_bg +
-      !! nu0/(1+alpha Ri)^3` (Pacanowski & Philander 1981), and by the seed
-      !! invariant `kv_bg == pp81_nu_bg`, `kt_bg == pp81_kappa_bg`.  ePBL's
-      !! additive mode, kappa-shear and tidal mixing then add into that.
-      !! Skipping the PP81 write would leave the previous stage's sum in
-      !! place (accumulation), so the base is rewritten every stage with
-      !! what `vmix_assemble`'s floor would otherwise supply:
-      !!   scalar:    kt = kt_bg,                       kv = kv_bg
-      !!   Henyey:    kt = max(kd_min, kt_bg L(phi)),   kv = kv_bg
-      !!              (Henyey et al. 1986; Harrison & Hallberg 2008)
-      !!   Bryan-Lewis: kt = kd_bg(z),                  kv = prandtl kd_bg
-      !! and, when `bkgnd_prandtl > 0` (scalar/Henyey), `kv = prandtl kt +
-      !! kv_bg`.  The expressions are the ones `vmix_assemble` floors with,
-      !! so the floor is a no-op at the seed and still applies the
-      !! `kv_max`/`kd_max` ceilings.  `ks` is derived from `kt` afterwards
-      !! (`vmix_split_kd_heat_salt`).  Boundary interfaces (k=1 bed,
-      !! k=nz+1 surface) are written zero, exactly as PP81 does.
+      !! The `interior_closure = "none"` replacement for `vmix_compute_pp81`: seeds the
+      !! interior `kv`/`kt` with the background so later contributors add to it.  Rewritten
+      !! every stage (else the previous stage's sum would persist), with what `vmix_assemble`'s
+      !! floor supplies (Henyey 1986; Harrison & Hallberg 2008):
+      !!   scalar:      kt = kt_bg,                     kv = kv_bg
+      !!   Henyey:      kt = max(kd_min, kt_bg L(phi)), kv = kv_bg
+      !!   Bryan-Lewis: kt = kd_bg(z),                  kv = bkgnd_prandtl kd_bg
+      !! With `bkgnd_prandtl > 0` (scalar/Henyey) `kv = bkgnd_prandtl kt + kv_bg`.
+      !! `ks` is derived from `kt` afterwards.  Boundary interfaces (k=1, k=nz+1) are zero.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -736,20 +625,12 @@ contains
    end subroutine vmix_seed_none_profile_impl
 
    subroutine ocean_vmix_init(this, grid, nz_ml)
-      !! Allocate the kv / kt / ks diffusivity fields at layer
-      !! interfaces.  Default values: kv = kv_bg (= pp81_nu_bg),
-      !! kt = ks = kt_bg (= pp81_kappa_bg) at interior interfaces;
-      !! boundary interfaces k=1 and k=nz+1 are zeroed (closed BC).
-      !! BL fields (`bl_depth`, `gamma_*`) seed at zero.  `ks` is
-      !! allocated so the assembly stage (`vmix_assemble`) can
-      !! floor/clip it; `vmix_split_kd_heat_salt` derives its live
-      !! value from `kt` every stage, and `vdiff_apply_tracers`
-      !! consumes it for salinity + every passive tracer.
-      !!
-      !! `smooth_scratch` is NOT allocated here — it is allocated lazily
-      !! in `configure_ocean_vmix` only when `kd_smooth_iterations > 0`
-      !! (before `ocean_state_enter_data`).  The `enter_data` path
-      !! already guards on `allocated(smooth_scratch)`.
+      !! Allocate the kv / kt / ks diffusivity fields at layer interfaces, seeded
+      !! `kv = kv_bg` (= pp81_nu_bg) and `kt = ks = kt_bg` (= pp81_kappa_bg) at interior
+      !! interfaces; k=1 and k=nz+1 are zeroed (closed BC).  BL fields (`bl_depth`, `gamma_*`)
+      !! start at zero.  `vmix_split_kd_heat_salt` derives `ks` from `kt` each stage.
+      !! `smooth_scratch` is allocated in `configure_ocean_vmix` only when
+      !! `kd_smooth_iterations > 0`, before `ocean_state_enter_data`.
       class(ocean_vmix_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       integer, intent(in), optional :: nz_ml
@@ -789,53 +670,20 @@ contains
    end subroutine vmix_ensure_kd_bg
 
    pure subroutine vmix_seed_backgrounds(this, skip_kv)
-      !! Seed `kv_bg`/`kt_bg`/`ks_bg` and the `kv`/`kt`/`ks`/`kd_bg` arrays
-      !! from the current `pp81_nu_bg`/`pp81_kappa_bg` fields, then zero
-      !! the closed-BC boundary interfaces on `kv`/`ks`.  Extracted out of
-      !! `ocean_vmix_init` (§2E structural invariant: `kv_bg == pp81_nu_bg`,
-      !! `kt_bg == ks_bg == pp81_kappa_bg`, so `vmix_assemble`'s background
-      !! floor is a no-op for the shipped PP81 closure) so BOTH the initial
-      !! seed and the `[ocean.vmix] pp81_*` config-copy re-derive
-      !! consistently — a bare field copy without this call would leave
-      !! the assembly floor clamped against the OLD (type-default)
-      !! background even after a user sets a new one.  Requires
-      !! `kv`/`kt`/`ks`/`kd_bg` already allocated (true after `init`; the
-      !! config-copy call runs strictly after `init_from_config`).
+      !! Seed `kv_bg`/`kt_bg`/`ks_bg` and the `kv`/`kt`/`ks`/`kd_bg` arrays from the
+      !! `pp81_nu_bg`/`pp81_kappa_bg` fields, then zero the closed-BC boundary interfaces on
+      !! `kv`/`ks`.  Used by both the initial seed and the `[ocean.vmix] pp81_*` config-copy, so
+      !! the `vmix_assemble` floor matches the PP81 closure (`kv_bg == pp81_nu_bg`,
+      !! `kt_bg == ks_bg == pp81_kappa_bg`).  A bare field copy would leave the floor on the old
+      !! background.  Requires the arrays allocated (after `init`).
       class(ocean_vmix_t), intent(inout) :: this
       logical, intent(in), optional :: skip_kv
-         !! PR-2 (bt-rem-from-av-rem, fixed per review): default `.false.`
-         !! — the FULL seed always runs (scalars + `kv`/`kt`/`ks`/`kd_bg`
-         !! arrays + the `kv`/`ks` boundary zero), exactly the historical
-         !! behaviour.  The config-copy call site
-         !! (`configure_ocean_lateral`, AFTER `engine_setup`'s restart
-         !! read) passes `skip_kv = state%vmix%kv_from_restart` — `.true.`
-         !! ONLY when THIS read actually found `vmix_kv` in the checkpoint
-         !! (an older checkpoint without the field, or a cold start, both
-         !! leave `kv_from_restart = .false.`, so the array still reseeds
-         !! normally and the run is never left with an uninitialised
-         !! `kv`).  When skipped, `kv` is left EXACTLY as the restart read
-         !! wrote it — no reseed, no boundary re-zero — because a
-         !! checkpointed `kv` is a CARRIED field (`visc_rem_precompute`
-         !! reads the PREVIOUS stage's `kv` before this stage recomputes
-         !! it) and re-zeroing its boundary rows is not provably
-         !! idempotent: nothing in this tree asserts every `kv`-writing
-         !! closure (PP81/KPP/EPBL/kappa-shear/tidal-mixing/convective
-         !! adjustment, `vmix_assemble`) keeps `kv(:,:,1)` /
-         !! `kv(:,:,nz+1)` at exactly 0 throughout a run, so re-asserting
-         !! it here could diverge a restored run from the continued one
-         !! it must match bitwise. Restoring the checkpoint verbatim is
-         !! the only choice that is unconditionally correct.
-         !!
-         !! The FIRST bug report on this knob (then named `reseed_arrays`)
-         !! was wrong in a different way: it skipped `kt`/`ks`/`kd_bg` and
-         !! the boundary zero TOO, so a warm restart lost the background
-         !! diffusivity entirely (`kd_bg` is set ONLY here) whenever a
-         !! user ran with `bt_rem_from_visc_rem` and a Bryan-Lewis/Henyey
-         !! background or a closed-BC config.  `kt`/`ks`/`kd_bg` are
-         !! never restart-registry state (no cross-stage read lags them,
-         !! unlike `kv`), so they — and the scalar trackers — always
-         !! reseed from the nml-configured `pp81_*`, cold or warm,
-         !! unconditionally.
+         !! Default `.false.` = full seed (scalars, `kv`/`kt`/`ks`/`kd_bg`, and the `kv`/`ks`
+         !! boundary zero).  The config-copy passes `state%vmix%kv_from_restart`, so `kv` is skipped
+         !! only when the restart read found `vmix_kv`: a checkpointed `kv` is carried state
+         !! (`visc_rem_precompute` reads the previous stage's `kv`) and re-zeroing its boundary rows
+         !! is not provably idempotent, so it is restored verbatim.  `kt`/`ks`/`kd_bg` are never
+         !! restart state and always reseed.
       logical :: do_skip_kv
       integer :: nz1
 
@@ -1031,26 +879,14 @@ contains
    end subroutine vmix_compute_pp81
 
    pure subroutine vmix_apply_kpp_overlay(grid, this, ms, ss, sf)
-      !! Thin host-side shim over `vmix_kpp_overlay_impl` — same
-      !! signature as before this PR, so the call site in
-      !! `rdb_ocean_dyn.F90` is unchanged.  Selects the shortwave
-      !! irradiance source HOST-SIDE (`sf%sw_from_qsw`): the PR-12 `q_sw`
-      !! component is allocated only under `use_components`, so it is only
-      !! ever passed on the branch guarded by the host flag
-      !! (validate_config forces `enable_components` when
-      !! `sw_source="q_sw"`, making this total).  `sf%has_sw` is passed as
-      !! the `sw_active` gate — false ⇒ the `_impl`'s `B_0` reduces to the
-      !! unmodified legacy source line, bit-for-bit.
+      !! Host-side shim over `vmix_kpp_overlay_impl`, same signature.  Picks the SW
+      !! irradiance source on the host (`sf%sw_from_qsw`): `q_sw` exists only under
+      !! `use_components`, which `validate_config` forces when `sw_source="q_sw"`.
+      !! `sf%has_sw` is the `sw_active` gate (false gives the legacy `B_0`, bit-for-bit).
       !!
-      !! E4: this shim is also the OUTER SHIM for the surface (T, S) the
-      !! `buoyancy_coeffs = "eos"` path needs — the tracer registry is an
-      !! array of derived types, so `ms%tracers(t)%c` is dereferenced
-      !! HERE, on the host, and the flat top-level arrays are handed down
-      !! as explicit-shape dummies (array-of-derived-type device
-      !! indirection rule).  They are passed UNCONDITIONALLY, on both
-      !! branches: the `_impl` reads them only under the knob, and a
-      !! host-gated call handing a state array to an external subroutine
-      !! costs even when never taken.
+      !! Also dereferences the surface T/S (`ms%tracers(t)%c`) here, on the host, and passes
+      !! the flat arrays as explicit-shape dummies (array-of-derived-type device rule).  They
+      !! are passed unconditionally: a host-gated call costs even when the branch is not taken.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1080,83 +916,15 @@ contains
                                          temp_h, salt_h, sw_active, &
                                          sw_pen_frac, sw_R, sw_zeta1, sw_zeta2, &
                                          sw_method, sw_chl, sw_nb, sw_frac, sw_kappa)
-      !! KPP boundary-layer overlay on top of the interior closure
-      !! already in `this%kv` / `this%kt`.  Phase 1 was shear-driven
-      !! only; Phase 2 added the convective velocity scale `w_*` and
-      !! γ_T/γ_S non-local transport; Phase 3 (this revision) adds
-      !! the V_t² unresolved-turbulence term in the bulk-Ri
-      !! denominator (LMD94 eq 23).  Surface BL is now feature-
-      !! complete except for Langmuir / Stokes enhancement.
-      !!
-      !! Two passes per column:
-      !!
-      !!   1. Bulk-Ri sweep top-down (from the top layer centre) to
-      !!      find the boundary-layer depth h_b.  Reference values
-      !!      are u_ref, v_ref, B_ref at the top layer centre.  At
-      !!      every subsequent layer centre k:
-      !!         Ri_bulk(k) = (B_ref - B(k)) * (z_k - z_ref) /
-      !!                      max(|V(k) - V_ref|² + V_t²(d_k),
-      !!                          shear²_floor)
-      !!      with B(k) = -g·ρ(k)/ρ_0.  When Ri_bulk first crosses
-      !!      `ri_crit` (default 0.3), linearly interpolate between
-      !!      the previous and current layer centres to recover the
-      !!      crossing depth.  If we walk to the bed without
-      !!      crossing, h_b = total column depth.
-      !!
-      !!      V_t²(d) = (c_vt2 / ri_crit) · d · N(d) · w_s_col
-      !!      adds an unresolved-turbulence contribution that
-      !!      sharpens the BL depth diagnosis when grid-scale shear
-      !!      is weak (LMD94 eq 23).  N(d) = √(max(0, ΔB/Δd)) is the
-      !!      local buoyancy frequency.  w_s_col is computed once
-      !!      per column using `this%bl_depth(i, j)` from the
-      !!      previous step (lagged h_b) → self-bootstrapping on
-      !!      the first call.  Setting `c_vt2 = 0` disables V_t²
-      !!      bit-identically.
-      !!
-      !!   2. KPP overlay: at every interface k with depth from the
-      !!      surface d(k) < h_b, compute
-      !!         σ = d(k) / h_b
-      !!         G(σ) = σ · (1 - σ)²
-      !!         w_s = √(u_*² + w_*²)
-      !!         kv_kpp = h_b · w_s · G(σ)
-      !!      and `max` it into `this%kv(:, :, k)` and
-      !!      `this%kt(:, :, k)`.  Outside the BL the interior
-      !!      values (PP81 etc.) carry through unchanged.
-      !!
-      !!   u_* = √(|τ|/ρ_0) is the shear-driven scale.
-      !!   w_* = max(0, -B_0·h_b)^(1/3) is the convective scale —
-      !!         non-zero only when the surface buoyancy flux is
-      !!         destabilizing (B_0 < 0).
-      !!   B_0 = (g/ρ_0)·(α_T·F_T - β_S·F_S) where F_T = Q_heat/
-      !!         (ρ_0·cp) and F_S = Q_salt/ρ_0 are the kinematic
-      !!         surface heat / salt fluxes.  B_0 > 0 = stabilizing
-      !!         (heating / freshening), B_0 < 0 = destabilizing
-      !!         (cooling / salting).  The `1/ρ_0` is load-bearing:
-      !!         `α_T` / `β_S` here are the DIMENSIONAL linear-EOS
-      !!         sensitivities (kg m^-3 per degC / psu), not the
-      !!         fractional ones — see `kpp_surface_buoyancy_flux`,
-      !!         which owns the expression and the convention.  B_0 is
-      !!         persisted per column into `this%b0` on the second pass
-      !!         (diagnostic; the same quantity as `epbl%b0`).
-      !!
-      !! `sf` is REQUIRED (A7): B_0 is computed PER COLUMN from the 2D
-      !! `sf%Q_heat / Q_salt` fields inside the kernel, so file-driven
-      !! spatially-varying forcing (data-override, A3) feeds KPP with no
-      !! further change.  Zero-flux behaviour = zero-filled fields.
-      !!
-      !! Penetrating shortwave (PR-21): when `sw_active`, `B_0` is charged
-      !! only for the SW ABSORBED INSIDE the boundary layer.  The heat the
-      !! BL actually feels is `Q_bl = Q_heat - I0·T(depth)` (Large,
-      !! McWilliams & Doney 1994, App. B), where `I0 = sw_pen_frac·sw_src`
-      !! and `T` is the shared two-band `sw_transmission` (Paulson &
-      !! Simpson 1977).  `sw_method` selects the reference depth:
-      !! `all_sw` ⇒ no correction (legacy), `mxl_sw` ⇒ `T(h_b)`,
-      !! `lv1_sw` ⇒ `T(h_layer(k_sfc))`.  `Q_heat`/`Q_salt` stay on `sf`;
-      !! the only new array dummy is the explicit-shape `sw_src`.
-      !! NOTE (Roundabout KPP fidelity, roadmap trap #4 / PR-11): the overlay
-      !! has no Monin-Obukhov length, so `B_0 > 0` ⇒ `w_* ≡ 0` and the SW
-      !! method is a numerical no-op under net heating; it bites only in
-      !! the sunny-but-net-cooling regime (`B_0 <= 0`, `q_sw > 0`).
+      !! KPP boundary-layer overlay on `this%kv`/`this%kt`: shear `u_*`, convective `w_*`, V_t^2.
+      !! Langmuir/Stokes enhancement is not implemented.  Pass 1 finds h_b per column by a top-down
+      !! bulk-Ri sweep, `Ri_bulk = (B_ref - B)(z - z_ref)/max(|V - V_ref|^2 + V_t^2, shear2_floor)`,
+      !! interpolated at the first `ri_crit` crossing; V_t^2 (LMD94 eq 23) uses lagged `bl_depth`.
+      !! Pass 2 adds `kv_kpp = h_b w_s G(sigma)` by `max`, for d < h_b, with sigma = d/h_b,
+      !! G = sigma (1-sigma)^2, `w_s = sqrt(u_*^2 + w_*^2)`, `u_* = sqrt(|tau|/rho_0)`,
+      !! `w_* = max(0, -B_0 h_b)^(1/3)`, `B_0 = (g/rho_0)(alpha_T F_T - beta_S F_S)` (the `1/rho_0`
+      !! is load-bearing).  With `sw_active`, `B_0` uses the SW absorbed in the BL (a no-op under
+      !! net heating).  `sf` is required.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1208,26 +976,12 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
-      ! E4 — the pressure the `buoyancy_coeffs = "eos"` α/β are evaluated
-      ! at.  `B_0` is a SURFACE buoyancy flux, so the natural pressure is
-      ! the one at the TOP of the column:
-      !
-      !   * `[ocean.psurf] in_eos` on  -> `ms%p_top(i,j)`, the ice /
-      !     atmospheric load in Pa (the E3 seam), and nothing else.
-      !   * off                           -> `eos%p_ref`, the pressure the
-      !     model's own `ms%rho_layer` is referenced to, so α stays
-      !     consistent with the density field the rest of the closure
-      !     differences (a σ₂ run gets its α at 2000 dbar, not at 0).
-      !
-      ! The gate is `in_eos`, NOT `p_top /= 0`: a cavity run fills `p_top`
-      ! with the ice load whether or not `in_eos` is set, and `in_eos` is
-      ! the single switch for the whole seam (same note EPBL carries at
-      ! its `epbl%in_eos` assignment).  The select below is on a
-      ! domain-uniform logical, so it is warp-uniform — free.
-      !
-      ! This is an α, never a density: it is not differenced along a layer
-      ! and so does not violate the "nothing horizontally varying may
-      ! enter rho_layer" contract (`multilayer_state_t%p_top` seam comment).
+      ! E4: `B_0` is a surface flux, so the alpha/beta pressure is taken at the column top:
+      !   * `[ocean.psurf] in_eos` on: `ms%p_top(i,j)`, the ice/atmospheric load (Pa).
+      !   * off: `eos%p_ref`, the pressure `ms%rho_layer` is referenced to, so alpha matches it.
+      ! Gated on `in_eos`, not `p_top /= 0` (a cavity fills `p_top` regardless).  The select is
+      ! on a domain-uniform logical.  alpha is not a density, so the `rho_layer` no-horizontal-
+      ! variation contract (`multilayer_state_t%p_top`) does not apply.
       p_buoy_ref = this%eos%p_ref
 
       ! Surface buoyancy flux B_0 is computed PER COLUMN inside the
@@ -1261,17 +1015,10 @@ contains
          b_ref = -GRAVITY*ms%rho_layer(i, j, k_sfc)/this%rho0
          d_centre_ref = 0.5_wp*ms%h_layer(i, j, k_sfc)
 
-         ! PR-12 dedup: |tau| at cell centres is now a shared field
-         ! (ocean_surface_stress_set_derived, same 3-line FP op order as
-         ! the inline computation this replaces — bit-identical, §7.5).
-         ! Phase 4b: under an ice shelf the wind is masked out of `tau`
-         ! and the boundary layer is driven by the ICE-OCEAN stress
-         ! instead, which is NOT in `tau` — `stress_shelf` carries it.
-         ! The two supports are disjoint (cover mask vs `cover_frac`
-         ! weight), so the sum is the total upper-boundary momentum flux.
-         ! Always allocated; the zero array without a cavity, and
-         ! `x + 0.0` is `x` bit-for-bit.  See the `stress_mag` /
-         ! `stress_shelf` contract in `rdb_ocean_surface_stress`.
+         ! |tau| is `stress_mag + stress_shelf`: under an ice shelf the wind is masked out of `tau`
+         ! and the BL is driven by the ice-ocean stress in `stress_shelf`.  The supports are
+         ! disjoint, so the sum is the total momentum flux (`stress_shelf` is zero without a
+         ! cavity; `x + 0.0` is `x` bit-for-bit).  See `rdb_ocean_surface_stress`.
          tau_mag = ss%stress_mag(i, j) + ss%stress_shelf(i, j)
          u_star = sqrt(tau_mag/this%rho0)
          h_b_lagged = this%bl_depth(i, j)
@@ -1474,35 +1221,15 @@ contains
 
    pure function kpp_surface_buoyancy_flux(alpha_T, beta_S, rho0, q_T_kin, q_S_kin) &
       result(b0)
-      !! Surface buoyancy flux for the KPP overlay's convective scale:
-      !!
-      !!   `B_0 = (g/ρ_0)·(α_T·F_T − β_S·F_S)`   [m^2/s^3]
-      !!
-      !! **Units convention.** `alpha_T` / `beta_S` are the LINEAR-EOS
-      !! DIMENSIONAL sensitivities of the density ANOMALY form used
-      !! throughout this tree (`rdb_eos`):
-      !!
-      !!   `rho = rho_0 + beta_S·(S − S_ref) − alpha_T·(T − T_ref)`
-      !!
-      !! so `alpha_T = -∂ρ/∂T` [kg m^-3 K^-1] and
-      !! `beta_S = ∂ρ/∂S` [kg m^-3 psu^-1] — NOT the fractional
-      !! `(1/ρ)·∂ρ/∂T` coefficients (~2e-4 K^-1) that many texts write
-      !! as α.  Buoyancy is `b = −g·ρ'/ρ_0`, so converting a dimensional
-      !! `α_T` into a buoyancy flux costs a `1/ρ_0` — dropping it makes
-      !! `B_0` a factor `ρ_0` (~1035) too large.  Fed a FRACTIONAL
-      !! coefficient `α_frac = α_T/ρ_0` the caller must therefore pass
-      !! `rho0 = 1`, and the two spellings agree exactly.
-      !!
-      !! `q_T_kin` / `q_S_kin` are the KINEMATIC surface fluxes
-      !! `Q_heat/(ρ_0·cp)` [K m/s] and `Q_salt/ρ_0` [psu m/s] (the
-      !! caller charges `q_T_kin` for penetrating shortwave first, so
-      !! this stays a pure algebraic kernel).  `b0 > 0` is stabilizing
-      !! (heating / freshening), `b0 < 0` destabilizing.
-      !!
-      !! Same quantity as EPBL's `b0 = g·ρ_0·(dSV/dT·q_T + dSV/dS·q_S)`:
-      !! the linear EOS has `dSV/dT = +α_T/ρ_0²`, `dSV/dS = −β_S/ρ_0²`,
-      !! so the two reduce to the identical expression (they agree to
-      !! round-off, not bitwise — the FP op orders differ).
+      !! Surface buoyancy flux for the KPP convective scale:
+      !!   `B_0 = (g/rho_0)(alpha_T F_T - beta_S F_S)`.
+      !! `alpha_T` / `beta_S` are DIMENSIONAL linear-EOS sensitivities of
+      !! `rho = rho_0 + beta_S (S - S_ref) - alpha_T (T - T_ref)` (kg m^-3 per degC / psu), not the
+      !! fractional `(1/rho) d rho/dT`.  The `1/rho_0` is therefore required (dropping it makes
+      !! `B_0` ~1035x too large).  A fractional `alpha_T/rho_0` needs `rho0 = 1` and agrees exactly.
+      !! `q_T_kin = Q_heat/(rho_0 cp)` [K m/s] and `q_S_kin = Q_salt/rho_0` [psu m/s] are the
+      !! kinematic fluxes, with penetrating SW already charged by the caller.  `b0 > 0` is
+      !! stabilizing.  Same quantity as EPBL's `b0`, equal to round-off only.
       !$acc routine seq
       real(wp), intent(in) :: alpha_T, beta_S
          !! Dimensional linear-EOS sensitivities (kg/m^3 per degC / psu).
@@ -1560,37 +1287,14 @@ contains
    end function kpp_sw_method_is_implemented
 
    pure subroutine vmix_apply_nonlocal_tendencies(grid, this, ms, dt)
-      !! Apply the KPP non-local (counter-gradient) tracer transport
-      !! (Large, McWilliams & Doney 1994, eq. 20) computed by
-      !! `vmix_apply_kpp_overlay`, in FLUX form.  `gamma_t` / `gamma_s`
-      !! hold the kinematic non-local flux at each interface
-      !! (interface `k+1` sits above layer `k`, interface `k` below — the
-      !! ROMS-style k=1-bed convention), and each layer takes the flux
-      !! divergence:
-      !!
-      !!   h(k)·Δc(k) = dt · (F(k+1) - F(k))
-      !!
-      !! **Column conservation.**  The term is an internal redistribution:
-      !! the shape function `G(σ) = σ(1-σ)²` vanishes at the surface and at
-      !! the boundary-layer base, so `gamma` is identically zero at the bed
-      !! (`k = 1`) and the free surface (`k = nz+1`) and nothing crosses the
-      !! column boundary (nothing is booked in a surface budget).  The sum
-      !! `Σ_k h·Δc` telescopes to zero only if EVERY layer takes its share.
-      !! A layer at or below `H_VANISHED` refuses a deposit
-      !! (`rdb_conc_add_source`), so an open interface next to it would
-      !! drop that share and leak the tracer (a heat residual ~1e-8 of the
-      !! column per step on z*/z_fixed columns with vanished bed or top
-      !! fillers).  Therefore `F(k)` is CLOSED (zero) at any interface
-      !! adjacent to a vanished layer — the same criterion that closes a
-      !! lateral face in `hdiff` — so a vanished layer receives exactly
-      !! zero and the live layers' divergence telescopes to zero exactly.
-      !! On a column with no vanished layer the arithmetic is unchanged
-      !! (bit-identical).
-      !!
-      !! No-op when γ is all zero (stabilizing flux or KPP disabled).
-      !! Touches temperature, salinity and the pseudo-salt mirror (which
-      !! takes salinity's `gamma_s`); other passive tracers are diffusive
-      !! only under KPP.
+      !! KPP non-local (counter-gradient) tracer transport (Large, McWilliams & Doney 1994
+      !! eq. 20) from `vmix_apply_kpp_overlay`, in flux form: `h(k) dc(k) = dt (F(k+1) - F(k))`,
+      !! with `gamma_t`/`gamma_s` the kinematic flux at each interface (`k+1` above layer `k`).
+      !! Column-conserving only if every layer takes its share: `gamma` vanishes at the bed and
+      !! surface, and faces next to a vanished layer are closed (zero), as in `hdiff`, since a
+      !! vanished layer refuses deposits (`rdb_conc_add_source`).  Bit-identical when no layer
+      !! vanishes.  No-op when `gamma` is zero.  Touches T, S and the pseudo-salt mirror (takes
+      !! `gamma_s`); other passive tracers are diffusive only under KPP.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(in) :: this
       type(multilayer_state_t), intent(inout) :: ms
@@ -1671,22 +1375,10 @@ contains
    end function nonlocal_face_flux
 
    pure subroutine vmix_add_kv_ml_invz2(grid, this, ms)
-      !! Augment `this%kv` with an extra near-surface viscosity:
-      !!
-      !!     kv_extra(z) = kv_ml_invz2 · (hmix_fixed / max(z, dz_min))²
-      !!
-      !! where `z` is the depth (m) of the layer interface below the
-      !! free surface.  Active only for interfaces whose `z <
-      !! hmix_fixed`.  Adds to the existing `kv` (which `kt` does not
-      !! see — momentum-only).
-      !!
-      !! Interface convention: `kv(:, :, k)` lives at the bottom of
-      !! layer k.  Surface-most interior interface is at `k = nz`
-      !! (between layer nz and the wall at nz+1).  Surface boundary
-      !! `k = nz+1` stays at zero (closed top), and we don't touch it.
-      !!
-      !! When `kv_ml_invz2 <= 0` the routine is a no-op so existing
-      !! configs are bit-identical.
+      !! Augment `this%kv` with the near-surface viscosity `kv_extra(z) = kv_ml_invz2 (hmix_fixed /
+      !! max(z, dz_min))^2`, `z` the interface depth below the surface, active for `z < hmix_fixed`.
+      !! Momentum only (`kt` is not touched).  `kv(:,:,k)` sits at the bottom of layer k; the top
+      !! interface `k = nz+1` stays zero.  No-op when `kv_ml_invz2 <= 0`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1754,28 +1446,14 @@ contains
 
    pure subroutine vmix_convection_impl(nx, ny, nzp1, kv, kt, rho_layer, h_layer, &
                                         bl_depth, kd_conv, prandtl_conv, n2_thresh, rho0)
-      !! Flat, explicit-shape kernel (the "vmix incident" module --
-      !! assumed-shape dummies here produced 1.4M per-launch descriptor-
-      !! walk memcpys; explicit-shape only, no exceptions).  Interior
-      !! interfaces k = 2..nzp1-1 only; boundary interfaces k=1 (bed) and
-      !! k=nzp1 (surface) stay at the closed-BC zero and are never
-      !! touched (same contract as PP81 / `vmix_add_kv_ml_invz2`).
-      !!
-      !! Depth walk copied verbatim from `vmix_add_kv_ml_invz2`: `z`
-      !! accumulates the cumulative thickness of layers nz, nz-1, ...
-      !! down to interface k -- the depth of interface k below the free
-      !! surface.  Masked out (left at the upstream PP81 value) above
-      !! the active BL (`z < bl_depth`); the BL owns its own convective
-      !! response (KPP w_* / EPBL convective TKE) and double-counting
-      !! would over-mix and defeat that scheme's own energetics.
-      !!
-      !! N^2 expression is bit-for-bit PP81's (`vmix_compute_pp81`):
-      !! `n2 = -g*(rho_k - rho_km1)/(rho0*dz_face)`, positive when
-      !! stable.  `dz_face` is gated on `H_VANISHED` (dynamic-vanish
-      !! skip), NOT `H_DIV_EPS`/bare `<= 0` -- a pinched ZSTAR_FULL
-      !! interface must be skipped, not divided by (a `0/0` there would
-      !! otherwise be silently laundered to background by
-      !! `vmix_assemble`'s default un-guarded clip).
+      !! Flat explicit-shape kernel (assumed-shape dummies cost per-launch descriptor copies).
+      !! Interior interfaces k = 2..nzp1-1 only; the closed-BC boundary zeros are untouched.
+      !! `z` is the depth of interface k below the surface, as in `vmix_add_kv_ml_invz2`.
+      !! Skipped above the active BL (`z < bl_depth`), which owns convective mixing
+      !! (KPP w_* / EPBL).
+      !! `n2 = -g (rho_k - rho_km1)/(rho0 dz_face)`, bit-for-bit PP81's.  `dz_face` is gated on
+      !! `H_VANISHED`, not `H_DIV_EPS`: a pinched interface must be skipped, since a `0/0` would be
+      !! laundered to background by `vmix_assemble`'s unguarded clip.
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
@@ -1877,24 +1555,13 @@ contains
                                          h_layer, alpha_T, beta_S, strat_param_max, &
                                          kappa_s, exp1, exp2, param1, param2, param3, &
                                          mol_diff, use_k90)
-      !! Double-diffusion split.  Replaces `ks := kt` with the asymmetric
-      !!   ks = kt_pre + kd_extra_s ;  kt = kt_pre + kd_extra_t
-      !! both from the SAME pre-split kt (read into `kt_pre` before either
-      !! write).  CVMix `cvmix_coeffs_ddiff` algebra (Large et al. 1994
-      !! fingering; Marmorino-Caldwell 1976 / Kelley 1990 convection).
-      !!
-      !! Interior interfaces k=2..nz only (boundary interfaces k=1/nzp1
-      !! carry no fingering and stay at kt's closed-BC zero, reproducing
-      !! `ks`'s boundary zeros -- same all-k structure as the plain split).
-      !! Interface k sits at the bottom of layer k, between layer k-1
-      !! (lower) and layer k (upper, toward-surface): bottom-up convention.
-      !!
-      !! Branch on the SIGNED alpha*dT / beta*dS (never a pre-divided
-      !! R_rho) so R_rho<=0, R_rho->inf and 0/0 never arise; R_rho is
-      !! formed only inside a branch whose denominator is provably nonzero.
-      !! No floor/ceiling here -- `vmix_assemble` is the single gate.
-      !! Explicit-shape dummies (per the "vmix incident" descriptor-walk
-      !! rule); linear-EOS constant alpha_T/beta_S passed by value.
+      !! Double-diffusion split: `ks = kt_pre + kd_extra_s`, `kt = kt_pre + kd_extra_t`, both
+      !! from the same pre-split `kt` (read into `kt_pre` first).  CVMix `cvmix_coeffs_ddiff`
+      !! algebra (Large et al. 1994 fingering; Marmorino & Caldwell 1976, Kelley 1990 convection).
+      !! Interior interfaces k = 2..nz only; the boundary zeros are kept, as in the plain split.
+      !! Branches on the signed alpha*dT / beta*dS, so `R_rho` (formed only inside a branch with a
+      !! nonzero denominator) never gives R_rho <= 0, R_rho -> inf or 0/0.  No floor/ceiling here:
+      !! `vmix_assemble` is the single gate.  Linear-EOS constant alpha_T/beta_S passed by value.
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
       real(wp), intent(inout) :: ks(nx, ny, nzp1)
@@ -1971,48 +1638,16 @@ contains
                                              h_layer, p_top, eos, rho0, p_top_in_eos, &
                                              strat_param_max, kappa_s, exp1, exp2, &
                                              param1, param2, param3, mol_diff, use_k90)
-      !! `buoyancy_coeffs = "eos"` twin of `vmix_split_ddiff_impl` — the
-      !! SAME CVMix closed forms, the same branch structure, the same
-      !! outputs; the only change is where `α` and `β` come from.
-      !!
-      !! The constant version forms `adT = α·ΔT` and `bdS = β·ΔS` with one
-      !! scalar pair for the whole domain.  Here both are evaluated at the
-      !! INTERFACE's own state — `eos_buoyancy_coeffs` at the mean of the
-      !! two abutting layer (T, S) and at the in-situ hydrostatic pressure
-      !! there.  The stratification parameter the closure actually
-      !! branches on is the density ratio `R_ρ = α·ΔT / β·ΔS`, and under a
-      !! nonlinear EOS α varies by a factor of several between a 25 degC
-      !! surface and a −1.9 degC cavity, and again with depth, so a single
-      !! α can put an interface in the wrong REGIME (fingering vs
-      !! diffusive convection), not merely off by a coefficient.
-      !!
-      !! **Pressure.** Seeded from `p_top` (the E3 surface-load seam) and
-      !! accumulated DOWNWARD as `g·ρ₀·h`, exactly the way EPBL seeds and
-      !! walks its `p_mid` stack — a true per-interface hydrostatic
-      !! pressure, which is the test the `p_top` seam contract applies to
-      !! any joining builder.  `eos%p_ref` deliberately does NOT enter: an
-      !! interior interface has a real depth of its own, and adding a
-      !! potential-density reference on top of it would double-count.
-      !! (KPP's `B_0` is the other way round — it is a SURFACE flux with
-      !! no depth of its own, so it falls back to `p_ref`.)
-      !!
-      !! **Why the loop nest differs from the constant twin.** The
-      !! pressure is a running sum down the column, so `k` cannot be part
-      !! of the concurrent index set.  The constant path keeps its fully
-      !! collapsed `(i, j, k)` launch untouched; this one is
-      !! `do concurrent(j, i)` with a serial surface→bed `k` sweep, the
-      !! same shape as `epbl_column_kernel` and `ks_solve_column`.
-      !!
-      !! Interface `k` sits at the BOTTOM of layer `k`, between layer `k`
-      !! (upper, surfaceward — `hu`) and layer `k-1` (lower, bedward —
-      !! `hl`); `k = nzp1` is the free surface and `k = 1` the bed, and
-      !! both are left at `kd = 0` exactly as the constant twin leaves
-      !! them, which is what preserves the closed-BC invariant.
-      !!
-      !! Explicit-shape dummies throughout (no assumed-shape in a
-      !! `do concurrent`); `eos` is a flat POD passed by value, so the
-      !! device copy is register-resident and `eos_buoyancy_coeffs` is
-      !! reachable as an `!$acc routine seq` from the same shared library.
+      !! `buoyancy_coeffs = "eos"` twin of `vmix_split_ddiff_impl`: same CVMix closed forms and
+      !! outputs, but `alpha`/`beta` are evaluated at each interface's own state (mean of the two
+      !! abutting layers, at the in-situ hydrostatic pressure).  A single domain-wide alpha can put
+      !! an interface in the wrong regime (fingering vs diffusive convection) under a nonlinear EOS.
+      !! Pressure is seeded from `p_top` and accumulated downward as `g rho_0 h`, as EPBL does.
+      !! `eos%p_ref` is not used (it would double-count; KPP's surface `B_0` falls back to it).
+      !! The pressure is a running sum, so `k` is serial: `do concurrent(j, i)` with a
+      !! surface-to-bed
+      !! sweep.  Interface `k` lies between layers `k` (upper) and `k-1`; `kd = 0` at `k = 1` and
+      !! `k = nzp1` keeps the closed-BC invariant.
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
       real(wp), intent(inout) :: ks(nx, ny, nzp1)
@@ -2121,59 +1756,16 @@ contains
    end subroutine vmix_split_ddiff_eos_impl
 
    subroutine vmix_assemble(grid, this, ms, geolat, status)
-      !! The single downstream gate of the vmix diffusivity assembly —
-      !! the `set_diffusivity`-style stage that every interior and
-      !! overlay closure feeds into before vdiff consumes kv/kt/ks.
-      !!
-      !! CONTRACT.  Every interior / overlay closure CONTRIBUTES into
-      !! `kv` / `kt` / `ks` upstream of this call: PP81 writes the
-      !! interior background + Richardson term, KPP / EPBL overlay (max
-      !! or add), kappa-shear merges additively, KV_ML_INVZ2 augments
-      !! the surface band.  `vmix_assemble` is the SINGLE place the
-      !! assembled fields are gated.  Future Area-C contributors (tidal
-      !! mixing, double-diffusion, geothermal-adjacent floors, depth-
-      !! varying background profiles) plug in as additional upstream
-      !! contributors — they do NOT add their own floor/clip; they rely
-      !! on this stage.  Applied here, in order, on interior interfaces
-      !! k = 2..nz (the boundary interfaces k=1/bed and k=nz+1/surface
-      !! stay at the closed-BC zero, untouched):
-      !!   (a) optional debug-gated negative/NaN guard (`vmix_guard`,
-      !!       default off) — runs FIRST, on the raw closure output before
-      !!       any floor or clip.  The guard must see raw values because the
-      !!       subsequent clip would launder NaN/negatives: NVHPC -O2
-      !!       evaluates min(max(NaN, bg), huge) to bg, converting NaN
-      !!       diffusivities into silent plausible mixing.  With `status`
-      !!       present the routine returns a non-zero code (testable path);
-      !!       without it a tripped guard `error stop`s.
-      !!   (b) background floors — `kv ≥ kv_bg`, `kt ≥ kt_bg`,
-      !!       `ks ≥ ks_bg`.  Defaults match `pp81_nu_bg` / `pp81_kappa_bg`
-      !!       (structural invariant set in `init`) so the floor is a no-op
-      !!       for the shipped closure path (bit-identical).  This is the
-      !!       single place the constant background is enforced going forward.
-      !!       Two MUTUALLY EXCLUSIVE opt-in variants replace the scalar
-      !!       floor: `bkgnd_profile` (Bryan-Lewis per-interface `kd_bg`
-      !!       field, kv floor = `bkgnd_prandtl·kd_bg`) and `bkgnd_henyey`
-      !!       (Henyey latitude factor on the scalar tracer floors,
-      !!       `max(bkgnd_kd_min, kt_bg·L(phi))`).  Configure refuses both
-      !!       at once.  `bkgnd_prandtl > 0` additionally ties the momentum
-      !!       floor to the tracer background in use
-      !!       (`prandtl·kt_background + kv_bg`; see the field docstring).
-      !!   (c) ceilings — `kv ≤ kv_max`, `kt,ks ≤ kd_max`.  Defaults
-      !!       `huge(1.0)` ⇒ no clip ⇒ bit-identical.
-      !!   (d) optional 1-2-1 horizontal smoothing of kv/kt/ks at interfaces
-      !!       (`kd_smooth_iterations`, default 0 = off).  Wet-mask aware:
-      !!       contributions from dry neighbours are excluded and the stencil
-      !!       weight is renormalised over wet cells only; a dry centre column
-      !!       is left unchanged.  NOTE: under future MPI, multi-pass
-      !!       smoothing requires nghost >= kd_smooth_iterations and a halo
-      !!       refresh between passes; with nghost = 2 only 1-2 passes are
-      !!       safe without the refresh.
-      !!
-      !! `ks` is derived from `kt` by `vmix_split_kd_heat_salt`, called
-      !! upstream of this gate (after the last kv/kt contributor), and
-      !! consumed by `vdiff_apply_tracers` (salinity + every passive
-      !! tracer).  It equals `kt` until a double-diffusion contributor
-      !! lands (PR-33).
+      !! The single gate of the vmix diffusivity assembly: closures write `kv`/`kt`/`ks` upstream
+      !! and none adds its own floor or clip.  Applied to interior interfaces k = 2..nz, in order:
+      !!   (a) negative/NaN guard (`vmix_guard`), first (a later clip launders NaN); see `status`.
+      !!   (b) floors `kv >= kv_bg`, `kt >= kt_bg`, `ks >= ks_bg`, or one of the exclusive variants
+      !!       `bkgnd_profile` (Bryan-Lewis) and `bkgnd_henyey` (Henyey tracer floors).
+      !!   (c) ceilings `kv <= kv_max`, `kt, ks <= kd_max`.
+      !!   (d) optional 1-2-1 horizontal smoothing (`kd_smooth_iterations`), wet-mask aware.
+      !!       Multi-pass smoothing under MPI needs `nghost >= kd_smooth_iterations` and a halo
+      !!       refresh.
+      !! `ks` is derived from `kt` by `vmix_split_kd_heat_salt` upstream.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -2253,21 +1845,11 @@ contains
                                                                     this%kt_bg), &
                                                 this%bkgnd_prandtl, geolat)
       else if (this%bkgnd_henyey) then
-         ! C7 Henyey: the latitude factor scales the SCALAR kt_bg/ks_bg
-         ! floors, floored at `bkgnd_kd_min` — see the `bkgnd_henyey`
-         ! docstring + `henyey_lat_factor_impl` for the exact form.  This
-         ! branch is unreachable together with `bkgnd_profile`: the two are
-         ! mutually exclusive (configure refuses both), so the factor never
-         ! touches the Bryan-Lewis deep asymptote.
-         !
-         ! `geolat` is required here — a caller that turned this knob on but
-         ! never threaded `metrics%geolatT` through is a wiring bug, not a
-         ! silent no-op.  Deliberately a SEPARATE `_impl` from the plain
-         ! scalar clip (rather than one routine with optional Henyey args):
-         ! with no `present()` inside the kernel there is no way for a
-         ! partially-supplied argument list to degrade into a silent no-op,
-         ! and the default path's routine body is literally unchanged from
-         ! before Henyey existed.
+         ! C7 Henyey: the latitude factor scales the SCALAR kt_bg/ks_bg floors, floored at
+         ! `bkgnd_kd_min` (see `bkgnd_henyey` and `henyey_lat_factor_impl`).  Unreachable with
+         ! `bkgnd_profile` (mutually exclusive), so the Bryan-Lewis deep asymptote is untouched.
+         ! `geolat` is required: a missing `metrics%geolatT` is a wiring bug, not a no-op.  A
+         ! separate `_impl` with no optional arguments keeps the default kernel body unchanged.
          if (.not. present(geolat)) then
             error stop "vmix_assemble: bkgnd_henyey requires the geolat "// &
                "argument (thread ocean_metrics_t%geolatT through the caller)"
@@ -2326,23 +1908,14 @@ contains
 
    pure subroutine vmix_bkgnd_fill_impl(nx, ny, nzp1, kd_bg, h_layer, &
                                         kd_sfc, kd_deep, z0, delta)
-      !! Fill the per-interface Bryan & Lewis (1979) JGR 84:2503 background
-      !! tracer-diffusivity profile from the CURRENT column interface depths.
+      !! Fill the per-interface Bryan & Lewis (1979) JGR 84:2503 background diffusivity from the
+      !! CURRENT column interface depths (correct under any vcoord):
       !!
-      !!   Kd_bg(z) = Kd_sfc + (Kd_deep - Kd_sfc)·[½ + atan((|z| - z0)/Δ)/π]
+      !!   Kd_bg(z) = Kd_sfc + (Kd_deep - Kd_sfc)*[1/2 + atan((|z| - z0)/Delta)/PI]
       !!
-      !! z is the interface depth below the free surface, accumulated from
-      !! the current `h_layer` (surface k=nzp1 → bed k=1) so the profile is
-      !! correct under any vcoord (z*, sigma, …) and tracks the moving free
-      !! surface.  Boundary interfaces k=1 (bed) and k=nzp1 (surface) are
-      !! left untouched (the assembly clip only floors k=2..nzp1-1).
-      !!
-      !! There is no Henyey-scaled variant of this fill: Bryan-Lewis and the
-      !! Henyey latitude factor are mutually exclusive (configure refuses
-      !! both), matching the reference formulation.  The Henyey path scales
-      !! the SCALAR background instead — see `vmix_assemble_clip_henyey_impl`.
-      !!
-      !! Explicit-shape args so the do concurrent stays descriptor-walk free.
+      !! `z` is the interface depth below the free surface, accumulated from `h_layer`.  Boundary
+      !! interfaces k=1 and k=nzp1 are untouched (the clip floors only k=2..nzp1-1).  No Henyey
+      !! variant here: the two are mutually exclusive (see `vmix_assemble_clip_henyey_impl`).
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kd_bg(nx, ny, nzp1)
       real(wp), intent(in) :: h_layer(nx, ny, nzp1 - 1)
@@ -2375,46 +1948,13 @@ contains
 
    pure function henyey_lat_factor_impl(lat_deg, n0_2omega, max_lat) result(fac)
       !$acc routine seq
-      !! Henyey, Wright & Flatte (1986) JGR 91:8487 latitude dependence of
-      !! the internal-wave-driven mixing rate, in the SIMPLIFIED constant-`N0`
-      !! form of Harrison & Hallberg (2008) JPO 38:1894 — the in-situ column
-      !! stratification is replaced by a fixed reference `N0`, so the factor
-      !! collapses to a pure function of latitude:
-      !!
-      !!   L(φ) = |sin φ| · acosh(N0_2Ω / max(|sin φ|, HENYEY_MIN_SINLAT))
-      !!          / [ sin 30° · acosh(N0_2Ω / sin 30°) ]
-      !!
-      !! `N0_2Ω = N0/(2Ω)`.  `L(30°) = 1` to round-off by construction (the
-      !! denominator IS the numerator at 30°), which is what makes 30°
-      !! useless as a test latitude for "was the factor applied at all" —
-      !! a test that cannot distinguish `×L` from `×1` there.  Use 45°/90°.
-      !!
-      !! Equator singularity: `|sin φ|` is floored to `HENYEY_MIN_SINLAT`
-      !! ONLY inside the ratio that feeds `acosh` (that is the 1/0 guard);
-      !! the OUTER multiplication keeps the TRUE (unfloored) `|sin φ|`, so
-      !! `L → 0` smoothly at the equator instead of blowing up, and
-      !! `L(0°) = 0` EXACTLY.
-      !!
-      !! Poleward of `max_lat` (degN, compared against `|lat_deg|` so BOTH
-      !! hemispheres clamp) `|sin φ|` is reset to `HENYEY_MIN_SINLAT`
-      !! everywhere in the expression, collapsing `L` to a tiny positive
-      !! floor (~1.2e-9 at the default `n0_2omega`) — NOT to the exact zero
-      !! the equator produces.  Inert at the default `max_lat = 95` (> 90,
-      !! never trips for a real latitude).
-      !!
-      !! This function returns the RAW factor `L(phi)` — it applies no
-      !! minimum-diffusivity floor, so `L(0°)` really is exactly 0 and the
-      !! poleward clamp really does return ~1.2e-9.  The floor lives one
-      !! level up, in `vmix_assemble_clip_henyey_impl`, as
-      !! `max(kd_min, kt_bg·L(phi))` — matching the reference code, which
-      !! wraps the scaled diffusivity in `max(Kd_min, Kd·L)` with `Kd_min`
-      !! defaulting to `0.01·Kd` (`HENYEY_KD_MIN_FRAC`).  Keeping the floor
-      !! out of the factor is what lets the unit tests assert the closed
-      !! form of `L` directly against an `acosh` oracle.
-      !!
-      !! `pure` + `!$acc routine seq`: called per column from the
-      !! `do concurrent` in `vmix_assemble_clip_henyey_impl`, and directly
-      !! from the unit tests as the analytical oracle's subject.
+      !! Henyey, Wright & Flatte (1986) JGR 91:8487 latitude factor, in the simplified constant-`N0`
+      !! form of Harrison & Hallberg (2008) JPO 38:1894: `L(phi) = |sin phi| acosh(N0_2Omega /
+      !! max(|sin phi|, HENYEY_MIN_SINLAT)) / [sin 30 acosh(N0_2Omega / sin 30)]`, with
+      !! `N0_2Omega = N0/(2 Omega)`.  `L(30) = 1` by construction (use 45 or 90 as a test latitude).
+      !! The floor guards only the `acosh` ratio, so `L(0) = 0` exactly.  Poleward of `max_lat`
+      !! (vs `|lat_deg|`) the floor applies throughout, giving a tiny positive `L` (~1.2e-9).
+      !! `pure` + `!$acc routine seq`: called per column from `vmix_assemble_clip_henyey_impl`.
       real(wp), intent(in) :: lat_deg
          !! T-point latitude, degrees north (may be negative).
       real(wp), intent(in) :: n0_2omega
@@ -2460,23 +2000,12 @@ contains
    end function henyey_lat_factor_core
 
    pure function bkgnd_henyey_conflicts_profile(bkgnd_henyey, bkgnd_profile) result(conflict)
-      !! `.true.` when both background schemes are selected at once.
-      !!
-      !! Bryan-Lewis and Henyey are MUTUALLY EXCLUSIVE, matching the
-      !! reference code, which calls its `check_bkgnd_scheme` guard once
-      !! from each scheme's block and FATALs when a scheme was already
-      !! selected.  Henyey scales the SCALAR background; composing it with
-      !! the Bryan-Lewis depth profile would also scale the deep asymptote,
-      !! which stands for abyssal / internal-tide mixing over rough
-      !! topography — not the open-ocean internal-wave continuum Henyey
-      !! describes, and not equatorially suppressed in nature.
-      !!
-      !! A `pure` predicate rather than an inline `.and.` in
-      !! `validate_config` so the RULE is unit-testable: the guard sites
-      !! themselves are `error stop` / logger paths a unit test cannot
-      !! reach without a subprocess harness, which left the rule as a
-      !! mutation-survivable hole.  Same shape as
-      !! `pseudo_salt_conflicts_restore` / `lateral_closure_conflicts_smag_ah`.
+      !! `.true.` when both background schemes are selected (refused at configure).  Bryan-Lewis and
+      !! Henyey are mutually exclusive, as in the reference code.  Henyey scales the scalar
+      !! background;
+      !! composing it with the Bryan-Lewis profile would also scale the deep asymptote (abyssal /
+      !! internal-tide mixing), which Henyey does not describe.  Kept `pure` so the rule is
+      !! unit-testable.
       logical, intent(in) :: bkgnd_henyey
          !! `[ocean.vmix] bkgnd_henyey`.
       logical, intent(in) :: bkgnd_profile
@@ -2510,31 +2039,15 @@ contains
                                                   kv_bg, kt_bg, ks_bg, kv_max, kd_max, &
                                                   n0_2omega, henyey_max_lat, kd_min, &
                                                   geolat)
-      !! `vmix_assemble_clip_impl` with the Henyey latitude factor
-      !! (`henyey_lat_factor_impl`) scaling the two SCALAR TRACER background
-      !! floors, each then floored at the minimum diffusivity:
-      !!
-      !!   kt floor = max(kd_min, kt_bg · L(φ))
-      !!   ks floor = max(kd_min, ks_bg · L(φ))
-      !!
-      !! matching the reference `Kd_sfc = max(Kd_min, Kd · L)`.  Without the
-      !! `kd_min` floor the background would collapse toward zero at the
-      !! equator (`L(0°) = 0` exactly) and at the poleward clamp.
-      !!
-      !! The momentum floor stays the plain scalar `kv_bg` — see the
-      !! `bkgnd_henyey` docstring for why (rdb's `kv_bg` is an
-      !! independent momentum floor, not `prandtl · kt_bg`).
-      !!
-      !! Bryan-Lewis composition is impossible here by construction: this
-      !! routine takes no depth profile, and `vmix_assemble` reaches it only
-      !! on the `bkgnd_profile == .false.` arm.
-      !!
-      !! Interior interfaces k = 2..nzp1-1.  The latitude factor is a column
-      !! constant, so it is computed once per (i,j) and reused down the
-      !! column.  No optional arguments: the Henyey parameter group is
-      !! supplied in full or this routine is not the one you call.
-      !!
-      !! Explicit-shape args so the do concurrent stays descriptor-walk free.
+      !! `vmix_assemble_clip_impl` with the Henyey factor `L(phi)` (`henyey_lat_factor_impl`)
+      !! scaling
+      !! the scalar tracer floors, each floored at the minimum diffusivity:
+      !!   kt floor = max(kd_min, kt_bg L(phi)),   ks floor = max(kd_min, ks_bg L(phi))
+      !! Without the `kd_min` floor the background would collapse at the equator (`L(0) = 0`) and at
+      !! the poleward clamp.  The momentum floor stays the scalar `kv_bg` (see `bkgnd_henyey`).
+      !! Bryan-Lewis cannot compose here (no depth-profile argument).  Interior interfaces
+      !! k = 2..nzp1-1;
+      !! the factor is a column constant, computed once per (i,j).
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
@@ -2574,17 +2087,11 @@ contains
                                                      kv_bg, kt_bg, ks_bg, kv_max, kd_max, &
                                                      n0_2omega, henyey_max_lat, kd_min, &
                                                      prandtl, geolat)
-      !! `vmix_assemble_clip_henyey_impl` with the momentum floor tied to the
-      !! Henyey tracer floor through a background Prandtl number:
-      !!
-      !!   kt floor = max(kd_min, kt_bg · L(φ))
-      !!   kv floor = prandtl · kt floor + kv_bg
-      !!
-      !! (background viscosity `PRANDTL_BKGND · Kd_background + KV`).  The
-      !! tracer clip is expression-for-expression the plain Henyey kernel;
-      !! only the `kv` floor differs.  See `vmix_assemble_clip_henyey_impl`
-      !! for the latitude-factor details (Henyey et al. 1986; Harrison &
-      !! Hallberg 2008).
+      !! Henyey clip with the momentum floor tied to the Henyey tracer floor by a background Prandtl
+      !! number: `kv floor = prandtl * kt floor + kv_bg`.  The tracer clip is unchanged; only
+      !! the `kv`
+      !! floor differs.  See `vmix_assemble_clip_henyey_impl` for the latitude factor (Henyey et al.
+      !! 1986; Harrison & Hallberg 2008).
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
@@ -2637,17 +2144,11 @@ contains
    end subroutine vmix_assemble_clip_profile_impl
 
    pure subroutine vmix_smooth_121_impl(nx, ny, nzp1, fld, scratch, wet_mask)
-      !! One in-plane 1-2-1 horizontal smoothing pass on interior
-      !! interfaces k = 2..nzp1-1.  Wet-mask aware: contributions from
-      !! dry neighbours (wet_mask == 0) are excluded and the 9-point
-      !! stencil weight is renormalised over the wet cells only.  A dry
-      !! centre column (wet_mask(i,j) == 0) is left unchanged — no
-      !! leakage into or out of dry cells.
-      !!
-      !! Reads `fld` into `scratch`, then writes the smoothed result back
-      !! to `fld`.  Interior (i,j) only (i = 2..nx-1, j = 2..ny-1) —
-      !! edge columns are left unchanged so closed-wall ghost rows don't
-      !! bleed into the smoothed field.
+      !! One in-plane 1-2-1 horizontal smoothing pass on interior interfaces k = 2..nzp1-1.
+      !! Wet-mask aware: dry neighbours (`wet_mask == 0`) are excluded and the 9-point stencil is
+      !! renormalised over wet cells; a dry centre column is unchanged.  Reads `fld` into `scratch`
+      !! and writes the result back to `fld`.  Edge columns are left unchanged so closed-wall ghost
+      !! rows do not bleed into the field.
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: fld(nx, ny, nzp1)
       real(wp), intent(inout) :: scratch(nx, ny, nzp1)
