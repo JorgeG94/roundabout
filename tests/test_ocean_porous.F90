@@ -1,29 +1,20 @@
-!! Unit tests for the Adcroft (2013) porous-barrier fit (`rdb_ocean_porous`)
-!! and its seam into the ocean continuity-PPM transport.
+!! Unit tests for the Adcroft (2013) porous-barrier fit (`rdb_ocean_porous`) and its seam into the
+!! ocean continuity-PPM transport.
 !!
-!! The three curve tests pin the fit at its two endpoints and in between:
-!! a face whose subgrid sill is FULLY SUBMERGED must give the full width
-!! back EXACTLY, a face that is FULLY BLOCKED must give exactly zero, and
-!! a partially blocked face must reproduce a hand-computed intermediate in
-!! each of the three branches of the fit (`m < 1/2`, `m = 1/2`, `m > 1/2`).
+!! The curve tests pin the fit at its endpoints and between: a fully submerged sill gives the full
+!! width back EXACTLY, a fully blocked face gives zero, and a partial face reproduces a
+!! hand-computed value in each branch of the fit (`m < 1/2`, `m = 1/2`, `m > 1/2`). The kernel tests
+!! do the same on the layer-averaged open fractions the transport consumes, including the
+!! flat-bottom degeneracy (every fraction exactly 1, which the default-off bit-identity rests on)
+!! and the masking-depth gate.
 !!
-!! The kernel tests do the same on the layer-averaged open-area fractions
-!! the transport actually consumes, including the flat-bottom degeneracy
-!! (every fraction exactly 1 — the property the default-off bit-identity
-!! argument rests on) and the masking-depth gate.
+!! The conservation test catches a wrong seam INTO continuity: narrowing a face may redistribute
+!! mass but never create or destroy it. It is paired with a non-vacuity check: the porous run must
+!! differ from the un-narrowed one.
 !!
-!! The conservation test is the one that catches a wrong seam INTO
-!! continuity: narrowing a face width may redistribute mass but must never
-!! create or destroy it, because the flux divergence telescopes.  It is
-!! paired with a non-vacuity check — the porous run must actually differ
-!! from the un-narrowed one, or the conservation assertion proves nothing.
-!!
-!! The device test poisons the HOST copy of the mapped inputs so the two
-!! memories disagree; only a kernel that read the DEVICE copy can pass.
-!! See `tests/test_ocean_diag_reduce.F90` for the full rationale — for
-!! explicit-shape `do concurrent` dummies nvfortran emits an implicit
-!! `copyin`, so an unmapped buffer stages STALE HOST data rather than
-!! faulting and a plain map-and-compare would pass vacuously.
+!! The device test poisons the HOST copy of mapped inputs, so only a kernel that reads the DEVICE
+!! copy passes (an unmapped explicit-shape dummy stages stale host data; see
+!! `test_ocean_diag_reduce.F90`).
 module test_ocean_porous
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -442,21 +433,10 @@ contains
    end subroutine test_kernel_flat_bottom
 
    subroutine test_kernel_sill_partial(error)
-      !! Hand-computed layer fractions across a linear (`m = 1/2`) sill.
-      !!
-      !! Bed at -100 m, four 25 m layers, so the face interfaces sit at
-      !! -100, -75, -50, -25, 0.  The sill spans `d_min = -100` to
-      !! `d_max = -50` with `d_avg = -75`, giving `A(eta) = 50*0.5*zeta**2`
-      !! inside the range and `A = eta + 75` above it:
-      !!
-      !!   layer 1 (-100 -> -75): (6.25 - 0)/25    = 0.25
-      !!   layer 2 ( -75 -> -50): (25 - 6.25)/25   = 0.75
-      !!   layer 3 ( -50 -> -25): (50 - 25)/25     = 1     (sill submerged)
-      !!   layer 4 ( -25 ->   0): (75 - 50)/25     = 1
-      !!
-      !! Layers 3 and 4 must come back EXACTLY 1 — the "full width given
-      !! back" endpoint — and layers 1 and 2 exactly 0.25 / 0.75, all three
-      !! values being exactly representable in binary.
+      !! Hand-computed layer fractions across a linear (`m = 1/2`) sill. Bed at -100 m, four 25 m
+      !! layers, sill from `d_min = -100` to `d_max = -50`, `d_avg = -75`. Layers 1 and 2 are partly
+      !! open (0.25 and 0.75); layers 3 and 4 must come back EXACTLY 1, the "full width" endpoint.
+      !! All the values are exactly representable in binary.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXT = 8, NYT = 8
       real(wp) :: bed(NXT, NYT), h_layer(NXT, NYT, NZ)
@@ -738,17 +718,13 @@ contains
    end function all_wet
 
    subroutine build_metrics(metrics, grid, porous, blocked)
-      !! Uniform-Cartesian metrics, optionally with porous barriers armed
-      !! on a mid-depth sill.  The porous arrays are grown BEFORE
-      !! `enter_data`, which is the ordering the production configure path
-      !! also obeys (a realloc after the map would leave the device
-      !! pointing at freed host memory).
+      !! Uniform-Cartesian metrics, optionally with porous barriers armed on a mid-depth sill. The
+      !! porous arrays are grown BEFORE `enter_data`, as the production configure path does (a
+      !! realloc after the map leaves the device pointing at freed host memory).
       !!
-      !! `blocked` swaps the mid-depth sill (fractions 0.25/0.75/1/1) for
-      !! a high one that CLOSES the two bed layers outright
-      !! (0/0/0.4/1) — a `por = 0` layer is the only configuration in
-      !! which a dropped porous factor in the renormaliser's per-layer
-      !! increment shows up as a hard zero rather than a redistribution.
+      !! `blocked` swaps the sill for a high one that closes the two bed layers outright (`por =
+      !! 0`), the only configuration where a dropped porous factor in the renormaliser shows as a
+      !! hard zero.
       type(ocean_metrics_t), intent(inout) :: metrics
       type(hgrid_t), intent(in) :: grid
       logical, intent(in) :: porous
@@ -857,17 +833,13 @@ contains
    ! =================================================================
 
    subroutine test_bt_width_column(error)
-      !! The barotropic transport width must carry the COLUMN-INTEGRATED
-      !! open fraction, i.e. the thickness-weighted mean of the per-layer
-      !! fractions.  Without it the barotropic solve is porous-blind and
-      !! the per-layer renormalisation to `uhbt` hands the blocked
-      !! transport straight back — the barrier would only redistribute
-      !! transport in the vertical, never reduce it.
+      !! The barotropic transport width must carry the COLUMN-INTEGRATED open fraction, the
+      !! thickness-weighted mean of the per-layer fractions. Without it the barotropic solve is
+      !! porous-blind, and the per-layer renormalisation hands the blocked transport straight back.
       !!
-      !! Same configuration as `kernel_sill_partial_and_full`
-      !! (fractions 0.25, 0.75, 1, 1 over four equal 25 m layers), so the
-      !! thickness-weighted mean is exactly (0.25+0.75+1+1)/4 = 0.75.
-      !! `run_update` uses unit widths, so `dy_cu_bt` IS that fraction.
+      !! Same configuration as `kernel_sill_partial_and_full` (fractions 0.25, 0.75, 1, 1 over four
+      !! equal layers), so the expected value is 0.75. `run_update` uses unit widths, so `dy_cu_bt`
+      !! is that fraction.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXT = 8, NYT = 8
       real(wp) :: bed(NXT, NYT), h_layer(NXT, NYT, NZ)
@@ -951,16 +923,13 @@ contains
    end subroutine test_degenerate_sill
 
    subroutine test_renorm_split(error)
-      !! Covers the DIRECTION-SPLIT continuity path and its barotropic
-      !! renormalisation — the `wk = w*por(i,j,k)` conversion inside
-      !! `renormalise_zonal_flux_to_uhbt`, which the fused-path
-      !! conservation test never reaches.
+      !! Covers the DIRECTION-SPLIT continuity path and its barotropic renormalisation (the `wk =
+      !! w*por` conversion in `renormalise_zonal_flux_to_uhbt`, which the fused-path conservation
+      !! test never reaches).
       !!
-      !! The renormaliser drives `sum_k mass_flux_x_layer = uhbt` at every
-      !! face.  That constraint must hold WITH the narrowed face areas —
-      !! if the porous factor were dropped from `sum_h` or from the
-      !! per-layer increment, the corrected fluxes would miss the target.
-      !! The porous run must also redistribute the transport differently
+      !! The renormaliser must give `sum_k mass_flux_x_layer = uhbt` at every face WITH the narrowed
+      !! face areas. If the porous factor were dropped from `sum_h` or the per-layer increment, the
+      !! fluxes would miss the target. The porous run must also redistribute transport differently
       !! from the un-narrowed one, or the check is vacuous.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 12, NYP = 8
@@ -1611,18 +1580,14 @@ contains
    ! =================================================================
 
    subroutine test_split_narrows_both(error)
-      !! The PRODUCTION direction-split path must narrow BOTH directions.
+      !! The PRODUCTION direction-split path must narrow BOTH directions. A telescoping
+      !! `sum(h_layer)` check cannot see a missing narrowing: mass is conserved whatever multiplier
+      !! the transport carries, since the same flux is added to one cell and subtracted from its
+      !! neighbour. The assertion is per FACE: the narrowed transport must equal the un-narrowed one
+      !! times the open fraction, in x and in y, layer by layer.
       !!
-      !! A telescoping `sum(h_layer)` check cannot catch a missing
-      !! narrowing: mass is conserved whatever per-face multiplier the
-      !! transport carries, because the same flux array is added to one
-      !! cell and subtracted from its neighbour.  The assertion has to be
-      !! per FACE — the narrowed transport must be EXACTLY the un-narrowed
-      !! one times the open fraction, face by face, layer by layer, in x
-      !! and in y.
-      !!
-      !! Driven WITHOUT `uhbt`/`vhbt` so no renormalisation runs: this
-      !! isolates the narrowing seam from the barotropic constraint.
+      !! Driven WITHOUT `uhbt`/`vhbt`, so no renormalisation runs and the narrowing seam is
+      !! isolated.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NXP = 12, NYP = 8
       real(wp), parameter :: DT = 0.05_wp
@@ -1832,19 +1797,13 @@ contains
    end subroutine test_fused_narrows_both
 
    subroutine test_renorm_blocked_layer(error)
-      !! The barotropic renormalisation must carry the open fraction in the
-      !! PER-LAYER INCREMENT, not only in the `sum_h` denominator.
-      !!
-      !! `Σ_k flux_k = uhbt` cannot catch a dropped factor: the Newton loop
-      !! is self-consistent, so whichever weight it uses it converges on the
-      !! same total and only the DISTRIBUTION changes.  A layer the barrier
-      !! has closed outright is the discriminator — its increment must be
-      !! identically zero, so the flux stays at the zero the narrowing pass
-      !! left.  With the factor dropped it acquires `du*h_face*dy_cu`.
-      !!
-      !! Run on BOTH renormaliser branches (Newton and the legacy
-      !! single-step form), because each carries its own copy of the
-      !! weight.
+      !! The barotropic renormalisation must carry the open fraction in the PER-LAYER INCREMENT, not
+      !! only in the `sum_h` denominator. `Σ_k flux_k = uhbt` cannot catch a dropped factor: the
+      !! Newton loop is self-consistent, so it converges to the same total and only the DISTRIBUTION
+      !! changes. A layer the barrier closes outright is the discriminator: its increment must be
+      !! identically zero, so its flux stays at the zero the narrowing pass left. Run on BOTH
+      !! renormaliser branches (Newton and the legacy single-step form), each of which carries its
+      !! own copy of the weight.
       type(error_type), allocatable, intent(out) :: error
 
       call renorm_blocked_case(error, legacy=.false.)
@@ -2049,19 +2008,13 @@ contains
    ! =================================================================
 
    subroutine test_bt_substep_consumes(error)
-      !! The kernel half of the porous-aware barotropic fix is guarded by
-      !! `bt_width_carries_column_fraction`; this is the CONSUMING half.
-      !! Reverting the call site to `metrics%dy_cu` / `dx_cv` leaves every
-      !! other test green, so the assertion has to be made on the solve
-      !! itself:
+      !! The consuming half of the porous-aware barotropic fix; `bt_width_carries_column_fraction`
+      !! guards the kernel half. Reverting the call site to `metrics%dy_cu` / `dx_cv` leaves every
+      !! other test green, so the assertion is made on the solve itself. Runs: A (`dy_cu = W`,
+      !! `dy_cu_bt = W/2`), B (`W`, `W`), C (`W/2`, `W/2`).
       !!
-      !!   run A: dy_cu = W,   dy_cu_bt = W/2
-      !!   run B: dy_cu = W,   dy_cu_bt = W
-      !!   run C: dy_cu = W/2, dy_cu_bt = W/2
-      !!
-      !! A must DIFFER from B (the BT widths are read at all) and be
-      !! BITWISE EQUAL to C (the slow-path widths are not).  A call site
-      !! wired to `dy_cu` flips both.
+      !! A must DIFFER from B (the BT widths are read) and be BITWISE EQUAL to C (the slow-path
+      !! widths are not). A call site wired to `dy_cu` flips both.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: eta_a, eta_b, eta_c
 
