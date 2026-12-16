@@ -737,31 +737,13 @@ contains
             has_error = .true.
          end if
 
-         ! `VCOORD_ZSIGMA` is NOT a working coordinate on the ocean path.
-         ! Its deep branch reads `z_ref_global` as a table of absolute
-         ! reference depths in METRES
-         ! (`z_top_k = min(z_ref_global(nz-k), column_total)`,
-         ! `rdb_ocean_vcoord :: ocean_vcoord_compute_target_h_impl`), but the
-         ! ONLY writer of that array anywhere in `src/` is the DIMENSIONLESS
-         ! `z_ref_global(k) = k/nz` init in `ocean_vcoord_init` — nothing on
-         ! the input path or the Python path ever replaces it with metres.
-         ! So every z-level interval is `1/nz` metres, every layer collapses,
-         ! and the whole column is dumped into `target_h(:,:,1)` (the BED
-         ! layer) by the deficit line.  `Sum target_h = H + eta` still holds,
-         ! which is exactly why no conservation test ever caught it; the
-         ! placement is measured interface-by-interface in
-         ! `test_ocean_vcoord_interface_depths ::
-         ! documents_zsigma_dimensionless_zref_collapse` (nine 0.1 m layers
-         ! in the top 90 cm of a 1000 m column).
-         !
-         ! Refuse it rather than silently running a broken coordinate.  No
-         ! shipped input selects it.  Follow-up: fill `z_ref_global` in
-         ! metres (the family is the natural seat for a sigma-near-the-top /
-         ! z-below HYBRID), then delete this refusal and the `documents_*`
-         ! test with it.  `VCOORD_ZSTAR_SIGMA` consumes the same table
-         ! FRACTIONALLY (rescaled by `z_ref_global(nz)`) so it is unaffected
-         ! by the units — but note that with a uniform table its deep branch
-         ! is numerically indistinguishable from SIGMA.
+         ! `VCOORD_ZSIGMA` is NOT a working coordinate on the ocean path: its deep branch reads
+         ! `z_ref_global` as absolute depths in metres, but the only writer (`ocean_vcoord_init`)
+         ! fills it dimensionless (`k/nz`), so every layer collapses into the bed layer. Refused
+         ! rather than run broken; no shipped input selects it. Follow-up: fill `z_ref_global` in
+         ! metres (the natural seat for a sigma-near-top HYBRID), then drop this refusal and the
+         ! `documents_zsigma_dimensionless_zref_collapse` test. `VCOORD_ZSTAR_SIGMA` reads the same
+         ! table fractionally and is unaffected.
          if (parse_vcoord_type(cfg%vcoord_type, default_code=VCOORD_EULERIAN_Z) &
              == VCOORD_ZSIGMA) then
             call logger%error("[vcoord] vcoord_type = 'zsigma' is refused on the "// &
@@ -776,40 +758,15 @@ contains
             has_error = .true.
          end if
 
-         ! `[vcoord] zstar_h_min` carries TWO different contracts, picked
-         ! by the coordinate family rather than by the value (see
-         ! `rdb_vcoord :: vcoord_h_min_role`).  On the GEOMETRIC families
-         ! (ZSTAR_FULL / Z_FIXED) it is the anti-zero thickness of below-bed
-         ! FILLER layers that are meant to read as vanished downstream, so it
-         ! belongs at or below the D4 skip/merge marker `H_VANISHED`; on the
-         ! DENSITY families (RHO / HYCOM) the collapsed layers carry real
-         ! tracer mass and that path deliberately floors at
-         ! `max(zstar_h_min, 2*H_VANISHED)` instead.  Nothing else pins the
-         ! knob, so an INERT-role run with `zstar_h_min > H_VANISHED` silently
-         ! promotes its below-bed filler to LIVE layers (real EOS density off
-         ! ghost T/S, a PGF column entry, a remap-drain concentration, a vdiff
-         ! interface) while the coordinate still treats them as throwaway.
-         !
-         ! This was a WARNING until the rigid-top work made it blocking.  The
-         ! reason it is now an ERROR: a coordinate that vanishes layers
-         ! against the TOP of the column (an ice-shelf cavity) puts its
-         ! fillers where the surface fluxes, the pressure gradient, the melt
-         ! sampler and the tracer budgets all read — so a filler that is not
-         ! skipped is not a cosmetic slip, it is a conservation hole.  The
-         ! only configuration in the tree that sat in the band was the repo's
-         ! own Python worked example (`python/tests/test_worked_example.py`,
-         ! `ZStarFull(h_min=1.0e-3)`), corrected in the same change.
-         !
-         ! NOTE the boundary this must NOT move: five shipped inputs set
-         ! `zstar_h_min = 1.5e-4`, H_VANISHED EXACTLY, which is legal —
-         ! `vcoord_h_min_is_coherent` is a strict `>` and every downstream
-         ! vanish test is a strict `> H_VANISHED`, so a layer on the marker
-         ! reads as vanished.  Relaxing either to `>=` would refuse the
-         ! canonical double-gyre reference; `test_ocean_vcoord_hygiene ::
-         ! h_min_on_the_marker_is_accepted` guards that.
-         !
-         ! A non-positive floor was already refused and still is — it defeats
-         ! the knob's single documented purpose.
+         ! `[vcoord] zstar_h_min` has two contracts, picked by coordinate family (`rdb_vcoord ::
+         ! vcoord_h_min_role`). GEOMETRIC families (ZSTAR_FULL, Z_FIXED): anti-zero floor for
+         ! below-bed filler layers, which must sit at or below `H_VANISHED`. DENSITY families (RHO,
+         ! HYCOM): collapsed layers carry tracer mass, so the floor is `max(zstar_h_min,
+         ! 2*H_VANISHED)`. Above `H_VANISHED` an inert-role filler becomes a live layer: a
+         ! conservation hole where layers vanish against the top (ice-shelf cavity). `zstar_h_min =
+         ! H_VANISHED` exactly is legal (the tests are strict `>`); relaxing them to `>=` refuses
+         ! the double-gyre reference (`test_ocean_vcoord_hygiene ::
+         ! h_min_on_the_marker_is_accepted`). A non-positive floor is refused.
          block
             integer :: hmin_vcoord_code
             hmin_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
@@ -1478,18 +1435,12 @@ contains
                            "form fills.")
          has_error = .true.
       end if
-      ! pred_corr (SPEC S4) envelope: any ALE / Lagrangian-within-step
-      ! vcoord (lagrangian, sigma, zstar, zsigma, zstar_sigma,
-      ! zstar_full) — MOM6's own model: the dynamics step is always
-      ! Lagrangian, regridding is orthogonal, and the pc corrector flows
-      ! into the same thermo-cadence ALE remap the ssp path uses.  The
-      ! LEGACY pure Eulerian-z path stays excluded: its per-stage
-      ! vertical advection + BT-fold h-rescale would compose differently
-      ! inside the restructured loop (the fold's rescale lands BEFORE the
-      ! deferred continuity — a double eta application) — untested, fail
-      ! loud.  Also still excluded: dynamic wet/dry (per-stage masking
-      ! composes with the ssp stages only) and windowed tracer advection
-      ! (the predictor's TR_MODE_NONE + window accounting is unexercised).
+      ! pred_corr (SPEC S4) envelope: any ALE / Lagrangian-within-step vcoord (lagrangian, sigma,
+      ! zstar, zsigma, zstar_sigma, zstar_full), as in MOM6: the pc corrector flows into the
+      ! thermo-cadence ALE remap. The LEGACY pure Eulerian-z path stays refused: its per-stage
+      ! vertical advection and BT-fold h-rescale would double-apply eta inside the loop (untested).
+      ! Also refused: dynamic wet/dry (masking composes with the ssp stages only) and windowed
+      ! tracer advection (the TR_MODE_NONE window accounting is unexercised).
       if (trim(cfg%ocean%bt%split_scheme) == "pred_corr") then
          if (parse_vcoord_type(cfg%vcoord_type, &
                                default_code=VCOORD_EULERIAN_Z) == VCOORD_EULERIAN_Z) then
@@ -1509,22 +1460,12 @@ contains
                               "this configuration.")
             has_error = .true.
          end if
-         ! z-level closed faces need their SOLID WALLS to be walls.  With
-         ! `mask_wall_velocity = .false.` a wall face keeps a free per-layer
-         ! velocity that carries no mass (continuity zeroes the wall flux)
-         ! and whose depth mean the BT fold resets to zero every stage —
-         ! but whose BAROCLINIC part nothing restores under pred_corr: the
-         ! Coriolis reads `u_av`, which the transport renormaliser never
-         ! writes at a skipped wall face, so the wall velocity never sees
-         ! its own rotation and integrates the layer Coriolis of its
-         ! interior neighbour without bound.  The closed-face mask is what
-         ! makes that neighbour baroclinic (a closed bed layer beside open
-         ! ones).  Measured on the rotating ledge basin of
-         ! tests/test_ocean_zfixed_cor_ref.F90: KE+PE x1783 over 4000
-         ! outer steps with the physical interior at x1.24 — the whole
-         ! growth sits on the unmasked wall faces — against x0.74 with
-         ! the walls masked.  The mask is the DEFAULT; refused rather than
-         ! silently overridden.
+         ! z-level closed faces need their SOLID WALLS to be walls. With `mask_wall_velocity =
+         ! .false.` a wall face keeps a free per-layer velocity carrying no mass, and under
+         ! pred_corr nothing restores its baroclinic part (the renormaliser never writes `u_av`
+         ! there), so it integrates its neighbour's Coriolis without bound. Reproduced on the
+         ! rotating ledge basin (`tests/test_ocean_zfixed_cor_ref.F90`): masked walls stay bounded,
+         ! unmasked ones grow. The mask is the DEFAULT; refused rather than silently overridden.
          if (cfg%zfixed_closed_faces .and. .not. cfg%ocean%bc%mask_wall_velocity) then
             call logger%error("[ocean.bt] split_scheme='pred_corr' with "// &
                               "[vcoord] zfixed_closed_faces=true requires "// &
@@ -1572,29 +1513,14 @@ contains
          end block
          has_error = .true.
       end if
-      ! RETIRED `correction_visc_rem`: MOM6's `accel_layer_u` gives every
-      ! layer the SAME `u_accel_bt` plus only the depth-mean-zero `pbce`
-      ! baroclinic-pressure term — NO `visc_rem` weight — and that
-      ! unweighted acceleration is folded into `up` BEFORE `vertvisc`
-      ! (in the split-explicit RK2 corrector), so the glue's implicit
-      ! friction (which already includes the BBL
-      ! piston) is what then distributes it across layers — ONCE, not
-      ! twice.  roundabout's `correction_visc_rem` applies
-      ! `apply_bt_correction` BEFORE that same implicit friction
-      ! (`vmix_apply_in_stage`) and weights it by `visc_rem_k/⟨visc_rem⟩_h`
-      ! on top — a SECOND, unbounded-ratio damping that concentrates the
-      ! correction into whichever layers the glue left least damped.
-      ! Measured on the 1-degree Southern Ocean z* OPEN-step probe
-      ! (`probes/pr3_producer_only`): `hvel_mom6`+`bbl_glue`+
-      ! `implicit_drag` alone runs clean; adding ONLY `correction_visc_rem`
-      ! NaNs at step 38.  Under D1 ("exactly MOM6's set") this fold is not
-      ! part of the chain and has no standalone input path of its own;
-      ! refused, never silently ignored.  The kernel itself
-      ! (`apply_bt_correction`'s `use_visc_rem` dispatch) and its direct
-      ! unit tests (`tests/test_ocean_bt_correction_weight.F90`
-      ! `visc_rem_unity_is_uniform`/`visc_rem_biases_against_bed`/
-      ! `closed_faces_open_column`) are untouched — they call it with a
-      ! raw logical, not through `cfg`.
+      ! RETIRED `correction_visc_rem`: MOM6's `accel_layer_u` applies the BT correction unweighted,
+      ! and the glue's implicit friction then distributes it once. This path applies
+      ! `apply_bt_correction` BEFORE that friction and weights it by `visc_rem_k/⟨visc_rem⟩_h`: a
+      ! second, unbounded-ratio damping that concentrates the correction into the least-damped
+      ! layers. Under D1 this fold has no standalone input path; refused, never silently ignored.
+      ! The kernel's `use_visc_rem` dispatch and its unit tests
+      ! (`tests/test_ocean_bt_correction_weight.F90`) are untouched: they call it with a raw
+      ! logical, not through `cfg`.
       if (cfg%ocean%bt%correction_visc_rem) then
          block
             character(len=*), parameter :: msg = &
@@ -1825,18 +1751,12 @@ contains
                            "self-test's records path does not run while balancing is on")
          has_error = .true.
       end if
-      ! ---- Top-of-column pressure in the IN-SITU EOS arguments (E3) ----
-      ! `in_eos` offsets the EOS's IN-SITU pressure arguments by
-      ! `ms%p_top`.  v1 ports exactly one: the FV_WRIGHT Picard column
-      ! sweep.  It does NOT touch `ms%rho_layer`, which is a potential
-      ! density at the horizontally uniform `[ocean.eos] p_ref` and must
-      ! stay that way.  Every OTHER in-situ consumer builds its own
-      ! surface-relative hydrostatic pressure starting at 0 Pa at the free
-      ! surface and has NOT been ported; running them against a loaded
-      ! column would mix two incompatible pressure conventions inside one
-      ! time step with no symptom.  Refuse fail-loud rather than be
-      ! silently inconsistent — each line below is a named follow-up, not a
-      ! permanent limit.
+      ! `in_eos` offsets the EOS in-situ pressure arguments by `ms%p_top`. v1 ports one consumer
+      ! only: the FV_WRIGHT Picard column sweep. It does NOT touch `ms%rho_layer` (potential density
+      ! at the uniform `[ocean.eos] p_ref`). Every other in-situ consumer builds a surface-relative
+      ! hydrostatic pressure from 0 Pa at the free surface and is not ported; against a loaded
+      ! column the two conventions would mix silently in one step. Refused fail-loud; each line
+      ! below is a named follow-up, not a permanent limit.
       if (cfg%ocean%psurf%in_eos) then
          ! Inert-configuration warning, not a refusal: with no in-situ
          ! consumer selected the knob legitimately does nothing, and the
@@ -1979,19 +1899,13 @@ contains
                               "p_edge(nz+1)=0.")
             has_error = .true.
          end if
-         ! Inert-configuration warning, not a refusal (the house rule, cf.
-         ! [ocean.psurf] in_eos and [ocean.tidal_mixing] e_uniform).
-         ! `ms%p_top = metrics%p_ice_ref + sf%p_surf` has TWO producers,
-         ! and the warning must name both or it is a lie: the
-         ! [ocean.psurf] seam (the atmospheric half, `sf%p_surf`) and
-         ! the [ocean.cavity_dyn] ice-shelf load (the static half,
-         ! `p_ice_ref = rho_ref*g*z_draft`, assembled in
-         ! `configure_ocean_cavity`).  Under a cavity `p_top` carries the
-         ! ice load and `p_top_in_bc` is not merely live — it is REQUIRED
-         ! for a varying draft, refused above and again at configure.  The
-         ! warning fires only when NEITHER producer is on, which is the
-         ! one case in which `p_top` really is the zero array it was
-         ! allocated as.
+         ! Inert-configuration warning, not a refusal (house rule, cf. `[ocean.psurf] in_eos` and
+         ! `[ocean.tidal_mixing] e_uniform`). `ms%p_top = metrics%p_ice_ref + sf%p_surf` has TWO
+         ! producers, and the warning names both: the `[ocean.psurf]` seam (`sf%p_surf`) and the
+         ! `[ocean.cavity_dyn]` ice-shelf load (`p_ice_ref`, assembled in `configure_ocean_cavity`).
+         ! Under a cavity `p_top_in_bc` is REQUIRED for a varying draft (refused above and again at
+         ! configure). The warning fires only when NEITHER producer is on, the one case where
+         ! `p_top` really is the zero array.
          if (.not. p_top_has_producer(cfg)) then
             call logger%warning("[ocean.pgf] p_top_in_bc=true is INERT "// &
                                 "without a producer for ms%p_top: enable "// &
@@ -2144,20 +2058,13 @@ contains
                has_error = .true.
             end if
          end if
-         ! --- the one atmospheric-forcing path the cover mask does NOT
-         !     reach (P2c) ---
-         ! Every static forcing field is masked: the wind pair and the
-         ! scalar q_heat/q_salt once at configure, the component bands
-         ! every thermo step in the assembler.  The FILE-DRIVEN override
-         ! is the exception: `ocean_data_forcing_apply` rewrites `tau_x`/
-         ! `tau_y` (and, with `heat_to_component=.false.`, `Q_heat`
-         ! itself) from the next time bracket with no access to
-         ! `metrics%cover_frac` — it is handed `ss`, `sf`, `grid` and
-         ! `bc`, and nothing else.  Re-masking per bracket means
-         ! threading the metrics slot through the reader, which is a
-         ! separate change.  Refused rather than half-wired: a cavity run
-         ! whose wind is silently restored to its unmasked file value on
-         ! the first bracket read looks entirely plausible and is wrong.
+         ! --- the one atmospheric-forcing path the cover mask does NOT reach --- Static forcing is
+         ! masked: the wind pair and scalar q_heat/q_salt at configure, the component bands every
+         ! thermo step. The FILE-DRIVEN override is the exception: `ocean_data_forcing_apply`
+         ! rewrites `tau_x`/`tau_y` (and `Q_heat` with `heat_to_component=.false.`) per time bracket
+         ! with no access to `metrics%cover_frac`. Re-masking per bracket needs the metrics slot
+         ! threaded through the reader, a separate change. Refused rather than half-wired: an
+         ! unmasked wind restored on the first bracket read looks plausible and is wrong.
          if (cfg%ocean%dataovr%enable) then
             call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
                               "exclusive with [ocean.dataovr] enable=true  The "// &
@@ -2183,22 +2090,14 @@ contains
                               "p_edge(nz+1)=0.")
             has_error = .true.
          end if
-         ! P5.2 — the load must have a consumer once it has a GRADIENT.
-         ! `p_top_in_bc` is the only route by which the isostatic load
-         ! rho_ref*g*z_draft reaches the FV_MOM6 pa(nz+1) surface BC;
-         ! without it a varying draft leaves the pressure stack ~5e6 Pa
-         ! off its anomaly scale, the unsplit driver feels a raw
-         ! g*grad(z_draft), and a non-uniform BT-correction weight turns the
-         ! uncancelled depth-uniform force into a real per-layer shear.
-         ! REFUSED rather than auto-enabled: an answer-changing knob that
-         ! a second input group switches on behind the user's back is
-         ! exactly the class of silent coupling this file exists to
-         ! prevent.  A UNIFORM draft is exempt — a load with no gradient
-         ! is bit-identically inert in the top BC (the theorem in
-         ! `compute_fv_mom6_impl`'s docstring) — which is what keeps the
-         ! flat-lid datum-equivalence gate expressible.  `draft_config`
-         ! "none" is uniform (identically zero); "flat" is uniform only
-         ! when no box bound clips it, else the calving front is a step.
+         ! `p_top_in_bc` is the only route by which the isostatic load `rho_ref*g*z_draft` reaches
+         ! the FV_MOM6 `pa(nz+1)` surface BC. Without it a varying draft leaves the pressure stack
+         ! off its anomaly scale, and a non-uniform BT-correction weight turns the depth-uniform
+         ! force into a per-layer shear. REFUSED rather than auto-enabled: an answer-changing knob
+         ! that a second input group switches on behind the user's back is the silent coupling this
+         ! file exists to prevent. A UNIFORM draft is exempt (a load with no gradient is
+         ! bit-identically inert in the top BC, see `compute_fv_mom6_impl`). `draft_config` "none"
+         ! is uniform; "flat" only when no box bound clips it.
          if (.not. cfg%ocean%pgf%p_top_in_bc) then
             block
                character(len=:), allocatable :: dcfg
@@ -2229,28 +2128,16 @@ contains
                               "gravities and drift apart.")
             has_error = .true.
          end if
-         ! --- vertical-coordinate envelope ---
-         ! sigma (and zstar-lite, which shares its ocean branch) rescales
-         ! the live column and so follows the draft for free; `z_fixed`
-         ! is the FIRST family taught about the ice base explicitly
-         ! (P6.2) — it reads `vcoord%z_top`, keeps its nominal interface
-         ! depths GEOPOTENTIAL, vanishes the layers that outcrop into the
-         ! ice to the inert filler and cuts the first live layer at the
-         ! draft (Yung, Hallberg, Adcroft & Morrison 2026, JAMES 18,
-         ! e2025MS005645, Fig. 1b).  Its own envelope is fenced below.
+         ! --- vertical-coordinate envelope --- sigma (and zstar-lite) rescales the live column and
+         ! follows the draft for free. `z_fixed` is the first family taught the ice base: it keeps
+         ! GEOPOTENTIAL nominal interfaces, vanishes the layers that outcrop into the ice and cuts
+         ! the first live layer at the draft (Yung et al. 2026, JAMES 18, e2025MS005645, Fig. 1b).
+         ! Its own envelope is fenced below.
          !
-         ! The refusal used to be a two-value whitelist whose message
-         ! enumerated SIX families and named neither `lagrangian` nor
-         ! `zstar_sigma` — both of which it refused.  A refusal that does
-         ! not name what it refused, or gives a reason that is not the
-         ! real one, sends the operator to fix the wrong thing.  So the
-         ! accept test stays a whitelist (nothing else has been validated
-         ! under a shelf) but the message now carries the offending
-         ! family's OWN reason, and the reasons are not all "anchors at
-         ! z = 0": three of the seven refused families are geometrically
-         ! datum-safe and are refused for want of validation, which is a
-         ! different, and recoverable, kind of no.  Measured per family in
-         ! `test_ocean_vcoord_interface_depths`.
+         ! The accept test stays a whitelist (nothing else is validated under a shelf), but the
+         ! refusal names the offending family and its OWN reason. Three of the seven refused
+         ! families are datum-safe and refused only for want of validation: a different, recoverable
+         ! no. Measured per family in `test_ocean_vcoord_interface_depths`.
          block
             integer :: cav_vcoord_code
             real(wp) :: cav_h_nominal
@@ -2325,37 +2212,16 @@ contains
             end if
 
             if (cav_vcoord_code == VCOORD_Z_FIXED) then
-               ! ---- The staircase, and why this is a WARNING ----
-               !
-               ! A z-like coordinate removes the interior sigma tilt but
-               ! replaces it with the ice-base STAIRCASE: where the draft
-               ! crosses a nominal level the two columns' filler counts
-               ! differ by one, the interface offset across that face
-               ! jumps by up to `h_nominal`, and the FV_MOM6 acceleration
-               ! in a vanished layer is h-INDEPENDENT.  The corrections
-               ! that arrest it — top-side mass weighting (MWIPG) and the
-               ! interior reference interface, Yung, Hallberg, Adcroft &
-               ! Morrison (2026), JAMES 18, e2025MS005645, §3.3.2 and
-               ! §3.2 — are NOT implemented.  A UNIFORM draft has no
-               ! staircase (every column vanishes the same layers and
-               ! cuts at the same depth, so every interface offset is
-               ! identically zero) and is validated bit-zero to 30 days;
-               ! a VARYING draft is not validated at all, and measured on
-               ! `cavity_sloping_lid_rest_zfixed.toml` it is 47x the sigma
-               ! leg's resting pressure-gradient residual at step 1 and
-               ! ends in a non-finite state on day 18 (gfortran) or a
-               ! saturated En = 3.8E-04 (nvfortran GPU).  That is the
-               ! knob-OFF state.  `[vcoord] zfixed_closed_faces`
-               ! (Adcroft, Hill & Marshall 1997 partial steps) closes the
-               ! staircase faces, and with it the same file completes 30
-               ! days and ISOMIP+ Ocean0 runs 30 days — but the residual on
-               ! the faces left open is still ~2 decades above the sigma
-               ! leg, so the warning stays, reworded for each state.
-               !
-               ! WARNING, not a refusal, deliberately: those corrections
-               ! are the next slices and they need this configuration to
-               ! be runnable to be developed and measured against.  What
-               ! the user must not do is walk into it silently.
+               ! Staircase: the ice base cuts a z-like coordinate into steps. Where the draft
+               ! crosses a nominal level the filler counts differ by one and the interface offset
+               ! jumps by up to `h_nominal`; the FV_MOM6 acceleration in a vanished layer is
+               ! h-independent. The corrections that arrest it (top-side mass weighting, interior
+               ! reference interface; Yung et al. 2026, JAMES 18, e2025MS005645, sec. 3.2-3.3.2) are
+               ! NOT implemented. A UNIFORM draft has no staircase and is validated; a VARYING draft
+               ! is not, and fails without them. `[vcoord] zfixed_closed_faces` (Adcroft et al.
+               ! 1997) closes the staircase faces and lets the case run, but residuals on the open
+               ! faces stay far above the sigma leg. A warning, not a refusal, so the corrections
+               ! can be developed here; the user must not walk into it silently.
                if (.not. cavity_draft_is_uniform(cfg)) then
                   if (cfg%zfixed_closed_faces) then
                      call logger%warning("[vcoord] vcoord_type='z_fixed' under "// &
@@ -2397,34 +2263,14 @@ contains
                                          "vcoord_type='sigma' for a sloping lid.")
                   end if
                end if
-               ! ---- z_fixed × cavity, v1 envelope ----
-               !
-               ! Under a quasi-geopotential coordinate the ice base cuts
-               ! the nominal stack, so on an ICE-COVERED column `k = nz`
-               ! is an inert filler (`h <= H_VANISHED`), NOT the
-               ! ice-adjacent live layer.  This is a state no consumer in
-               ! the tree has ever seen: no family on this branch
-               ! vanishes a layer against the TOP.  The shared
-               ! `k_top(i,j)` (the first live layer, counting down) that
-               ! fixes them is the NEXT slice — P6.3 for the tracer/flux
-               ! consumers, P6.4 for momentum and the boundary-layer
-               ! schemes — so until it lands the only thing this
-               ! combination may run is ADIABATIC DYNAMICS.
-               !
-               ! What is NOT refused, and why: OPEN-OCEAN columns have
-               ! `z_top = 0`, so `k = nz` is live there and behaves
-               ! exactly as today; and on a COVERED column the binary
-               ! cover mask (`cover_frac`) already zeroes every
-               ! ATMOSPHERIC input at source — wind stress (and with it
-               ! `stress_mag`, hence u*), the scalar and assembled
-               ! surface heat/salt fluxes, the shortwave deposit and both
-               ! restoring increments.  Those therefore compose with a
-               ! vanished `k = nz` and are left alone.  What follows is
-               ! everything that acts ON the ice-adjacent layer itself,
-               ! and so is not masked by anything.
-               ! Cavity melt and top drag use the shared first-live-layer
-               ! indices (`k_top` and its face twins), so they are valid
-               ! here; `k_top` equals `nz` off a rigid top.
+               ! Under a quasi-geopotential coordinate the ice base cuts the nominal stack: on an
+               ! ICE-COVERED column `k = nz` is an inert filler, not the ice-adjacent live layer. No
+               ! consumer has seen this state yet, so until the shared `k_top(i,j)` (first live
+               ! layer, counting down) lands, this combination may run ADIABATIC DYNAMICS only. Not
+               ! refused: OPEN-OCEAN columns (`z_top = 0`) are unchanged, and on COVERED columns the
+               ! cover mask already zeroes the atmospheric inputs at source (wind, surface
+               ! heat/salt, shortwave, restoring). Cavity melt and top drag use the shared
+               ! first-live-layer indices (`k_top` and its face twins), so they are valid here.
                if (cfg%ocean%vmix%use_kpp) then
                   call logger%error("[ocean.vmix] use_kpp=true is refused with "// &
                                     "vcoord_type='z_fixed' under a cavity: KPP's "// &
@@ -2481,30 +2327,13 @@ contains
                                     "study.")
                   has_error = .true.
                end if
-               ! ---- kappa_h: refused ONLY with the face mask off ----
-               !
-               ! The objection is unchanged where it still applies: the
-               ! along-coordinate tracer diffusion gates its
-               ! flux on `h > 0` (1/0 armour) and not on H_VANISHED,
-               ! weights the face flux by the ARITHMETIC mean thickness
-               ! — a filler beside a 20 m cell is weighted by 10 m — and
-               ! carries no mass-availability limiter, so it can drive a
-               ! vanished cell's c strongly negative in one step.
-               !
-               ! But `[vcoord] zfixed_closed_faces` already answers
-               ! it, from the other end: `ocean_hdiff_tracer_step`
-               ! multiplies every face flux by `metrics%open_u/open_v`,
-               ! which is exactly zero wherever the layer is a filler on
-               ! EITHER side.  A filler cell then has all four of its
-               ! own-layer faces closed, so its c divergence is
-               ! identically zero and the garbage concentration the
-               ! `h > 0` gate computes for it never leaves the cell.
-               ! Flux-zero, not flux-limited, so the scheme stays
-               ! conservative by construction.  That is the P6.5 gate,
-               ! reached through the mask instead of through a new
-               ! threshold — and it is a strictly stronger statement,
-               ! because it also closes the partial⇄filler face the
-               ! threshold alone would leave open on the thick side.
+               ! `kappa_h` is refused only with the face mask off. Along-coordinate tracer diffusion
+               ! gates its flux on `h > 0` (not `H_VANISHED`), weights faces by the ARITHMETIC mean
+               ! thickness (a filler beside a 20 m cell is weighted by 10 m) and has no mass
+               ! limiter, so it can drive a vanished cell's `c` strongly negative in one step.
+               ! `[vcoord] zfixed_closed_faces` answers it: `ocean_hdiff_tracer_step` multiplies
+               ! every face flux by `metrics%open_u/open_v`, zero wherever a filler is on either
+               ! side. Flux-zero, not flux-limited, so the scheme stays conservative.
                if (cfg%ocean%hdiff%kappa_h /= 0.0_wp .and. &
                    .not. cfg%zfixed_closed_faces) then
                   call logger%error("[ocean.hdiff] kappa_h /= 0 is refused with "// &
@@ -2561,21 +2390,10 @@ contains
                                     "the blend is its own change.")
                   has_error = .true.
                end if
-               ! ---- In-layer T/S reconstruction for the PGF: REFUSED ----
-               !
-               ! Measured on ISOMIP+ Ocean0 idealised (z_fixed + closed
-               ! faces, melt off), V100, on the v0.1.0 defaults (bebt =
-               ! 0.1, renorm_consistent_flux): from rest the knob
-               ! spins up En = 3.4E-04 m2/s2 in the first 3 hours
-               ! (MaxCFL 0.43) and holds ~1E-03 (MaxCFL up to 0.85) for
-               ! 30 days — ~19 000x the layer-mean-density run's 5.6E-08
-               ! and ~5x the melt-ON circulation.  (Before the filler rule and bebt =
-               ! 0.1 it went non-finite at outer step 118, day 0.41.)  The
-               ! PLM/PPM edge build reads the inert top-side FILLERS as
-               ! neighbouring water at the partial top cell.  The
-               ! filler-aware reconstruction that skips them is a held
-               ! slice, so until it lands this is a refusal, not a
-               ! warning: the spurious flow is there within 3 hours.
+               ! In-layer T/S reconstruction for the PGF: REFUSED. The PLM/PPM edge build reads the
+               ! inert top-side fillers as neighbouring water at the partial top cell, so the knob
+               ! drives spurious flow within hours. The filler-aware reconstruction that skips them
+               ! is a held slice; until it lands, a refusal, not a warning.
                ! (`cavity_rest_growth_diagnosis.md` §Q.0 item 9.)
                if (cfg%ocean%pgf%reconstruct_for_pressure) then
                   call logger%error("[ocean.pgf] reconstruct_for_pressure=true "// &
@@ -2615,17 +2433,11 @@ contains
                                       "partial-cell jet (cavity_rest_growth_diagnosis "// &
                                       "section Q).  Proceeding, as configured.")
                end if
-               ! ISOMIP+ (Asay-Davis et al. 2016 §3.1.5): "the minimum
-               ! thickness is likely to be approximately two grid cells
-               ! (~40 m if z levels are equally spaced)".  Under a
-               ! terrain-following coordinate a just-afloat column still
-               ! carries all nz layers; under a z-like one a column
-               ! thinner than 2*h_nominal carries ONE partial live layer
-               ! and nz-1 fillers, and every column-walking consumer then
-               ! operates on a single cell.  `h_nominal` is
-               ! `max_depth/nz` — Z_FIXED's spacing is written from
-               ! `[ocean.topo] max_depth`, deliberately with no second
-               ! spelling.
+               ! ISOMIP+ (Asay-Davis et al. 2016, sec. 3.1.5) asks for a minimum thickness of about
+               ! two grid cells. Under a z-like coordinate a column thinner than `2*h_nominal`
+               ! carries ONE partial live layer and nz-1 fillers, so every column-walking consumer
+               ! operates on a single cell. `h_nominal` is `max_depth/nz`; Z_FIXED's spacing is
+               ! written from `[ocean.topo] max_depth`, with no second spelling.
                cav_h_nominal = 0.0_wp
                if (cfg%nz_layers > 0) then
                   cav_h_nominal = cfg%ocean%topo%max_depth/real(cfg%nz_layers, wp)
@@ -2898,21 +2710,14 @@ contains
                               "over; zero would sample nothing).")
             has_error = .true.
          end if
-         ! --- Phase 3: real freshwater MASS, and its sea-level partner ---
-         ! `freshwater="mass"` moves the meltwater as a REAL Boussinesq
-         ! volume on the top layer.  Two envelope holes are refused BY
-         ! NAME rather than half-wired, because each would put the mass
-         ! source and the machinery that owns `h_layer(:,:,nz)` out of
-         ! step with one another:
-         !
-         !   * dynamic wet/dry re-decides every step which columns carry
-         !     water, and its positive-definite outflow limiter is the
-         !     other writer of a top-layer thickness source.  Composing
-         !     the two needs the limiter to SEE the melt volume;
-         !   * a windowed tracer-advection ratio > 1 freezes `c` for
-         !     `ratio` steps while `h` keeps moving, so the dilution the
-         !     mass form relies on would be applied to a tracer load that
-         !     is deliberately stale.
+         ! Real freshwater MASS (`freshwater="mass"`) moves the meltwater as a Boussinesq volume on
+         ! the top layer. Two envelope holes are refused by name, since each would desync the mass
+         ! source from the machinery that owns `h_layer(:,:,nz)`:
+         !   * dynamic wet/dry re-decides the wet columns each step, and its positive-definite
+         !     outflow limiter is another writer of top-layer thickness; composing them needs the
+         !     limiter to see the melt volume;
+         !   * a windowed tracer-advection ratio > 1 freezes `c` for `ratio` steps while `h` keeps
+         !     moving, so the mass-form dilution would act on a deliberately stale tracer load.
          block
             integer :: fw_code, vc_code
             fw_code = parse_cavity_freshwater(cfg%ocean%cavity_melt%freshwater)
@@ -2963,31 +2768,16 @@ contains
                has_error = .true.
             end if
          end block
-         ! --- the cover mask SHIPS (P2c) ---
-         ! Wind stress, surface restoring, shortwave penetration and the
-         ! uniform scalar q_heat/q_salt were each refused here while
-         ! there was no per-cell ice-COVER MASK on the atmospheric
-         ! forcing.  There is one now:
-         !
-         !   * the wind-stress PAIR is masked face-wise at configure
-         !     (`ocean_surface_stress_apply_cover`, called from
-         !     `configure_ocean_cavity`), which also silences the
-         !     implicit vdiff stress fold and the MLE front sampler —
-         !     both read `ss%tau_x` raw — and refreshes `stress_mag`, so
-         !     KPP/EPBL `u*` is zero-wind under cover;
-         !   * `q_heat`/`q_salt`, the radiative/turbulent bands, the
-         !     mass-flux enthalpies and `salt_flux` are masked in
-         !     `ocean_surface_flux_assemble` (cover-aware twin), which is
-         !     the one place they are still separable from the cavity's
-         !     own `heat_cavity`/`salt_cavity` — and which makes the
-         !     `Q_heat`/`Q_salt` KPP/EPBL read for `B_0` the MASKED
-         !     values;
-         !   * shortwave penetration and surface restoring carry the
-         !     factor themselves (they do not route through `Q_*`).
-         !
-         ! `[ocean.psurf] enable` was never refused here: the cavity
-         ! is the `ms%p_top` producer (P5.2: `p_ice_ref + sf%p_surf`), so
-         ! the seam composes with the ice load rather than clobbering it.
+         ! Cover mask (atmospheric forcing masked per cell):
+         ! * wind pair: masked face-wise at configure (`ocean_surface_stress_apply_cover`), which
+         !   also silences the implicit vdiff stress fold and the MLE front sampler and refreshes
+         !   `stress_mag`, so KPP/EPBL `u*` is zero-wind under cover;
+         ! * `q_heat`/`q_salt`, bands, mass-flux enthalpies and `salt_flux`: masked in
+         !   `ocean_surface_flux_assemble` (cover-aware twin), so KPP/EPBL `B_0` reads the masked
+         !   values;
+         ! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]
+         !   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes
+         !   with the ice load rather than clobbering it.
          if (cfg%ocean%ice%enable) then
             call logger%error("[ocean.cavity_melt] enable=true is mutually "// &
                               "exclusive with [ocean.ice] enable=true  Sea ice "// &
@@ -3112,19 +2902,13 @@ contains
                               "(hysteresis band; equal thresholds flip-flop the front)")
             has_error = .true.
          end if
-         ! v1 vertical-coordinate restriction: sigma only.  On sigma the
-         ! layer partition scales all layers to zero TOGETHER as D -> 0, so
-         ! a dry column is just "all layers vanished" (a state the
-         ! H_VANISHED gates already handle).  ZSTAR_FULL bed layers pinch
-         ! independently of the surface — the argument fails and the
-         ! documented 1-2%/cycle intertidal salt leak would compound.
-         ! 'zstar' was accepted while it was sigma under another name; as
-         ! MOM6 z* it carries zstar_h_min bed fillers (below H_VANISHED)
-         ! where the wet/dry seed and floor assume an emerged column of
-         ! nz*2*H_VANISHED, and its dilation is floored at a dry column —
-         ! unvalidated, so refused.
-         ! Parse (not string-compare): the vcoord string has aliases
-         ! ("z-star", "SIGMA", ...); same ocean default as rdb_ocean_vcoord.
+         ! v1 restriction: sigma only. On sigma all layers scale to zero TOGETHER as D -> 0, so a
+         ! dry column is just "all layers vanished". ZSTAR_FULL bed layers pinch independently of
+         ! the surface, the argument fails, and an intertidal salt leak would compound. `zstar` is
+         ! refused too: as MOM6 z* it carries `zstar_h_min` bed fillers where the wet/dry seed
+         ! assumes an emerged column, and its dilation is floored at a dry column; unvalidated.
+         ! Parse the value, do not string-compare: the vcoord string has aliases ("z-star", "SIGMA",
+         ! ...).
          block
             integer :: wd_vcoord_code
             wd_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
@@ -4047,20 +3831,14 @@ contains
          has_error = .true.
       end select
 
-      ! ---- [ocean.dataovr] (PR-15 file-backed surface forcing) ----
+      ! ---- [ocean.dataovr] (file-backed surface forcing) ----
       !
-      ! Validated HERE, not at registration, on the "a broken config must
-      ! not run at all" principle: `ocean_data_forcing_configure` runs
-      ! deep in the driver's setup phase, AFTER the grid, bathymetry,
-      ! initial condition and a dozen slots are built.  Catching a
-      ! input typo there means the user pays for all of that first.
-      ! Everything below is decidable from `cfg` alone, so it costs
-      ! nothing to decide it before any work happens.
+      ! Validated here, not at registration: `ocean_data_forcing_configure` runs late in setup, so a
+      ! typo would cost the whole grid and IC build first. Everything below is decidable from `cfg`.
       !
-      ! The fail-loud guards inside `rdb_ocean_data_forcing` STAY: they
-      ! are the gate for a programmatic caller (a future Python driver
-      ! registers fields directly and never parses an input), and this
-      ! block is unreachable for that path.
+      ! The fail-loud guards inside `rdb_ocean_data_forcing` STAY: they gate programmatic callers
+      ! that register fields directly and never parse an input, so this block is unreachable for
+      ! them.
       if (cfg%ocean%dataovr%enable) then
 #ifdef RDB_NO_NETCDF
          call logger%error("[ocean.dataovr] enable=true requires a NetCDF build "// &
@@ -4619,31 +4397,14 @@ contains
    end function ice_hlim_count
 
    pure module subroutine ice_hlim_spec_is_valid(hlim, ncat, ok, reason)
-      !! Shape/monotonicity predicate for a supplied `[ocean.ice] hlim`
-      !! list (PR-58). A SUBROUTINE, not a function — a pure FUNCTION may
-      !! not carry an `intent(out)` dummy (`reason`); pure SUBROUTINES
-      !! can. `n = ice_hlim_count(hlim)`; `ok` iff ALL of:
-      !!   (a) n >= 2                          -- one edge gives no width
-      !!                                          to extrapolate (SIS2
-      !!                                          divergence D1: Roundabout
-      !!                                          fails loud here instead
-      !!                                          of SIS2's silent
-      !!                                          fallback to the default
-      !!                                          table).
-      !!   (b) n <= ncat + 1                   -- more edges than the ITD
-      !!                                          has bins.
-      !!   (c) all(hlim(n+1:) < 0)             -- contiguity: no value
-      !!                                          after the first
-      !!                                          sentinel.
-      !!   (d) hlim(1) > 0                     -- mh_lim(1) > 0 is a live
-      !!                                          gate (`rdb_ice_itd`
-      !!                                          `ice_adjust_categories`).
-      !!   (e) hlim(k+1) > hlim(k), k = 1..n-1  -- strictly increasing.
-      !! Checking (d)+(e) on the SUPPLIED list is sufficient for the FULL
-      !! `h_lim(1..ncat+1)`: the constant-width extrapolation preserves
-      !! both properties by induction
-      !! (`h_lim(k)-h_lim(k-1) = h_lim(k-1)-h_lim(k-2)`), so no redundant
-      !! post-extrapolation check is needed.
+      !! Shape/monotonicity predicate for a supplied `[ocean.ice] hlim` list. A SUBROUTINE (a pure
+      !! function may not carry `intent(out)`). `n = ice_hlim_count(hlim)`; `ok` iff ALL of:
+      !!   (a) n >= 2: one edge leaves no width to extrapolate (fails loud, not SIS2's default).
+      !!   (b) n <= ncat + 1: more edges than ITD bins.
+      !!   (c) all(hlim(n+1:) < 0): contiguity, no value after the first sentinel.
+      !!   (d) hlim(1) > 0: `mh_lim(1) > 0` is a live gate in `ice_adjust_categories`.
+      !!   (e) hlim(k+1) > hlim(k), k = 1..n-1: strictly increasing.
+      !! (d) and (e) on the supplied list suffice for the full `h_lim` (extrapolation keeps both).
       real(wp), intent(in) :: hlim(:)
       integer, intent(in) :: ncat
       logical, intent(out) :: ok
@@ -4687,31 +4448,16 @@ contains
 
    pure module function resolve_bt_halo(requested, compute_size, exclusion_active, nghost, min_tile, n_inner, &
                                         fold) result(width)
-      !! Resolve the `[ocean.bt] bt_halo` sentinel to a concrete march-in
-      !! width.
-      !!   requested >= 0 (user set it explicitly) => returned UNCHANGED; the
-      !!     fail-loud checks in the engine / `validate_config` police an
-      !!     explicit `bt_halo > 0` against an incompatible feature, so the
-      !!     auto-resolution never overrides an explicit 0 or an explicit width.
-      !!   requested == BT_HALO_AUTO_SENTINEL (-1, the default) => AUTO:
-      !!     * one rank (`compute_size <= 1`)                       => 0;
-      !!     * any feature the `bth*` cases of
-      !!       `test_ocean_decomp_bitid_mpi` do not prove bitwise
-      !!       (`exclusion_active`, see `bt_halo_auto_exclusion`)  => 0;
-      !!     * otherwise the widest rung of `BT_HALO_AUTO_LADDER` (widths a
-      !!       `bth*` case proves) not above `BT_HALO_AUTO_WIDTH` and the two
-      !!       caps below, shrunk (never refused) until it fits:
-      !!         - n_inner cap: a cycle is `nghost + W - 2` substeps, so a
-      !!           width past `n_inner - nghost + 2` buys no further exchange
-      !!           saving and only widens the redundant band;
-      !!         - tile fit: `nghost + W <= min_tile`, one more across the
-      !!           tripolar fold (`fold`), as `engine_setup` enforces for an
-      !!           explicit width;
-      !!       and 0 when no rung fits or when `n_inner` is known and below `BT_HALO_AUTO_MIN_NINNER`
-      !!       (too few substeps for the entry / exit exchanges to pay).
-      !! `n_inner <= 0` means "not known yet" (`auto_n_inner`: derived later,
-      !! the engine narrows the result with the derived value).  The result
-      !! depends on rank-uniform inputs only, so every rank resolves it alike.
+      !! Resolve the `[ocean.bt] bt_halo` sentinel to a concrete march-in width.
+      !!   * `requested >= 0` (explicit): returned UNCHANGED; the fail-loud checks police it.
+      !!   * `requested == BT_HALO_AUTO_SENTINEL` (-1, default): AUTO, resolved to
+      !!     * 0 on one rank, or when a feature not proven bitwise by `test_ocean_decomp_bitid_mpi`
+      !!       is active (`exclusion_active`, see `bt_halo_auto_exclusion`); or
+      !!     * else the widest `BT_HALO_AUTO_LADDER` rung not above `BT_HALO_AUTO_WIDTH`, shrunk
+      !!       (never refused) to fit: `n_inner` (a width past `n_inner - nghost + 2` buys nothing)
+      !!       and `nghost + W <= min_tile` (one more across the tripolar fold); 0 when none fits or
+      !!       `n_inner` is known and below `BT_HALO_AUTO_MIN_NINNER`.
+      !! `n_inner <= 0` means not known yet; the engine narrows the result later.
       integer, intent(in) :: requested
          !! The input value: BT_HALO_AUTO_SENTINEL (-1) for auto, else >= 0.
       integer, intent(in) :: compute_size
@@ -4825,26 +4571,14 @@ contains
    end subroutine bt_halo_auto_exclusion
 
    pure module function p_top_has_producer(cfg) result(has)
-      !! Is there anything in this configuration that WRITES
-      !! `multilayer_state_t%p_top`?
-      !!
-      !! `p_top = metrics%p_ice_ref + sf%p_surf` has exactly two
-      !! producers, and both halves count:
-      !!
-      !!   * `[ocean.psurf] enable` — the atmospheric surface-pressure
-      !!     seam, which fills `sf%p_surf` and refreshes `p_top` once per
-      !!     outer step in `ocean_dyn_step_split`;
-      !!   * `[ocean.cavity_dyn] enable` — the STATIC ice-shelf load
-      !!     `p_ice_ref = rho_ref*GRAVITY*z_draft`, assembled into
-      !!     `p_top` by `configure_ocean_cavity`.  Static is not the same
-      !!     as absent: the draft never changes, so the configure-time
-      !!     assembly is the final value and there is nothing to refresh.
-      !!
-      !! Used by the `[ocean.pgf] p_top_in_bc` inert-knob warning,
-      !! which must name both — a cavity run is precisely the case where
-      !! `p_top_in_bc` is not merely live but REQUIRED (for a draft that
-      !! varies), so warning that it is inert there was telling the user
-      !! the opposite of the truth.
+      !! What writes `multilayer_state_t%p_top`? `p_top = metrics%p_ice_ref + sf%p_surf` has two
+      !! producers, and both count:
+      !!   * `[ocean.psurf] enable`: the atmospheric seam, refreshed once per outer step;
+      !!   * `[ocean.cavity_dyn] enable`: the STATIC ice-shelf load `p_ice_ref =
+      !!     rho_ref*GRAVITY*z_draft`, assembled at configure. Static is not absent: the draft never
+      !!     changes, so nothing refreshes.
+      !! The `[ocean.pgf] p_top_in_bc` inert-knob warning must name both: under a cavity with a
+      !! varying draft `p_top_in_bc` is REQUIRED, not inert.
       type(config_t), intent(in) :: cfg
       logical :: has
       has = cfg%ocean%psurf%enable .or. cfg%ocean%cavity_dyn%enable
@@ -4880,20 +4614,12 @@ contains
    end function bbl_glue_is_effective
 
    pure module function substep_drag_ignores_bdrag_form(cfg) result(ignores)
-      !! Is `[ocean.bt] substep_drag` blind to the configured bottom
-      !! drag?
-      !!
-      !! `compute_bt_rem` builds the barotropic substep damping
-      !! `Htot/(Htot + r·hbbl·dt_inner)` from the LINEAR coefficient
-      !! `[ocean.bdrag] r` alone.  Under any `form` other than
-      !! `"linear"` the slow bottom drag is not that operator, so the
-      !! knob either does nothing at all (`r = 0`, the default — the
-      !! factor is identically 1) or damps the barotropic mode with a
-      !! linear drag the slow step never applies.  Neither is what the
-      !! user asked for; the configure WARNING that names both knobs
-      !! reads this predicate.  A warning, not a refusal: the knob is
-      !! harmless-if-useless in the default case, and a deliberate
-      !! BT-only linear sponge is a legitimate (if unusual) request.
+      !! Is `[ocean.bt] substep_drag` blind to the configured bottom drag? `compute_bt_rem` builds
+      !! the barotropic substep damping from the LINEAR coefficient `[ocean.bdrag] r` alone. Under
+      !! any `form` other than `"linear"` the slow bottom drag is not that operator, so the knob
+      !! either does nothing (`r = 0`, the default) or damps the barotropic mode with a linear drag
+      !! the slow step never applies. The configure WARNING naming both knobs reads this predicate.
+      !! A warning, not a refusal: a deliberate BT-only linear sponge is a legitimate request.
       type(config_t), intent(in) :: cfg
       logical :: ignores
       ignores = cfg%ocean%bt%substep_drag .and. &
@@ -4927,19 +4653,13 @@ contains
    end function ocean_bt_rem_from_visc_rem_on
 
    pure module function ocean_bt_visc_rem_producer_on(cfg) result(on)
-      !! D1 follow-up: is the visc_rem PRODUCER needed, independent of
-      !! the (retired) weighted BT-correction fold?  `.true.` whenever
-      !! ANY real consumer is on — `forcing_visc_rem`/`renorm_visc_rem`/
-      !! `bt_rem_from_visc_rem` (each already `.or.`-ed with
-      !! `visc_rem_chain` by their own helper) — or the legacy
-      !! `correction_visc_rem` field itself, so a test that constructs
-      !! `cfg` directly and sets that field alone (bypassing the nml
-      !! retirement check) still gets a live producer.  This is what
-      !! `configure_ocean_bt` wires into `bt_work%bt_visc_rem_producer`,
-      !! which `vmix_apply_in_stage`'s `do_remnant` reads — NOT
-      !! `bt_work%bt_correction_visc_rem`, which now drives ONLY the
-      !! weighted-fold dispatch in `apply_bt_correction` (and is never
-      !! set by `visc_rem_chain`).
+      !! Is the `visc_rem` PRODUCER needed, independent of the retired weighted BT-correction fold?
+      !! `.true.` whenever ANY real consumer is on (`forcing_visc_rem`, `renorm_visc_rem`,
+      !! `bt_rem_from_visc_rem`, each `.or.`-ed with `visc_rem_chain`), or the legacy
+      !! `correction_visc_rem` field itself, so a test that builds `cfg` directly still gets a live
+      !! producer. `configure_ocean_bt` wires it into `bt_work%bt_visc_rem_producer`, read by
+      !! `vmix_apply_in_stage`'s `do_remnant`, NOT `bt_work%bt_correction_visc_rem`, which drives
+      !! only the weighted-fold dispatch in `apply_bt_correction`.
       type(config_t), intent(in) :: cfg
       logical :: on
       on = cfg%ocean%bt%correction_visc_rem .or. ocean_bt_forcing_visc_rem_on(cfg) &
@@ -4947,24 +4667,16 @@ contains
    end function ocean_bt_visc_rem_producer_on
 
    pure module function cavity_draft_is_uniform(cfg) result(uniform)
-      !! Is the configured ice-shelf draft UNIFORM over the whole array?
-      !!
-      !! The one predicate, so the two rules that turn on it cannot drift
-      !! apart: the `[ocean.pgf] p_top_in_bc` REFUSAL (a load with a
-      !! gradient must have a consumer — a uniform load is bit-identically
-      !! inert in the FV_MOM6 top BC, which is the theorem in
-      !! `compute_fv_mom6_impl`'s docstring), and the `z_fixed` x cavity
-      !! staircase WARNING (only a uniform draft is validated on a
+      !! Is the configured ice-shelf draft UNIFORM over the whole array? One predicate, so the two
+      !! rules that turn on it cannot drift apart: the `[ocean.pgf] p_top_in_bc` refusal and the
+      !! `z_fixed` x cavity staircase WARNING (only a uniform draft is validated on a
       !! quasi-geopotential coordinate).
       !!
-      !! `draft_config = "none"` is uniform because it is identically
-      !! zero.  `"flat"` is uniform only when NO box bound clips it —
-      !! a clipped flat draft has a calving front, which is a step, and a
-      !! step is the largest gradient in the domain.  `"linear"` and
-      !! `"file"` are never assumed uniform: this is an input-level
-      !! predicate and cannot see the filled array (the configure-time
-      !! twin in `configure_ocean_cavity` tests `maxval /= minval` on the
-      !! field itself, which is the stricter check and runs later).
+      !! `draft_config = "none"` is uniform (identically zero). `"flat"` is uniform only when NO box
+      !! bound clips it: a clipped draft has a calving front, which is a step. `"linear"` and
+      !! `"file"` are never assumed uniform; this input-level predicate cannot see the filled array
+      !! (the configure-time twin in `configure_ocean_cavity` tests `maxval /= minval` on the
+      !! field).
       type(config_t), intent(in) :: cfg
       logical :: uniform
       character(len=:), allocatable :: dcfg
@@ -4979,25 +4691,16 @@ contains
    end function cavity_draft_is_uniform
 
    pure module function zfixed_cavity_nu_h_below_envelope(cfg) result(below)
-      !! Is the constant harmonic viscosity below the `z_fixed` x cavity
-      !! lower envelope `ZFIXED_CAVITY_NU_H_MIN`?  The predicate behind
-      !! `validate_config`'s WARNING (never a refusal — the vcoord
-      !! stability matrix runs this combination inviscid on purpose).
+      !! Is the constant harmonic viscosity below the `z_fixed` x cavity lower envelope
+      !! `ZFIXED_CAVITY_NU_H_MIN`? The predicate behind `validate_config`'s WARNING (never a
+      !! refusal: the vcoord stability matrix runs this combination inviscid on purpose).
       !!
-      !! The envelope is measured, not derived.  ISOMIP+ Ocean0 idealised
-      !! at 2 km, `z_fixed` + `zfixed_closed_faces`, melt off, 30 days
-      !! (`cavity_rest_growth_diagnosis.md` §Q.3/§Q.0 item 7):
-      !! `nu_h = 0` grows EXPONENTIALLY at `0.180 /day` (d15-30) and
-      !! accelerating (0.142 -> 0.220 /day, d15-20 -> d25-30;
-      !! `En(30 d) = 1.44E-06`), `nu_h = 2` decelerates (0.092 -> 0.068
-      !! /day, d5-10 -> d25-30; `1.12E-07`), the protocol's 6 gives
-      !! `5.63E-08` (V100, v0.1.0 defaults: bebt = 0.1,
-      !! renorm_consistent_flux).  The
-      !! inviscid mode is arrested somewhere in `0 < nu_h < 2`; the
-      !! bracket below 2 was not refined, so 2 is the bound of record.
+      !! The envelope is measured, not derived (ISOMIP+ Ocean0 idealised, `z_fixed` +
+      !! `zfixed_closed_faces`, melt off; `cavity_rest_growth_diagnosis.md` §Q.3). `nu_h = 0` grows
+      !! exponentially; the inviscid mode is arrested somewhere in `0 < nu_h < 2`. The bracket below
+      !! 2 was not refined, so 2 is the bound of record.
       !!
-      !! `.false.` whenever the cavity is off or the coordinate is not
-      !! `z_fixed`, so it cannot fire on any other configuration.
+      !! `.false.` whenever the cavity is off or the coordinate is not `z_fixed`.
       use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_EULERIAN_Z, VCOORD_Z_FIXED
       type(config_t), intent(in) :: cfg
@@ -5080,17 +4783,13 @@ contains
    end function diag_density_levels_ok
 
    pure logical module function sponge_source_is_implemented(tag) result(ok)
-      !! .true. iff `[ocean.sponge] damp_source` names a source that is
-      !! actually filled. `"file"` is a recognised name (PR-23b, needs the
-      !! PR-14 reader) but has no kernel yet — a source with no filler
-      !! must abort, not silently build an all-zero map (the
-      !! `lateral_closure_is_implemented` idiom).
+      !! .true. iff `[ocean.sponge] damp_source` names a source that is actually filled. `"file"` is
+      !! recognised (it needs the file reader) but has no kernel yet, so it must abort, not silently
+      !! build an all-zero map (the `lateral_closure_is_implemented` idiom).
       !!
-      !! Kept under its original name because it is the DAMP axis; the
-      !! TARGET axis has its own predicate below. They were one function
-      !! until `"linear_z"` arrived, at which point a shared list would
-      !! have accepted `damp_source="linear_z"` — a spelling with no
-      !! meaning on that axis — as valid.
+      !! Kept under its original name because it is the DAMP axis. The TARGET axis has its own
+      !! predicate below, because a shared list would accept `damp_source="linear_z"`, which has no
+      !! meaning on this axis.
       character(len=*), intent(in) :: tag
       select case (trim(tag))
       case ("band")
