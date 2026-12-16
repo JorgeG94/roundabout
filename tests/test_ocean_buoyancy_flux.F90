@@ -1,46 +1,22 @@
-!! Units + cross-scheme consistency tests for the SURFACE BUOYANCY FLUX
-!! `B_0` that both boundary-layer schemes build their convective scale
-!! from.
+!! Units and cross-scheme consistency tests for the SURFACE BUOYANCY FLUX `B_0` that both
+!! boundary-layer schemes build their convective scale from.
 !!
-!! The convention under test
-!! -------------------------
-!! Roundabout's linear EOS is the density-ANOMALY form
-!!
+!! Convention: Roundabout's linear EOS is the density-ANOMALY form
 !!     rho = rho_0 + beta_S*(S - S_ref) - alpha_T*(T - T_ref)
-!!
-!! so `alpha_T = -d rho/dT` and `beta_S = +d rho/dS` are DIMENSIONAL —
-!! kg m^-3 per degC and per psu — NOT the fractional `(1/rho) d rho/dT`
-!! coefficients (~2e-4 1/K) that the KPP literature writes as `alpha`.
-!! Buoyancy is `b = -g*rho'/rho_0`, so a buoyancy flux built from a
-!! DIMENSIONAL alpha costs a `1/rho_0`:
-!!
+!! so `alpha_T = -d rho/dT` and `beta_S = +d rho/dS` are DIMENSIONAL (kg m^-3 per degC and
+!! per psu), not the fractional `(1/rho) d rho/dT` (~2e-4 1/K) that KPP writes as `alpha`:
 !!     B_0 = (g/rho_0)*(alpha_T*F_T - beta_S*F_S)      [m^2/s^3]
-!!
-!! with `F_T = Q_heat/(rho_0*cp)` [K m/s] and `F_S = Q_salt/rho_0`
-!! [psu m/s].  Dropping that `1/rho_0` makes `B_0` a factor `rho_0`
-!! (~1035) too large; `w_* = (-B_0*h)^(1/3)` is then `rho_0^(1/3)`
-!! ~ 10.1x too large, and every KPP stability function, boundary-layer
-!! depth and non-local gate downstream of it is wrong with it.  The
-!! error is INVISIBLE at the historical `alpha_T = 1.7e-4` type default,
-!! which is numerically the FRACTIONAL coefficient used in a
-!! dimensional slot, and so silently cancels the missing `1/rho_0`.
+!! with `F_T = Q_heat/(rho_0*cp)` [K m/s] and `F_S = Q_salt/rho_0` [psu m/s]. Dropping the
+!! `1/rho_0` makes `B_0` too large by `rho_0` (~1035) and `w_*` by ~10.1x. A default
+!! `alpha_T = 1.7e-4` (a fractional value in a dimensional slot) hides the error.
 !!
 !! Cases:
-!!   * `buoyancy_flux_kpp_matches_epbl` — for one surface heat + salt
-!!     flux and one dimensional (alpha, beta), KPP's `B_0` and EPBL's
-!!     `b0` (each read back from its OWN scheme's output field) agree to
-!!     round-off.  EPBL builds it as `g*rho_0*(dSV/dT*F_T + dSV/dS*F_S)`
-!!     with `dSV/dT = +alpha/rho_0^2`, so the two are the same quantity
-!!     written two ways; they must never drift apart again.
-!!   * `buoyancy_flux_convective_wstar_analytic` — neutrally stratified
-!!     resting column, uniform cooling, no wind: the whole column is the
-!!     boundary layer and `w_* = (-B_0*H)^(1/3)` exactly.  Asserted
-!!     against a hand-computed number (see the derivation in the body).
-!!   * `buoyancy_flux_dimensional_fractional_invariance` — the two
-!!     spellings of the same physics, `(alpha dimensional, rho_0)` and
-!!     `(alpha/rho_0 fractional, rho_0 = 1)`, give the identical `B_0`;
-!!     and the pre-fix expression `g*(alpha*F_T - beta*F_S)` is exactly
-!!     `rho_0` times too big.
+!!   * `buoyancy_flux_kpp_matches_epbl`: KPP's `B_0` and EPBL's `b0`, each read from its own
+!!     output field, agree to round-off.
+!!   * `buoyancy_flux_convective_wstar_analytic`: neutral resting column, uniform cooling:
+!!     `w_* = (-B_0*H)^(1/3)` exactly.
+!!   * `buoyancy_flux_dimensional_fractional_invariance`: dimensional and fractional alpha give the
+!!     same `B_0`; the pre-fix `g*(alpha*F_T - beta*F_S)` is `rho_0` too big.
 module test_ocean_buoyancy_flux
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -170,19 +146,10 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_kpp_matches_epbl(error)
-      !! Same grid, same column, same (dimensional) alpha / beta, same
-      !! surface heat AND salt flux -> the two boundary-layer schemes
-      !! must form the SAME surface buoyancy flux.  Each value is read
-      !! back from that scheme's own persisted field (`vmix%b0`,
-      !! `epbl%b0`), not re-derived here.
-      !!
-      !! They are not bit-identical: KPP forms `Q/(rho0*cp)` with a
-      !! division and `(g/rho0)*alpha`, EPBL multiplies by the
-      !! reciprocal `1/(rho0*cp)` and forms `g*rho0*(alpha/rho0^2)`.
-      !! Round-off (1e-12 relative) is the right gate.
-      !!
-      !! BEFORE the units fix, KPP's b0 was `rho0` = 1035x EPBL's and
-      !! this test failed by three orders of magnitude.
+      !! Same grid, column, dimensional alpha/beta and surface heat AND salt flux: the two schemes
+      !! must form the same surface buoyancy flux, each read from its own field (`vmix%b0`,
+      !! `epbl%b0`). They are not bit-identical (KPP divides by `rho0*cp`, EPBL multiplies by the
+      !! reciprocal and forms `g*rho0*(alpha/rho0^2)`), so round-off (1e-12 relative) is the gate.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -249,31 +216,14 @@ contains
    end subroutine test_kpp_matches_epbl
 
    subroutine test_wstar_analytic(error)
-      !! ANALYTIC convective case.  Neutrally stratified (uniform rho),
-      !! resting, no wind, uniform surface cooling over a flat 200 m
-      !! column of 10 x 20 m layers.  With no density contrast the bulk
-      !! Richardson number never reaches `ri_crit`, so `h_b` is the full
-      !! column; with `u_* = 0` the KPP velocity scale is purely
-      !! convective and the overlay reduces to
-      !!
-      !!     kv(k) = h_b * w_* * G(sigma),  G(s) = s*(1-s)^2
-      !!     w_*   = (-B_0 * h_b)^(1/3)
-      !!
-      !! so `w_*` is recoverable exactly from the scheme's own `kv`.
-      !!
-      !! Hand derivation (g = 9.80665, cp = 3992, rho_0 = 1035,
-      !! alpha_T = 0.2 kg/m^3/K DIMENSIONAL, Q = -100 W/m^2, H = 200 m):
-      !!
-      !!   F_T = -100/(1035*3992)            = -2.4202995e-5  K m/s
-      !!   B_0 = (9.80665/1035)*0.2*F_T      = -4.586480e-8   m^2/s^3
-      !!   w_* = (4.586480e-8 * 200)^(1/3)   =  0.0209333     m/s
-      !!   kv  = 200 * 0.0209333 * G(0.3)    =  0.615439      m^2/s
-      !!         (interface k = 8, depth 60 m, sigma = 0.3, G = 0.147)
-      !!
-      !! On UNFIXED main the missing `1/rho_0` gives
-      !!   B_0 = -4.747e-5, w_* = 0.211748 m/s, kv = 6.2254 m^2/s
-      !! i.e. exactly rho_0^(1/3) = 10.1153 too large in w_* and in kv,
-      !! which is how this test fails on the pre-fix code.
+      !! Analytic convective case: neutrally stratified resting column, uniform cooling, no wind,
+      !! 200 m of 10 x 20 m layers. With no density contrast `h_b` is the full column, and with
+      !! `u_* = 0` the KPP velocity is purely convective: `kv(k) = h_b*w_*·G(sigma)`,
+      !! `G(s) = s*(1-s)^2`, `w_* = (-B_0*h_b)^(1/3)`, so `w_*` is recovered exactly from `kv`.
+      !! Hand values (g=9.80665, cp=3992, rho_0=1035, alpha_T=0.2 dimensional, Q=-100 W/m^2,
+      !! H=200 m): F_T=-2.4203e-5 K m/s, B_0=-4.5865e-8 m^2/s^3, w_*=0.0209333 m/s,
+      !! kv(k=8, sigma=0.3, G=0.147)=0.615439 m^2/s. A missing `1/rho_0` scales both by
+      !! rho_0^(1/3) ~ 10.1, which this test catches.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

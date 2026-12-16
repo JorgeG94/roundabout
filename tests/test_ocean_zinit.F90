@@ -1,46 +1,27 @@
-!! Tests for the A2 z-level T/S initial-condition reader
-!! (`rdb_ocean_z_init:seed_ts_from_zfile`).
+!! Tests for the A2 z-level T/S initial-condition reader (`rdb_ocean_z_init:seed_ts_from_zfile`).
+!! NetCDF I/O: must run with OMP_NUM_THREADS=1.
 !!
-!! Tests (NetCDF I/O — must run with OMP_NUM_THREADS=1):
-!!   zinit_exact_recovery   — T1: source z-levels placed EXACTLY at the
-!!                            model layer-centre depths ⇒ interpolated
-!!                            T/S recovers the source values to roundoff.
-!!   zinit_linear           — T2: known linear profile T(z)=a+b*z; the
-!!                            mid-layer values equal the numpy-oracle
-!!                            hand-computed a+b*z_ctr(k).
-!!   zinit_extrapolation    — T3: layer centres shallower than z_src(1)
-!!                            and deeper than z_src(nz_src) recover the
-!!                            end source values exactly (no linear tails).
-!!   zinit_dry_column       — T4: a wet_mask=0 column gets land_fill_t/_s,
-!!                            not the interp result.
-!!   zinit_dim_mismatch     — T5: a file with the wrong x/y dims trips the
-!!                            zinit_dims_ok validator (no error stop).
-!!   zinit_draft_offset     — P5.3a: under a SLOPING draft, every layer
-!!                            centre receives T at its TRUE geopotential
-!!                            depth, so the isopycnals are flat in z and
-!!                            not in the coordinate.
-!!   zinit_draft_bitident   — P5.3b: `z_draft == 0` reproduces the
-!!                            no-draft answer BIT-for-bit, on both the
-!!                            file and the analytic source.
-!!   zinit_linear_source    — P5.3c: the analytic `source='linear'` path
-!!                            is exact on the profile it claims, fills
-!!                            ghosts and land, and is exactly recovered
-!!                            by the file reader fed the same profile.
+!! Tests:
+!!   zinit_exact_recovery: source z-levels at the model layer-centre depths; T/S recover the
+!!     source values to round-off.
+!!   zinit_linear: linear profile T(z)=a+b*z; mid-layer values equal a+b*z_ctr(k).
+!!   zinit_extrapolation: layer centres outside the source range recover the end source
+!!     values (no linear tails).
+!!   zinit_dry_column: a wet_mask=0 column gets land_fill_t/_s, not the interpolated value.
+!!   zinit_dim_mismatch: wrong x/y dims trip the `zinit_dims_ok` validator (no error stop).
+!!   zinit_draft_offset (P5.3a): under a sloping draft each layer centre takes T at its true
+!!     geopotential depth, so isopycnals are flat in z.
+!!   zinit_draft_bitident (P5.3b): `z_draft == 0` reproduces the no-draft answer bit for bit.
+!!   zinit_linear_source (P5.3c): the analytic `source='linear'` path is exact on its profile
+!!     and matches the file reader fed the same profile.
 !!
-!! Oracle (numpy `local_archive/specs/a2_oracle.py`, not committed):
-!!   Column: nz_ml=4 layers, H=400 m, uniform h_layer=100 m each.
-!!   z_ctr(k=1..4, bed→surface) = [350, 250, 150, 50].
-!!   T2: a=10, b=0.02, z_src=[25,75,...,375] ⇒ T=[17,15,13,11],
-!!       S=35-0.001*z ⇒ S=[34.65,34.75,34.85,34.95].
-!!   T3: z_src=[100,200,300], T_src=[12,14,16] ⇒
-!!       T_ex=[16,15,13,12]  (k=1 z=350>300 clamp deep ⇒ 16;
-!!       k=4 z=50<100 clamp shallow ⇒ 12; k=2 z=250 ⇒ 15; k=3 z=150 ⇒ 13).
+!! Oracle (numpy `local_archive/specs/a2_oracle.py`, not committed): 4 layers, H=400 m,
+!! h_layer=100 m, z_ctr (bed to surface) = [350, 250, 150, 50].
+!!   T2: a=10, b=0.02, z_src=[25,...,375] gives T=[17,15,13,11], S=[34.65,...,34.95].
+!!   T3: z_src=[100,200,300], T_src=[12,14,16] gives T_ex=[16,15,13,12] (clamped at both ends).
 !!
-!! Bit-identity note: with `enable=.false.` (the config default), the
-!! z-init branch in `ocean_state_seed_from_cfg` is never taken — the
-!! analytical IC is produced unchanged.  The full suite staying green
-!! with the default-off branch is the bit-identity guarantee; this test
-!! exercises only the explicitly-enabled path.
+!! Bit identity: with `enable=.false.` (the default) the z-init branch in
+!! `ocean_state_seed_from_cfg` is never taken. This test exercises only the enabled path.
 module test_ocean_zinit
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -515,17 +496,12 @@ contains
    end subroutine test_dim_mismatch
 
    ! =================================================================
-   ! P5.3 — the draft offset and the analytic linear source.
-   !
-   ! The geometry these three share: a FLAT bed at `BED`, an ice base
-   ! that deepens linearly with i (`z_draft(i) = D0 + DSLOPE*(i-1)`),
-   ! and sigma layers that split the LOCAL water column
-   ! `(BED - z_draft(i))/nz` — i.e. exactly what
-   ! `ocean_state_seed_from_cfg` lays down under `VCOORD_SIGMA` with a
-   ! cavity.  The layer interfaces therefore TILT with the ice base, and
-   ! a profile laid out per layer index tilts with them.  Only a profile
-   ! sampled at the TRUE geopotential depth is flat in z, and only a
-   ! stratification that is flat in z is a state of rest.
+   ! P5.3: the draft offset and the analytic linear source share one geometry: a flat bed at
+   ! `BED`, an ice base deepening linearly with i (`z_draft(i) = D0 + DSLOPE*(i-1)`), and
+   ! sigma layers splitting the local column `(BED - z_draft(i))/nz` as
+   ! `ocean_state_seed_from_cfg` does under `VCOORD_SIGMA` with a cavity. Interfaces tilt with
+   ! the ice base, so a profile laid out per layer index tilts too. Only a profile sampled at
+   ! the true geopotential depth is flat in z, and only a z-flat stratification is at rest.
    ! =================================================================
 
    subroutine make_sloping_cavity(ms, z_draft, nx, ny, nz_ml, bed, d0, dslope)
@@ -705,17 +681,11 @@ contains
    end subroutine test_draft_offset
 
    subroutine test_draft_bitident(error)
-      !! P5.3b.  A `z_draft` of zeros is the open ocean, and it must
-      !! reproduce the no-draft answer BIT-for-bit on both sources.
-      !!
-      !! Exact equality is the right assertion here and not a violation
-      !! of the never-compare-across-paths rule: `build_z_ctr` starts its
-      !! accumulator at `z_top`, so `z_top = 0` makes `above` hold the
-      !! same IEEE value the original `above = 0.0_wp` held, and every
-      !! subsequent operation is the identical expression on identical
-      !! operands.  It is the SAME arithmetic, not an equivalent one --
-      !! which is exactly the claim this slice has to make about every
-      !! shipped non-cavity zinit case.
+      !! P5.3b: a `z_draft` of zeros is open ocean and must reproduce the no-draft answer bit
+      !! for bit on both sources. Exact equality is the right assertion: `build_z_ctr` starts
+      !! its accumulator at `z_top`, so `z_top = 0` gives `above` the same IEEE value as
+      !! `above = 0.0_wp`, and every later operation is identical. It is the same arithmetic,
+      !! not an equivalent one, which is the claim for every shipped non-cavity zinit case.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NX = 3, NY = 2, NZ_ML = 4, NZ_SRC = 6
@@ -869,21 +839,13 @@ contains
    end subroutine test_linear_source
 
    ! =================================================================
-   ! Cross-module convention gate: the sponge's analytic `linear_z`
-   ! target and the `[ocean.zinit] source="linear"` IC must be the
-   ! SAME profile.
-   !
-   ! `rdb_ocean_sponge` is compiled unconditionally while
-   ! `rdb_ocean_z_init` is only built with RDB_ENABLE_NETCDF=ON, so the
-   ! sponge cannot `use` `build_z_ctr` / `linear_in_z` and re-derives the
-   ! recurrence in its device kernel.  Two copies of a convention drift
-   ! silently — unless something compares the NUMBERS, which is this
-   ! test.  It lives here (a NetCDF-gated suite) because it is the only
-   ! place both modules are reachable.
-   !
-   ! Geometry is chosen so that every trap is live: uneven layers (so a
-   ! layer-INDEX profile fails), a draft that slopes in x (so a
-   ! draft-blind profile fails) and a non-zero gradient in BOTH tracers.
+   ! Cross-module convention gate: the sponge's analytic `linear_z` target and the
+   ! `[ocean.zinit] source="linear"` IC must be the same profile. `rdb_ocean_sponge` compiles
+   ! unconditionally but `rdb_ocean_z_init` needs RDB_ENABLE_NETCDF=ON, so the sponge re-derives
+   ! the recurrence in its device kernel. Two copies drift silently unless the numbers are
+   ! compared, which this test does; it lives in the NetCDF-gated suite because it is the only
+   ! place both modules are reachable. Geometry: uneven layers, a draft sloping in x, and a
+   ! non-zero gradient in both tracers, so every trap is live.
    ! =================================================================
 
    subroutine test_sponge_target_matches_zinit(error)
