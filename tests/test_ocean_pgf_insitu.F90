@@ -1,42 +1,25 @@
-!! Analytic tests for the FV_MOM6 constant-by-layer (PCM) pressure gradient
-!! at the IN-SITU density (`[ocean.pgf] insitu_density`, MOM6
-!! `int_density_dz_generic_pcm` parity).
+!! Analytic tests for the FV_MOM6 constant-by-layer (PCM) pressure gradient at the
+!! IN-SITU density (`[ocean.pgf] insitu_density`, MOM6 `int_density_dz_generic_pcm` parity).
 !!
-!! 1. thermobaric_face_matches_insitu_oracle — flat, aligned z-level
-!!    columns at rest (eta = 0) whose T/S vary in x such that the SURFACE
-!!    potential density is horizontally uniform.  The in-situ density is
-!!    not: the Wright expansion coefficients depend on pressure, so the
-!!    compensation breaks with depth and the true pressure gradient grows
-!!    downward.  Oracle: the layer-mean in-situ pressure difference from an
-!!    independent fine trapezoid integration of `EOS(T, S, -g*rho0*z)`.
-!!    The in-situ path must match it to 1e-6; the legacy potential-density
-!!    path (`insitu_density = .false.`, `rho_layer` at p_ref = 0) sees a
-!!    uniform density and returns ZERO — this is the fails-before half, the
-!!    defect that held the global 1-degree Drake Passage transport at about
-!!    half of MOM6's.
-!! 2. rest_partial_steps_zero_pgf — horizontally uniform (per layer) T/S
-!!    stratification, z-level layers with partial bottom cells of
-!!    different depth: the compressible in-situ density varies strongly in
-!!    z, and the tilted bed edges must not turn that into a spurious
-!!    acceleration (the reason the in-situ path integrates across the face
-!!    by Boole's rule instead of the trapezoid).  With and without the
-!!    near-bottom mass weighting.
-!! 3. linear_eos_bit_identical — the knob is inert for the linear EOS
-!!    (in-situ and potential density coincide): on and off agree to the
-!!    bit.
-!! 4. open_step_filler_faces_{pcm,plm,ppm} — the same resting partial-step
-!!    columns, but the bed fillers hold the partial bed cell's T/S
-!!    (their donor's `c_live`) and EVERY face is read, including a live layer
-!!    facing a filler: under `zstar` (closed faces off) those faces are OPEN
-!!    and their PGF drives the flow.  Two gates.  (a) A vanished layer's
-!!    sub-marker thickness must not change the answer: fillers of 1e-4 m
-!!    and 1e-7 m give the same PGF to a relative 1e-4.  (b) At rest the
-!!    acceleration on a live|filler face stays below 5e-6 m/s² — the
-!!    slanted-path FV truncation of a smooth stratification.  Fails before
-!!    the fix: the kernels read a filler's T/S as `hTr/max(h, H_VANISHED)`
-!!    (2/3 of the truth at 1e-4 m, 1/1500 at 1e-7 m) and the cross-face
-!!    Boole integral and the PLM/PPM stencil carried that over the live
-!!    layer's thickness — the open-step `zstar`/`z_fixed` blow-up.
+!! 1. thermobaric_face_matches_insitu_oracle: flat z-level columns at rest, with T/S varying
+!!    in x so the surface potential density is uniform. The in-situ density is not (the
+!!    Wright coefficients depend on pressure). Oracle: layer-mean in-situ pressure
+!!    difference from a fine trapezoid integral of `EOS(T, S, -g*rho0*z)`. The in-situ path
+!!    must match it to 1e-6. The potential-density path (`insitu_density = .false.`) sees
+!!    uniform density and returns zero.
+!! 2. rest_partial_steps_zero_pgf: per-layer uniform T/S, z-level layers with partial bottom
+!!    cells of differing depth. Tilted bed edges must not create a spurious acceleration,
+!!    with or without the near-bottom mass weighting. The in-situ face is integrated by
+!!    Boole's rule, not the trapezoid.
+!! 3. linear_eos_bit_identical: for the linear EOS, in-situ and potential density coincide,
+!!    so the knob must be inert: on and off agree to the bit.
+!! 4. open_step_filler_faces_{pcm,plm,ppm}: resting partial-step columns whose bed fillers
+!!    hold the partial bed cell's T/S. Every face is read, including live|filler faces,
+!!    which are OPEN under `zstar`. (a) A vanished layer's sub-marker thickness (1e-4 m and
+!!    1e-7 m fillers) must not change the PGF beyond a relative 1e-4. (b) At rest the
+!!    acceleration on a live|filler face stays below 5e-6 m/s²: the slanted-path FV
+!!    truncation of a smooth stratification. A filler must carry the donor's T/S;
+!!    `hTr/max(h, H_VANISHED)` gives a wrong value for a thin filler.
 module test_ocean_pgf_insitu
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY

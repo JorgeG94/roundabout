@@ -1,39 +1,28 @@
 !! VCOORD_RHO (isopycnal) ALE-regrid tests.
 !!
-!! Exercises the density-space interface placement in
-!! `ocean_vcoord_compute_target_h_rho` + the conservative remap it
-!! drives through `ocean_apply_ale_remap_step`.  The coordinate places
-!! layer interfaces on prescribed potential-density surfaces
-!! `rho_target(0:nz)` (lightest = surface, densest = bed) by inverting a
-!! PPM reconstruction of the column density profile.
+!! Exercises the density-space interface placement in `ocean_vcoord_compute_target_h_rho` and the
+!! conservative remap it drives through `ocean_apply_ale_remap_step`. The coordinate places layer
+!! interfaces on prescribed potential-density surfaces `rho_target(0:nz)` (lightest = surface,
+!! densest = bed) by inverting a PPM reconstruction of the column density profile.
 !!
-!! Cases (analytical — the high-leverage kind):
-!!   1. two_layer_interface_lands_on_jump — a 2-layer warm-over-cold
-!!      column with the interior target at the density step: the new
-!!      interface lands on the layer boundary and T·h / S·h conserve.
-!!   2. linear_strat_targets_recovered — linearly stratified column,
-!!      targets spanning the range: the post-remap layer densities track
-!!      `rho_target` and the column integrals conserve.
-!!   3. unstable_column_graceful — near-neutral + a small inversion:
-!!      no NaN, finite thicknesses summing to the column total, conserve.
-!!   4. regrid_runs_on_device — the full `do concurrent` inversion runs
-!!      through a device enter_data round-trip (GPU exercise) and stays
-!!      finite + conservative.
-!!   5. fully_vanished_column — all but one source layer below the
-!!      min-thickness floor: the `<=1`-survivor fast path keeps
-!!      `h_new = h_old` exactly.
-!!   7. thin_column_{land,minted,shared_debit}_{rho,hycom} — columns too
-!!      thin for every layer to sit at the inflation floor (`nz` x
-!!      `2*H_VANISHED`), and a column just thick enough whose thickest
-!!      layer alone cannot pay the inflation debit.  The step-5 inflation
-!!      used to write a NEGATIVE thickness (a 50 x 1.5e-4 m land column
-!!      collapsed into one layer gave -7.2e-3 m, the 1-degree Southern
-!!      Ocean `rho` crash) or mint mass (`ns == 0`).  Asserts h >= 0,
-!!      every layer at or above the floor (or untouched), and h, T*h, S*h
-!!      conserved to round-off, on both density families.
+!! Cases (analytical):
+!!   1. two_layer_interface_lands_on_jump: warm-over-cold 2-layer column, interior target at the
+!!      density step: the new interface lands on the layer boundary; T*h and S*h conserve.
+!!   2. linear_strat_targets_recovered: linearly stratified column, targets spanning the range:
+!!      post-remap layer densities track `rho_target`; column integrals conserve.
+!!   3. unstable_column_graceful: near-neutral with a small inversion: no NaN, finite thicknesses
+!!      summing to the column total, conserved.
+!!   4. regrid_runs_on_device: the `do concurrent` inversion runs through a device enter_data
+!!      round-trip and stays finite and conservative.
+!!   5. fully_vanished_column: all but one source layer below the min-thickness floor: the
+!!      `<=1`-survivor fast path keeps `h_new = h_old` exactly.
+!!   7. thin_column_{land,minted,shared_debit}_{rho,hycom}: columns too thin for every layer to
+!!      sit at the inflation floor (`nz` x `2*H_VANISHED`), and a column just thick enough whose
+!!      thickest layer alone cannot pay the inflation debit. Asserts h >= 0, every layer at or
+!!      above the floor (or untouched), and h, T*h, S*h conserved to round-off, on both density
+!!      families. Inflation must never write a negative thickness or mint mass.
 !!
-!! Uses the linear EOS so layer densities are an exact closed form of
-!! (T, S): with uniform S, rho = rho0 - alpha_T*(T - T_ref).
+!! Linear EOS: with uniform S, `rho = rho0 - alpha_T*(T - T_ref)`, exact in (T, S).
 module test_ocean_vcoord_rho
    use rdb_constants, only: wp, REMAP_PPM, VCOORD_RHO, VCOORD_HYCOM, H_VANISHED
    use rdb_grid, only: hgrid_t

@@ -1,57 +1,28 @@
-!! The defining property of the FV (analytic finite-volume) horizontal
-!! pressure-gradient force: with a LINEAR equation of state and T, S
-!! LINEAR in z, a motionless column under a flat free surface must produce
-!! ZERO acceleration TO ROUND-OFF, for ANY layer geometry — tilted
+!! The defining property of the FV (analytic finite-volume) horizontal pressure-gradient
+!! force: with a LINEAR EOS and T, S LINEAR in z, a motionless column under a flat free
+!! surface gives ZERO acceleration to round-off, for ANY layer geometry, tilted
 !! terrain-following layers included.
 !!
 !! References (cite the paper, never another model's source):
-!!   * Adcroft, A., Hallberg, R., & Harrison, M. (2008). A finite volume
-!!     discretization of the pressure gradient force using analytic
-!!     integration. Ocean Modelling 22(3-4), 106-113.
-!!   * White, L., Adcroft, A., & Hallberg, R. (2009). High-order
-!!     regridding-remapping schemes for continuous isopycnal and generalized
-!!     coordinates in ocean models. J. Comput. Phys. 228(23), 8665-8692.
-!!   * Yung, C. K., Hallberg, R. W., Adcroft, A., & Morrison, A. K. (2026).
-!!     Assessment of a finite volume discretization of the horizontal
-!!     pressure gradient force beneath sloping ice shelves. JAMES 18,
-!!     e2025MS005645.  §2.4 / §3.1: the along-face pressure reconstruction,
-!!     and Figure 5b->5c — "the pressure gradient acceleration reduces to
-!!     numerical precision with the linear stratification for all grid-cell
-!!     geometries".
+!!   * Adcroft, Hallberg & Harrison (2008). A finite volume discretization of the pressure
+!!     gradient force using analytic integration. Ocean Modelling 22(3-4), 106-113.
+!!   * White, Adcroft & Hallberg (2009). High-order regridding-remapping schemes for
+!!     continuous isopycnal and generalized coordinates. J. Comput. Phys. 228(23), 8665-8692.
+!!   * Yung et al. (2026). Finite volume horizontal PGF beneath sloping ice shelves. JAMES 18,
+!!     e2025MS005645, §2.4 / §3.1 (the along-face pressure reconstruction).
 !!
-!! WHY THIS TEST EXISTS.  `tests/test_ocean_pgf_reconstruct.F90` asserts the
-!! reconstruction improves the per-column moment `intz_dpa`.  It does, and it
-!! did so while the ASSEMBLED face acceleration over a sloping bed stayed at
-!! 1e-8 m/s^2 — five decades above round-off — because two other pieces were
-!! missing:
+!! The per-column moment `intz_dpa` (`test_ocean_pgf_reconstruct.F90`) is not enough: the
+!! assembled face acceleration over a sloping bed also needs (1) PLM/PPM rather than PCM in
+!! the boundary layers (k=1, k=nz), and (2) a higher-order along-face integral `intx_dpa`.
+!! The two-column trapezoid is exact only for pressure linear in x along the edge; with
+!! tilted interfaces it leaves a residual `g*(-drho/dz)*Delta_e^2/12` at every interface
+!! (the sigma pressure-gradient error of the second kind; Haney 1991; Mellor, Ezer & Oey
+!! 1994). So this suite asserts the assembled `PFu` / `PFv` per layer.
 !!
-!!   1. the BOUNDARY layers (k=1 bed, k=nz surface) flattened their T/S
-!!      reconstruction to PCM, leaving the full terrain-following truncation
-!!      error in exactly the layers adjacent to the tilted boundary; and
-!!   2. the along-face integral `intx_dpa` was the two-column TRAPEZOID
-!!      `0.5*(dpa_L + dpa_R)`, exact only for a pressure linear in x along the
-!!      edge.  Under a tilted interface z is linear in x but p is quadratic in
-!!      z, so the trapezoid left a curvature residual
-!!      `g*(-drho/dz)*Delta_e^2/12` at EVERY interface — the sigma
-!!      "pressure-gradient error of the second kind" (Haney 1991; Mellor,
-!!      Ezer & Oey 1994).
-!!
-!! Those two residuals are invisible to a per-column assertion and to any
-!! 2-D x-z check that only looks at the column integral.  This suite asserts
-!! the assembled `PFu` / `PFv`, per layer, against a derived round-off bound.
-!!
-!! THE BOUND.  `pa` is built by subtracting `rho_ref` from an ABSOLUTE EOS
-!! density, so the anomaly carries an absolute error of order
-!! `eps*rho0`, not `eps*|rho - rho_ref|`.  Propagating that through
-!! `pa ~ g*rho0*H`, the face numerator `~ pa*h`, and the divisor
-!! `rho0*dx*h` gives
-!!
-!!      |PF| <~ C * eps * GRAVITY * H / dx
-!!
-!! with `C` an O(10) constant for the `nz`-deep recurrence.  `C = 100` here
-!! leaves ~50x headroom over the measured gfortran value and still sits FIVE
-!! decades below the pre-fix acceleration, so the test cannot pass by
-!! accident and does not need a per-toolchain tolerance.
+!! BOUND: `pa` subtracts `rho_ref` from an ABSOLUTE density, so its error is ~ `eps*rho0`,
+!! not `eps*|rho - rho_ref|`. Through `pa ~ g*rho0*H`, the face numerator and `rho0*dx*h`:
+!! |PF| <~ C * eps * GRAVITY * H / dx, C an O(10) constant for the nz-deep recurrence. C = 100
+!! keeps headroom over round-off, yet a missing reconstruction still fails it.
 module test_ocean_pgf_sigma_rest
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY

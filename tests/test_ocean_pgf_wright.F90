@@ -233,18 +233,14 @@ contains
    end subroutine test_column_sweep_unit
 
    subroutine test_thermobaric_amplification(error)
-      !! Deep aligned-column setup with a lateral T gradient and
-      !! S = 35 throughout.  Cold water compresses more than warm at
-      !! pressure (Wright's `a1` and `c1` terms shift `α_0` and `λ`
-      !! together), so the lateral density gradient is amplified
-      !! near the bed under FV_WRIGHT relative to FV_LITE.
+      !! Deep aligned-column setup with a lateral T gradient and S = 35 throughout. Cold
+      !! water compresses more than warm at pressure (Wright's `a1` and `c1` terms shift
+      !! `alpha_0` and `lambda` together), so the lateral density gradient is amplified near
+      !! the bed under FV_WRIGHT relative to FV_LITE.
       !!
-      !! Both variants run on the SAME `ms%rho_layer` (surface Wright
-      !! at p_ref=0).  FV_LITE keeps using that throughout; FV_WRIGHT
-      !! re-evaluates at the in-situ pressure.  We compare the
-      !! bed-layer (k=1) east-face dpdx between the two runs:
-      !! `max |dpdx_wright[k=1]| > max |dpdx_lite[k=1]|` by a clear
-      !! margin (we ask for ≥ 5% amplification).
+      !! Both variants run on the same `ms%rho_layer` (surface Wright at p_ref = 0). FV_LITE
+      !! keeps it; FV_WRIGHT re-evaluates at the in-situ pressure. Compares the bed-layer (k=1)
+      !! east-face dpdx: `max |dpdx_wright[k=1]| > max |dpdx_lite[k=1]|` by at least 5%.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

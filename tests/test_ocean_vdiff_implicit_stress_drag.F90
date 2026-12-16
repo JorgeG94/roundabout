@@ -1,29 +1,24 @@
-!! Unit tests for folding the surface wind stress + bottom drag into the
-!! ocean backward-Euler vertical-friction tridiagonal
-!! (`rdb_ocean_vdiff` implicit_stress / implicit_drag).
+!! Unit tests for folding the surface wind stress, bottom drag and ice-ocean drag into the
+!! ocean backward-Euler vertical-friction tridiagonal (`rdb_ocean_vdiff` implicit_stress /
+!! implicit_drag / ice_lam).
 !!
-!! Convention reminder (Roundabout is bottom-up): k=1 is the BED (drag → k=1
-!! diagonal), k=nz is the SURFACE (wind stress → k=nz RHS) — the MIRROR of
-!! MOM6's top-down k=1/k=nz roles.
+!! Convention (Roundabout is bottom-up): k=1 is the BED (drag → k=1 diagonal), k=nz is the
+!! SURFACE (wind stress → k=nz RHS), the mirror of MOM6's top-down order.
 !!
 !! Cases:
-!!   (a) THIN-LAYER DRAG STABILITY — thin bed layer + strong quadratic drag
-!!       at a dt where the explicit forward-Euler factor (1 - dt·c_d|U|/h)
-!!       reverses sign and amplifies (dt·c_d|U|/h = 6).  The implicit fold
-!!       must keep the bed velocity in (0, uⁿ) and decay monotonically over
-!!       many steps; the explicit reference blows up / flips sign.
-!!   (b) WELL-RESOLVED EQUIVALENCE — thick layer + small drag/stress: the
-!!       implicit boundary terms reduce to the explicit increments in the
-!!       zero-coupling / small-dt·λ limit.  Match to tolerance.
-!!   (c) DEFAULT-OFF BIT-IDENTITY — knobs off ⇒ the momentum solve is
-!!       bit-for-bit identical whether or not the fold args are supplied.
-!!   (e) IMPLICIT ICE-OCEAN DRAG (`ice_lam_*`/`ice_uref_*`) -- the surface-row fold
-!!       against its closed form `u_new = (u + a u_ref)/(1 + a)`, `a = dt lambda/h`,
-!!       exactly, at K_v = 0 (which also pins that the no-op short-circuit is off
-!!       when the fold is supplied); absent => untouched.
-!!   (d) STRESS PLACEMENT + SIGN — eastward τ_x with implicit_stress lands
-!!       the momentum at the SURFACE (k=nz), not the bed, with the right
-!!       sign, and (with interior K_v) diffuses downward.
+!!   (a) THIN-LAYER DRAG STABILITY: thin bed layer, strong quadratic drag at a dt where the
+!!       explicit factor (1 - dt·c_d|U|/h) reverses sign (dt·c_d|U|/h = 6). The implicit fold
+!!       keeps the bed velocity in (0, uⁿ) and decays monotonically; the explicit reference does
+!!       not.
+!!   (b) WELL-RESOLVED EQUIVALENCE: thick layer, small drag/stress: the implicit boundary terms
+!!       reduce to the explicit increments in the small-dt·λ limit, to tolerance.
+!!   (c) DEFAULT-OFF BIT-IDENTITY: knobs off ⇒ the momentum solve is bit-identical whether or not
+!!       the fold args are supplied.
+!!   (e) IMPLICIT ICE-OCEAN DRAG (`ice_lam_*`/`ice_uref_*`): the surface-row fold equals the closed
+!!       form `u_new = (u + a u_ref)/(1 + a)`, `a = dt lambda/h`, exactly at K_v = 0 (which also
+!!       pins that the no-op short-circuit is off when the fold is supplied); absent ⇒ untouched.
+!!   (d) STRESS PLACEMENT + SIGN: eastward τ_x with implicit_stress lands the momentum at the
+!!       SURFACE (k=nz), not the bed, with the right sign, and (with interior K_v) diffuses down.
 module test_ocean_vdiff_implicit_stress_drag
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

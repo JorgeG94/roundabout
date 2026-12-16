@@ -1,32 +1,26 @@
 module test_ocean_vmix_no_pp81
-   !! `[ocean.vmix] interior_closure = "none"` (no PP81 interior, the
-   !! ACCESS-OM3 stance) and `bkgnd_prandtl` (momentum background tied to
-   !! the tracer background in use).
+   !! `[ocean.vmix] interior_closure = "none"` (no PP81 interior, the ACCESS-OM3 stance) and
+   !! `bkgnd_prandtl` (momentum background tied to the tracer background in use).
    !!
-   !! Under "none" the interior `kv`/`kt` are reset to zero each stage and the
-   !! `vmix_assemble` floor supplies the base, so on a column with no other
-   !! contributor the assembled interior field IS the background: the scalar
-   !! `kv_bg`/`kt_bg`/`ks_bg`, or the Henyey, Wright & Flatte (1986) /
-   !! Harrison & Hallberg (2008) `max(bkgnd_kd_min, kt_bg*L(phi))`.  Every
-   !! full-dispatch case drives `ocean_dyn_step` (so the real
-   !! `vmix_apply_in_stage` branch is exercised) on a strongly SHEARED, weakly
-   !! stratified column where Pacanowski & Philander (1981) gives a kv far above
-   !! the background -- the PP81 run on the same column is the non-vacuity
-   !! witness for every "== background" assertion.
+   !! Under "none" the interior `kv`/`kt` are reset to zero each stage and `vmix_assemble` supplies
+   !! the floor, so on a column with no other contributor the interior field IS the background: the
+   !! scalar `kv_bg`/`kt_bg`/`ks_bg`, or the Henyey, Wright & Flatte (1986) / Harrison & Hallberg
+   !! (2008) `max(bkgnd_kd_min, kt_bg*L(phi))`. Full-dispatch cases drive `ocean_dyn_step` (so the
+   !! real `vmix_apply_in_stage` branch runs) on a strongly SHEARED, weakly stratified column, where
+   !! Pacanowski & Philander (1981) gives kv far above the background. The PP81 run on the same
+   !! column is the non-vacuity witness for every "== background" assertion.
    !!
    !! Cases:
-   !!   * none_scalar_background: kt/kv/ks == kt_bg/kv_bg/ks_bg bit-exactly;
-   !!     PP81 on the same column gives max kv > 20 kv_bg.
-   !!   * none_henyey_three_regimes: kt follows max(kd_min, kt_bg L(phi)) on
-   !!     columns in the floor-bound, factor-bound and poleward-clamped
-   !!     regimes (all three must occur); kv stays the unscaled kv_bg.
-   !!   * prandtl_ties_kv_to_kt: bkgnd_prandtl=1, kv_bg=0 gives kv == kt (scalar and
-   !!     Henyey, bit-exactly), and prandtl=2, kv_bg=1e-5 gives 2 kt + 1e-5.
-   !!   * none_kappa_shear: with kappa-shear on and ONE unstable interface
-   !!     (Ri << 0.25), kv/kt exceed the background there and only there.
-   !!   * parse / defaults: the selector parser, the reserved spellings, the
-   !!     defaults (pp81, prandtl off).  The configure refusals terminate
-   !!     the process, so the predicate they share is what is asserted.
+   !!   * none_scalar_background: kt/kv/ks == kt_bg/kv_bg/ks_bg bit-exactly; PP81 on the same
+   !!     column gives max kv > 20 kv_bg.
+   !!   * none_henyey_three_regimes: kt follows max(kd_min, kt_bg L(phi)) in the floor-bound,
+   !!     factor-bound and poleward-clamped regimes (all three must occur); kv stays kv_bg.
+   !!   * prandtl_ties_kv_to_kt: bkgnd_prandtl=1, kv_bg=0 gives kv == kt (scalar and Henyey,
+   !!     bit-exact); prandtl=2, kv_bg=1e-5 gives 2 kt + 1e-5.
+   !!   * none_kappa_shear: with kappa-shear on and ONE unstable interface (Ri << 0.25), kv/kt
+   !!     exceed the background there and only there.
+   !!   * parse / defaults: the selector parser, reserved spellings, defaults (pp81, prandtl off).
+   !!     The configure refusals terminate the process, so the shared predicate is what is asserted.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t

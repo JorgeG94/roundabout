@@ -1,32 +1,25 @@
-!! Windowed tracer advection (`[ocean.vmix] dt_tracer_advect_ratio > 1`)
-!! under the default `split_scheme = "pred_corr"`, driven through the
-!! PRODUCTION engine path (`engine_step` / `engine_step_finalize`).
+!! Windowed tracer advection (`[ocean.vmix] dt_tracer_advect_ratio > 1`) under the default
+!! `split_scheme = "pred_corr"`, driven through the PRODUCTION engine path (`engine_step` /
+!! `engine_step_finalize`).
 !!
-!! Under `pred_corr` the predictor runs the continuity chain with
-!! `TR_MODE_NONE` and only the corrector accumulates the face transports
-!! `uhtr/vhtr`.  The accumulator therefore has to carry the corrector's
-!! transport at weight 1.0 (the `ssp_rk2` stage weight 0.5 would leave it
-!! holding half of what moved `h`), and the drain's post-average budget
-!! weight has to follow the scheme (`1/ocean_budget_stage_weight`).
+!! Under `pred_corr` the predictor runs the continuity chain with `TR_MODE_NONE`, and only the
+!! corrector accumulates the face transports `uhtr/vhtr`. The accumulator must carry the
+!! corrector's transport at weight 1.0 (the `ssp_rk2` stage weight 0.5 would hold half of what
+!! moved `h`), and the drain's post-average budget weight must follow the scheme
+!! (`1/ocean_budget_stage_weight`).
 !!
-!!   (1) `uniform_tracer_stays_uniform` -- a uniform S and T, a wind-driven
-!!       flow that genuinely moves `h`, ratio = 4, three windows (12 steps).  The drain
-!!       reconstructs `hprev = h_end + div(uhtr)`; if `uhtr` holds half the
-!!       transport, `hprev` is wrong by half the window divergence and the
-!!       concentration `hTr/hprev` is biased by `O(dh/h)` -- orders of
-!!       magnitude above the 1e-13 gate.
-!!   (2) `conservation_over_windows` -- `sum(h*T)` and `sum(h*S)` over a
-!!       closed basin with a stratified initial state, to 1e-12.
-!!   (3) `ratio4_vs_ratio1` -- the same span with ratio 4 and ratio 1
-!!       (both with `dt_therm_ratio = 4`, so only the advection cadence
-!!       differs).  The two are different time discretisations of the same
-!!       operator: ratio 4 advects over a 4*dt window with the window-mean
-!!       transport, a first-order-in-window truncation difference.  The
-!!       gate is a fraction of the tracer's own excursion, and the
-!!       difference is asserted NON-zero (the windows really differ).
-!!   (4) `restart_at_window_boundary` -- checkpoint at a window boundary
-!!       (after the driver's flush) and warm restart is bitwise identical
-!!       to the uninterrupted run, every restart-registry field.
+!!   (1) `uniform_tracer_stays_uniform`: uniform S and T, a wind-driven flow that moves `h`,
+!!       ratio 4, three windows (12 steps). The drain reconstructs `hprev = h_end + div(uhtr)`;
+!!       if `uhtr` holds half the transport, `hTr/hprev` is biased by O(dh/h), far above the
+!!       1e-13 gate.
+!!   (2) `conservation_over_windows`: `sum(h*T)` and `sum(h*S)` over a closed, stratified basin,
+!!       to 1e-12.
+!!   (3) `ratio4_vs_ratio1`: the same span at ratio 4 and ratio 1 (both `dt_therm_ratio = 4`).
+!!       They are different discretisations (a 4*dt window with the window-mean transport), so
+!!       the gate is a fraction of the tracer's own excursion, and the difference is asserted
+!!       NON-zero.
+!!   (4) `restart_at_window_boundary`: checkpoint at a window boundary (after the driver's flush)
+!!       and warm restart is bitwise identical to the uninterrupted run, every restart field.
 module test_ocean_tracer_ratio_pc
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use, intrinsic :: iso_fortran_env, only: int64

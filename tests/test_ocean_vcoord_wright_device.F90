@@ -1,37 +1,25 @@
-!! RHO / HYCOM density coordinates under the WRIGHT equation of state,
-!! driven through the device data path.
+!! RHO / HYCOM density coordinates under the WRIGHT equation of state, driven through the
+!! device data path.
 !!
-!! The isopycnal target builder (`ocean_vcoord_compute_target_h_rho`)
-!! evaluates `eos_density_point(eos, T, S, p)` per layer inside its
-!! column `do concurrent`.  The linear EOS never reads `p`; Wright does.
-!! On the nvfortran GPU build (`-stdpar=gpu -gpu=mem:separate`) the
-!! reference pressure used to reach the device callee as the HOST address
-!! of `vcoord%rho_ref_pressure` (an `associate`-name over the scalar
-!! component, passed by reference to the out-of-module `!$acc routine
-!! seq` function), so every Wright read of `p` was an illegal address —
-!! `CUDA_ERROR_ILLEGAL_ADDRESS` at the first regrid, even on a flat bed at
-!! rest.  The sibling suites (`test_ocean_vcoord_rho`, `_hycom`) only use
-!! the linear EOS, which is why they never saw it.
+!! The isopycnal target builder (`ocean_vcoord_compute_target_h_rho`) evaluates
+!! `eos_density_point(eos, T, S, p)` per layer inside its column `do concurrent`. The linear EOS
+!! never reads `p`; Wright does. On the GPU build the reference pressure must reach the device
+!! callee as a device value, not as the host address of `vcoord%rho_ref_pressure`; otherwise every
+!! Wright read of `p` is an illegal address at the first regrid, even on a flat bed at rest.
 !!
 !! Cases:
-!!   1. rho_wright_target_on_device / 2. hycom_wright_target_on_device —
-!!      the target builder alone on a two-layer warm-over-cold column
-!!      whose interior target density lies INSIDE the density jump at the
-!!      coordinate's reference pressure (2000 dbar) but DENSER than the
-!!      whole column at the surface.  The analytic answer is "the new
-!!      interface lands on the jump" (target_h = h_old); a reference
-!!      pressure read as ~0 instead sends it to the bed, so the case
-!!      catches a silently wrong `p` as well as a faulting one.
-!!   3. rho_wright_engine_steps / 4. hycom_wright_engine_steps — a tiny
-!!      flat-bed, salinity-stratified rest-state engine (the vcoord
-!!      stability-matrix cell, shrunk) created from an in-memory config
-!!      and stepped through several ALE regrids: layers stay finite and
-!!      positive and mass is conserved.
+!!   1. rho_wright_target_on_device / 2. hycom_wright_target_on_device: the target builder alone
+!!      on a two-layer warm-over-cold column whose interior target density lies INSIDE the density
+!!      jump at the reference pressure (2000 dbar) but denser than the column at the surface. The
+!!      analytic answer is that the new interface lands on the jump (target_h = h_old). A pressure
+!!      read as ~0 sends it to the bed, so the case catches a silently wrong `p` as well as a
+!!      faulting one.
+!!   3. rho_wright_engine_steps / 4. hycom_wright_engine_steps: a tiny flat-bed, salinity-stratified
+!!      rest-state engine stepped through several ALE regrids: layers stay finite and positive and
+!!      mass is conserved.
 !!
-!! Mapping mirrors production: parent-first `copyin` of the vcoord
-!! aggregate (production gets it from the root `copyin(state)`), then the
-!! slot's own `enter_data` for the component arrays.  All directives are
-!! inert on host builds, so the suite runs everywhere.
+!! Mapping mirrors production: parent-first `copyin` of the vcoord aggregate, then the slot's own
+!! `enter_data` for the component arrays. All directives are inert on host builds.
 module test_ocean_vcoord_wright_device
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_double, c_null_ptr, c_f_pointer
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite

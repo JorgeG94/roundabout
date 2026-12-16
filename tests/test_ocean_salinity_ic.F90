@@ -1,43 +1,26 @@
 !! Analytical tests for the linear-in-z SALINITY initial condition
 !! (`[tracer] S_init_surface` / `S_init_bottom`).
 module test_ocean_salinity_ic
-   !! `S_init_surface`/`S_init_bottom` were registered, type-validated
-   !! and then read NOWHERE — the temperature siblings
-   !! (`T_init_surface`/`T_init_bottom`) had a seed path and salinity did
-   !! not, so an input asking for a haline-stratified column silently
-   !! got a uniform one.  (Two shipped double-diffusion cases,
-   !! `validation_examples/ocean/seamount/seamount_ddiff*.toml`, ask for
-   !! exactly that.)  This suite pins the seed that closes the gap:
+   !! Analytical tests for the linear-in-z SALINITY initial condition, read from
+   !! `[tracer] S_init_surface` / `S_init_bottom`. Salinity must be seeded from these knobs,
+   !! not left uniform. Checks:
    !!
-   !!   * **Endpoints** — `S_init_bottom` lands at `k = 1` (the BED) and
-   !!     `S_init_surface` at `k = nz_ml` (the SURFACE), matching the
-   !!     repo's bottom-up vertical convention.  Note the stable haline
-   !!     polarity is the INVERSE of temperature's: dense/salty water
-   !!     belongs at the bed.
-   !!   * **Linearity** — the profile is linear in layer index, which
-   !!     under the sigma-style `h_layer = b/nz_ml` seed is linear in
-   !!     layer-centre depth on every column.
-   !!   * **Sloping bathymetry** — on a spoon basin (depth varies by
-   !!     cell) the endpoint values and the linearity still hold per
-   !!     column; only the physical gradient dS/dz scales with 1/depth.
-   !!     This is the sigma-like behaviour the temperature path already
-   !!     had, verified here so the two can't drift apart.
-   !!   * **Ghosts + land** — every cell of the full local array,
-   !!     ghosts included, carries the concentration `c = S(k)`; the seed writes
-   !!     the same expression everywhere, exactly as the temperature
-   !!     seed does, so a wall-adjacent EOS evaluation sees a real
-   !!     density rather than the `rho_0` vanished-layer fallback.
-   !!   * **Pseudo-salt** — with `[ocean.tracers] enable_pseudo_salt`
-   !!     the verification tracer is seeded from the FINAL salinity, so
-   !!     its day-zero deviation is exactly zero on a stratified IC too.
-   !!   * **Bit-identity** — both knobs at their `0.0` default keeps the
-   !!     uniform `initial_salinity` column, byte-identical.
+   !!   * **Endpoints**: `S_init_bottom` at `k = 1` (bed), `S_init_surface` at `k = nz_ml`
+   !!     (surface). The stable haline polarity is the INVERSE of temperature's: dense, salty
+   !!     water belongs at the bed.
+   !!   * **Linearity**: the profile is linear in layer index, which under the sigma-style
+   !!     `h_layer = b/nz_ml` seed is linear in layer-centre depth on every column.
+   !!   * **Sloping bathymetry**: on a spoon basin the endpoints and linearity hold per column;
+   !!     only dS/dz scales with 1/depth.
+   !!   * **Ghosts + land**: every cell of the local array, ghosts included, carries `c = S(k)`,
+   !!     so a wall-adjacent EOS sees a real density, not the `rho_0` vanished-layer fallback.
+   !!   * **Pseudo-salt**: with `[ocean.tracers] enable_pseudo_salt` the verification tracer is
+   !!     seeded from the FINAL salinity, so its day-zero deviation is zero on a stratified IC.
+   !!   * **Bit-identity**: both knobs at their `0.0` default keep the uniform
+   !!     `initial_salinity` column, byte-identical.
    !!
-   !! Host-only: `ocean_state_seed_from_cfg` runs BEFORE
-   !! `ocean_state_enter_data` by driver contract (it is deliberately a
-   !! plain host loop — see `seed_tracer_stratified_impl`), so there is
-   !! no device-resident array in the loop and no `mem:separate` mapping
-   !! to arrange.
+   !! Host-only: `ocean_state_seed_from_cfg` runs before `ocean_state_enter_data` by driver
+   !! contract, so there is no device-resident array and no `mem:separate` mapping.
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_config, only: config_t, validate_config

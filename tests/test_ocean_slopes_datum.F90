@@ -1,41 +1,24 @@
-!! The isopycnal-slope bed datum: `ocean_slopes_build_e` builds GEOPOTENTIAL
-!! interface heights (bed at `z = −D`), so the interface-tilt rotation term
-!! `−∂zρ·(e_W − e_E)` sees the real tilt of an interface and never the
-!! bathymetry step.  Every case runs the production device kernels
-!! (`ocean_slopes_compute` [+ `gm_compute_transports`]) over a bed that
-!! steps down eastward AND northward (30 m per column, 20 m per row, so
-!! both the u- and the v-face pass see a step), on three coordinates:
+!! The isopycnal-slope bed datum: `ocean_slopes_build_e` builds GEOPOTENTIAL interface heights
+!! (bed at `z = −D`), so the tilt term `−∂zρ·(e_W − e_E)` sees the real interface tilt, never
+!! the bathymetry step. Cases run the device kernels (`ocean_slopes_compute` [+
+!! `gm_compute_transports`]) over a bed stepping down eastward AND northward (30 m per column,
+!! 20 m per row), on three coordinates:
 !!
-!!   * `sigma`  — `h_k = (D + η)/nz` at `η = 0` (the production
-!!                `compute_target_h` SIGMA/ZSTAR branch, uniform `dsig`);
-!!   * `zstar`  — the same branch at a uniformly RAISED free surface
-!!                `η = ETA_Z`: the column top sits at `+η`, not at the
-!!                datum, and must still read flat;
-!!   * `z_fixed` — the production `ocean_vcoord_z_fixed_target_uniform`
-!!                staircase (partial bottom cells + bed fillers) with the
-!!                production closed-face masks (`zfixed_closed_faces`).
+!!   * `sigma`: `h_k = (D + η)/nz` at `η = 0`.
+!!   * `zstar`: the same with a uniformly RAISED surface `η = ETA_Z`; the column top sits at
+!!     `+η`, not at the datum, and must still read flat.
+!!   * `z_fixed`: the `ocean_vcoord_z_fixed_target_uniform` staircase (partial bottom cells,
+!!     bed fillers) with the production closed-face masks (`zfixed_closed_faces`).
 !!
-!! Bottom-up (k = 1 bed, k = nz top).  Linear EOS, T-only stratification,
-!! `kd_smooth = 0` (the vert-fill regulariser perturbs the boundary rows
-!! of a linear profile at O(κΔt/Δz²); it has its own test).
+!! Bottom-up (k = 1 bed). Linear EOS, T-only stratification, `kd_smooth = 0` (the vertical-fill
+!! regulariser perturbs a linear profile's boundary rows; it has its own test).
 !!
-!!  1. `flat_over_step_<coord>` — a horizontally uniform stratification at
-!!     rest: slope ≡ 0 to round-off at every interface and GM moves
-!!     nothing.  On sigma / zstar, T is linear in the GEOPOTENTIAL height
-!!     of each layer centre (the layers themselves tilt with the bed); on
-!!     z_fixed it is layer-uniform (a z-level stratification).  Fails on
-!!     the zero-bed-datum slopes for sigma and zstar (measured max|S| =
-!!     1.5e-3 — the 30 m / 20 km step read as a slope — and max|uhD| =
-!!     3.0e4 m³/s; z_fixed the same unless the tilt term is dropped).
-!!  2. `tilted_over_step_<coord>` — `T = T0 + GZ·z + GX·x + GY·y` over the
-!!     same step: every interior u-/v-face reads the analytic bounded
-!!     neutral slope `(−G_h/GZ)/√(1 + (G_h/GZ)²)`.  On sigma / zstar that
-!!     is exact (uniform layers in each column make the along-layer
-!!     weights equal, and the tilt term cancels the layers' own tilt
-!!     exactly); on z_fixed it is checked at interfaces whose four cells
-!!     are full nominal cells (a partial cell's centre is not at its
-!!     nominal depth, which is truncation, not the datum).  The zero-datum
-!!     answer misses by the step itself, 1.5e-3 (x) / 1.0e-3 (y).
+!!  1. `flat_over_step_<coord>`: uniform stratification at rest has slope = 0 to round-off at
+!!     every interface, and GM moves nothing. A zero-bed-datum build reads the step as a slope.
+!!  2. `tilted_over_step_<coord>`: `T = T0 + GZ·z + GX·x + GY·y` over the same step: every
+!!     interior u-/v-face reads the analytic bounded neutral slope
+!!     `(−G_h/GZ)/√(1 + (G_h/GZ)²)`, checked on sigma / zstar and, on z_fixed, at interfaces
+!!     whose four cells are full nominal cells. A zero-datum answer misses by the step itself.
 module test_ocean_slopes_datum
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED

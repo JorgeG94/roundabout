@@ -1,36 +1,24 @@
-!! Unit tests for the FV_LITE variant of the ocean pressure-force
-!! kernel (rdb_ocean_pressure_force with
-!! `variant = OPGF_VARIANT_FV_LITE`).
+!! Unit tests for the FV_LITE variant of the ocean pressure-force kernel
+!! (`rdb_ocean_pressure_force`, `variant = OPGF_VARIANT_FV_LITE`).
 !!
 !! FV_LITE adds the z-position correction
 !!   PGF_x = -(1/rho0)*[(p_R - p_L)/dx + g*rho_face*(z_R - z_L)/dx]
-!! that differences pressure at constant *z* rather than at constant
-!! layer index.  The correction cancels the spurious bottom-current
-!! PGF that a bare layer-centre pressure difference incurs when layer
-!! centres sit at different z-values in adjacent columns (sigma-style
-!! coordinates, variable bathymetry, or — as exercised here —
-!! artificially redistributed layer thicknesses with uniform total H).
+!! which differences pressure at constant z rather than constant layer index. It cancels
+!! the spurious bottom-current PGF of a bare layer-centre pressure difference when layer
+!! centres sit at different z in adjacent columns (sigma-style coordinates, variable
+!! bathymetry, or redistributed layer thicknesses with uniform total H).
 !!
-!! `mont` is used as the CROSS-CHECK here, not as the broken foil: the
-!! Montgomery potential carries the geopotential in `M` and is a second,
-!! independent route to the same acceleration.  The broken arithmetic
-!! these cases measure against is written out explicitly below
-!! (`host_no_geopotential_dpdx`) so it cannot quietly get fixed.
+!! `mont` (Montgomery potential) is the CROSS-CHECK, not the foil. The broken arithmetic
+!! is written out in `host_no_geopotential_dpdx`, so it cannot be fixed silently.
 !!
 !! Cases:
-!!   * Reduces to Mont on aligned columns — uniform h_layer across
-!!     cells, layered density.  The z-correction term must vanish
-!!     and FV_LITE's PGF must equal Mont's to round-off.
-!!   * Cancels the spurious uniform-density PGF — uniform rho_layer
-!!     across the entire 3D field, but h_layer varies per column
-!!     (totals match per column so total H is uniform).  Differencing
-!!     layer-centre pressure with NO geopotential term reports a large
-!!     spurious PGF in the interior layers; FV_LITE and `mont` must
-!!     both report zero (to round-off).
-!!   * Same field, density-gradient response unchanged — set a true
-!!     horizontal density gradient in one layer.  Both Mont and
-!!     FV_LITE must capture it; FV is allowed to differ from Mont
-!!     by a small amount but not flip sign or vanish.
+!!   * Aligned columns (uniform h_layer, layered density): the z-correction vanishes and
+!!     FV_LITE equals Mont to round-off.
+!!   * Uniform rho_layer with per-column h_layer (uniform total H): the layer-centre
+!!     difference without geopotential reports a large spurious PGF. FV_LITE and `mont`
+!!     must both report zero to round-off.
+!!   * True horizontal density gradient in one layer: Mont and FV_LITE both capture it. FV
+!!     may differ from Mont by a small amount but must not flip sign or vanish.
 module test_ocean_pgf_fv
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY

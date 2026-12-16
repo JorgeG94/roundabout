@@ -1,31 +1,24 @@
-!! Analytical tests for file-based SSS restoring (`rdb_ocean_sss_restore`):
-!! per-cell clamp, global net-zero adjustment (scaling and area-mean),
-!! the file -> reader -> target -> deposit chain, salt conservation, the
-!! SP -> SA conversion and the configure refusals.
+!! Analytical tests for file-based SSS restoring (`rdb_ocean_sss_restore`): per-cell clamp,
+!! global net-zero adjustment (scaling and area-mean), the file -> reader -> target -> deposit
+!! chain, salt conservation, the SP -> SA conversion and the configure refusals.
 !!
-!! Every oracle is written from the physical definition, not from the
-!! kernel: with piston velocity `w` and clamp `c`, a wet cell with surface
-!! salinity `S` and target `T` gains, per thermo step, `dt * w * dS`
-!! of `S * h` (`dS = clamp(T - S, +-c)`), times the net-adjustment factor.
-!! In the model's `Q_salt` unit convention that is the flux
-!! `F = rho0 * w * dS` (SI salt mass `1e-3 * F`) deposited as
-!! `(dt/rho0) * F`.
+!! Oracles come from the physical definition, not from the kernel: with piston velocity `w`
+!! and clamp `c`, a wet cell with surface salinity `S` and target `T` gains per thermo step
+!! `dt * w * dS` of `S * h` (`dS = clamp(T - S, +-c)`), times the net-adjustment factor. In the
+!! model's `Q_salt` convention that is the flux `F = rho0 * w * dS` (SI salt mass `1e-3 * F`),
+!! deposited as `(dt/rho0) * F`.
 !!
-!!   * clamp        : dS = +-0.8 with cap 0.5 gives +-0.5, 0.3 unclamped.
-!!   * scale_pos/neg: 4 cells with known areas; sum A F = 0, signs and
-!!                    zero cells unchanged, only the larger side scaled by
-!!                    exactly min(P,-N)/max(P,-N); P = 0 unchanged.
+!!   * clamp        : dS = +-0.8 with cap 0.5 gives +-0.5 (0.3 unclamped).
+!!   * scale_pos/neg: 4 cells with known areas: sum A F = 0, signs and zero cells unchanged,
+!!                    only the larger side scaled, by exactly min(P,-N)/max(P,-N).
 !!   * mean         : area-mean subtraction nets to round-off.
-!!   * file_blend   : a 2-record cyclic NetCDF, queried mid-way and on the
-!!                    wrap seam, gives the linear blend as the target.
-!!   * conservation : closed basin; scaling keeps total salt, no scaling
-!!                    changes it by exactly the integrated flux.
-!!   * practical    : `sss_convention = practical` multiplies by the
-!!                    Reference-Salinity factor 35.16504/35.
-!!   * refusals     : `validate_config` and the reader refuse the bad
-!!                    combinations.
-!! NetCDF I/O: runs with OMP_NUM_THREADS=1.  GPU: every array the kernels
-!! touch is mapped (state, surface flux incl. the target, metrics).
+!!   * file_blend   : a 2-record cyclic NetCDF, queried mid-way and on the wrap seam, gives the
+!!                    linear blend as the target.
+!!   * conservation : closed basin: scaling keeps total salt; no scaling changes it by exactly
+!!                    the integrated flux.
+!!   * practical    : `sss_convention = practical` multiplies by 35.16504/35.
+!!   * refusals     : `validate_config` and the reader refuse the bad combinations.
+!! NetCDF I/O runs with OMP_NUM_THREADS=1. GPU: every array the kernels touch is mapped.
 module test_ocean_sss_restore
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

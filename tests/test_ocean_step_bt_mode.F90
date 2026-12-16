@@ -1,45 +1,22 @@
-!! STEPPED-TERRAIN BAROTROPIC NON-GROWTH — the gate for finding B of the
-!! vertical-coordinate stability matrix (`renorm_consistent_flux`).
+!! STEPPED-TERRAIN BAROTROPIC NON-GROWTH: the gate for finding B of the vertical-coordinate
+!! stability matrix (`renorm_consistent_flux`).
 !!
-!! ## What is guarded
+!! Under `pred_corr` the slow continuity renormalises per-layer mass fluxes onto the barotropic
+!! substep's time-mean transport `uhbt` (`renormalise_zonal_flux_to_uhbt`), so the layer free
+!! surface `sum(h) - H` ends the step equal to the substep's `eta_end`. The Newton solve
+!! re-picks each layer's upwind donor at the corrected velocity but keeps the OLD donor's
+!! `u0*h_old` in its flux model, which jumps by `u0*(h_new - h_old)*w` where the donor flips.
+!! Over a bathymetric step, a target of opposite sign to the layer velocity can land in that
+!! jump, and Newton returns a layer transport of the WRONG SIGN. The layer `eta` then differs
+!! from `eta_end` by O(eta) in the step columns, every such step. With `bebt = 0` nothing else
+!! damps the resulting barotropic mode under `pred_corr`, so it grows exponentially.
 !!
-!! Under `pred_corr` the slow continuity renormalises its per-layer mass
-!! fluxes onto the barotropic substep's time-mean transport `uhbt`
-!! (`renormalise_zonal_flux_to_uhbt`), so that the layer free surface
-!! `Σh − H` ends the step equal to the substep's `η_end`.  The Newton solve
-!! re-picks each layer's upwind donor at the corrected velocity but kept
-!! the OLD donor's `u0·h_old` in its flux model, `flux0 + du·h_new`, which
-!! jumps by `u0·(h_new − h_old)·w` where the donor flips.  Over a
-!! bathymetric step (sigma layers of different thickness on the two
-!! sides, both PPM edges flattened by the limiter) a target of the
-!! opposite sign to the layer velocity lands in that jump whenever
-!! `|uhbt| < |u0|·Δh·w` — Newton has no root, cycles, and returns a
-!! layer transport of the WRONG SIGN.  The layer `η` then differs from
-!! `η_end` by O(η) in the two step columns, every such step.
+!! Flat-bed control is exactly neutral, so the test is energetic: the basin is closed and
+!! unforced, so `KE + PE` may not grow. The seed is a y-uniform barotropic 2dx velocity (the
+!! growing mode's own shape) at 1e-6 m/s, so the run is linear. Two assertions:
 !!
-!! Under `pred_corr` that is frequent: the layer velocity entering the
-!! corrector continuity is the END-of-step barotropic velocity and the
-!! target is the TIME-MEAN transport; for a grid-scale barotropic gravity
-!! mode (`ω·dt ≈ 50`) the two are uncorrelated in sign and the mean is
-!! ~`sinc(ω·dt/2) ≈ 2 %` of the end value — inside the gap about half
-!! the time.  The η kick pumps the mode, which nothing else damps under
-!! `pred_corr` at `bebt = 0` (the lateral viscosity sees only the time
-!! mean `u_av`), so it grows exponentially: measured 8 % per outer step
-!! in amplitude at rx0 = 0.1, 21 % at rx0 = 0.3, on ONE layer, at f = 0,
-!! with no viscosity and no remap.  In the 48 × 6 × 15 matrix cell
-!! `vcmv_rx0_010_sigma` it is the domain-wide 2Δx barotropic mode that
-!! drives a layer to −255 m at step 2087.
-!!
-!! ## Why this shape of test
-!!
-!! Flat-bed control is exactly neutral, so the property is energetic: the
-!! basin is closed and unforced, so `KE + PE` may not grow.  The seed is
-!! a y-uniform barotropic 2Δx velocity (the growing mode's own shape), at
-!! 1e-6 m/s so the whole run is linear.  Two assertions:
-!!
-!!   * `η` CONSISTENCY after every step, `max|Σ_k h − H − η_end|`, the
-!!     invariant the defect breaks directly (measured on this case: knob
-!!     off 7.2e-4 m, knob on 2.0e-13 m, round-off);
+!!   * `eta` CONSISTENCY after every step, `max|sum_k h - H - eta_end|`, the invariant the
+!!     defect breaks directly. It must be at round-off.
 !!   * `KE + PE` ratio after 150 outer steps below `ENERGY_GROWTH_BAR`.
 module test_ocean_step_bt_mode
    use testdrive, only: new_unittest, unittest_type, error_type, check

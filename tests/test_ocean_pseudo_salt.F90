@@ -1,38 +1,23 @@
-!! Unit tests for PR-28: `multilayer_state_t%register_passive_tracer`
-!! and its first consumer, the pseudo-salt verification tracer
-!! (`rdb_ocean_pseudo_salt`).
+!! Unit tests for `multilayer_state_t%register_passive_tracer` and its first consumer, the
+!! pseudo-salt verification tracer (`rdb_ocean_pseudo_salt`).
 !!
 !! Cases:
-!!   * `register_passive_tracer_refuses_when_not_init` — the registry
-!!     guard: calling on an uninitialised state returns idx=0.
-!!   * `register_passive_tracer_refuses_when_locked` — the enter_data
-!!     lock guard: registering after `enter_data` returns idx=0 and
-!!     leaves the registry untouched (the mem:separate device-map
-!!     foot-gun this PR closes).
-!!   * `pseudo_salt_registers_and_seeds` — registration metadata
-!!     (name/units/long_name, eos_coeff=0, budget_id=NONE) and the
-!!     ghost-inclusive seed (hTr_ps == hTr_S everywhere, incl. ghosts).
-!!   * `pseudo_salt_default_off_leaves_idx_zero` — knob-off bit-identity
-!!     precondition: idx_pseudo_salt stays 0, registry unchanged.
-!!   * `pseudo_salt_bc_ordering_gives_real_clamped_slot` — the §2.5
-!!     registration-order contract: registering BEFORE
-!!     `ocean_bc_state_init` gives pseudo-salt a real per-edge
-!!     `clamped_tracer` slot.
-!!   * `pseudo_salt_tracks_salinity_under_advection` — GPU canary: drive
-!!     `continuity_tracer_step_split` for 50 steps on a divergent,
-!!     sheared flow with a non-uniform S field; pseudo-salt (seeded to
-!!     S) must track S to round-off — the "does a newly-registered
-!!     passive tracer just work" proof, exercising the device-mapped
-!!     array-of-DT registry indirection end to end.
-!!   * `pseudo_salt_receives_identical_surface_salt_flux` — the surface
-!!     salt-flux mirror is bit-identical to salinity's increment, and
-!!     `salt_budget_surface` is unaffected by pseudo-salt's presence.
-!!   * `pseudo_salt_no_budget_contribution` — the budget_id dispatch
-!!     refactor is inert: heat/salt horizontal-advection budgets are
-!!     bit-identical with vs without an extra NONE-budget tracer
-!!     registered.
-!!   * `pseudo_salt_conflict_predicates` — the three §5.6 fail-loud
-!!     guard predicates, unit-tested without booting a config.
+!!   * `register_passive_tracer_refuses_when_not_init`: on an uninitialised state, idx=0.
+!!   * `register_passive_tracer_refuses_when_locked`: registering after `enter_data` returns
+!!     idx=0 and leaves the registry untouched (the mem:separate device-map hazard).
+!!   * `pseudo_salt_registers_and_seeds`: registration metadata (name/units/long_name,
+!!     eos_coeff=0, budget_id=NONE) and the ghost-inclusive seed (hTr_ps == hTr_S everywhere).
+!!   * `pseudo_salt_default_off_leaves_idx_zero`: knob-off precondition, idx_pseudo_salt stays 0.
+!!   * `pseudo_salt_bc_ordering_gives_real_clamped_slot`: registering BEFORE
+!!     `ocean_bc_state_init` gives a real per-edge `clamped_tracer` slot (the §2.5 contract).
+!!   * `pseudo_salt_tracks_salinity_under_advection`: GPU canary. `continuity_tracer_step_split`
+!!     for 50 steps on a divergent, sheared flow with non-uniform S: pseudo-salt must track S to
+!!     round-off, exercising the device-mapped array-of-DT registry end to end.
+!!   * `pseudo_salt_receives_identical_surface_salt_flux`: the surface salt-flux mirror is
+!!     bit-identical to salinity's increment; `salt_budget_surface` is unaffected.
+!!   * `pseudo_salt_no_budget_contribution`: the budget_id dispatch is inert: heat/salt
+!!     horizontal-advection budgets are bit-identical with and without a NONE-budget tracer.
+!!   * `pseudo_salt_conflict_predicates`: the three §5.6 fail-loud guard predicates.
 module test_ocean_pseudo_salt
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
