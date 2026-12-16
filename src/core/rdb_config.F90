@@ -18,15 +18,9 @@ module rdb_config
    private
 
    ! ------------------------------------------------------------------
-   ! Retired coastal-legacy `[tracer]` linear-EOS quartet.
-   !
-   ! These four keys fed `tracer_t%eos_coeff` / `tracer_t%eos_ref` via
-   ! `register_default_tracers` — a path the A-grid coastal solvers read
-   ! and the C-grid ocean path never did.  They are now RETIRED rather
-   ! than merely annotated dead: `validate_config` fails loud whenever a
-   ! input moves one off its historical default, naming the live
-   ! `[ocean.ic]` replacement.  The defaults are named here so the
-   ! type declaration and the guard can never drift apart.
+   ! Retired coastal-legacy `[tracer]` linear-EOS quartet. `validate_config` fails loud when
+   ! an input moves one off its historical default, naming the live `[ocean.ic]` replacement.
+   ! The defaults are named here so the type declaration and the guard cannot drift apart.
    ! ------------------------------------------------------------------
    real(wp), parameter, public :: BT_DTBT_UNSET = -1.0e30_wp
       !! Sentinel for `[ocean.bt] dtbt` "not given".
@@ -258,19 +252,12 @@ module rdb_config
          !! `form="sadourny_energy"` + `[ocean.bt] split_scheme="pred_corr"`
          !! (fail-loud).  Default `.false.` = bit-identical.
       character(len=16) :: corner_h = "cell_mean"
-         !! PV corner-thickness construction for the energy scheme.
-         !! `"cell_mean"` (default, bit-identical) — Roundabout's wet-area-weighted
-         !! 4-cell mean `h_corner = Σ(wet·area·h)/Σ(wet·area)`, floored at
-         !! `H_MIN_PV`.  `"mom6_area"` — MOM6's exact form:
-         !! `q = abs_vort·Area_q/(hArea_q +
-         !! vol_neglect)` with `hArea_q = Σ(mask·area·h)`, `Area_q =
-         !! Σ(mask·area)`.  **The two are algebraically IDENTICAL above the
-         !! floor** (same numerator + denominator); they differ ONLY in the
-         !! vanishing-thickness guard — Roundabout CAPS `q` at `abs_vort/H_MIN_PV`,
-         !! MOM6's `vol_neglect` is pure 1/0 armor (no cap), so at
-         !! sub-`H_MIN_PV` corners MOM6's `q` is LARGER.  For realistic layers
-         !! (`h ≳ 1e-12`) the knob is a round-off no-op.  Energy scheme only
-         !! (fail-loud otherwise).
+         !! PV corner-thickness construction for the energy scheme (fail-loud elsewhere).
+         !! `"cell_mean"` (default): wet-area-weighted 4-cell mean, floored at `H_MIN_PV`.
+         !! `"mom6_area"`: MOM6's `q = abs_vort*Area_q/(hArea_q + vol_neglect)`.
+         !! The two agree above the floor. They differ only in the vanishing-thickness guard:
+         !! `q` is capped at `abs_vort/H_MIN_PV` here but not in MOM6, so MOM6's `q` is larger
+         !! at sub-`H_MIN_PV` corners. A round-off no-op for realistic layers (`h >~ 1e-12`).
       logical :: bound_coriolis = .false.
          !! MOM6 `BOUND_CORIOLIS`: clamp the
          !! Coriolis acceleration into the range of the four
@@ -327,17 +314,12 @@ module rdb_config
          !! (the in-layer PE-cost `Phi(tau)` shape).  Inert at
          !! `sw_pen_frac = 0` ⇒ bit-identical.
       character(len=16) :: sw_scheme = "default"
-         !! Penetrating-shortwave scheme.  `"default"` (bit-identical): the
-         !! two-band Paulson & Simpson (1977) decay above (`sw_pen_frac`,
-         !! `sw_band_ratio`, `sw_zeta1/2`).  `"manizza05"`: the
-         !! chlorophyll-dependent N-band scheme of Manizza et al. (2005,
-         !! GRL 32, L05603) -- the WHOLE shortwave is split into bands at
-         !! the surface and each band decays as `exp(-kappa_n z)` with a
-         !! per-column `kappa_n(chl)`.  Requires `sw_chl_file`; `sw_pen_frac`
-         !! must stay 0 (or 1) because the scheme has no separate
-         !! penetrating fraction; `validate_config` refuses anything else.
-         !! The deposition kernel, the KPP `B_0` coupling and the EPBL SW
-         !! TKE ledger all consume the same per-column band opacities.
+         !! Penetrating-shortwave scheme. `"default"`: two-band Paulson & Simpson (1977) decay
+         !! (`sw_pen_frac`, `sw_band_ratio`, `sw_zeta1/2`). `"manizza05"`: chlorophyll-dependent
+         !! N-band scheme of Manizza et al. (2005, GRL 32, L05603); the whole shortwave splits
+         !! into bands, each decaying as `exp(-kappa_n z)` with `kappa_n(chl)`. Requires
+         !! `sw_chl_file`; `sw_pen_frac` must be 0 or 1, else `validate_config` refuses.
+         !! The deposition kernel, KPP `B_0` and the EPBL SW TKE ledger share the opacities.
       integer :: sw_nbands = 3
          !! Number of bands under `"manizza05"` (3 .. MAX_SW_BANDS).  Band
          !! 1 = blue, 2 = red, the near-infrared share is split evenly over
@@ -379,19 +361,14 @@ module rdb_config
          !! knobs of their own — they are filled by fillers (readers,
          !! the ice coupler, ...), not by this input.
       character(len=16) :: freshwater = "none"
-         !! What the surface fresh-water MASS fluxes (`lprec`, `fprec`,
-         !! `evap`, `lrunoff`, `frunoff`) do.  `"none"` (default): nothing,
-         !! they carry enthalpy only (bit-identical).  `"virtual"`: their net
-         !! `F` (kg m-2 s-1, into the ocean) becomes the virtual salt flux
-         !! `-S_surf*F` in its own component slot `salt_fw`, summed by the
-         !! assembler; no column mass moves (Griffies et al. 2001).
-         !! `"mass"`: the same flux moves REAL Boussinesq volume into / out of the
-         !! first live layer with the evaporation pass-down, dilutes / concentrates
-         !! every dissolved tracer, and keeps the virtual salt flux only for the
-         !! boundary-layer buoyancy (`rdb_ocean_surface_fw_mass`).  Open-ocean fluxes
-         !! only; refused with sea ice, `eulerian_z`/`lagrangian` vcoords, wet/dry,
-         !! the ice-shelf cavity and `dt_tracer_advect_ratio > 1` with
-         !! `diabatic_first = .true.`.  Requires `enable_components`.
+         !! Surface fresh-water MASS fluxes (`lprec`, `fprec`, `evap`, `lrunoff`, `frunoff`).
+         !! `"none"` (default): enthalpy only. `"virtual"`: net `F` (kg m-2 s-1, into the ocean)
+         !! becomes virtual salt flux `-S_surf*F` (slot `salt_fw`); no column mass moves
+         !! (Griffies et al. 2001). `"mass"`: real volume enters or leaves the first live layer,
+         !! evaporation passed down the column, tracers diluted or concentrated; virtual salt
+         !! flux kept for boundary-layer buoyancy only. Refused with sea ice, `eulerian_z` or
+         !! `lagrangian` vcoords, wet/dry, the ice-shelf cavity, and `dt_tracer_advect_ratio > 1`
+         !! with `diabatic_first`. Needs `enable_components`.
       real(wp) :: fw_evap_cfl_limit = 0.8_wp
          !! `freshwater = "mass"` only: the largest fraction of a live layer's
          !! thickness one evaporative withdrawal may take (MOM6 `EVAP_CFL_LIMIT`);
@@ -923,39 +900,21 @@ module rdb_config
          !! summed at overlaps. `"file"` recognised but aborts at
          !! `validate_config` in v1 (PR-23b, needs the PR-14 reader).
       character(len=16) :: target_source = "ic"
-         !! Reference-state source.
-         !!
-         !! `"ic"` (default, implemented): snapshot the seeded initial
-         !! condition (reachable as a "nudge toward a parent climatology"
-         !! via `[ocean.zinit]`, no new reader).
-         !!
-         !! `"linear_z"`: an ANALYTIC affine geopotential profile,
-         !! `T(z) = lin_t_ref + lin_dt_dz*z` and the salinity twin,
-         !! re-evaluated on the LIVE layer geometry once per outer step.
-         !! Independent of the initial condition, which is what makes an
-         !! ISOMIP+ Ocean1 / Ocean2 (restore to a different water mass
-         !! than you start from) expressible. Every tracer that is NOT
-         !! temperature or salinity keeps the `"ic"` snapshot, and so do
-         !! `u_ref`/`v_ref`.
-         !!
-         !! `"file"` recognised but aborts at `validate_config` (PR-23b).
+         !! Reference-state source. `"ic"` (default): snapshot of the seeded initial condition
+         !! (a "nudge toward a parent climatology" via `[ocean.zinit]`).
+         !! `"linear_z"`: analytic affine profile `T(z) = lin_t_ref + lin_dt_dz*z` (and the
+         !! salinity twin), re-evaluated on the live layer geometry each outer step. It is
+         !! independent of the initial condition, so a water mass other than the start state
+         !! can be restored to (ISOMIP+ Ocean1/2). Tracers other than T and S, and `u_ref`/
+         !! `v_ref`, keep the `"ic"` snapshot. `"file"` is recognised but aborts at
+         !! `validate_config` (PR-23b).
       character(len=16) :: ramp = "cosine"
-         !! Shape of the `damp_source="band"` ramp from the sponge-tagged
-         !! wall (`d = 0`) inward.
-         !!
-         !! `"cosine"` (default, bit-identical): `0.5*(1 + cos(pi*d/band))`
-         !! — the legacy band kernel's own ramp.
-         !!
-         !! `"linear"`: `(band - d - 0.5)/band`, which is the CELL-CENTRE
-         !! evaluation of a rate that rises linearly from zero at the
-         !! interior edge of the band to full `sponge_strength` at the
-         !! wall. That is ISOMIP+ Eq. (20),
-         !! `gamma(x) = gamma0*max(0, (x - x_r0)/(x_r1 - x_r0))`
-         !! (Asay-Davis et al. 2016), with `gamma0 = sponge_strength` and
-         !! `band = (x_r1 - x_r0)/dx` cells — no separate `tau_boundary`
-         !! or x-range knob is needed, because the existing strength is
-         !! already `1/tau` in 1/s and the existing width already names
-         !! the range.
+         !! Shape of the `damp_source="band"` ramp from the sponge-tagged wall (`d = 0`) inward.
+         !! `"cosine"` (default): `0.5*(1 + cos(pi*d/band))`.
+         !! `"linear"`: `(band - d - 0.5)/band`, the cell-centre evaluation of a rate rising
+         !! linearly from zero at the band's interior edge to `sponge_strength` at the wall.
+         !! This is ISOMIP+ Eq. (20), `gamma0*max(0, (x - x_r0)/(x_r1 - x_r0))` (Asay-Davis et
+         !! al. 2016), with `gamma0 = sponge_strength` and `band = (x_r1 - x_r0)/dx` cells.
       real(wp) :: lin_t_ref = 0.0_wp
          !! `target_source="linear_z"`: potential temperature (degC) at
          !! the `z = 0` datum. Same convention as `[ocean.zinit]
@@ -1091,111 +1050,40 @@ module rdb_config
          !! correction. Use `visc_rem_chain`, which retains the uniform
          !! fold.
       logical :: visc_rem_chain = .true.
-         !! Enables the MOM6-style viscous-remnant chain for barotropic
-         !! forcing, continuity renormalization and drag. Default ON;
-         !! with `[ocean.vdiff] hvel_mom6` and `bbl_glue`, the fast mode
-         !! sees the same friction as the layered solve. The remnant
-         !! producer runs as needed by these consumers, which may also
-         !! be enabled independently as subsets of this chain.
-         !!
-         !! The barotropic correction remains uniform across layers,
-         !! matching MOM6. Without `[ocean.vdiff] implicit_drag` or
-         !! `bbl_glue`, `visc_rem` is 1 and the chain is a no-op.
-         !! `strong_drag` and `rescale_strong_drag` remain separate
-         !! options. This switch is mutually exclusive with
-         !! `substep_drag`; disabling it restores the linear-piston
-         !! `bt_rem` behavior.
+         !! Enables the MOM6-style viscous-remnant chain for barotropic forcing, continuity
+         !! renormalization and drag. Default ON. With `[ocean.vdiff] hvel_mom6` and `bbl_glue`
+         !! the fast mode sees the same friction as the layered solve. The barotropic
+         !! correction stays uniform across layers, as in MOM6. Without `implicit_drag` or
+         !! `bbl_glue`, `visc_rem` is 1 and the chain is a no-op. `strong_drag` and
+         !! `rescale_strong_drag` stay separate. Mutually exclusive with `substep_drag`;
+         !! `.false.` restores the linear-piston `bt_rem` behaviour.
       character(len=16) :: split_scheme = "pred_corr"
-         !! Outer time-integration scheme for the split-explicit ocean path
-         !! (SPEC §4 S3/S4).  Both schemes are supported and both are under
-         !! test; they differ in what they cost you.
-         !!
-         !! `"pred_corr"` (DEFAULT since 2026-09-14) = the MOM6
-         !! predictor-corrector.  Off-centred predictor at `pc_be·dt`, slow
-         !! tendencies (Coriolis-advection, horizontal viscosity) evaluated
-         !! on the `u_av`/`h_av` step time-means, ONE prognostic update in
-         !! the corrector, forward-backward gravity-wave pairing — neutrally
-         !! stable to `ω·dt = 2`, which lifts the internal-wave `dt` ceiling
-         !! and removes the resting-state energy growth described below.  It
-         !! preserves the Eady benchmark's genuine baroclinic mode and makes
-         !! it slightly stronger (max|v| ×2074 over 60 days vs ×1480).  The
-         !! per-step cost is close to ssp_rk2's: `coriolis_coast` (48²×4, 20
-         !! simulated days, one V100, quiescent machine) runs 70.3 s under
-         !! pred_corr against 65.9 s under ssp_rk2 — about 7 % slower, not a
-         !! different order.
-         !!
-         !! `validate_config` refuses `pred_corr` FAIL-LOUD, never silently,
-         !! outside its v1 envelope: `eulerian_z` and `[ocean.wetdry]
-         !! enable`.  `dt_tracer_advect_ratio > 1` is supported (also
-         !! multi-rank): the corrector accumulates the whole step transport with
-         !! weight 1.0 and the drain's budget weight follows
-         !! `ocean_budget_stage_weight`.  Shipped inputs pin `ssp_rk2`
-         !! for those reasons.
-         !!
-         !! `"ssp_rk2"` (**EXPERIMENTAL**) = two identical stages + SSP
-         !! average.  Still fully supported and fully tested — experimental
-         !! is a label on the ANSWER, not a deprecation of the code path,
-         !! and the stability suite runs an `ssp_rk2` twin of every case
-         !! whose input does not pin a scheme.  It has the widest
-         !! envelope: every vcoord including `eulerian_z` and wet/dry
-         !! (the only scheme that accepts them), and the windowed
-         !! tracer-advection path (`dt_tracer_advect_ratio > 1`, 0.5 weight
-         !! per stage), which `pred_corr` also supports with weight 1.0.
-         !!
-         !! **What it costs you, measured.**  The two-stage average
-         !! amplifies an internal gravity wave by `√(1 + (ω·dt)⁴/4)` per
-         !! step, so it MANUFACTURES energy from a motionless stratified
-         !! state.  On
-         !! `validation_examples/ocean/eady/resting_stratified_channel.toml`
-         !! (flat bed, periodic, stably stratified, at rest, seeded with
-         !! ±0.5 mK of noise, NO energy source of any kind) En reaches
-         !! **2.992E-05 m²/s² by day 25** — 7.7 mm/s of current out of
-         !! nothing — still climbing on a 2.5-day e-folding, where
-         !! `pred_corr` on the identical file holds **1.739E-09** (17 000×
-         !! less, 83-day e-folding).  The cause is the OUTER time splitting
-         !! and nothing else: the Coriolis form, the ALE remap and the PGF
-         !! form were each substituted and each moved the answer by < 0.1 %
-         !! — all three are EXONERATED; removing the stratification dropped
-         !! En 119×; removing the lateral viscosity RAISED it (viscosity
-         !! damps the mode, it is not its source).
-         !!
-         !! **How to read that number.**  The error is a `(ω·dt)⁴` noise
-         !! floor, set by how hard `dt` is pushed against the internal-wave
-         !! period.  A forced, energetic, viscous run sits decades above the
-         !! floor and never notices it; a quiescent, weakly-damped or long
-         !! spin-up run does not, and there the manufactured energy is the
-         !! signal.  The suite carries this as a scoped XFAIL on
-         !! `resting_stratified_channel__ssp_rk2`, not as institutional
-         !! memory.
+         !! Outer time integration of the split-explicit ocean path (SPEC §4 S3/S4).
+         !! `"pred_corr"` (default): MOM6 predictor-corrector, neutrally stable to `ω·dt = 2`.
+         !! Refused fail-loud by `validate_config` with `eulerian_z` and `[ocean.wetdry] enable`.
+         !! `"ssp_rk2"` (EXPERIMENTAL label on the answer; the path is fully tested): two
+         !! identical stages plus an SSP average, with the widest envelope (accepts `eulerian_z`
+         !! and wet/dry). It amplifies internal gravity waves by `sqrt(1 + (ω·dt)^4/4)` per
+         !! step, so it manufactures energy from a motionless stratified state. That matters
+         !! only for quiescent or weakly damped runs. Both support `dt_tracer_advect_ratio > 1`.
       real(wp) :: pc_be = 0.6_wp
          !! pred_corr predictor fraction (MOM6 `BE`, 0.6 in the control run):
          !! the predictor's provisional velocity advances to `BE·dt`; only
          !! the corrector takes the full step.  Unused under ssp_rk2.
       logical :: renorm_visc_rem = .false.
-         !! MOM6 continuity-inversion parity (SPEC §4 S2b): pass
-         !! `visc_rem_u/v` into the slow-continuity transport-matching
-         !! renormaliser, switching it to the γ-weighted `du` + Jacobian
-         !! form (`u_cor = u + du·γ_k`)
-         !! — a heavily-frictioned layer receives a smaller share of the
-         !! barotropic correction than an undamped one, and the same
-         !! weighting lands in the mass fluxes.  Behaviour change when
-         !! on (the flux expression tree gains the γ factors).
-         !! Self-sufficient (D1 follow-up) — the visc_rem producer runs
-         !! whenever this is on, decoupled from the retired
-         !! `correction_visc_rem`.
+         !! MOM6 continuity-inversion parity (SPEC §4 S2b): pass `visc_rem_u/v` into the
+         !! slow-continuity transport renormaliser, which then uses the gamma-weighted form
+         !! `u_cor = u + du*gamma_k`. A heavily frictioned layer gets a smaller share of the
+         !! barotropic correction, and the same weighting reaches the mass fluxes. Changes
+         !! answers when on. Self-sufficient: the visc_rem producer runs whenever this is on,
+         !! decoupled from the retired `correction_visc_rem`.
       logical :: forcing_visc_rem = .false.
-         !! MOM6 `wt_u` parity for the BT FORCING assembly:
-         !! weight each layer's
-         !! contribution to `F_bt_u/v` (and to the PGF-projection
-         !! subtraction, which must use the same weights) by
-         !! `h_face·visc_rem(k)` instead of `h_face`.  Layers the implicit
-         !! friction will immediately damp — grounded sliver stacks under
-         !! the vdiff BBL glue — then contribute nothing to the fast loop,
-         !! which otherwise integrates the spurious grounded-layer PGF's
-         !! depth-mean ballistically (PGF_BUG.md §9).
-         !! Self-sufficient (D1 follow-up) — the visc_rem producer runs
-         !! whenever this is on, decoupled from the retired
-         !! `correction_visc_rem`.
+         !! MOM6 `wt_u` parity for the BT FORCING assembly: weight each layer's contribution to
+         !! `F_bt_u/v` (and to the PGF-projection subtraction) by `h_face*visc_rem(k)` instead
+         !! of `h_face`. Layers the implicit friction immediately damps (grounded sliver stacks
+         !! under the vdiff BBL glue) then contribute nothing to the fast loop, which otherwise
+         !! integrates their spurious grounded-layer PGF ballistically (PGF_BUG.md §9).
+         !! Self-sufficient: the visc_rem producer runs whenever this is on.
       logical :: bt_rem_from_visc_rem = .false.
          !! Build `bt_rem_u/v` from the viscous remnant used by the
          !! layered momentum solve, matching MOM6:
@@ -1226,32 +1114,14 @@ module rdb_config
          !! with the TRUE depth-mean remnant.  Requires `strong_drag =
          !! .true.`; inert (and refused) otherwise.
       character(len=16) :: frhat_scheme = "hybrid"
-         !! `rdb_barotropic_coupling::frhat_h_face_step`'s per-layer
-         !! face-thickness closure for EVERY barotropic depth mean that
-         !! reads a layer's face thickness: `derive_bt_from_layers`,
-         !! `face_depth_mean_u/v`, `face_depth_mean_rem_u/v`
-         !! (`forcing_visc_rem`'s `wt_u`), `apply_bt_correction`'s
-         !! open/visc_rem folds, and — through `face_depth_mean_u/v` —
-         !! `compute_bt_rem_from_visc_rem`'s `av_rem`.
-         !!
-         !! `"hybrid"` — DEFAULT since PR-4 (the flip, 2026-10), TOGETHER
-         !! with `visc_rem_chain`/`hvel_mom6`/`bbl_glue`: MOM6's `btcalc`
-         !! `HVEL_SCHEME=HYBRID` (the MOM6 default) — arithmetic mean above the
-         !! shallower of the two abutting columns' bed depths, harmonic
-         !! mean below it (with a linear blend across the transition), so
-         !! a thin partial-bed layer's weight is suppressed next to a
-         !! thick abutting layer instead of inflated — closing the
-         !! `docs/visc_rem_bt_rem_plan.md` Section 7 gap now that `av_rem`
-         !! feeds the barotropic fast loop by default too. Does NOT change
-         !! `derive_bt_from_layers`'s `use_upstream_h_face` branch (a
-         !! roundabout-only alternative with no MOM6 frhat counterpart) or
-         !! `apply_bt_correction`'s uniform fold (no depth mean involved
-         !! there at all — matches MOM6 `accel_layer_u`).
-         !!
-         !! `"arithmetic"` — the pre-port plain two-abutting-cell mean,
-         !! `h_face(k) = 0.5*(h_L(k)+h_R(k))`. `.false.` on all four of
-         !! `hvel_mom6`/`bbl_glue`/`visc_rem_chain`/`frhat_scheme` together
-         !! restores the pre-flip behaviour bit for bit.
+         !! Per-layer face-thickness closure for every barotropic depth mean that reads a layer's
+         !! face thickness (`derive_bt_from_layers`, `face_depth_mean_u/v`, `forcing_visc_rem`'s
+         !! `wt_u`, the `apply_bt_correction` folds, `av_rem`). `"hybrid"` (default): MOM6's
+         !! `HVEL_SCHEME=HYBRID`, arithmetic mean above the shallower bed depth of the two
+         !! abutting columns and harmonic mean below it, blended across the transition, so a thin
+         !! partial-bed layer is not inflated next to a thick neighbour. Does not affect
+         !! `use_upstream_h_face`. `"arithmetic"`: plain `0.5*(h_L + h_R)`. With `hvel_mom6`,
+         !! `bbl_glue` and `visc_rem_chain` also `.false.`, it restores the pre-flip behaviour.
       logical :: correction_bc_pgf = .false.
          !! Adds a per-layer baroclinic-PGF retro-correction for the η
          !! change during the BT substep.  Requires `pgf%form = "fv_mom6"`.
@@ -1270,22 +1140,13 @@ module rdb_config
          !! Multiplies the per-face BT velocity update by a damping factor
          !! every inner step.
       logical :: substep_zeta_ke = .true.
-         !! When `.true.` (default, bit-identical) the BT fast loop
-         !! integrates its LIVE relative vorticity + KE gradient
-         !! (`(ζ_bt+f)·v − ∇KE_bt`) every substep.  `.false.` = MOM6
-         !! parity: the fast loop carries planetary Coriolis only
-         !! (`f·v_at_u`, live velocities); ζ_bt-advection and ∇KE stay
-         !! FROZEN inside the depth-mean forcing `F_bt_*_fast`, exactly
-         !! like MOM6's `q = f/D` weights (`btstep_find_Cor` — planetary
-         !! only, no ζ, no KE term).  The
-         !! `subtract_fast_cor_ref` reference reduces to its `f·v̄` part
-         !! so the τ=0 cancellation stays exact.  Motivation: the live
-         !! nonlinear terms host an exponential ~4Δx wall-trapped BT
-         !! mode on shelf rims (wall-biased KE stencil: wall faces
-         !! contribute zero KE, so −∇KE points into walls and corners)
-         !! that the `bound_kh`-clamped viscosity (λ·dt ≤ bound_coef/8)
-         !! cannot damp at large dt — the 1024²×100 dt=600 SE-corner
-         !! column evacuation (h-guard step 106).
+         !! `.true.` (default, bit-identical): the BT fast loop integrates its live relative
+         !! vorticity and KE gradient, `(zeta_bt+f)*v - grad KE_bt`, every substep. `.false.`
+         !! (MOM6 parity): planetary Coriolis only (`f*v`). zeta_bt-advection and grad KE stay
+         !! frozen in the depth-mean forcing `F_bt_*_fast`, as in MOM6's `btstep_find_Cor`.
+         !! `subtract_fast_cor_ref` reduces to its `f*vbar` part so the tau=0 cancellation stays
+         !! exact. Needed because the live nonlinear terms host a wall-trapped ~4dx BT mode on
+         !! shelf rims that `bound_kh` viscosity cannot damp at large `dt`.
       logical :: wave_drag = .false.
          !! Master switch for the barotropic linear (Rayleigh) wave drag
          !! — the bulk energy sink for the barotropic tide (Egbert & Ray
@@ -1316,48 +1177,22 @@ module rdb_config
       character(len=64) :: wave_drag_var = "rH"
          !! Reserved for PR-14 (MOM6 `BT_WAVE_DRAG_VAR`); unused today.
       integer :: bt_halo = BT_HALO_AUTO_SENTINEL
-         !! Wide-halo march-in width.  `-1` (default) = AUTO: on more than one
-         !! rank, the widest of 8 / 4 / 2 not above `BT_HALO_AUTO_WIDTH`
-         !! and `n_inner - nghost + 2` that fits the smallest tile (one more
-         !! cell across the tripolar fold); 0 on one rank, when nothing fits,
-         !! when `n_inner` is below `BT_HALO_AUTO_MIN_NINNER`, and for every
-         !! configuration `bt_halo_auto_exclusion` lists (no bitwise `bth*`
-         !! case).  The march-in is verified bitwise equal to the one-rank
-         !! `bt_halo = 0` run on the configurations tested
-         !! (`test_ocean_decomp_bitid_mpi`, cases `bth_*` / `bthx_*`), and the
-         !! whole test now runs AUTO on every decomposed leg of the cases that
-         !! leave it unset.
-         !! `0` = explicit off (per-substep packed exchange, v1 bit-identical).
-         !! Even positive value: widen the BT ghost band to `nghost + bt_halo`
-         !! and fire one grouped exchange every `bt_halo/2` substeps.  Odd
-         !! values are rounded DOWN to even with a warning.  The wide clone's
-         !! metrics and `f_corner` are the model's OWN arrays (offset copy +
-         !! one host exchange at setup), `eta_forcing` is copied in and
-         !! exchanged once per solve, and the model time reaches the fast
-         !! loop.  Fail-loud exclusions (apply when bt_halo is set EXPLICITLY
-         !! > 0; AUTO instead silently resolves to 0): wet/dry enable,
-         !! use_cont_type, upstream_h_face, Chapman edges, cavity_dyn enable,
-         !! `inhalo_march`, `dtbt_reset_period >= 0`, a tile narrower than
-         !! `nghost + bt_halo` (one cell more across the tripolar fold, whose
-         !! band is folded every substep on a plan built for the wide ghost
-         !! width: the tripolar cap with `north = 'tripolar_fold'` composes
-         !! with the march-in at `px = 1` and `px > 1`).  The set of record is
-         !! `bt_halo_auto_exclusion`; keep it and the `validate_config`
-         !! checks in lockstep.
+         !! Wide-halo march-in width. `-1` (default) = AUTO: on more than one rank, the widest of
+         !! 8/4/2 that fits (`BT_HALO_AUTO_WIDTH`, `n_inner - nghost + 2`, smallest tile); 0 on
+         !! one rank, when nothing fits, when `n_inner` is below `BT_HALO_AUTO_MIN_NINNER`, or
+         !! for `bt_halo_auto_exclusion` configurations. `0` = explicit off (per-substep
+         !! exchange). `> 0` widens the BT ghost band to `nghost + bt_halo`, one grouped exchange
+         !! every `bt_halo/2` substeps; odd values round down with a warning. Set explicitly,
+         !! these refuse fail-loud: wet/dry, `use_cont_type`, `upstream_h_face`, Chapman edges,
+         !! cavity dynamics, `inhalo_march`, `dtbt_reset_period >= 0`, tiles narrower than
+         !! `nghost + bt_halo`. Keep `bt_halo_auto_exclusion` and `validate_config` in lockstep.
       logical :: inhalo_march = .false.
-         !! EXPERIMENTAL.  In-halo barotropic march: inside the EXISTING
-         !! `nghost`-wide halo the fast loop exchanges its ghost bands once
-         !! every `inhalo_stride` substeps instead of every substep, and
-         !! drops the mid-substep u exchange.  One substep invalidates one
-         !! more outer ghost layer, so `nghost - 1` substeps leave the owned
-         !! cells exact; the force and `bt_rem` are exchanged once per
-         !! solve and the previous-substep velocities with every skipped
-         !! exchange.  Contract: N ranks == 1 rank, bitwise, on owned cells.
-         !! Default off (bit-identical, no new work).  Mutually exclusive
-         !! with `bt_halo > 0`; refused with wet/dry, `use_cont_type`,
-         !! `upstream_h_face`, tides, psurf.  Verified bitwise against one
-         !! rank by `test_ocean_decomp_bitid_mpi` (ctest `_inhalo` variants,
-         !! with ghost poisoning); see `docs/CAPABILITIES_AND_LIMITATIONS.md`.
+         !! EXPERIMENTAL. In-halo barotropic march: inside the existing `nghost`-wide halo the
+         !! fast loop exchanges ghost bands once every `inhalo_stride` substeps and drops the
+         !! mid-substep u exchange. `nghost - 1` substeps leave owned cells exact. Contract:
+         !! N ranks == 1 rank, bitwise, on owned cells. Default off. Mutually exclusive with
+         !! `bt_halo > 0`; refused with wet/dry, `use_cont_type`, `upstream_h_face`, tides, psurf.
+         !! See `docs/CAPABILITIES_AND_LIMITATIONS.md`.
       integer :: inhalo_stride = 0
          !! Substeps per ghost exchange under `inhalo_march`.  `0` = derive
          !! (`nghost - 1`, floored at 1).  A larger value breaks the contract
@@ -1390,18 +1225,12 @@ module rdb_config
       integer :: chksum_end_step = 0
          !! Last outer step the chksum probe samples (0 = no upper bound).
       logical :: chksum_interior = .false.
-         !! Restrict every chksum reduction to PHYSICAL cells (drop the
-         !! ghost ring).  Default `.false.` = legacy whole-array output.
-         !!
-         !! Turn this ON to compare a 1-rank run against an N-rank run.
-         !! With ghosts included the reduced value set genuinely differs
-         !! between decompositions even for CORRECT code, so the
-         !! otherwise decomposition-invariant `bits` column is unusable
-         !! for that comparison.  Interior-only makes the value set
-         !! identical by construction, and `bits` is an exact integer
-         !! (associative, commutative) reduction — so a correct run
-         !! yields the SAME `bits` on any layout, and the first stage
-         !! whose `bits` disagree is where a decomposition bug lives.
+         !! Restrict every chksum reduction to PHYSICAL cells (drop the ghost ring). Default
+         !! `.false.` = whole-array output. Turn ON to compare a 1-rank run with an N-rank run:
+         !! with ghosts included the reduced values differ between decompositions even for
+         !! correct code. Interior-only makes the value set identical by construction, and
+         !! `bits` (an exact integer reduction) then matches on any layout, so the first stage
+         !! whose `bits` disagree marks a decomposition bug.
    end type ocean_debug_config_t
 
    type :: ocean_mpi_config_t
@@ -1447,18 +1276,13 @@ module rdb_config
    end type ocean_wetdry_config_t
    type :: ocean_pgf_config_t
       character(len=16) :: form = "mont"
-         !! Pressure-gradient kernel variant.  "mont" (default) is the
-         !! Boussinesq Montgomery-potential form — general purpose (valid over
-         !! sloping bathymetry and every vcoord), algebraically identical to
-         !! "fv_lite" on columns of equal layer thickness, and exact at rest in
-         !! isopycnal columns; it is also the cheapest, since it builds no
-         !! pressure stack.  "fv_lite" and "fv_wright" are the FV sigma-aware
-         !! kernels.  "fv_lite" carries the SAME physics content as "mont"
-         !! (layer-mean rho, no in-layer quadrature) and differs from it only
-         !! where layer thicknesses are UNEQUAL across a face — there the two
-         !! are different discretisations of the same term, neither exact.
-         !! "gprime" is the reduced-gravity layered PGF (NK = 2 only).
-         !! "fv_mom6" is the faithful FV-Bouss port (used by `gfs_scale`).
+         !! Pressure-gradient kernel variant. `"mont"` (default): Boussinesq Montgomery-potential
+         !! form, valid over sloping bathymetry and every vcoord, identical to `"fv_lite"` on
+         !! equal-thickness columns, exact at rest in isopycnal columns, and the cheapest.
+         !! `"fv_lite"` and `"fv_wright"`: FV sigma-aware kernels. `"fv_lite"` shares `"mont"`'s
+         !! physics (layer-mean rho) and differs only where layer thicknesses are unequal across a
+         !! face. `"gprime"`: reduced-gravity layered PGF (NK = 2 only). `"fv_mom6"`: faithful
+         !! FV-Bouss port (used by `gfs_scale`).
       real(wp) :: gprime_gfs = 9.81_wp
          !! Free-surface gravity (m/s²) for the gprime PGF.
       real(wp) :: gprime_gint = 0.0098_wp
@@ -1483,231 +1307,69 @@ module rdb_config
          !! bottom-layer PGF.  Reduces to bit-identical on aligned columns.
          !! Default `.false.`.  Active only under `form = "fv_mom6"`.
       logical :: reconstruct_for_pressure = .false.
-         !! FV_MOM6 in-layer T/S reconstruction (Adcroft, Hallberg &
-         !! Harrison 2008; White, Adcroft & Hallberg 2009).  `.false.`
-         !! (default) uses layer-mean (PCM) density ⇒ bit-identical.
-         !! `.true.` builds each layer's pressure anomaly via a 5-point
-         !! Boole quadrature of a monotone PLM/PPM T/S profile.  Active only
-         !! under `form = "fv_mom6"` (fail-loud at configure otherwise).
-         !!
-         !! Cost: 5 EOS evaluations per layer + 15 per face per layer (T and
-         !! S vary through the layer, so no closed form and no hoisting),
-         !! each inlined into a kernel that runs one GPU thread per CELL
-         !! (edges, layer and face integrals alike).  Global 1-degree PPM,
-         !! 5 days, one V100: `ocean_pgf` 3.5 s under `wright` (was 13.7 s,
-         !! then 6.0 s), 6.6 s under `roquet_spv` (was 14.6 s, then
-         !! 12.4 s) — against 1.9 / 2.5 s for the PCM in-situ default.
+         !! FV_MOM6 in-layer T/S reconstruction (Adcroft, Hallberg & Harrison 2008; White, Adcroft
+         !! & Hallberg 2009). `.false.` (default): layer-mean (PCM) density. `.true.`: each layer's
+         !! pressure anomaly by 5-point Boole quadrature of a monotone PLM/PPM T/S profile. Active
+         !! only under `form = "fv_mom6"` (fail-loud otherwise). Costs 5 EOS evaluations per layer
+         !! and 15 per face per layer, with no hoisting.
       integer :: recon_scheme = 1
          !! In-layer reconstruction scheme: 1 = PLM, 2 = PPM.  Mirrors
          !! MOM6 `Recon_Scheme`.  Only consulted when
          !! `reconstruct_for_pressure = .true.`.
       logical :: insitu_density = .true.
-         !! FV_MOM6 constant-by-layer (PCM) density at its IN-SITU pressure
-         !! `p = -g*rho0*z` (MOM6 `int_density_dz_generic_pcm`; MOM6
-         !! parity, default).  `.false.` = the legacy integral of the
-         !! POTENTIAL density `ms%rho_layer` at the uniform
-         !! `[ocean.eos] p_ref`, which loses the pressure dependence of
-         !! the horizontal density gradient away from `p_ref` (on the global
-         !! 1-degree spin-up: Drake Passage ~80 Sv against MOM6's ~155 Sv).
-         !! Consulted only by `form = "fv_mom6"` with
-         !! `reconstruct_for_pressure = .false.` and a PRESSURE-DEPENDENT
-         !! EOS (`wright`, `roquet_spv`); for `linear` in-situ and
-         !! potential density coincide and the legacy path runs,
-         !! bit-identical.
-         !!
-         !! Cost (global 1-degree, 5 days, one V100; `.false.`: `ocean_pgf`
-         !! 1.09 s, time loop 54.2 s):
-         !!   * `wright` — the layer integral is ANALYTIC (MOM6
-         !!     `int_density_dz_wright`): one polynomial evaluation per layer
-         !!     and per cross-face sub-column.  `ocean_pgf` 1.86 s, time loop
-         !!     55.0 s (+1.5 %).
-         !!   * `roquet_spv` — no closed form (the integrand `1/SV(p)` is
-         !!     rational in depth); the 5-point Boole rule of MOM6
-         !!     `int_density_dz_generic_pcm`, with the (T, S) part of the EOS
-         !!     evaluated ONCE per sub-column (`roquet_pcm_dpa_intz`, the SpV
-         !!     value inlined from `rdb_roquet_spv.inc`) and only the
-         !!     pressure Horner per Boole point.  `ocean_pgf` 2.55 s (was
-         !!     10.73 s, then 3.64 s with the (T, S) part an out-of-line
-         !!     call), time loop 55.8 s (+3 %, was 63.9 s): 1.36x Wright.
-         !! Both run their integrals one GPU thread per CELL, not per column.
+         !! FV_MOM6 constant-by-layer (PCM) density at its IN-SITU pressure `p = -g*rho0*z`
+         !! (MOM6 `int_density_dz_generic_pcm`; default). `.false.` = legacy integral of the
+         !! POTENTIAL density `ms%rho_layer` at the uniform `[ocean.eos] p_ref`, which loses the
+         !! pressure dependence of the horizontal density gradient away from `p_ref`. Consulted
+         !! only by `form = "fv_mom6"` with `reconstruct_for_pressure = .false.` and a
+         !! pressure-dependent EOS (`wright`, `roquet_spv`); for `linear` the two coincide.
+         !! `wright` integrates analytically; `roquet_spv` uses a 5-point Boole rule (costlier).
       logical :: p_top_in_bc = .false.
-         !! Add the top-of-column load `multilayer_state_t%p_top` (Pa) to
-         !! the FV_MOM6 pressure-stack surface boundary condition:
-         !! `pa(nz+1) = rho_ref*g*eta_geo + p_top`.  Default `.false.` =>
-         !! `pa(nz+1) = rho_ref*g*eta_geo`, bit-identical to every run
-         !! before this knob existed.
-         !!
-         !! WHY IT IS NOT A DOUBLE COUNT.  A depth-uniform `p_top`
-         !! perturbs EVERY layer's `PFu` by the same `-(1/rho_0)*grad
-         !! p_top` (the theorem in `compute_fv_mom6_impl`'s docstring).
-         !! Under the MOM6 split (`[ocean.bt] bc_pgf_forcing`,
-         !! default) the depth mean of the layer PGF forces the barotropic
-         !! mode, so the `p_surf` part of `p_top` is shed from that
-         !! forcing as `g*grad(eta_ib)` and the `eta_forcing` seam carries
-         !! it once; the static `p_ice_ref` part cancels inside `pa(nz+1)`
-         !! against the datum-shifted `eta_geo`.  (The legacy split
-         !! subtracted the whole depth mean, so there the uniform piece
-         !! cancelled identically.)  On the UNSPLIT driver (`n_inner = 0`)
-         !! there is no seam, so this term is the load's ONLY path into
-         !! the momentum.
-         !!
-         !! What it buys where the load is LARGE (an ice-shelf draft,
-         !! `5e6 Pa`): `pa` is built as an anomaly about `rho_ref*g*z`,
-         !! and with the load cancelled inside `pa(nz+1)` against
-         !! `rho_ref*g*eta_geo` the whole stack stays `O(1e4 Pa)` instead
-         !! of `O(5e6 Pa)`, which shrinks the `h_neglect` face-divisor
-         !! leak by the same factor.
-         !!
-         !! FV_MOM6 ONLY (both the PCM and the `reconstruct_for_pressure`
-         !! branch) — `validate_config` refuses it for any other `form`,
-         !! which carries no `pa` stack to inject into.  Orthogonal to
-         !! `[ocean.psurf] in_eos`: that knob puts the same `p_top`
-         !! into the EOS's IN-SITU pressure ARGUMENTS, this one into the
-         !! PGF's pressure BOUNDARY CONDITION.  Either, both or neither.
-         !! `p_top` itself is produced today only by the `[ocean.psurf]`
-         !! seam, so with `enable = .false.` it is the zero array and this
-         !! knob is inert — a warning says so rather than leaving it
-         !! silent.
+         !! Add the top-of-column load `multilayer_state_t%p_top` (Pa) to the FV_MOM6 pressure-stack
+         !! surface BC: `pa(nz+1) = rho_ref*g*eta_geo + p_top`. Default `.false.` gives
+         !! `pa(nz+1) = rho_ref*g*eta_geo`. Not a double count: a depth-uniform `p_top` shifts every
+         !! layer's PFu by the same amount, and under the MOM6 split (`[ocean.bt] bc_pgf_forcing`)
+         !! its surface part is shed from the barotropic forcing and carried once by `eta_forcing`.
+         !! On the unsplit driver (`n_inner = 0`) this term is the load's only path to momentum.
+         !! FV_MOM6 only (PCM and `reconstruct_for_pressure` branches); `validate_config` refuses
+         !! other forms. Orthogonal to `[ocean.psurf] in_eos`. Inert with `[ocean.psurf] enable =
+         !! .false.` (a warning says so).
    end type ocean_pgf_config_t
    type :: ocean_eos_config_t
       character(len=16) :: eos = "linear"
-         !! Equation-of-state variant: "linear" (default, two-tracer),
-         !! "wright" (Wright 1997 rational), "roquet_spv" (Roquet et al.
-         !! 2015 specific-volume polynomial, polyTEOS10_75t, ΔS=24),
-         !! "roquet_rho" (Roquet et al. 2015 IN-SITU DENSITY polynomial,
-         !! polyTEOS10_55t, ΔS=32 — an independent fit of the same paper;
-         !! returns ρ directly with no 1/SV division, so it is cheaper
-         !! per point, but is NOT bit-identical to "roquet_spv" — the two
-         !! agree only to the paper's stated rms accuracy, ~1e-3 kg/m³
-         !! class).  Both "roquet_spv" and "roquet_rho" are incompatible
-         !! with the "fv_wright" PGF (fails loud at configure).  "teos10"
-         !! parses but is refused at configure (not implemented; the two
-         !! Roquet branches above ARE the TEOS-10 polynomial fits).
-         !!
-         !! Per-EOS cost.  One point evaluation: linear ~5 flops; Wright
-         !! ~20 flops + 1 division; Roquet ~130 flops, 2 sqrt, 2 divisions
-         !! (value only — `roquet_spv_value`; the derivatives cost as much
-         !! again and are computed only where a consumer uses them).  Where
-         !! it shows (global 1-degree, 5 days, one V100, FV-MOM6 in-situ
-         !! default): `ocean_pgf` 1.09 s linear, 1.88 s Wright (analytic),
-         !! 2.55 s Roquet (factored Boole); time loop 54.3 / 55.1 / 55.8 s.
-         !! On the CPU (gfortran) the gap is wider: `rho_layer` is ~7x
-         !! dearer under Roquet than Wright, and `benchmark_ale` (Roquet,
-         !! 8 steps) spends 4.9 s in `ocean_pgf` (33.1 s with the generic
-         !! Boole rule, 6.5 s factored but unvectorised).
+         !! Equation-of-state variant. `"linear"` (default, two-tracer), `"wright"` (Wright 1997
+         !! rational), `"roquet_spv"` (Roquet et al. 2015 specific-volume polynomial,
+         !! polyTEOS10_75t, dS=24), `"roquet_rho"` (Roquet et al. 2015 in-situ density polynomial,
+         !! polyTEOS10_55t, dS=32; no 1/SV division, agrees with `"roquet_spv"` only to the paper's
+         !! rms accuracy). Both Roquet variants are refused with the `"fv_wright"` PGF (fail-loud).
+         !! `"teos10"` parses but is refused at configure (not implemented).
       character(len=16) :: tfreeze_set = "seaice"
-         !! Named seawater freezing-point (liquidus) coefficient set for
-         !! `eos_freezing_point`, which evaluates the linear form
-         !!
-         !!   T_f = λ1·S + λ2 + λ3·p
-         !!
-         !! for every EOS variant (MOM6 keeps `TFREEZE_FORM = "LINEAR"`
-         !! as its default under any density branch).
-         !!
-         !!   * `"seaice"` (DEFAULT ⇒ bit-identical) — the SIS2/MOM6
-         !!     sea-ice liquidus, λ = (−0.054 °C/PSU, 0 °C,
-         !!     −7.53e-8 °C/Pa).  `T_f(35 PSU, 0 Pa) = −1.89 °C`.  This is
-         !!     the set the shipped sea-ice column model was ported and
-         !!     tested against.
-         !!   * `"isomip"` — the ISOMIP+ protocol liquidus (Asay-Davis et
-         !!     al. 2016, GMD 9, Table 4 p. 2483; consumed in their
-         !!     eq. (25) p. 2485), λ = (−0.0573 °C/PSU, 0.0832 °C,
-         !!     −7.53e-8 °C/Pa).  Required for an ice-shelf-cavity run
-         !!     claiming ISOMIP+ compliance, and the value the ice-shelf
-         !!     literature is unanimous on.
-         !!
-         !! WHY IT MATTERS.  At S = 34.5 the two sets differ by ~0.03 °C
-         !! — a few percent of a typical Antarctic thermal driving, and
-         !! enough to flip the SIGN of a basal melt rate over a 0.03 °C
-         !! band of ocean temperature.  A mistyped value is therefore a
-         !! fail-loud `validate_config` error, never a silent fallback.
-         !!
-         !! NAMED SETS ONLY, on purpose: λ1/λ2/λ3 are a fitted triple and
-         !! there is no free-form coefficient knob, so a configuration
-         !! cannot mix λ1 from one source with λ2 from another.  A
-         !! NONLINEAR liquidus (MOM6 `MILLERO_78`, a TEOS-10 polynomial)
-         !! is a different functional form and would arrive as its own
-         !! `form` selector at the documented seam in
-         !! `eos_freezing_point`, not as another member of this list.
-         !!
-         !! SCOPE: this is the OCEAN-side liquidus only — what
-         !! `eos_freezing_point` returns, i.e. the sea-surface freezing
-         !! temperature the frazil, frazil-uptake and basal-flux kernels
-         !! work against.  The SIS2 ice model's INTERNAL brine-pocket
-         !! liquidus slope (`ICE_DTF_DS`, `rdb_ice_enthalpy`) is baked
-         !! into its closed-form enthalpy<->temperature map and is NOT
-         !! switched here; under `"isomip"` the two therefore disagree by
-         !! ~0.03 °C.  The ISOMIP+ set is for ice-shelf-cavity work, where
-         !! the sea-ice column model is normally off.
+         !! Named freezing-point (liquidus) coefficient set for `eos_freezing_point`:
+         !! `T_f = lambda1*S + lambda2 + lambda3*p`, with lambda in degC/PSU, degC and degC/Pa.
+         !!   * `"seaice"` (default): SIS2/MOM6 sea-ice liquidus, lambda = (-0.054, 0, -7.53e-8).
+         !!   * `"isomip"`: ISOMIP+ liquidus (Asay-Davis et al. 2016, GMD 9, Table 4),
+         !!     lambda = (-0.0573, 0.0832, -7.53e-8). Required for ISOMIP+ ice-shelf-cavity runs.
+         !! The sets differ by ~0.03 degC at S = 34.5, enough to flip the sign of a basal melt
+         !! rate, so a bad value is a fail-loud `validate_config` error. Named sets only, so the
+         !! lambdas cannot mix sources. Ocean-side liquidus only: the SIS2 brine-pocket slope
+         !! (`ICE_DTF_DS`) is not switched, so the two disagree under `"isomip"`.
       real(wp) :: p_ref = 0.0_wp
-         !! Reference pressure (Pa, `>= 0`) at which the model's POTENTIAL
-         !! density `ms%rho_layer` is evaluated.  Default 0 (surface
-         !! density, σ₀) ⇒ bit-identical to every run before this knob
-         !! existed.  Read by the "wright" and "roquet_spv" variants;
-         !! "linear" has no pressure dependence and ignores it.
-         !!
-         !! HORIZONTALLY UNIFORM BY DESIGN — it is a scalar and must stay
-         !! one.  `rho_layer` is differenced ALONG a layer (the Montgomery
-         !! PGF, the FV-lite / FV-MOM6-PCM integrands) and VERTICALLY (the
-         !! vmix N² builders), so a reference pressure varying with (i,j)
-         !! would give two columns of identical water at the same depth
-         !! densities differing by `∂ρ/∂p·Δp` — a spurious along-layer
-         !! gradient and hence a spurious pressure gradient force.  A
-         !! spatially varying surface load goes to the IN-SITU builders via
-         !! `[ocean.psurf] in_eos`, never here.
-         !!
-         !! What it buys: the thermobaric state at which the effective
-         !! α/β are evaluated.  Near the freezing point at ice-shelf-cavity
-         !! pressures that matters, so a cavity or abyssal study is better
-         !! referenced to a representative depth (2.0e7 Pa ≈ 2000 dbar, the
-         !! usual σ₂ choice) than to the surface.
-         !!
-         !! Distinct from `[vcoord] rho_ref_pressure`, which references
-         !! the RHO / HYCOM target-density COORDINATE and the density-space
-         !! diagnostic remap.  For a density-coordinate run the two should
-         !! normally be set to the SAME value so coordinate and dynamics
-         !! agree on what "density" means; they are kept independent
-         !! because a diagnostic remap to a different reference is a
-         !! legitimate request.
+         !! Reference pressure (Pa, `>= 0`) at which the POTENTIAL density `ms%rho_layer` is
+         !! evaluated. Default 0 (surface density, sigma_0). Read by `"wright"` and `"roquet_spv"`;
+         !! `"linear"` ignores it. Must stay horizontally uniform: `rho_layer` is differenced along
+         !! layers (Montgomery PGF, FV integrands) and vertically (vmix N^2), so an (i,j)-varying
+         !! reference creates a spurious along-layer gradient. Spatially varying surface loads go
+         !! to `[ocean.psurf] in_eos`. A representative depth (e.g. 2.0e7 Pa, sigma_2) suits
+         !! cavity or abyssal studies. Distinct from `[vcoord] rho_ref_pressure`, which sets the
+         !! density-coordinate remap; keep them equal for a density-coordinate run.
       character(len=16) :: ts_convention = "pot_prac"
-         !! Meaning of the prognostic T/S tracers.
-         !!
-         !!   * `"pot_prac"` (DEFAULT ⇒ bit-identical) — potential
-         !!     temperature (degC) and practical salinity; the Roquet et al.
-         !!     (2015) variants convert to SR/CT internally.
-         !!   * `"cons_abs"` — Conservative Temperature and Absolute
-         !!     Salinity (the TEOS-10 pair, IOC/SCOR/IAPSO 2010).  The
-         !!     Roquet points take T as CT and S as SA directly (no SR
-         !!     factor, unit Jacobian); the heat-to-temperature conversion
-         !!     still uses `c_p` (it does NOT switch to TEOS-10 cp0 by
-         !!     itself -- OM3 runs CT/SA with `C_P = 3992`); the tracers
-         !!     are labelled `sea_water_conservative_temperature` /
-         !!     `sea_water_absolute_salinity`.
-         !!
-         !! `cons_abs` REQUIRES `eos` in {roquet_rho, roquet_spv}.  It is
-         !! supported with `[ocean.ice] enable`: the ice-ocean boundary
-         !! converts once (theta = pt_from_ct(SA, CT), SP = sp_from_sr(SA),
-         !! theta freezing point), so the ice stays theta/SP while the ocean
-         !! heat budget stays CT/SA.  It is refused (fail-loud) with
-         !! `[ocean.cavity_melt] enable` (its liquidus is undecided).
-         !!
-         !! The other consumers convert or are in the model convention:
-         !!   * a file `[ocean.zinit]` holding theta / SP
-         !!     (`input_convention = "pot_prac"`) is converted at read time,
-         !!     SA first then CT from SA;
-         !!   * `[ocean.bulk_flux]` evaluates its formulae on
-         !!     `theta = pt_from_ct(SA, CT)` of the surface layer (the only
-         !!     surface-side conversion; heat contents of the precipitation
-         !!     streams keep the model T with `c_p`);
-         !!   * the `[ocean.restore]` `restore_sst` / `restore_sss`
-         !!     targets are read IN the model convention (CT / SA; OM3
-         !!     restores toward a file variable that is already Absolute
-         !!     Salinity, and does not restore temperature);
-         !!   * the derived diagnostics `temperature_pt` / `salinity_sp`
-         !!     give theta / SP (CMOR `thetao` / `so`); `temperature` /
-         !!     `salinity` are CT / SA (`bigthetao` / `absso`).
-         !! Scalar/analytic initial conditions are interpreted IN the model
-         !! convention and are NOT converted.
+         !! Meaning of the prognostic T/S tracers. `"pot_prac"` (default): potential temperature
+         !! (degC) and practical salinity. `"cons_abs"`: Conservative Temperature and Absolute
+         !! Salinity (TEOS-10); requires `eos` in {roquet_rho, roquet_spv} and is refused fail-loud
+         !! with `[ocean.cavity_melt] enable`. Under `"cons_abs"`, theta/SP `[ocean.zinit]` files
+         !! are converted on read, `[ocean.restore]` targets are read in model convention,
+         !! `[ocean.bulk_flux]` uses theta = `pt_from_ct(SA, CT)`, and the `temperature_pt` /
+         !! `salinity_sp` diagnostics give theta/SP. Scalar and analytic ICs are not converted.
       character(len=16) :: tfreeze_form = "linear"
          !! Liquidus functional form for `eos_freezing_point`.
          !!
@@ -1873,24 +1535,13 @@ module rdb_config
          !! Hallberg 2000).  Required for stress-form viscosity on z* columns
          !! with vanished layers.  Default `.false.` ⇒ bit-identical.
       logical :: biharm_stress = .false.
-         !! Stress-tensor path only (fails loud without `stress_tensor`, with
-         !! `no_slip`, with `lateral_closure='leith_biharm'`, or with no
-         !! biharmonic coefficient configured, or with `nghost < 4`: the strain ->
-         !! Laplacian -> strain -> divergence chain is four cells deep, so a
-         !! decomposed run needs four ghost rows to stay decomposition-invariant):
-         !! fold the biharmonic into the
-         !! stress tensor (Griffies & Hallberg 2000) -
-         !! `sigma_xx = h_T(Kh e - Ah e2)`, `sigma_xy = h_q wet_q (Kh s - Ah s2)` with
-         !! `e2`/`s2` the strains of the stress-form Laplacian - so it is
-         !! thickness-weighted, coast-masked and momentum-conserving.
-         !! `Ah = max(max(nu_4, ah_vel_scale·Δ³), |S|(C_b Δ⁴ + Δ⁶ f|S|/(5V²)))`
-         !! (Smagorinsky terms need `smag_ah`; `|S|` is built square-then-
-         !! average; `nu_4` is the constant `AH`; `nu_4_bg`/`nu_4_max` are not
-         !! consulted), bounded jointly with the Laplacian: the Laplacian takes
-         !! its stability budget first and `Ah <= rho·r·Ah_max` with
-         !! `rho = 1 - Kh/(r Kh_max)` and `Ah_max` from the discrete stencil
-         !! (`bound_coef·0.5/(dt·D4)`).  The velocity-form add-on is skipped.
-         !! Default `.false.` ⇒ bit-identical.
+         !! Stress-tensor path only; fails loud without `stress_tensor`, with `no_slip`, with
+         !! `lateral_closure='leith_biharm'`, with no biharmonic coefficient, or with `nghost < 4`
+         !! (the strain -> Laplacian -> strain -> divergence chain is four cells deep). Folds the
+         !! biharmonic into the stress tensor (Griffies & Hallberg 2000): `sigma_xx = h_T(Kh e -
+         !! Ah e2)`, `sigma_xy = h_q wet_q (Kh s - Ah s2)`, thickness-weighted, coast-masked and
+         !! momentum-conserving. `Ah` is bounded jointly with the Laplacian, which takes its
+         !! stability budget first. Smagorinsky terms need `smag_ah`. Default `.false.`.
       logical :: kh_bg_at_points = .false.
          !! Stress-tensor path only (fails loud without `stress_tensor`):
          !! build the static Laplacian floor AT the T centres and AT the Bu
@@ -1964,18 +1615,11 @@ module rdb_config
          !! (harmonic when `stress_tensor`, biharmonic always when `nu_4 > 0`
          !! or Smag_AH).  Default 0.8; must be ≤ 1.
       logical :: bound_kh = .false.
-         !! MOM6 `BOUND_KH` analogue for the velocity-Laplacian paths:
-         !! per-face clamp of the harmonic viscosity to
-         !! `bound_coef·0.125/(dt·(1/dx²+1/dy²))` (~¼ of the forward-
-         !! Euler stability limit).  Prevents an over-large `nu_h` (or
-         !! flow-aware coefficient) from putting the frozen depth-mean
-         !! viscous forcing on the barotropic mode into the phase-
-         !! reversed ANTI-damping regime at grid scale, which pumps an
-         !! exponential rim-trapped barotropic mode via the split-RK2
-         !! Δu corrector (the 600² Lagrangian double-gyre blow-up).
-         !! Recommended `.true.` for any config where
-         !! `nu·dt·(1/dx²+1/dy²) ≳ 0.1`.  Default `.false.` ⇒
-         !! bit-identical.
+         !! MOM6 `BOUND_KH` analogue for the velocity-Laplacian paths: per-face clamp of the
+         !! harmonic viscosity to `bound_coef*0.125/(dt*(1/dx^2 + 1/dy^2))` (~1/4 of the
+         !! forward-Euler stability limit). Stops an over-large `nu_h` from anti-damping a
+         !! grid-scale rim-trapped barotropic mode. Recommended `.true.` when
+         !! `nu*dt*(1/dx^2 + 1/dy^2) >~ 0.1`. Default `.false.`.
       logical :: resoln_scaled_visc = .false.
          !! Resolution-scaled Laplacian viscosity (Hallberg 2013).  When
          !! `.true.` the dynamic Laplacian viscosity is multiplied by the
@@ -2143,42 +1787,14 @@ module rdb_config
 
       ! ---- Source of the thermal-expansion / haline-contraction pair ----
       character(len=8) :: buoyancy_coeffs = "constant"
-         !! Where the vmix closures take their α (thermal expansion) and
-         !! β (haline contraction) from — `"constant"` (DEFAULT) or
-         !! `"eos"`.  Parsed by `parse_buoyancy_coeffs`
-         !! (`rdb_ocean_vmix.F90`); keep the `allowed=` list and that
-         !! routine's `case` arms in lockstep.
-         !!
-         !!   * `"constant"` — the scalar `[ocean.ic] alpha_T` /
-         !!     `beta_S` off the EOS handle, whatever the active EOS is.
-         !!     Historical behaviour ⇒ **bit-identical** for every shipped
-         !!     input.  For `eos = "linear"` these ARE the true
-         !!     coefficients, so the setting is physically exact there.
-         !!   * `"eos"` — `eos_buoyancy_coeffs` evaluated per column /
-         !!     per interface from the ACTIVE equation of state
-         !!     (`α = −∂ρ/∂T`, `β = +∂ρ/∂S`, both analytic).  Under
-         !!     `eos = "linear"` it returns those same handle members
-         !!     bit-for-bit, so the two settings are byte-identical
-         !!     there — the knob only bites under a NONLINEAR EOS
-         !!     (`wright` / `roquet`).
-         !!
-         !! Routes THREE consumers: the KPP `B_0` surface buoyancy flux
-         !! in both passes of `vmix_kpp_overlay_impl` (and hence the
-         !! non-local γ gate, which switches on `B_0 < 0`), and the
-         !! double-diffusion density ratio `R_ρ = α·ΔT / β·ΔS` in
-         !! `vmix_split_ddiff_*_impl`.  Every OTHER α/β-like quantity on
-         !! the ocean path already tracks the active EOS: EPBL,
-         !! kappa-shear, tidal mixing, the isopycnal slopes and Redi go
-         !! through `eos_specvol_derivs`, while PP81's N², the convective
-         !! trigger, the wave speed and MLE difference `ms%rho_layer`
-         !! itself.
-         !!
-         !! Why it matters: seawater's thermal expansion collapses toward
-         !! zero near the freezing point and roughly doubles by 1000 dbar,
-         !! so under an ice shelf a constant α mis-sizes the melt-driven
-         !! buoyancy flux that sets the boundary layer.  `validate_config`
-         !! WARNS (does not refuse) on cavity melt × nonlinear EOS ×
-         !! `"constant"`.
+         !! Source of alpha (thermal expansion) and beta (haline contraction) for the vmix closures
+         !! (parsed by `parse_buoyancy_coeffs`, `rdb_ocean_vmix.F90`; keep `allowed=` and its
+         !! `case` arms in lockstep). `"constant"` (default): scalar `[ocean.ic] alpha_T`/`beta_S`,
+         !! whatever the EOS. `"eos"`: per column and interface from the active EOS
+         !! (`alpha = -d rho/dT`, `beta = +d rho/dS`). The two are identical under `eos = "linear"`,
+         !! so the knob bites only for a nonlinear EOS. Routes the KPP `B_0` surface buoyancy flux
+         !! and the double-diffusion density ratio. Under ice-shelf cavity melt with a nonlinear
+         !! EOS, `"constant"` mis-sizes the melt buoyancy flux, and `validate_config` WARNS.
    end type ocean_vmix_config_t
    type :: ocean_vdiff_config_t
       !! Backward-Euler vertical-friction solver knobs (`[ocean.vdiff]`).
@@ -2214,22 +1830,13 @@ module rdb_config
          !! height above the bed), and the glue's HBBL when
          !! `[ocean.bdrag] hbbl = 0`.
       logical :: implicit_top_drag = .false.
-         !! Fold the ICE-SHELF TOP drag into the vdiff `k = nz` DIAGONAL
-         !! (`[ocean.tdrag]`'s mirror of `implicit_drag`) instead of
-         !! the explicit pre-solve add.  The wind stress already owns
-         !! that row's RHS; a drag is a diagonal term, so the two
-         !! compose — but on a face the ice covers, the wind RHS is
-         !! MASKED OFF here (there is no atmosphere under a shelf).
-         !! That masking is now BELT AND BRACES and kept deliberately:
-         !! the cover mask zeroes the `tau` pair at its source, so the
-         !! factor multiplies zero, and it stays so the fold is correct
-         !! STANDALONE if a later forcing path ever writes `tau` after
-         !! the configure-time mask.
-         !! Requires `[ocean.tdrag] enable`; mutually exclusive with
-         !! `[ocean.tdrag] implicit` (both would damp the top layer)
-         !! and with `htbl > 0` (the fold is one `k = nz` rate and
-         !! cannot represent a distributed band).  All fail loud at
-         !! configure.  Default `.false.` ⇒ bit-identical.
+         !! Fold the ICE-SHELF TOP drag into the vdiff `k = nz` diagonal (the `[ocean.tdrag]`
+         !! mirror of `implicit_drag`) instead of the explicit pre-solve add. On a face the ice
+         !! covers, the wind-stress RHS is masked off (no atmosphere under a shelf); that mask is
+         !! kept deliberately as belt and braces, so the fold stays correct standalone. Requires
+         !! `[ocean.tdrag] enable`. Mutually exclusive with `[ocean.tdrag] implicit` (both would
+         !! damp the top layer) and with `htbl > 0` (one `k = nz` rate cannot represent a
+         !! distributed band). All fail loud at configure. Default `.false.`.
       logical :: hvel_harmonic = .false.
          !! Which MOM6 face-thickness branch `hvel_mom6` builds (MOM6
          !! `HARMONIC_VISC`).  `.false.` (MOM6's default): arithmetic face
@@ -2239,21 +1846,13 @@ module rdb_config
          !! the harmonic branch (harmonic thickness, upwind-arithmetic blend
          !! gated by `hvel_upwind`) — the historical `hvel_mom6`.
       logical :: bbl_glue = .true.
-         !! DEFAULT ON (2026-10; `.false.` restores the explicit / folded
-         !! bed drag).  MOM6 `BOTTOMDRAGLAW`: the bottom drag lives in the vertical
-         !! viscosity.  MOM6 `set_viscous_BBL` computes, per face and once
-         !! per outer step, the BBL viscosity `kv_bbl = sqrt(CDRAG)·u*·
-         !! bbl_thick` (`u*` from the HBBL-mean speed under the quadratic
-         !! law, `sqrt(CDRAG)·DRAG_BG_VEL` under the linear one) and the
-         !! rotation/stratification-limited `bbl_thick` (KW99); the
-         !! momentum solve then raises the interface viscosity by
-         !! `(kv_bbl − KV)·botfn` near the bed and takes the bed row as the
-         !! piston `kv_bbl/(min(hvel₁/2, bbl_thick))`, which REPLACES the
-         !! explicit / folded bed drag.  The drag law and its parameters
-         !! come from `[ocean.bdrag]` (`form`, `cd` or `r`, `hbbl` —
-         !! falling back to `hbbl_visc` when 0 — `bg_vel`,
-         !! `bbl_thick_min`); with no drag configured the glue is inert.
-         !! Requires `hvel_mom6` (fail-loud at configure).
+         !! MOM6 `BOTTOMDRAGLAW`: the bottom drag lives in the vertical viscosity. Default `.true.`;
+         !! `.false.` restores the explicit / folded bed drag. MOM6's `set_viscous_BBL` gives
+         !! `kv_bbl = sqrt(CDRAG)*u_star*bbl_thick` per face once per outer step; the momentum
+         !! solve raises interface viscosity by `(kv_bbl - KV)*botfn` near the bed and sets the bed
+         !! row to the piston `kv_bbl/min(hvel_1/2, bbl_thick)`. Drag law and parameters come from
+         !! `[ocean.bdrag]` (`form`, `cd` or `r`, `hbbl`, `bg_vel`, `bbl_thick_min`); inert with no
+         !! drag configured. Requires `hvel_mom6` (fail-loud at configure).
       real(wp) :: bbl_piston = 3.0e-4_wp
          !! Historical constant BBL piston velocity (m/s), `kv_bbl =
          !! bbl_piston·hbbl_visc`: read only by a hand-built vdiff slot
@@ -2970,35 +2569,14 @@ module rdb_config
       logical :: enable = .false.
          !! Master switch (default off => bit-identical).
       logical :: in_eos = .false.
-         !! Include the surface load in the EOS's **IN-SITU** pressure
-         !! arguments, as the top-of-column pressure `p_top`
-         !! (`multilayer_state_t%p_top`): a hydrostatic pressure that used
-         !! to start at 0 Pa at the free surface starts at `p_top(i,j)`
-         !! instead.  Default `.false.` => `p_top` stays the zero array and
-         !! every EOS evaluation is bit-identical.  This is the E3 seam for
-         !! ice-shelf cavities, where 1e6-2e7 Pa of ice load makes the p=0
-         !! assumption a systematic ~4-5 kg/m^3 density error under a
-         !! nonlinear EOS.
-         !!
-         !! IN-SITU ONLY.  It deliberately does NOT touch `ms%rho_layer`,
-         !! which is a POTENTIAL density at the horizontally uniform
-         !! `[ocean.eos] p_ref` — offsetting a potential-density
-         !! reference per column would manufacture an along-layer density
-         !! gradient (see that knob's docstring).  The N² builders inherit
-         !! `rho_layer` and are therefore unaffected and self-consistent.
-         !!
-         !! v1 reaches exactly ONE consumer: the FV_WRIGHT Picard column
-         !! sweep (`[ocean.pgf] form="fv_wright"`), the only in-situ EOS
-         !! pressure in the dyn core today.  With any other PGF form and
-         !! none of the closures below enabled the knob is INERT — a
-         !! rank-0 warning says so rather than leaving it silent.  The
-         !! closures that build their OWN surface-relative hydrostatic
-         !! pressure have NOT been ported, so `validate_config` REFUSES
-         !! `in_eos = .true.` together with any of them (EPBL,
-         !! kappa-shear, tidal mixing, Redi, isopycnal slopes, sea ice,
-         !! and the PGF in-layer reconstruction) rather than run a
-         !! silently inconsistent pressure.  Requires `enable = .true.`
-         !! (the load itself comes from `sf%p_surf`).
+         !! Include the surface load in the EOS's IN-SITU pressure arguments, as the top-of-column
+         !! pressure `p_top` (`multilayer_state_t%p_top`): the hydrostatic pressure starts at
+         !! `p_top(i,j)` instead of 0 Pa. Default `.false.`. Matters under ice-shelf cavities, where
+         !! 1e6-2e7 Pa of ice load otherwise biases a nonlinear EOS. In-situ only: `ms%rho_layer`
+         !! (at `[ocean.eos] p_ref`) is untouched. v1 reaches one consumer, the `fv_wright` Picard
+         !! sweep; otherwise inert (rank-0 warning). `validate_config` refuses `in_eos = .true.`
+         !! with any closure that builds its own surface-relative pressure (e.g. EPBL, Redi,
+         !! sea ice). Requires `enable = .true.`.
       real(wp) :: p_surf_const = 0.0_wp
          !! Uniform atmospheric surface pressure (Pa) seeded into
          !! `sf%p_surf_atm` at configure.  A UNIFORM load is provably inert
@@ -3011,22 +2589,14 @@ module rdb_config
          !! file-driven load needs a `register_tag` entry, not new reader
          !! machinery.
       logical :: ice_load = .false.
-         !! Sea-ice + snow MASS loading of the surface pressure:
-         !! `p_surf = (the configure-time seed, p_surf_const) + g*(rho_i*vice + rho_s*vsno)`
-         !! (cell-mean ice and snow volumes of the CICE-port aggregates; Campin et al. 2008
-         !! "levitating" sea ice with its weight on the ocean, Adcroft et al. 2019).  A FULL
-         !! OVERWRITE of `sf%p_surf` once per outer step, sent through the `eta_forcing` seam.  The
-         !! thermodynamic change of the load follows the DELIVERY of the fresh water the ice
-         !! exchanged with the ocean (thermo cadence), so the load and the water change on the same
-         !! outer step; the ice's DRIFT moves no water and reaches the load on the step the
-         !! transport moves it (holding it to the next delivery grew a grid-scale ice-ocean
-         !! oscillation in weak ice).  Required `.true.`
-         !! by `[ocean.forcing] freshwater = "mass"` with `scheme = "cice"` (otherwise growing ice
-         !! removes its water from under the ice only and drives a spurious flow), and refused
-         !! WITHOUT mass (under `"none"`/`"virtual"` no water leaves, so a load would depress the
-         !! sea surface under the ice for nothing).  Requires `enable = .true.` and
-         !! `[ocean.ice] scheme = "cice"`.  It adds ONLY the ice weight: the atmosphere's
-         !! pressure joins `p_surf` solely through `atm_load`.  Default off => bit-identical.
+         !! Sea-ice + snow MASS loading of the surface pressure: `p_surf = p_surf_const +
+         !! g*(rho_i*vice + rho_s*vsno)` (cell-mean CICE-port volumes; Campin et al. 2008; Adcroft
+         !! et al. 2019). Overwrites `sf%p_surf` once per outer step via the `eta_forcing` seam.
+         !! The load changes with the fresh-water delivery (thermo cadence); ice drift moves no
+         !! water and updates the load on the transport step. Required with `[ocean.forcing]
+         !! freshwater = "mass"` and `scheme = "cice"`, and refused without mass (no water would
+         !! leave under `"none"`/`"virtual"`). Requires `enable = .true.` and `[ocean.ice] scheme`
+         !! = `"cice"`. The atmosphere joins only via `atm_load`. Default `.false.`.
       logical :: atm_load = .false.
          !! Add the bulk forcing's sea-level pressure (`p_surf_atm = psl`, Pa) to `p_surf`:
          !! `p_surf = p_surf_atm [+ ice weight]`, i.e. the atmosphere's inverse barometer (~1 cm per
@@ -3049,36 +2619,15 @@ module rdb_config
          !! seam-exchanged load).  Ignored without `ice_load`.
    end type ocean_psurf_config_t
    type :: ocean_cavity_dyn_config_t
-      !! Static ice-shelf cavity GEOMETRY (`[ocean.cavity_dyn]`,
-      !! Phase 5.1).  A prescribed, time-constant ice draft `z_draft(i,j)`
-      !! (m, positive DOWN — the depth of the ice base below `z = 0`) is
-      !! laid over the bed and absorbed into the barotropic DATUM:
-      !!
-      !!     bt_H_ref = b - z_draft      (was: bt_H_ref = b)
-      !!
-      !! so the column starts with `bt_eta = sum(h_layer) - bt_H_ref = 0`
-      !! under the shelf and every consumer of the water-column thickness
-      !! `D = bt_H_ref + bt_eta` is correct without its own cavity branch.
-      !! This is Losch (2008) §2.1's convention verbatim ("the
-      !! 'sea-surface height' eta is the deviation from the 'reference'
-      !! ice-shelf draft h"), not a divergence from it.
-      !!
-      !! The isostatic load `p_ice_ref = rho_ref*GRAVITY*z_draft` (Pa) is
-      !! built at configure and assembled into the top-of-column pressure
-      !!
-      !!     ms%p_top = metrics%p_ice_ref + sf%p_surf
-      !!
-      !! whose consumers are the FV_MOM6 surface BC
-      !! (`[ocean.pgf] p_top_in_bc`, REQUIRED unless the draft is
-      !! uniform) and the in-situ EOS pressure (`[ocean.psurf]
-      !! in_eos`).  The load is deliberately NOT added to `sf%p_surf`:
-      !! the datum `bt_H_ref = b - z_draft` already carries its whole
-      !! barotropic effect, and `eta_ib` is built from the assembled
-      !! `sf%p_surf`, so only the load ANOMALY belongs on that seam.
-      !!
-      !! `enable = .false.` (default) keeps `z_draft` at its `(1,1)`
-      !! placeholder, `bt_H_ref = b`, and every path bit-identical.
-      !! Knob table: `docs/generated_nml_knobs.md`.
+      !! Static ice-shelf cavity GEOMETRY (`[ocean.cavity_dyn]`). A prescribed, time-constant ice
+      !! draft `z_draft(i,j)` (m, positive DOWN, the ice-base depth below `z = 0`) is laid over the
+      !! bed and absorbed into the barotropic datum, `bt_H_ref = b - z_draft`, so the column starts
+      !! at `bt_eta = 0` under the shelf (Losch 2008 §2.1). The isostatic load
+      !! `p_ice_ref = rho_ref*GRAVITY*z_draft` (Pa) is assembled into `ms%p_top = p_ice_ref +
+      !! sf%p_surf`, read by the FV_MOM6 surface BC (`[ocean.pgf] p_top_in_bc`, required unless the
+      !! draft is uniform) and by `[ocean.psurf] in_eos`. It is not added to `sf%p_surf`, since the
+      !! datum already carries its barotropic effect. `enable = .false.` (default) keeps `z_draft`
+      !! at its `(1,1)` placeholder and `bt_H_ref = b`.
       logical :: enable = .false.
          !! Master switch.  Requires the ocean multilayer path, the split
          !! solver, `[ocean.pgf] form="fv_mom6"`, `vcoord_type` in
@@ -3087,16 +2636,11 @@ module rdb_config
          !! and `gfs_scale /= 1` (every one of those fails loud at
          !! configure, naming the knob and the reason).
       character(len=32) :: draft_config = "none"
-         !! Analytic draft shape.  `"none"` (default): `z_draft = 0`
-         !! everywhere — the identity, even with `enable = .true.`.
-         !! `"flat"`: uniform `draft_depth` inside the shelf box
-         !! `[draft_x0, draft_x1] x [draft_y0, draft_y1]`, 0 outside (the
-         !! open ocean beyond the calving front at `draft_x1`).
-         !! `"linear"`: `z_draft = draft_depth + draft_slope*(x - draft_x0)`
-         !! inside the same box, clipped at 0 below.  `"file"`: a static
-         !! 2-D NetCDF draft — NOT implemented (fails loud); the
-         !! MPI-correct static-2-D reader is a later slice, and it is the
-         !! only route to an ISOMIP+ draft, which has no analytic form
+         !! Analytic draft shape. `"none"` (default): `z_draft = 0` everywhere, the identity.
+         !! `"flat"`: uniform `draft_depth` inside the shelf box `[draft_x0, draft_x1] x [draft_y0,
+         !! draft_y1]`, 0 outside. `"linear"`: `z_draft = draft_depth + draft_slope*(x - draft_x0)`
+         !! inside the same box, clipped at 0 below. `"file"` is NOT implemented (fails loud); a
+         !! static 2-D NetCDF reader is a later slice and the only route to an ISOMIP+ draft
          !! (Asay-Davis et al. 2016 §3.1.1).
       character(len=32) :: draft_source = "draft"
          !! What the draft is prescribed FROM.  `"draft"` (default): the
@@ -3148,22 +2692,12 @@ module rdb_config
          !! default is the ISOMIP+ geometry file's own spelling
          !! (Asay-Davis et al. 2016 Sect. 3.3).
       character(len=16) :: draft_sign = "depth"
-         !! `draft_config="file"`: the SIGN CONVENTION of the file values.
-         !! There is no default that guesses from the data — the two
-         !! conventions differ by the whole ice load, and a field that is
-         !! partly open water (zeros) is indistinguishable by inspection.
-         !!
-         !!   * `"depth"` / `"positive_down"` (default) — the values ARE
-         !!     the ice-base depth, `>= 0`, Roundabout's own convention.
-         !!   * `"elevation"` / `"positive_up"` — the values are the
-         !!     ice-base ELEVATION `z_d`, `<= 0` under a floating shelf.
-         !!     Negated on load.  **This is what the ISOMIP+ geometry file
-         !!     needs**: its `iceDraft` is "the elevation of the
-         !!     ice-ocean interface (z_d)".
-         !!
-         !! A file in the wrong convention produces a negative depth and
-         !! is caught fail-loud by the existing non-negativity check, not
-         !! silently accepted.
+         !! `draft_config="file"`: SIGN CONVENTION of the file values. No default guesses it, since
+         !! the two conventions differ by the whole ice load and open-water zeros look alike.
+         !!   * `"depth"` / `"positive_down"` (default): values are the ice-base depth, `>= 0`.
+         !!   * `"elevation"` / `"positive_up"`: values are the ice-base elevation `z_d`, `<= 0`
+         !!     under a shelf, negated on load. The ISOMIP+ geometry file (`iceDraft`) needs this.
+         !! A wrong convention gives negative depths, caught fail-loud by the non-negativity check.
       real(wp) :: h_min_cavity = 10.0_wp
          !! GROUNDING cutoff (m): a column whose water thickness
          !! `b - z_draft` is below this is LAND — it goes through the same
@@ -3181,73 +2715,37 @@ module rdb_config
          !! Ice density (kg/m^3), consulted ONLY by
          !! `draft_source = "thickness"`.
       logical :: trim_ic_for_p_surf = .false.
-         !! Trim the INITIAL column under the ice so it is at rest (MOM6
-         !! `TRIM_IC_FOR_P_SURF`, `trim_for_ice`).  The load
-         !! `p_ice_ref = rho_ref*g*z_draft` is the displaced weight at the
-         !! REFERENCE density; a stratified column's displaced water weighs
-         !! `g*int_{-z_draft}^{0} rho dz`, and the difference is a depth-
-         !! uniform bottom-pressure gradient the MOM6 barotropic split
-         !! (`[ocean.bt] bc_pgf_forcing`) adjusts to.  With the knob on,
-         !! the load is kept (the ice MASS is what is prescribed) and each
-         !! loaded column's initial top is moved to the depth `s` where
-         !! `g*int_{-s}^{0} rho dz = p_ice_ref`, i.e. an initial
-         !! `eta = z_draft - s` (a few cm under ISOMIP+ COLD), with T/S
-         !! then evaluated at the trimmed layer centres.  Closed form, exact at
-         !! the discrete FV interfaces: requires `[ocean.eos]
-         !! eos="linear"` and `[ocean.zinit] enable, source="linear"`
-         !! (the analytic profile is what defines `rho` above the ice
-         !! base); anything else fails loud.  Default off => bit-identical.
+         !! Trim the INITIAL column under the ice so it is at rest (MOM6 `TRIM_IC_FOR_P_SURF`).
+         !! `p_ice_ref = rho_ref*g*z_draft` is the displaced weight at the reference density, but a
+         !! stratified column's displaced water weighs `g*int rho dz`; the difference is a
+         !! depth-uniform bottom-pressure gradient. With the knob on, the load is kept and each
+         !! loaded column's initial top moves to the depth `s` where `g*int_{-s}^{0} rho dz =
+         !! p_ice_ref`, so `eta = z_draft - s`, and T/S are evaluated at the trimmed layer centres.
+         !! Closed form, exact at the discrete FV interfaces. Requires `[ocean.eos] eos="linear"`
+         !! and `[ocean.zinit] enable, source="linear"`; else fails loud. Default `.false.`.
    end type ocean_cavity_dyn_config_t
 
    type :: ocean_cavity_melt_config_t
-      !! Ice-shelf basal-melt THERMODYNAMICS (`[ocean.cavity_melt]`,
-      !! Phase 2b).  The three-equation interface of Holland & Jenkins
-      !! (1999), solved once per thermo step on every ice-covered column
-      !! and delivered to the ocean as two OWNED surface-flux components
-      !! (`heat_cavity`, `salt_cavity`).
-      !!
-      !! GEOMETRY IS A DIFFERENT GROUP.  The draft, the cover mask and
-      !! the barotropic datum are `[ocean.cavity_dyn]`'s, and this
-      !! group REQUIRES it: without a draft there is no interface to melt
-      !! and `cover_frac` is identically zero.  The split is the
-      !! per-concern sub-input convention, and it is also the honest
-      !! one — a datum-only cavity run is a legitimate configuration.
-      !!
-      !! VIRTUAL OR REAL MASS — `freshwater` picks (Phase 3).
-      !! `"virtual"` (default, bit-identical) delivers the meltwater as a
-      !! virtual salt flux at fixed column mass; `"mass"` adds the real
-      !! Boussinesq volume to the top layer and lets the dilution happen
-      !! by itself.  See that knob, and
-      !! `docs/CAPABILITIES_AND_LIMITATIONS.md`.
-      !!
-      !! `enable = .false.` (default) ⇒ no slot arrays, no kernel, no
-      !! component written, byte-identical.  Knob table:
-      !! `docs/generated_nml_knobs.md`.
+      !! Ice-shelf basal-melt THERMODYNAMICS (`[ocean.cavity_melt]`). The three-equation interface
+      !! of Holland & Jenkins (1999), solved once per thermo step on every ice-covered column and
+      !! delivered as two owned surface-flux components (`heat_cavity`, `salt_cavity`).
+      !! Geometry (draft, cover mask, barotropic datum) is `[ocean.cavity_dyn]`'s, and this group
+      !! requires it: without a draft there is no interface to melt.
+      !! `freshwater` picks the meltwater treatment: `"virtual"` (default) gives a virtual salt flux
+      !! at fixed column mass; `"mass"` adds real Boussinesq volume to the top layer.
+      !! `enable = .false.` (default) allocates nothing and writes no component.
       logical :: enable = .false.
-         !! Master switch.  Requires `[ocean.cavity_dyn] enable`,
-         !! `[ocean.eos] tfreeze_set="isomip"` and
-         !! `[ocean.forcing] enable_components`; mutually exclusive
-         !! with atmospheric surface forcing (wind stress, surface
-         !! restoring, shortwave penetration, the uniform scalar
-         !! `q_heat`/`q_salt`) until the per-cell cover mask lands, and
-         !! with sea ice.  Every one of those fails loud at configure,
-         !! naming the knob and the follow-up.  `[ocean.psurf]`
-         !! composes freely: the liquidus reads the ASSEMBLED
-         !! `ms%p_top = p_ice_ref + sf%p_surf`, so an atmospheric load
-         !! under the shelf depresses the freezing point with no extra
-         !! wiring.
+         !! Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"`
+         !! and `[ocean.forcing] enable_components`. Mutually exclusive with atmospheric surface
+         !! forcing (wind stress, surface restoring, shortwave penetration, uniform
+         !! `q_heat`/`q_salt`) until the per-cell cover mask lands, and with sea ice. All fail loud.
+         !! `[ocean.psurf]` composes freely: the liquidus reads the assembled `ms%p_top`.
       character(len=32) :: exchange_law = "const_gamma"
-         !! Turbulent exchange-velocity law.  `"const_gamma"` (default)
-         !! is `gamma = Gamma*u*` — Jenkins, Nicholls & Corr (2010)
-         !! eqs. (1),(2),(5) p. 2300 and the ISOMIP+ form.  `"hj99"` is
-         !! Holland & Jenkins (1999) eqs. (14)-(18) p. 1792 (needs a
-         !! non-zero Coriolis parameter under the cover).  `"yung25"` is
-         !! Yung et al. (2025) "StratFeedback" eqs. (7)-(8) p. 5832.
-         !! Every other name the kernel's enum reserves
-         !! (`jenkins91`, `rosevear22`, `vt19`, `mk18`, `burchard22`,
-         !! `jenkins21`) PARSES but is refused at configure naming
-         !! `CAVITY_MELT_NOT_IMPLEMENTED` — a reserved law and a typo
-         !! must stay distinguishable.
+         !! Turbulent exchange-velocity law. `"const_gamma"` (default): `gamma = Gamma*u*`, Jenkins,
+         !! Nicholls & Corr (2010) eqs. (1), (2), (5), and the ISOMIP+ form. `"hj99"`: Holland &
+         !! Jenkins (1999) eqs. (14)-(18), needs non-zero Coriolis under the cover. `"yung25"`: Yung
+         !! et al. (2025) eqs. (7)-(8). The reserved names `jenkins91`, `rosevear22`, `vt19`,
+         !! `mk18`, `burchard22`, `jenkins21` parse but are refused (`CAVITY_MELT_NOT_IMPLEMENTED`).
       real(wp) :: gamma_t = 2.2e-2_wp
          !! Dimensionless heat-transfer coefficient `Gamma_T` of
          !! `gamma_t = Gamma_T*u*`.  ISOMIP+ starting guess, Asay-Davis
@@ -3313,58 +2811,29 @@ module rdb_config
          !! column violating it is COUNTED and given zero melt, not
          !! guessed at.
       real(wp) :: far_field_depth = 10.0_wp
-         !! Thickness (m) below the ice base over which the far-field
-         !! `(T, S, u, v)` are thickness-averaged, with a partial last
-         !! layer.  **Metres, deliberately, never "layer nz".**  The melt
-         !! rate is roughly linear in the thermal driving it is handed,
-         !! and how far from the ice that was sampled is the dominant
-         !! resolution artefact in the subject (Gwyther et al. 2020;
-         !! Burchard et al. (2022) Table 2 p. 15 — the all-bulk error
-         !! GROWS under refinement; Yung et al. (2026) p. 2074).  No
-         !! protocol prescribes a value; 10 m is this repository's
-         !! default and it must be held FIXED across any
-         !! vertical-coordinate comparison, or the comparison measures
-         !! the sampling depth instead.
+         !! Thickness (m) below the ice base over which the far-field `(T, S, u, v)` are
+         !! thickness-averaged, with a partial last layer. Metres, never "layer nz": the melt rate
+         !! is roughly linear in the thermal driving, and sampling distance is the dominant
+         !! resolution artefact (Gwyther et al. 2020; Burchard et al. 2022). No protocol prescribes
+         !! a value; 10 m is the repository default and must stay fixed across any
+         !! vertical-coordinate comparison, or the comparison measures the sampling depth.
       character(len=16) :: freshwater = "virtual"
-         !! How the meltwater reaches the ocean.
-         !!
-         !! `"virtual"` (**default ⇒ bit-identical**) — no mass moves.
-         !! The dilution is emulated at FIXED column mass by the exact
-         !! fixed-mass equivalent salt flux `-m*(S_far - s_ice)`
-         !! (derivation in `rdb_ocean_cavity_flux`'s module docstring).
-         !!
-         !! `"mass"` — the meltwater is a REAL Boussinesq VOLUME source
-         !! on the top layer, `dh = m*dt/rho_0`, and the salinity falls
-         !! by dilution on its own.  The virtual salt flux is then NOT
-         !! also applied to the tracer (that would double-count); it is
-         !! RETAINED in the assembled `Q_salt` solely as the surface
-         !! buoyancy forcing KPP/EPBL read for `B_0`, and removed again
-         !! from salinity (and from the pseudo-salt mirror) by the same
-         !! in-stage kernel that adds the volume.  The top layer's heat
-         !! additionally gains the enthalpy of the added water,
-         !! `m*c_w*T_b`.
-         !!
-         !! `"mass"` is refused (fail loud, naming the follow-up)
-         !! together with dynamic wet/dry and with a windowed
-         !! tracer-advection ratio > 1.
+         !! How the meltwater reaches the ocean. `"virtual"` (default): no mass moves; dilution is
+         !! emulated at fixed column mass by the exact salt flux `-m*(S_far - s_ice)` (derivation
+         !! in `rdb_ocean_cavity_flux`'s module docstring). `"mass"`: a real Boussinesq volume
+         !! source on the top layer, `dh = m*dt/rho_0`, and salinity falls by dilution. The virtual
+         !! salt flux is then kept only as the surface buoyancy forcing for `B_0` and removed from
+         !! salinity by the same kernel; the top layer also gains the enthalpy `m*c_w*T_b`. Refused
+         !! fail-loud with dynamic wet/dry and with `dt_tracer_advect_ratio > 1`.
       character(len=32) :: volume_compensation = "none"
-         !! What to do with the volume `freshwater="mass"` adds to a
-         !! CLOSED domain.  Requires `freshwater="mass"`.
-         !!
-         !! `"none"` (default) — nothing; the domain fills up.  Correct
-         !! for a short run and for a domain with an open boundary that
-         !! can pass the volume out.
-         !!
-         !! `"uniform_open_ocean"` — each thermo step the
-         !! domain-integrated melt volume is removed again, spread
-         !! UNIFORMLY (per unit area) over the wet cells the ice does
-         !! NOT cover, each parcel carrying that cell's own T and S so
-         !! no concentration there is changed.  Tracked as a mass, salt
-         !! and heat SINK in all three console budgets.  This is the
-         !! sea-level compensation ISOMIP+ Sect. 3.1.3 allows for the
-         !! closed Ocean3/4 domains; Ocean0-2 have a restoring sponge
-         !! that does not remove volume, so without it their cavity
-         !! fills at metres per year.
+         !! Handling of the volume `freshwater="mass"` adds to a CLOSED domain. Requires
+         !! `freshwater="mass"`. `"none"` (default): nothing; the domain fills up. Correct for a
+         !! short run or a domain with an open boundary that can pass the volume out.
+         !! `"uniform_open_ocean"`: each thermo step the domain-integrated melt volume is removed,
+         !! spread uniformly per unit area over the wet cells the ice does not cover, each parcel
+         !! carrying that cell's own T and S. Tracked as a mass, salt and heat sink in the console
+         !! budgets. This is the sea-level compensation ISOMIP+ Sect. 3.1.3 allows for closed
+         !! Ocean3/4 domains; Ocean0-2 have a restoring sponge, so without it their cavity fills.
    end type ocean_cavity_melt_config_t
 
    type :: ocean_continuity_config_t
@@ -3396,35 +2865,20 @@ module rdb_config
          !! (adds the missing O(CFL) term).  Fixes the dt-sensitive
          !! near-bed mass residual at steep shelf breaks.
       logical :: positive_definite = .false.
-         !! Positive-definite continuity (MOM6-prevention + Roundabout-conservation).
-         !! When `.true.` the split layer continuity guarantees every layer
-         !! stays `>= h_lim` after each direction pass — the PPM reconstruction
-         !! edges are floored at `2·h_lim` (P1, MOM6's positive-definite
-         !! PPM) and (P2, later) the per-donor outfluxes are scaled down
-         !! (never thickness-inflated ⇒ zero mass created).  `h_lim` is derived
-         !! at setup: `angstrom_h` on VCOORD_LAGRANGIAN, else 0 (⇒ the floor is
-         !! inert on non-Lagrangian coords).  Default `.false.` ⇒ untaken
-         !! branches only ⇒ bit-identical.  Fail-loud composed with
-         !! `[ocean.wetdry] enable` (that module owns its own barotropic
-         !! limiter; composition deferred).
+         !! Positive-definite continuity. When `.true.`, the split layer continuity keeps every
+         !! layer `>= h_lim` after each direction pass: PPM edges are floored at `2*h_lim`, and
+         !! per-donor outfluxes are scaled down (never inflated, so no mass is created). `h_lim` is
+         !! `angstrom_h` on VCOORD_LAGRANGIAN, else 0 (floor inert on non-Lagrangian coords).
+         !! Default `.false.`. Fail-loud with `[ocean.wetdry] enable` (composition deferred).
       logical :: renorm_consistent_flux = .true.
-         !! Continuous flux model in the `uhbt`/`vhbt` Newton
-         !! renormalisation (see `continuity_t%renorm_consistent_flux`):
-         !! a layer whose upwind donor flips under the barotropic
-         !! correction carries `(u0 + du)·h_face(new donor)` instead of the
-         !! historical `flux0 + du·h_face(new donor)`, which jumps by
-         !! `u0·(h_new − h_old)` at the flip and leaves the solve with no
-         !! root when `uhbt` falls in the gap — a wrong-sign layer
-         !! transport, an O(η) mismatch between the layer and barotropic
-         !! free surfaces at every thickness jump (a sigma layer over a
-         !! bathymetric step), and an exponentially pumped barotropic
-         !! grid-scale mode under `pred_corr` (finding B of the
-         !! vertical-coordinate stability matrix).  Newton is bracketed by
-         !! bisection (MOM6 `zonal_flux_adjust`).  Default `.true.`
-         !! (MOM6 behaviour, maintainer decision 2026-09-22); it is
-         !! bit-identical to the historical model on every face where no
-         !! donor flips.  `.false.` restores the historical discontinuous
-         !! model.  Ignored by the wet/dry single-step form.
+         !! Continuous flux model in the `uhbt`/`vhbt` Newton renormalisation (see
+         !! `continuity_t%renorm_consistent_flux`). A layer whose upwind donor flips under the
+         !! barotropic correction carries `(u0 + du)*h_face(new donor)`, not `flux0 + du*h_face`,
+         !! which jumps by `u0*(h_new - h_old)` at the flip and can leave the solve with no root
+         !! (a wrong-sign layer transport, and an O(eta) layer/barotropic free-surface mismatch at
+         !! thickness jumps). Newton is bracketed by bisection (MOM6 `zonal_flux_adjust`). Default
+         !! `.true.` (MOM6 behaviour); `.false.` restores the historical discontinuous model.
+         !! Ignored by the wet/dry single-step form.
    end type ocean_continuity_config_t
    type :: ocean_isopycnal_config_t
       !! `[ocean.isopycnal]`: grounding-stability controls for the
@@ -3434,20 +2888,15 @@ module rdb_config
       !! vertical coordinate.  All are default-OFF except
       !! `pgf_skip_nonoverlap`, which is a correctness fix and defaults ON.
       real(wp) :: angstrom_h = 0.0_wp
-         !! Phase 1: minimum-thickness floor (m) on the Lagrangian
-         !! continuity h-update — MOM6 GV%Angstrom_H analogue used as the
-         !! max(h_new, Angstrom_H) clamp. 0.0 ⇒ off ⇒ bit-identical
-         !! (the floor loop is skipped). Physical floor (D4 taxonomy), NOT
-         !! H_DIV_EPS (too small to bound 1/h) and NOT hardwired H_VANISHED
-         !! (that is the skip/merge marker). Recommended run value 1e-3..1e-2 m.
-         !! NOT strictly conservative: injects <= angstrom_h*areaT per floored
-         !! layer-cell (zero on non-grounding steps). The tracer update divides
-         !! by the stored floored thickness, so tracer CONTENT is kept and c is
-         !! diluted; exception: an overdrawn cell (h_new <= H_DIV_EPS) keeps c,
-         !! so the floor creates at most angstrom_h*c there. NOT YET SUPPORTED
-         !! with `[ocean.vmix] dt_tracer_advect_ratio > 1` (the windowed
-         !! drain does not carry the added thickness): `validate_config`
-         !! refuses it unless `conservative_floor` is on. Temporary limit.
+         !! Minimum-thickness floor (m) on the Lagrangian continuity h-update, the MOM6
+         !! `GV%Angstrom_H` analogue applied as `max(h_new, Angstrom_H)`. `0.0` = off (floor loop
+         !! skipped). A physical floor, not `H_DIV_EPS` (too small to bound 1/h) and not
+         !! `H_VANISHED` (the skip/merge marker). Recommended run value 1e-3..1e-2 m. Not strictly
+         !! conservative: injects up to `angstrom_h*areaT` per floored layer-cell (zero on
+         !! non-grounding steps). Tracer content is kept and `c` is diluted, except an overdrawn
+         !! cell (`h_new <= H_DIV_EPS`) keeps `c`. Not yet supported with `[ocean.vmix]
+         !! dt_tracer_advect_ratio > 1`; `validate_config` refuses it unless `conservative_floor`
+         !! is on.
       logical :: reset_vanished_u = .false.
          !! Phase 2: zero the face velocity of a layer vanished on BOTH
          !! adjacent cells (a massless layer carries no independent momentum).
@@ -3465,54 +2914,15 @@ module rdb_config
          !! is below floor; a strict no-op elsewhere (isopycnals not pinned).
          !! Default `.false.` ⇒ the legacy injecting floor ⇒ bit-identical.
       logical :: pgf_skip_nonoverlap = .true.
-         !! Grounded-layer PGF gate.  **Default ON** — unlike every other knob
-         !! in this group this one is a CORRECTNESS fix, not an opt-in, and it
-         !! is still bit-identical everywhere except VCOORD_LAGRANGIAN (the
-         !! only coordinate it is applied under).
-         !!
-         !! The FV/Montgomery face PGF is a two-point Jacobian,
-         !! `-(1/ρ0)·[Δp_centre + g·ρ_layer·Δz_centre]/dx`.  Those two terms
-         !! cancel AT REST only while the two abutting layer centres sit in a
-         !! common z-interval whose ambient density IS `ρ_layer`.  In an
-         !! isopycnal column a layer grounded against sloping topography is
-         !! squeezed onto the `angstrom_h` floor on the shallow side while
-         !! staying massive on the deep side; the two centres are then hundreds
-         !! of metres apart, the interval between them spans OTHER density
-         !! classes, and the residual `g·(ρ_layer − ρ̄_ambient)·∂z/∂x` is a
-         !! spurious acceleration on a motionless ocean.  Nothing bounds it, so
-         !! it spins a basin-scale current up out of nothing (the
-         !! `seamount_conservative_floor` quiescent case reached 6.7 cm/s).
-         !!
-         !! When `.true.` the face PGF is ZEROED wherever the layer's z-extents
-         !! in the two abutting columns do not overlap AND the layer is at the
-         !! floor on at least one side (`<= 2·max(angstrom_h, H_VANISHED)`,
-         !! `nonoverlap_vanish_tol_for`) — i.e. exactly where the layer has
-         !! wedged out against the bed and there is no common depth to
-         !! difference the pressure across.  Non-overlap ALONE is not grounding:
-         !! a sigma-seeded stack over a bathymetric step puts layers that are
-         !! massive on both sides in disjoint z-intervals, and zeroing their PGF
-         !! while continuity keeps moving their mass breaks the PGF-work / PE
-         !! exchange (the compat-matrix staircase grew to the CFL panic at step
-         !! 178; `test_ocean_lagrangian_staircase`).  Overlapping (physically shared)
-         !! layers are untouched, so the isopycnal interior is unchanged; a
-         !! wedged-out layer can still be re-wetted by continuity's own upwind
-         !! flux and by the barotropic correction.  Set `.false.` to recover the
-         !! pre-fix behaviour for comparison.
-         !!
-         !! Covers the `mont`, `fv_lite`, `fv_wright` and `fv_mom6` PGF forms.
-         !! The first three build the layer-centre depth in their face passes
-         !! anyway; `fv_mom6` (layer-integrated FV-Bouss) does not, so the
-         !! buffer is allocated and filled there for this gate ALONE, which is
-         !! why the decision has to be taken before the PGF slot is
-         !! initialised.  The defect is the geometry, not the quadrature:
-         !! `fv_mom6` reproduces the same at-rest spin-up (En 2.17e-03 at day 2
-         !! on `seamount_conservative_floor`, → 1.9e-27 gated), and so does
-         !! `mont` (En 2.242e-03 ungated, → 7.65e-31 gated) even though its
-         !! Montgomery recursion is a third kind of face expression again —
-         !! a grounded layer puts the two columns' interface heights hundreds
-         !! of metres apart, so `M` stops being horizontally uniform at rest.
-         !! `gprime` differences interface positions directly and has nothing
-         !! to gate — it is the one form that warns.
+         !! Grounded-layer PGF gate. **Default ON**: a correctness fix, bit-identical everywhere
+         !! except VCOORD_LAGRANGIAN, the only coordinate it applies under. The two-point face PGF
+         !! cancels at rest only while the abutting layer centres share a z-interval with ambient
+         !! density `rho_layer`. A layer grounded on sloping topography breaks that and gives a
+         !! spurious acceleration on a motionless ocean. When `.true.` the face PGF is zeroed where
+         !! the layer's z-extents do not overlap in the two columns AND the layer sits at the
+         !! `angstrom_h` floor on one side (`<= 2*max(angstrom_h, H_VANISHED)`). Non-overlap alone
+         !! is not enough (it would break PGF-work/PE exchange). Covers `mont`, `fv_lite`,
+         !! `fv_wright`, `fv_mom6`; `gprime` warns. Set `.false.` for the pre-fix behaviour.
       logical :: check_h_positive = .false.
          !! DEBUG GUARD (vcoord-agnostic despite living in this group): abort on
          !! the FIRST negative `h_layer`, naming the pipeline stage that wrote
@@ -3605,30 +3015,13 @@ module rdb_config
          !! (kg/m³ per °C) — see `beta_S` for the conversion from the
          !! fractional 1/°C coefficient most protocols quote.
       real(wp) :: beta_S = 7.6e-4_wp
-         !! Linear-EOS haline contraction coefficient, **DIMENSIONAL**
-         !! (kg/m³ per PSU).
-         !!
-         !! UNITS TRAP.  Roundabout's linear EOS is written as the
-         !! DENSITY-ANOMALY form
-         !!
-         !!   rho = rho_0 + beta_S·(S − S_ref) − alpha_T·(T − T_ref)
-         !!
-         !! so `alpha_T`/`beta_S` carry kg/m³ per unit T/S.  Most
-         !! protocols (ISOMIP+, Asay-Davis et al. 2016 among them) quote
-         !! the FRACTIONAL coefficients of the equivalent form
-         !!
-         !!   rho = rho_0·(1 − alpha·(T − T_ref) + beta·(S − S_ref))
-         !!
-         !! with alpha in 1/°C and beta in 1/PSU.  Convert by
-         !! multiplying through by `rho_0`:
-         !!
-         !!   alpha_T = rho_0 · alpha      beta_S = rho_0 · beta
-         !!
-         !! e.g. ISOMIP+ (alpha = 3.733e-5 1/°C, beta = 7.843e-4 1/PSU,
-         !! rho_0 = 1027.51) becomes `alpha_T = 3.8356948e-2`,
-         !! `beta_S = 8.0587609e-1`.  Feeding the fractional numbers
-         !! straight in under-states the density response ~1000×, which
-         !! looks like a plausible but far too weakly stratified run.
+         !! Linear-EOS haline contraction coefficient, **DIMENSIONAL** (kg/m^3 per PSU).
+         !! UNITS TRAP. The linear EOS is the density-anomaly form
+         !! `rho = rho_0 + beta_S*(S - S_ref) - alpha_T*(T - T_ref)`, so `alpha_T`/`beta_S` carry
+         !! kg/m^3 per unit T/S. Fractional coefficients (`rho = rho_0*(1 - alpha*(T - T_ref) +
+         !! beta*(S - S_ref))`, as ISOMIP+ quotes, Asay-Davis et al. 2016) convert by
+         !! `alpha_T = rho_0*alpha` and `beta_S = rho_0*beta`. Feeding fractional values straight
+         !! in under-states the density response by ~1000x.
       real(wp) :: T_ref = 10.0_wp
          !! Linear-EOS reference temperature (°C) — the T at which the
          !! thermal anomaly term vanishes.
@@ -3746,39 +3139,21 @@ module rdb_config
          !! lives in the NetCDF-gated `rdb_ocean_z_init`, including the
          !! `source = "linear"` path, which opens nothing).
       character(len=32) :: source = "file"
-         !! Where the T(z)/S(z) profile comes from.
-         !!
-         !! `"file"` (default) reads the pre-regridded NetCDF named by
-         !! `file` and interpolates linearly in depth.
-         !!
-         !! `"linear"` evaluates the ANALYTIC affine profiles
-         !! `T(z) = lin_t_ref + lin_dt_dz*z`, `S(z) = lin_s_ref +
-         !! lin_ds_dz*z` at every layer centre's true geopotential depth
-         !! — no file, no interpolation, defined on ghosts and land too.
-         !! This is the profile an idealised sloping-lid cavity (or any
-         !! ISOMIP+-style case) needs: the `[tracer] T_init_surface` /
-         !! `T_init_bottom` family is linear in LAYER INDEX, so under a
-         !! terrain-following coordinate with a tilted lid it tilts the
-         !! isopycnals with the coordinate and the column is NOT at rest.
+         !! Source of the T(z)/S(z) profile. `"file"` (default): pre-regridded NetCDF named by
+         !! `file`, interpolated linearly in depth. `"linear"`: analytic affine profiles
+         !! `T(z) = lin_t_ref + lin_dt_dz*z`, `S(z) = lin_s_ref + lin_ds_dz*z` at each layer
+         !! centre's geopotential depth; no file, and defined on ghosts and land too. Use this for
+         !! an idealised sloping-lid cavity: `[tracer] T_init_surface`/`T_init_bottom` is linear in
+         !! layer index, so under a tilted lid the column is not at rest.
       character(len=16) :: input_convention = "pot_prac"
-         !! What the `source = "file"` T/S variables hold.
-         !!
-         !!   * `"pot_prac"` (DEFAULT => bit-identical) -- potential
-         !!     temperature (degC) and practical salinity, as World Ocean
-         !!     Atlas `ptemp` / `salt` do.  Under `[ocean.eos]
-         !!     ts_convention = "cons_abs"` they are converted on the host,
-         !!     after the depth interpolation and before the device map:
-         !!     SA = sr_from_sp(SP) FIRST, then CT = ct_from_pt(SA, theta)
-         !!     with the already-converted SA (IOC/SCOR/IAPSO 2010;
-         !!     McDougall & Barker 2011).  Reference Salinity is used as
-         !!     Absolute Salinity (no delta-SA atlas), the ACCESS-OM3
-         !!     behaviour.
-         !!   * `"cons_abs"` -- the file already holds CT / SA; read as is.
-         !!     Refused (fail-loud) under a `pot_prac` model: there is no
-         !!     CT -> theta initial-condition path.
-         !!
-         !! Dry-column `land_fill_t/s` and the `source = "linear"` profile
-         !! are always in the MODEL convention and are never converted.
+         !! What the `source = "file"` T/S variables hold. `"pot_prac"` (default): potential
+         !! temperature (degC) and practical salinity, as WOA `ptemp`/`salt`. Under `[ocean.eos]
+         !! ts_convention = "cons_abs"` they are converted on the host after depth interpolation:
+         !! SA = sr_from_sp(SP) first, then CT = ct_from_pt(SA, theta) (IOC/SCOR/IAPSO 2010;
+         !! McDougall & Barker 2011), with Reference Salinity used as Absolute Salinity.
+         !! `"cons_abs"`: the file already holds CT/SA; read as is. Refused fail-loud under a
+         !! `pot_prac` model. Dry-column `land_fill_t/s` and the `source = "linear"` profile are
+         !! always in the MODEL convention and never converted.
       character(len=256) :: file = ""
          !! Path to the model-grid T/S NetCDF (dims x/y/z; vars
          !! temp/salt/z_src with the documented name-fallbacks).
@@ -3844,21 +3219,13 @@ module rdb_config
          !! Added after `scale`, once at read.
    end type dataovr_entry_config_t
    type :: ocean_dataovr_config_t
-      !! `[ocean.dataovr]`: file-backed surface forcing (PR-15, the A3
-      !! keystone consumer).  Binds time-varying NetCDF fields, through
-      !! the shared PR-14 reader (`[ocean.data]`), onto the surface
-      !! stress and surface-flux slots.  `enable = .false.` registers
-      !! nothing ⇒ `ocean_data_input_update_all` stays a no-op ⇒
-      !! bit-identical.
-      !!
-      !! The heat/freshwater tags write the surface-flux COMPONENT
-      !! fields, not `Q_heat`/`Q_salt` directly, because
-      !! `ocean_surface_flux_assemble` fully overwrites those two from
-      !! the components every thermo step — a direct write would be
-      !! silently clobbered.  They therefore require
-      !! `[ocean.forcing] enable_components = true` (fail-loud
-      !! otherwise).  Sign conventions are inherited from the component
-      !! slots: `evap <= 0`, `lprec >= 0`, both kg/m^2/s.
+      !! `[ocean.dataovr]`: file-backed surface forcing. Binds time-varying NetCDF fields, through
+      !! the shared reader (`[ocean.data]`), onto the surface stress and surface-flux slots.
+      !! `enable = .false.` (default) registers nothing. The heat/freshwater tags write the
+      !! surface-flux COMPONENT fields, not `Q_heat`/`Q_salt`, since `ocean_surface_flux_assemble`
+      !! overwrites those every thermo step. They therefore require `[ocean.forcing]
+      !! enable_components = true` (fail-loud otherwise). Sign conventions are inherited from the
+      !! component slots: `evap <= 0`, `lprec >= 0`, both kg/m^2/s.
       logical :: enable = .false.
          !! Master switch.  Default off ⇒ no registration, bit-identical.
          !! Requires `RDB_ENABLE_NETCDF=ON` at build time.
@@ -4041,42 +3408,19 @@ module rdb_config
          !! `_FillValue` / `missing_value`.  Default `.false.` => those cells
          !! read 0 (bit-identical to the legacy writer).
       logical :: reproducing_sums = .true.
-         !! PR-32: when `.true.` (the DEFAULT since v0.1.0), the ocean
-         !! console-conservation totals (Mass/KE/Salt/Heat + sea-ice area)
-         !! and the salt/heat closed-budget `out`/`src` terms use
-         !! order-invariant extended-fixed-point (EFP) summation
-         !! (`rdb_efp` + `halo_allreduce_efp_list`) instead of plain FP
-         !! `!$acc parallel loop reduction(+:acc)` + `MPI_SUM` — the
-         !! printed console is identical on every rank count (1 included)
-         !! and reduction order, and the `Error` residual is formed via
-         !! `efp_real_diff` (a fixed-point difference) rather than a
-         !! double subtraction of two already-quantised totals.  It runs
-         !! only at the status cadence and changes diagnostic TEXT only,
-         !! never the trajectory.  `.false.` restores the pre-PR-32 FP
-         !! console (whose last digits depend on the decomposition).  See
-         !! `docs/CAPABILITIES_AND_LIMITATIONS.md`'s conservation-contract
-         !! section for the achievable guarantee + the `EFP_MAX_RANKS =
-         !! 131072` envelope.
+         !! When `.true.` (default), the console-conservation totals (Mass/KE/Salt/Heat, sea-ice
+         !! area) and the salt/heat budget terms use order-invariant extended-fixed-point (EFP)
+         !! summation (`rdb_efp`) instead of plain FP reduction, so the console is identical on
+         !! every rank count and reduction order. Only diagnostic TEXT changes, not the trajectory.
+         !! `.false.` restores the FP console, whose last digits depend on the decomposition. See
+         !! `docs/CAPABILITIES_AND_LIMITATIONS.md` for the conservation contract (`EFP_MAX_RANKS`).
       character(len=16) :: output_precision = "double"
-         !! Element width of the DIAGNOSTIC NetCDF data variables:
-         !! "double" (default => byte-identical to the pre-knob writer) or
-         !! "single" (fp32 => ~half the bytes per frame; diagnostic output
-         !! is write-bandwidth bound, so this is the main lever on its
-         !! cost).  fp32 carries ~7 decimal digits — ~1e-5 degC, ~1e-5 PSU,
-         !! ~1e-9 m/s at 1 m/s — orders of magnitude below the model's own
-         !! discretisation error.
-         !!
-         !! Scope, deliberately narrow: this knob reaches the diagnostic
-         !! stream ONLY.  Restart files, console conservation totals
-         !! and checksums
-         !! are unconditionally working precision — a restart that does not
-         !! round-trip exactly makes a resumed run a different run, so
-         !! there is no way to ask for a lossy one.  The diag TIME
-         !! coordinate variables also stay double.
-         !!
-         !! Caveat: a regression baseline that compares diagnostic NetCDF
-         !! byte-for-byte will not match a "single" file; opting in means
-         !! regenerating those baselines deliberately.
+         !! Element width of the DIAGNOSTIC NetCDF data variables: `"double"` (default) or
+         !! `"single"` (fp32, about half the bytes per frame, the main lever on diagnostic write
+         !! cost). fp32 carries ~7 decimal digits, far below the discretisation error. Diagnostic
+         !! stream only: restart files, console totals and checksums are always working precision,
+         !! so a restart cannot be made lossy. The diag time coordinates also stay double. A
+         !! byte-for-byte NetCDF regression baseline will not match a `"single"` file.
       character(len=16) :: diag_remap_scheme = "ppm"
          !! In-cell reconstruction for the conservative diagnostic vertical
          !! remap (z_fixed / density vgrids): "pcm", "plm", "ppm" (default),
@@ -4084,23 +3428,14 @@ module rdb_config
          !! accurate default (PCM stair-steps).  Inert when every diagnostic
          !! is on the native "layer" grid.
       character(len=512) :: diags = ""
-         !! Unified diagnostic selection list — one authoritative spec that
-         !! modifies the canonical default set.  Whitespace/comma-separated
-         !! entries, each `name[:attr]...` with self-identifying colon
-         !! attributes (order-free):
-         !!
-         !!   * `off`               — turn this diagnostic off (skip it)
-         !!   * a cadence `1h`/`6h`/`30m`/`1d` — output interval override
-         !!   * an op `instant`/`mean`/`max`/`min` — time-reduction override
-         !!
-         !! A `name` matching a canonical default applies its attributes (or
-         !! drops it with `:off`); a `name` from the derived-diagnostic
-         !! catalog (`rdb_ocean_diag_derived`) is added.  Example:
-         !! `"vorticity_z:1d  KE:off  temperature:6h:mean"`.  Default empty => the
-         !! canonical set unchanged => bit-identical output for existing
-         !! inputs.  An unknown name fails loud at setup.  (Per-diagnostic
-         !! vertical-coordinate attributes — `z*`/`sigma` — land with the
-         !! multi-coordinate remap; today every diag uses the global `vgrid`.)
+         !! Unified diagnostic selection list: whitespace/comma-separated entries, each
+         !! `name[:attr]...` with order-free colon attributes: `off` (skip it), a cadence `1h`/`6h`/
+         !! `30m`/`1d` (output interval), or an op `instant`/`mean`/`max`/`min` (time reduction).
+         !! A `name` matching a canonical default applies its attributes (`:off` drops it); a name
+         !! from the derived catalog (`rdb_ocean_diag_derived`) is added. Example:
+         !! `"vorticity_z:1d  KE:off  temperature:6h:mean"`. Default empty leaves the canonical set
+         !! unchanged. An unknown name fails loud at setup. Per-diagnostic `z*`/`sigma` vertical
+         !! attributes are not yet supported; every diag uses the global `vgrid`.
    end type ocean_diag_config_t
 
    integer, parameter, public :: OBC_MAX_TIDAL_CFG = 8
@@ -4211,24 +3546,12 @@ module rdb_config
 
       ! Solid-wall velocity masking (MOM6-faithful wall-ghost land fill).
       logical  :: mask_wall_velocity = .true.
-         !! Zero the T-cell wet-mask in the ghost cells beyond every solid
-         !! WALL edge at setup, so the derived C-grid face masks
-         !! (`wet_u`/`wet_v`/`wet_q`) are 0 at the wall face and the existing
-         !! per-stage `mask_layer_velocities` clears the wall-normal velocity
-         !! (MOM6's mask-in-the-update; the halo beyond a wall is land).
-         !! DEFAULT ON (2026-07): a solid wall must carry zero normal velocity;
-         !! leaving it garbage (flux-masked but nonzero) was a bug. Set
-         !! `.false.` to recover the pre-fix legacy answer for a closed-basin
-         !! run (e.g. to reproduce an old double_gyre baseline exactly).
-         !! Without it a flat all-wet channel leaves the wall-normal face
-         !! velocity as unmasked garbage — the wall flux is masked so mass
-         !! conserves, but the raw v/u at the wall drifts to the maxvel clamp
-         !! and paints a spurious vorticity band in diagnostics.  Only WALL
-         !! edges are touched: periodic edges keep their wrapped (wet) ghosts,
-         !! open/OBC edges keep the interior value (OBC override).  Default
-         !! .false. ⇒ wall ghosts untouched ⇒ bit-identical to legacy runs
-         !! (this also changes the continuity PPM mirror-h at the wall, which
-         !! is why it must be opt-in).
+         !! Zero the T-cell wet-mask in the ghost cells beyond every solid WALL edge at setup, so
+         !! the derived C-grid face masks (`wet_u`/`wet_v`/`wet_q`) are 0 at the wall face and the
+         !! per-stage `mask_layer_velocities` clears the wall-normal velocity. A solid wall must
+         !! carry zero normal velocity. Only WALL edges are touched; periodic and open/OBC edges
+         !! keep their values. Default `.true.`. `.false.` restores the pre-fix legacy answer for a
+         !! closed-basin run; it also changes the continuity PPM mirror-h at the wall.
    end type ocean_bc_config_t
 
    type :: ocean_config_t
@@ -4358,21 +3681,12 @@ module rdb_config
       real(wp) :: dy = 1.0_wp
          !! Cell size in y-direction (m)
       integer :: nghost = 3
-         !! Number of ghost cells on each side.  Default 3 (not 2): the
-         !! ocean dyn-core's continuity/tracer PPM reconstruction is a
-         !! 5-point stencil, so a rank-seam face's ghost-side donor needs
-         !! two neighbours beyond itself — full-order reconstruction AT the
-         !! seam requires three ghost columns.  At nghost=2 the PPM
-         !! local-array-edge fallback fires at the seam and degrades the
-         !! face to first order, producing a seam-inconsistent tracer mass
-         !! flux: it conserves a uniform tracer (constant field cancels)
-         !! but LEAKS a structured one (advecting T with rank-A-out /=
-         !! rank-B-in on the shared seam face drifts hT), invisible to the
-         !! mass/salt closure gates.  Measured on seamount_bench_full
-         !! (np2 x-split): heat closure grew to +5e-11 by day 2 at nghost=2,
-         !! stays at round-off (~5e-14, no growth) at nghost=3.  Single-rank
-         !! runs are unaffected by the wider halo (same interior); the extra
-         !! ghost column only costs a little memory.
+         !! Number of ghost cells on each side. Default 3 (not 2): the continuity/tracer PPM
+         !! reconstruction is a 5-point stencil, so a rank-seam donor needs two neighbours beyond
+         !! itself, and full-order reconstruction at the seam needs three ghost columns. At
+         !! `nghost = 2` the PPM edge fallback degrades seam faces to first order, which leaks
+         !! structured tracers (uniform ones still conserve) and is invisible to the mass and salt
+         !! closure gates. Single-rank runs are unaffected; the extra column costs a little memory.
 
       ! Time parameters
       real(wp) :: t_end = 1.0_wp
@@ -4594,26 +3908,13 @@ module rdb_config
       character(len=16) :: vcoord_type = "sigma"
          !! Vertical coordinate type: "sigma", "zsigma", "zstar", etc.
       character(len=16) :: thickness_config = "sigma"
-         !! INITIAL layer-thickness profile for the ocean path (`sim_type =
-         !! 'ocean'`); ignored by the coastal regimes.  Distinct from
-         !! `vcoord_type`, which selects the RUNNING coordinate: this knob only
-         !! decides what `h_layer` is seeded to at t=0.
-         !!
-         !!   "sigma"     (default) — even split of the LOCAL depth,
-         !!                `h_layer(i,j,k) = b(i,j)/nz_ml`.  Bit-identical to
-         !!                the pre-knob behaviour for every existing nml.
-         !!   "uniform_z" — MOM6 `THICKNESS_CONFIG="uniform"` port: uniform z
-         !!                interfaces laid over the GLOBAL `ocean_max_depth`,
-         !!                clipped bottom-up to the local bathymetry, with
-         !!                sub-floor layers collapsed to the isopycnal
-         !!                `angstrom_h`.  Gives FLAT resting isopycnals under a
-         !!                horizontally-uniform density stack — the layered /
-         !!                isopycnal (VCOORD_LAGRANGIAN) resting state.  With
-         !!                "sigma" the density interfaces instead follow the
-         !!                bathymetry, which puts the full `rho_range` contrast
-         !!                across every shelf break at t=0 and releases that
-         !!                available potential energy as a slumping gravity
-         !!                current.
+         !! INITIAL layer-thickness profile for the ocean path (`sim_type = 'ocean'`); ignored by
+         !! the coastal regimes. Distinct from `vcoord_type`, which selects the RUNNING coordinate.
+         !!   "sigma" (default): even split of the local depth, `h_layer = b/nz_ml`.
+         !!   "uniform_z": MOM6 `THICKNESS_CONFIG="uniform"`: uniform z interfaces over the global
+         !!     `ocean_max_depth`, clipped bottom-up to the local bathymetry, sub-floor layers
+         !!     collapsed to `angstrom_h`. Flat resting isopycnals under a uniform density stack;
+         !!     "sigma" instead puts the full `rho_range` across each shelf break at t=0.
       character(len=16) :: remap_method = "ppm"
          !! Vertical remapping method: "pcm", "plm", "ppm", "ppm_h4", "pqm".  Default PPM
          !! (piecewise parabolic, Colella & Woodward 1984) — the state-of-the-art
@@ -4704,65 +4005,25 @@ module rdb_config
          !! silently CREATES or DELETES tracer mass.  Diagnostic knob —
          !! .false. (default) = the check never runs = bit-identical.
       logical :: zfixed_closed_faces = .false.
-         !! **Partial-step z-level face closure** under
-         !! `vcoord_type = "z_fixed"` (Adcroft, Hill & Marshall 1997;
-         !! Losch 2008 for the ice-shelf cavity).  A layer whose nominal
-         !! geopotential range lies inside the bed — or inside the ice
-         !! draft — carries an inert FILLER of thickness `zstar_h_min`
-         !! (`<= H_VANISHED`).  A velocity face where layer `k` is a
-         !! filler on EITHER side is not a thin passage, it is a WALL for
-         !! that layer: no normal velocity, no mass / tracer flux, and
-         !! FREE-SLIP on the tangential component.  Leaving it open makes
-         !! the FV pressure gradient integrate across a staircase step of
-         !! height `Δz_step`, which drives
-         !! `|ρ′|·g·Δz_step/(ρ₀·dx)` out of a resting stratified state —
-         !! independent of the filler thickness, so no `h`-gate reaches
-         !! it.
-         !!
-         !! ON builds a STATIC 0/1 per-layer face mask
-         !! (`ocean_metrics_t%open_u` / `open_v`) once at configure from
-         !! the `z_fixed` target at `η = 0`, and composes it
-         !! multiplicatively with the land metrics and the porous-barrier
-         !! open-area fraction:
-         !! `dy_eff(i,j,k) = dy_cu(i,j)·por_face_area_u(i,j,k)·open_u(i,j,k)`.
-         !!
-         !! Default `.false.` ⇒ the mask arrays stay at their `(1,1,1)`
-         !! placeholder, no kernel branch is taken, byte-identical.
-         !! Accepted on `z_fixed`, `zstar` (MOM6 z*) and `zstar_full` —
-         !! the three GEOMETRIC families whose bed-side fillers sit at
-         !! fixed reference depths (under `zstar`: the `z_fixed` fillers,
-         !! decided at `η = 0` and exactly static under the dilation;
-         !! under `zstar_full`: every layer below a column's partial cell
-         !! when the column is shallower than the `zstar_h_surf_target`
-         !! fine zone).  The mask is built from the coordinate's target at
-         !! `η = 0`, and under `zstar` / `zstar_full` the IC is then seeded
-         !! on that target.  Refused on every other coordinate, and without
-         !! fillers to close (`z_fixed` / `zstar` without a resolved
-         !! `z_fixed_h_ref`; `zstar_full` with `zstar_h_surf_target <= 0`).
-         !! The name is historical.
+         !! Partial-step z-level face closure under `vcoord_type = "z_fixed"` (Adcroft, Hill &
+         !! Marshall 1997; Losch 2008 for the ice-shelf cavity). A layer whose nominal range lies
+         !! inside the bed or the ice draft carries an inert filler of thickness `zstar_h_min`
+         !! (`<= H_VANISHED`). A velocity face where layer `k` is a filler on either side is a WALL
+         !! for that layer: no normal velocity, no mass or tracer flux, free-slip tangentially. Left
+         !! open, the FV pressure gradient integrates across the staircase step and spins up a
+         !! resting stratified state. `.true.` builds a static 0/1 per-layer face mask (`open_u`,
+         !! `open_v`) at configure from the `z_fixed` target at eta = 0, multiplied into the land
+         !! metrics and porous open-area fraction. Default `.false.`. Accepted on `z_fixed`, `zstar`
+         !! and `zstar_full`; refused on other coordinates and without fillers to close.
       character(len=16) :: z_fixed_profile = "uniform"
-         !! Nominal layer-thickness profile of `vcoord_type = "z_fixed"`
-         !! and of `vcoord_type = "zstar"` (MOM6 z*, which dilates this
-         !! same nominal profile per column by `(H + η)/H`):
-         !! `"uniform"` (default — `max_depth/nz_layers` everywhere,
-         !! byte-identical), `"list"` (the thicknesses in `z_fixed_dz`,
-         !! surface first) or `"tanh"` (a hyperbolic-tangent stretching
-         !! from `z_fixed_dz_top` at the surface, scaled to sum to
-         !! `[ocean.topo] max_depth`; see `rdb_vcoord ::
-         !! z_fixed_nominal_dz`).  The z_fixed target builder, the
-         !! closed-face mask, `k_top`, the cavity partial-top rule and the
-         !! bed partial-cell rule all read the profile.
-         !!
-         !! It is the z* COORDINATE RESOLUTION, and `vcoord_type = "hycom"`
-         !! reads it too, as its z* nominal floor (MOM6 HYCOM1 floors its
-         !! interfaces at the `coordinateResolution` that
-         !! `ALE_COORDINATE_CONFIG` / `HYBRID:` defines): interface `k` is
-         !! kept at least `Σ dz·(H+η)/H` deep.  "uniform" there means
-         !! `max_depth/nz_layers` METRES, not `1/nz_layers` of the column.
-         !! The `z_fixed_*` names are kept for every reader rather than
-         !! introducing a parallel table that could disagree.  `vcoord_type =
-         !! "zstar"` (MOM6 z*) reads it as its nominal levels as well.  Refused
-         !! on any other coordinate.
+         !! Nominal layer-thickness profile of `vcoord_type = "z_fixed"` and of `"zstar"` (MOM6 z*,
+         !! which dilates it per column by `(H + eta)/H`): `"uniform"` (default,
+         !! `max_depth/nz_layers`),
+         !! `"list"` (thicknesses in `z_fixed_dz`, surface first), or `"tanh"` (tanh stretching from
+         !! `z_fixed_dz_top` at the surface, scaled to sum to `[ocean.topo] max_depth`; see
+         !! `rdb_vcoord :: z_fixed_nominal_dz`). Also read by `vcoord_type = "hycom"` as its z*
+         !! nominal floor (interface k kept at least `sum dz*(H+eta)/H` deep; "uniform" there means
+         !! `max_depth/nz_layers` metres). Refused on any other coordinate.
       real(wp) :: z_fixed_dz(MAX_Z_FIXED_DZ) = -1.0_wp
          !! `z_fixed_profile = "list"`: nominal layer thicknesses (m),
          !! SURFACE FIRST (MOM6 `ALE_COORDINATE_CONFIG = "PARAM:..."` /
