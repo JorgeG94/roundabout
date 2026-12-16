@@ -1069,9 +1069,9 @@ contains
 
       call ice_test_objects(cice, flux, work, nx, ny, 0, p, ierr)
       if (ierr /= 0) error stop "lateral_melt_flat: object build refused"
-      cice%aicen = a; cice%vicen = v; cice%vsnon = vs; cice%qicen = qi; cice%qsnon = qs; cice%ice_err = ie
-      work%rside = rside
-      flux%fresh = fr; flux%fsalt = fs; flux%fhocn = fh; flux%meltl = ml
+      cice%aicen(:, :, :) = a; cice%vicen(:, :, :) = v; cice%vsnon(:, :, :) = vs; cice%qicen(:, :, :, :) = qi; cice%qsnon(:, :, :, :) = qs; cice%ice_err(:, :) = ie
+      work%rside(:, :) = rside
+      flux%fresh(:, :) = fr; flux%fsalt(:, :) = fs; flux%fhocn(:, :) = fh; flux%meltl(:, :) = ml
       call cice%enter_data()
       call flux%enter_data()
       call work%enter_data()

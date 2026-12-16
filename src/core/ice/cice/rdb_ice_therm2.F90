@@ -96,10 +96,11 @@ module rdb_ice_therm2
    !!
    !! **Caller contract** (`rdb_ice_step_cice`).  `ice_flux_zero` and `ice_save_init` first; therm1
    !! (vertical thermodynamics, its merge into `fresh/fsalt/fhocn`, and the basal-heat routine that
-   !! fills `rside`); then this.  It supplies, per cell: `frzmlt` (signed, above), `bank` (J m-2 of
-   !! cell), `Tf` (the ICE-side linear freezing temperature `-depressT*sss`, not the ocean
-   !! equation-of-state freezing point), `rside` (0 where therm1 gated the lateral melt off), `frain`
-   !! (kg m-2 s-1, per cell area), `wet`, `dt`, `hin_max(0:ncat)` and `salinz(nilyr)`.  New ice spends
+   !! fills `rside`); then this.  It supplies, per cell: `work%frzmlt` (signed, above), `work%bank`
+   !! (J m-2 of cell), `work%Tf` (the ICE-side linear freezing temperature `-depressT*sss`, not the
+   !! ocean equation-of-state freezing point), `work%rside` (0 where therm1 gated the lateral melt
+   !! off), `work%frain` (kg m-2 s-1, per cell area), `work%wet`, `dt`, `cice%hin_max(0:ncat)` and
+   !! `work%salinz(nilyr)`.  New ice spends
    !! `frzmlt*dt`: the caller forms `frzmlt = bank/dt` with the SAME `dt` (the volume then equals the
    !! bank's to about 1 ulp, not bitwise).  The ocean must be debited ONLY through `fhocn` (never by
    !! `-frzmlt`: the bank already paid the new ice).  A positive bank with `frzmlt <= 0` is KEPT.
