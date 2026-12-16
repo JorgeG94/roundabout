@@ -168,13 +168,14 @@ set(CORE_SOURCES
     # Sea-ice slot scaffold (SIS2 port, PR 0) — composed by rdb_ocean_state, so
     # it must precede it in the list. PR 3a: now depends on rdb_ice_column for
     # ICE_BULK_SALINITY/ICE_NK_MAX (the Winton column prognostics' init values).
-    # CICE-port ice state slot (D1.4): composed into ocean_sea_ice_t, so it
-    # precedes rdb_ice_state.
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_cice_state.F90
+    # CICE-port ice state slots (rdb_ice_cice_state, rdb_ice_flux_state,
+    # rdb_ice_step_work) are in rdb_ice_core_objs; these two bind them to the
+    # ocean grid and the restart registry, and precede rdb_ice_state.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_grid_extents.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_restart_register.F90
     # CICE-port C-grid EVP dynamics slot under the SIS2-derived state (D9.2);
     # composed into ocean_sea_ice_t; uses rdb_ice_cgrid_metrics.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_dyn_c_state.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/state/rdb_ice_flux_state.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_ledger_terms.F90
     # CICE-port ice step sequencer (D11.3): stage order, cadence, error
     # enforcement; needs the slots above and the ice-core drivers.

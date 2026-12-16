@@ -22,6 +22,7 @@ module test_cice_flux
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
    use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_flux_merge_categories, ice_save_init, &
                                  ICE_FLUX_INIT_BAD_NCAT, ICE_FLUX_ERR_SHAPE
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
@@ -99,9 +100,9 @@ contains
       if (present(nyp_in)) nyp_l = nyp_in
       call g%init(nxp_l, nyp_l, NG, 1000.0_wp, 1000.0_wp)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, ncat_l, NILYR, 1)
-      call st%init(g, p, ierr)
+      call st%init(ice_extents_from_grid(g), p, ierr)
       if (ierr /= 0) return
-      call fx%init(g, ncat_l, ierr)
+      call fx%init(ice_extents_from_grid(g), ncat_l, ierr)
    end subroutine make_slots
 
    function pt2(fx, k) result(p)
@@ -300,9 +301,9 @@ contains
       integer :: ierr
 
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      call fx%init(g, 0, ierr)
+      call fx%init(ice_extents_from_grid(g), 0, ierr)
       call check(error, ierr, ICE_FLUX_INIT_BAD_NCAT, "ncat = 0 refused")
-      call fx%init(g, 9, ierr)
+      call fx%init(ice_extents_from_grid(g), 9, ierr)
       if (.not. allocated(error)) call check(error, ierr, ICE_FLUX_INIT_BAD_NCAT, "ncat beyond the bound refused")
       if (.not. allocated(error)) call check(error,.not. fx%is_init .and. .not. allocated(fx%fresh), "nothing allocated")
    end subroutine test_init_refuses
@@ -1022,7 +1023,7 @@ contains
       call check(error, ierr, 0, "init")
       if (allocated(error)) return
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      call fx_bad%init(g, NCAT - 1, ierr)
+      call fx_bad%init(ice_extents_from_grid(g), NCAT - 1, ierr)
       call check(error, ierr, 0, "init (other ncat)")
       if (allocated(error)) return
       fx_bad%fresh = 1.0_wp
@@ -1056,7 +1057,7 @@ contains
                  .not. ieee_is_finite(led%rel_residual(ICE_LEDGER_SALT)), "two ranks: ledger refused")
       if (allocated(error)) return
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      call fx_bad%init(g, NCAT - 1, ierr)
+      call fx_bad%init(ice_extents_from_grid(g), NCAT - 1, ierr)
       call led%open(st, area, 900.0_wp, 1)
       call led%close(st, fx_bad, area)
       call check(error,.not. led%valid .and. .not. led%closed(huge(1.0_wp)), "mismatched flux slot: ledger refused")

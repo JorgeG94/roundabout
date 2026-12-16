@@ -87,7 +87,7 @@ module rdb_ice_step_cice
    !! ice on the ocean per ICE area at T, last step's dynamics output) are PERSISTENT
    !! state, not scratch: written by the `dynamics` hook, read by the basal heat of the
    !! next step, never zeroed by the sequencer, registered for restart by
-   !! `work%register_restart` (tags `ice_strocnTx`, `ice_strocnTy`).  The dynamics
+   !! `ice_work_register_restart` (module `rdb_ice_restart_register`; tags `ice_strocnTx`, `ice_strocnTy`).  The dynamics
    !! hook (`rdb_ice_dyn_c`) owns the field's physics; it may move the arrays into its own slot but
    !! must keep the tags.
    !!
@@ -152,13 +152,11 @@ module rdb_ice_step_cice
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ice_params, only: ice_salinity_profile
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
-   use rdb_ocean_restart, only: restart_registry_t
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state
    use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init, ice_slots_agree, ice_snap_thermo
    use rdb_ice_rad_state, only: ice_rad_state_t
+   use rdb_ice_step_work, only: ice_step_work_t, ICE_STEP_INIT_OK, ICE_STEP_INIT_BAD
    use rdb_ice_radiation, only: ICE_RAD_OK
    use rdb_ice_sw_wiring, only: ice_step_sw_therm1
    use rdb_ice_therm2, only: ice_step_therm2, ICE_THERM2_ALL
@@ -230,77 +228,6 @@ module rdb_ice_step_cice
       !! A fatal bit is in the cell error word after a stage group (`res%summary`).
    integer, parameter :: ICE_HOOK_MISSING = -1
       !! Status the default hook returns.
-   integer, parameter :: ICE_STEP_INIT_OK = 0
-   integer, parameter :: ICE_STEP_INIT_BAD = 1
-
-   type :: ice_step_work_t
-      !! Inputs and scratch of the stages the sequencer calls itself, owned once
-      !! (`init`), device-mapped once (`enter_data`).  `(nx, ny)` unless noted;
-      !! ghosted extent.  The hooks fill the input rows; the stages read them.
-      logical :: is_init = .false.
-      logical :: mapped = .false.
-      integer :: nx = 0
-      integer :: ny = 0
-      integer :: ncat = 0
-      integer :: nilyr = 0
-      integer :: nslyr = 0
-      logical :: wet_set = .false.
-         !! `set_wet` was called.
-      real(wp) :: zlvl = 10.0_wp
-         !! Height of the wind/temperature/humidity forcing [m] (set by `atm_prepare`).
-      real(wp) :: zlvs = 10.0_wp
-         !! Height of the snow-flux reference [m].
-      ! ---- inputs ----
-      real(wp), allocatable :: sw_down(:, :)
-         !! Broadband downward shortwave [W m-2] (atmosphere).
-      real(wp), allocatable :: uatm(:, :), vatm(:, :), wind(:, :)
-         !! Wind components and speed [m s-1] (atmosphere).
-      real(wp), allocatable :: potT(:, :), Qa(:, :), rhoa(:, :)
-         !! Potential temperature [K], specific humidity [kg/kg], density [kg m-3].
-      real(wp), allocatable :: flw(:, :)
-         !! Downward longwave [W m-2].
-      real(wp), allocatable :: fsnow(:, :), frain(:, :)
-         !! Snowfall and rainfall [kg m-2 s-1] per cell area.
-      real(wp), allocatable :: uvel(:, :), vvel(:, :)
-         !! T-averaged ice velocity of the last step [m s-1] (`highfreq`).
-      real(wp), allocatable :: Tf(:, :), sst(:, :)
-         !! Ice-side freezing point and sea-surface temperature [degC] (ocean).
-      real(wp), allocatable :: frzmlt(:, :), bank(:, :)
-         !! Signed freezing/melt potential [W m-2] and the frazil bank [J m-2] (ocean).
-      real(wp), allocatable :: bank_ocean(:, :)
-         !! The ocean-side frazil bank [J m-2]: read by `ocean_import`, written back by `ocean_handoff`.
-      real(wp), allocatable :: tau_x(:, :), tau_y(:, :)
-         !! PERSISTENT: last step's ice-ocean stress per ICE area at T [N m-2]; written by `dynamics`,
-         !! restart-registered by `register_restart`, never zeroed by the sequencer.
-      logical, allocatable :: wet(:, :)
-         !! Ocean (wet) cells; set by `set_wet` (the setup's land mask), never defaulted.
-      real(wp), allocatable :: salinz(:)
-         !! Salinity profile of new ice `(nilyr)` (filled by `init` from the BL99 profile).
-      ! ---- outputs and scratch ----
-      real(wp), allocatable :: strair_x_T(:, :), strair_y_T(:, :)
-         !! Wind stress on the ice, merged over the categories (therm1).
-      real(wp), allocatable :: strairxn(:, :, :), strairyn(:, :, :)
-         !! Per-category wind stress `(nx, ny, ncat)`.
-      real(wp), allocatable :: fbot(:, :), rside(:, :), wlat(:, :)
-         !! Basal heat flux, lateral-melt fraction (therm1 -> therm2) and its rate.
-      integer(int32), allocatable :: ierr_n(:, :, :)
-         !! Per-category error words of therm1 `(nx, ny, ncat)`.
-      real(wp), allocatable :: Tsfc_c(:, :), qice_c(:, :, :), sice_c(:, :, :), qsno_c(:, :, :)
-         !! Cell-mean tracer scratch of the cleanup (therm2, ridging).
-      real(wp), allocatable :: rdg_conv(:, :), rdg_shear(:, :)
-         !! Ridging convergence and shear rates [1/s] of this step's dynamics.
-      integer(int32), allocatable :: niter(:, :)
-         !! Ridging pass counts (ridging).
-   contains
-      procedure, non_overridable :: init => work_init
-      procedure, non_overridable :: destroy => work_destroy
-      procedure, non_overridable :: enter_data => work_enter_data
-      procedure, non_overridable :: exit_data => work_exit_data
-      procedure, non_overridable :: bytes => step_work_bytes
-      procedure, non_overridable :: set_wet => work_set_wet
-      procedure, non_overridable :: register_restart => work_register_restart
-   end type ice_step_work_t
-
    type :: ice_step_ctx_t
       !! What a hook sees (module docstring, "Hook contract").
       type(ice_cice_state_t), pointer :: cice => null()
@@ -593,185 +520,6 @@ contains
       plan%group(ICE_STAGE_OCEAN_HANDOFF) = ICE_GROUP_OUT
       plan%enforce_after([ICE_STAGE_THERM2, ICE_STAGE_DYNAMICS, ICE_STAGE_TRANSPORT, ICE_STAGE_AGGREGATE]) = .true.
    end function ice_step_plan_build
-
-   ! ------------------------------------------------------------------
-   ! work slot
-   ! ------------------------------------------------------------------
-
-   subroutine work_init(this, cice, ierr)
-      !! Allocate the slot for the extents and the salinity profile of `cice`
-      !! (host-zeroed; `wet` is NOT set: call `set_wet`).
-      class(ice_step_work_t), intent(inout) :: this
-      type(ice_cice_state_t), intent(in) :: cice
-      integer, intent(out) :: ierr
-      integer :: nx, ny, nc, nl, ns
-      real(wp), allocatable :: sp(:)
-
-      ierr = ICE_STEP_INIT_OK
-      if (.not. cice%is_init) then
-         ierr = ICE_STEP_INIT_BAD
-         return
-      end if
-      if (this%is_init) call this%destroy()
-      nx = cice%nx
-      ny = cice%ny
-      nc = cice%ncat
-      nl = cice%nilyr
-      ns = cice%nslyr
-      this%nx = nx
-      this%ny = ny
-      this%ncat = nc
-      this%nilyr = nl
-      this%nslyr = ns
-      allocate (this%sw_down(nx, ny), this%uatm(nx, ny), this%vatm(nx, ny), this%wind(nx, ny), source=0.0_wp)
-      allocate (this%potT(nx, ny), this%Qa(nx, ny), this%rhoa(nx, ny), this%flw(nx, ny), source=0.0_wp)
-      allocate (this%fsnow(nx, ny), this%frain(nx, ny), this%uvel(nx, ny), this%vvel(nx, ny), source=0.0_wp)
-      allocate (this%Tf(nx, ny), this%sst(nx, ny), this%frzmlt(nx, ny), this%bank(nx, ny), source=0.0_wp)
-      allocate (this%tau_x(nx, ny), this%tau_y(nx, ny), this%bank_ocean(nx, ny), source=0.0_wp)
-      allocate (this%wet(nx, ny), source=.false.)
-      this%wet_set = .false.
-      allocate (this%strair_x_T(nx, ny), this%strair_y_T(nx, ny), source=0.0_wp)
-      allocate (this%strairxn(nx, ny, nc), this%strairyn(nx, ny, nc), source=0.0_wp)
-      allocate (this%fbot(nx, ny), this%rside(nx, ny), this%wlat(nx, ny), source=0.0_wp)
-      allocate (this%ierr_n(nx, ny, nc), source=0_int32)
-      allocate (this%Tsfc_c(nx, ny), source=0.0_wp)
-      allocate (this%qice_c(nx, ny, nl), this%sice_c(nx, ny, nl), source=0.0_wp)
-      allocate (this%qsno_c(nx, ny, ns), source=0.0_wp)
-      allocate (this%rdg_conv(nx, ny), this%rdg_shear(nx, ny), source=0.0_wp)
-      allocate (this%niter(nx, ny), source=0_int32)
-      allocate (this%salinz(nl), source=0.0_wp)
-      allocate (sp(nl + 1))
-      call ice_salinity_profile(nl, cice%p%c%saltmax, cice%p%c%min_salin, sp)
-      this%salinz(1:nl) = sp(1:nl)
-      this%is_init = .true.
-      this%mapped = .false.
-   end subroutine work_init
-
-   subroutine work_destroy(this)
-      class(ice_step_work_t), intent(inout) :: this
-
-      if (this%mapped) call this%exit_data()
-      this%is_init = .false.
-      if (allocated(this%sw_down)) deallocate (this%sw_down, this%uatm, this%vatm, this%wind)
-      if (allocated(this%potT)) deallocate (this%potT, this%Qa, this%rhoa, this%flw)
-      if (allocated(this%fsnow)) deallocate (this%fsnow, this%frain, this%uvel, this%vvel)
-      if (allocated(this%Tf)) deallocate (this%Tf, this%sst, this%frzmlt, this%bank)
-      if (allocated(this%tau_x)) deallocate (this%tau_x, this%tau_y, this%bank_ocean)
-      if (allocated(this%wet)) deallocate (this%wet)
-      if (allocated(this%strair_x_T)) deallocate (this%strair_x_T, this%strair_y_T)
-      if (allocated(this%strairxn)) deallocate (this%strairxn, this%strairyn)
-      if (allocated(this%fbot)) deallocate (this%fbot, this%rside, this%wlat)
-      if (allocated(this%ierr_n)) deallocate (this%ierr_n)
-      if (allocated(this%Tsfc_c)) deallocate (this%Tsfc_c)
-      if (allocated(this%qice_c)) deallocate (this%qice_c, this%sice_c)
-      if (allocated(this%qsno_c)) deallocate (this%qsno_c)
-      if (allocated(this%rdg_conv)) deallocate (this%rdg_conv, this%rdg_shear)
-      if (allocated(this%niter)) deallocate (this%niter)
-      if (allocated(this%salinz)) deallocate (this%salinz)
-      this%nx = 0
-      this%ny = 0
-   end subroutine work_destroy
-
-   pure function step_work_bytes(this) result(nbytes)
-      !! Counted allocatable footprint of the slot (one `arr_bytes` term per array).
-      class(ice_step_work_t), intent(in) :: this
-      integer(int64) :: nbytes
-
-      nbytes = 0_int64
-      if (.not. this%is_init) return
-      nbytes = arr_bytes(this%sw_down) &
-               + arr_bytes(this%uatm) &
-               + arr_bytes(this%vatm) &
-               + arr_bytes(this%wind) &
-               + arr_bytes(this%potT) &
-               + arr_bytes(this%Qa) &
-               + arr_bytes(this%rhoa) &
-               + arr_bytes(this%flw) &
-               + arr_bytes(this%fsnow) &
-               + arr_bytes(this%frain) &
-               + arr_bytes(this%uvel) &
-               + arr_bytes(this%vvel) &
-               + arr_bytes(this%Tf) &
-               + arr_bytes(this%sst) &
-               + arr_bytes(this%frzmlt) &
-               + arr_bytes(this%bank) &
-               + arr_bytes(this%tau_x) &
-               + arr_bytes(this%bank_ocean) &
-               + arr_bytes(this%tau_y) &
-               + arr_bytes(this%wet) &
-               + arr_bytes(this%salinz) &
-               + arr_bytes(this%strair_x_T) &
-               + arr_bytes(this%strair_y_T) &
-               + arr_bytes(this%strairxn) &
-               + arr_bytes(this%strairyn) &
-               + arr_bytes(this%fbot) &
-               + arr_bytes(this%rside) &
-               + arr_bytes(this%wlat) &
-               + arr_bytes(this%ierr_n) &
-               + arr_bytes(this%Tsfc_c) &
-               + arr_bytes(this%qice_c) &
-               + arr_bytes(this%sice_c) &
-               + arr_bytes(this%qsno_c) &
-               + arr_bytes(this%rdg_conv) &
-               + arr_bytes(this%rdg_shear) &
-               + arr_bytes(this%niter)
-   end function step_work_bytes
-
-   subroutine work_set_wet(this, mask)
-      !! The setup's land mask (`.true.` = ocean) into `wet`; pushes it to the device when mapped.
-      class(ice_step_work_t), intent(inout) :: this
-      logical, intent(in) :: mask(:, :)
-
-      if (.not. this%is_init) return
-      if (size(mask, 1) /= this%nx .or. size(mask, 2) /= this%ny) return
-      this%wet = mask
-      this%wet_set = .true.
-      if (this%mapped) then
-         !$acc update device(this%wet)
-      end if
-   end subroutine work_set_wet
-
-   subroutine work_register_restart(this, reg)
-      !! Register the persistent ice-ocean stress (`ice_strocnTx`, `ice_strocnTy`), both optional.
-      !! Full local arrays: `ng = 0`, extents `(nx, ny)`.  The caller pulls them to the host before a
-      !! write and pushes after a read (like every registry entry).
-      class(ice_step_work_t), target, intent(in) :: this
-      type(restart_registry_t), intent(inout) :: reg
-
-      if (.not. this%is_init) return
-      call reg%register_2d("ice_strocnTx", this%tau_x, 0, this%nx, this%ny, optional=.true.)
-      call reg%register_2d("ice_strocnTy", this%tau_y, 0, this%nx, this%ny, optional=.true.)
-   end subroutine work_register_restart
-
-   subroutine work_enter_data(this)
-      !! `copyin` every COMPONENT array (never the aggregate type); the inputs the
-      !! hooks fill are written on the device by the hooks themselves.
-      class(ice_step_work_t), intent(inout) :: this
-
-      if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
-      !$acc enter data copyin(this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
-      !$acc enter data copyin(this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
-      !$acc enter data copyin(this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
-      !$acc enter data copyin(this%fbot, this%rside, this%wlat, this%ierr_n)
-      !$acc enter data copyin(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
-      !$acc enter data copyin(this%rdg_conv, this%rdg_shear, this%niter)
-      this%mapped = .true.
-   end subroutine work_enter_data
-
-   subroutine work_exit_data(this)
-      class(ice_step_work_t), intent(inout) :: this
-
-      if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
-      !$acc exit data delete(this%fsnow, this%frain, this%uvel, this%vvel, this%Tf, this%sst, this%frzmlt, this%bank)
-      !$acc exit data delete(this%tau_x, this%tau_y, this%bank_ocean, this%wet, this%salinz)
-      !$acc exit data delete(this%strair_x_T, this%strair_y_T, this%strairxn, this%strairyn)
-      !$acc exit data delete(this%fbot, this%rside, this%wlat, this%ierr_n)
-      !$acc exit data delete(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
-      !$acc exit data delete(this%rdg_conv, this%rdg_shear, this%niter)
-      this%mapped = .false.
-   end subroutine work_exit_data
 
    ! ------------------------------------------------------------------
    ! the step

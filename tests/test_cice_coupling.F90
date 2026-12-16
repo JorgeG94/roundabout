@@ -36,6 +36,7 @@ module test_cice_coupling
    use rdb_ice_params, only: ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
    use rdb_ice_flux_state, only: ice_flux_t
    use rdb_ice_flux_avg, only: ice_flux_avg_t, ice_flux_avg_accumulate, ice_flux_avg_reset, &
                                ICE_AVG_OK, ICE_AVG_ERR_DT, ICE_AVG_ERR_SHAPE
@@ -109,7 +110,7 @@ contains
       type(ice_flux_t), intent(inout) :: fx
       integer, intent(out) :: ierr
       call g%init(NXP, NYP, NG, 1000.0_wp, 1000.0_wp)
-      call fx%init(g, NCAT, ierr)
+      call fx%init(ice_extents_from_grid(g), NCAT, ierr)
    end subroutine make_flux
 
    subroutine emit(fx, base, step)
@@ -295,7 +296,7 @@ contains
       if (allocated(error)) goto 900
       call check(error, av%n_acc == 0.0_wp .and. av%t_acc == 0.0_wp, "a refused call leaves the window untouched")
       call g2%init(NXP + 1, NYP, NG, 1000.0_wp, 1000.0_wp)
-      call fx2%init(g2, NCAT, ierr)
+      call fx2%init(ice_extents_from_grid(g2), NCAT, ierr)
       call ice_flux_avg_accumulate(av, fx2, 900.0_wp, ierr)
       if (allocated(error)) goto 900
       call check(error, ierr == ICE_AVG_ERR_SHAPE, "shape mismatch refused")
@@ -718,7 +719,7 @@ contains
       call ms%init(grid)
       call eos%init(grid)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NILYR, 1)
-      call cice%init(grid, p, ierr)
+      call cice%init(ice_extents_from_grid(grid), p, ierr)
       call oin%init(grid)
       allocate (frz(NX, NY))
       s = 31337_int64
@@ -992,7 +993,7 @@ contains
       ice%nk_ice = 2
       call ice%init(g)
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NCAT, NILYR, 1)
-      call ice%cice%init(g, p, ierr)
+      call ice%cice%init(ice_extents_from_grid(g), p, ierr)
       do j = 1, NY
          do i = 1, NX
             v = real(i + 17*j, wp)/101.0_wp
@@ -1329,7 +1330,7 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       ice%enable = .true.
       ice%melt_potential_enable = .true.
       call ice%init(grid)
-      call fx%init(grid, NCAT, ierr)
+      call fx%init(ice_extents_from_grid(grid), NCAT, ierr)
       call av%init(grid)
       call import_map(ms, cice, oin, frz)
       call ice%enter_data()

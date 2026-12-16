@@ -13,8 +13,9 @@ module rdb_ice_cice_run
    !! **Restart.**  `register_restart` adds the work slot's persistent centre stress
    !! (`ice_strocnTx/y`; the ONE owner of that field, the dynamics slot's own copy of
    !! `strocnT` is a per-step scratch the engine copies from) and the averager's mid-window
-   !! state (`ice_avg_*`).  The category state registers itself
-   !! (`ice_cice_state_t%register_restart`), and the dynamics slot its stresses/masks.
+   !! state (`ice_avg_*`).  The category state is registered by
+   !! `ice_cice_register_restart` (`rdb_ice_restart_register`), and the dynamics slot
+   !! registers its stresses/masks.
    !!
    !! **Uniform atmosphere.**  `uni_*` are the nine fields of `atm_state_t` as constant
    !! arrays (`[ocean.ice_atm] uni_*`, `[ocean.ice] sw_down`, `snowfall`), used by
@@ -31,6 +32,8 @@ module rdb_ice_cice_run
    use rdb_ice_flux_state, only: ice_flux_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_step_cice, only: ice_step_work_t, ICE_STEP_INIT_OK
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_restart_register, only: ice_work_register_restart
    use rdb_ice_flux_avg, only: ice_flux_avg_t
    use rdb_ice_import_ocean, only: ice_ocean_in_t
    use rdb_ice_transport_cice, only: transport_cice_ws_t, transport_result_t
@@ -102,7 +105,7 @@ contains
       this%ny = ny
       this%hfreeze = cfg%ocean%ice%hfreeze
       this%z_wind = cfg%ocean%bulk_flux%z_wind
-      call this%flux%init(grid, cice%ncat, e)
+      call this%flux%init(ice_extents_from_grid(grid), cice%ncat, e)
       if (e /= 0) then
          ierr = 1
          return
@@ -239,7 +242,7 @@ contains
       type(restart_registry_t), intent(inout) :: reg
 
       if (.not. this%is_init) return
-      call this%work%register_restart(reg)
+      call ice_work_register_restart(this%work, reg)
       call this%avg%register_restart(reg)
       call this%ledger%register_restart(reg)
    end subroutine run_register_restart
