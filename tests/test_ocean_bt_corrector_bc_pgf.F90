@@ -1,37 +1,23 @@
-!! Unit tests for the bc-PGF per-layer BT corrector
-!! (`apply_bt_correction` with `use_bc_pgf = .true.`, plus the
-!! supporting `compute_pbce / compute_gtot_faces / compute_e_anom`
-!! kernels in `rdb_barotropic_coupling`).
+!! Unit tests for the bc-PGF per-layer BT corrector (`apply_bt_correction` with
+!! `use_bc_pgf = .true.`, plus `compute_pbce`, `compute_gtot_faces` and `compute_e_anom` in
+!! `rdb_barotropic_coupling`).
 !!
-!! The bc-PGF correction is MOM6's `btstep_layer_accel` analogue.
-!! It adds a per-layer
-!! baroclinic-PGF retro-correction on top of the uniform / visc_rem-weighted
-!! BT Δu, accounting for the η evolution during the BT substep that
-!! the slow PGF didn't see.
+!! The bc-PGF correction (MOM6 `btstep_layer_accel` analogue) adds a per-layer baroclinic-PGF
+!! retro-correction on top of the BT Δu. It covers the η evolution during the BT substep that the
+!! slow PGF did not see.
 !!
 !! Tests:
-!!   1. `pbce_uniform_density_equals_g_scaled`
-!!      — uniform rho_layer ⇒ pbce(k) = g · rho_ref/rho_0 for all k.
-!!      ⇒ pbce − gtot ≡ 0 ⇒ bc-PGF Δ ≡ 0 everywhere.
-!!   2. `pbce_two_layer_matches_closed_form`
-!!      — 2-layer column (rho_bed=1036, rho_surf=1035, rho_ref=1035)
-!!      with prescribed thicknesses; verify pbce follows the
-!!      surface-to-bed recursion to roundoff.
-!!   3. `gtot_depth_mean_zero_invariant`
-!!      — for arbitrary pbce + h_layer, Σ_k h_face(k)·(pbce(k) −
-!!      gtot_face) = 0 to roundoff (the mass-conservation guarantee).
-!!   4. `bc_pgf_no_op_when_e_anom_zero`
-!!      — with `use_bc_pgf=.true.` but `e_anom ≡ 0`, the resulting
-!!      u_face_x_layer must be bit-identical to the `use_bc_pgf=.false.`
-!!      run.
-!!   5. `bc_pgf_depth_mean_preserved`
-!!      — non-trivial e_anom + stratified pbce + stratified h; the
-!!      column-mean of u_face_x_layer must still equal `bt_ubt_end`.
-!!   6. `bc_pgf_opposite_sign_at_bed_vs_surf`
-!!      — heavier bed (pbce(bed) > pbce(surf)) + positive e_anom on
-!!      east cell, zero on west cell: the bc-PGF Δ at the bed has
-!!      OPPOSITE sign from the Δ at the surface.  Qualitative
-!!      direction-of-damping check.
+!!   1. `pbce_uniform_density_equals_g_scaled`: uniform rho_layer gives pbce(k) = g·rho_ref/rho_0,
+!!      so pbce − gtot ≡ 0 and the bc-PGF Δ is zero everywhere.
+!!   2. `pbce_two_layer_matches_closed_form`: 2-layer column against the surface-to-bed recursion.
+!!   3. `gtot_depth_mean_zero_invariant`: Σ_k h_face(k)·(pbce(k) − gtot_face) = 0 (mass
+!!      conservation).
+!!   4. `bc_pgf_no_op_when_e_anom_zero`: with e_anom ≡ 0, u_face_x_layer is bit-identical to the
+!!      `use_bc_pgf = .false.` run.
+!!   5. `bc_pgf_depth_mean_preserved`: the column mean of u_face_x_layer still equals
+!!      `bt_ubt_end`.
+!!   6. `bc_pgf_opposite_sign_at_bed_vs_surf`: the bed and surface corrections have opposite signs
+!!      (a direction-of-damping check).
 module test_ocean_bt_corrector_bc_pgf
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY
@@ -151,17 +137,10 @@ contains
    end subroutine test_pbce_uniform
 
    subroutine test_pbce_two_layer(error)
-      !! Two-layer 1036/1035 (rho_ref = 1035) with h_bed = 500, h_surf
-      !! = 1000.  Closed form (our k=1 bed, k=nz=2 surf):
-      !!   pbce(surf=2) = g · rho_ref / rho_0 = g
-      !!   g_prime_at_K = g · (rho_layer(2) − rho_layer(1)) / rho_0
-      !!                = g · (1035 − 1036) / 1035 = -g/1035
-      !!   e_above_bed = e_face(2) = -b + h_bed   = -1500 + 500 = -1000
-      !!   e_bed       = e_face(1) = -b                       = -1500
-      !!   pbce(bed=1) = pbce(2) + g_prime_at_K · (e_above_bed − e_bed) / H_col
-      !!              = g + (-g/1035) · 500/1500
-      !!              = g · (1 − 1/(1035·3))
-      !!              ≈ g · 0.999678
+      !! Two layers, rho 1036 (bed, k = 1) over 1035 (surface, k = nz = 2), rho_ref = 1035,
+      !! h_bed = 500, h_surf = 1000. The surface-to-bed recursion gives the closed form
+      !!   pbce(bed) = pbce(surf) + g_prime·(e_above_bed − e_bed)/H_col = g·(1 − 1/(3·1035)),
+      !! with pbce(surf) = g, g_prime = −g/1035 and (e_above_bed − e_bed)/H_col = 500/1500 = 1/3.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms

@@ -69,29 +69,12 @@ contains
    end function make_grid
 
    subroutine test_bx_values(error)
-      !! `Bx` at four absolute x, each evaluated by hand from Eq. (2).
-      !! With xt = x/300e3:
-      !!
-      !!  x = 320 km: xt = 16/15 = 1.0666666666666667
-      !!    xt^2 = 1.1377777777777778
-      !!    xt^4 = 1.2945393909465022
-      !!    xt^6 = 1.4728803274907668
-      !!    Bx = -150 - 728.8*1.1377777777777778
-      !!             + 343.91*1.2945393909465022
-      !!             -  50.57*1.4728803274907668
-      !!       = -150 - 829.2522666666667 + 445.20609043...
-      !!             -  74.48334216...
-      !!       = -608.49218257 m
-      !!
-      !!  x = 450 km: xt = 1.5, xt^2 = 2.25, xt^4 = 5.0625, xt^6 = 11.390625
-      !!    Bx = -150 - 1639.8 + 1741.0443750 - 576.02390625
-      !!       = -624.77953125 m   (exact in binary64 to the digits shown)
-      !!
-      !!  x = 600 km: xt = 2, xt^2 = 4, xt^4 = 16, xt^6 = 64
-      !!    Bx = -150 - 2915.2 + 5502.56 - 3236.48 = -799.12 m
-      !!         (below z_b,deep, so Eq. (1) clips — see test_deep_clip)
-      !!
-      !!  x = 0:      Bx = B0 = -150 m
+      !! `Bx` from Eq. (2) at four absolute x, with xt = x/300e3:
+      !!   * x = 320 km (xt = 16/15): Bx = -608.49218257 m
+      !!   * x = 450 km (xt = 1.5): Bx = -624.77953125 m
+      !!   * x = 600 km (xt = 2): Bx = -799.12 m, below z_b,deep, so Eq. (1) clips
+      !!     (see test_deep_clip)
+      !!   * x = 0: Bx = B0 = -150 m
       type(error_type), allocatable, intent(out) :: error
       checks: block
          call check(error, abs(isomip_plus_bx(0.0_wp) + 150.0_wp) < TOL_M, &
@@ -109,20 +92,11 @@ contains
    end subroutine test_bx_values
 
    subroutine test_by_values(error)
-      !! `By` from Eq. (4) on the prescribed Ly = 80 km box.
-      !!
-      !!  y = Ly/2 = 40 km (trough centre): yc = 0, so both terms are
-      !!    d_c/(1 + exp(2*w_c/f_c)) = 500/(1 + exp(12)).
-      !!    exp(12) = 162754.79141900392, so each term is
-      !!    3.0720873011...e-3 and By = 6.144174602e-3 m — the trough
-      !!    floor is `Bx` to within 6 mm, which is the point of Fig. 1b's
-      !!    caveat that `By` is an offset, not a transect.
-      !!
-      !!  y = 0 (side wall): term 1 = 500/(1 + exp(32)) ~ 6.4e-12 ~ 0;
-      !!    term 2 = 500/(1 + exp(-8)) = 500/1.00033546262790 = 499.83232493 m.
-      !!    By(0) = 499.8323249348 m.
-      !!
-      !!  Symmetry: By(y) = By(Ly - y) exactly (the two terms swap).
+      !! `By` from Eq. (4) on the Ly = 80 km box, at three checks:
+      !!   * y = Ly/2 (trough centre): yc = 0, so By ~ 6.1e-3 m. The trough floor is `Bx` to
+      !!     within 6 mm.
+      !!   * y = 0 (side wall): By = 499.83 m, from the second term alone.
+      !!   * symmetry: By(y) = By(Ly - y) exactly, since the two terms swap.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: LY = 80.0e3_wp
       checks: block
@@ -144,29 +118,12 @@ contains
    end subroutine test_by_values
 
    subroutine test_bed_points(error)
-      !! The assembled setter, on the 240 x 40 ISOMIP+ COM grid with
-      !! `x_origin = 320 km`, at three cell centres.  Cell centres are
-      !! `x = x_origin + (i_phys - 0.5)*dx`, `y = (j_phys - 0.5)*dy`.
-      !!
-      !!  (i_phys, j_phys) = (1, 20): x = 321 km, y = 39 km
-      !!    Bx(321 km) = -609.49919809 m  (xt = 1.07, xt^2 = 1.1449,
-      !!      xt^4 = 1.31079601, xt^6 = 1.500580...;
-      !!      -150 - 834.4055... + 450.8146... + ... = -609.49919809)
-      !!    By(39 km) = 6.9283151e-3 m   (yc = -1 km: terms
-      !!      500/(1+exp(12.5)) + 500/(1+exp(11.5)))
-      !!    z_b = -609.49226978 m, above the clip, so
-      !!    b = 609.49226978 m.
-      !!
-      !!  (i_phys, j_phys) = (1, 1): x = 321 km, y = 1 km
-      !!    By(1 km) = 499.7236106815 m  (yc = -39 km)
-      !!    z_b = -609.49919809 + 499.72361068 = -109.77558741
-      !!    b = 109.77558741 m — the shallow side-wall shelf.
-      !!
-      !!  (i_phys, j_phys) = (66, 20): x = 451 km, y = 39 km
-      !!    Bx(451 km) = -624.27112988 m
-      !!    z_b = -624.26420157, b = 624.26420157 m.  451 km is one cell
-      !!    past the prescribed steady-state grounding line at
-      !!    x = 450 +/- 10 km (their Sect. 2.1).
+      !! The assembled setter on the 240 x 40 ISOMIP+ COM grid with `x_origin = 320 km`, at three
+      !! cell centres (`x = x_origin + (i_phys - 0.5)*dx`, `y = (j_phys - 0.5)*dy`):
+      !!   * (1, 20): x = 321 km, y = 39 km, b = 609.49226978 m (deep, not clipped)
+      !!   * (1, 1): x = 321 km, y = 1 km, b = 109.77558741 m (shallow side-wall shelf)
+      !!   * (66, 20): x = 451 km, y = 39 km, b = 624.26420157 m, one cell past the grounding
+      !!     line at x = 450 +/- 10 km (Asay-Davis et al. 2016, Sect. 2.1)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       real(wp), allocatable :: b(:, :)
