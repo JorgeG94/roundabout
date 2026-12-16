@@ -1,40 +1,23 @@
-!! Streaming tracer remap (`ocean_remap_tracer_field_stream`) vs the
-!! per-column reference (`ocean_remap_tracer_field_ws`), both in CONCENTRATION
-!! form (White & Adcroft 2008): `c_old` -> PPM on `c` -> overlap integral ->
-!! bounded `c_new` -> `c = c_new`, with no pool merge and no defect fold.
+!! Streaming tracer remap (`ocean_remap_tracer_field_stream`) vs the per-column
+!! reference (`ocean_remap_tracer_field_ws`), both in CONCENTRATION form (White &
+!! Adcroft 2008): `c_old` -> PPM on `c` -> overlap integral -> bounded `c_new`.
 !!
-!! The stream is the DEFAULT kernel (`[vcoord] remap_kernel = "stream"`).
-!! On a field of adversarial columns (uniform, 1e3-stretched, bed / top /
-!! isolated / consecutive filler runs, source filler under a live target and
-!! vice versa, sawtooth / step / spike / constant profiles, dead columns,
-!! exact-zero target layers, a column total that differs by a few ulp, coarse
-!! and fine targets) at `nz in {3, 4, 7, 50, 128}` it is checked that
-!!   * stream and reference agree (content `h_new*c`, budget, c_new, bounding
-!!     amount) to `STREAM_REF_ULPS` ulp of the column content scale, with and without the
-!!     optional `budget` -- BITWISE with FMA contraction off for the ALE remap
-!!     files, a few ulp without (see the constant);
-!!   * on every column, both kernels (a) conserve the column content to
-!!     round-off once the RECORDED bounding amount is added back, (b) keep
-!!     `c_new` inside the range of the source column, and (c) give an exactly
-!!     empty target (`h_new = 0`) the mean of the source cell containing its
-!!     bottom interface.
-!! Fillers enter holding their donor's concentration as their stale `c`
-!! (a filler carries no content of its own; the remap reads it as a cell
-!! value in the stencil, bounded by its neighbours).
+!! The stream is the default kernel (`[vcoord] remap_kernel = "stream"`). On
+!! adversarial columns (fillers, dead and exact-zero layers, few-ulp totals, sawtooth
+!! and spike profiles) at `nz in {3, 4, 7, 50, 128}` the test checks:
+!!   * stream and reference agree to `STREAM_REF_ULPS` ulp of the column content
+!!     scale, with and without `budget`;
+!!   * both conserve content to round-off once the recorded bounding amount is
+!!     added back, keep `c_new` in the source range, and give an empty target the
+!!     source mean at its bottom interface.
+!! Fillers keep their donor's concentration as a stale `c`, read as a bounded value.
 !!
-!! Columns 27-33 are built from dyadic thicknesses so that source and target
-!! interfaces coincide EXACTLY (`z_old(ko) == z_new(k)`): identical grids,
-!! targets spanning many source cells, many targets inside one source cell,
-!! zero-thickness source / target cells interleaved with live ones, and
-!! random dyadic grids with zeros.
+!! Columns 27-33 use dyadic thicknesses, so interfaces coincide exactly. At
+!! `nz = 200` only the stream runs. `nz = 1, 2` and non-default options dispatch to
+!! the reference (`remap_use_stream`).
 !!
-!! At `nz = 200` (past the old 128-layer compile-time cap) the stream alone is
-!! checked against (a)-(c).  `nz = 1, 2` and every
-!! non-default option must dispatch to the reference (`remap_use_stream`).
-!!
-!! Device residency (`mem:separate`): every array a kernel touches, scratch
-!! included, is mapped here and the results are pulled back with
-!! `update self` on the arrays (never on a derived type).
+!! Device residency (`mem:separate`): every array a kernel touches, scratch included,
+!! is mapped, and results are pulled back with `update self` on the arrays.
 module test_ocean_remap_stream
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, REMAP_PPM, REMAP_PLM, REMAP_PPM_H4, H_VANISHED, WS_LANES
@@ -466,18 +449,15 @@ contains
    end function column_has_filler
 
    subroutine column_properties(nz, h_old, h_new, c0, c1, c_new, clamp, n_cons, n_bound, n_fb, n_clamp)
-      !! The three claims on ONE remapped column, in concentration form.
-      !!  * conservation: the content `sum(h_new*c1) - sum(h_old*c0) - sum(clamp)`
-      !!    is round-off,
-      !!    skipped where the column totals differ by more than 1e-9*H_TOT (a
-      !!    dead target column keeps no water, by contract);
-      !!  * bounding: on a matched column the recorded amount is itself
-      !!    round-off (on a mismatched one it also carries the dilution of the
-      !!    uncovered sliver, `~c*dh`, by design), and every target `c_new`
-      !!    lies inside the range of the source column;
-      !!  * fallback: an exactly empty target holds the mean of the source
-      !!    cell containing its bottom interface (the topmost cell if the
-      !!    interface lies above the column).
+      !! The three claims on ONE remapped column, in concentration form:
+      !!  * conservation: `sum(h_new*c1) - sum(h_old*c0) - sum(clamp)` is round-off,
+      !!    skipped where the column totals differ by more than 1e-9*H_TOT (a dead
+      !!    target column keeps no water by contract);
+      !!  * bounding: on a matched column the recorded amount is round-off, and every
+      !!    `c_new` lies in the source range (a mismatched column also carries the
+      !!    dilution of the uncovered sliver, `~c*dh`, by design);
+      !!  * fallback: an empty target holds the mean of the source cell containing its
+      !!    bottom interface (the topmost cell if that interface lies above the column).
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_old(nz), h_new(nz), c0(nz), c1(nz), c_new(nz), clamp(nz)
       integer, intent(inout) :: n_cons, n_bound, n_fb, n_clamp
@@ -812,19 +792,16 @@ contains
    end subroutine test_bnd_extrap_linear
 
    subroutine test_stale_filler(error)
-      !! Fillers (`h <= H_VANISHED`) keep the STALE concentration they last
-      !! held.  Both kernels read a filler through its donor in every
-      !! reconstruction stencil, and carry the filler's own excess
-      !! `c_fill − c_donor` as a uniform offset over its interval.  Checked, on
-      !! a bed run, an interior filler, a top filler and an identity remap:
-      !!  (a) the column content `sum(h_old·c_old)` is conserved (with the
-      !!      recorded bounding amount, itself round-off);
+      !! Fillers (`h <= H_VANISHED`) keep the STALE concentration they last held.
+      !! Both kernels read a filler through its donor in every reconstruction stencil
+      !! and carry its excess `c_fill - c_donor` as a uniform offset over its interval.
+      !! On a bed run, an interior filler, a top filler and an identity remap:
+      !!  (a) content `sum(h_old*c_old)` is conserved (with the bounding amount);
       !!  (b) stream and reference agree to `STREAM_REF_ULPS`;
-      !!  (c) every target fed by live sources only is BIT-IDENTICAL to the
-      !!      same column with the fillers holding their donor's value -- a
-      !!      stale filler never tilts a live neighbour's parabola;
-      !!  (d) under the identity remap every layer, filler included, keeps its
-      !!      value to round-off.
+      !!  (c) a target fed by live sources only is BIT-IDENTICAL to the same column
+      !!      with fillers holding their donor's value, so a stale filler never tilts a
+      !!      live neighbour's parabola;
+      !!  (d) under the identity remap every layer, filler included, is unchanged to round-off.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 8, NCOL = 3
       real(wp) :: h_old(NCOL, 1, NZ), h_new(NCOL, 1, NZ), c0(NCOL, 1, NZ), cd(NCOL, 1, NZ)

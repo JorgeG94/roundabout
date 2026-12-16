@@ -220,20 +220,14 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_outflow_depth_mean(error)
-      !! Design §3 test 7 (kernel-level).
-      !!
-      !! Constructs bt_work + ms directly on the host, then calls
-      !! `ocean_obc_apply_baroclinic` on the HOST (CPU) path to verify
-      !! the depth-mean invariant before any further physics modifies the fields:
+      !! Design §3 test 7, kernel level: `ocean_obc_apply_baroclinic` on the HOST
+      !! path must satisfy the depth-mean invariant
       !!
       !!   depth_mean(u_layer(i_e, j, :)) == bt_ubt_end(i_e, j)
       !!
-      !! This is a pure unit test of the kernel formula (§2.1) and does NOT
-      !! exercise the GPU path (the GPU path is covered by test 9 end-to-end).
-      !!
+      !! A unit test of the kernel formula only; the GPU path is test 9.
       !! Setup: 2-layer OPEN east edge, non-uniform per-layer u (baroclinic anomaly),
-      !! prescribed bt_ubt_end at i_e.  After the kernel call, depth-mean of the
-      !! east wall-face per-layer u should equal bt_ubt_end exactly.
+      !! prescribed `bt_ubt_end` at i_e.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1179,18 +1173,13 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_corner_zeta_zero(error)
-      !! Design §3 v2.
+      !! Design §3 v2. All-OPEN basin: after one `barotropic_substep_nonlinear`
+      !! call, `bt_zeta_corner` must be exactly 0 along all four boundary corner
+      !! lines: west i = nghost+1, east i = nghost+nx_phys+1, south j = nghost+1,
+      !! north j = nghost+ny_phys+1.
       !!
-      !! All-OPEN basin: after one barotropic_substep_nonlinear call,
-      !! assert that bt_zeta_corner is exactly 0 along all four
-      !! boundary corner lines:
-      !!   west  corner line: i = nghost+1
-      !!   east  corner line: i = nghost + nx_phys + 1
-      !!   south corner line: j = nghost+1
-      !!   north corner line: j = nghost + ny_phys + 1
-      !!
-      !! WALL run also checked: corner-ζ is still 0 (behaviour unchanged —
-      !! the new predicate is equivalent for WALL because OBC_WALL /= OBC_PERIODIC).
+      !! The WALL run is also checked: corner zeta stays 0, since the new predicate
+      !! is equivalent for WALL (`OBC_WALL /= OBC_PERIODIC`).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -1370,17 +1359,14 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_orlanski_rx_unit(error)
-      !! Design §2 v2 test 17.
+      !! Design §2 v2 test 17. Drives `apply_orlanski_east` directly with prescribed
+      !! `u_prev`/`u_new` and checks the radiation coefficient `rx`:
+      !!   (a) dhdt*dhdx > 0 (outgoing): `rx` is clipped to `rx_max`.
+      !!   (b) dhdt*dhdx <= 0 (incoming): `rx` stays 0.
       !!
-      !! Drive apply_orlanski_east directly with prescribed u_prev / u_new
-      !! and verify:
-      !!   (a) When dhdt·dhdx > 0 (outgoing) rx is clipped to rx_max.
-      !!   (b) When dhdt·dhdx <= 0 (incoming) rx stays at 0.
-      !!
-      !! Setup: single j-column, 2-layer, east OPEN edge.
-      !! Case A: u_prev > u_int_1 AND u(i_e-1) > u(i_e-2) ⟹ both positive,
-      !!         product > 0, rx_raw = dhdt/dhdx.
-      !! Case B: u_prev < u_int_1 (dhdt < 0) while dhdx > 0 ⟹ product < 0, rx=0.
+      !! Single j-column, 2-layer, east OPEN edge. Case A: u_prev > u_int_1 and
+      !! u(i_e-1) > u(i_e-2), so the product is positive and rx_raw = dhdt/dhdx.
+      !! Case B: u_prev < u_int_1 (dhdt < 0) with dhdx > 0, so rx = 0.
       type(error_type), allocatable, intent(out) :: error
 
       integer, parameter :: NX_PHYS = 8, NY_PHYS = 4

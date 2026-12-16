@@ -1,36 +1,27 @@
 !! Unit tests for Brunt-Vaisala-triggered convective adjustment
 !! (`vmix_apply_convection` in `rdb_ocean_vmix`).
 !!
-!! Convective adjustment is a CONTRIBUTOR into `kv`/`kt`: where the
-!! interior N^2 < n2_thresh (dense-over-light), it raises
-!! `kt -> max(kt, kd_conv)` and `kv -> max(kv, prandtl_conv*kd_conv)`,
-!! strictly below the active surface boundary-layer depth.  `kd_conv`
-!! defaults to 1 m^2/s -- ~100x PP81's own `Ri<0` clip ceiling
-!! (`pp81_nu_bg + pp81_nu0` ~= 1.01e-2 m^2/s) -- which is why PP81's own
-!! "convective" test case is NOT full mixing (see the renamed
-!! `pp81_unstable_ri_clip` in `test_ocean_pp81`).
+!! Convective adjustment contributes into `kv`/`kt`: where the interior N^2 <
+!! n2_thresh (dense over light) it sets `kt -> max(kt, kd_conv)` and
+!! `kv -> max(kv, prandtl_conv*kd_conv)`, strictly below the active surface
+!! boundary layer. `kd_conv` defaults to 1 m^2/s, about 100x PP81's own `Ri<0`
+!! ceiling, so PP81's "convective" case (`pp81_unstable_ri_clip`) is not full mixing.
 !!
-!! Every case drives `vmix_compute_pp81 -> vmix_apply_convection ->
-!! vmix_assemble` through the `run_conv` harness (mirrors
-!! `test_ocean_pp81`'s `run_pp81`).  `run_no_conv` runs the same chain
-!! WITHOUT the convection call, for the default-off / stable-column
-!! bit-identity discriminators.  A single generic `bld(:, :)` argument
-!! stands in for both KPP's `vmix%bl_depth` and EPBL's `epbl%mld` --
-!! the kernel treats either identically (one generic dummy, no
-!! special-casing), so a `vmix%bl_depth`-only harness exercises the same
-!! code EPBL would drive.
+!! Cases drive `vmix_compute_pp81 -> vmix_apply_convection -> vmix_assemble`
+!! through the `run_conv` harness; `run_no_conv` omits the convection call for the
+!! bit-identity discriminators. A generic `bld(:, :)` argument stands in for both
+!! `vmix%bl_depth` (KPP) and `epbl%mld` (EPBL); the kernel does not special-case
+!! either.
 !!
 !! Cases:
-!!   * conv_disabled_bit_identical      -- default-off contract.
-!!   * conv_stable_column_bit_identical -- the highest-consequence sign
-!!     check: a stable column must not be touched.
-!!   * conv_unstable_sets_kd_conv       -- exact magnitude + Prandtl.
-!!   * conv_below_bl_only               -- BL ownership (kOBL+1 analogue).
-!!   * conv_n2_thresh_live              -- n2_thresh is a live knob.
-!!   * conv_homogenises_inversion       -- analytical: vdiff integration
-!!     removes an interior inversion at kd_conv, with a PP81-only
-!!     control that (over the same integration) does not.
-!!   * conv_vanished_interface_skipped  -- H_VANISHED gate, no NaN/1/0.
+!!   * conv_disabled_bit_identical: default-off contract.
+!!   * conv_stable_column_bit_identical: a stable column must not be touched.
+!!   * conv_unstable_sets_kd_conv: exact magnitude and Prandtl number.
+!!   * conv_below_bl_only: BL ownership.
+!!   * conv_n2_thresh_live: n2_thresh is a live knob.
+!!   * conv_homogenises_inversion: vdiff removes an interior inversion at kd_conv,
+!!     with a PP81-only control that does not.
+!!   * conv_vanished_interface_skipped: H_VANISHED gate, no NaN/1/0.
 module test_ocean_convection
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
@@ -396,24 +387,13 @@ contains
    end subroutine test_n2_thresh_live
 
    subroutine test_homogenises_inversion(error)
-      !! Analytical: a uniformly-unstable linear column (rho ramps
-      !! 1028 -> 1030 over 20 layers of 10 m, H=200 m) is integrated
-      !! through `vdiff_apply_tracers` for 7 steps of dt=1200s using
-      !! the vmix snapshot from ONE `run_conv` call (kt held fixed
-      !! across the integration, matching the per-stage contributor
-      !! contract -- PP81 rewrites kv/kt fresh each stage in production;
-      !! this test isolates the diffusive effect of a single stage's
-      !! kt).  Asserts:
-      !!   (a) the inversion is substantially removed with convection on
-      !!       (kd_conv=1) -- column spread collapses from 2.0 to well
-      !!       under half;
-      !!   (b) column-integrated hT is conserved (backward-Euler vdiff
-      !!       is conservative -- convection must not create/destroy
-      !!       heat);
-      !!   (c) the discriminator: the SAME column/integration with
-      !!       convection OFF (PP81's ~1.001e-2 only) retains MOST of
-      !!       the inversion -- proving this is not something PP81's
-      !!       clip alone can do.
+      !! Analytical: a uniformly unstable column (rho 1028 -> 1030 over 20 layers
+      !! of 10 m, H = 200 m), integrated through `vdiff_apply_tracers` for 7 steps
+      !! of dt = 1200 s from ONE `run_conv` snapshot, with `kt` held fixed. Asserts:
+      !!   (a) with kd_conv = 1 the column spread falls from 2.0 to under half;
+      !!   (b) column-integrated hT is conserved (backward-Euler vdiff is conservative);
+      !!   (c) with convection OFF the column keeps most of the inversion, so PP81's
+      !!       clip alone cannot remove it.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms_on, ms_off
@@ -515,23 +495,16 @@ contains
    end subroutine test_homogenises_inversion
 
    subroutine test_vanished_interface_skipped(error)
-      !! Two adjacent layers (k=2,3) pinched to 1e-6 m (< H_VANISHED =
-      !! 1.5e-4 m) so their shared interface (k=3) has
-      !! dz_face = 0.5*(1e-6+1e-6) = 1e-6 <= H_VANISHED, with a strong
-      !! density inversion across it (rho jumps from 1028 to 1040).
-      !! Pinching a SINGLE layer does not reproduce the gate (dz_face is
-      !! an average, so one thin layer next to a normal 10 m neighbour
-      !! still averages to ~5 m) -- two adjacent thin layers are the
-      !! minimal reproduction of a genuinely vanished interface under
-      !! this averaging convention.
+      !! Two adjacent layers (k = 2, 3) pinched to 1e-6 m, below H_VANISHED
+      !! (1.5e-4 m), so the shared interface k = 3 has dz_face = 1e-6 <=
+      !! H_VANISHED, with a strong inversion across it (rho 1028 -> 1040).
+      !! Pinching one layer does not reproduce the gate: dz_face averages the two
+      !! layers, and a thin layer next to a 10 m neighbour still averages to ~5 m.
       !!
-      !! Asserts kt at that interface is FINITE and UNCHANGED from
-      !! PP81's own value there (PP81 itself does not blow up at
-      !! dz_face=1e-6 -- only exactly-zero trips its own `<=0.0` guard --
-      !! so this isolates the convection-specific H_VANISHED gate: with
-      !! it removed, convection would (wrongly) classify this
-      !! numerically-degenerate interface as convecting and set
-      !! kt = kd_conv instead of leaving it at the PP81 value).
+      !! Asserts kt at that interface is finite and unchanged from PP81's value.
+      !! PP81 itself does not blow up at dz_face = 1e-6 (only exactly zero trips its
+      !! `<= 0` guard), so this isolates the convection-specific H_VANISHED gate,
+      !! which without it would wrongly set kt = kd_conv.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
