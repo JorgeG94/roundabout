@@ -390,18 +390,10 @@ contains
       end if
       xw_min = decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths)
       if (csize > 1) then
-         ! Tripolar north fold, east-west split (px > 1): the fold point
-         ! (i, nj+d) mirrors (ni+1-i, nj+1-d), on another rank of the north
-         ! row, so the fold runs through the owner-routed exchange of
-         ! `rdb_ocean_fold_exchange` (plan `tripolar_fold_px_gt_1`).  Tile
-         ! WIDTH rule, symmetric with the height rule below (plan decision
-         ! 11): refuse tiles narrower than nghost+1 columns.  The exchange
-         ! itself routes any width; the rule keeps every tile wider than its
-         ! own ghost band, as the halo's seam stencils assume.  The narrowest
-         ! tile column is `decomp_split_min_width` (nx/px on the even split,
-         ! whose remainder goes to the first columns; the smallest explicit
-         ! `[mpi] x_widths` entry otherwise), so the check is rank-invariant
-         ! and every rank fails together.
+        ! Tripolar north fold, px > 1: the fold point mirrors to another rank of the north row,
+        ! routed through `rdb_ocean_fold_exchange`. Refuse tiles narrower than nghost+1 columns:
+        ! the halo's seam stencils assume each tile is wider than its ghost band. The narrowest tile
+        ! is `decomp_split_min_width`, so the check is rank-invariant and every rank fails together.
          if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD .and. &
              cfg%px > 1 .and. xw_min < cfg%nghost + 1) then
             call fail("Tripolar north fold with px = "//to_string(cfg%px)// &
@@ -426,31 +418,14 @@ contains
                       ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
-         ! Windowed tracer-advection drain (ratio > 1): the C-grid halo of
-         ! every off-tile drain field plus a global pass count make it
-         ! decomposition-safe, including under the tripolar north fold (the
-         ! drain's seam wraps go through the px-aware fold dispatch).
-         ! The single-rank features, keyed on the ACTUAL rank count.
-         ! `validate_config` refuses them too, but on `px*py > 1` -- which
-         ! an unset process grid (px = py = 1, auto-factored above) does
-         ! not trip -- so this is the gate that always holds.  Every rank
-         ! evaluates the same condition and fails together.
-         ! Dynamic wet/dry is decomposition-safe on a wall / periodic domain
-         ! (nghost >= 3 keeps the owned cells and the innermost ghost layer
-         ! exact through the fast loop by induction; three once-per-stage
-         ! refreshes keep the outer ghosts as images), and on the legacy-Flather
-         ! OPEN and TIDAL edges: there the limiter adds min(theta(ng),
-         ! theta(ng+1)) at the boundary face and theta(ng) reads fluxes at
-         ! faces OUTSIDE the domain, whose corner ghosts across an MPI seam are
-         ! images from the two-pass exchange (the y pass spans the outside
-         ! columns).  Two things stay UNPROVEN on a decomposed domain and are
-         ! refused here:
-         !  * the tripolar fold: the wd_* masks and the limiter fluxes are
-         !    never folded, on any rank count;
-         !  * every other edge type (clamped, chapman, sponge, nested, inflow,
-         !    discharge) and, on an open / tidal edge, Orlanski radiation, the
-         !    full Flather form, asymmetric nudging and the tracer reservoirs
-         !    (`res_lscale_in/out`; no wet/dry decomposition case).
+        ! Windowed tracer-advection drain (ratio > 1) is decomposition-safe via the C-grid halo of
+        ! each off-tile drain field and a global pass count, including under the tripolar fold.
+        ! Single-rank features are keyed on the ACTUAL rank count (`validate_config` sees only
+        ! `px*py > 1`), so every rank fails together. Dynamic wet/dry is decomposition-safe on
+        ! walls, periodic edges (nghost >= 3) and legacy-Flather open and tidal edges. Still refused
+        ! on a decomposed domain: the tripolar fold (wd_* masks and limiter fluxes are never folded)
+        ! and every other edge type, plus Orlanski, full Flather, asymmetric nudging and tracer
+        ! reservoirs.
          if (cfg%ocean%wetdry%enable .and. &
              ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
             call fail("[ocean.wetdry] enable = true with north = 'tripolar_fold' is "// &
@@ -546,26 +521,12 @@ contains
                return
             end if
          end if
-         ! Sea ice runs on the ocean's decomposition: the category state,
-         ! the EVP ice velocity, the transport's CAS state and the blended
-         ! surface stress are halo-exchanged (`engine_step_ice`) and, under
-         ! a tripolar north fold, folded across the seam through the SAME
-         ! px-aware dispatcher as the ocean prognostics
-         ! (`ocean_fold_is_distributed`): category state, flux diagnostics,
-         ! EVP ice velocity and the restart-carried stresses
-         ! (`ocean_fold_wrap_evp_stress`), and the blended surface stress.
-         ! Ice + fold on `px > 1` is covered by the `sea_ice_fold*` cases of
-         ! `test_ocean_decomp_bitid_mpi` (A7, #143); the fold-exchange
-         ! reserve is sized for the widest ice group below.
-         ! The CICE C-grid EVP under the SIS2-derived state (`dyn_scheme = 'cice_c'`) runs on the
-         ! ocean's decomposition (D9.4): the face pair is exchanged every subcycle
-         ! (`ice_halo_faces`), the tripolar fold included (`px > 1` too); the cases
-         ! `sea_ice_cdyn*` of `test_ocean_decomp_bitid_mpi` pin it bitwise.
-         ! The CICE-port ice (`scheme = "cice"`) runs on the ocean's decomposition on walls, periodic edges
-         ! and the tripolar fold (`cice_ice*` of `test_ocean_decomp_bitid_mpi`), the named-term ledger included (its
-         ! sums are EFP values combined over the ranks in one collective per step).
-         ! In-memory geometry injection (the API's staged bathymetry /
-         ! supergrid arrays) hands over WHOLE-grid arrays.
+        ! Sea ice runs on the ocean's decomposition: category state, EVP velocity, CAS state and
+        ! surface stress are halo-exchanged (`engine_step_ice`) and folded across a tripolar seam
+        ! through the same px-aware dispatcher as the ocean prognostics. The CICE C-grid EVP
+        ! (`dyn_scheme = 'cice_c'`) exchanges its face pair every subcycle (`ice_halo_faces`).
+        ! The CICE-port ice (`scheme = "cice"`) is decomposed on walls, periodic edges and the fold.
+        ! In-memory geometry injection (staged bathymetry or supergrid) takes WHOLE-grid arrays.
          if (allocated(engine%staged_bathymetry) .or. allocated(engine%staged_metrics_x)) then
             call fail("in-memory geometry injection (staged bathymetry / supergrid "// &
                       "arrays) is single-rank ("//to_string(csize)//" ranks requested): "// &
@@ -776,25 +737,11 @@ contains
       engine%state%bulk_forcing%cice_wind = bulk_forcing_wants_cice_wind(cfg)
 #endif
 
-      ! c069 restart fix: the kappa-shear VERTEX corner carrier
-      ! (`kshear%kd_corner`) MUST be allocated before the restart read too,
-      ! same reason as wetdry/surface_flux above — `ocean_state_restart_read`
-      ! builds its OWN registry (`ocean_state_build_restart_registry`), and
-      ! that registry only sees a field once `allocated(...)` is true.  The
-      ! full `configure_ocean_kappa_shear` (which calls `init_vertex`) does
-      ! not run until well after the restart read (it needs `cfg%ocean%vmix`
-      ! validated first), so without this early, knob-only allocation a
-      ! warm-restarted vertex run resumes `kd_corner` at the cold `0`
-      ! `init_vertex` seeds it with — not the checkpointed value — and
-      ! `visc_rem_precompute` (called at the START of the first resumed
-      ! stage, BEFORE `configure_ocean_kappa_shear`'s later re-allocation
-      ! no-ops over the real one) reads that cold `0` as the corner Kv
-      ! source, perturbing `bt_visc_rem_u/v` at the `kappa_trunc` scale and,
-      ! from there, every downstream field (compat row c069).  `init_vertex`
-      ! is idempotent (it only allocates when not already allocated), so
-      ! this early call and `configure_ocean_kappa_shear`'s later one are
-      ! harmless duplicates on a cold start. Knob-gated directly off `cfg`
-      ! (no validation performed here) => inert whenever `at_vertex` is off.
+      ! Restart fix (compat row c069): the kappa-shear VERTEX corner carrier `kshear%kd_corner`
+      ! must be allocated before the restart read, since `ocean_state_restart_read` registers only
+      ! allocated fields. `init_vertex` would seed it cold, so a warm-restarted vertex run would
+      ! perturb `bt_visc_rem_u/v`. `init_vertex` is idempotent, so the later call is a harmless
+      ! duplicate. Inert unless `at_vertex` is on.
       if (cfg%ocean%kshear%enable .and. cfg%ocean%kshear%at_vertex) then
          call engine%state%kshear%init_vertex(engine%grid, engine%state%multilayer%nz_ml)
       end if
@@ -879,20 +826,11 @@ contains
          cfg%ocean%forcing%fw_evap_cfl_limit)
       call engine%state%surface_flux%set_p_surf_const( &
          cfg%ocean%psurf%p_surf_const)
-      ! E3 top-of-column IN-SITU EOS pressure: seed `ms%p_top` from the
-      ! assembled `sf%p_surf` HERE, on the host and before `enter_data`, so
-      ! the very first PGF of the run already sees the load.  The
-      ! outer-step driver refreshes it every step from the same source,
-      ! which is what keeps it live once the ice mass-loading PR makes
-      ! `p_surf` dynamic.  Gated: with `in_eos = .false.` `p_top` stays the
-      ! zero array it was allocated as and every EOS evaluation is
-      ! bit-identical.
-      !
-      ! P5.0 joins `[ocean.pgf] p_top_in_bc` — the load in the FV_MOM6
-      ! pressure-stack surface BC — to the SAME seed, so the unsplit
-      ! driver (which has no per-step refresh) still gets the configure
-      ! value rather than a zero array, and the split driver's step-1 PGF
-      ! is already loaded.
+      ! E3 top-of-column in-situ EOS pressure: seed `ms%p_top` from `sf%p_surf` on the host, before
+      ! `enter_data`, so the first PGF already sees the load. The outer-step driver refreshes it
+      ! each step. `[ocean.pgf] p_top_in_bc` is seeded from the same source, so the unsplit driver
+      ! (which has no per-step refresh) gets the configured value. With `in_eos = .false.`, `p_top`
+      ! stays zero.
       if ((cfg%ocean%psurf%in_eos .or. cfg%ocean%pgf%p_top_in_bc) .and. &
           allocated(engine%state%surface_flux%p_surf)) then
          engine%state%multilayer%p_top = engine%state%surface_flux%p_surf
@@ -1318,38 +1256,20 @@ contains
          call chapman_setup_corner(engine%grid, engine%state%dyn%bt_work%bt_H_ref, &
                                    engine%state%metrics%idxCu, engine%state%bc)
       end if
-      ! Dynamic wet/dry cold start: `wd_wet_dyn` was seeded over the whole
-      ! local array by `configure_ocean_wetdry`, BEFORE the bathymetry halo
-      ! fill above, so its seam ghosts hold the seed of whatever `b` the ghost
-      ! held then.  An owner cell in the hysteresis band would keep a wrong
-      ! innermost-ghost mask and the seam-face gate would differ, so the seed
-      ! must be an image.  Measured: the formula bathymetry setters and the
-      ! windowed file reader (full-width band of rows +- nghost, read from the
-      ! file) already hand the seed the owner's seam-ghost values, so removing
-      ! this exchange changes no case (`wetdry_shoal`, `wetdry_file`); what it
-      ! still repairs is a ghost the reader EXTRAPOLATES (a global periodic
-      ! edge: the halo fill wraps it later, the seed saw the extrapolation).
-      ! Kept as the ordering guarantee; no case proves it.  Host data
-      ! (pre-`enter_data`), hence `device_resident=.false.`; collective on the rank-uniform switch; a warm
-      ! restart already carries the checkpointed ghosts.
+      ! Dynamic wet/dry cold start: `wd_wet_dyn` is seeded before the bathymetry halo fill, so its
+      ! seam ghosts must be re-exchanged to hold an image of the owner's values. The formula setters
+      ! and windowed reader already seed them, so no shipped case changes; this repairs a ghost the
+      ! reader extrapolates (a global periodic edge). An ordering guarantee; no case proves it. Host
+      ! data (`device_resident=.false.`), collective on the rank-uniform switch. A warm restart
+      ! already carries the checkpointed ghosts.
       if (cfg%ocean%wetdry%enable .and. .not. did_restart) then
          call ocean_halo_centre(engine%state%dyn%bt_work%wd_wet_dyn, device_resident=.false.)
       end if
 
-      ! px > 1 tripolar: refresh the static corner Coriolis array's x ghosts
-      ! from their OWNERS before it is folded.  The analytic generator
-      ! evaluates `2*omega*sin(geolatBu)` over the whole local array, and
-      ! gfortran -O3 -march=native vectorises that loop through libmvec:
-      ! the scalar remainder lanes differ from the vector lanes by an ulp,
-      ! and which columns are remainder depends on the TILE width.  The tail
-      ! lands in the ghost columns (owned f is unaffected), but those ghosts
-      ! then differed from the serial run, whose ghosts are periodic copies
-      ! of computed interior values.  A corner array is face-type in x and,
-      ! row-for-row, the same as a centre array in y (corner row j is the SW
-      ! corner of T row j), so the face-x primitive over rows 1..ny_total is
-      ! the correct exchange; the north-most row (ny_total+1) is a fold row
-      ! on the north tile and beyond every stencil elsewhere.  Collective
-      ! over every rank (rank-uniform condition), host mode.
+      ! px > 1 tripolar: refresh the static Coriolis corner array's x ghosts from their owners
+      ! before the fold. `gfortran -O3` vectorises the analytic generator, so remainder lanes differ
+      ! by an ulp depending on the tile width; the corner array is face-type in x, so the face-x
+      ! exchange is the right primitive. Collective over every rank, host mode.
       if (engine%decomp%px > 1 .and. &
           ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
          block
@@ -1458,17 +1378,12 @@ contains
                                       engine%state%icec%tws%fw%nbatch, engine%state%icec%tws%ntrace)
       end if
 
-      ! Configure-time stability audit (viscous CFL / kappa_h diffusive
-      ! number / Munk-layer resolution / ah_max-clamps-nu_h): MUST run
-      ! after configure_ocean_metrics + configure_ocean_land_mask (needs
-      ! the real per-cell metric arrays, not nominal [grid] dx/dy) and
-      ! before enter_data. See rdb_ocean_stability_audit.F90 for the
-      ! motivating failure (a global tripolar aquaplanet NaN, diagnosed
-      ! only after the fact — this audit is the fix).
-      ! `bt_H_ref` (b - z_draft afloat, 0 where grounded) is the COLUMN the
-      ! vertical coordinate divides, so it — not the bathymetry — is what
-      ! the terrain-following stiffness check must see under an ice shelf.
-      ! It exists only once the barotropic datum has been built.
+      ! Configure-time stability audit (viscous CFL, kappa_h diffusive number, Munk-layer
+      ! resolution, ah_max-clamps-nu_h). MUST run after configure_ocean_metrics and
+      ! configure_ocean_land_mask (it needs the real per-cell metrics) and before enter_data. The
+      ! terrain-following check uses `bt_H_ref`, the column the vertical coordinate divides, not the
+      ! bathymetry: under an ice shelf that is `b - z_draft`. It exists only once the barotropic
+      ! datum is built.
       if (cfg%ocean%bt%n_inner >= 1) then
          call ocean_stability_audit(cfg, engine%state%metrics, engine%grid, rank, &
                                     ierr=ierr, &
@@ -1684,19 +1599,13 @@ contains
    end subroutine engine_apply_staged_ic
 
    subroutine check_wetdry_open_edge_depth(cfg, engine, ierr)
-      !! Configure-time refusal (any rank count): with dynamic wet/dry on, a
-      !! wet column on an OPEN (Flather) or TIDAL edge whose resting depth is
-      !! below `WETDRY_OPEN_EDGE_MIN_FACTOR * [ocean.wetdry] dry_depth` is
-      !! refused.  The Flather radiation velocity scales with
-      !! `sqrt(g/max(D, 1e-6))`, so a near-dry edge column turns a small
-      !! elevation mismatch into a runaway edge velocity; measured on the
-      !! decomposition-gate tidal flat (0.25 m tide, `dry_depth = 0.05`): an
-      !! edge column of 0.35 m blows up on ONE rank, one floored at 0.6 m is
-      !! stable.  The factor 10 (0.5 m at the default `dry_depth`) sits between.
-      !! A static-land column (`b < -land_margin`) is a wall and is not
-      !! checked.  Each rank checks the owned columns of the edges it holds
-      !! (`has_*`) and the verdict is a global minimum, so every rank refuses
-      !! together and the answer does not depend on the decomposition.
+      !! Configure-time refusal (any rank count): with dynamic wet/dry on, a wet column on an OPEN
+      !! (Flather) or TIDAL edge whose resting depth is below
+      !! `WETDRY_OPEN_EDGE_MIN_FACTOR * [ocean.wetdry] dry_depth` is refused. The Flather radiation
+      !! velocity scales with `sqrt(g/max(D, 1e-6))`, so a near-dry edge column turns a small
+      !! elevation mismatch into a runaway velocity. Static-land columns (`b < -land_margin`) are
+      !! walls and are not checked. Each rank checks the edges it holds and the verdict is a global
+      !! minimum, so every rank refuses together.
       type(config_t), intent(in) :: cfg
       type(ocean_engine_t), intent(in) :: engine
       integer, intent(out), optional :: ierr
@@ -2072,32 +1981,15 @@ contains
    ! ================================================================
 
    subroutine engine_refresh_n_inner(engine, dt, t)
-      !! Re-derive the barotropic substep count from the LIVE layer
-      !! thicknesses (`[ocean.bt] dtbt`, `dtbt_reset_period >= 0`): the
-      !! domain minimum of `rdb_barotropic_dtbt`'s `dt_max` over wet cells,
-      !! reduced across ranks so every rank runs the same count.  Period 0
-      !! recomputes every call; period `P > 0` when `t` reaches the next
-      !! multiple of `P` (and at the first call).  `n_inner` is a pure
-      !! function of the state (`h_layer`, `f`, metrics), so a restart that
-      !! re-derives at its first step reproduces it for period 0.
+      !! Re-derive the barotropic substep count from the LIVE layer thicknesses (`[ocean.bt] dtbt`,
+      !! `dtbt_reset_period >= 0`): the domain minimum of `rdb_barotropic_dtbt`'s `dt_max` over wet
+      !! cells, reduced across ranks. Period 0 recomputes every call; period `P > 0` on multiples of
+      !! `P` and on the first call.
       !!
-      !! **Multi-rank invariant.**  The reduction runs over OWNED cells, but
-      !! each cell's limit reads `h_layer` at its four neighbours, so ghost
-      !! thickness enters through every seam face.  Those ghosts are already
-      !! valid here by construction: the previous step ended on a stage-end
-      !! exchange followed by full-array averaging / ALE remap (or the setup
-      !! exchange, on the first step) -- an invariant the whole bit-identity
-      !! gate relies on, since `ocean_porous_refresh` and several routines at
-      !! the head of the dyn step read start-of-step ghosts before the first
-      !! stage exchange.  The refresh below is DEFENSIVE: it makes this
-      !! reduction independent of that invariant, using the stage-entry
-      !! sequence verbatim (`ocean_halo_exchange_ml_state`, periodic wrap on
-      !! an axis the exchange does not own, tripolar fold).  The ghosts are
-      !! already exact images, so it rewrites identical values and changes no
-      !! state: a `dtbt_reset_period > 0` run cannot depend on where the
-      !! reset steps fall.  Collective when decomposed; the schedule depends
-      !! only on `t` and config, so every rank calls it on the same steps.
-      !! The `min` over ranks is exact, hence rank-count independent.
+      !! **Multi-rank.** Each cell's limit reads neighbour `h_layer`, so ghosts enter at every seam.
+      !! The defensive refresh below re-exchanges them with the stage-entry sequence, rewriting
+      !! identical values. Collective when decomposed. The `min` is exact, hence rank-count
+      !! independent.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
@@ -2289,29 +2181,14 @@ contains
    end subroutine engine_step
 
    subroutine engine_ice_load_refresh(engine)
-      !! `[ocean.psurf] ice_load`: rebuild the carried ice load from the CICE-port ice and snow
-      !! volumes, `p_ice_load = g_bt*(rho_i*vice + rho_s*vsno)` (cell means; Campin et al. 2008;
-      !! Adcroft et al. 2019), exchange its seam ghosts, and reassemble `p_surf`.
+      !! `[ocean.psurf] ice_load`: rebuild the carried ice load
+      !! `p_ice_load = g_bt*(rho_i*vice + rho_s*vsno)` (cell means; Campin et al. (2008); Adcroft et
+      !! al. (2019)), exchange its seam ghosts, and reassemble `p_surf`.
       !!
-      !! **Timing is the whole point.**  Called at the END of `engine_step` of a step that
-      !! DELIVERED the fresh-water mass (`delivered`, latched before the dynamics advanced the
-      !! cadence counter), and BEFORE that outer step's ice step.  The ice state it reads is
-      !! therefore the one the delivered water came from, on both orders: the in-stage order
-      !! delivers at step `kN` the hand-off made by the ice step `kN-1`, the deferred order
-      !! (`diabatic_first = .false.`) delivers at step `kN-1` the hand-off of the ice step
-      !! `kN-2`; either way no ice step has run since the hand-off.  Freezing removes
-      !! `rho_i*dV/rho_0` of water and adds `rho_i*dV*g_bt` to the load on the SAME outer step,
-      !! so `eta_ib` and the layer sum move together and a resting ocean stays at rest.  Testing
-      !! `is_thermo_step()` AFTER the dynamics (the counter already advanced) would refresh one
-      !! outer step before the delivery, from the ice state before its own hand-off: the load
-      !! would lead the water by a step (and, at `dt_therm_ratio = N`, miss the whole interval's
-      !! growth).  Ice DRIFT is not held for this rebuild: it moves no ocean water, and the CICE-port
-      !! transport adds its own mass change to the carried load on the step it happens
-      !! (`ocean_surface_flux_ice_drift_begin`/`_end`), so the rebuild here differs from the carried
-      !! load by the thermodynamic change alone.  Holding the drift to this rebuild was an
-      !! instability, not a bounded lag: weak ice sloshing at twice the hold period met a load half
-      !! a cycle out of phase and grew until a cell emptied.  `p_surf` is reassembled here so the
-      !! ice step that follows sees the load that goes with the layers it reads.
+      !! Called at the END of `engine_step` for a step that DELIVERED fresh-water mass, and BEFORE
+      !! that step's ice step, so the load matches the water it came from. Ice drift is not held
+      !! here: the transport adds its own load change on the step it happens, and holding drift
+      !! made weak ice sloshing grow into an instability.
       type(ocean_engine_t), intent(inout) :: engine
       if (.not. engine%state%ice%cice%is_init) return
       associate (ice => engine%state%ice)
@@ -2326,17 +2203,12 @@ contains
    end subroutine engine_ice_load_refresh
 
    subroutine engine_ice_load_start(engine)
-      !! Configure / warm-restart seed of the ice load (device resident, after `ice_cice_post_enter`
-      !! rebuilt the aggregates).  A restart that carried `sf_p_ice_load` (`p_ice_valid`) resumes
-      !! it unchanged -- it is the load of the last DELIVERY, up to a thermo interval behind the
-      !! restored ice state, so it cannot be rebuilt from that state -- and only reassembles
-      !! `p_surf`.  A cold start builds it from the initial ice and, with
-      !! `[ocean.psurf] ice_load_balance_ic` (default), lowers the initial sea surface by the
-      !! water that load displaces (`p_surf_balance_ic_impl`: proportional thinning of every layer
-      !! of the column, ghosts too, from the seam-exchanged load) so the ocean starts in balance
-      !! with the ice instead of launching a gravity-wave adjustment.  NEVER on a warm restart
-      !! (`engine%warm_restart`: the layers already are balanced, or are the user's): a restart
-      !! from a checkpoint older than the load rebuilds the load but leaves the layers alone.
+      !! Configure / warm-restart seed of the ice load, after `ice_cice_post_enter`. A restart
+      !! carrying `sf_p_ice_load` (`p_ice_valid`) resumes it unchanged and only reassembles
+      !! `p_surf`. A cold start builds it from the initial ice and, with `[ocean.psurf]
+      !! ice_load_balance_ic`
+      !! (default), thins every layer so the ocean starts in balance with the ice. NEVER on a warm
+      !! restart (`engine%warm_restart`): its layers are already balanced, or are the user's.
       type(ocean_engine_t), intent(inout) :: engine
       integer :: nx, ny, nz
       if (.not. engine%state%surface_flux%ice_load) return
@@ -2429,19 +2301,11 @@ contains
       end if
       call profiler_stop("ice_frazil")
 
-      ! Sea-ice PR 5: C-grid EVP dynamics, every outer step (NOT
-      ! thermo-cadence gated — EVP is the ice's own fast/slow split,
-      ! analogous to the ocean's barotropic/baroclinic split, and runs
-      ! every outer step regardless of the thermo cadence).  ice_evp_step
-      ! writes ice%u_ice/v_ice directly (replacing the PR-4b transport
-      ! sampler, gated off below); ice_ocean_stress_flux immediately
-      ! mediates the resulting drag into the ocean's surface-stress field so
-      ! the NEXT ocean momentum step feels it (one-step-lagged, same
-      ! convention as the frazil/heat couplers).
-      ! D9.2: the CICE C-grid EVP under the SIS2-derived state
-      ! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`) replaces the SIS2 call
-      ! and its stress blend; the default "sis2_c" takes the branch below,
-      ! untouched.  The transport that follows reads the same `u_ice/v_ice`.
+      ! Sea-ice C-grid EVP dynamics, every outer step (not thermo-cadence gated: EVP is the ice's
+      ! own fast/slow split). `ice_evp_step` writes `ice%u_ice/v_ice`, and `ice_ocean_stress_flux`
+      ! feeds the drag into the ocean surface stress, so the next momentum step feels it (one step
+      ! lag). With `[ocean.ice_dyn] dyn_scheme = "cice_c"` the CICE C-grid EVP replaces the SIS2
+      ! call and its stress blend; the default "sis2_c" takes the branch below, untouched.
       if (engine%state%ice%dynamics .and. engine%state%ice%dync%enable) then
          call profiler_start("ice_evp_c")
          call ice_dyn_c_step(engine%grid, engine%state%metrics, &
@@ -2488,47 +2352,16 @@ contains
          call profiler_stop("ice_evp")
       end if
 
-      ! Sea-ice PR 3b/3c: at thermo cadence, drive the column live and spend
-      ! the bank.  Post-step, outer_step_count has already incremented, so
-      ! is_thermo_step() fires at the END of each thermo window — the rates
-      ! written here are integrated by exactly ONE apply (therm_dt) in the
-      ! NEXT window (MEKE/frazil one-step-lag convention).  Gated on
-      ! enable_thermodynamics too: with thermo off the apply path never
-      ! fires, and spending the bank / stepping the column would strand
-      ! un-mediated salt/heat.
+      ! Sea-ice column driver, at thermo cadence. Post-step, `outer_step_count` has already
+      ! incremented, so the rates written here are integrated by one apply in the NEXT window
+      ! (one-step lag). Gated on `enable_thermodynamics` too, so the bank is not spent with thermo
+      ! off.
       !
-      ! MANDATED ORDER (PLAN_ICE_PR3c "Driver wiring" + the ordering caution
-      ! therein; PR 4a appends the ITD restore; PR 26 inserts the snowfall
-      ! ocean-share contributor; PR 31 inserts the shortwave coupler):
-      ! forcing -> basal -> frazil uptake -> column driver -> snowfall ocean
-      ! share -> brine coupler -> heat coupler -> shortwave coupler ->
-      ! adjust categories (ITD restore; ncat=1 short-circuits inside).
-      ! Frazil uptake MUST precede the column driver: `ice_frazil_uptake_impl`
-      ! OVERWRITES `salt_flux_diag` (unconditional zero, then a gated write),
-      ! so if the column ran first its net-melt salt contribution would be
-      ! clobbered.  Running frazil first (fresh window) then having the
-      ! column driver ADD its net-melt term on top composes correctly — a
-      ! cell with no frazil but melting ice starts at 0 and the column adds
-      ! its (negative) contribution.  `ice_snowfall_ocean_share` (PR 26,
-      ! gated on `has_snowfall`) MUST run AFTER the column driver (which
-      ! unconditionally zeroes `heat_flux_diag` — running snowfall first
-      ! would have its contribution clobbered) and BEFORE the brine/heat
-      ! couplers (which overwrite `Q_salt`/`Q_heat` from
-      ! `salt_flux_diag`/`heat_flux_diag` — running it after would never
-      ! reach the ocean).  It ADDS to both diags, same contract as the
-      ! column driver's net-melt term.  The couplers run next, after every
-      ! contributor has written salt_flux_diag/heat_flux_diag for this
-      ! window.  `ice_ocean_sw_flux` (PR 31) runs immediately AFTER
-      ! `ice_ocean_heat_flux`: in the components-off default it ADDS
-      ! `sw_thru_diag` onto the `Q_heat` the heat coupler just
-      ! full-overwrote, so it must observe that overwrite first (the
-      ! shortwave is deliberately NOT in heat_flux_diag — see
-      ! `ice_ocean_sw_flux`, no double count in either component mode).
-      ! `ice_adjust_categories` runs LAST: it only reshuffles category
-      ! area/mass/enthalpy/salt (no thermodynamics, no diag writes) after
-      ! every thermodynamic thickness change this window, so the couplers
-      ! (which only READ the per-cell diags written above) are unaffected
-      ! by it running after them.
+      ! MANDATED ORDER: forcing -> basal -> frazil -> column driver -> snowfall -> brine -> heat ->
+      ! shortwave -> adjust categories. Frazil precedes the column, which ADDS its net-melt term to
+      ! the `salt_flux_diag` that frazil overwrites. Snowfall follows the column (which zeroes
+      ! `heat_flux_diag`) and precedes the couplers. The shortwave follows the heat coupler, which
+      ! overwrites `Q_heat`. `ice_adjust_categories` runs last and writes no diags.
       if (engine%state%dyn%enable_thermodynamics .and. &
           engine%state%dyn%is_thermo_step()) then
          ! Sea-ice PR 4b: category ice/snow transport + compress_ice,
@@ -2646,15 +2479,12 @@ contains
    subroutine engine_refresh_temperature_ghosts(engine)
       !! Re-fill the temperature's ghost cells after the sea-ice step.
       !!
-      !! The frazil kernels (`ice_frazil_accumulate`, `_column`, and the SIS2 `ice_frazil_uptake`)
-      !! warm supercooled water back to the freezing point on PHYSICAL cells only, and the next
-      !! halo exchange of the tracers is the stage-entry one, after `vdiff_set_viscous_bbl` has
-      !! already read T and S from both cells of every face (`bbl_thick` through the BBL density
-      !! jump).  Without this refresh a seam through frazil-active rows hands that face a stale
-      !! ghost: the run then depends on where the seams fall (the global 1-degree CICE case at
-      !! 1 x 16 against 1 x 4: `bbl_thick_v`, hence `visc_rem_v` and the barotropic solve, from
-      !! step 2).  Exchange (which also wraps an undecomposed periodic axis), then the north fold.
-      !! Collective; the caller's gate, `ice%enable`, is rank-uniform.
+      !! The frazil kernels warm supercooled water back to the freezing point on PHYSICAL cells
+      !! only. The next tracer halo exchange is the stage-entry one, which is after
+      !! `vdiff_set_viscous_bbl` has read T and S from both cells of every face. Without this
+      !! refresh a seam through frazil-active rows hands that face a stale ghost, so the run depends
+      !! on where the seams fall. Exchange, then the north fold. Collective; `ice%enable` is
+      !! rank-uniform.
       type(ocean_engine_t), intent(inout) :: engine
       integer :: it
 
@@ -2707,48 +2537,16 @@ contains
          if (ierr /= OCEAN_STATUS_OK) return
       end if
 
-      ! Phase 4b — the MELT-ONLY fallback for the boundary-layer `u_*`.
+      ! Melt-only fallback for the boundary-layer `u_*`. With `[ocean.tdrag]` on, the RK2 stage
+      ! drivers publish `ss%stress_shelf` from the top drag, and this branch stays out. Otherwise it
+      ! re-derives `|tau_top| = rho_0*u_*^2` from the melt slot's `u_*`, which uses the SAME `C_d`
+      ! (`[ocean.cavity_melt] cdrag_top` must equal `[ocean.tdrag] cd`). HONEST LIMIT: `cav%ustar`
+      ! is refreshed at thermo cadence, so this path lags one outer step. `cav%ustar` is 0 when
+      ! uncovered.
       !
-      ! When `[ocean.tdrag]` is on, the RK2 stage drivers publish
-      ! `ss%stress_shelf` from the top drag's own `stress_top`, in-stage
-      ! and unlagged, and this branch stays out of the way.  When it is
-      ! OFF but basal melt is on, nothing else would give KPP/EPBL an
-      ! under-ice `u_*` at all — they would mix a covered column on the
-      ! masked (exactly zero) wind stress.  The melt slot already solved
-      ! for a friction velocity with the SAME `C_d` (the one-drag-
-      ! coefficient rule: `[ocean.cavity_melt] cdrag_top` must equal
-      ! `[ocean.tdrag] cd`), so re-deriving `|tau_top| = rho_0*u_*^2`
-      ! from it is the consistent answer, not a second drag law.
-      !
-      ! HONEST LIMIT: `cav%ustar` is refreshed at the THERMO cadence, at
-      ! the END of the outer step, so this path reaches the boundary-layer
-      ! schemes ONE OUTER STEP LATE.  The top-drag path has no such lag.
-      ! `cav%ustar` is exactly 0 on every uncovered column, so the
-      ! published field keeps `stress_shelf`'s "zero off the cover"
-      ! invariant.
-      !
-      ! A CALL, not an inline `do concurrent`, and the reason is a GPU
-      ! rule rather than a style preference.  A `do concurrent` written
-      ! here would reference `engine%state%surface_stress%stress_shelf`,
-      ! i.e. it would walk the ENGINE, and `ocean_engine_t` is not a
-      ! mapped object -- only `engine%state` is.  nvfortran then emits a
-      ! data clause for the whole `engine` and aborts at run time with
-      ! "variable in data clause is partially present on the device:
-      ! name=engine".  Measured, cc70, 2026-09-20: it did exactly that.
-      ! Host-dereferencing the two component arrays AT the call site and
-      ! handing them to a flat explicit-shape kernel is the fix -- the
-      ! outer-shim + flat-impl pattern.
-      !
-      ! CLAUDE.md's "write a host-gated pass INLINE" rule does not apply:
-      ! that rule exists because an escaping state array pessimises the
-      ! OTHER `do concurrent` loops in the calling routine, and
-      ! `engine_step_finalize` has none -- it is a four-call orchestrator.
-      !
-      ! Placeholder safety is STRUCTURAL, not a runtime branch: the gate
-      ! is `cavity_flux%enable`, and the melt slot allocates `ustar` at
-      ! `(nx, ny)` exactly when that is set (`(1,1)` otherwise), while
-      ! `stress_shelf` is always full size.  So the explicit-shape dummies
-      ! below can only ever be reached with matching, full-size actuals.
+      ! A CALL, not an inline `do concurrent`: a loop naming `engine%state%...` would make nvfortran
+      ! map the unmapped `engine` and abort. Host-dereference the arrays and pass them to a flat
+      ! kernel.
       if (engine%state%cavity_flux%enable .and. .not. engine%state%tdrag%enable) then
          call ocean_surface_stress_set_shelf_from_ustar( &
             engine%state%surface_stress%stress_shelf, &
