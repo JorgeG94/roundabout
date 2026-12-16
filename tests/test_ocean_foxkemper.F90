@@ -555,26 +555,16 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_t7_injection_seam(error)
-      !! DEVICE test exercising the actual on-device injection path —
-      !! B5's reason to exist.  Runs on GPU via the same `!$acc enter data`
-      !! pattern as T4/T5; asserts:
-      !!   (i)  Σh conserved to ~1e-10 relative after the split step.
-      !!   (ii) Σ(h·S) and Σ(h·T) (tracer mass) conserved to ~1e-10.
-      !!   (iii) mass_flux_x_layer was modified by the fold (non-zero
-      !!         contribution from uhml — proves the fold executed).
-      !!
-      !! The setup: 4×3 grid, nz=3, horizontal density gradient in x so
-      !! mle_compute_transports injects non-zero uhml.  EPBL provides
-      !! a simple MLD = dz*nz.  Velocities are zero so any change in
-      !! h-layer or tracer mass after continuity_tracer_step_split comes
-      !! ONLY from the FK fold — the test then checks conservation.
-      !!
-      !! Note on thermo-cadence limitation (FIX 3): with velocities at
-      !! zero the FK fold is the only flux; mass_flux sums to zero by
-      !! sum_k a(k) = 0 => Σh and Σ(h·c) are conserved exactly regardless
-      !! of how many times the fold is applied.  The limitation (stale
-      !! uhml re-folded when dt_therm_ratio>1) is documented on the slot
-      !! fields and the fold call site; it does NOT affect this test.
+      !! DEVICE test of the on-device FK injection path (the seam B5 exists for). Runs on GPU
+      !! with the same `!$acc enter data` pattern as T4/T5. Asserts: (i) Σh conserved to
+      !! ~1e-10 relative after the split step; (ii) Σ(h·S) and Σ(h·T) conserved to ~1e-10;
+      !! (iii) `mass_flux_x_layer` changed by the fold (non-zero contribution from `uhml`).
+      !! Setup: 4×3 grid, nz=3, x-directed density gradient so `mle_compute_transports` injects
+      !! non-zero `uhml`. EPBL gives a fixed MLD = dz*nz. Velocities are zero, so any change
+      !! after `continuity_tracer_step_split` comes only from the FK fold.
+      !! Limitation: with `dt_therm_ratio > 1` the fold re-applies a stale `uhml` (documented on
+      !! the slot fields). It does not affect this test: `sum_k a(k) = 0` conserves Σh and
+      !! Σ(h·c) however often the fold runs.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 3
       integer, parameter :: NX_PHYS = 4, NY_PHYS = 3
@@ -813,20 +803,13 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_t8_fold_gate(error)
-      !! DEVICE test for the `mle_fold_active` argument added by the
-      !! DT_THERM Phase 1 work.  Uses the same 4×3 grid + density gradient
-      !! as T7 so uhml is provably non-zero.
-      !!
-      !! Three runs on fresh identical host-side ICs, each run on device:
-      !!
-      !!   (A) No `mle` arg at all → baseline state after continuity.
-      !!   (B) `mle=mle, mle_fold_active=.false.` → fold suppressed →
-      !!       result must be bit-identical to (A).
-      !!   (C) `mle=mle, mle_fold_active=.true.` → fold fires →
-      !!       result must DIFFER from (A) (positive control proving
-      !!       the gate is what separates B from C, not a broken setup).
-      !!
-      !! ASSERT (B)==(A) and (C)!=(A) for both h_layer and hTr.
+      !! DEVICE test of the `mle_fold_active` argument. Same 4×3 grid and density gradient as
+      !! T7, so `uhml` is non-zero. Three runs from identical host ICs, each on device:
+      !!   (A) no `mle` argument: baseline state after continuity.
+      !!   (B) `mle_fold_active=.false.`: fold suppressed, must be bit-identical to (A).
+      !!   (C) `mle_fold_active=.true.`: fold fires, must DIFFER from (A). This positive control
+      !!       shows the gate, not a broken setup, separates B from C.
+      !! Asserts (B)==(A) and (C)/=(A) for both `h_layer` and `hTr`.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NZ = 3
       integer, parameter :: NX_PHYS = 4, NY_PHYS = 3
@@ -993,27 +976,13 @@ contains
    end subroutine test_t8_fold_gate
 
    subroutine test_t9_window_drain(error)
-      !! DEVICE regression for the windowed-tracer-advect x Fox-Kemper
-      !! interaction bug.  A thin EPBL-MLD surface layer over a buoyancy
-      !! front: the FK overturning injects a per-layer transport into the
-      !! thin surface layer that, accumulated over a `ratio`-step window,
-      !! used to exceed the layer's drainable volume.  The windowed drain's
-      !! `hprev = h_end + div(uhtr)` reconstruction then clamped to ~0 in
-      !! the thin layer ⇒ `Tr = hTr/hprev` blew up / collapsed and Σ(h·c)
-      !! was not conserved.
-      !!
-      !! The fix is the MOM6 per-layer FK availability cap (a(k)*uDml ≤
-      !! h_avail with I4dt = 1/(4·dt_limit)).  This test drives the genuine
-      !! production path: `continuity_tracer_step_split(TR_MODE_ACCUMULATE)`
-      !! folds the (limited) FK transport into `uhtr` and advances `h_layer`
-      !! over a 2-step window, then `continuity_tracer_drain` spends it.
-      !!
-      !! ASSERT after the drain:
-      !!   (i)  Σ(areaT·h·c) for S conserved to ~1e-10 relative.
-      !!   (ii) per-cell concentration S (concentration) stays within the IC
-      !!        bounds (no collapse, no negatives) to a small tolerance.
-      !! WITHOUT the limiter (dt_limit absent) both (i) and (ii) fail —
-      !! that is the failing-before behaviour this test guards.
+      !! DEVICE regression: windowed tracer advection x Fox-Kemper. FK transport can exceed the
+      !! drainable volume of a thin EPBL-MLD surface layer over a `ratio`-step window; the drain
+      !! then reconstructs `hprev = h_end + div(uhtr)` near zero and Σ(h·c) is lost. The fix is
+      !! the per-layer FK availability cap, enabled by `dt_limit`. The test runs
+      !! `continuity_tracer_step_split(TR_MODE_ACCUMULATE)` over 2 steps, then
+      !! `continuity_tracer_drain`, and asserts (i) Σ(areaT·h·c) for S is conserved to ~1e-10
+      !! relative and (ii) S stays within the IC bounds. Without `dt_limit` both fail.
       use rdb_constants, only: wp
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NG = 3
@@ -1178,23 +1147,13 @@ contains
    end subroutine test_t9_window_drain
 
    subroutine test_t10_mld_filter(error)
-      !! Running-mean MLD filter (MOM6 MLE_MLD_DECAY_TIME).  The FK
-      !! streamfunction scales as Psi ~ MLD^2, so a diagnosed boundary
-      !! layer that deepens then retreats sharply (as the EPBL MLD does
-      !! under transient forcing) injects a transport spike.  The filter
-      !! resets instantly to a DEEPER MLD but DECAYS on retreat, bounding
-      !! the spike.
-      !!
-      !! Sequence (single u-face, uniform front): step the compute kernel
-      !! with MLD = [deep, deep, shallow].  ASSERT:
-      !!   (i)  filter OFF (decay_time = 0) is bit-identical to the
-      !!        instantaneous-MLD transport at every step (legacy path);
-      !!   (ii) filter ON: after the retreat-step the filtered transport
-      !!        magnitude is STRICTLY LARGER than the unfiltered one
-      !!        (the running mean keeps MLD deeper than the instantaneous
-      !!        shallow value => more transport, but bounded — it is the
-      !!        decayed value, not the spike), AND strictly smaller than
-      !!        the deep-step transport (it IS decaying toward shallow).
+      !! Running-mean MLD filter (MOM6 MLE_MLD_DECAY_TIME). The FK streamfunction scales as
+      !! Psi ~ MLD^2, so a boundary layer that retreats sharply injects a transport spike. The
+      !! filter resets at once to a deeper MLD and decays on retreat, bounding the spike.
+      !! Sequence (single u-face, uniform front): MLD = [deep, deep, shallow]. Asserts:
+      !!   (i) filter off (`decay_time = 0`) is bit-identical to the instantaneous-MLD transport;
+      !!   (ii) filter on: after the retreat step, transport is strictly larger than unfiltered
+      !!        (the running mean is deeper) and strictly smaller than the deep-step transport.
       use rdb_constants, only: wp
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NG = 2
@@ -1321,34 +1280,14 @@ contains
    end subroutine test_t10_mld_filter
 
    subroutine drive_multiwindow(error, do_relayer, salt_rel_drift)
-      !! Shared driver for the DYNAMIC multi-window FK x windowed-advect
-      !! regression (T11 / T12).  Reproduces the production loop minus the
-      !! barotropic/RK2 machinery, exercising exactly the interaction the
-      !! static fk_t9 cannot reach:
-      !!
-      !!   * MULTIPLE accumulation windows (n_win) of `ratio` outer steps;
-      !!   * FK transports RECOMPUTED at every step from the evolving
-      !!     density/MLD (mle_compute_transports), then folded into the
-      !!     mass flux on every step and ACCUMULATED into uhtr/vhtr
-      !!     via the production continuity_tracer_step_split(ACCUMULATE);
-      !!   * the FK fold applied on every dynamics step of the window;
-      !!   * ONE continuity call per step, so the transport is accumulated at
-      !!     weight 1 (the default 0.5 is the per-stage `ssp_rk2` value, two
-      !!     stages per step); with the default only half the thickness change
-      !!     reaches `uhtr` and the drain's reconstructed window-start
-      !!     thickness `h_end + div(uhtr)/A` no longer matches the
-      !!     concentration it is paired with;
-      !!   * a genuine non-zero background zonal flow so the drain runs a
-      !!     real multi-pass swept-PPM (not the FK-only degenerate case);
-      !!   * `continuity_tracer_drain` at each window close;
-      !!   * optionally (do_relayer) a conservative per-column relayer
-      !!     between windows, mimicking the thermo-cadence ALE remap that
-      !!     fires immediately after the drain in ocean_dyn_step_split.
-      !!
-      !! Returns the relative drift of the full-domain salt mass
-      !! Σ(areaT·h·c_S) over the whole run in `salt_rel_drift`.  Conservation
-      !! requires it ~ round-off; the FK x windowed-advect leak shows up here
-      !! as a systematic O(1%/window) drift.
+      !! Shared driver for the dynamic multi-window FK x windowed-advect regression (T11/T12):
+      !! `n_win` windows of `ratio` outer steps, with FK transports recomputed and folded each
+      !! step and accumulated into `uhtr`/`vhtr` at weight 1 (the default 0.5 is the per-stage
+      !! `ssp_rk2` value, which leaves half the thickness change out of the drain). A non-zero
+      !! background zonal flow runs a real swept PPM. `continuity_tracer_drain` closes each
+      !! window. `do_relayer` adds a conservative per-column relayer between windows.
+      !! Returns the relative drift of full-domain salt mass in `salt_rel_drift`. A leak shows
+      !! as a systematic O(1%/window) drift; conservation gives round-off.
       type(error_type), allocatable, intent(out) :: error
       logical, intent(in) :: do_relayer
       real(wp), intent(out) :: salt_rel_drift
@@ -1607,17 +1546,11 @@ contains
    end function mle_face_mag
 
    ! -----------------------------------------------------------------
-   ! T14 — metric-aspect scaling (regression for the missing 1/dx).
-   ! The FK transport is Psi*(face width) with Psi ~ (db/dx)*H^2, so the
-   ! u-face transport scales as dy/dx and the v-face as dx/dy.  The
-   ! pre-fix kernel used dy_cu (resp. dx_cv) WITHOUT the idxCu (resp.
-   ! idyCv) = 1/dx (resp. 1/dy) factor, so uDml ~ dy independent of dx —
-   ! ~dx too large.  Holding the physics fixed and only changing the grid
-   ! spacing: doubling dx must HALVE the u-transport (and doubling dy must
-   ! halve the v-transport).  The bug gives ratio 1.0; the fix gives 0.5.
-   ! dx /= dy is essential — on dx==dy the dy/dx aspect is 1 and the
-   ! missing factor hides (which is why every prior dx==dy test passed).
-   ! The cap is OFF here (no dt_limit passed) so the raw magnitude shows.
+   ! T14: metric-aspect scaling (regression for the missing 1/dx). The u-face FK transport
+   ! scales as dy/dx and the v-face as dx/dy, so doubling dx must halve the u-transport (and
+   ! doubling dy the v-transport). The pre-fix kernel omitted the 1/dx factor, giving ratio
+   ! 1.0; the fix gives 0.5. Needs dx /= dy, since on dx == dy the missing factor is hidden.
+   ! The cap is off (no dt_limit) so the raw magnitude shows.
    ! -----------------------------------------------------------------
    subroutine test_t14_metric_aspect(error)
       type(error_type), allocatable, intent(out) :: error

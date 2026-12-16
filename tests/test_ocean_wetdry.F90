@@ -528,32 +528,13 @@ contains
    end subroutine test_positivity_substep
 
    subroutine test_starts_dry(error)
-      !! v2 intertidal test: cells that START DRY (wd_wet_dyn=0 at IC over
-      !! the emerged bank) breathe from BELOW — they flood then re-dry.
-      !!
-      !! Geometry: 1-D channel (nx=40, ny=4).  Linear bed from H_DEEP=5 m
-      !! at the western (deep) end to H_TOP=-1 m at the eastern (emerged)
-      !! end.  Initial eta = 0 at the bank, ramping up to ETA_AMP=1.0 m at
-      !! the deep end.  Total depth D0 = H_ref + eta: emerged cells (H_ref<0)
-      !! have D0 = max(H_ref + eta, 0) ≈ 0 < dry_depth=0.05 ⇒ wd_wet_dyn=0.
-      !!
-      !! Sanity numbers (used to set chunk / run-time parameters):
-      !!   emerged cells  = 7 of 40   (H_ref < 0)
-      !!   starts-dry     = 7 of 40   (D0 < dry_depth = 0.05 m)
-      !!   c_deep         ≈ 7.0 m/s   (sqrt(g * 5))
-      !!   dt_inner       ≈ 5.0 s     (0.35 * dx / c_deep, dx=100 m)
-      !!   travel time    ≈ 571 s     (lx / c_deep)
-      !!   total run time ≈ 20000 s   (200 chunks × 20 steps × dt_inner)
-      !!   est. seiche quarter-period ≈ 2285 s  (4*lx/c_deep)
-      !! The run covers ~8.75 quarter-periods, so the wave reaches the bank
-      !! multiple times and the emerged cells flood and re-dry.
-      !!
-      !! Gates:
-      !!   1. Precondition: >=1 interior shelf column has wd_wet_dyn=0 at IC.
-      !!   2. Flood: >=1 IC-dry column becomes wd_wet_dyn=1 during the run.
-      !!   3. Re-dry: >=1 flooded column becomes wd_wet_dyn=0 again.
-      !!   4. Positivity: min total depth over interior >= -1e-9 throughout.
-      !!   5. Mass: interior mass conserved to round-off (1e-9 * |m0|).
+      !! v2 intertidal test: cells that START DRY (wd_wet_dyn=0 at IC over the emerged bank)
+      !! flood from below and re-dry. Geometry: 1-D channel (nx=40, ny=4), linear bed from
+      !! H_DEEP=5 m (west) to H_TOP=-1 m (east, emerged), eta ramps from 0 at the bank to
+      !! ETA_AMP=1 m at the deep end. Run long enough for the seiche to reach the bank repeatedly.
+      !! Gates: (1) precondition: >=1 interior shelf column dry at IC; (2) flood: >=1 IC-dry column
+      !! wets; (3) re-dry: >=1 flooded column dries again; (4) min interior total depth
+      !! >= -1e-9 throughout; (5) interior mass conserved to round-off (1e-9 * |m0|).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_dyn_t) :: dyn
@@ -670,23 +651,13 @@ contains
    end subroutine test_starts_dry
 
    subroutine test_seed_criterion(error)
-      !! v2 static-mask seed criterion (plan §10.1), exercised through the
-      !! REAL production path (`ocean_state_seed_from_cfg` — the same call
-      !! the driver makes).  Flat bathymetry b = max_depth everywhere, so
-      !! one classification per case:
-      !!
-      !!   (i)  knob OFF, b = 1 m (< LAND_DEPTH_THRESHOLD = 2 m)
-      !!        ⇒ wet_mask ≡ 0 — the v1 rest-depth land test is untouched.
-      !!   (ii) knob ON, land_margin = 5 m, b = 1 m
-      !!        ⇒ wet_mask ≡ 1 — intertidal terrain participates (THE v2
-      !!        point: the same column that was static land in (i)).
-      !!  (iii) knob ON, land_margin = 5 m, b = −6 m (bed 6 m above rest
-      !!        MSL, above the flood headroom)
-      !!        ⇒ wet_mask ≡ 0 — true land is still static.
-      !!
-      !! Host-only classification test: no metrics, no enter_data, no
-      !! dynamics.  Case (iii) seeds negative h_layer/c — irrelevant
-      !! here, only wet_mask is read before the state is destroyed.
+      !! v2 static-mask seed criterion (plan §10.1), through the production path
+      !! (`ocean_state_seed_from_cfg`). Flat bathymetry b = max_depth, one classification per case:
+      !!   (i)   knob off, b = 1 m (< LAND_DEPTH_THRESHOLD = 2 m): wet_mask ≡ 0 (v1 land test).
+      !!   (ii)  knob on, land_margin = 5 m, b = 1 m: wet_mask ≡ 1, intertidal terrain participates.
+      !!   (iii) knob on, land_margin = 5 m, b = -6 m (above the flood headroom): wet_mask ≡ 0.
+      !! Host-only: no metrics, no dynamics. Case (iii) seeds negative h_layer; only wet_mask is
+      !! read.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DXS = 100.0_wp
 
@@ -739,31 +710,16 @@ contains
    end subroutine test_seed_criterion
 
    subroutine test_emerged_seed_production(error)
-      !! v2 emerged-bed SEED consistency through the REAL production path
-      !! (`ocean_state_seed_from_cfg` — the same call the driver makes).
-      !! This is the regime EVERY prior test avoids: `seed_criterion`
-      !! ignores h_layer, `starts_dry` is barotropic-only (never seeds
-      !! h_layer), and the restart test hand-mirrors the config with a
-      !! POSITIVE bed.  A seamount with `edge_depth = peak < 0` pierces
-      !! rest MSL, so the crest is EMERGED (b < 0, wet_mask=1 intertidal
-      !! under the wetdry-aware `-land_margin` cutoff) while the flanks
-      !! stay deep — a genuine mixed intertidal/deep column set built by
-      !! the production topo dispatch.
-      !!
-      !! Gates:
-      !!  1. No negative layer thickness anywhere (THE fix — unfixed code
-      !!     seeds `h_layer = b/nz_ml < 0` on the emerged crest).
-      !!  2. Every column `D = Σ h_layer >= 0` (`derive_bt_from_layers`
-      !!     makes the barotropic depth `D = Σ h_layer`, so this is the
-      !!     `H_ref + eta >= 0` guarantee the limiter needs at IC).
-      !!  3. Emerged crest cells are LIVE (`wet_mask=1`) with each layer
-      !!     floored to exactly `2·H_VANISHED > 0` (so the EOS `h>H_VANISHED`
-      !!     branch fires and the layer survives the strict remap-drain gate).
-      !!  4. The floor is SCOPED: every cell equals `max(b/nz_ml,
-      !!     2·H_VANISHED)`, so deep flanks keep the un-floored `b/nz_ml` —
-      !!     the fix only touches the near-zero band.
-      !!  5. Tracers stay non-negative and recover the seeded S/T exactly
-      !!     (`c` finite on both a deep and an emerged column).
+      !! v2 emerged-bed SEED consistency through the production path
+      !! (`ocean_state_seed_from_cfg`), a regime the other tests avoid: a seamount with
+      !! `edge_depth = peak < 0` pierces rest MSL, so the crest is emerged (b < 0, wet_mask=1
+      !! intertidal under the `-land_margin` cutoff) and the flanks stay deep.
+      !! Gates: (1) no negative layer thickness (unfixed code seeds `h_layer = b/nz_ml < 0` on the
+      !! crest); (2) every column `D = Σ h_layer >= 0`, i.e. `H_ref + eta >= 0` at IC; (3) emerged
+      !! crest cells are live with each layer at `2·H_VANISHED` (EOS takes the `h > H_VANISHED`
+      !! branch and the layer survives the strict remap-drain gate); (4) the floor is scoped to
+      !! `max(b/nz_ml, 2·H_VANISHED)`, so deep flanks are unchanged; (5) tracers stay non-negative
+      !! and recover the seeded S/T.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DXS = 100.0_wp
       real(wp), parameter :: S0 = 35.0_wp, T0 = 10.0_wp
@@ -875,29 +831,16 @@ contains
    end subroutine test_emerged_seed_production
 
    subroutine test_emerged_beach_multilayer_step(error)
-      !! v2 emerged-bed SEED-AND-STEP through the full multilayer split
-      !! driver (`ocean_dyn_step_split`) — the coverage gap the blocker
-      !! flagged: the existing wetdry tests never seed h_layer on an
-      !! emerged bed and never run EOS/PGF/continuity over it.
-      !!
-      !! Geometry mirrors `test_starts_dry` (a linear beach, H_DEEP=5 m
-      !! west → H_TOP=-1 m emerged east, tilted IC) but lifts it to the
-      !! multilayer: `h_layer` is seeded through the REAL fixed
-      !! `seed_h_layer_uniform_impl` (apply_wetdry_floor=.true.) from the
-      !! clamped total depth D = max(H_ref + eta, 0), and uniform S/T so
-      !! the flood is barotropic (density is flat ⇒ PGF≈0, but the EOS +
-      !! PGF + continuity kernels still EXECUTE over the vanished
-      !! intertidal columns and must not NaN).  bt_H_ref carries the true
-      !! (partly negative) bed; `derive_bt_from_layers` re-derives bt_eta
-      !! from Σ h_layer each stage, so D = Σ h_layer throughout.
-      !!
-      !! Gates:
-      !!  1. IC: no negative h_layer (the fix — unfixed seeds b/nz < 0).
-      !!  2. All h_layer finite (no NaN/Inf) every step — EOS/PGF/
-      !!     continuity survive the vanished columns.
-      !!  3. Positivity: min column depth Σ h_layer >= -1e-6 throughout.
-      !!  4. Mass: interior total layer volume conserved (drift < 1e-7).
-      !!  5. Flood + re-dry: an IC-dry emerged column wets, then dries.
+      !! v2 emerged-bed SEED-AND-STEP through the full multilayer split driver
+      !! (`ocean_dyn_step_split`). Geometry mirrors `test_starts_dry`, but multilayer: `h_layer` is
+      !! seeded by `seed_h_layer_uniform_impl` (apply_wetdry_floor=.true.) from
+      !! D = max(H_ref + eta, 0),
+      !! with uniform S/T so the flood is barotropic (PGF ~ 0). EOS, PGF and continuity still run
+      !! over the vanished columns and must not NaN. `derive_bt_from_layers` re-derives bt_eta from
+      !! Σ h_layer each stage.
+      !! Gates: (1) IC: no negative h_layer (unfixed seeds b/nz < 0); (2) all h_layer finite every
+      !! step; (3) min column depth >= -1e-6 throughout; (4) interior layer volume conserved
+      !! (drift < 1e-7); (5) an IC-dry emerged column floods, then dries.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DX = 100.0_wp
       real(wp), parameter :: H_DEEP = 5.0_wp, H_TOP = -1.0_wp
@@ -1122,24 +1065,15 @@ contains
    end subroutine test_emerged_beach_multilayer_step
 
    subroutine test_emerged_tracer_gradient(error)
-      !! Fix-2 (blocker) DISCRIMINATING test: the same emerged-beach flood as
-      !! `test_emerged_beach_multilayer_step`, but with a NON-UNIFORM salinity
-      !! gradient so the ALE remap genuinely TRANSPORTS a tracer through the
-      !! drain band.  The prior test seeds UNIFORM S/T and gates only VOLUME
-      !! (Σ h_layer), so it is blind to the seed-floor × remap-drain-gate
-      !! collision (a layer seeded at exactly H_VANISHED fails the strict
-      !! `h_old > H_VANISHED` drain gate ⇒ its concentration is zeroed ⇒ the
-      !! seeded hS is DESTROYED on the first regrid).  With the 2·H_VANISHED
-      !! seed floor the seeded layer clears the gate and Σ hS / Σ hT conserve.
-      !!
-      !! On the UN-FIXED (exact-H_VANISHED) seed this test FAILS: the emerged
-      !! columns lose their seeded salt content on step 1 → Σ hS drops by the
-      !! seeded emerged mass → the conservation gate trips.  (Verified by
-      !! stashing Fix 1 and re-running — the discriminating check.)
-      !!
-      !! Gates: no NaN/Inf; Σ hS and Σ hT (all layers+interior cells)
-      !! conserved to ≤ 1e-12 relative through flood → drain → reflood;
-      !! positivity (hS, hT >= 0) throughout.
+      !! Fix-2 discriminating test: the emerged-beach flood of `test_emerged_beach_multilayer_step`
+      !! with a NON-UNIFORM salinity gradient, so the ALE remap transports a tracer through the
+      !! drain band. The uniform-S/T test gates only volume, so it cannot see a collision between
+      !! the seed floor and the remap drain gate: a layer seeded at exactly H_VANISHED fails the
+      !! strict `h_old > H_VANISHED` gate, its concentration is zeroed and the seeded hS is lost on
+      !! the first regrid. The 2·H_VANISHED floor clears the gate.
+      !! Gates: no NaN/Inf; Σ hS and Σ hT conserved to <= 1e-12 relative through flood, drain and
+      !! reflood; hS, hT >= 0 throughout. On the unfixed (exact-H_VANISHED) seed the conservation
+      !! gate trips.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DX = 100.0_wp
       real(wp), parameter :: H_DEEP = 5.0_wp, H_TOP = -1.0_wp
@@ -1314,19 +1248,14 @@ contains
    end subroutine test_emerged_tracer_gradient
 
    subroutine test_vanished_column_flood(error)
-      !! Fix-3 (Finding A / zero-depth plan Phase 1) controlled test: one
-      !! interior column seeded FULLY VANISHED (all layers at the 2·H_VANISHED
-      !! floor ⇒ D ≈ nz·2·H_VANISHED, well below dry_depth) sits adjacent to
-      !! deep wet columns carrying a NON-UNIFORM salinity gradient, under
-      !! gentle sub-CFL forcing (an SSH tilt that overtops the vanished column
-      !! within the run).  Steps the FULL split driver.  This is the load-
-      !! bearing D≈0 experiment the plan calls for — it separates a real
-      !! zero-depth kernel bug from the forcing-CFL confound (the tilt is
-      !! sub-CFL by construction).
-      !!
-      !! Gates: no NaN/Inf ever (EOS/PGF survive the vanished column with a
-      !! density gradient next door); Σ hS / Σ hT conserved to round-off;
-      !! positivity throughout; the vanished column FLOODS (wd_wet_dyn → 1).
+      !! Fix-3 (zero-depth plan Phase 1) controlled test: one interior column seeded FULLY VANISHED
+      !! (all layers at 2·H_VANISHED, D ≈ nz·2·H_VANISHED, well below dry_depth) sits next to deep
+      !! wet columns with a NON-UNIFORM salinity gradient, under gentle sub-CFL forcing (an SSH tilt
+      !! that overtops the vanished column during the run). Steps the full split driver, separating
+      !! a real zero-depth kernel bug from a forcing-CFL confound.
+      !! Gates: no NaN/Inf (EOS/PGF survive the vanished column next to a density gradient);
+      !! Σ hS and Σ hT conserved to round-off; positivity throughout; the vanished column floods
+      !! (wd_wet_dyn -> 1).
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: DX = 100.0_wp
       real(wp), parameter :: H_DEEP = 6.0_wp
