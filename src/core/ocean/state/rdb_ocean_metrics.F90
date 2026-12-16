@@ -118,26 +118,12 @@ module rdb_ocean_metrics
          !! barriers.
 
       real(wp), allocatable :: dy_cu_bt(:, :)
-         !! Open zonal u-face width the BAROTROPIC substep transports on
-         !! (m), `(nx+1,ny)`.  ALWAYS full size and byte-equal to `dy_cu`
-         !! unless porous barriers are on, in which case the per-step
-         !! refresh scales it by the COLUMN-INTEGRATED open fraction
-         !! `(A(eta_top) - A(eta_bed)) / (eta_top - eta_bed)`, which is
-         !! identically the THICKNESS-WEIGHTED MEAN of the per-layer
-         !! fractions (both are the same integral of `w` over the column,
-         !! so the identity is exact, not an approximation).  Without it
-         !! the barotropic solve would be porous-blind and the layer
-         !! renormalisation (which drives `sum_k flux_k = uhbt`) would
-         !! hand the blocked transport straight back.
-         !!
-         !! NOT a claim of `BT_cont` parity.  MOM6's production barotropic
-         !! face area is `sum_k (dy_Cu*por_k) * h_marginal_k * visc_rem_k`
-         !! — weighted by the PPM MARGINAL thickness and by `visc_rem`,
-         !! neither of which appears here; its `sum_k h_k*(dy_Cu*por_k)`
-         !! form is the open-boundary-segment branch only, and its
-         !! `set_local_BT_cont_types` carries no `por` at all.  What this
-         !! array reproduces is the telescoping identity above, applied to
-         !! the plain layer thicknesses.
+         !! Open zonal u-face width the BAROTROPIC substep transports on (m), `(nx+1,ny)`. ALWAYS
+         !! full size. Equal to `dy_cu` unless porous barriers are on, when the per-step refresh
+         !! scales it by the column-integrated open fraction (the thickness-weighted mean of the
+         !! per-layer fractions, exactly). Without it the barotropic solve is porous-blind and the
+         !! layer renormalisation hands the blocked transport straight back. This is not MOM6's
+         !! `BT_cont` face area, which weights by PPM marginal thickness and `visc_rem`.
       real(wp), allocatable :: dx_cv_bt(:, :)
          !! v-face twin, `(nx,ny+1)`.
 
@@ -196,34 +182,16 @@ module rdb_ocean_metrics
          !! `η = 0`, never refreshed (the bed and the draft are static and
          !! `η` is absorbed by the first live layer).
       real(wp), allocatable :: open_v(:, :, :)
-         !! v-face twin, `(nx,ny+1,nz)` when `use_closed_faces`,
-         !! `(1,1,1)` otherwise.
+         !! v-face twin, `(nx,ny+1,nz)` when `use_closed_faces`, `(1,1,1)` otherwise.
          !!
-         !! ### THE COMPOSITION RULE (stated once, here)
-         !!
-         !! The three face gates are INDEPENDENT and compose by
-         !! multiplication — none replaces another:
-         !! ```
-         !! dy_eff(I,j,k) = dy_cu(I,j) · por_face_area_u(I,j,k) · open_u(I,j,k)
-         !! dx_eff(i,J,k) = dx_cv(i,J) · por_face_area_v(i,J,k) · open_v(i,J,k)
-         !! ```
-         !! `dy_cu`/`dx_cv` carry the 2-D LAND decision (metric zeroing in
-         !! `metrics_apply_land_mask`); `por_face_area_*` narrows
-         !! continuously for unresolved SUBGRID sills (Adcroft 2013); and
-         !! `open_*` closes per LAYER for the resolved z-level staircase.
-         !! Porous barriers and closed faces are therefore NOT mutually
-         !! exclusive.
-         !!
-         !! Every consumer applies the two 3-D factors as SEPARATE,
-         !! separately host-gated, INLINE `do concurrent` passes rather
-         !! than pre-composing them into a third array.  Two reasons:
-         !! a composed array would have to be recomputed whenever the
-         !! porous fit is refreshed (per outer step) and so could not be
-         !! static; and an inert host-gated branch that never names the
-         !! array costs nothing, whereas handing a state array to an
-         !! external helper pessimises every `do concurrent` in the
-         !! calling routine even when the branch is not taken (CLAUDE.md,
-         !! measured at +4.8 % for an inert porous pass).
+         !! Composition: the three face gates are independent and multiply, none replaces another:
+         !!     dy_eff(I,j,k) = dy_cu(I,j) · por_face_area_u(I,j,k) · open_u(I,j,k)
+         !!     dx_eff(i,J,k) = dx_cv(i,J) · por_face_area_v(i,J,k) · open_v(i,J,k)
+         !! `dy_cu`/`dx_cv` carry the 2-D land decision, `por_face_area_*` narrows for subgrid sills
+         !! (Adcroft 2013), and `open_*` closes per layer for the z-level staircase. Consumers apply
+         !! the 3-D factors as separate host-gated inline passes, not a pre-composed array (it would
+         !! need a refresh per outer step, and passing it to a helper pessimises every `do
+         !! concurrent` in the caller even with the branch off).
 
       ! ---- Static ice-shelf cavity geometry (P5.1; see rdb_ocean_cavity) ----
       logical :: use_cavity = .false.
@@ -250,20 +218,11 @@ module rdb_ocean_metrics
          !! melt work.  Allocated alongside `z_draft` so the thermodynamic
          !! slice does not have to re-open this lifecycle.
       real(wp), allocatable :: p_ice_ref(:, :)
-         !! Boussinesq-isostatic (flotation) ice load `rho_ref*GRAVITY*
-         !! z_draft` (Pa, `>= 0`), same shape + gating as `z_draft`.  Built
-         !! ONCE at configure from the SAME product the FV_MOM6 surface BC
-         !! forms (`rho_ref*GRAVITY`), which is what makes
-         !! `pa(nz+1) = rho_ref*g*eta_geo + p_ice_ref` cancel to bit-zero
-         !! at rest.  Stored rather than recomputed so `GRAVITY`/`rho_ref`
-         !! cannot drift between the two users.  CONSUMED as the static
-         !! half of `multilayer_state_t%p_top = p_ice_ref + sf%p_surf` —
-         !! seeded in `configure_ocean_cavity` and rebuilt each outer step
-         !! in `ocean_dyn_step_split` whenever the psurf seam makes
-         !! `sf%p_surf` live.  It is the load's route into the PRESSURE
-         !! (the FV_MOM6 `pa(nz+1)` top BC and the in-situ EOS); its route
-         !! into the BAROTROPIC mode is the datum `bt_H_ref = b - z_draft`
-         !! and nothing else, which is why it never joins `sf%p_surf`.
+         !! Boussinesq flotation ice load `rho_ref*GRAVITY*z_draft` (Pa, `>= 0`), same shape and
+         !! gating as `z_draft`. Built once from the same `rho_ref*GRAVITY` product as the FV_MOM6
+         !! surface BC, so `pa(nz+1)` cancels to zero at rest. It is the static half of
+         !! `multilayer_state_t%p_top`. Its route into the BAROTROPIC mode is only the datum
+         !! `bt_H_ref = b - z_draft`.
 
       ! ---- Static land masks (real 0/1; derived in metrics_apply_land_mask) ----
       real(wp), allocatable :: wet_T(:, :)
@@ -327,26 +286,15 @@ module rdb_ocean_metrics
       real(wp), allocatable :: geolatBu(:, :), geolonBu(:, :)
          !! Latitude / longitude at Bu corners (degrees), `(nx+1,ny+1)`.
       real(wp), allocatable :: angle_dx(:, :)
-         !! Grid ROTATION at T points (RADIANS), `(nx,ny)`: the angle of the
-         !! grid's +i axis measured COUNTER-CLOCKWISE from true east — MOM6's
-         !! `angle_dx` convention (the mosaic stores it in degrees at every
-         !! supergrid node; the T value is node `(2i,2j)`).  It rotates a
-         !! geographic (east, north) vector onto the grid axes:
-         !!
+         !! Grid rotation at T points (RADIANS), `(nx,ny)`: the angle of the grid's +i axis,
+         !! counter-clockwise from true east (MOM6 `angle_dx`). It rotates a geographic vector onto
+         !! the grid axes:
          !!     u_grid =  cos(angle_dx)*u_east + sin(angle_dx)*v_north
          !!     v_grid = -sin(angle_dx)*u_east + cos(angle_dx)*v_north
-         !!
-         !! and back with the transpose.  This is how lat-lon vector forcing
-         !! (e.g. wind stress on a reanalysis grid) is put on a curvilinear
-         !! grid — MOM6 does the same with `G%cos_rot` / `G%sin_rot`.
-         !! Zero on Cartesian and spherical grids (the axes ARE east/north).
-         !! Supergrid: read from the file's `angle_dx`, else (and on the
-         !! analytic tripolar) derived from the node geography by
-         !! `supergrid_angle_dx_from_geography`.  Ghosts: extrapolated,
-         !! then wrapped / folded like every other metric — across the fold
-         !! the conjugate cell's +i axis points the OTHER way, so the folded
-         !! ghost rows carry `angle + pi`.  Static; no kernel reads it yet
-         !! (the forcing regridder will).
+         !! (the transpose goes back). Zero on Cartesian and spherical grids. Supergrid: read from
+         !! the file, else derived from the node geography. Ghosts are extrapolated, then wrapped or
+         !! folded (across a fold the ghost rows carry `angle + pi`). Static; no kernel reads it
+         !! yet.
 
       ! ---- hvisc ratio bundle (dimensionless / m; filled in finalize) ----
       real(wp), allocatable :: dy_dxT(:, :)
@@ -745,49 +693,16 @@ contains
                                       periodic_x, periodic_y, north_fold, &
                                       mask_wall_velocity, &
                                       wall_west, wall_east, wall_south, wall_north)
-      !! Derive the static C-grid face / corner masks from the T-cell
-      !! `wet_mask` and zero the face metrics at land faces, so every
-      !! transport / gradient / circulation operator that rides those
-      !! metrics couples across NO land face (MOM6 pre-masks the face
-      !! LENGTHS; Adcroft & Hallberg 2006).
-      !!
-      !! Must run at SETUP, AFTER `metrics_finalize` (the inverses
-      !! `idxCu`/`idyCv` are masked here, so they must already exist) and
-      !! AFTER `wet_mask` is seeded, but BEFORE `ocean_state_enter_data`
-      !! (the host edit is what the GPU copyin captures).  Plain host
-      !! loops — `do concurrent` before `enter_data` would round-trip the
-      !! unmapped arrays through the device per loop.
-      !!
-      !! Halo-aware (R5a): a working copy of `wet_mask` is first filled in
-      !! the ghost columns/rows by the SAME periodic wrap / north fold the
-      !! metric ghosts use, so the seam u-faces (e.g. a continent that
-      !! straddles `x=0≡x=1`) mask correctly.  Wall ghosts already carry
-      !! the constant-extrapolated `wet_mask` from the bathymetry fill.
-      !!
-      !! Masks: `wet_u(i,j) = wet_T(i-1,j)*wet_T(i,j)` (Cu),
-      !! `wet_v(i,j) = wet_T(i,j-1)*wet_T(i,j)` (Cv), each forced to 0 on
-      !! a face of zero width (`dy_cu`/`dx_cv = 0`, see below),
-      !! `wet_q(i,j) = product of the 4 T-cells around corner (i,j)` (Bu,
-      !! free-slip).  Zeroed metrics (the EXACT 6 — spec §14 C3):
-      !!   `dy_cu, idxCu, dxCu` at `wet_u==0`;
-      !!   `dx_cv, idyCv, dyCv` at `wet_v==0`.
-      !! NOT touched: `iareaT, areaT, areaCu, areaCv, iareaBu` (zeroing
-      !! them would break wet-cell divergence / KE / Coriolis
-      !! corner-area normalization).
-      !!
-      !! Bit-identity: all-wet ⇒ every `wet_*≡1` ⇒ the 6 metrics are
-      !! multiplied by 1 (byte-unchanged) and the masks stay inert.
-      !!
-      !! Solid-wall velocity masking (`mask_wall_velocity`, opt-in): a flat
-      !! all-wet channel has `wet_mask≡1` in the WALL-edge ghosts too, so
-      !! `wet_v`/`wet_u` at the wall face = 1·1 = 1 (unmasked) — the wall
-      !! flux is masked but the raw wall-normal velocity drifts to garbage
-      !! (spurious vorticity band).  When enabled, the ghost `wm` beyond
-      !! each SOLID WALL edge is zeroed (MOM6: the halo beyond a wall is
-      !! land), so the derived face masks are 0 at the wall and the existing
-      !! per-stage `mask_layer_velocities` clears the velocity — no bespoke
-      !! velocity BC.  Only WALL edges are touched: periodic edges keep
-      !! their wrapped (wet) ghosts, open/OBC edges keep the interior value.
+      !! Derive the static C-grid face and corner masks from `wet_mask`, and zero the face metrics
+      !! at land faces, so no operator couples across a land face (MOM6 pre-masks the face lengths;
+      !! Adcroft & Hallberg 2006). Runs at SETUP, after `metrics_finalize` and after `wet_mask` is
+      !! seeded, but before `ocean_state_enter_data` (the host edit is what the GPU copyin
+      !! captures). Halo-aware: the ghost cells of `wet_mask` are filled by the periodic/fold wrap
+      !! first, so seam faces mask right. Zeroed (exact six): `dy_cu, idxCu, dxCu` at `wet_u==0`;
+      !! `dx_cv, idyCv, dyCv` at `wet_v==0`. Areas are not zeroed (that breaks wet-cell divergence,
+      !! KE and Coriolis normalisation). All-wet is bit-identical (every metric is multiplied by 1).
+      !! Solid-wall velocity masking (`mask_wall_velocity`, opt-in): the ghost `wm` beyond each
+      !! solid wall is zeroed, so the face masks are 0 at the wall. Only wall edges are touched.
       type(ocean_metrics_t), intent(inout) :: this
       real(wp), intent(in) :: wet_mask(:, :)
          !! T-cell wet (1) / land (0) mask, `(nx_total, ny_total)`.
@@ -881,37 +796,14 @@ contains
       ! ---- Store the halo-valid T-cell mask (consumed by PPM mirror-h) ----
       this%wet_T = wm
 
-      ! ---- Derive face / corner masks (plain host loops) ----
-      ! wet_u(i,j): u-face i = west face of T-cell (i,j); pairs (i-1,i).
-      ! Array outer ring (i=1, nx+1) is outside the ghost band => always
-      ! land, decomposition-invariant; physical/seam interface faces at
-      ! nghost+1 are bathymetry-masked (wet_T product below), not edge-
-      ! position-masked, so no has_west/has_east gate is needed here
-      ! (O0 verified: seam face wet_T product = 1*1 = 1, mask stays open).
+      ! ---- Derive face / corner masks (plain host loops) ---- wet_u(i,j) is the west face of
+      ! T(i,j). The outer ring (i=1, nx+1) is always land. Interface faces at nghost+1 are
+      ! bathymetry-masked, not edge-masked, so no has_west/has_east gate is needed.
       !
-      ! A face of ZERO width is a wall whatever its neighbours are.  The
-      ! tripolar cap's node-aligned pole columns (`tripolar_node_latlon`
-      ! places every cap node of a pole column on the pole) have
-      ! `dy_cu = 0` between two WET cells: no transport, zero `areaCu`
-      ! (no kinetic energy), zero circulation weight at the pole corners
-      ! (`iareaBu = 0`).  Left open, its velocity is still a prognostic:
-      ! the free-surface gradient across the pole drives it, the
-      ! barotropic fast loop's Coriolis couples it to the neighbouring
-      ! v faces with a plain 1/4 weight, and under `pred_corr` its time
-      ! mean `u_av` is never written (the renormaliser's `u_cor` skips a
-      ! face with `sum h*dy_cu = 0`), so `set_cor_ref_velocity` subtracted
-      ! a frozen reference while the fast loop integrated the live one.
-      ! Measured on the compatibility matrix's tripolar domain (wind +
-      ! cooling, 30 d): `En` 0.66 m2/s2 and saturating (pred_corr) vs
-      ! 3.2e-3 with the face closed; `ssp_rk2` 4.7e-3 -> 3.2e-3.  Closing
-      ! it here makes it a coast to every consumer at once (the six face
-      ! metrics below, `mask_layer_velocities`, the `u_av` seed mask, the
-      ! barotropic `mask_bt_rem`).  `<= 0` rather than `== 0`: a metric
-      ! length is never negative, so this only names the exact zero.
-      ! Bit-identical wherever every zero-width face already touches land:
-      ! every generator but a node-aligned tripolar cap has none, and the
-      ! OM4 1-degree supergrid's 231 (its pole columns) all sit next to a
-      ! land cell of `bathy_om1deg.nc` (global_1deg: day-10 En unchanged).
+      ! A face of ZERO width is a wall whatever its neighbours are. A node-aligned tripolar pole
+      ! column has `dy_cu = 0` between wet cells. Left open, its velocity stays prognostic, and
+      ! under `pred_corr` its `u_av` is never written. Closing it makes it a coast to every
+      ! consumer. `<= 0` names the exact zero.
       do j = 1, ny
          this%wet_u(1, j) = 0.0_wp      ! west outer wall (no T-cell i=0)
          do i = 2, nx
@@ -1027,25 +919,13 @@ contains
 
    subroutine metrics_fill_spherical(this, grid, lon_west, lat_south, &
                                      dlon_deg, dlat_deg, rad_earth)
-      !! Spherical lon-lat sector.  For each stagger, geolat/geolon are
-      !! evaluated at THAT point's own location; the metric lengths use
-      !! the cos of that stagger's own latitude (the consistency trick
-      !! that keeps the C-grid metrics compatible, D6):
-      !!   dx = rad_earth * cos(lat) * dlon_rad
-      !!   dy = rad_earth * dlat_rad
-      !!   area = dx * dy   (analytic-derivative form, NOT great-circle).
-      !!
-      !! Indexing: the first INTERIOR T cell is `(1+nghost, 1+nghost)`,
-      !! centred at `(lon_west + (i+i_offset_global-nghost-0.5)*dlon,
-      !! lat_south + (j+j_offset_global-nghost-0.5)*dlat)`.  On an
-      !! undecomposed grid the offsets are 0 and the formula reduces to
-      !! the original single-rank form.  Under MPI decomposition the
-      !! offsets shift the local (i,j) to the correct GLOBAL coordinate
-      !! so every rank computes the right geolat/geolon.  Corners (Bu)
-      !! sit half a cell up/right of their cell centre.  u-faces share
-      !! the T latitude, v-faces / corners use the corner latitude.
-      !! ALL ghost rows/columns are filled (the formula extends naturally
-      !! past the physical sector).
+      !! Spherical lon-lat sector. Each stagger's geolat/geolon is evaluated at its own location,
+      !! and the metric lengths use the cos of that stagger's own latitude (keeps the C-grid metrics
+      !! compatible):
+      !!     dx = rad_earth * cos(lat) * dlon_rad,  dy = rad_earth * dlat_rad,  area = dx * dy.
+      !! The first interior T cell is `(1+nghost, 1+nghost)`; the MPI offsets map local (i,j) to
+      !! global coordinates. u-faces use the T latitude, v-faces and corners the corner latitude.
+      !! Corners (Bu) sit half a cell up/right of their centre. ALL ghost rows/columns are filled.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: lon_west, lat_south, dlon_deg, dlat_deg, rad_earth
@@ -1074,17 +954,10 @@ contains
          end do
       end do
 
-      ! Cu (u-face): x-face on the T-row latitude.  Cu(i,j) sits on the
-      ! west edge of T(i,j); its length uses lat_t (same row).
-      !
-      ! Uniform-dlon coincidence note: the correct T-to-T dxCu definition is
-      ! the sum of the two half-segments straddling the face node (one from
-      ! the cell to the west, one from the cell to the east).  On this analytic
-      ! generator DLON is constant, so both half-segments are equal and the
-      ! two-half-segment sum = R·cos(lat_face)·dlon_rad — which is exactly
-      ! what this formula computes (lat_face = lat_t for Cu on the T row).
-      ! For a variable-resolution supergrid the two definitions diverge; that
-      ! path is corrected in `metrics_fill_from_supergrid` (see comment there).
+      ! Cu (u-face): x-face on the T-row latitude. Cu(i,j) sits on the west edge of T(i,j). On this
+      ! uniform-dlon generator the two-half-segment T-to-T sum equals R·cos(lat_face)·dlon_rad,
+      ! which is what this formula computes. Variable-resolution supergrids diverge;
+      ! `metrics_fill_from_supergrid` corrects that path.
       do j = 1, ny
          lat_t = lat_south + (real(j + grid%j_offset_global - ng, wp) - 0.5_wp)*dlat_deg
          do i = 1, nx + 1
@@ -1123,83 +996,26 @@ contains
       end do
    end subroutine metrics_fill_spherical
 
-   ! =================================================================
-   ! Generator: MOM6 supergrid (mosaic) NetCDF reader
-   ! =================================================================
+   ! ================================================================= Generator: MOM6 supergrid
+   ! (mosaic) NetCDF reader =================================================================
    !
-   ! Supergrid index convention (1-based, physical domain i∈[1,ni],
-   ! j∈[1,nj]; supergrid node (1,1) = SW corner of the physical domain):
-   !
-   !   node (2i-1, 2j-1): SW corner of T(i,j) = Bu(i,j) stagger  (ODD/ODD)
-   !   node (2i,   2j  ): T-cell centre                            (EVEN/EVEN)
-   !   node (2i-1, 2j  ): u-face (Cu) midpoint of west face T(i,j) (ODD/EVEN)
-   !   node (2i,   2j-1): v-face (Cv) midpoint of south face T(i,j) (EVEN/ODD)
-   !
-   !   Stagger       sg (s_i, s_j)        model range
-   !   T(i,j)        (2i,   2j  )         i∈[1,ni], j∈[1,nj]
-   !   Bu(i,j)       (2i-1, 2j-1)         i∈[1,ni+1], j∈[1,nj+1]
-   !   Cu(i,j)       (2i-1, 2j  )         i∈[1,ni+1], j∈[1,nj]
-   !   Cv(i,j)       (2i,   2j-1)         i∈[1,ni], j∈[1,nj+1]
-   !
-   ! Segment arrays:
-   !   dx(m,n)  : along-i segment from node (m,n) to (m+1,n).
-   !              Shape (2ni, 2nj+1), m∈[1,2ni], n∈[1,2nj+1].
-   !   dy(m,n)  : along-j segment from node (m,n) to (m,n+1).
-   !              Shape (2ni+1, 2nj), m∈[1,2ni+1], n∈[1,2nj].
-   !   area(m,n): sub-cell area, SW corner at node (m,n).
-   !              Shape (2ni, 2nj), m∈[1,2ni], n∈[1,2nj].
-   !
-   ! Metric sums (1-based physical i,j; ng offsets applied in code):
-   !   dxT(i,j)   = dx(2i-1,2j) + dx(2i,  2j)
-   !   dyT(i,j)   = dy(2i,2j-1) + dy(2i,  2j)
-   !   areaT(i,j) = area(2i-1,2j-1)+area(2i,2j-1)+area(2i-1,2j)+area(2i,2j)
-   !   dxBu(i,j)  = dx(2i-2,2j-1) + dx(2i-1,2j-1)  [i≥2; i=1 extrapolated]
-   !   dyBu(i,j)  = dy(2i-1,2j-2) + dy(2i-1,2j-1)  [j≥2; j=1 extrapolated]
-   !   dxCu(i,j)  = dx(2i-1,2j) + dx(2i,2j) = dxT(i,j)
-   !   dyCu(i,j)  = dy(2i-1,2j-1) + dy(2i-1,2j)  [col 2i-1]
-   !   dxCv(i,j)  = dx(2i-1,2j-1) + dx(2i,2j-1)  [row 2j-1]
-   !   dyCv(i,j)  = dy(2i,2j-1) + dy(2i,2j) = dyT(i,j)
-   !
-   ! Ghost-row fill: the file covers the PHYSICAL domain only.
-   ! Ghost rows/columns are filled by constant extrapolation of the nearest
-   ! physical value.  Periodic/fold ghost metric fill is the M4 exchange job.
+   ! Supergrid node (1,1) is the SW corner of the physical domain. Node (2i-1,2j-1) is Bu(i,j),
+   ! (2i,2j) is T(i,j), (2i-1,2j) is Cu(i,j) and (2i,2j-1) is Cv(i,j). Segment `dx(m,n)` runs from
+   ! node (m,n) to (m+1,n), `dy(m,n)` from (m,n) to (m,n+1), and `area(m,n)` has its SW corner at
+   ! (m,n). Metric sums: dxT(i,j) = dx(2i-1,2j) + dx(2i,2j); dyT(i,j) = dy(2i,2j-1) + dy(2i,2j);
+   ! areaT is the four sub-cell areas. dxBu, dyBu, dxCu, dyCu, dxCv and dyCv sum the segments on the
+   ! matching row or column. The file covers the physical domain only; ghosts are filled as in
+   ! `metrics_fill_from_supergrid`.
 
    subroutine metrics_fill_from_supergrid(this, grid, supergrid_file, ierr, periodic_x, north_fold)
-      !! Load an MOM6 supergrid (mosaic) NetCDF file and fill all metric
-      !! arrays.  After this call the caller must invoke `metrics_finalize`
-      !! to compute the inverses + hvisc ratio bundle.
-      !!
-      !! The file must contain variables `x`, `y` (degrees, shape
-      !! `(2*ni+1, 2*nj+1)`), `dx` (m, shape `(2*ni, 2*nj+1)`), `dy` (m,
-      !! shape `(2*ni+1, 2*nj)`), and `area` (m^2, shape `(2*ni, 2*nj)`),
-      !! where `ni = grid%nx_global`, `nj = grid%ny_global` (the file
-      !! always describes the WHOLE grid).  Dimensions must
-      !! be named `nxp`/`nyp` (size 2ni+1 / 2nj+1) and `nx`/`ny` (size
-      !! 2ni / 2nj).  Ghost rows are filled by constant extrapolation,
-      !! then — on a periodic-x and/or tripolar-fold grid — replaced by the
-      !! periodic / fold images through `metrics_fold_periodic_ghosts`, the
-      !! routine the analytic tripolar generator uses.
-      !!
-      !! Decomposed tile: only the full-width band of rows the tile needs
-      !! (its storage rows plus one padding row each side) is read, with
-      !! start/count windows; the band is assembled and ghost-filled as a
-      !! whole grid of that height, and the tile's storage window is cut
-      !! out of it, so every tile is bit-identical to its slice of the
-      !! single-rank metrics (see the band note in the body).
-      !!
-      !! Topology cross-check (fail-loud, `OCEAN_STATUS_ERR_SETUP`): whether
-      !! the file IS tripolar is read off the file itself
-      !! (`supergrid_top_row_folds`), and must agree with `north_fold`
-      !! (the `[ocean.bc] north = "tripolar_fold"` tag) — a folded grid
-      !! with a north wall, or a fold tag on a grid whose top row does not
-      !! fold, would silently exchange the wrong cells.  `periodic_x`
-      !! requires the east and west node columns to lie on the same
-      !! latitudes (`y`), which every periodic supergrid satisfies.
-      !!
-      !! The optional variable `angle_dx` (degrees, MOM6's grid rotation,
-      !! counter-clockwise from true east) is read when present; absent, it
-      !! is derived from the node geography
-      !! (`supergrid_angle_dx_from_geography`).
+      !! Load a MOM6 supergrid (mosaic) NetCDF file and fill all metric arrays. The caller then
+      !! calls `metrics_finalize`. The file holds `x`, `y`, `dx`, `dy`, `area` for the WHOLE grid
+      !! (`ni = nx_global`, `nj = ny_global`). Ghosts are constant-extrapolated, then replaced by
+      !! periodic/fold images via `metrics_fold_periodic_ghosts`. A decomposed tile reads only its
+      !! band of rows and cuts its storage window from it, so each tile is bit-identical to its
+      !! single-rank slice. Topology is cross-checked against `north_fold` (fail-loud,
+      !! `OCEAN_STATUS_ERR_SETUP`). `angle_dx` (degrees, counter-clockwise from true east) is read
+      !! when present, else derived.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
          !! Grid metadata — supplies the tile (`nx_phys`, `ny_phys`,
@@ -1287,18 +1103,11 @@ contains
          return
       end if
 
-      ! ---- The band of cell rows this rank assembles ----
-      ! Undecomposed: every row.  Decomposed: the tile's storage rows
-      ! (physical +- nghost) plus ONE padding row on each side, clipped to
-      ! the grid, over the FULL width.  The band is assembled exactly as a
-      ! whole grid would be; the only rows where that can differ from the
-      ! undecomposed assembly are the band's own interior-side edge rows
-      ! (the assembler extrapolates the face/corner spans there), and the
-      ! padding row keeps those outside the tile's window.  At a GLOBAL
-      ! edge the band edge IS the grid edge, so its extrapolated ghosts are
-      ! the undecomposed ones.  Full width keeps the periodic-x wrap and the
-      ! fold (the north band holds the whole fold row) local.  Rows read:
-      ! 2*nb+1 node rows instead of 2*nj+1 -- a per-rank window of the file.
+      ! ---- The band of cell rows this rank assembles ---- Undecomposed: every row. Decomposed: the
+      ! tile's storage rows plus one padding row each side, over the FULL width, assembled as a
+      ! whole grid would be. Rows differ from the undecomposed assembly only at the band's
+      ! interior-side edges, which the padding row keeps outside the tile. At a global edge the band
+      ! edge is the grid edge. Full width keeps the periodic-x wrap and the fold local.
       if (decomposed) then
          jb0 = max(1, grid%j_offset_global + 1 - ng - 1)
          jb1 = min(nj, grid%j_offset_global + grid%ny_phys + ng + 1)
@@ -1476,29 +1285,13 @@ contains
    subroutine metrics_assemble_from_supergrid_arrays(this, grid, &
                                                      sg_x, sg_y, sg_dx, sg_dy, sg_area, &
                                                      periodic_x, sg_angle_dx)
-      !! Fill all model metric arrays from an in-memory MOM6-style
-      !! supergrid (2x-refined corner geography + edge segments +
-      !! sub-cell areas), using the even/odd index sums.  This is the
-      !! battle-tested assembly path the NetCDF reader used inline; the
-      !! tripolar generator builds the supergrid analytically and feeds it
-      !! here so tripolar metrics flow through identical index logic.
-      !!
-      !! Supergrid index convention (1-based, node (1,1) = SW corner of
-      !! the physical domain; 2*ni+1 nodes in i, 2*nj+1 in j):
-      !!     node (2i-1, 2j-1): SW corner of T(i,j)  -- ODD/ODD = Bu
-      !!     node (2i,   2j  ): T-cell centre          -- EVEN/EVEN = T
-      !!     node (2i-1, 2j  ): west  face of T(i,j)    -- ODD/EVEN = Cu
-      !!     node (2i,   2j-1): south face of T(i,j)    -- EVEN/ODD = Cv
-      !!   sg_dx(m,n): along-i segment node (m,n)->(m+1,n), shape (2ni,2nj+1).
-      !!   sg_dy(m,n): along-j segment node (m,n)->(m,n+1), shape (2ni+1,2nj).
-      !!   sg_area(m,n): sub-cell area SW at node (m,n), shape (2ni,2nj).
-      !! Boundary (Cu i=1/ni+1, Cv j=1/nj+1, Bu edges) by extrapolation —
-      !! EXCEPT the east-west seam when `periodic_x`: there the face lies
-      !! between the last and the first column, and its along-i span is
-      !! the real one, `sg_dx(2ni) + sg_dx(1)`, not a copy of the
-      !! neighbouring face's.
-      !! Ghost rows by constant extrapolation of the nearest physical value
-      !! (periodic / fold ghost fill is `metrics_fold_periodic_ghosts`).
+      !! Fill all model metric arrays from an in-memory MOM6-style supergrid (corner geography, edge
+      !! segments, sub-cell areas) using the even/odd index sums. This is the assembly path the
+      !! NetCDF reader uses. Node (1,1) is the SW corner of the physical domain, as in
+      !! `metrics_fill_from_supergrid`. Boundary faces are extrapolated, EXCEPT across the periodic
+      !! east-west seam, where the along-i span is the real one, `sg_dx(2ni) + sg_dx(1)`. Ghost rows
+      !! are constant-extrapolated; periodic and fold images come from
+      !! `metrics_fold_periodic_ghosts`.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: sg_x(:, :), sg_y(:, :)
@@ -1633,20 +1426,12 @@ contains
       end do
       this%areaBu(ng + 1, ng + 1) = this%areaBu(ng + 2, ng + 2)
 
-      ! ---- Periodic east-west seam: the faces at i=1 and i=ni+1 are ONE
-      ! face, between column ni and column 1.  Its along-i span is the two
-      ! half-cell segments either side of it, which on a periodic grid are
-      ! `sg_dx(2ni, .)` (east half of column ni) and `sg_dx(1, .)` (west
-      ! half of column 1).  The across-face spans (dyCu, dyBu) already come
-      ! from the seam node column itself and need nothing.
-      !
-      ! The seam CORNER area is the mean of the two corners either side of
-      ! the seam (columns 2 and ni), the symmetric form of the one-sided
-      ! copy the extrapolated edge uses — NOT `dxBu*dyBu`: on a bipolar cap
-      ! whose pole meridian is the seam, the seam node column collapses onto
-      ! the pole (`dyBu = 0`), and a zero corner area there is a zero
-      ! vorticity cell the Coriolis/viscosity stencils cannot live with
-      ! (measured: the analytic-tripolar cross-seam test blows up).
+      ! ---- Periodic east-west seam: the faces at i=1 and i=ni+1 are ONE face, between column ni
+      ! and column 1. Its along-i span is the two half-cell segments either side, `sg_dx(2ni, .)`
+      ! and `sg_dx(1, .)`. The across-face spans (dyCu, dyBu) come from the seam node column itself.
+      ! The seam CORNER area is the mean of the corners either side, not `dxBu*dyBu`: on a bipolar
+      ! cap the seam column collapses onto the pole, and a zero corner area is a zero-vorticity
+      ! cell.
       if (per_x) then
          do j = 1, nj
             sj = 2*j
@@ -1703,41 +1488,15 @@ contains
 
    subroutine metrics_fill_tripolar(this, grid, lon_west, lat_south, &
                                     dlon_deg, dlat_deg, rad_earth, phi_join, lon_pole)
-      !! Fill every metric array for an analytic TRIPOLAR grid (Murray
-      !! 1996): ordinary lon-lat for cell-corner latitude <= `phi_join`,
-      !! and a conformal bipolar Arctic cap above (two grid poles at
-      !! `(phi_join, lon_pole)` and `(phi_join, lon_pole+180)`; see
-      !! `rdb_ocean_bipolar`).  The construction generates an in-memory
-      !! MOM6-style supergrid (2x-refined corner geography, great-circle
-      !! edge lengths, sub-cell areas) from the analytic map, then feeds
-      !! the SAME `metrics_assemble_from_supergrid_arrays` index-sum path
-      !! the NetCDF reader uses — so tripolar metrics flow through the
-      !! battle-tested supergrid assembly.  Call `metrics_finalize` after.
-      !!
-      !! Logical layout: the i-direction wraps the full 360 deg of
-      !! pseudo-longitude (lon_west .. lon_west+360); the j-direction goes
-      !! from lat_south up.  Corner Bu(i,j) = SW corner of T(i,j) sits at
-      !! geographic lon `lon_west + (i-ng-1)*dlon` BELOW the join.  The cap
-      !! starts where the corner latitude exceeds `phi_join`; inside it the
-      !! row fraction `s = (lat_lonlat - phi_join)/(lat_top - phi_join)` in
-      !! [0,1] drives the bipolar map (s=0 reproduces the join ring exactly
-      !! -> C0 continuity; s=1 is the north-fold line).
-      !!
-      !! Decomposed tile (`nx_phys /= nx_global` or `ny_phys /= ny_global`):
-      !! the cap map, the supergrid assembler's edge extrapolation and the
-      !! fold/periodic ghost fill depend on the WHOLE grid, so a tile
-      !! cannot be built from its local extents. The
-      !! tile is instead cut out of the undecomposed grid: the whole grid is
-      !! assembled into a temporary `ocean_metrics_t` exactly as a single
-      !! rank would, and the tile's storage window — ghost rows and columns
-      !! included — is copied from it at the global offsets.  Every tile's
-      !! metrics are then bit-identical to the matching slice of the
-      !! single-rank grid, whatever the tile owns (a south neighbour's
-      !! rows, the folded north ghosts, the periodic columns).  Cost: one
-      !! transient global-size metric set per rank at configure time
-      !! (~20 `(ni_global, nj_global)` arrays + the 4x supergrid) — fine
-      !! for the north-south splits this serves; a distributed (px > 1)
-      !! hero-scale grid will want a tile-local construction instead.
+      !! Fill every metric array for an analytic TRIPOLAR grid (Murray 1996): lon-lat below
+      !! `phi_join`, and a conformal bipolar Arctic cap above (grid poles at `(phi_join, lon_pole)`
+      !! and `(phi_join, lon_pole+180)`; see `rdb_ocean_bipolar`). It builds an in-memory MOM6-style
+      !! supergrid from the analytic map and uses the SAME `metrics_assemble_from_supergrid_arrays`
+      !! path as the NetCDF reader. Call `metrics_finalize` after. The cap row fraction `s` in [0,1]
+      !! drives the map. Decomposed tile: the whole grid is assembled into a temporary
+      !! `ocean_metrics_t`, and the tile's storage window (ghosts included) is copied from it, so
+      !! each tile matches its single-rank slice. This costs one transient global-size metric set
+      !! per rank at configure time; a distributed (px > 1) grid would need a tile-local build.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: lon_west, lat_south, dlon_deg, dlat_deg
@@ -1926,19 +1685,12 @@ contains
    end subroutine tripolar_supergrid_arrays
 
    subroutine metrics_fold_periodic_ghosts(this, grid, periodic_x, north_fold)
-      !! Tripolar ghost-metric fill (M4c): periodic-x wrap of the
-      !! east/west ghost columns + north-fold of the north ghost rows,
-      !! for EVERY metric + geography array.  Replaces the constant
-      !! extrapolation the supergrid assembler left on those edges.  The
-      !! ONE routine both the analytic tripolar generator and the MOM6
-      !! mosaic reader (`metrics_fill_from_supergrid`) use.
-      !!
-      !! Composition (Appendix A): periodic-x FIRST so the fold reads the
-      !! cyclically-wrapped corner columns.  All arrays fold as scalars
-      !! (negate=.false.) — lengths/areas are reflection-invariant and
-      !! geography reads the conjugate point's stored lat/lon — except the
-      !! grid rotation `angle_dx`, which gains `pi` across the fold (the
-      !! conjugate cell's +i axis points the other way).
+      !! Tripolar ghost-metric fill: periodic-x wrap of the east/west ghost columns, then the north
+      !! fold of the north ghost rows, for EVERY metric and geography array. Replaces the constant
+      !! extrapolation left by the assembler. The analytic tripolar generator and the mosaic reader
+      !! both use it. Periodic-x runs FIRST so the fold reads the wrapped corner columns. Arrays
+      !! fold as scalars (lengths and areas are reflection-invariant), except the grid rotation
+      !! `angle_dx`, which gains `pi` across the fold.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       logical, intent(in), optional :: periodic_x
@@ -2182,23 +1934,11 @@ contains
          return
       end if
 
-      ! A cap node on a POLE column.  Every cap node of the column through
-      ! a pole maps onto that pole (the bipolar coordinate's singular
-      ! point), so its along-j segments -- the pole-column Cu face, and the
-      ! dyBu of its corners -- are zero length and the face is closed.
-      ! That must be EXACTLY zero: the map reaches the first pole through
-      ! `tan(0) = 0` (exact) but the partner pole only through
-      ! `tan(pi/2) ~ 1.6e16` (finite), so the partner column's nodes land a
-      ! round-off distance (~1e-9 m) apart.  The resulting 1e-9 m face and
-      ! ~1e-3 m^2 Cu/Bu areas pass every `/= 0` guard (`adcroft_recip`),
-      ! so 1/areaCu, 1/areaBu ~ 1e9 -- the BT velocity through the face
-      ! reaches ~1e3 m/s and the viscosity ~1e19 in the first step
-      ! (coarse caps, and the 1-degree global grid with an aligned pole,
-      ! both hit it; which rows do is round-off luck).  So place every cap
-      ! node of a pole column on the pole itself, bit-identically: on the
-      ! join ring at the column's own (unwrapped) lon-lat longitude --
-      ! exactly the node the lon-lat ladder puts there when the join is a
-      ! node row, so the segment from the ring is zero too.
+      ! A cap node on a POLE column maps onto that pole, so its along-j segments (the pole-column Cu
+      ! face and the dyBu of its corners) must be EXACTLY zero. The partner pole is reached only
+      ! through `tan(pi/2) ~ 1.6e16`, so round-off leaves ~1e-9 m faces, and 1/areaCu ~ 1e9 blows up
+      ! the first step. Place every cap node of a pole column on the pole itself, bit-identically:
+      ! on the join ring at the column's own unwrapped lon-lat longitude.
       dpole = modulo(lon0 - lon_pole, 180.0_wp)
       if (dpole <= POLE_SNAP_DEG .or. 180.0_wp - dpole <= POLE_SNAP_DEG) then
          lat = phi_join
@@ -2443,26 +2183,15 @@ contains
 
    subroutine metrics_fill_coriolis(this, scheme, f_0, beta, y_ref, omega, &
                                     grid, f_corner, f_centre)
-      !! Fill a corner array AND a centre array with the Coriolis
-      !! parameter, from one of two schemes (D7).  Does NOT touch any
-      !! existing fill sites in coriolis_adv / EPBL / kappa-shear (that
-      !! re-routing is M2d); this routine just exists + is tested.
-      !!
-      !!   `beta_plane` : f = f_0 + beta*(y - y_ref), y from the
-      !!      GLOBAL CARTESIAN coordinate.  On an undecomposed grid
-      !!      (`grid%j_offset_global == 0`) the corner fill is
-      !!      BIT-IDENTICAL to `coriolis_adv_set_beta_plane`
-      !!      (y = (j-1-nghost)*dy, raw f) and the centre fill is
-      !!      BIT-IDENTICAL to the EPBL / kappa-shear `set_f_centre`
-      !!      (y = (j-nghost-0.5)*dy, abs(f)).  Under MPI y-decomposition
-      !!      `grid%j_offset_global` shifts the local index to the GLOBAL
-      !!      row so each rank's beta-plane y is correct.
-      !!   `planetary` : f = 2*omega*sin(geolat) at the respective
-      !!      stagger — uses `this%geolatBu` (corner) and `this%geolatT`
-      !!      (centre), so a spherical generator must have run first.
-      !!
-      !! `f_corner` is shaped `(nx+1,ny+1)` (like the metric corner
-      !! arrays / `coriolis_adv%f_corner`); `f_centre` is `(nx,ny)`.
+      !! Fill a corner array AND a centre array with the Coriolis parameter, from one of two
+      !! schemes.
+      !!   `beta_plane`: f = f_0 + beta*(y - y_ref), y the GLOBAL Cartesian coordinate.
+      !!     Undecomposed, the corner fill is bit-identical to `coriolis_adv_set_beta_plane`, and
+      !!     the centre fill to the EPBL/kappa-shear `set_f_centre` (which uses abs(f)).
+      !!     `grid%j_offset_global` maps local rows to global.
+      !!   `planetary`: f = 2*omega*sin(geolat) at each stagger (`geolatBu`, `geolatT`), so a
+      !!     spherical generator must have run first.
+      !! `f_corner` is `(nx+1,ny+1)`; `f_centre` is `(nx,ny)`.
       type(ocean_metrics_t), intent(in) :: this
       integer, intent(in) :: scheme
       real(wp), intent(in) :: f_0, beta, y_ref, omega
