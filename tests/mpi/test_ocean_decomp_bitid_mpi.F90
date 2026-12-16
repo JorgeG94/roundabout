@@ -2150,21 +2150,12 @@ contains
                "north_tidal_phase = [0.0]"//NL// &
                "north_tidal_omega = [1.4051890e-4]"//NL
       case ("obc_epbl")
-         ! Flather east edge, sigma, EPBL, cooled surface: the open-edge ghost
-         ! columns are evolved by the continuity chain and the owned boundary
-         ! face reads them through the horizontal viscosity, so with FMA
-         ! contraction on, a vector body vs a differently-contracted remainder
-         ! made a ghost cell's rounding depend on its position in the TILE
-         ! (nvfortran CPU, 4x1, AVX2; the mismatch list starts with
-         ! bt_visc_rem_u/v and epbl_kd_int only because it is alphabetical --
-         ! 56 fields differ).  Caught by the compat matrix DECOMP leg.  Written
-         ! out in full (not on `common`): the rounding event needs this
-         ! stratification, forcing and tile width (24 x 16, nghost 4, 10
-         ! layers).  "14 columns" is STORAGE (6 owned + 2 x 4 ghosts).  CI pins
-         ! `-march=x86-64-v3` / `-tp=haswell` (AVX2), where that width puts the
-         ! ghosts in the remainder; on an AVX-512 build (`-march=native`) the
-         ! tile may sit differently in the vector width and this case may then
-         ! not catch a regression.  That caveat does not apply to CI.
+         ! Flather east edge, sigma, EPBL, cooled surface. Ghost columns of the open edge
+         ! feed the owned boundary face through horizontal viscosity, so with FMA
+         ! contraction a ghost's rounding depended on its position in the tile (nvfortran
+         ! CPU, 4x1, AVX2). It needs this stratification, forcing and 24 x 16 tile (nghost
+         ! 4, 10 layers) to trigger. CI's AVX2 pins reproduce it; an AVX-512 build may not.
+         ! Caught by the compat matrix DECOMP leg.
          nml = "[sim]"//NL// &
                'sim_type = "ocean"'//NL// &
                "[mpi]"//NL// &
@@ -2619,17 +2610,11 @@ contains
                "res_lscale_out = 20000.0"//NL// &
                "res_lscale_in = 20000.0"//NL
       case ("file_readers", "file_readers_zstar_full", "file_readers_zstar")
-         ! The three per-rank windowed readers (supergrid, bathymetry,
-         ! z-level T/S IC) on files the test writes, with the global-1-degree
-         ! physics set: z_fixed + closed partial-step faces, fv_mom6 PGF,
-         ! energy Coriolis, Wright EOS, periodic in x — plus Redi with a
-         ! real diffusivity on the closed-face open-window path, and
-         ! Fox-Kemper MLE (EPBL supplies its MLD, so EPBL replaces KPP
-         ! here) on the closed-face open-column path.  The z_fixed levels
-         ! are tanh-stretched (100 m at the surface) so the mixed layer
-         ! spans several of the four layers: with uniform 750 m layers the
-         ! ML is the top layer alone, mu(0) - mu(-1) = 0, and MLE moves
-         ! nothing.
+         ! The three per-rank windowed readers (supergrid, bathymetry, z-level T/S IC) on
+         ! files the test writes, with the global 1-degree physics: z_fixed closed
+         ! partial-step faces, fv_mom6 PGF, Redi on the closed-face path, and Fox-Kemper
+         ! MLE (EPBL supplies the MLD and replaces KPP). z_fixed levels are tanh-stretched
+         ! so the mixed layer spans several layers; with uniform layers MLE moves nothing.
          nml = common// &
                "[grid]"//NL// &
                "nx = "//trim(snx)//NL// &
@@ -2680,26 +2665,15 @@ contains
                'south = "wall"'//NL// &
                'north = "wall"'//NL
       case ("sea_ice", "sea_ice_transport")
-         ! Sea ice on the ocean's decomposition (thermo + EVP dynamics +
-         ! the ice->ocean stress blend; category transport off): a cold,
-         ! cooled re-entrant channel over a seamount under an oblique wind,
-         ! partial ice cover, `dt_therm_ratio = 2` so the EVP (every step)
-         ! and thermo (every other step) cadences both run, and the CFL
-         ! clip + `project_ci` on (`sea_ice_transport`: the same with the
-         ! category transport on, 2 advective substeps, across the periodic
-         ! seam and every rank seam).  `cfl_trunc = 0.01` is deliberately
-         ! tight (bound ~0.1 m/s against a ~0.17 m/s drift) so the final
-         ! clip really fires: the post-clip exchange and the rank-summed
-         ! truncation count are exercised on live values, not zeros.  The periodic edge
-         ! puts the ice across a wrap seam on every factorisation, the
-         ! interior seams across a rank seam.  Its own tracer/thermo
-         ! groups: a column a few hundredths of a degree above the
-         ! liquidus (T_f(34) = -1.836 degC).  The basal flux hands the ice
-         ! the surface layer's whole above-freezing heat content each
-         ! window, so a warmer column (the common block's 4-20 degC, or
-         ! even -1.2 degC at the surface) melts every physical cell out at
-         ! the first thermo window and leaves the EVP, the transport and
-         ! the blend nothing to move.
+         ! Sea ice on the ocean's decomposition (thermo, EVP dynamics, ice-to-ocean stress
+         ! blend; category transport off for `sea_ice`, on for `sea_ice_transport`). Cold,
+         ! cooled re-entrant channel over a seamount under oblique wind, partial cover.
+         ! `dt_therm_ratio = 2` runs EVP every step and thermo every other step.
+         ! `cfl_trunc = 0.01` is deliberately tight so the CFL clip fires on live values.
+         ! The periodic edge puts ice across a wrap seam on every factorisation. The column
+         ! sits a few hundredths of a degree above the liquidus; otherwise the basal flux
+         ! melts every cell at the first thermo window and EVP and transport have nothing
+         ! to move.
          nml = "[sim]"//NL// &
                'sim_type = "ocean"'//NL// &
                "[mpi]"//NL// &
@@ -2851,47 +2825,14 @@ contains
             "bulk_flux_ice_fw", "bulk_flux_bl", "bulk_flux_bl_epbl", "bulk_flux_bl_sw", "bulk_flux_bl_fold", &
             "bulk_flux_bl_ratio2", "bulk_flux_ice_fold", "bulk_flux_fw_mass", "bulk_flux_fw_mass_fold", &
             "fw_mass_deferred", "fw_mass_deferred_nowin", "fw_mass_thin")
-         ! Atmosphere-driven bulk forcing (`[ocean.atm_forcing]` +
-         ! `[ocean.bulk_flux]`): nine prescribed atmospheric fields from
-         ! files the test writes (spatially NON-uniform, non-symmetric in
-         ! both directions), regridded per rank, turned into stress + heat +
-         ! freshwater fluxes at the cell centres and averaged to faces
-         ! across every rank seam.  `bulk_flux`: lon-lat spoon basin, walls.
-         ! `bulk_flux_ice`: a cold re-entrant lon-lat channel with sea ice
-         ! (EVP + category transport) whose open-water fraction scales the
-         ! bulk fluxes and whose surface stress is blended.  `bulk_flux_fold`:
-         ! the tripolar cap, so the stress crosses the north fold.
-         ! `bulk_flux_sw`: `bulk_flux` with the two-band shortwave penetrating
-         ! (`sw_pen_frac = 0.6`, `sw_source = 'q_sw'`), so the diurnal zenith
-         ! factor on `rsds` (`sw_interp = 'coszen'`, per-cell sin/cos), the
-         ! saturation humidity and stability functions, AND the penetration
-         ! profile `exp` all feed the heating: any of them rounding by tile
-         ! position shows in T.  Gate for the safe-math adoption of
-         ! `rdb_atm_state`/`rdb_ocean_bulk_flux`/`rdb_ocean_surface_flux`.
-         ! `bulk_flux_fw` / `bulk_flux_ice_fw`: `bulk_flux` / `bulk_flux_ice` with
-         ! `[ocean.forcing] freshwater = 'virtual'` (the virtual salt flux of
-         ! P - E, rain and snow on open water, and the rain through the ice).
-         ! `bulk_flux_fw_mass` / `bulk_flux_fw_mass_fold`: `bulk_flux` / `bulk_flux_fold` with
-         ! `freshwater = 'mass'`: the real Boussinesq P - E on the spoon basin / across the tripolar
-         ! north fold (px = 1 and px > 1), so the top layer's thickness, the diluted tracers, the
-         ! tracked mass source and the seam-exchanged `fw_net` / `Q_salt_tracer` snapshot all cross
-         ! the rank seams.  `fw_mass_deferred`: the same on the OM3 interval order (pred_corr,
-         ! `dt_therm_ratio = 2`, `diabatic_first = .false.`, windowed tracer advection), the mass
-         ! step spending the carried snapshot once per interval (checkpoint mid-window).
-         ! `fw_mass_thin`: `bulk_flux_fw_mass` with `fw_evap_cfl_limit` so small that the
-         ! evaporative withdrawal is passed DOWN the column in every evaporating column (the
-         ! pass-down count is asserted non-zero on the reference).
-         ! `bulk_flux_bl`, `bulk_flux_bl_epbl`, `bulk_flux_bl_sw`: the BOUNDARY-LAYER
-         ! gate.  A re-entrant (periodic-x) 100 m basin on ten 10 m sigma layers under
-         ! cold dry wind over 20 C water: the surface cooling is destabilising and
-         ! strong enough that the boundary layer is deeper than the top interface in
-         ! every column, so KPP (`_bl`, `_bl_sw`) / EPBL (`_bl_epbl`) -- which loop the
-         ! FULL array and read `Q_heat`/`Q_salt`/`sw_net` in the ghost columns -- set
-         ! `kv` there, and the first owned face's vertical viscosity averages that
-         ! ghost `kv`.  The surface fluxes of these cases are physical-span-only fills
-         ! (the bulk consumer), so a stale ghost flux makes the seam tile disagree with
-         ! its neighbour (and the serial periodic seam with the interior).  `_bl_sw`
-         ! adds `sw_source = 'q_sw'` so `sw_net` is read in the ghosts too.
+         ! Atmosphere-driven bulk forcing (`[ocean.atm_forcing]`, `[ocean.bulk_flux]`): nine
+         ! non-uniform prescribed fields, regridded per rank into stress, heat and freshwater
+         ! fluxes, averaged to faces across rank seams. Variants: `_ice` (open-water fraction
+         ! scales fluxes), `_fold` (stress across the tripolar fold), `_sw` (two-band
+         ! shortwave, so the diurnal and penetration terms feed heat), `_fw*` (virtual or
+         ! mass P-E freshwater, incl. the deferred OM3 order and thin-cell pass-down), `_bl*`
+         ! (boundary layer deeper than the top interface in a periodic-x basin, so KPP or
+         ! EPBL read ghost-column fluxes and `kv`).
          nml = "[sim]"//NL// &
                'sim_type = "ocean"'//NL// &
                "[mpi]"//NL// &
@@ -3649,23 +3590,13 @@ contains
    end subroutine replace_all
 
    function cavity_nml(label, scheme, spx, spy, gfrac) result(nml)
-      !! Ice-shelf cavity cases (dyn + virtual melt + quadratic top drag, all
-      !! walls).  The text is `cavity_case_nml` of `test_ocean_cavity_engine`
-      !! (which asserts the geometry sits ON the 2x2 seams: a grounded disc
-      !! from a centred seamount, an L-shaped sloping calving front).
-      !!   cavity_zfixed       z_fixed + closed faces, nz 8, PP81;
-      !!   cavity_sigma        sigma, nz 4, KPP on (live under-ice u*);
-      !!   cavity_sigma_ratio2 cavity_sigma with `dt_therm_ratio = 2`;
-      !!   cavity_melt_only cavity_sigma with the top drag OFF (melt-only under-ice u*);
-      !!   cavity_periodic cavity_sigma re-entrant in x (periodic west/east): the shelf
-      !!                       box sits against the wrap and the face twins wrap;
-      !!   cavity_combo       cavity_sigma with the cheap composition knobs that have no case of
-      !!                       their own: EPBL (KPP off), the `hj99` exchange law, the vdiff
-      !!                       `implicit_top_drag` fold and `dt_tracer_advect_ratio = 2`;
-      !!   cavity_gall         a flat bed under a deep sloping draft with no box
-      !!                       limit: the west 14 of 26 columns are grounded
-      !!                       (global 14/26 = 0.54), so a 4x1 west tile is 100 %
-      !!                       grounded; `grounded_max_frac` is `gfrac`.
+      !! Ice-shelf cavity cases (dyn + virtual melt + quadratic top drag, walls). Text is
+      !! `cavity_case_nml` of `test_ocean_cavity_engine`, which places the geometry on the
+      !! 2x2 seams. `cavity_zfixed` (z_fixed faces, nz 8, PP81); `cavity_sigma` (sigma,
+      !! nz 4, KPP); `cavity_sigma_ratio2` (`dt_therm_ratio = 2`); `cavity_melt_only` (top
+      !! drag off); `cavity_periodic` (re-entrant in x); `cavity_combo` (EPBL, `hj99`,
+      !! `implicit_top_drag`, tracer ratio 2); `cavity_gall` (deep sloping draft, west 14 of
+      !! 26 columns grounded, `gfrac` sets `grounded_max_frac`).
       character(len=*), intent(in) :: label, scheme, spx, spy
       real(wp), intent(in), optional :: gfrac
       character(len=:), allocatable :: nml
@@ -3923,42 +3854,13 @@ contains
             trim(oh_counters_format())
       end if
       if (ierr == OCEAN_STATUS_OK) then
-         ! Closed-budget mass/salt/heat out+src at the final step, EFP-reduced
-         ! (reproducing_sums default on) so it is order-invariant across rank
-         ! counts -- the periodic-seam / sponge-seam-ghost regression this test
-         ! case exists for (see `compare_budget` and
-         ! `check_periodic_sponge_serial_out`).  A fresh `cstats` per call is
-         ! fine: `snapshot%budget` is computed independently of the t=0 reference
-         ! `cstats` latches internally.
-         !
-         ! HAZARD (found in review, fixed by the comm_env push/pop seam):
-         ! `ocean_console_stats_report` takes no `compute_size` -- it is
-         ! COLLECTIVE over whatever `comm_env_compute_comm()` returns, the
-         ! REAL job communicator, regardless of the logical `csize`/`crank`
-         ! the caller is emulating.  The serial REFERENCE call below always
-         ! passes `csize=1, crank=0` to `engine_setup` so every physical rank
-         ! independently computes a full, non-decomposed copy of the SAME
-         ! problem -- calling the collective report unmodified from inside
-         ! that call would allreduce across every physical rank's
-         ! independent copy (an `nprocs`-fold bogus sum for the
-         ! mass/salt/heat totals feeding `bud`), not the single logical rank
-         ! the reference is standing in for.
-         !
-         ! Fix: when `csize == 1` (the serial-reference call, on ANY real
-         ! `nprocs`), push a per-rank SELF-communicator
-         ! (`comm_env_push_compute_comm`, `src/comm/rdb_comm_env.F90`) around
-         ! the report so its collective becomes an identity op over each
-         ! rank's own independent copy instead of allreducing `nprocs`
-         ! copies together, then pop it back off.  When `csize == nprocs`
-         ! (a real decomposed `px x py` run), the real communicator already
-         ! IS the right scope and no override is needed.  Either way
-         ! `snap%bud` now comes out correctly populated (`*_active=.true.`)
-         ! on every launch size, which is what lets
-         ! `check_periodic_sponge_serial_out` compare the reference against
-         ! every decomposed factorization bit-for-bit at nprocs=1, 2 AND 4
-         ! (previously it could only run the old, thresholded check at
-         ! nprocs==1, where the reference's own trivial `csize=1` collective
-         ! happened to already be correct).
+         ! Closed-budget mass/salt/heat at the final step, EFP-reduced so it is
+         ! order-invariant across rank counts. `ocean_console_stats_report` is collective
+         ! over the REAL job communicator whatever `csize`/`crank` the caller emulates, so
+         ! the serial reference (`csize == 1`) would allreduce nprocs independent copies.
+         ! For `csize == 1` a per-rank self-communicator (`comm_env_push_compute_comm`,
+         ! `rdb_comm_env.F90`) is pushed around the report, then popped. Decomposed runs
+         ! (`csize == nprocs`) need no override.
          pushed_self_comm = .false.
          if (csize == 1) then
             real_comm = comm_env_compute_comm()
@@ -4749,21 +4651,13 @@ contains
 
 #ifndef RDB_NO_NETCDF
    subroutine check_resume_leg(nml, straight, tag, ref, bth1, bth2)
-      !! The write/resume leg: the same decomposed run, checkpointed at
-      !! N_CKPT to per-rank files (the driver's `<dir>/restart_rank_NNNNNN.nc`
-      !! convention, through `ocean_state_restart_write`), torn down, and
-      !! resumed through `engine_setup(restart_file=<dir>)` -- the warm
-      !! restart the driver runs -- for the remaining (steps - N_CKPT)
-      !! steps.  Every registry field (and the BT end-of-step eta) must
-      !! equal the STRAIGHT decomposed run's bitwise over the FULL local
-      !! array, ghosts included.  Counts into `n_fail` (rank-summed).
-      !! With `ref`, `bth1` / `bth2` the two legs may use DIFFERENT `bt_halo`
-      !! settings (the value overrides the namelist's; -1 = AUTO): a restart
-      !! written with one march-in must resume under the other, so the run does
-      !! not depend on what the previous leg used.  The ghosts then legitimately
-      !! differ (a wide march leaves other ghost rows than the per-substep one),
-      !! so the owned cells of the resumed run are compared against the
-      !! one-rank reference `ref` instead.
+      !! Write/resume leg: the decomposed run is checkpointed at N_CKPT to per-rank files,
+      !! torn down, and resumed via `engine_setup(restart_file=...)` for the remaining
+      !! steps. Every registry field and the BT end-of-step eta must equal the straight
+      !! decomposed run bitwise over the full local array, ghosts included; failures
+      !! count into `n_fail`. `bth1`/`bth2` may give the legs different `bt_halo`
+      !! settings (-1 = AUTO). The ghosts then legitimately differ, so the owned cells
+      !! are compared against the one-rank `ref`.
       character(len=*), intent(in) :: nml, tag
       type(snap_t), intent(in) :: straight
       type(snap_t), intent(in), optional :: ref
@@ -5258,27 +5152,15 @@ contains
    end subroutine check_cdyn_seams
 
    pure logical function carried_tendency(tag)
-      !! The `pred_corr` predictor's carried viscous tendency
-      !! (`hvisc_du_visc` / `hvisc_dv_visc`) is restart state -- the
-      !! predictor reuses it -- but it is not compared here.  It is not
-      !! decomposition-invariant to the last bit on a CPU build: nvfortran
-      !! vectorises the hvisc kernels, whether a face lands in the vector
-      !! body or the scalar remainder (with a different FMA contraction)
-      !! depends on its position in the TILE, and the tendency is a
-      !! difference of fluxes, so the reordering survives cancellation.
-      !! Measured on nvfortran 26.5 CPU + HPC-X, 4x1 and 2x2, with FMA
-      !! contraction ON: up to a relative 3e-15 at the faces at and beside
-      !! a tile seam; the GPU build's device kernels have no remainder
-      !! loop and are bitwise.  It CAN reach the prognostics: under
-      !! z* + visc_rem (`visc_rem_zstar`) the FMA difference drifted eta
-      !! 1e-8 in 24 steps on 4x1.  CPU builds therefore compile with
-      !! contraction off, globally (`-Mnofma` / `-ffp-contract=off`,
-      !! cmake/compiler_flags.cmake), under which every prognostic field
-      !! compared here is BITWISE; that is what catches a real
-      !! decomposition bug in the viscosity.  This carried array itself
-      !! stays excluded from the compare (whether its seam-face residual
-      !! vanishes with contraction off was not re-measured).  Restarts resume on the same decomposition and
-      !! restore these arrays verbatim.
+      !! The `pred_corr` carried viscous tendency (`hvisc_du_visc`, `hvisc_dv_visc`) is
+      !! restart state but is not compared. On CPU it is not bitwise decomposition-
+      !! invariant: nvfortran vectorises the hvisc kernels, and a face's FMA contraction
+      !! depends on whether it lands in the vector body or the remainder, so this flux
+      !! difference can differ at a seam. It can reach the prognostics under z* with
+      !! `visc_rem`. CPU builds therefore compile with contraction off
+      !! (`-Mnofma` / `-ffp-contract=off`, `cmake/compiler_flags.cmake`), which makes
+      !! every compared prognostic bitwise. Whether the seam residual vanishes with
+      !! contraction off is unverified. Restarts restore these arrays verbatim.
       character(len=*), intent(in) :: tag
       ! The `bth*` cases DO compare them: a wide-halo defect (the full-Flather
       ! edge reading a wall-ghost metric) showed up only there, in an owned
@@ -5892,27 +5774,14 @@ contains
    end function int_str
 
    subroutine compare_budget(buds, label, scheme)
-      !! Bit-identity check across every decomposed-factorization budget of
-      !! one case/scheme collected by `run_case` (2x1 vs 1x2 for nprocs=2;
-      !! 4x1 vs 2x2 vs 1x4 for nprocs=4) -- every entry has `csize ==
-      !! nprocs` so its `ocean_console_stats_report` collective was taken
-      !! over the REAL communicator correctly (see the hazard note in
-      !! `run_one`); no unsafe reference-vs-decomposed comparison here.
-      !! The EFP reproducing-sums path (default on) makes the closed
-      !! mass/salt/heat out+src totals order-invariant across rank counts,
-      !! so any two factorizations of the SAME real launch must land on the
-      !! identical bit pattern.
-      !!
-      !! NOTE what this does and does not catch: every valid `px x py`
-      !! factorization of nprocs >= 2 has `px > 1 .or. py > 1`, so the OLD
-      !! buggy gate (`ocean_halo_is_decomposed_x() .or. ..._y()`) already
-      !! fired the seam-ghost refresh for EVERY entry compared here, both
-      !! before and after the fix -- a mismatch here is a regression in
-      !! the general refresh mechanism, not a re-detection of the original
-      !! single-rank bug.  Only a genuinely undecomposed run (the serial
-      !! reference, compared against these decomposed factorizations by
-      !! `check_periodic_sponge_serial_out` below) exercises the code path
-      !! the fix changed.
+      !! Bit-identity check across every decomposed factorisation of one case/scheme
+      !! (2x1 vs 1x2 for nprocs=2; 4x1, 2x2, 1x4 for nprocs=4). Every entry has
+      !! `csize == nprocs`, so its console collective runs over the real communicator and
+      !! no reference-vs-decomposed comparison happens here. The EFP reproducing sums make
+      !! the closed totals order-invariant, so any two factorisations of one launch must
+      !! match bit for bit. The single-rank reference is covered by
+      !! `check_periodic_sponge_serial_out`. A mismatch here is a regression in the
+      !! general halo refresh.
       type(conservation_budget_t), intent(in) :: buds(:)
       character(len=*), intent(in) :: label, scheme
       integer :: k, nbad
@@ -5939,57 +5808,14 @@ contains
    end subroutine compare_budget
 
    subroutine check_periodic_sponge_serial_out(label, scheme, ref_bud, dec_buds)
-      !! The real regression gate for the periodic-seam / sponge bug, on
-      !! "periodic_sponge" (periodic west/east, a relaxing sponge band on
-      !! the closed north edge): the closed-budget mass/salt/heat totals
-      !! (`out` AND `src`, AND their `*_active` gating flags) of the
-      !! genuinely undecomposed SERIAL REFERENCE must equal, BIT FOR BIT,
-      !! the same totals from every decomposed `px x py` factorization of
-      !! the SAME real launch. The EFP
-      !! reproducing-sums path (`reproducing_sums=.true.`, the default) is
-      !! what makes that an EXACT identity on any compiler/toolchain/rank
-      !! count rather than a round-off-level agreement -- no threshold,
-      !! calibrated or otherwise, is needed or wanted here.
-      !!
-      !! Before the fix (the post-sponge seam-ghost refresh in
-      !! `rdb_ocean_dyn.F90`, gated on
-      !! `ocean_halo_is_decomposed_x() .or. ..._y()`), a real single-rank
-      !! launch (`nprocs == 1`) skipped that refresh entirely -- both
-      !! `ocean_halo_is_decomposed_{x,y}()` are false with no MPI seam at
-      !! all -- so the reference's periodic-seam ghost columns kept the
-      !! UN-relaxed value after the sponge touched only the tile's
-      !! physical cells, and the corrector's advection read the stale
-      !! ghosts before the next exchange: the reference's closed-budget
-      !! totals came out WRONG BY ORDERS OF MAGNITUDE relative to any
-      !! decomposed run of the same problem (the real Southern Ocean
-      !! 1-degree case: Salt out 1.6e8 on 1 rank vs -81 on 2 ranks). That
-      !! is exactly what this bitwise comparison catches, with no need to
-      !! calibrate a margin against noise: reference and decomposed
-      !! budgets of the SAME physical problem are either identical (fixed)
-      !! or wildly different (broken), never "close but outside a
-      !! threshold".
-      !!
-      !! `sponge_width` (set in `case_nml`) is deliberately narrow (3
-      !! cells, `<=` the smallest per-rank tile at any tested `px x py`):
-      !! a wider band that crosses an uneven y-decomposition tile boundary
-      !! (found at `sponge_width = 6`, `1x4`: the legacy band sponge does
-      !! not handle a band split across ranks) is a SEPARATE, pre-existing
-      !! defect this case must not also exercise.
-      !!
-      !! `run_one`'s comm-override seam (`comm_env_push_compute_comm`,
-      !! `src/comm/rdb_comm_env.F90`) is what makes `ref_bud` safe to trust
-      !! here at EVERY `nprocs` the suite runs at (1, 2, 4), not just
-      !! `nprocs == 1` as before: the reference engine always runs with
-      !! `csize == 1` on every physical rank, and the console's collective
-      !! is now scoped to a per-rank self-communicator for that call, so
-      !! it is never contaminated by the real job size.
-      !!
-      !! At `nprocs == 1` there is no decomposed factorization to compare
-      !! against (the `px x py` loop only ever produces 1x1, the SAME run
-      !! as the reference) -- there this can only assert the reference
-      !! budget came out finite and marked active, which is still a
-      !! meaningful smoke check (a NaN/inactive budget here is itself a
-      !! regression).
+      !! Gate for the periodic-seam / sponge bug on `periodic_sponge` (periodic west/east,
+      !! relaxing sponge band on the closed north edge). The closed mass/salt/heat totals
+      !! (`out`, `src` and their `*_active` flags) of the undecomposed serial reference must
+      !! equal, bit for bit, those of every decomposed `px x py` factorisation of the same
+      !! launch. EFP reproducing sums make this exact on any toolchain, so no threshold is
+      !! used. `sponge_width` (`case_nml`) stays at 3 cells, no wider than the smallest
+      !! tile: a band split across ranks is a separate defect. At nprocs == 1 there is no
+      !! factorisation to compare, so only a finite, active reference budget is required.
       character(len=*), intent(in) :: label, scheme
       type(conservation_budget_t), intent(in) :: ref_bud
       type(conservation_budget_t), intent(in) :: dec_buds(:)

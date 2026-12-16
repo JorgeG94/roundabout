@@ -376,36 +376,14 @@ contains
    end subroutine test_rest_stratified
 
    subroutine test_load_shortfall_bt(error)
-      !! The same resting stratified cavity under the DEFAULT split
-      !! (`[ocean.bt] bc_pgf_forcing`, MOM6 `BT_force`).  The load
-      !! `p_ice_ref = rho_0*g*z_draft` is the displaced weight at the
-      !! REFERENCE density; the stratified column it floats on is heavier
-      !! by `rho_0*N^2*z_draft^2/(2g)`, so the raw face force is short by
-      !! the depth-UNIFORM
-      !!
-      !!     a_0 = N^2 * z_draft * slope          (module header, control (b))
-      !!
-      !! The legacy split discarded it with the depth mean; the MOM6 split
-      !! hands it to the barotropic mode, which is exactly what it is: a
-      !! bottom-pressure gradient the initial state does not balance.
-      !! The closed basin answers with a gravity-wave adjustment to a
-      !! surface tilt `a_0/g`: starting from `eta = 0` the tilt deficit
-      !! `a_0*L/(2g)` at the ends rings as the gravest seiche, whose
-      !! velocity amplitude is `(c/H)*a_0*L/(2g) = a_0*L/(2c)`.  That is
-      !! the bound (with the deepest draft and the shallowest column, so
-      !! it is the largest the geometry allows) and, since nothing else
-      !! forces the depth mean, a lower bound at a tenth of it keeps the
-      !! case from passing vacuously.  Measured (gfortran 15.1): 4.49e-4
-      !! m/s against the 9.9e-4 m/s bound, after ~8 seiche periods of
-      !! BEBT damping; under the legacy split the same run holds
-      !! 7.1e-8 m/s — the truncation floor of the gate above.
-      !!
-      !! A TRIMMED initial surface (`[ocean.cavity_dyn]
-      !! trim_ic_for_p_surf`, MOM6 `trim_for_ice`) starts balanced and does
-      !! not show this — `trim_ic_balances_the_depth_mean_pfu` below.  This
-      !! case seeds its temperature through the API instead of the zinit
-      !! overlay the trim needs, so it keeps measuring the untrimmed
-      !! adjustment on purpose.
+      !! Resting stratified cavity under the default MOM6-style split (`[ocean.bt]
+      !! bc_pgf_forcing`). The load `rho_0 g z_draft` is the weight at the reference
+      !! density, so the raw face force is short by the depth-uniform
+      !! `a_0 = N^2 z_draft slope`. The split hands it to the barotropic mode and the
+      !! basin rings as a gravest seiche with peak velocity `a_0 L / (2c)`. Checked:
+      !! the peak lies between a tenth of that bound and the bound (the floor stops a
+      !! vacuous pass). Deliberately starts untrimmed; a trimmed IC (`trim_ic_for_p_surf`)
+      !! hides this, see `trim_ic_balances_the_depth_mean_pfu`.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: umax, vmax, ubt_max, ubc_max, draft_max, h_min, a_0, bound
       logical :: ok
@@ -538,29 +516,13 @@ contains
    end function rest_nml_trim_uniform
 
    subroutine test_trim_uniform_rho_rest(error)
-      !! THE END-TO-END REGRESSION for the `g_bt` / free-surface-gravity
-      !! mismatch fixed in `configure_ocean_pgf` (2026-09-28): a sloping
-      !! ice lid, uniform density `rho_surf /= rho_ref`, TRIMMED to rest
-      !! under the MOM6 barotropic split (`[ocean.bt] bc_pgf_forcing`,
-      !! default) — exactly `vcm_lid_slope_sigma_unstrat`'s geometry.
-      !!
-      !! The raw PGF face force at this state is round-off
-      !! (`trim_ic_balances_the_depth_mean_pfu_uniform_rho`); what this
-      !! test catches is a level up. `barotropic_workstate_t%g_bt`
-      !! defaults to the struct literal `9.81_wp`, while the slow PGF's
-      !! shed free-surface term (`pgf_free_surface_gravity`,
-      !! `set_fast_forcing_eta_pf`) is built from the real `GRAVITY`
-      !! constant (`9.80665_wp`). Before the fix, `configure_ocean_pgf`
-      !! only overwrote `g_bt` with `gfs_scale*GRAVITY` when
-      !! `gfs_scale < 1`, so the DEFAULT `gfs_scale = 1.0` case (this one)
-      !! kept the stale `9.81`.  The barotropic fast loop's own live
-      !! `-g_bt*grad(eta)` then did not exactly cancel the shed
-      !! `+g_pf*grad(eta)` forcing, leaving a REAL, uncancelled
-      !! `(g_bt - GRAVITY)*grad(eta_trim)` acceleration at a motionless
-      !! state — invisible where `eta` has no static gradient (every
-      !! ordinary run), but the trimmed cavity's `eta_trim` has exactly
-      !! that.  Measured before the fix: `vcm_lid_slope_sigma_unstrat`
-      !! peak En 9.997e-13 m^2/s^2; after, 3.24e-20.
+      !! End-to-end regression for a sloping ice lid with uniform density
+      !! `rho_surf /= rho_ref`, trimmed to rest under the barotropic split (default
+      !! `[ocean.bt] bc_pgf_forcing`), i.e. the `vcm_lid_slope_sigma_unstrat` geometry.
+      !! `barotropic_workstate_t%g_bt` must equal the `GRAVITY` used by the shed
+      !! free-surface term (`pgf_free_surface_gravity`). If they differ, an uncancelled
+      !! `(g_bt - GRAVITY) grad(eta_trim)` acceleration appears at rest. The peak En
+      !! must stay at round-off.
       type(error_type), allocatable, intent(out) :: error
       type(c_ptr) :: handle, ptr
       integer(c_int) :: status, nx, ny, nz, gen, nxp, nyp, nzp, ngc
@@ -788,42 +750,15 @@ contains
    end subroutine test_slope_formula
 
    subroutine test_load_off_control(error)
-      !! THE CONTROL.  Same resting state, `p_top_in_bc` toggled.  Both
-      !! sides are checked against a FORMULA, not against each other.
-      !!
-      !!   (a) LOAD OFF — the raw face force is the whole unbalanced ice
-      !!       base, `g*|grad z_draft| = g*s`.  This is the design's
-      !!       `Delta u ~ -g grad(d) dt` per step, and it is what the
-      !!       UNSPLIT driver, or any consumer that reads the raw `pa`
-      !!       stack, would feel.
-      !!   (b) LOAD ON — the raw force collapses by `g/(N^2 z_draft)`, to
-      !!       `N^2 * z_draft * s`.  It does NOT collapse to the
-      !!       truncation residual, and that is not a defect: the
-      !!       Boussinesq-isostatic load `rho_0 g z_draft` is the weight
-      !!       of the displaced water AT THE REFERENCE DENSITY, while the
-      !!       real column is stratified, so the exact-analytic-rest load
-      !!       `g*integral(rho_hat)` differs by `-g*integral(rho_hat -
-      !!       rho_0)` and its gradient is precisely `N^2 z_draft s`.
-      !!       The design (§3.1, its equations R1 vs R2) chooses
-      !!       `rho_0 g z_draft` deliberately, because THAT is the load
-      !!       that makes the DISCRETE BAROTROPIC state exactly at rest,
-      !!       and ISOMIP+ prescribes the same constant-density form.
-      !!   (c) The residual in (b) is DEPTH-UNIFORM — it enters through
-      !!       `pa(nz+1)` and nowhere else — so the split solver's
-      !!       depth-mean replacement annihilates it, which is why the
-      !!       end-to-end gate above measures `7e-8 m/s` (the O(D^3)
-      !!       truncation) rather than `5.8e-6 * 12000 = 7e-2 m/s`.  This
-      !!       test asserts that inertness directly: the DEVIATION of
-      !!       `PFu` from its thickness-weighted depth mean is the same
-      !!       with the load on and off to 1e-10 relative.
-      !!
-      !! (c) is also why an end-to-end "load off" control would NOT blow
-      !! up — the split path is protected by construction; it would only
-      !! lose 5.4 decades of conditioning (that is what
-      !! `test_ocean_cavity_equivalence` measures).  The configure-time
-      !! refusal therefore protects the raw stack, the unsplit driver and
-      !! any non-uniform barotropic-correction weight, not the default
-      !! path's stability.
+      !! Control: same resting state with `p_top_in_bc` toggled, each side checked
+      !! against a formula. Load off: raw face force `g |grad z_draft| = g s`, the
+      !! unbalanced ice base. Load on: it drops to `N^2 z_draft s`, since the
+      !! Boussinesq load `rho_0 g z_draft` ignores stratification. That residual is
+      !! depth-uniform, so the split's depth-mean replacement removes it; the test
+      !! asserts PFu's deviation from its depth mean is unchanged to 1e-10 relative.
+      !! A load-off end-to-end run would therefore not blow up on the split path; the
+      !! configure-time refusal protects the raw stack, the unsplit driver and
+      !! non-uniform barotropic-correction weights.
       type(error_type), allocatable, intent(out) :: error
       type(multilayer_state_t) :: ms
       type(ocean_pressure_force_t) :: pgf_on, pgf_off
@@ -964,17 +899,12 @@ contains
    end subroutine test_trim_root
 
    pure subroutine seed_trim_column(ms, b, water, trimmed, drho_dz_in)
-      !! The `cavity_sloping_lid_rest` resting state across a strip of
-      !! columns (draft stepping by `DRAFT_STEP_T`), `NZ_T` sigma layers,
-      !! the layer density sampled at each layer centre's GEOPOTENTIAL
-      !! height (flat isopycnals), the Boussinesq-isostatic load — and,
-      !! when `trimmed`, the column top moved to `-z_draft + eta_trim`.
-      !!
-      !! `drho_dz_in` (default `DRHO_DZ_T`) overrides the vertical
-      !! gradient while keeping the SAME `RHO_S_T` surface value — passing
-      !! `0.0_wp` gives the uniform-density (`vcm_lid_slope_sigma_unstrat`)
-      !! case: `rho_surf /= rho_ref` (the load's reference density) but
-      !! `N^2 = 0` everywhere, column and face alike.
+      !! Resting state of `cavity_sloping_lid_rest` across a strip of columns (draft
+      !! stepped by `DRAFT_STEP_T`): `NZ_T` sigma layers, density at layer-centre
+      !! geopotential heights (flat isopycnals), the Boussinesq-isostatic load and, if
+      !! `trimmed`, the column top at `-z_draft + eta_trim`. `drho_dz_in` (default
+      !! `DRHO_DZ_T`) overrides the vertical gradient at the same surface value; `0.0_wp`
+      !! gives uniform density (`N^2 = 0`, as in `vcm_lid_slope_sigma_unstrat`).
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(out) :: b(:, :)
       real(wp), intent(out) :: water(:, :)
@@ -1016,34 +946,15 @@ contains
    end subroutine seed_trim_column
 
    subroutine test_trim_balances_pfu(error)
-      !! THE t = 0 MEASUREMENT behind `cavity_sloping_lid_rest`, at the PGF,
-      !! on the case's own geometry, stratification and `nz = 15`.
-      !!
-      !! UNTRIMMED, every level below the ice sits `-g*I(z_draft)` off the
-      !! open-ocean hydrostatic pressure (`I = int_{-z_draft}^{0}
-      !! (rho - rho_ref) dz`), so the thickness-weighted depth mean of the
-      !! FV_MOM6 face force carries the bottom-pressure gradient
-      !! `g*(I(z_R) - I(z_L))/(rho_ref*dx)` — up to 1.8e-5 m/s^2 here, what
-      !! the MOM6 split (`bc_pgf_forcing`) hands the barotropic mode.
-      !!
-      !! TRIMMED (`cavity_trim_eta_linear_impl`), every column's INTERFACE
-      !! pressures equal the open ocean's at the same z (the layer-midpoint
-      !! stack integrates a linear density exactly), and what is left of
-      !! the depth mean is the discretisation's own truncation, derived:
-      !!
-      !!   * the Pass-3 in-layer integral `pa(top)*h + rho'*g*h^2/2` treats
-      !!     each layer's density as uniform, short by `g*rho_z*h^3/12` per
-      !!     column; sigma layers `h = W/nz` differ across the face, so the
-      !!     depth mean carries `-g*rho_z*(W_L^3 - W_R^3)/(12*nz^2*rho_0*dx*Hbar)`
-      !!     (~ N^2*W*dW/(4*nz^2*dx), 1-3e-8 m/s^2 here).  Under sigma it is
-      !!     DEPTH-UNIFORM, which is why the legacy split never saw it;
-      !!   * plus the top interface's trapezoid error `G = -(De^3/12)*rho_0*N^2`
-      !!     (flat bed: the depth-summed `G(k) - G(k+1)` telescopes to it),
-      !!     `N^2*D^3/(12*dx*Hbar)` ~ 4e-9 m/s^2 — bounded, not predicted.
-      !!
-      !! Both are checked: the untrimmed mean to 1 % of its peak against
-      !! (shortfall + quadrature), the trimmed one against the quadrature
-      !! term to within the trapezoid bound.
+      !! The t = 0 measurement behind `cavity_sloping_lid_rest`, at the PGF, on the
+      !! case's geometry and stratification. Untrimmed, the thickness-weighted depth
+      !! mean of the face force carries the bottom-pressure gradient
+      !! `g (I(z_R) - I(z_L)) / (rho_ref dx)` (`I` the integrated density anomaly) that
+      !! the split hands to the barotropic mode. Trimmed, what remains is the
+      !! discretisation's truncation: the depth-uniform in-layer term under sigma layers
+      !! and the top-interface trapezoid `N^2 D^3 / (12 dx Hbar)`, a bound rather than a
+      !! prediction. Checked: untrimmed mean to 1 % of its peak against shortfall plus
+      !! quadrature; trimmed against the quadrature term within the trapezoid bound.
       type(error_type), allocatable, intent(out) :: error
       type(multilayer_state_t) :: ms_raw, ms_trim
       type(ocean_pressure_force_t) :: pgf_raw, pgf_trim
@@ -1125,18 +1036,11 @@ contains
    end subroutine test_trim_balances_pfu
 
    subroutine test_trim_balances_pfu_uniform_rho(error)
-      !! `test_trim_balances_pfu`, cloned for UNIFORM density
-      !! (`drho_dz_in = 0`, same `RHO_S_T /= RHO_REF_T` surface value) —
-      !! the raw-PGF half of the `vcm_lid_slope_sigma_unstrat` defect
-      !! investigation (2026-09-28).  With `N^2 = 0` every `G(K)`
-      !! quadrature term in the trimmed case's own derivation is
-      !! identically zero (not merely small), so the FV_MOM6 face force
-      !! must land at ROUND-OFF, not at a bounded truncation term —
-      !! confirming the raw pressure-gradient stack was never the bug:
-      !! the defect (fixed alongside this test, `configure_ocean_pgf`'s
-      !! `bt_work%g_bt`) lives one level up, in the barotropic split's
-      !! free-surface gravity, which this PGF-only harness does not
-      !! exercise at all.
+      !! `test_trim_balances_pfu` cloned for uniform density (`drho_dz_in = 0`, surface
+      !! value still `RHO_S_T /= RHO_REF_T`). With N^2 = 0 every `G(K)` quadrature term is
+      !! exactly zero, so the face force must reach round-off. That confirms the raw PGF
+      !! stack is not the source of the trimmed-lid defect, which lies in the barotropic
+      !! free-surface gravity (`bt_work%g_bt`) that this PGF-only harness does not run.
       type(error_type), allocatable, intent(out) :: error
       type(multilayer_state_t) :: ms_trim
       type(ocean_pressure_force_t) :: pgf_trim
