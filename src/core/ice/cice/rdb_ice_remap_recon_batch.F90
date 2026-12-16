@@ -20,26 +20,17 @@ module rdb_ice_remap_recon_batch
    ! Original authors (from the upstream header): William H. Lipscomb (LANL),
    ! Elizabeth C. Hunke (LANL).
    !
-   !! **What this is.**  The same reconstruction as `rdb_ice_remap_recon` (read that header
-   !! for the profile, the limiter and the identities), reorganised for memory: (1) the masks
-   !! are not stored: `mmask = aim > puny`, `tmask(parent) = aim > puny .and. |trm(parent)| > puny`
-   !! (only parents carry one) and `mc = aim where aim > puny, else 0` are re-evaluated from the packed fields
-   !! wherever a neighbour's mask or a cell's centre value is read, so the masks launch is fused
-   !! into the fields launch; (2) only the categories of ONE BATCH are reconstructed, into
-   !! buffers `mx, my(nx, ny, nb)` and `tc, tx, ty(nx, ny, ntrace, nb)` with the batch slot
-   !! `b = n - nlo + 1` (`n = 0` is open water: mass gradients only).  The values are the
-   !! stored-mask module's, bit for bit.  The centre value `mc` is not stored: the flux
-   !! integral reads `aim` (see `rdb_ice_remap_flux`).
-   !!
-   !! **Halo.**  Outputs on the cells `is:ie, js:je` (the caller gives owned `+- 1`), inputs `aim`,
-   !! `trm`, `hm` valid one cell wider; `hm` exactly 0 or 1.  `remap_input_check` counts, over the
-   !! whole read ring and every category, non-finite packed values and `hm` values that are
-   !! neither 0 nor 1 (the caller turns a non-finite count into `ICE_ERR_NONFINITE`).
-   !!
-   !! **GPU shape.**  ONE `do concurrent (b, j, i)` launch per batch, the tracer loop sequential
-   !! inside the thread in hierarchy order, the nine stencil values passed as scalars to
-   !! `recon_limited_gradient`.  `remap_input_check` is one launch per step, two `reduce(+)`
-   !! accumulators.
+   !! The reconstruction of `rdb_ice_remap_recon` (see its header for the profile, limiter and
+   !! identities) for ONE CATEGORY BATCH, without stored masks. Masks are re-evaluated from the packed
+   !! fields where read: `mmask = aim > puny`, `tmask(parent) = aim > puny .and. |trm(parent)| > puny`,
+   !! `mc = aim` where `aim > puny`, else 0. `mc` is not stored: `rdb_ice_remap_flux` reads `aim`.
+   !! Only the batch's categories are reconstructed, into `mx, my(nx, ny, nb)` and
+   !! `tc, tx, ty(nx, ny, ntrace, nb)`, slot `b = n - nlo + 1` (`n = 0` is open water: mass gradients
+   !! only). Values match the stored-mask module bit for bit.
+   !! Outputs cover `is:ie,js:je`; inputs `aim`, `trm`, `hm` are valid one cell wider, `hm` exactly 0 or 1.
+   !! `remap_input_check` counts non-finite packed values and `hm` values neither 0 nor 1 over the whole
+   !! read ring; the caller turns a non-finite count into `ICE_ERR_NONFINITE`.
+   !! One `do concurrent (b, j, i)` launch per batch; the tracer loop is sequential within a thread.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

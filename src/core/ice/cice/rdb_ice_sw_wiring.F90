@@ -2,42 +2,22 @@
 !! transmitted-shortwave flux producer (roundabout-original sequencing; no column physics).
 module rdb_ice_sw_wiring
    !! One ice step's shortwave sequence, in the order the radiation driver documents:
-   !!
-   !! 1. `ice_step_radiation` (after the forcing import and `ice_save_init`, so `aicen ==
-   !!    aicen_init`): fills the slot `rad` (`fswsfcn, fswintn, fswthrun, Iswabsn`).
-   !! 2. `ice_step_therm1` on the slot's per-category arrays plus a snow absorption array that
-   !!    is ZERO: under the CCSM3 scheme (Briegleb et al. 2004) snow absorbs no shortwave
-   !!    itself (the visible light that penetrates a snow cover is dropped, the snow albedo
-   !!    carries the whole surface part), so `Sswabs = 0`.  The array is owned ONCE here
-   !!    (`ice_sw_wiring_workspace_ensure`, device-mapped, never allocated per call); the
-   !!    `sw_redist` pass can only write zero back into it.
-   !! 3. The transmitted-shortwave producer `ice_sw_thru_merge_impl`: `fswthru += sum_n
-   !!    aicen_init(n)*fswthrun(n)`, `fswthru_vis` likewise (one per-cell launch, fixed
-   !!    category order, the weights are the same start-of-step areas as therm1's flux merge).
-   !!
-   !! **`fswthrun` is not changed by the thermodynamics.**  Both here (`intent(in)` all the way
-   !! down) and upstream (`thermo_vertical` takes it `intent(in)`; the redistribution moves
-   !! absorption between the surface and the layers, never to or from the through-ice flux; a
-   !! melted-through column's leftover energy goes to `fhocn`, not into `fswthru`), so the
-   !! producer reads the radiation value and the ordering against therm1 does not matter.  It
-   !! runs after therm1 only to see which categories therm1 committed.
-   !!
-   !! **Which categories contribute.**  A category contributes iff therm1 committed it, read
-   !! off its own output: `fswabsn > 0`.  A skipped category (ice-free, a cell carrying a fatal
-   !! error bit before the step, a flagged column) has `fswabsn = 0` and adds nothing to the
-   !! `fswabs` merge, so it must add nothing here either or the heat ledger (`fswabs -
-   !! fswthru`) would not close.  A committed column with `fswabsn = 0` has `fswthrun = 0`
-   !! too (`fswabsn = fswsfcn + fswintn + fswthrun`, all non-negative), so the gate loses
-   !! nothing.  A non-finite `fswthrun` of a committed column cannot occur (therm1 flags it).
-   !!
-   !! **Bands.**  Under this scheme all transmitted light is visible (near-IR is absorbed in
-   !! the top ice millimetres), so `fswthru_vis == fswthru` bitwise; the second accumulator is
-   !! kept separate so a band-resolved scheme replaces one line.
-   !!
-   !! **Errors.**  `ierr` is the radiation code (`ICE_RAD_*`; nothing ran, therm1 included,
-   !! `istat = -1`); a corrupt cell is flagged by the radiation aggregate in `ice_err` and
-   !! therm1 then skips that cell whole.  `istat` is therm1's.  Neither may be read as "no
-   !! shortwave".
+   !! 1. `ice_step_radiation` (after the forcing import and `ice_save_init`, so `aicen == aicen_init`)
+   !!    fills the slot `rad` (`fswsfcn, fswintn, fswthrun, Iswabsn`).
+   !! 2. `ice_step_therm1` with a snow absorption array that is ZERO: under CCSM3 (Briegleb et al. 2004)
+   !!    snow absorbs no shortwave itself, so `Sswabs = 0`. The array is owned once
+   !!    (`ice_sw_wiring_workspace_ensure`).
+   !! 3. `ice_sw_thru_merge_impl`: `fswthru += sum_n aicen_init(n)*fswthrun(n)`, and `fswthru_vis` likewise.
+   !! `fswthrun` is not changed by the thermodynamics (upstream too), so the producer reads the radiation
+   !! value and its order against therm1 does not matter; it runs after therm1 only to see which
+   !! categories therm1 committed.
+   !! A category contributes iff therm1 committed it (`fswabsn > 0`). A skipped category has
+   !! `fswabsn = 0` and adds nothing, so the heat ledger (`fswabs - fswthru`) closes. A committed
+   !! column with `fswabsn = 0` has `fswthrun = 0`.
+   !! Under this scheme all transmitted light is visible, so `fswthru_vis == fswthru` bitwise; the second
+   !! accumulator is kept so a band-resolved scheme replaces one line.
+   !! Errors: `ierr` is the radiation code (`ICE_RAD_*`; nothing ran, `istat = -1`); a corrupt cell is
+   !! flagged in `ice_err` and therm1 skips it. Neither may be read as "no shortwave".
    use rdb_constants, only: wp
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux_state, only: ice_flux_t

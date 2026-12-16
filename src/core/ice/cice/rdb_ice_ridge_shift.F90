@@ -21,43 +21,19 @@ module rdb_ice_ridge_shift
    ! Physics: Thorndike et al. (1975, JGR 80 4501); Hibler (1980, MWR 108 1943);
    ! Flato and Hibler (1995, JGR 100 18611); Lipscomb et al. (2007, JGR 112 C03S91).
    !
-   !! `ice_ridge_ice_cell` redistributes one cell in place. Net closing is
-   !! `Cs*rdg_shear + rdg_conv` (`Cs = 0.25`; Flato and Hibler 1995),
-   !! adjusted for `divu_adv = (1-asum)/dt`; opening removes the remaining
-   !! area misfit. Up to `itermax` passes limit losses so no participating
-   !! category or open water loses more area than it holds, then redistribute
-   !! ridge area and volume. Open-water area below `-puny` is
-   !! `ICE_ERR_RIDGE_AICE0`; a smaller negative is clipped to zero.
-   !! `krdg_redist = 0` uses the uniform Hibler
-   !! (1980) distribution; `= 1` uses the negative-exponential Lipscomb
-   !! et al. (2007) form (exponent capped at 100, top-category tail).
-   !! Half the ridged snow is retained (`fsnowrdg = 0.5`); the rest is
-   !! booked as positive `fresh` and negative `fhocn`. Ridging does not
-   !! change `fsalt`. Tracers follow their extensive area, ice-volume or
-   !! snow-volume carriers, then intensive values are rederived.
-   !!
-   !! On success, `fresh` and `fhocn` are accumulated per cell area and
-   !! `ndtd*dt`; `dardg1dt`, `dardg2dt`, `dvirdgdt` (m/s), and `opening`
-   !! (1/s) accumulate over passes. Only `ndtd = 1` is supported. A cell
-   !! converges when `abs(asum-1) <= puny`; otherwise the updated state is
-   !! retried up to `itermax` and failure returns `ICE_ERR_RIDGE_NOCONV`.
-   !! Quiescent and exactly ice-free cells return unchanged with `niter=0`
-   !! (the ice-free case may book `opening`); these early-outs do not read
-   !! tracers. `ICE_NCAT_MAX` is 8.
-   !!
-   !!
-   !!
-   !! Redistribution keeps the upstream per-destination source accumulation
-   !! order for bitwise-equivalent arithmetic. Donor tracer values are gathered
-   !! before each tracer is written; `farea`/`fvol` are reused for all tracers.
-   !!
-   !! Non-finite inputs/tracers or invalid dimensions return
-   !! `ICE_ERR_NONFINITE` before state changes. `ICE_ERR_RIDGE_AICE0`,
-   !! `ICE_ERR_RIDGE_OVERSHOOT`, `ICE_ERR_RIDGE_DEGENERATE` (`aksum <= 0`
-   !! with positive closing), and `ICE_ERR_RIDGE_NOCONV` are fatal: fluxes
-   !! and diagnostics are not booked, and callers must not use the resulting
-   !! cell state. A non-positive `aksum` with opening only takes zero closing.
-   !!
+   !! `ice_ridge_ice_cell` redistributes one cell in place: net closing `Cs*rdg_shear + rdg_conv`
+   !! (`Cs = 0.25`; Flato and Hibler 1995), adjusted for `divu_adv = (1-asum)/dt`; opening removes the
+   !! remaining area misfit. Up to `itermax` passes limit losses so no category or open water loses more
+   !! area than it holds, then area and volume are redistributed. Open-water area below `-puny` is
+   !! `ICE_ERR_RIDGE_AICE0`; a smaller negative is clipped to zero. `krdg_redist` selects the uniform Hibler
+   !! (1980) or the exponential Lipscomb et al. (2007) distribution.
+   !! Half the ridged snow is retained (`fsnowrdg = 0.5`); the rest goes to positive `fresh` and negative
+   !! `fhocn`. `fsalt` is unchanged. Tracers follow their extensive carriers, then intensive values are rederived.
+   !! On success `fresh` and `fhocn` accumulate per cell area and `ndtd*dt`; `dardg1dt`, `dardg2dt`, `dvirdgdt`
+   !! and `opening` accumulate over passes. Only `ndtd = 1` is supported. Convergence is `abs(asum-1) <= puny`,
+   !! else `itermax` retries, then `ICE_ERR_RIDGE_NOCONV`. Quiescent or ice-free cells return unchanged, `niter=0`.
+   !! Non-finite inputs or invalid dimensions return `ICE_ERR_NONFINITE` before any state change. The
+   !! `ICE_ERR_RIDGE_*` codes above are fatal: fluxes are not booked and the cell state must not be used.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

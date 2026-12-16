@@ -22,29 +22,19 @@ module rdb_ice_remap_recon
    ! Physics: Lipscomb and Hunke (2004, Mon. Wea. Rev. 132 1341); Dukowicz and
    ! Baumgardner (2000, J. Comput. Phys. 160 318).
    !
-   !! Reconstructs packed area (`n=0` is open water) and intensive tracers
-   !! as limited linear profiles on the unit cell in index coordinates;
-   !! metrics enter the geometry and flux integration, not this reconstruction.
-   !! The mass-gradient mask is the land mask `hm`; an ice-free ocean
-   !! neighbour counts as zero. `mmask` marks area above `puny`, and `tmask`
-   !! marks a nonzero tracer only for tracers with dependents. Neighbours
-   !! outside the applicable mask are replaced by the centre value; the
-   !! gradient limiter keeps the profile within the 3x3 neighbourhood's bounds.
-   !!
-   !! Tracers are reconstructed in parent-first order. Type 1 is weighted by
-   !! area, type 2 by area and its parent; type 3 is refused. Their centroids
-   !! preserve the packed cell means: `<m>=aim`, `<m*T>=aim*tm`, and for
-   !! type 2 `<m*T_parent*T>=aim*tm_parent*tm` where the parent mask is set.
-   !! `remap_recon_t` describes output shapes.
-   !!
-   !! Outputs cover `is:ie,js:je`; masks and inputs require one ring around
-   !! that window. Flux integration requests reconstruction on owned cells plus
-   !! one ring, so packed inputs need two valid rings. `hm` must be exactly
-   !! 0 or 1; invalid masks are refused. The non-finite input count covers the
-   !! full read ring, including land, and the caller must treat it as fatal.
-   !! Masks and reconstruction run in separate device launches; tracer
-   !! hierarchy traversal is sequential within each cell, on persistent
-   !! buffers with no per-call allocation.
+   !! Reconstructs packed area (`n=0` is open water) and intensive tracers as limited linear
+   !! profiles on the unit cell in index coordinates; metrics enter only the geometry and flux steps.
+   !! The mass-gradient mask is the land mask `hm`; an ice-free ocean neighbour counts as zero.
+   !! `mmask` marks area above `puny`; `tmask` marks a nonzero tracer for tracers with dependents.
+   !! Neighbours outside the applicable mask take the centre value; the limiter keeps the profile
+   !! within the 3x3 neighbourhood's bounds.
+   !! Tracers are reconstructed parent-first: type 1 is weighted by area, type 2 by area and its
+   !! parent; type 3 is refused. Centroids preserve `<m>=aim`, `<m*T>=aim*tm`, and for type 2
+   !! `<m*T_parent*T>=aim*tm_parent*tm`. `remap_recon_t` describes output shapes.
+   !! Outputs cover `is:ie,js:je`; masks and inputs need one ring around it, and packed inputs need
+   !! two valid rings for flux integration. `hm` must be exactly 0 or 1; invalid masks are refused.
+   !! The non-finite input count covers the full read ring, including land, and is fatal.
+   !! Masks and reconstruction run in separate device launches, on persistent buffers.
    use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
