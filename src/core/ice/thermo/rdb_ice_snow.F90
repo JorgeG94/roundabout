@@ -1,42 +1,23 @@
 !! Ice-free share of the snowfall source term, delivered to the ocean (SIS2 port).
 module rdb_ice_snow
-   !! Complements `rdb_ice_mass%ice_snow_accumulate` (the on-ice snow add): the share of
-   !! `[ocean.ice] snowfall` that lands where there is no ice (open water at `ncat>1`, ice-free cells at
-   !! `ncat==1`, and any category that fails the column's own entry gate, `m_ice(i,j,c) >
-   !! ICE_RHO_ICE*H_VANISHED`) does not accumulate; it melts on contact with seawater.  This module
-   !! delivers that mass's latent heat + virtual freshening to the ocean through the
-   !! `heat_flux_diag`/`salt_flux_diag` contributor seam (`rdb_ice_thermo_driver.F90`'s ordering
-   !! contract), the one `ice_frazil_uptake` and the melt-side reduce kernels use.  Without it,
-   !! `snowfall > 0` over open water would silently annihilate mass and energy.
+   !! Complements `rdb_ice_mass%ice_snow_accumulate`: the share of `[ocean.ice] snowfall` landing where
+   !! there is no ice (open water, ice-free cells, or categories failing the column's entry gate) melts on
+   !! contact with seawater. This module delivers that mass's latent heat and virtual freshening to the
+   !! ocean through the `heat_flux_diag`/`salt_flux_diag` seam. Without it, such snowfall would silently
+   !! annihilate mass and energy.
    !!
-   !! **Physics.**  Per unit CELL area, the mass delivered to the ocean over the thermo window is
-   !!   m_ocn = snow_part_ocn * atm_fprec * dt_therm         [kg/m^2]
-   !! It arrives as fresh solid at 0 degC, specific enthalpy
-   !!   enth_fall = ice_enth_from_ts(0, 0) = ICE_ENTH_LIQ_0 - ICE_LAT_FUS
-   !!             = -3.34e5 J/kg (SIS2's "-LI" convention for frozen precip entering the ocean,
-   !!               SIS_sum_output.F90:783),
-   !! module constant `ENTH_SNOWFALL`.  Bringing it to the ocean's own liquid enthalpy `enth_ocean =
-   !! ice_enthalpy_liquid(sst, s_surf)` costs the ocean `dE = m_ocn*(enth_ocean - ENTH_SNOWFALL)`
-   !! [J/m^2], so in the `heat_flux_diag` sign convention (positive DOWN into the ocean):
-   !!   heat_flux_diag -= m_ocn*(enth_ocean - ENTH_SNOWFALL)/dt_therm
-   !! and, in the ice model's virtual-salt convention (`salt_flux_diag += m_net*(s_surf -
-   !! S_ice)/dt_therm`, `m_net` positive = freeze), fresh water added to the ocean is `m_net = -m_ocn`
-   !! with `S_snow = 0`:
-   !!   salt_flux_diag -= m_ocn*ssurf_seam/dt_therm
-   !! The ocean's water MASS is not increased: this is a volume-conserving virtual-salt-flux term, the
-   !! convention `rdb_ice_frazil_uptake` states for the freeze side.
+   !! Physics: per unit cell area, `m_ocn = snow_part_ocn*atm_fprec*dt_therm` [kg m-2] arrives as fresh
+   !! solid at 0 degC, enthalpy `ENTH_SNOWFALL = -LI` (SIS2 convention). Bringing it to the ocean's liquid
+   !! enthalpy `enth_ocean` gives `heat_flux_diag -= m_ocn*(enth_ocean - ENTH_SNOWFALL)/dt_therm`. The fresh
+   !! water (`S_snow = 0`) gives `salt_flux_diag -= m_ocn*ssurf_seam/dt_therm`. The ocean's water mass is
+   !! not increased (volume-conserving virtual-salt flux).
    !!
-   !! **Contributor ordering (mandatory, driver-enforced)**: this module MUST run AFTER
-   !! `ice_thermo_driver_step` (which zeroes `heat_flux_diag` and writes the melt-side `salt_flux_diag`
-   !! contribution) and BEFORE `ice_ocean_brine_flux`/`ice_ocean_heat_flux` (which overwrite
-   !! `Q_salt`/`Q_heat` from `salt_flux_diag`/`heat_flux_diag`); see `rdb_driver.F90`'s mandated-order
-   !! comment block.  It ADDS to both diags, never zeroes them (third contributor on `heat_flux_diag`,
-   !! after the column; second on `salt_flux_diag`, after the melt-side reduce).
+   !! Contributor order (mandatory, driver-enforced): runs AFTER `ice_thermo_driver_step` and BEFORE
+   !! `ice_ocean_brine_flux`/`ice_ocean_heat_flux`, which overwrite `Q_salt`/`Q_heat`. It ADDS to both
+   !! diags and never zeroes them.
    !!
-   !! **Seam field.**  `ocean_sea_ice_t%fprec_ocn_diag(nx_total, ny_total)`: real(wp), kg/m^2/s, per
-   !! unit CELL area, positive = frozen fresh water delivered to the ocean surface, zero on land and
-   !! fully ice-covered cells.  SCRATCH: zeroed + rewritten every thermo window by this module; not
-   !! restart-carried; device-mapped `copyin` by `ocean_sea_ice_enter_data_impl`.
+   !! Seam field: `ocean_sea_ice_t%fprec_ocn_diag` [kg m-2 s-1, per cell area]. Scratch, rewritten each
+   !! thermo window, not restart-carried.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ice_enthalpy, only: ICE_ENTH_LIQ_0, ICE_LAT_FUS, ice_enthalpy_liquid
@@ -72,20 +53,10 @@ contains
                                                  ssurf_seam, fprec_ocn_diag, &
                                                  heat_flux_diag, salt_flux_diag, &
                                                  dt_therm, nghost, nx, ny)
-      !! Device kernel over PHYSICAL cells (ghosts excluded).  Gated on `snow_part_ocn(i,j) > 0` rather
-      !! than a `wet_mask` arg: `ice_snow_part_ocn_fill_impl` (`rdb_ice_thermo_driver`) already zeroes
-      !! `snow_part_ocn` on land/dry/fully-ice-covered cells, so that field IS the wet-and-ice-free gate,
-      !! which keeps the signature to the `(grid, ice, dt_therm)` seam (no `ms` dependency).
-      !!
-      !! `fprec_ocn_diag` is zeroed unconditionally at loop top (this module owns it, as
-      !! `heat_flux_diag`/`m_melt_diag` in `ice_thermo_driver_reduce_impl`).  `heat_flux_diag` /
-      !! `salt_flux_diag` are ADDED to, never zeroed (the ordering contract above).
-      !!
-      !! Reuses the `sst_seam`/`ssurf_seam` sample `ice_compute_basal_flux` filled earlier in the same
-      !! thermo window; does not re-derive from `ms`/`eos`.
-      !!
-      !! Decl-order: integer dims before the explicit-shape arrays that use them.  Inner `if` gate only
-      !! (never a masked `do concurrent` header).
+      !! Device kernel over PHYSICAL cells. Gated on `snow_part_ocn(i,j) > 0`: the fill in
+      !! `rdb_ice_thermo_driver` already zeroes that field on land, dry and fully ice-covered cells.
+      !! `fprec_ocn_diag` is zeroed unconditionally at loop top; `heat_flux_diag`/`salt_flux_diag` are
+      !! added to. Reuses the `sst_seam`/`ssurf_seam` sample of this thermo window. Inner `if` gate only.
       integer, intent(in) :: nghost, nx, ny
       real(wp), intent(in) :: snow_part_ocn(nx, ny)
       real(wp), intent(in) :: atm_fprec(nx, ny)

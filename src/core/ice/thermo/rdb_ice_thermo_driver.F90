@@ -1,53 +1,28 @@
 !! Driver-facing ice thermodynamics: run the column step, reduce the per-(cell,cat) exchange into
 !! the ocean-coupling seam diags.
 module rdb_ice_thermo_driver
-   !! Bridges ice_thermo_columns into the ocean-coupling seam: runs the column, then reduces
-   !! h2o_ocn_to_ice/h2o_ice_to_ocn/heat_to_ocn over categories into the per-cell
-   !! heat_flux_diag/m_melt_diag and the net-melt salt contribution added into salt_flux_diag.
-   !!   Q_heat  = sum_cat(heat_to_ocn)/dt_therm - fb        [W/m^2, +down]
-   !!   m_net   = sum_cat(h2o_ocn_to_ice - h2o_ice_to_ocn)  [kg/m^2, +freeze]
-   !!   salt   += m_net*(s_surf - ICE_BULK_SALINITY)/dt_therm  (ADD, not set)
-   !!   sw_thru_diag = sum_cat(sw_thru)                     [W/m^2, +down]
-   !! `sw_thru` (the shortwave penetrating the ice to the water) is reduced to the per-cell
-   !! `sw_thru_diag` and coupled to the ocean by `ice_ocean_sw_flux` (`rdb_ice_ocean_coupler`).  It is
-   !! kept OUT of the `heat_flux_diag` sum: `heat_flux_diag` carries only the NON-shortwave heat; the
-   !! coupler delivers the shortwave via a separate path (the `q_sw` component, or a direct `Q_heat`
-   !! add) so the energy reaches `Q_heat` exactly once in either component mode.
+   !! Bridges the column outputs into the ocean-coupling seam: runs `ice_thermo_columns`, then reduces
+   !! `h2o_ocn_to_ice`, `h2o_ice_to_ocn` and `heat_to_ocn` over categories into the per-cell
+   !! `heat_flux_diag`, `m_melt_diag`, and the net-melt salt added to `salt_flux_diag`:
+   !!   Q_heat = sum_cat(heat_to_ocn)/dt_therm - fb        [W/m^2, +down]
+   !!   m_net  = sum_cat(h2o_ocn_to_ice - h2o_ice_to_ocn)  [kg/m^2, +freeze]
+   !!   salt  += m_net*(s_surf - ICE_BULK_SALINITY)/dt_therm   (ADD, not set)
+   !!   sw_thru_diag = sum_cat(sw_thru)                    [W/m^2, +down]
+   !! `sw_thru_diag` is kept OUT of `heat_flux_diag` (non-shortwave heat only); `ice_ocean_sw_flux`
+   !! delivers it so the energy reaches `Q_heat` once in either component mode.
    !!
-   !! **Ordering contract** (driver-enforced, see rdb_driver.F90): this module must run AFTER
-   !! `ice_frazil_uptake` in the thermo-cadence block.  `ice_frazil_uptake_impl` OVERWRITES
-   !! `salt_flux_diag` at loop top (unconditional zero, then a gated write); this module's reduction
-   !! kernel ADDS its net-melt term on top of that write and never zeroes `salt_flux_diag`.
-   !! `heat_flux_diag`/`m_melt_diag` ARE zeroed unconditionally here (this module owns them).
+   !! Ordering (driver-enforced): runs AFTER `ice_frazil_uptake`, which overwrites `salt_flux_diag`;
+   !! this module ADDS its net-melt term and never zeroes `salt_flux_diag`.
    !!
-   !! **fb double-count guard**: the column already folds `fb` into `bmelt` (rdb_ice_column TRAP #3)
-   !! and reports `heat_to_ocn`/`h2o_ice_to_ocn` net of that.  The only place `fb` re-enters the energy
-   !! accounting is the `Q_heat` formula above; never add it anywhere else.
+   !! fb guard: the column folds `fb` into `bmelt` (`rdb_ice_column` TRAP #3), so `fb` enters the energy
+   !! accounting only in the `Q_heat` formula above.
    !!
-   !! Reads the sst/s_surf/tfw sample seam filled by `rdb_ice_basal_flux%ice_compute_basal_flux` earlier
-   !! in the same thermo-cadence block (one sample, reused).
+   !! Multicat (`ncat > 1`): `ice%fb_part_sum` is filled BEFORE the columns run, with the PRE-column gate,
+   !! so a category that melts out this step is still counted in the weight it was charged `fb` under.
    !!
-   !! **Multicat dispatch**: `ncat == 1` runs `ice_thermo_driver_reduce_impl` (bit-identity contract).
-   !! `ncat > 1` additionally fills `ice%fb_part_sum`, the fb-charged ice-cover-fraction snapshot, in a
-   !! small DC kernel BEFORE `ice_thermo_columns` runs (with the column's own entry gate, `m_ice(i,j,c)
-   !! > ICE_RHO_ICE*H_VANISHED`, evaluated PRE-column so a category that melts out entirely this step
-   !! is still counted in the weight it was charged `fb` under; counting POST-column would leak
-   !! `part*fb*dt_therm` of energy from the books), then dispatches to
-   !! `ice_thermo_driver_reduce_multicat_impl`, which part-weights the per-category sums and subtracts
-   !! `fb_part_sum*fb` (rather than the bare `fb`) from the heat diag.
-   !!
-   !! **Snowfall**: when `ice%has_snowfall`, `ice_snow_part_ocn_fill_impl` runs (same PRE-column
-   !! snapshot contract as `ice_fb_part_sum_fill_impl`) for BOTH `ncat==1` and `ncat>1` (at `ncat==1`
-   !! the ice-free share is a binary 0/1, so there is no "skip" case).  `ice%atm_fprec` is threaded
-   !! into `ice_thermo_columns` unconditionally (zeros when `has_snowfall` is false).  The ocean-bound
-   !! share is delivered separately by `rdb_ice_snow%ice_snowfall_ocean_share`, called by the driver
-   !! AFTER this step (mandated order, `rdb_driver.F90`).
-   !!
-   !! **Snow-ice flooding**: `ice%snow_ice` is threaded into `ice_thermo_columns` as `do_snow_ice`
-   !! unconditionally (`.false.` when the knob is off); the flood is column-internal (SIS2's
-   !! `ice_resize_SIS2`, no ocean mass/heat/salt exchange; see `rdb_ice_mass%ice_snow_ice_flood`) and so
-   !! does NOT enter the `Q_heat`/`m_net`/`salt` reduction above; `ice%snow_to_ice` is filled but not
-   !! reduced/coupled (the same "filled, not consumed" contract as `sw_thru` had before its coupling).
+   !! Snowfall: `ice_snow_part_ocn_fill_impl` runs under the same PRE-column contract when
+   !! `ice%has_snowfall`; `rdb_ice_snow` delivers the ocean share after this step. Snow-ice flooding is
+   !! column-internal and is not reduced here.
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -226,28 +201,11 @@ contains
 
    pure subroutine ice_snow_part_ocn_fill_impl(wet_mask, part_size, m_ice, snow_part_ocn, &
                                                nghost, ncat, nx, ny)
-      !! Fill `snow_part_ocn(i,j)`, the ice-FREE share of the cell that a uniform snowfall lands on with no
-      !! ice underneath, under the same PRE-column-snapshot contract as `ice_fb_part_sum_fill_impl`: MUST
-      !! run BEFORE `ice_thermo_columns` mutates `m_ice`, using the column's OWN entry gate (`m_ice(i,j,c)
-      !! > ICE_RHO_ICE*H_VANISHED`).
-      !!
-      !! Two-mode dispatch (`rdb_ice_state`'s per-CELL vs per-ICE-AREA
-      !! convention, load-bearing): at `ncat==1` (legacy lumped, `part_size`
-      !! never maintained) the ice-free share is BINARY — 0 if the cell's
-      !! one category has ice, 1 if it does not (`ice_cell_concentration_
-      !! impl`'s own `ci = 1 iff m_ice(1) > 0` convention, mirrored here).
-      !! At `ncat>1` (SIS2 ITD, `part_size` live) it is `1 -
-      !! Σ_{c : gate passes} part_size(c)`, clamped at 0 (categories that
-      !! fail the gate but still carry `part_size>0` — SIS2's orphan-snow
-      !! trap) count toward the ocean share,
-      !! never toward the column). The `ncat` branch is loop-invariant
-      !! (same for every cell this call) so it stays INSIDE the one `do
-      !! concurrent` (`dc-uniform-case` — splitting it would double the
-      !! launch count for no benefit).
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. Inner `if`/serial `do cat` — never a
-      !! masked `do concurrent` header.
+      !! Fill `snow_part_ocn(i,j)`, the ice-free share a uniform snowfall lands on, under the PRE-column
+      !! contract: run BEFORE `ice_thermo_columns` mutates `m_ice`, with the column's own gate.
+      !! At `ncat==1` the share is binary (1 if the cell has no ice). At `ncat>1` it is
+      !! `1 - sum_{c: gate passes} part_size(c)`, clamped at 0; categories failing the gate but carrying
+      !! `part_size > 0` count toward the ocean share. Decl-order; inner `if`/serial `do cat` only.
       integer, intent(in) :: nghost, ncat, nx, ny
       real(wp), intent(in) :: wet_mask(nx, ny)
       real(wp), intent(in) :: part_size(nx, ny, 0:ncat)
@@ -289,34 +247,11 @@ contains
                                                  heat_flux_diag, sw_thru_diag, m_melt_diag, &
                                                  salt_flux_diag, &
                                                  dt_therm, nghost, ncat, nx, ny)
-      !! Device kernel over PHYSICAL cells (ghosts excluded). Reduces the
-      !! per-category column outputs into the per-cell coupling diags.
-      !! `heat_flux_diag`/`sw_thru_diag`/`m_melt_diag` are zeroed
-      !! unconditionally at loop top (this module owns them outright);
-      !! `salt_flux_diag` is NOT zeroed — `ice_frazil_uptake` (which runs
-      !! first this window, see the module docstring) already zeroed +
-      !! wrote it, and this kernel ADDS its net-melt contribution on top,
-      !! gated on wet to avoid land noise (an unwetted cell adds exactly 0).
-      !!
-      !! PR 31: `sw_thru_diag(i,j) = Σ_cat sw_thru(i,j,cat)` (W/m^2, +down)
-      !! — the lumped ncat==1 reduction (no part-weight, matching
-      !! `heat_flux_diag`). It is written to its OWN field, NEVER folded
-      !! into `heat_flux_diag`: `heat_flux_diag` stays the non-shortwave
-      !! heat share, and `ice_ocean_sw_flux` delivers `sw_thru_diag` to
-      !! `Q_heat` exactly once (see that routine for the no-double-count
-      !! argument across both component modes).
-      !!
-      !! ICE-FREE CELLS ARE A CLEAN NO-OP: on an ice-free wet cell the column
-      !! zeroes all its per-cat outputs (h2o_*/heat_to_ocn = 0), and
-      !! `ice_compute_basal_flux` gates `fb = 0` there (no ice base ⇒ no basal
-      !! flux — the same ice-presence threshold the column uses). So
-      !! `heat_flux_diag = 0/dt - 0 = 0`, `m_melt_diag = 0`, and the net-melt
-      !! salt add is `0*(...) = 0`. The whole open-ocean surface therefore sees
-      !! Q_heat = Q_salt = 0 from the ice path, as physics requires.
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. Inner `if`/serial `do cat` — never a
-      !! masked `do concurrent` header.
+      !! Device kernel over PHYSICAL cells: reduces per-category column outputs into the per-cell
+      !! coupling diags. `heat_flux_diag`, `sw_thru_diag`, `m_melt_diag` are zeroed at loop top;
+      !! `salt_flux_diag` is NOT (already written this window by `ice_frazil_uptake`), and this kernel
+      !! adds its net-melt term, gated on wet. `sw_thru_diag = sum_cat sw_thru` (lumped, no part-weight).
+      !! Ice-free wet cells give zero here. Decl-order; inner `if`/serial `do cat` only.
       integer, intent(in) :: nghost, ncat, nx, ny
       real(wp), intent(in) :: wet_mask(nx, ny)
       real(wp), intent(in) :: h2o_ocn_to_ice(nx, ny, ncat)
@@ -372,25 +307,10 @@ contains
                                                           m_melt_diag, &
                                                           salt_flux_diag, dt_therm, nghost, &
                                                           ncat, nx, ny)
-      !! ncat>1 SIS2 ITD-mode reduce (module docstring). Same zero/gate/
-      !! ordering contract as `ice_thermo_driver_reduce_impl` — the only
-      !! change is PART-WEIGHTING the per-category sums (the column's
-      !! `h2o_*`/`heat_to_ocn`/`sw_thru` outputs are per unit ICE-COVERED
-      !! area in this mode, so a per-cell total needs the `part_size`
-      !! weight) and subtracting `fb_part_sum*fb` instead of the bare `fb`
-      !! the ncat==1 path subtracts (`fb` is a per-cell flux; `fb_part_sum`
-      !! is the fraction of the cell it was actually charged against —
-      !! see the module docstring and `rdb_ice_state%fb_part_sum`).
-      !!
-      !! PR 31: `sw_thru_diag(i,j) = Σ_cat part_size(i,j,cat)*sw_thru(i,j,cat)`
-      !! (W/m^2, +down) — the area-weighted twin of the ncat==1 reduce's
-      !! lumped sum, matching `heat_to_ocn`'s own part-weighting here.
-      !! Same OWN-field / never-folded-into-`heat_flux_diag` contract as
-      !! the ncat==1 path.
-      !!
-      !! Decl-order: all integer dims declared before the explicit-shape
-      !! arrays that use them. Inner `if`/serial `do cat` — never a
-      !! masked `do concurrent` header.
+      !! `ncat>1` SIS2 ITD-mode reduce. Same zero, gate and ordering contract as
+      !! `ice_thermo_driver_reduce_impl`, except that per-category sums are part-weighted (the column
+      !! outputs are per unit ICE area) and `fb_part_sum*fb` is subtracted instead of `fb`.
+      !! `sw_thru_diag = sum_cat part_size*sw_thru`, in its own field. Decl-order; inner `if` only.
       integer, intent(in) :: nghost, ncat, nx, ny
       real(wp), intent(in) :: wet_mask(nx, ny)
       real(wp), intent(in) :: part_size(nx, ny, 0:ncat)

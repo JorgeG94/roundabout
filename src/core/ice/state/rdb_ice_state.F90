@@ -1,31 +1,21 @@
 !! Sea-ice slot (SIS2-derived scheme and the scheme-neutral aggregates).
 module rdb_ice_state
-   !! State slot for the SIS2-derived and CICE-port sea-ice schemes.
-   !! `ocean_sea_ice_t` owns the prognostics and interface arrays for
-   !! thermodynamics, atmosphere/ocean coupling, category transport,
-   !! ITD, EVP, and diagnostics; CICE and C-grid EVP have separate
-   !! embedded state slots.
+   !! State slot for the SIS2-derived and CICE-port sea-ice schemes. `ocean_sea_ice_t` owns the
+   !! prognostics and interface arrays for thermodynamics, coupling, category transport, ITD, EVP and
+   !! diagnostics; CICE and C-grid EVP have separate embedded state slots.
    !!
-   !! With `[ocean.ice] enable = false` (the default), ice kernels do not
-   !! run and the slot's arrays remain unallocated or at their
-   !! placeholders. Optional transport and dynamics workspaces are
-   !! allocated before device mapping only when their features are on.
+   !! With `[ocean.ice] enable = false` (the default) the ice kernels do not run and the arrays stay
+   !! unallocated or at placeholders. Transport and dynamics workspaces are allocated, before device
+   !! mapping, only when their features are on.
    !!
-   !! SIS2 supports two category modes. With `ncat = 1`, ice and snow
-   !! masses are per unit cell area and `part_size` is not maintained.
-   !! With `ncat > 1`, `part_size` stores category concentration
-   !! (`sum(part_size) = 1`, with category 0 as open water), and category
-   !! masses are per unit ice-covered area. Enthalpy and salinity remain
-   !! per-mass quantities in both modes.
+   !! SIS2 has two category modes. With `ncat = 1`, ice and snow masses are per unit cell area and
+   !! `part_size` is not maintained. With `ncat > 1`, `part_size` is category concentration
+   !! (`sum(part_size) = 1`, category 0 open water) and category masses are per unit ice-covered area.
+   !! Enthalpy and salinity are per-mass in both modes.
    !!
-   !! For SIS2 EVP coupling, `tau_ocn_x/y` carry the exact blended stress
-   !! written to the ocean stress slot. The host-only `tau_ocn_valid`
-   !! flag distinguishes a carried blend from a fresh or older restart,
-   !! so resume copies the saved value instead of rebuilding it from
-   !! concentrations that may have changed.
-   !!
-   !! Field documentation below defines allocation, mapping, and restart
-   !! contracts.
+   !! For SIS2 EVP coupling, `tau_ocn_x/y` carry the exact blended stress written to the ocean stress
+   !! slot. The host-only `tau_ocn_valid` flag marks a carried blend, so a resume copies the saved value
+   !! rather than rebuilding it from concentrations that may have changed.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -44,26 +34,16 @@ module rdb_ice_state
    public :: ice_aggregates_fill
 
    type :: evp_workspace_t
-      !! Persistent EVP-rheology scratch (SIS2 C-grid dynamics), hung off
-      !! `ocean_sea_ice_t` as the `evp_ws` slot — eagerly allocated in the
-      !! ice state's `init` and GPU-mapped via `enter_data`, so it matches
-      !! the rest of `src/core/ocean/` (which carries ZERO module-level
-      !! `save` allocatables — every kernel puts its scratch on a state
-      !! DT).  Replaces the retired `rdb_ice_evp` module-level `save`
-      !! workspace + its lazy `evp_workspace_ensure`/`ice_evp_cleanup`
-      !! lifecycle.  Allocated / mapped ONLY when `ocean_sea_ice_t%dynamics`
-      !! is on (the workspace is EVP-dynamics-only).
+      !! Persistent EVP-rheology scratch (SIS2 C-grid dynamics), held on `ocean_sea_ice_t` as the
+      !! `evp_ws` slot. Eagerly allocated in `init` and GPU-mapped via `enter_data`. Allocated and
+      !! mapped only when `ocean_sea_ice_t%dynamics` is on.
       !!
-      !! `rdb_ice_evp`'s `ice_evp_dynamics` shim unpacks these components
-      !! into the explicit-shape flat-impl args of `ice_evp_dynamics_impl`
-      !! — NEVER read `ws%component` inside a `do concurrent` (that triggers
-      !! per-launch descriptor copies).
+      !! `ice_evp_dynamics` unpacks these components into explicit-shape args. Never read `ws%component`
+      !! inside a `do concurrent` (per-launch descriptor copies).
       !!
-      !! F3 (dummy-argument aliasing safety): `mis_in_w`/`mice_in_w`/
-      !! `ci_in_w` are the `ice_evp_step` gather-INPUT buffers, DELIBERATELY
-      !! separate from `mis_w`/`mice_w`/`ci_w` (which `ice_evp_dynamics`
-      !! fills from its `intent(in)` gathered dummies) — the concentration
-      !! gather never writes the same arrays the core reads-then-fills.
+      !! `mis_in_w`/`mice_in_w`/`ci_in_w` are the gather-INPUT buffers, kept separate from `mis_w`,
+      !! `mice_w` and `ci_w` so the concentration gather never writes the arrays the core reads and
+      !! fills (dummy-argument aliasing safety).
       integer :: nx = 0
          !! Cached T-cell x extent (nx_total).
       integer :: ny = 0
@@ -147,17 +127,10 @@ module rdb_ice_state
          !! idiom that makes `snowfall=0` byte-identical by construction,
          !! not by IEEE argument.
       real(wp) :: tau_ocn_valid = 0.0_wp
-         !! HOST-ONLY. Exactly 0.0 or 1.0. `1.0` iff
-         !! `tau_ocn_x`/`tau_ocn_y` hold a blend written by this run's
-         !! `ice_ocean_stress_flux` or restored from a checkpoint that
-         !! carried one; `0.0` on a fresh run or a resume from a
-         !! checkpoint without a saved blend. Set by `ice_ocean_stress_flux`, carried
-         !! by `register_scalar` (which forces `device_mapped=.false.`),
-         !! read only by `ice_ocean_stress_resume_apply`. NEVER
-         !! device-mapped and NEVER read in a kernel — the SIS2
-         !! `query_initialized('stress_mag')` idiom
-         !! (`ice_model.F90:2410`), one host scalar instead of a
-         !! per-field registry query.
+         !! HOST-ONLY. 1.0 iff `tau_ocn_x`/`tau_ocn_y` hold a blend written by this run or restored
+         !! from a checkpoint that carried one; 0.0 on a fresh run or a resume without a saved blend.
+         !! Set by `ice_ocean_stress_flux`, read only by `ice_ocean_stress_resume_apply`. Never
+         !! device-mapped and never read in a kernel.
       type(ice_cice_state_t) :: cice
          !! CICE-port state (`scheme = "cice"`, D1.4).  Never initialised under the
          !! default `scheme = "sis2"`: nothing allocated, mapped or registered.
@@ -212,18 +185,10 @@ module rdb_ice_state
       real(wp), allocatable :: tau_a_y(:, :)
          !! Ditto, v-faces, shape (nx_total, ny_total+1).
       real(wp), allocatable :: fxoc(:, :)
-         !! Subcycle-averaged ice->ocean stress [Pa], u-faces, shape
-         !! (nx_total+1, ny_total). SIS2 `fxoc`. Persistent, restart-
-         !! carried (optional): `ice_ocean_stress_flux` blends this into
-         !! `ocean_surface_stress_t%tau_x` every outer step.
-         !! this registration is no longer what makes the resume
-         !! bit-exact — `tau_ocn_x`/`tau_ocn_y` below carry the blend's
-         !! OUTPUT directly, so the resume path never needs to
-         !! reconstruct it from `fxoc` + the checkpointed `ci`. Kept
-         !! restart-carried for diagnostic continuity across a resume
-         !! (like `m_frozen_diag`/`m_melt_diag`) — its only cross-step
-         !! reader inside a call is `ice_evp_dynamics`'s own zeroing at
-         !! entry, so it carries no state INTO the EVP solve either.
+         !! Subcycle-averaged ice->ocean stress [Pa], u-faces, shape (nx_total+1, ny_total). SIS2 `fxoc`.
+         !! Persistent, restart-carried. `ice_ocean_stress_flux` blends this into `tau_x` each outer step.
+         !! Not what makes resume bit-exact (`tau_ocn_x`/`tau_ocn_y` carry the blend output); kept for
+         !! diagnostic continuity. `ice_evp_dynamics` zeroes it on entry, so it carries no state into the solve.
       real(wp), allocatable :: fyoc(:, :)
          !! Ditto, v-faces, shape (nx_total, ny_total+1). SIS2 `fyoc`.
       real(wp), allocatable :: tau_ocn_x(:, :)
@@ -300,19 +265,11 @@ module rdb_ice_state
          !! Category-SUMMED meridional face transport (kg/s), shape
          !! (nx_total, ny_total+1).  SCRATCH, reused per medium.
       real(wp), allocatable :: tr_flux_x_work(:, :, :)
-         !! Per-category zonal DONOR-VALUE buffer (`val(donor of face
-         !! I)`), shape (nx_total+1, ny_total, ncat).  GPU-race-free
-         !! gather/scatter split (mirrors `rdb_continuity`'s
-         !! `Tr_face_left_x` pattern): a first `do concurrent` over FACES
-         !! reads `val` only at each face's OWN donor cell and writes here
-         !! (never the same cell two faces disagree on); the cell-update
-         !! kernel then reads only this face buffer (to recover `val_e`/
-         !! `val_w` directly — NOT flux-weighted, so no back-division is
-         !! needed) plus its OWN cell's prior mass/value — no kernel ever
-         !! reads a NEIGHBOUR cell's `val` while another iteration writes
-         !! that neighbour.  Reused across every riding field (`m_ice`,
-         !! each `enth_ice`/`sal_ice` layer, `enth_snow`) one at a time
-         !! within a pass — SCRATCH.
+         !! Per-category zonal DONOR-VALUE buffer (`val(donor of face I)`), shape (nx_total+1, ny_total,
+         !! ncat). Not flux-weighted, so no back-division. GPU-race-free gather/scatter split (as
+         !! `rdb_continuity`'s `Tr_face_left_x`): the face kernel reads `val` only at each face's own donor
+         !! and writes here; the cell update reads this buffer and its own cell, never a neighbour's `val`.
+         !! Reused per riding field within a pass. SCRATCH.
       real(wp), allocatable :: tr_flux_y_work(:, :, :)
          !! Meridional twin of `tr_flux_x_work`, shape (nx_total,
          !! ny_total+1, ncat).
@@ -469,34 +426,18 @@ module rdb_ice_state
 
       ! ---- Melt-side ocean coupling diagnostics ----
       real(wp), allocatable :: heat_flux_diag(:, :)
-         !! Ice -> ocean net surface heat flux from the last thermo window
-         !! (W/m^2, POSITIVE DOWN into the ocean — the Q_heat convention),
-         !! shape (nx_total, ny_total). Q_heat = heat_to_ocn/dt_therm - fb
-         !! (see `rdb_ice_thermo_driver`). PERSISTENT + restart-carried
-         !! (mirrors salt_flux_diag): `rdb_ice_ocean_coupler` refills
-         !! Q_heat from this each thermo step, and the driver resume fold
-         !! re-applies it.  This is the NON-shortwave heat share only — the
-         !! penetrating shortwave `sw_thru_diag` below is a SEPARATE field,
-         !! never folded in here (that would double-count against
-         !! the `q_sw` component / the components-off Q_heat fold — see
-         !! `ice_ocean_sw_flux` in `rdb_ice_ocean_coupler`).
+         !! Ice -> ocean net surface heat flux from the last thermo window (W/m^2, POSITIVE DOWN),
+         !! shape (nx_total, ny_total). Q_heat = heat_to_ocn/dt_therm - fb (see `rdb_ice_thermo_driver`).
+         !! PERSISTENT, restart-carried (mirrors `salt_flux_diag`). NON-shortwave share only: the
+         !! penetrating shortwave `sw_thru_diag` is a separate field and is never folded in here.
       real(wp), allocatable :: sw_thru_diag(:, :)
-         !! Ice-to-ocean shortwave transmitted through the ice to the
-         !! water below, reduced to per unit CELL area from the
-         !! per-category `sw_thru` (W/m^2, >= 0, POSITIVE DOWN), shape
-         !! (nx_total, ny_total).  Refilled every thermo step by
-         !! `ice_thermo_driver_reduce{,_multicat}_impl` (area-weighted at
-         !! ncat>1, lumped at ncat==1 — the same convention as
-         !! `heat_flux_diag`), consumed by `ice_ocean_sw_flux`
-         !! (`rdb_ice_ocean_coupler`): with `[ocean.forcing]
-         !! enable_components` on it fills the `q_sw` surface-flux
-         !! component (assembler sums it into `Q_heat`); off, it is added
-         !! directly into `Q_heat`.  PERSISTENT + restart-carried (mirrors
-         !! `heat_flux_diag`): the coupler rebuilds the ocean SW every
-         !! thermo step from this and the driver's resume fold re-applies
-         !! it, so a resume does not cold-start the ice-SW contribution for
-         !! one thermo window.  Distinct from the per-category `sw_thru`
-         !! above (SCRATCH, recomputed, `delete`-mapped).
+         !! Ice-to-ocean shortwave transmitted through the ice, per unit CELL area, from the per-category
+         !! `sw_thru` (W/m^2, >= 0, POSITIVE DOWN), shape (nx_total, ny_total). Refilled each thermo step by
+         !! `ice_thermo_driver_reduce{,_multicat}_impl` (area-weighted at ncat>1, lumped at ncat==1).
+         !! Consumed by `ice_ocean_sw_flux`: into the `q_sw` component when `[ocean.forcing]
+         !! enable_components` is on, else added directly to `Q_heat`. PERSISTENT, restart-carried, so a
+         !! resume does not cold-start the ice-SW term for one thermo window. Distinct from the SCRATCH
+         !! per-category `sw_thru`.
       real(wp), allocatable :: melt_top_ice(:, :, :)
          !! ICE-only top-melt share per category this thermo window
          !! (kg/m², layers k >= 1; the snow share is excluded), shape
@@ -888,35 +829,12 @@ contains
    end subroutine ocean_sea_ice_enter_data
 
    subroutine ocean_sea_ice_enter_data_impl(this)
-      !! Attach the slot's allocatables to the device.  `copyin` (not
-      !! `create`) throughout: every array is host-initialised (0, or
-      !! `part_size`/`sal_ice`'s non-zero defaults) at init, and a
-      !! restart read seeds the persistent ones host-side before the
-      !! mapping.  PR 3c's seam + scratch fields are also `copyin`: they
-      !! are host-zeroed at init and (re)filled device-side every thermo
-      !! step, so a plain `copyin` is correct (and cheap — one-time).
-      !! PR 4b: `u_ice`/`v_ice` are `copyin` (host-zeroed at init, and the
-      !! v1 sampler / PR-5 EVP both WRITE them device-side every call —
-      !! `copyin` establishes presence, same contract as the `atm_*` seam).
-      !! PR 5: `str_d`/`str_t`/`str_s` are `copyin` (host-zeroed at init or
-      !! restart-seeded; `ice_evp_dynamics` reads them before the first
-      !! write on every call — `limit_stresses` runs first). `tau_a_x`/
-      !! `tau_a_y` are `copyin` (host-snapshotted at configure, then read
-      !! device-side every substep — never written on-device). `fxoc`/
-      !! `fyoc` are `copyin` (host-zeroed at init or restart-seeded; the
-      !! EVP core zeros them itself at call entry before accumulating).
-      !! PR 63: `tau_ocn_x`/`tau_ocn_y` are `copyin` (host-zeroed at init
-      !! or restart-seeded; `ice_tau_mirror_impl` WRITES them device-side
-      !! every call to `ice_ocean_stress_flux` — same reasoning as
-      !! `fxoc`/`fyoc`). `tau_ocn_valid` is NEVER mapped — it is host-only
-      !! scalar state, set on the host by `ice_ocean_stress_flux` and read
-      !! on the host by `ice_ocean_stress_resume_apply`; `register_scalar`
-      !! forces `device_mapped=.false.` on the restart side for the same
-      !! reason.
-      !! The transport workspace is `create` (pure scratch, recomputed
-      !! from scratch every pass — never read before written), mapped
-      !! only `if (this%transport)` (memory Rule 2, same gate as the
-      !! host-side allocation).
+      !! Attach the slot's allocatables to the device. `copyin` (not `create`) for every host-initialised
+      !! array, so restart-seeded persistent fields are present before mapping. Fields written device-side
+      !! (`u_ice`, `v_ice`, `str_*`, `fxoc`/`fyoc`, `tau_ocn_x`/`tau_ocn_y`) are `copyin`; `tau_a_x`/`tau_a_y`
+      !! are host-snapshotted and only read on device. `tau_ocn_valid` is NEVER mapped (host-only, see
+      !! `register_scalar`). The transport workspace is `create` (pure scratch, written before read) and
+      !! mapped only `if (this%transport)`.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
       if (this%cice%is_init) call this%cice%enter_data()
@@ -971,38 +889,13 @@ contains
    end subroutine ocean_sea_ice_exit_data
 
    subroutine ocean_sea_ice_exit_data_impl(this)
-      !! Reverse of `enter_data_impl`.  The D1.6 aggregates (`aice`, `vice`,
-      !! `vsno`, `aice0`) are DERIVED scratch: `delete`, so the host copies
-      !! are STALE after exit (rebuilt by `ice_aggregates_fill` at the next
-      !! `enter_data`; nothing reads them host-side).  All six PR-3a fields are
-      !! prognostic state (post-run host inspection + restart write),
-      !! same as the persistent frazil bank; the drain-and-zero budget
-      !! scratch is dropped. PR 3b's `m_frozen_diag`/`salt_flux_diag`
-      !! are both PERSISTENT (restart-carried) — `copyout`, not `delete`.
-      !! PR 3c: `heat_flux_diag`/`m_melt_diag` are likewise PERSISTENT
-      !! (`copyout`); PR 31's `sw_thru_diag` is PERSISTENT too (`copyout`,
-      !! restart-carried — NOT its per-category parent `sw_thru`, which
-      !! stays `delete`); the `atm_*` seam, `fb`/`sst_seam`/`ssurf_seam`/
-      !! `tfw_seam`, and the per-category column scratch
-      !! (`tsurf_out`/`h2o_ocn_to_ice`/`h2o_ice_to_ocn`/`heat_to_ocn`/
-      !! `sw_thru`) are all recomputed every thermo step — `delete`. PR 4a:
-      !! `h_lim`/`mh_lim` are `delete` (recomputed from `ncat` at `init`,
-      !! never mutated after); `fb_part_sum` is `delete` (recomputed every
-      !! thermo step, same lifecycle as the other scratch seams). PR 4b:
-      !! `u_ice`/`v_ice` are `copyout` (post-run host inspection, same
-      !! contract as the melt/frazil diags); the transport workspace is
-      !! `delete` (pure scratch), gated the same `if (this%transport)` as
-      !! the enter_data map.  PR 5: `str_d`/`str_t`/`str_s`/`fxoc`/`fyoc`
-      !! are `copyout` (PERSISTENT, restart-carried); `tau_a_x`/`tau_a_y`
-      !! are `delete` (configure-time snapshot, not restart-carried —
-      !! rebuilt fresh on every run). PR 26: `atm_fprec` is `delete`
-      !! (same lifecycle as the rest of the `atm_*` seam); `fprec_ocn_diag`/
-      !! `snow_part_ocn` are `delete` (SCRATCH, recomputed every thermo
-      !! step, same lifecycle as `fb_part_sum`). PR 63: `tau_ocn_x`/`tau_ocn_y`
-      !! are `copyout` — PERSISTENT, restart-carried, and the restart write
-      !! reads the host copy (opposite lifecycle to `tau_a_x`/`tau_a_y`,
-      !! do not copy that pattern). `tau_ocn_valid` is never mapped, so
-      !! there is nothing to unmap.
+      !! Reverse of `enter_data_impl`. Prognostic and restart-carried fields are `copyout`: the
+      !! prognostics, the `m_frozen_diag`/`salt_flux_diag`/`heat_flux_diag`/`m_melt_diag`/`sw_thru_diag`
+      !! diagnostics, `u_ice`/`v_ice`, `str_*`, `fxoc`/`fyoc` and `tau_ocn_x`/`tau_ocn_y`. Derived
+      !! aggregates (`aice`, `vice`, `vsno`, `aice0`) and per-step scratch are `delete`; their host copies
+      !! are stale after exit and are rebuilt by `ice_aggregates_fill` on the next `enter_data`.
+      !! `tau_a_x`/`tau_a_y` are `delete` (configure-time snapshot, rebuilt each run). The transport
+      !! workspace is `delete`, gated like the map. `tau_ocn_valid` is never mapped.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
       if (this%cice%is_init) call this%cice%exit_data()
@@ -1297,43 +1190,13 @@ contains
    end subroutine evp_workspace_destroy
 
    pure subroutine ice_itd_category_bounds(ncat, h_lim, mh_lim, hlim_vals)
-      !! SIS2 `initialize_ice_categories`
-      !! (`SIS_state_initialization.F90:45-78`): absent `hlim_vals` fills
-      !! the first `min(ncat+1, 8)` entries from the default
-      !! lower-thickness-limit table `HLIM_DFLT_TABLE`; a supplied
-      !! `hlim_vals` fills the first `min(ncat+1, size(hlim_vals))`
-      !! entries from IT instead (PR-58 — the SIS2 `hLim_vals` optional
-      !! dummy Roundabout's port originally declined to carry). Either way,
-      !! the remainder extrapolates by constant width,
-      !! `h_lim(k) = 2*h_lim(k-1) - h_lim(k-2)`, resuming at ONE PAST
-      !! however many entries were actually supplied — not at a fixed
-      !! index 9. `mh_lim = ICE_RHO_ICE*h_lim` (SIS2 `mH_cat_bound`,
-      !! `SIS_state_initialization.F90:75-77`). `h_lim(c)`/`mh_lim(c)` is
-      !! the LOWER bound of category `c` (1-based); index `ncat+1` is the
-      !! lower bound that WOULD start category `ncat+1` — stored (SIS2
-      !! keeps it) but never used as an upper cap on category `ncat`
-      !! (`ice_adjust_categories`'s upward pass stops at `c = ncat-1`).
-      !! No fixed-size local arrays — `ncat` is unbounded here (unlike
-      !! the per-column `ICE_NK_MAX`-capped layer arrays).
-      !!
-      !! Thickness-distribution discretization: Thorndike, Rothrock,
-      !! Maykut & Colony (1975), JGR 80, 4501-4513; Bitz, Holland, Weaver
-      !! & Eby (2001), JGR 106, 2441-2463.
-      !!
-      !! Documented divergences from SIS2's `initialize_ice_categories`
-      !! (PR-58 plan §4):
-      !!   D1 — SIS2 silently falls back to the default table for a
-      !!        1-element `hlim_vals` (`size(hLim_vals) > 1` gate,
-      !!        `:60`). Roundabout's caller (`rdb_config%validate_config`)
-      !!        FAILS LOUD instead via `ice_hlim_spec_is_valid` (house
-      !!        rule: a wordless no-op is worse than an error). This
-      !!        routine itself has no opinion — the size floor is
-      !!        enforced by the caller, not here.
-      !!   D2 — SIS2's input CALLER truncates to `CatIce` entries
-      !!        (`ice_model.F90:2110`), so its top edge can never be
-      !!        stated via the input. This routine (and Roundabout's
-      !!        `[ocean.ice] hlim`) accept the procedure's own native
-      !!        range, `2..ncat+1`.
+      !! SIS2 `initialize_ice_categories` (`SIS_state_initialization.F90:45-78`). Fills the lower bounds
+      !! `h_lim(1:ncat+1)` from `hlim_vals` if present, else from `HLIM_DFLT_TABLE`; any remainder
+      !! extrapolates by constant width, resuming one past the supplied count. `mh_lim = ICE_RHO_ICE*h_lim`.
+      !! `h_lim(c)` is the lower bound of category `c`; index `ncat+1` is stored but is not an upper cap.
+      !! Discretization: Thorndike et al. (1975), JGR 80, 4501-4513; Bitz et al. (2001), JGR 106, 2441-2463.
+      !! Differs from SIS2: a 1-element `hlim_vals` is refused by the caller (`ice_hlim_spec_is_valid`)
+      !! rather than defaulted; the top edge may be given up to `ncat+1` (SIS2's input truncates to `CatIce`).
       integer, intent(in) :: ncat
          !! Number of ice thickness categories (declared first —
          !! decl-order).
@@ -1387,27 +1250,13 @@ contains
    end subroutine ice_itd_category_bounds
 
    subroutine ice_aggregates_fill(this)
-      !! Rebuild the scheme-neutral cell aggregates `aice`, `vice`, `vsno`,
-      !! `aice0` from the category state, on the device, over the FULL
-      !! (ghost-inclusive) arrays.  Thin host shim: unpacks the slot into
-      !! scalars + explicit-shape arrays for `ice_aggregates_fill_impl`.
-      !!
-      !! Called (i) at the end of `enter_data` (cold start, warm restart,
-      !! tests that seed the host arrays) and (ii) by the engine after the
-      !! end-of-thermo-window halo exchange, the only place the category
-      !! state changes -- so the ghosts hold the neighbour's aggregates.  No
-      !! per-step transfer; the aggregates are not restart state.
-      !!
-      !! **CICE hook (D11.2, wired, inert under `sis2`):** once `this%cice` is
-      !! initialised the same four arrays are copied from
-      !! `this%cice%aice/vice/vsno/aice0` (a straight copy kernel, same shape)
-      !! instead of being built from the SIS2 category state; every consumer
-      !! already reads these slot arrays.
-      !! Swapping the SOURCE of the fill is not enough: the caller must
-      !! call this fill after EVERY change to the scheme's own state (including
-      !! transport or any step running on a different cadence than the
-      !! thermo window), or a stale aggregate is read silently.  The SIS2 path calls it after
-      !! its thermo-window exchange; the CICE hooks call it after each `ice_update_state`.
+      !! Rebuild the scheme-neutral cell aggregates `aice`, `vice`, `vsno`, `aice0` from the category state,
+      !! on the device, over the full (ghost-inclusive) arrays. Thin host shim for `ice_aggregates_fill_impl`.
+      !! Called at the end of `enter_data` and after each end-of-thermo-window halo exchange, so the ghosts
+      !! hold the neighbour's aggregates. Not restart state; no per-step transfer.
+      !! CICE hook (inert under `sis2`): once `this%cice` is initialised the four arrays are copied from
+      !! `this%cice` instead. The caller must call this after every change to the scheme's state, or a stale
+      !! aggregate is read silently.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
       if (.not. allocated(this%aice)) return
@@ -1500,19 +1349,12 @@ contains
 
    pure subroutine ice_cell_concentration_impl(wet_T, part_size, m_ice, m_snow, &
                                                mis, mice, ci, ncat, nx, ny)
-      !! Two-mode per-cell concentration/mass gather (module docstring
-      !! convention), shared by `rdb_ice_evp` (`ice_evp_step`) and
-      !! `rdb_ice_ocean_coupler` (`ice_ocean_stress_flux`) so neither
-      !! module depends on the other.
-      !!
-      !! `ncat > 1` (ITD live): `mis = Σ_c part_size(c)*(m_ice(c)+
-      !! m_snow(c))`, `mice = Σ_c part_size(c)*m_ice(c)`,
-      !! `ci = min(1, Σ_{c>=1} part_size(c))`.
-      !! `ncat == 1` (legacy lumped; per-CELL masses, D5 — SIS2 has no
-      !! lumped mode): `mis = m_ice(1)+m_snow(1)`, `mice = m_ice(1)`,
-      !! `ci = merge(1, 0, m_ice(1) > 0)`.
-      !! All × `wet_T` (land ⇒ 0).  Decl-order: integer dims before the
-      !! explicit-shape arrays that use them.
+      !! Two-mode per-cell concentration/mass gather, shared by `rdb_ice_evp` and `rdb_ice_ocean_coupler`
+      !! so neither depends on the other.
+      !! `ncat > 1`: `mis = sum_c part_size(c)*(m_ice(c)+m_snow(c))`, `mice = sum_c part_size(c)*m_ice(c)`,
+      !! `ci = min(1, sum_{c>=1} part_size(c))`.
+      !! `ncat == 1` (lumped, per-CELL masses; SIS2 has no lumped mode): `mis = m_ice(1)+m_snow(1)`,
+      !! `mice = m_ice(1)`, `ci = merge(1, 0, m_ice(1) > 0)`. All multiplied by `wet_T` (land gives 0).
       integer, intent(in) :: ncat, nx, ny
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: part_size(nx, ny, 0:ncat)

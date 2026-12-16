@@ -1,48 +1,30 @@
 !! Ice -> ocean adapters of the CICE-port sea ice: surface-flux fields (roundabout-original).
 module rdb_ice_cice_adapters
-   !! Adapt the CICE-port ice's window-mean or single-step cell fluxes using
-   !! Icepack signs. Kernels write owned cells only; `ice_cice_apply_window`
-   !! exchanges the written centre-field halos before ocean application.
+   !! Adapt CICE-port cell fluxes (window mean or single step) to ocean forcing, using Icepack
+   !! signs. Kernels write owned cells only; `ice_cice_apply_window` exchanges the written
+   !! centre-field halos. Inputs are grid-cell means weighted by ice area.
    !!
-   !! `fhocn` [W m-2, positive into ocean] maps to `heat_ice` (components on)
-   !! or `Q_heat` (off); `fswthru` [W m-2, positive down] maps to `sw_ice`
-   !! or is included in `Q_heat`. `fsalt` and `fresh` [kg m-2 s-1] map to
-   !! `salt_ice` or `Q_salt`, with the virtual-salt formula below. `fresh`
-   !! is also returned by `ice_cice_apply_window`; visible shortwave is not
-   !! adapted. With components enabled, write only the shared ice slots
-   !! `heat_ice`, `sw_ice`, `salt_ice` so other ocean forcing survives; the
-   !! assembler sums these with open-water forcing. `sw_ice` contributes to
-   !! `sw_net`. The validated CICE scheme requires components; the off branch
-   !! remains for adapter equivalence tests. Inputs are grid-cell means,
-   !! already weighted by ice area.
+   !! Units: `fhocn` [W m-2, + into ocean] -> `heat_ice` (components on) or `Q_heat` (off);
+   !! `fswthru` [W m-2, + down] -> `sw_ice` or part of `Q_heat`; `fsalt`, `fresh` [kg m-2 s-1]
+   !! -> `salt_ice` or `Q_salt`. Visible shortwave is not adapted. With components on, write
+   !! only the shared slots `heat_ice`, `sw_ice`, `salt_ice` (the assembler sums them with
+   !! open-water forcing). The validated scheme requires components; the off branch is for
+   !! equivalence tests.
    !!
-   !! For `freshwater = "none"` or `"virtual"`, volume is conserved and
-   !! `Q_salt = 1000*fsalt - S_surf*fresh`, where `S_surf` is the first
-   !! live ocean layer's salinity (`ice_ocean_in_t%sss_ocn`) at hand-off.
-   !! Positive `fresh` dilutes and negative `fresh` concentrates; ice growth
-   !! rejects brine and melt freshens: for growth `dhi > 0`,
-   !! `fresh = -rhoi*dhi/dt`, `fsalt = -Sref*1e-3*rhoi*dhi/dt`, and
-   !! `Q_salt = rhoi*dhi*(S_surf-Sref)/dt`. Dilution uses the ocean's own
-   !! salinity variable; equivalence to the SIS2 expression holds only for
-   !! Practical Salinity, not under `cons_abs`. Water is not separately
-   !! added to the ocean and is returned as `fresh_mass_out`. With
-   !! `[ocean.forcing] freshwater = "mass"`, write `fresh` as `seaice_melt`
-   !! for the real volume change and use `salt_ice = 1000*fsalt` (no
-   !! duplicate dilution term); the ocean's surface pressure must carry the
-   !! ice load (`[ocean.psurf] ice_load`; Campin et al. 2008). These forms
-   !! are mutually exclusive. `update_ocn_f` is not interpreted here: the
-   !! adapters pass emitted `fresh`/`fsalt` unchanged.
+   !! Freshwater `"none"`/`"virtual"`: `Q_salt = 1000*fsalt - S_surf*fresh`, `S_surf` the first
+   !! live layer's `sss_ocn` at hand-off. For growth (`dhi > 0`), `fresh = -rhoi*dhi/dt` and
+   !! `fsalt = -Sref*1e-3*rhoi*dhi/dt`. Dilution uses the ocean's salinity variable; SIS2
+   !! equivalence holds only for Practical Salinity, not `cons_abs`. Water returns as
+   !! `fresh_mass_out`.
+   !! Freshwater `"mass"`: `fresh` goes as `seaice_melt`, `salt_ice = 1000*fsalt`; the surface
+   !! pressure must carry the ice load (`[ocean.psurf] ice_load`; Campin et al. 2008). The two
+   !! forms are mutually exclusive. `update_ocn_f` is not interpreted: `fresh`/`fsalt` pass
+   !! through unchanged.
    !!
-   !! Rain on the covered fraction is included in `fresh`; the forcing hook
-   !! removes its rain-through part only for prescribed `freshwater="none"`.
-   !! For virtual and mass forms, open and covered shares are handled through
-   !! `salt_fw` or `lprec`/`seaice_melt` exactly once. Snow on open water
-   !! differs from snow stored on ice. Stress is blended on the C-grid by
-   !! `rdb_ice_cice_hooks`, not here. Each outer step accumulates ice fluxes;
-   !! `ice_cice_apply_window` adapts and resets them only at the thermo step,
-   !! refusing an empty window rather than zeroing ocean forcing. The ocean's
-   !! diagnosed/mirrored `tau` is the hand-off blend after the ice step, not
-   !! the top-of-step blend consumed by ocean dynamics.
+   !! Rain on the covered fraction is in `fresh`; the forcing hook removes its rain-through part
+   !! only for `freshwater="none"`. Snow on open water differs from snow on ice. Stress is
+   !! blended by `rdb_ice_cice_hooks`. The ocean's `tau` is the post-ice hand-off blend, not the
+   !! top-of-step blend used by ocean dynamics.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
@@ -121,21 +103,14 @@ contains
 
    subroutine ice_cice_apply_window(grid, bc, avg, sf, sss_ocn, ierr, fresh_mass_out, window_expected, t_window, &
                                     t_first_window)
-      !! The thermo-step hand-off: adapt the window mean held by `avg`
-      !! (`ice_cice_to_surface_flux` on `avg%acc_*`), optionally copy the mean
-      !! `fresh` [kg m-2 s-1, + into ocean] into `fresh_mass_out(nx_total, ny_total)`,
-      !! exchange the seam ghosts of every field written (centre exchange + periodic
-      !! wrap + tripolar fold), then `ice_flux_avg_reset`.  An empty window
-      !! (`avg%n_acc < 1`) returns `ICE_ADAPT_ERR_EMPTY` and touches nothing.
-      !! `t_window` returns the seconds the window accumulated; with `window_expected`
-      !! (the thermo-window length, `dt_therm_ratio*dt`) a mismatch beyond 1e-9 relative
-      !! returns `ICE_ADAPT_ERR_WINDOW` and touches nothing (a skipped or doubled ice step
-      !! would otherwise be applied for the wrong duration).  `t_first_window` (>= 0): the one window
-      !! that may be SHORT, the first after a cold start in the deferred order
-      !! (`diabatic_first = false`), whose hand-off comes `dt_therm_ratio - 1` steps in; a window
-      !! of exactly that length is accepted and its mean scaled by `t_acc/window_expected`, so the
-      !! amount the ocean spends over the thermo interval is what the ice booked over its shorter
-      !! window (mean flux times `window_expected` would hand it `ratio/(ratio-1)` too much).
+      !! The thermo-step hand-off: adapt the window mean in `avg` (`ice_cice_to_surface_flux`),
+      !! optionally copy `fresh` into `fresh_mass_out`, exchange halos of every written field,
+      !! then `ice_flux_avg_reset`. An empty window (`avg%n_acc < 1`) returns `ICE_ADAPT_ERR_EMPTY`
+      !! and touches nothing. `t_window` returns the accumulated seconds; a mismatch with
+      !! `window_expected` beyond 1e-9 relative returns `ICE_ADAPT_ERR_WINDOW` and touches nothing.
+      !! `t_first_window` (>= 0) marks the one window that may be SHORT (first after a cold start,
+      !! deferred order): its mean is scaled by `t_acc/window_expected`, since mean flux times
+      !! `window_expected` would overcount by `ratio/(ratio-1)`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
          !! Supplies `north_fold` for the exchange; `ocean_halo_init` must have run.

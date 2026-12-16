@@ -1,65 +1,29 @@
 !! State slot of the CICE-port sea ice (Icepack layout; roundabout-original).
 module rdb_ice_cice_state
-   !! `ice_cice_state_t` holds the prognostic state of the CICE-port ice
-   !! (`[ocean.ice] scheme = "cice"`), laid out as named structure-of-arrays
-   !! with the HORIZONTAL indices FIRST and the ocean's ghost extents
-   !! (`nx_total, ny_total`), as in the table:
+   !! `ice_cice_state_t` is the prognostic state of the CICE-port ice (`[ocean.ice] scheme = "cice"`), as
+   !! named structure-of-arrays with HORIZONTAL indices first, on the ghost extents `(nx_total, ny_total)`:
+   !! `aicen, vicen, vsnon` (nx,ny,ncat): area fraction, ice and snow volume per CELL area [1, m, m];
+   !! `Tsfcn` (nx,ny,ncat) [degC]; `qicen, sicen` (nx,ny,ncat,nilyr): layer enthalpy [J/m3], salinity [ppt];
+   !! `qsnon` (nx,ny,ncat,nslyr): snow enthalpy [J/m3]; `aice0` open water; `aice, vice, vsno` cell
+   !! aggregates; `*_init` start-of-step copies (scratch); `hin_max(0:ncat)` category bounds [m];
+   !! `ice_err` per-cell error word.
    !!
-   !! | array | shape | unit | role |
-   !! |---|---|---|---|
-   !! | `aicen, vicen, vsnon` | (nx,ny,ncat) | 1, m, m | category area fraction; ice and snow volume per CELL area |
-   !! | `Tsfcn` | (nx,ny,ncat) | degC | surface temperature (area-weighted tracer, persistent) |
-   !! | `qicen, sicen` | (nx,ny,ncat,nilyr) | J/m3 of ice, ppt | layer enthalpy and salinity, `k = 1` at the TOP |
-   !! | `qsnon` | (nx,ny,ncat,nslyr) | J/m3 of snow | snow enthalpy |
-   !! | `aice0` | (nx,ny) | 1 | open water, `1 - sum(aicen)` (rebuilt by `ice_update_state`) |
-   !! | `aice, vice, vsno` | (nx,ny) | 1, m, m | cell aggregates |
-   !! | `aice_init, aicen_init, vicen_init, vsnon_init, Tsfcn_init` | | | start-of-step copies (scratch; written by the step driver) |
-   !! | `hin_max(0:ncat)` | | m | category bounds |
-   !! | `ice_err(nx,ny)` | int32 | | per-cell error word (`rdb_ice_errors`) |
+   !! Layer order is TOP-DOWN (`k = 1` under the surface), the documented exception to the ocean's
+   !! bottom-up rule (see `rdb_ice_dims`). `sicen` is stored though BL99 never changes it.
    !!
-   !! **Layer order.**  The ice column is TOP-DOWN (`k = 1` under the surface, `k = nilyr` at the ice
-   !! base): the documented exception to the ocean's bottom-up rule (see `rdb_ice_dims` and CLAUDE.md).
-   !! `sicen` is stored although BL99 never changes it (a prescribed profile), so every tracer routine,
-   !! the ITD and the restart are index-identical to the reference.
+   !! Initialised only under `scheme = "cice"`; composed into `ocean_sea_ice_t%cice`. `init` takes an
+   !! `ice_extents_t`; nothing here uses the grid or the restart registry.
    !!
-   !! **Layering.**  This module is in `rdb_ice_core_objs`: `init` takes the horizontal extents as an
-   !! `ice_extents_t` (`rdb_ice_dims`; the ocean layer builds one from the grid with
-   !! `ice_extents_from_grid`), and nothing here uses the grid, the restart registry or `rdb_mem_report`.
+   !! Device (`mem:separate`): `enter_data` maps the COMPONENT arrays and the parameter bundle `p` once.
+   !! Kernels reach `p` only through sub-object dummies (`st%p%c`), never `this%p%c%rhoi` in a
+   !! `do concurrent`; the parent aggregate is never mapped.
    !!
-   !! **Coexistence with the SIS2 ice.**  The slot is composed into `ocean_sea_ice_t%cice` but is never
-   !! initialised unless `scheme = "cice"` is selected; under `scheme = "sis2"` nothing here is
-   !! allocated, mapped or registered.
+   !! Aggregates are not restart state: after a warm start they hold `init` values, so the driver calls
+   !! `ice_update_state(.true.)` after `enter_data`. Ghost aggregates are valid only with `include_ghosts`.
    !!
-   !! **Device lifecycle** (`mem:separate`): `enter_data` maps the COMPONENT arrays (never the aggregate
-   !! type, whose allocatable descriptors an aggregate update would overwrite) and the parameter bundle
-   !! `p` ONCE (all scalars).  Kernels reach `p` ONLY by receiving a sub-object as a dummy argument
-   !! (`st%p%c`), never by writing `this%p%c%rhoi` inside a `do concurrent` (that would implicitly copy
-   !! the whole parent); the parent aggregate must never be mapped later (its `p` sub-object is already
-   !! present: "partially present").  Persistent state, the aggregates and `ice_err` are `copyin` (host
-   !! initialised or restart-seeded first); the start-of-step copies are `copyin` (host zeros until
-   !! `ice_save_init` writes them).  `exit_data` copies the persistent state and aggregates back and
-   !! deletes the rest.
-   !!
-   !! **Aggregates and warm starts (for the driver).**  `aice0, aice, vice, vsno` are NOT restart state:
-   !! after a warm-start read they arrive as the `init` values (0, 0, 0, `aice0 = 1`), so the driver
-   !! must call `ice_update_state(.true.)` after `enter_data` before anything reads them.  Otherwise
-   !! `ice_update_state` is called only at two sites per step (after the thermodynamics and at the close
-   !! of the step): `aice0` is STATE through transport, so rebuilding it elsewhere would overwrite the
-   !! transport result.  A ghost aggregate holds the aggregate of its own ghost state only when
-   !! `include_ghosts = .true.`; otherwise ghosts need a halo exchange before anything reads them.
-   !!
-   !! **Restart.**  `ice_cice_register_restart` (module `rdb_ice_restart_register`, ocean layer: the
-   !! registry type is not in the ice core) adds the persistent arrays under the v2 tags (`ice_aicen`,
-   !! `ice_vicen`, `ice_vsnon`, `ice_Tsfcn`, and the rank-4 arrays as rank-3 slices `ice_qicen_k<n>`,
-   !! `ice_sicen_k<n>`, `ice_qsnon_k<n>`), all optional, plus the version scalar `ice_state_version`
-   !! (= `ICE_STATE_VERSION`, 2: Icepack layout; the SIS2 state is version 1 and carries
-   !! `ice_part_size`).  Full local arrays (ghosts included) are written.  Because every entry is
-   !! `optional`, a SIS2 file read under `scheme = "cice"` would silently cold-start;
-   !! `rdb_ice_cice_restart` (`ice_cice_restart_resume`) decides v2 read / SIS2 convert / cold start /
-   !! refuse from `reg%entry_found`.  The structure scalars `ice_ncat`, `ice_nilyr`, `ice_nslyr` are
-   !! written with the v2 tags and compared on read.  This slot adds 1 + 4 + 2*nilyr + nslyr + 3 entries
-   !! (23 at nilyr = 7, 25 at the maximum nilyr = 8, scalars included) against
-   !! `MAX_RESTART_ENTRIES = 256` in `rdb_ocean_restart`.
+   !! Restart: `ice_cice_register_restart` adds the persistent arrays under v2 tags, all `optional`, so
+   !! `ice_cice_restart_resume` decides v2 read / SIS2 convert / cold start / refuse, since a SIS2 file
+   !! would otherwise silently cold-start.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_ice_params, only: ice_params_t
@@ -384,20 +348,13 @@ contains
    end subroutine ice_update_state
 
    subroutine ice_state_seed_uniform(this, aice_in, hi, hs, Tsfc, Tf, ierr)
-      !! Seed every cell (ghosts included) with one uniform slab: concentration
-      !! `aice_in`, mean ice thickness `hi` [m] and snow depth `hs` [m] over the
-      !! ice, surface temperature `Tsfc` [degC], ocean freezing point `Tf` [degC]
-      !! at the ice base.  The slab goes into the category whose bounds contain
-      !! `hi`; profiles are documented in `rdb_ice_seed`.  `ierr` is `ICE_SEED_*`.
+      !! Seed every cell (ghosts included) with one uniform slab: concentration `aice_in`, mean ice
+      !! thickness `hi` [m], snow depth `hs` [m], surface temperature `Tsfc` [degC], freezing point `Tf`
+      !! [degC]. The slab goes into the category whose bounds contain `hi`. `ierr` is `ICE_SEED_*`.
       !!
-      !! HOST code, by design: it runs once at setup, evaluates a few column
-      !! profiles and broadcasts them, so a kernel would add a launch and a
-      !! device-presence requirement for nothing.  Called before `enter_data` the
-      !! copyin carries the values up; called on a mapped slot it follows the host
-      !! write with `!$acc update device` of the COMPONENT arrays.  The aggregates
-      !! are set here on the host from the closed forms (`aice = aice_in`, ...), so
-      !! no device kernel is needed to make the slot consistent.  Not `pure`: the
-      !! device update is a directive.
+      !! Host code by design (runs once at setup). Before `enter_data` the copyin carries the values up;
+      !! on a mapped slot the host write is followed by `!$acc update device` of the component arrays.
+      !! The aggregates are set on the host from the closed forms. Not `pure`.
       type(ice_cice_state_t), intent(inout) :: this
       real(wp), intent(in) :: aice_in, hi, hs, Tsfc, Tf
       integer, intent(out) :: ierr

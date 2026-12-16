@@ -1,77 +1,27 @@
 !! Ocean -> ice import of the CICE-port sea ice (roundabout-original).
 module rdb_ice_import_ocean
-   !! `ice_import_ocean` builds, once per ICE step, the per-cell ocean inputs the
-   !! ice thermodynamics reads :
+   !! `ice_import_ocean` builds, once per ICE step, the per-cell ocean inputs of the ice thermodynamics:
+   !! `sst` [degC] and `sss` [ppt] of the FIRST LIVE layer; `sss_ocn` [psu, ocean convention], the
+   !! reference of the virtual-salt adapter; `Tf` [degC], the ice's linear freezing point
+   !! `-depressT*sss` (honours `tfrz_option`; the ocean's EOS liquidus is not reconciled with it);
+   !! `frzmlt` [W m-2], the melt-potential provider's signed field, copied. Owned cells only.
    !!
-   !! | field | unit | meaning |
-   !! |---|---|---|
-   !! | `sst` | degC | surface temperature of the FIRST LIVE layer (ice-boundary convention) |
-   !! | `sss` | ppt | surface salinity of that layer (ice-boundary convention) |
-   !! | `sss_ocn` | psu, ocean convention | the same salinity as the OCEAN's tracer carries it: the reference of the virtual-salt adapter |
-   !! | `Tf` | degC | the ICE-side freezing point `-depressT*sss` (`ice_sea_freezing_temperature`, so `tfrz_option` is honoured) |
-   !! | `frzmlt` | W m-2 | the melt-potential provider's signed field, copied (see below) |
+   !! **First live layer.** The scan starts at `k_top` and moves DOWN (`rdb_vl_first_live`), so a
+   !! top layer that collapsed at run time hands over no water it no longer holds. Under `cons_abs`,
+   !! `sst`/`sss` are converted from CT/SR to potential temperature and Practical Salinity.
    !!
-   !! **First live layer.**  Under the bottom-up convention the surface is `k_top`
-   !! (`ms%k_top`, `nz` off a rigid top) and the scan moves DOWN from it
-   !! (`rdb_vl_first_live`), so a top layer that collapsed at run time does not
-   !! hand the ice the water it no longer holds.  Under `cons_abs` the ocean
-   !! carries Conservative Temperature and Reference Salinity; `sst`/`sss` are
-   !! converted to potential temperature and Practical Salinity exactly as the
-   !! basal-flux seam does (`pt_from_ct`, `sp_from_sr`), `sss_ocn` is NOT.
+   !! **Cadence.** `frzmlt = bank/dt`. Under `scheme = "cice"`, `add_new_ice` zeroes the bank where
+   !! `frzmlt > 0`, so the provider must run EVERY ice step, before this import, with the ice `dt`;
+   !! at thermo cadence it would re-form the same ice on every ice step.
    !!
-   !! **Two freezing points, kept apart.**  `Tf` is the ice's linear liquidus.
-   !! The ocean's frazil clamp and the melt potential use the EOS liquidus; the
-   !! import does not reconcile them (the ice side clamps).
+   !! **Melt cap over a thermo window.** The ocean is debited only at the hand-off, so the melt side
+   !! is capped by heat the window already took: `MP_eff = max(0, MP + t_acc*min(acc_fhocn, 0))`,
+   !! `MP = -frzmlt*dt`, `frzmlt_eff = -MP_eff/dt`. The freezing side is untouched, and at `t_acc = 0`
+   !! the result is bitwise the copied `frzmlt`.
    !!
-   !! **`frzmlt` cadence and dt contract.**  `frzmlt` is a RATE only over the
-   !! window the provider divided by: `frzmlt = bank/dt` with `dt` the interval
-   !! the frazil bank accumulated over.  The `scheme = "cice"` ice steps EVERY
-   !! outer step and `add_new_ice` zeroes the bank where `frzmlt > 0`, so the
-   !! provider (`ice_melt_potential`) must be called EVERY ice step, immediately
-   !! before this import, with `dt` = the ice step; a provider left at thermo
-   !! cadence would hand `add_new_ice` the same bank again on every ice step of
-   !! the window (the ice formed twice).  The import only copies: it does not
-   !! know the cadence, so the call order is the caller's obligation
-   !! (provider -> import -> ice step: the `ocean_import` hook of `rdb_ice_cice_hooks`).  Ghosts are filled
-   !! by neither: every field here is valid on OWNED cells only.
-   !!
-   !! **Melt-potential cap over a thermo window.**  The ice steps every outer
-   !! step but the ocean is debited only at the thermo hand-off, so with N ice steps per
-   !! window the same upper-ocean heat would be offered N times (up to N x the available
-   !! heat could be drawn).  When the averager's OPEN window is passed (`avg`, `dt`) the
-   !! melt side is capped: `MP_eff = max(0, MP + t_acc*min(acc_fhocn, 0))` with
-   !! `MP = -frzmlt*dt` the offered potential [J m-2] (`dt` = the provider's step = the
-   !! ice step), `t_acc` the seconds already accumulated and `acc_fhocn` the window-mean
-   !! heat flux so far, so heat the ice already took this window is not offered again;
-   !! `frzmlt_eff = -MP_eff/dt`.  The freezing side (`frzmlt > 0`, the bank) is never
-   !! touched.  At the first step of a window `t_acc = 0`, the cap is skipped and the
-   !! result is BITWISE the copied `frzmlt`.  A non-finite `acc_fhocn` poisons the cell.
-   !!
-   !! **Engine contract (scheme select).**  The engine must `select case` on the scheme:
-   !! the SIS2 branch keeps its thermo-cadence provider call and `ice_frazil_uptake`, the
-   !! CICE branch calls provider -> import every ice step.  The two branches never run
-   !! together (two spenders of the one frazil bank, two providers of `frzmlt`).  The
-   !! bank fills every outer step, the provider reads it every ice step with the ice `dt`, and the
-   !! new-ice driver zeroes it.
-   !!
-   !! **Land, dry, vanished.**  A land cell, or a wet cell with no live layer,
-   !! gets `sst = sss = sss_ocn = Tf = frzmlt = 0` (no drive: `sst - Tf = 0`).
-   !!
-   !! **Non-finite input.**  A non-finite `h` at the surface start layer, a
-   !! non-finite `T`/`S` of the chosen layer, a non-finite `frzmlt` on a wet cell,
-   !! or an unknown `tfrz_option` sets `ICE_ERR_NONFINITE` in the cell's ice error
-   !! word and writes NaN to every output of that cell (never a plausible
-   !! value).
-   !!
-   !! **Not imported here.**  The ocean surface velocity and the sea-surface tilt
-   !! the dynamics needs live on FACES and are consumed by the EVP prep (`uocnE/N`
-   !! in `rdb_ice_evp_c`), which `rdb_ice_dyn_c` owns; the thermodynamics
-   !! needs only the five fields above.
-   !!
-   !! **Lifecycle.**  `ice_ocean_in_t%init` allocates (zero); `enter_data` maps the
-   !! COMPONENT arrays with `copyin`; nothing here is restart state (recomputed
-   !! at the start of every ice step).  The slot exists only under the CICE-port scheme;
-   !! under `scheme = "sis2"` nothing is allocated, mapped or counted.
+   !! **Land, dry, vanished.** Such a cell gets `sst = sss = sss_ocn = Tf = frzmlt = 0`.
+   !! **Non-finite input** (surface `h`, `T`, `S`, `frzmlt`, unknown `tfrz_option`) sets
+   !! `ICE_ERR_NONFINITE` and writes NaN to every output of the cell.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp, H_VANISHED

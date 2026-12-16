@@ -69,20 +69,12 @@ contains
    pure subroutine ice_frazil_accumulate_impl(c_T, c_S, h_layer, wet_mask, &
                                               frazil_heat, heat_budget_frazil, &
                                               eos, nghost, nz, nx, ny)
-      !! Device kernel over PHYSICAL surface cells (ghosts excluded: wall ghosts are inert and seam ghosts
-      !! are rebuilt by the wrap / exchange, so clamping them would double-count the bank in any area
-      !! integral).  Per wet cell at k = nz:
-      !!
-      !!   T = c_T,  S = c_S,  T_f = eos_freezing_point(S, 0)
-      !!   (OCEAN side: under `ts_convention = "cons_abs"` T, S, T_f are CT, SA and the CT liquidus, no
-      !!   conversion here; `Cp` is `eos%c_p`, `[ocean.eos] c_p`, default 3992.)
-      !!   if T < T_f:  frazil_heat += ρ·Cp·h·(T_f − T)  and
-      !!                c_T = T_f   (exact clamp)
-      !!
-      !! Surface pressure p = 0 (as the surface-flux kernels; the in-situ layer-centre depression over
-      !! h_surf/2 is O(1 mK) and ignored, matching MOM6's p=0 surface-frazil evaluation).  Vanished
-      !! columns (`h <= H_VANISHED`) and land (`wet_mask = 0`) are skipped.  The conditional write uses an
-      !! inner `if`, NOT a `do concurrent` mask header (masked DC headers fail tools/dc_audit.py --strict).
+      !! Device kernel over PHYSICAL surface cells (ghosts excluded: their wrap / exchange rebuilds
+      !! them, so clamping them would double-count the bank). Per wet cell at `k = nz`, with
+      !! `T_f = eos_freezing_point(S, 0)`: if `T < T_f`, `frazil_heat += rho*Cp*h*(T_f - T)` and
+      !! `c_T = T_f`. Under `cons_abs` T, S, T_f are CT, SA and the CT liquidus, with no conversion.
+      !! Surface pressure is 0 (as the surface-flux kernels). Vanished columns and land are skipped.
+      !! The conditional write is an inner `if`, not a `do concurrent` mask header (`dc_audit.py --strict`).
       integer, intent(in) :: nghost, nz, nx, ny
       real(wp), intent(inout) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)
@@ -157,39 +149,16 @@ contains
                                                      frazil_heat, heat_budget_frazil, &
                                                      eos, pressure_dependent, reclaim, &
                                                      nghost, nz, nx, ny)
-      !! Device kernel, one thread per PHYSICAL wet column, serial in k, scalars only.  T, S, T_f are CT,
-      !! SA and the CT liquidus under `cons_abs` (potential T/practical S otherwise); `hc = rho c_p h`
-      !! with `rho = RHO_WATER`, `c_p = eos%c_p` (the heat weight of the surface-only kernel and the
-      !! console `src` term).
-      !!
-      !! Pressure.  With `pressure_dependent`, the layer-centre pressure
-      !! is `p_k = g rho0 (sum_{m>k} h_m + h_k/2)` (Pa, surface pressure
-      !! zero, `rho0 = eos%rho0`), summed top-down exactly as
-      !! `p = g rho0 h_nz/2`, then `+= g rho0 (h_{m+1} + h_m)/2`.
-      !! Otherwise p = 0.
-      !!
-      !! 1. Reclaim (`reclaim`).  If the bank `F = frazil_heat > 0` and the
-      !!    surface layer is above its T_f: with `hc` of the surface
-      !!    layer, `F <= hc (T - T_f)` cools it by `F/hc` and zeroes F;
-      !!    otherwise `F -= hc (T - T_f)` and `T = T_f`.
-      !! 2. Bottom-up sweep (k = 1 bed ... nz surface) with a carry
-      !!    `c = 0` (J/m2).  A layer is visited when `T < 1 degC` (the
-      !!    cheap pre-check; every liquidus used is below that) or `c > 0`.
-      !!    A VANISHED layer (`h <= H_VANISHED`, the project dynamic-vanish
-      !!    threshold; layers at `h <= H_DIV_EPS` are skipped outright)
-      !!    can only freeze: `T < T_f` adds `hc (T_f - T)` to c and sets
-      !!    `T = T_f`.  Any other layer, if `c + hc (T_f - T) < 0` (warm
-      !!    enough to absorb the carry), cools by `c/hc` and zeroes c;
-      !!    else `c += hc (T_f - T)` and `T = T_f`.  Frazil formed at depth
-      !!    therefore rises and is re-melted by warmer layers above; only
-      !!    what survives the top leaves the column.
-      !! 3. Hand-off.  `F += c` (J/m2, positive = heat the ice model must
-      !!    spend, same sign and units as the surface-only kernel).
-      !!
-      !! Conservation.  The OCEAN heat change of the column is exactly
-      !! `c_final - F_reclaimed` (J/m2); the kernel accumulates the true
-      !! `sum(h·Delta c_T)` (K.m) into `heat_budget_frazil`, so the
-      !! console `src` term (`rho * budget`) matches the bank change.
+      !! Device kernel, one thread per PHYSICAL wet column, serial in k. T, S, T_f are CT, SA and the CT
+      !! liquidus under `cons_abs` (potential T, practical S otherwise). `hc = rho c_p h`.
+      !! Pressure: with `pressure_dependent`, layer-centre `p_k = g rho0 (sum_{m>k} h_m + h_k/2)`; else 0.
+      !! 1. Reclaim: if the bank `F > 0` and the surface layer is above `T_f`, it cools by `F/hc` (or
+      !!    to `T_f` with F reduced), so the bank is spent against surface warmth first.
+      !! 2. Bottom-up sweep, carry `c` (J/m2). A VANISHED layer (`h <= H_VANISHED`) can only freeze;
+      !!    warmer layers absorb the carry, so frazil formed at depth is re-melted above. `H_DIV_EPS`
+      !!    layers are skipped.
+      !! 3. Hand-off `F += c` (J/m2, positive = heat the ice must spend). The column's ocean heat change
+      !!    is `c_final - F_reclaimed`; `heat_budget_frazil` accumulates `sum(h*Delta c_T)` for `src`.
       integer, intent(in) :: nghost, nz, nx, ny
       real(wp), intent(inout) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)

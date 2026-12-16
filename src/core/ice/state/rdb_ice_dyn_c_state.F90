@@ -1,56 +1,29 @@
 module rdb_ice_dyn_c_state
-   !! State slot of the C-grid EVP dynamics running under the SIS2-derived ice state
-   !! (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, CICE6 port D9.2).  Roundabout-original; no upstream code.
+   !! State slot of the C-grid EVP dynamics (`[ocean.ice_dyn] dyn_scheme = "cice_c"`, CICE6 port) under the
+   !! SIS2-derived ice state. Under the default `"sis2_c"` it is never initialised, so the default is
+   !! bit-identical. Under `"cice_c"` it holds, allocated and mapped once (component arrays only):
+   !!   * the solver work type `w` (`ice_evp_c_work_t`: T stresses, corner stress, masks, scratch);
+   !!   * the coupling inputs at E and N (`fcorE`, `strairxE`, `uocnE`, `vocnE`, ...), rebuilt each step;
+   !!   * `strocnT_x/y`, ice-ocean stress per ICE area at T (restart state). OWNED cells only: the ghost
+   !!     ring is not refreshed and `wE`/`wN` are exchanged fold-blind, right only for the west/south
+   !!     reads of `dync_strocnt_impl`;
+   !!   * `ice_err`, the per-cell error words of the step;
+   !!   * `emask_r/nmask_r`, real mirrors of the face ice masks (restart state: they set the start
+   !!     velocity of a newly covered face).
    !!
-   !! Under the default `dyn_scheme = "sis2_c"` this type is never initialised: nothing is allocated,
-   !! mapped or registered for restart, so the default is bit-identical.  Under `"cice_c"` it holds,
-   !! allocated once and mapped once (component arrays only), everything the C-grid solver of
-   !! `rdb_ice_evp_c` carries or needs between two outer steps:
+   !! `ice_cgrid_metrics_t` lives in `ocean_state_t%ice_cgrid`; ice velocity is `u_ice`/`v_ice`.
    !!
-   !!   * the solver work/state type `w` (`ice_evp_c_work_t`: the T stresses, the corner stress, the
-   !!     ice masks and the per-step scratch),
-   !!   * the coupling inputs at E and N (`fcorE`, `strairxE`, `ss_tltxE`, `uocnE`, `vocnE`, ...:
-   !!     rebuilt every step by `rdb_ice_dyn_c`),
-   !!   * `strocnT_x/y`, the ice-ocean stress per ICE area at T (restart state, read one step late by
-   !!     the basal heat flux; OWNED cells only valid: the ghost ring is not refreshed, and its input
-   !!     `wE`/`wN` is exchanged FOLD-BLIND, as a centre field, which is right only for the
-   !!     west/south reads of `dync_strocnt_impl`; a ghost consumer must use the face-pair fold
-   !!     semantics) and the per-ice-area face stress it is built from,
-   !!   * `ice_err`, the per-cell error words of the step (`rdb_ice_errors`),
-   !!   * `emask_r/nmask_r`, the real-valued mirror of the two face ice masks (restart state: the
-   !!     logical masks of `w` decide the start velocity of a newly covered face, so a bit-exact
-   !!     restart carries them).
+   !! Restart: registered `optional` under `"cice_c"` only (`stresspT`, `stressmT`, `stress12U`, the mask
+   !! mirrors, `strocnT_x/y`). `ice_dyn_scheme_id` is registered too, so a checkpoint from another core
+   !! is REFUSED on read.
    !!
-   !! The C-grid metric set `ice_cgrid_metrics_t` is NOT here: its module reaches the ocean halo and so
-   !! the configuration, which this slot (a component of the ice slot read by the configuration) cannot
-   !! depend on.  It lives in `ocean_state_t%ice_cgrid`.  The ice velocity is `ocean_sea_ice_t%u_ice` /
-   !! `v_ice` (the face arrays the transport reads), not held here.
+   !! Implicit drag (`implicit_ocean_drag` latched): `lam_u/uref_u/lam_v/uref_v` carry `lambda =
+   !! a*Cw*cos(w)*|u_ocn - u_ice|` [m/s] and the ocean velocity the ice saw, on the ocean faces. Restart
+   !! state (optional): a file without them resumes with `lambda = 0`. Allocated ONLY when latched, so
+   !! allocation status separates "absent" from "zero".
    !!
-   !! **Restart.**  Registered `optional` by `ocean_state_build_restart_registry` under
-   !! `dyn_scheme = "cice_c"` only: `stresspT`, `stressmT`, `stress12U` (whole arrays, ghost rings
-   !! included, so no exchange is needed after the read), the two mask mirrors and `strocnT_x/y`.
-   !! `zetax2T`, `etax2T` and every per-step scratch are recomputed.  The scalar `ice_dyn_scheme_id` (1)
-   !! is registered with them: a checkpoint written under another core is REFUSED on read instead of
-   !! resuming half-mixed.
-   !!
-   !! **Implicit ice-ocean drag.**  When `implicit_ocean_drag` is latched, the four
-   !! face arrays `lam_u/uref_u/lam_v/uref_v` carry the drag rate
-   !! `lambda = a*Cw*cos(w)*|u_ocn - u_ice|` [m/s] of the EVP's last iterate and the ocean
-   !! velocity the ice saw, on the ocean faces (`E(i,j)` is u-face `i+1`, `N(i,j)` is
-   !! v-face `j+1`).  The ocean's vertical friction solve of the NEXT step reads them, so
-   !! they are restart state (optional tags): a file without them resumes with `lambda = 0`,
-   !! that is ONE explicit step.  They are allocated ONLY when the flag is latched, which is
-   !! how every consumer tells "absent" from "zero" (an unallocated actual is an absent
-   !! optional).  The latch (like `enable`) is set by `ocean_state` before `init`.
-   !!
-   !! **Notes.**  Open ocean boundaries are land for the ice (wall or periodic edges only).  The tilt
-   !! force uses `sum_k h_layer - b`, plus `p_surf/(rho0 g)` when the ice loads the surface.  The ice
-   !! strength is the Hibler (1979) strength of the aggregates (`kstrength = 0`, `strength = Pstar vice
-   !! exp(-Cstar (1 - aice))`), because the SIS2-derived state has no CICE category arrays for the
-   !! Rothrock strength; the ice and snow masses use the SIS2 densities so the mass seen by the
-   !! dynamics is the mass of the state.
-   !!
-   !! Roundabout-original; no upstream code.
+   !! Open ocean boundaries are land for the ice (wall or periodic edges only). Ice strength is Hibler
+   !! (1979) on the aggregates (`kstrength = 0`), since this state has no category arrays for Rothrock.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_mem_report, only: arr_bytes

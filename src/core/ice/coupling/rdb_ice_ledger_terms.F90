@@ -1,47 +1,25 @@
 !! The named-term conservation ledger of the CICE-port sea ice (roundabout-original).
 module rdb_ice_ledger_terms
-   !! `ice_term_ledger_t` records each ice step's mass, salt and enthalpy
-   !! changes by stage against its sources and ocean-ward fluxes. Totals over
-   !! owned cells are `M = sum A*(rhoi*vice+rhos*vsno)`,
-   !! `S = sum A*rhoi*vice*Sref*1e-3`, and
-   !! `E = sum A*(sum(qice*vicen/nilyr)+sum(qsno*vsnon/nslyr))`.
-   !! Enthalpy is relative to fresh liquid water at 0 degC (Bitz and
-   !! Lipscomb, 1999); ice and snow values are negative. Icepack signs apply:
-   !! `fresh`, `fsalt`, `fhocn` are positive into the ocean, `fswthru` is
-   !! positive down, and `evap > 0` is condensation.
+   !! `ice_term_ledger_t` records each ice step's mass, salt and enthalpy changes by stage, against
+   !! their sources and ocean-ward fluxes. Owned-cell totals: `M = sum A*(rhoi*vice+rhos*vsno)`,
+   !! `S = sum A*rhoi*vice*Sref*1e-3`, `E = sum A*(sum(qice*vicen/nilyr)+sum(qsno*vsnon/nslyr))`.
+   !! Enthalpy is relative to fresh liquid water at 0 degC (Bitz and Lipscomb, 1999); ice and snow
+   !! enthalpies are negative. Icepack signs: `fresh`, `fsalt`, `fhocn` positive into the ocean,
+   !! `fswthru` positive down, `evap > 0` condensation.
    !!
-   !! Stages (`ICE_LT_*`) are `therm1`, `remap`, `newice`, `lateral`,
-   !! `cleanup`, `dynamics`, `transport`, and `ridging`. Dynamics changes
-   !! velocity only; transport includes post-transport cleanup and remap
-   !! clipping; cleanup and post-ridging zaps are booked through the ocean
-   !! fluxes. For example, `dM = [snow+rain+evap]_ext - dt*sum(A*dfresh)`,
-   !! `dS = -dt*sum(A*dfsalt)`, and
-   !! `dE = [lw_in-snow_enth+atm_rad+atm_lat+frz_lat]_ext -
-   !! dt*sum(A*(dfhocn+dfswthru))`. New ice has
-   !! `frz_lat = -rhoi*Lfresh*dt*sum(A*frazil_vol)` (Bitz and Lipscomb,
-   !! 1999). Per stage, `res = dstate - (sources - ocean-ward fluxes)` and
-   !! relative residual is `abs(res)/scale`, with `scale` the sum of absolute
-   !! terms. Mass and salt should close to round-off; therm1 heat includes
+   !! Stages (`ICE_LT_*`): `therm1`, `remap`, `newice`, `lateral`, `cleanup`, `dynamics`,
+   !! `transport`, `ridging`. Per stage, `res = dstate - (sources - ocean-ward fluxes)` and the
+   !! relative residual is `abs(res)/scale`. Mass and salt close to round-off; therm1 heat includes
    !! the vertical solver tolerance `ICE_FERRMAX`.
    !!
-   !! The remap clip record accounts for area clipped in `[-puny,0)` and
-   !! tracer content dropped when new area or its parent is zero. Its
-   !! transport sinks are `clip_w = -(rhoi*vice+rhos*vsno)`,
-   !! `clip_s = -rhoi*vice*Sref*1e-3`, and
-   !! `clip_h = -(eice+esno-rhos*Lfresh*vsno)`; upwind has no such record.
-   !! A thin-snow reset to `-rhos*Lfresh` before the thermodynamic energy
-   !! check is reported as `snow_reset`, not booked or subtracted. Since the
-   !! virtual-salt hand-off gives the ocean no water, its `cp*T*dM`
-   !! reference-enthalpy term is not included.
+   !! Remap clipping is booked in a separate clip record (`ice_led_clip_*`). Thin-snow resets to
+   !! `-rhos*Lfresh` are reported as `snow_reset`, not booked. The virtual-salt hand-off gives the
+   !! ocean no water, so its `cp*T*dM` reference-enthalpy term is omitted.
    !!
-   !! Opt-in via `[ocean.ice] ledger`; off, the observer leaves the run
-   !! bit-identical. EFP reproducing sums (Hallberg and Adcroft, 2014) make
-   !! local probes order-independent. At `end_step`, one collective combines
-   !! rank-local bins and poison counters, then forms global residuals; call
-   !! it at the same points on every rank. Cumulative residuals, scales,
-   !! clip/zap and snow-reset totals, worst relative residuals, and step
-   !! count are optional restart scalars. `ice_led_clip_*` names the global
-   !! clip record; files written with the ledger off restart them at zero.
+   !! Opt-in via `[ocean.ice] ledger`; off, the observer leaves the run bit-identical. Local bins are
+   !! reduced by one EFP collective at `end_step` (Hallberg and Adcroft, 2014), so every rank must call
+   !! it at the same points. Cumulative residuals, clip/zap and snow-reset totals, worst residuals and
+   !! the step count are optional restart scalars; files written with the ledger off restart at zero.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
