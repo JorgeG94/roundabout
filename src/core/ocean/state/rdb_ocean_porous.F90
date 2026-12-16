@@ -2,95 +2,29 @@
 module rdb_ocean_porous
    !! Adcroft (2013) three-parameter porous-barrier fit for the ocean C-grid dyn-core.
    !!
-   !! A model face is a straight segment of length `dy_cu` (u-face) or `dx_cv` (v-face), but the
-   !! real seafloor along that segment is not flat: a strait or a sill leaves only PART of the
-   !! segment open at a given depth.  Porous barriers replace the binary open/closed face with a
-   !! depth-dependent OPEN FRACTION, so a deep sill blocks the bottom layers while the surface
-   !! layers stay fully open.  The face stays a single C-grid degree of freedom; only the
-   !! transport width narrows.
+   !! Each face width is narrowed by a depth-dependent OPEN FRACTION, so a deep sill blocks the
+   !! bottom layers while the surface stays open. The face stays one C-grid degree of freedom.
    !!
-   !! The along-face seafloor is summarised by three numbers per face, all TOPOGRAPHIC HEIGHTS
-   !! (positive up, negative below the sea surface) so they compare directly against interface
-   !! heights.  NOTE the ocean path's `barotropic%b` has the opposite sign, a reference column
-   !! DEPTH positive down (`SSH = sum(h_layer) - b`), so the caller negates it once when filling
-   !! `metrics%por_bed`:
-   !!   * `d_min` - deepest along-face point (most negative),
-   !!   * `d_max` - shallowest along-face point (least negative),
-   !!   * `d_avg` - mean along-face height, `d_min <= d_avg <= d_max`.
+   !! Per face, three TOPOGRAPHIC HEIGHTS (positive up): `d_min` (deepest along-face point),
+   !! `d_max` (shallowest) and `d_avg` (mean). The caller negates `barotropic%b` (a depth).
    !!
-   !! Adcroft's fit picks the one-parameter family of monotone profiles that reproduces exactly
-   !! those three numbers.  With
-   !!   `m    = (d_avg - d_min) / (d_max - d_min)`   (nondim, in [0,1])
-   !!   `zeta = (eta   - d_min) / (d_max - d_min)`   (nondim)
-   !!   `a    = (1 - m) / m`
-   !! the OPEN WIDTH FRACTION at an interface of height `eta` is
-   !!   `w(eta) = 0`                        for `eta <= d_min`,
-   !!   `w(eta) = zeta**(1/a)`              for `m < 1/2`,
-   !!   `w(eta) = zeta`                     for `m = 1/2`,
-   !!   `w(eta) = 1 - (1 - zeta)**a`        for `m > 1/2`,
-   !!   `w(eta) = 1`                        for `eta > d_max`,
-   !! and its vertical integral from the bottom (units of length) is
-   !!   `A(eta) = 0`                                      `eta <= d_min`,
-   !!   `A(eta) = (d_max-d_min) * (1-m) * zeta**(1/(1-m))`   `m < 1/2`,
-   !!   `A(eta) = (d_max-d_min) * 0.5*zeta*zeta`             `m = 1/2`,
-   !!   `A(eta) = (d_max-d_min) * (zeta - m + m*(1-zeta)**(1/m))`  `m > 1/2`,
-   !!   `A(eta) = eta - d_avg`                             `eta > d_max`.
-   !! `dA/d(eta) = w(eta)` identically, and both branches join continuously at `eta = d_max`
-   !! where `A = (d_max-d_min)*(1-m)`.
+   !! With `m = (d_avg - d_min)/(d_max - d_min)`, `zeta = (eta - d_min)/(d_max - d_min)` and
+   !! `a = (1 - m)/m`, the open width fraction at interface `eta` is `zeta**(1/a)` for `m < 1/2`,
+   !! `zeta` for `m = 1/2`, `1 - (1 - zeta)**a` for `m > 1/2`, clamped to 0 below `d_min` and 1
+   !! above `d_max`.
    !!
-   !! The LAYER-AVERAGED open AREA fraction of layer `k`, whose lower and upper interfaces sit at
-   !! face heights `eta_lo` / `eta_hi`, is the mean of `w` over the layer, obtained exactly from
-   !! the cumulative integral:
-   !!   `por_face_area(k) = min(1, (A(eta_hi) - A(eta_lo))/(eta_hi - eta_lo))`
-   !! with a zero fallback for a vanishing layer.  It multiplies the face width in the transport:
-   !! `uh = u * h_face * dy_cu * por_face_area_u`.
+   !! Reference: Adcroft (2013), Ocean Modelling 67, 13-27; layer averaging follows MOM6.
    !!
-   !! Reference: Adcroft, A. (2013), "Representation of topography by porous barriers and
-   !! objective interpolation of topographic data", Ocean Modelling 67, 13-27.  The discrete
-   !! layer-averaging and the eta-at-velocity interpolation options follow MOM6's
-   !! `MOM_porous_barriers`; the implementation is re-derived from the paper's fit.
+   !! SUBGRID CAVEAT. `POROUS_SOURCE_RESOLVED` takes min/max/mean of the resolved bathymetry at two
+   !! corners and the midpoint: along-face slope only, not subgrid structure. Graded narrowing needs
+   !! `source="file"`; `POROUS_SOURCE_FILE` fails loud (no backend).
+   !!   * A seafloor uniform along the face gives `d_max <= d_min`: the face stays FULLY OPEN.
+   !!   * A corner counts only if its four-cell stencil is all wet, so land cannot pull `d_max` up.
    !!
-   !! SUBGRID DATA CAVEAT.  The fit needs min/max/mean of the HIGH-RESOLUTION seafloor along each
-   !! face, a statistic that can only come from a bathymetry dataset finer than the model grid
-   !! (MOM6 reads an offline-generated `topog_edge.nc`).  The available source is
-   !! `POROUS_SOURCE_RESOLVED`: min/max/mean of the RESOLVED bathymetry sampled at three
-   !! along-face points (south corner, midpoint, north corner for a u-face).  That is a genuine
-   !! along-face statistic of the data at hand, NOT true subgrid information: it captures
-   !! along-face slope but cannot see structure below the grid scale.  `POROUS_SOURCE_FILE` is
-   !! the MOM6-parity path and fails loud (no file-forcing backend; the barotropic wave-drag
-   !! `form="file"` is gated the same way).
+   !! Layers at or below `H_VANISHED` (1.5e-4 m) get `por = 0`; MOM6's `Angstrom_Z` is 1e-10 m.
    !!
-   !! WHAT THE PROXY ACTUALLY DOES.  All three samples are CELL-CENTRE AVERAGES, so the statistic
-   !! only sees variation ALONG the face.
-   !!   * Bathymetry uniform ALONG the face (a ridge or shelf break running parallel to it, the
-   !!     common case) collapses all three samples onto one value.  The fit would then be a STEP
-   !!     at the two-cell mean height: a hard wall on every layer below it, on a face the grid
-   !!     already resolves as open.  That wall is manufactured by the fill routine, not
-   !!     information, so `porous_update_face_areas` treats a DEGENERATE face (`d_max <= d_min`)
-   !!     as FULLY OPEN and blocks nothing.  A flat seafloor is the same degenerate case, which
-   !!     makes the resolved source a literal no-op on a flat basin.
-   !!   * Where the bathymetry DOES vary along the face, the narrowing is set by the spread of the
-   !!     three corner-mean samples.  A face whose along-face spread is small compared with the
-   !!     water depth still yields a near-step over that narrow spread.  Genuinely graded
-   !!     narrowing needs real subgrid data (`source="file"`).
-   !!
-   !! WET-CELL GATING.  A corner sample averages four cells; if any is LAND its elevation would
-   !! pull `d_max` up and manufacture blockage on a face the grid resolves as fully open.
-   !! `porous_fill_stats_resolved` therefore drops a corner sample whose four-cell stencil is not
-   !! entirely wet, falling back to the two-cell face midpoint for that sample.
-   !!
-   !! VANISHING-LAYER THRESHOLD.  A layer whose face thickness is at or below `H_VANISHED`
-   !! (1.5e-4 m) is given `por = 0`.  MOM6 uses `Angstrom_Z` (1e-10 m), so a layer between the two
-   !! thresholds gets a real open fraction there and zero here; `por_col` (the column-integrated
-   !! fraction the barotropic width carries) is the thickness-weighted mean of the per-layer
-   !! fractions only over the NON-vanished layers.  `H_VANISHED` is the repo-wide dynamic-vanish
-   !! constant (`rdb_constants`), not a porous-barrier choice.
-   !!
-   !! NOT NARROWED.  `areaCu` / `areaCv` keep their full geometric value: only the TRANSPORT
-   !! widths are narrowed (`dy_cu` / `dx_cv` per layer and `dy_cu_bt` / `dx_cv_bt` for the
-   !! barotropic mode).  The barotropic Coriolis and KE terms therefore combine a narrowed
-   !! transport with an un-narrowed cell area, as in MOM6; keep that in mind reading a BT energy
-   !! budget under a strong barrier.
+   !! NOT NARROWED. `areaCu` / `areaCv` keep their full geometric value; only transport widths
+   !! narrow, so BT Coriolis and KE pair a narrowed transport with an un-narrowed area (as in MOM6).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    use rdb_safe_math, only: safe_pow
@@ -303,31 +237,15 @@ contains
    pure subroutine porous_fill_stats_resolved(nx, ny, b, wet_t, &
                                               dmin_u, dmax_u, davg_u, &
                                               dmin_v, dmax_v, davg_v)
-      !! Fill the per-face `d_min` / `d_max` / `d_avg` from the RESOLVED bottom elevation, sampled
-      !! at three points ALONG each face: the two end corners and the midpoint.  A corner sample is
-      !! the mean of the four cells around it, the midpoint the mean of the two cells the face
-      !! separates; all three are genuine points on the resolved seafloor along the face segment.
+      !! Fill the per-face `d_min` / `d_max` / `d_avg` from the RESOLVED bottom elevation at two
+      !! corners (four-cell means) and the midpoint, along the face.
       !!
-      !! WET GATING.  A corner sample is used ONLY when all four cells in its stencil are wet;
-      !! otherwise it falls back to the two-cell face midpoint.  Without this a wet-wet face with
-      !! one diagonal LAND neighbour picks the land elevation up into `d_max` and blocks a face the
-      !! grid resolves as open (a single 4000 m land diagonal on a 4000 m column gives ~37%
-      !! spurious blockage on the deepest layers).  When both corners are gated out all three
-      !! samples coincide, the statistic is degenerate, and `porous_update_face_areas` leaves the
-      !! face fully open.
+      !! WET GATING. A corner is used only when all four of its cells are wet; otherwise it falls
+      !! back to the midpoint, since a land diagonal would block an open face. If both corners are
+      !! gated out, the face is degenerate and stays fully open.
       !!
-      !! This is a PROXY for true subgrid statistics (see the module caveat): it resolves
-      !! along-face slope but is blind to structure below the grid scale.  A flat seafloor, or ANY
-      !! seafloor uniform along the face, gives `d_min = d_max = d_avg`, the degenerate case the
-      !! kernel leaves fully open: the bit-identity property flat-bottom configurations rely on,
-      !! and why a ridge running parallel to the face does not become a wall.
-      !!
-      !! The outermost face columns (`i = 1`, `i = nx+1` for u; `j = 1`, `j = ny+1` for v) are left
-      !! at zero: they have no adjacent cell pair, `porous_update_face_areas` skips them, and their
-      !! metric width is already zero.
-      !!
-      !! Setup-phase host code: plain sequential loops, NOT `do concurrent` (it runs before
-      !! `enter_data`, where a DC loop would round-trip the unmapped arrays through the device).
+      !! Outermost face columns stay zero. Setup-phase host code: sequential loops, NOT
+      !! `do concurrent`, since it runs before `enter_data`.
       integer, intent(in) :: nx, ny
          !! `grid%nx_total`, `grid%ny_total`.
       real(wp), intent(in) :: b(nx, ny)
@@ -500,29 +418,16 @@ contains
                                             dmin_v, dmax_v, davg_v, &
                                             dy_cu, dx_cv, &
                                             por_u, por_v, dy_cu_bt, dx_cv_bt)
-      !! Recompute the layer-averaged open-area fractions from the CURRENT layer thicknesses.
-      !! Interface-height dependent, so this runs once per RK2 stage on the device.
+      !! Recompute the layer-averaged open-area fractions from the CURRENT layer thicknesses, once
+      !! per RK2 stage on the device. Column recurrence, bottom-up (`k=1` is the bed): interface
+      !! height per face from the two adjacent columns, then the layer fraction is the cumulative
+      !! open-area increment over the layer divided by its face thickness.
       !!
-      !! Column recurrence (bottom-up, `k=1` is the bed): the face interface height is
-      !! interpolated from the two adjacent columns' running interface heights, the cumulative open
-      !! area is evaluated there, and the layer fraction is the increment over the layer divided
-      !! by the layer's face thickness.  Everything is a running scalar: no per-column workspace.
-      !!
-      !! Three faces are left FULLY OPEN (`por = 1`, BT width untouched):
-      !!   * array-edge faces (no adjacent cell pair; metric width already zero),
-      !!   * faces whose mean along-face height is at or above `mask_depth` (MOM6
-      !!     `PORBAR_MASKING_DEPTH`; porous barriers are a deep-sill parameterization and should
-      !!     not narrow shelf faces the grid already resolves),
-      !!   * DEGENERATE faces, `d_max <= d_min`.  The fit's limit there is a step at `d_min`, which
-      !!     on a seafloor uniform ALONG the face puts a hard wall at the two-cell mean height: an
-      !!     artifact of the resolved-bathymetry proxy (see the module docstring).  Leaving them
-      !!     open also makes a flat basin a literal no-op, which the bit-identity argument for
-      !!     `source="resolved"` rests on.
+      !! Faces left FULLY OPEN (`por = 1`, BT width untouched): array-edge faces, faces with mean
+      !! height at or above `mask_depth` (MOM6 `PORBAR_MASKING_DEPTH`), and degenerate faces.
       !!
       !! A wholly VANISHED column (top interface within `H_VANISHED` of the bed) gets `por = 0` on
-      !! every layer AND a zero BT width, so the barotropic mode and the layers agree that nothing
-      !! can move through it; the un-narrowed width there would let the BT transport at full width
-      !! across a face every layer has blocked.
+      !! every layer AND zero BT width, so the BT mode and the layers agree.
       integer, intent(in) :: nx, ny, nz
          !! `grid%nx_total`, `grid%ny_total`, number of layers.
       integer, intent(in) :: interp
@@ -689,28 +594,12 @@ contains
                                                  por_u, por_v, open_u, open_v, &
                                                  dy_cu_bt, dx_cv_bt)
       !! Refresh the BAROTROPIC face widths from the LIVE layer thicknesses when
-      !! `[vcoord] zfixed_closed_faces` is on.
-      !!
-      !! The barotropic substep transports on `ubt * FA * dy_cu_bt` with `FA = sum_k h_face`, the
-      !! FULL column.  A closed layer carries no transport, so the BT solve has to see the OPEN
-      !! depth of the face or it will hand the blocked transport straight back through the
-      !! per-layer renormalisation.  Narrowing the WIDTH by the open fraction and reducing the
-      !! DEPTH to the open depth are the same number here, so:
-      !!
-      !! ```
-      !! dy_cu_bt(I,j) = dy_cu(I,j) * (sum_k h_face_k * por_k * open_k)
-      !!                            / (sum_k h_face_k)
-      !! ```
-      !!
-      !! WRITE, not multiply: when porous barriers are also on, `porous_update_face_areas` has
-      !! just written `dy_cu_bt = dy_cu * por_col` with its own thickness-weighted mean `por_col`,
-      !! and the expression above already contains that mean; multiplying would count the porous
-      !! fraction twice.  This routine therefore SUPERSEDES the porous write and must run after it,
-      !! the order `ocean_porous_refresh` calls them in.
-      !!
-      !! Per OUTER step (MOM6's porous cadence), from the live `h`, not frozen at `eta = 0`: under
-      !! `z_fixed` the `eta = 0` value is only `O(eta/H) ~ 1E-4` off because eta lands in the
-      !! first LIVE layer.
+      !! `[vcoord] zfixed_closed_faces` is on. The BT substep transports the FULL column `FA`, so it
+      !! must see the OPEN depth, or it hands blocked transport back through the renormalisation:
+      !! `dy_cu_bt = dy_cu * (sum_k h_face_k * por_k * open_k) / (sum_k h_face_k)`, from the live
+      !! `h`.
+      !! WRITE, not multiply: this supersedes the porous write `dy_cu_bt = dy_cu * por_col`, which
+      !! would count the porous fraction twice, so it runs after it, once per OUTER step.
       integer, intent(in) :: nx, ny, nz
       logical, intent(in) :: use_por
          !! Porous barriers also active.  `.false.` => `por_u`/`por_v` are never indexed, and the

@@ -1,32 +1,22 @@
 !! MOM6-style per-phase field checksums ("DEBUG=True" analogue).
 module rdb_ocean_chksum
-   !! Windowed, greppable per-field statistics printed at the split-RK2
-   !! phase seams, so (a) two runs can be diffed log-to-log to find the
-   !! FIRST diverging operator, and (b) a non-finite value is attributed
-   !! to the phase that MINTED it, not the phase that noticed it (the
-   !! nan-catch in the truncation / BT fold names the messenger only).
+   !! Windowed, greppable per-field statistics printed at the split-RK2 phase seams, so two runs
+   !! can be diffed log-to-log to find the FIRST diverging operator, and a non-finite value is
+   !! attributed to the phase that MINTED it (the nan-catch in the truncation / BT fold names only
+   !! the messenger).
    !!
-   !! Row format (fixed-width, grep "CHKSUM"):
-   !!   CHKSUM <step> s<stage> <label> <field> <sum> <min> <max> <nonfin> <bits>
+   !! Row format (grep "CHKSUM"): `CHKSUM <step> s<stage> <label> <field> <sum> <min> <max> <nonfin>
+   !! <bits>`.
    !!
-   !! `bits` is a decomposition-INVARIANT POPCNT reduction (int64 sum of
-   !! the population count of each element's IEEE-754 bit pattern) —
-   !! identical across rank counts / loop orders, so a serial log diffs
-   !! against a decomposed run and the first mismatching `bits` names the
-   !! diverging operator.  sum/min/max stay per-rank.
+   !! `bits` is a decomposition-INVARIANT POPCNT reduction (int64 sum of each element's IEEE-754
+   !! population count), so a serial log diffs against a decomposed run. `sum`/`min`/`max` stay
+   !! per-rank.
    !!
-   !! All reductions run device-side (`!$acc parallel loop reduction`,
-   !! inert on host builds) — no D->H field copies, so a death-window
-   !! sample cadence is affordable on GPU.  NaN semantics: min/max
-   !! reductions are NaN-blind (comparisons with NaN are FALSE), so a
-   !! contaminated field can print plausible min/max — `nonfin` is the
-   !! authoritative corruption signal; `sum` goes NaN with the field.
+   !! Reductions run device-side (`!$acc parallel loop reduction`, inert on host builds). min/max
+   !! are NaN-blind, so `nonfin` is the authoritative corruption signal.
    !!
-   !! Gated by `[ocean.debug] chksum` with an optional
-   !! `[chksum_start_step, chksum_end_step]` outer-step window (mirrors
-   !! debug_ke_attr).  Default off => bit-identical (untaken branches).
-   !! Single-rank semantics: sums are per-rank (no halo reduction);
-   !! multi-rank runs print one row set per rank.
+   !! Gated by `[ocean.debug] chksum` with an optional `[chksum_start_step, chksum_end_step]`
+   !! window. Default off is bit-identical. Multi-rank runs print one row set per rank.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -265,19 +255,13 @@ contains
    end subroutine chksum_loc_extents
 
    pure subroutine chksum_loc_interior(grid, loc, i0, i1, j0, j1)
-      !! Physical-cell index range for a grid-location tag: the ghost
-      !! ring excluded.  Face locations carry one MORE physical entry
-      !! than cell centres in their staggered direction (an x-face array
-      !! spans `nx_phys + 1` faces), which is why `LOC_U`/`LOC_Q` extend
-      !! `i1` by one and `LOC_V`/`LOC_Q` extend `j1`.
+      !! Physical-cell index range for a grid-location tag (ghost ring excluded). Face locations
+      !! carry one MORE physical entry in their staggered direction, so `LOC_U`/`LOC_Q` extend `i1`
+      !! by one and `LOC_V`/`LOC_Q` extend `j1`.
       !!
-      !! A face on an MPI seam belongs to BOTH tiles' ranges, so a tile
-      !! whose west (south) edge is not the grid's west (south) edge —
-      !! global offset > 0 — drops its first face column (row): every face
-      !! is then counted exactly once over the ranks, as on one rank, and
-      !! the face `bits` are decomposition-invariant too.  (A periodic seam
-      !! face is counted twice — as the first and the last face — on EVERY
-      !! decomposition alike.)
+      !! A face on an MPI seam belongs to both tiles, so a tile whose west (south) edge is not the
+      !! grid's edge drops its first face column (row): each face counts once over the ranks. (A
+      !! periodic seam face is counted twice on every decomposition alike.)
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: loc
       integer, intent(out) :: i0, i1, j0, j1
@@ -408,18 +392,12 @@ contains
    end subroutine chksum_bt
 
    subroutine chksum_hotface(grid, ms, visc_rem_u, visc_rem_v, probe, label, stage, step)
-      !! Hot-face anatomy at a phase seam: interior argmax |u| and |v|
-      !! with the local thickness pair (donor/receiver cells), the
-      !! per-face viscous remnant, and the column context (thickness of
-      !! the layer below/above at the max face).  The forensic question
-      !! this answers: WHICH face takes the explicit dt·F kick, is it an
-      !! outcrop edge (massive|vanished thickness pair), and is visc_rem
-      !! actually small there (i.e. would MOM6's attenuation have caught
-      !! it)?  Row format (grep "HOTFACE"):
-      !!   HOTFACE <step> s<stage> <label> u|v (i,j,k) val hL hR rem h_dn h_up
-      !! Debug-window only (chksum_active gate); D→H of the two face
-      !! fields per sample — affordable at window cadence, not at
-      !! production cadence.
+      !! Hot-face anatomy at a phase seam: interior argmax |u| and |v| with the local thickness
+      !! pair, the per-face viscous remnant and the column context. Answers WHICH face takes the
+      !! explicit dt·F kick, whether it is an outcrop edge, and whether `visc_rem` is small there.
+      !! Row format (grep "HOTFACE"): `HOTFACE <step> s<stage> <label> u|v (i,j,k) val hL hR rem
+      !! h_dn h_up` Debug-window only (`chksum_active` gate); D->H of the two face fields per
+      !! sample.
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: visc_rem_u(:, :, :), visc_rem_v(:, :, :)
