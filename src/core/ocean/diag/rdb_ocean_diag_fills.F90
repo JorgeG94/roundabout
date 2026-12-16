@@ -353,17 +353,15 @@ contains
    end subroutine fill_pseudo_salt_diff
 
    pure subroutine fill_tracer_impl(h_layer, c, buf)
-       !! Shared flat-impl for any tracer concentration field.
-       !!
-       !! A vanishing layer (below-bottom or pinched-out bed layer under ZSTAR_FULL) is written as
-       !! IEEE NaN, not 0: 0 degC / 0 PSU are legal ocean values and would read back as plausible
-       !! ice-point freshwater. The divisor guard is `H_VANISHED` (the dynamic-vanish threshold,
-       !! not the pure 1/0 armour `H_DIV_EPS`; see `rdb_constants`). NaN matches the Python
-       !! concentration accessor's convention, so an in-memory read (`model.diagnostic(...)`) and
-       !! the NetCDF stream agree. This is independent of `[ocean.diag] mask_vanished_layers`,
-       !! which only gates the conservative REMAP path's below-target-cell fill
-       !! (`register_one_canonical`'s `has_missing`); at the default LAYER vgrid this fill is the
-       !! only thing between "no water here" and a plausible-looking number.
+       !! Shared flat-impl for any tracer concentration field. A vanishing layer (below-bottom or
+       !! pinched-out bed layer under ZSTAR_FULL) is written as IEEE NaN, not 0: 0 degC / 0 PSU are
+       !! legal ocean values. The divisor guard is `H_VANISHED` (dynamic-vanish threshold, not the
+       !! pure 1/0 guard `H_DIV_EPS`; see `rdb_constants`). NaN matches the Python accessor, so an
+       !! in-memory read and the NetCDF stream agree. Independent of `[ocean.diag]
+       !! mask_vanished_layers`,
+       !! which gates only the conservative REMAP path's below-target fill. At the default LAYER
+       !! vgrid
+       !! this fill is the only thing between "no water" and a plausible number.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       real(wp), intent(in)    :: h_layer(:, :, :)
       real(wp), intent(in)    :: c(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1611,29 +1609,15 @@ contains
                                                    levels, layer_buf, output_buf, &
                                                    is_extensive, method, mask_vanished, &
                                                    missing, zo, zn, dzn)
-       !! The remap of `remap_layer_to_vcoord_impl` (same source masking, target clipping, padding
-       !! to `n = max(nz, nz_out)`, intensive / extensive and missing-value contract; read that
-       !! docstring) for PCM / PLM / PPM, restructured for the device: ONE THREAD PER TARGET CELL
-       !! over flat scratch, instead of one worker per column carrying its column arrays through
-       !! `remap_column_l`.
-       !!
-       !! Why: a time-MEAN diagnostic on a non-layer output grid is remapped EVERY step, and the
-       !! per-column kernel (uncoalesced thread-private arrays; `remap_column` builds all `n`
-       !! source reconstructions whatever the target needs) cost 76 ms per field per step on a
-       !! 1440x378x50 domain. Here a target cell reconstructs only the source cells it overlaps.
-       !!
-       !! Kernel 1 (per column) accumulates the source interfaces `zo` and the clipped target
-       !! interfaces `zn` / thicknesses `dzn`. Kernel 2 (per target cell) bisects for the first
-       !! overlapping source cell, then integrates the reconstruction of each overlapped source
-       !! cell, built in place from its <= 5-cell stencil with the SAME expressions, in the same
-       !! order, as `remap_column_{pcm,plm,ppm}` (default closures: no boundary extrapolation,
-       !! equal-thickness weights).
-       !!
-       !! **Equivalence.** Identical to the per-column kernel except in a target cell CLIPPED at the
-       !! column bottom: the column total here is the last source interface `zo(n)` itself, where
-       !! the per-column kernel sums it separately (and the optimiser may reassociate that sum), so
-       !! the clip can land an ulp of `H` apart (relative `ulp(H)/dz` in that one cell). Gate:
-       !! `test_ocean_diag_remap` (flat vs column).
+       !! Per-target-cell remap for PCM / PLM / PPM: same contract as `remap_layer_to_vcoord_impl`
+       !! (source masking, target clipping, padding to `n = max(nz, nz_out)`, missing-value rules;
+       !! read that docstring). Restructured for the device as one thread per target cell over flat
+       !! scratch, so a target reconstructs only the source cells it overlaps.
+       !! Kernel 1 (per column) accumulates source interfaces `zo` and clipped target interfaces
+       !! `zn`/`dzn`; kernel 2 bisects for the first overlapping source cell and integrates each
+       !! reconstruction in the same order as `remap_column_{pcm,plm,ppm}`. **Equivalence:**
+       !! identical, except a target cell clipped at the column bottom may differ by an ulp (gate:
+       !! `test_ocean_diag_remap`, flat vs column).
       integer, intent(in)    :: coord_type
       integer, intent(in)    :: nx, ny, nz, nz_out, n
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
@@ -1834,37 +1818,16 @@ contains
                                               ox, oy, oz, h_layer, levels, layer_buf, &
                                               output_buf, is_extensive, method, &
                                               mask_vanished, missing, nwork, nzw, nblk, ws)
-      !! Per-column conservative layer→output-coordinate remap as a
-      !! `do concurrent` over (j, i).  Builds the source column TOP-DOWN
-      !! (work index 1 = surface = state k=nz) and the target cells from the
-      !! `levels` interface positions (implicit 0 surface), clips both to the
-      !! column total, then runs the donor-cell overlap integral
-      !! (`remap_column`, scheme `method`) on a common `n = max(nz, nz_out)`
-      !! padded partition.  Intensive remaps the value directly; extensive
-      !! divides in / multiplies out by thickness so the column integral
-      !! redistributes (sum preserved).
-      !!
-       !! `coord_type` selects how `levels(m)` maps to a target interface depth (a per-column scale
-       !! hoisted out of the inner loop):
-       !!   * `Z_FIXED`: `levels` are absolute depths (m, positive-down), scale 1.
-       !!   * `SIGMA`:   `levels` are cumulative fractions (0..1), depth = `levels(m) * col_h`
-       !!     (terrain-following).
-       !!   * `ZSTAR`:   `levels` are reference depths (deepest = H_ref), depth =
-       !!     `levels(m) * col_h / H_ref` (SSH-tracking: when col_h == H_ref the grid is the
-       !!     reference grid). Equal to SIGMA under uniform levels.
-      !!
-       !! **Vanished source layers carry ZERO WEIGHT, not a value.** A source layer that is not
-       !! live (`rdb_vl_is_live`) enters the overlap integral with `dz = 0` and `q = 0`, and its
-       !! thickness is left out of the column total the targets are clipped to. Its `layer_buf`
-       !! value is never read: for a concentration it is the NaN missing-data sentinel
-       !! (`fill_tracer_impl`), which the donor-cell reconstruction would otherwise smear into
-       !! every target cell of the column.
-      !!
-      !! `nwork` workers walk the columns, each keeping its work columns in one lane of `ws`
-      !! (a region of `rdb_column_pool :: col_pool`; slot layout at the top of the module).
-      ! Explicit-shape: MEAN / INTEGRAL / MAX / MIN diagnostics run this every step, and PPM_H4
-      ! and mismatched shapes always take it, so it is not cadence-bounded.  Every array keeps
-      ! its own extents, as the caller's buffers have them.
+      !! Per-column conservative layer→output-coordinate remap, `do concurrent` over (j, i). Builds
+      !! the source column top-down, clips the target cells from `levels` to the column total, then
+      !! runs the donor-cell overlap integral on `n = max(nz, nz_out)` padded interfaces. Extensive
+      !! fields divide by thickness in and multiply out (column integral preserved).
+      !! `coord_type`: `Z_FIXED` absolute depths (m, positive down); `SIGMA` fractions (0..1) of
+      !! `col_h`; `ZSTAR` reference depths scaled by `col_h/H_ref`.
+      !! Vanished source layers (not `rdb_vl_is_live`) carry zero weight: their `layer_buf` value
+      !! (the NaN concentration sentinel) is never read, or the reconstruction smears it into the
+      !! column.
+      ! Explicit-shape: each array keeps its own extents (runs every step, not cadence-bounded).
       integer, intent(in)    :: coord_type
       integer, intent(in)    :: nx, ny, nz, nz_out
          !! Extents of `layer_buf` (`nx, ny, nz`) and of `levels` (`nz_out`).
@@ -2014,21 +1977,15 @@ contains
                                                h_layer, hT, hS, eos, rho_ref_p, &
                                                rho_tgt, layer_buf, output_buf, &
                                                is_extensive, method, nwork, nzw, nblk, ws)
-       !! Per-column density-space remap, `do concurrent` over (j, i). Source column TOP-DOWN +
+       !! Per-column density-space remap, `do concurrent` over (j, i): source column top-down with
        !! layer potential density (EOS at `rho_ref_p`), invert the profile to interface depths
-       !! (`invert_density_targets_l`), then donor-cell remap. Cells outside the column density range
-       !! read 0. Intensive/extensive as the z-remap.
-       !!
-       !! **Vanished source layers** carry zero weight exactly as in `remap_layer_to_vcoord_impl`
-       !! (`dz = 0`, `q = 0`, value never read), and take the density of the nearest LIVE layer
-       !! (the one above, else the first one below) rather than an EOS evaluation of the filler:
-       !! the EOS substitutes reference T/S on a vanished layer, and the PPM edge between a live
-       !! layer and a zero-thickness neighbour IS that neighbour's density
-       !! (`invert_density_targets_l`), so a `rho_0` filler would kink the profile the targets are
-       !! inverted against. A column with no live layer keeps the `eos(0, 0)` fill.
-      ! Explicit-shape: MEAN / INTEGRAL / MAX / MIN diagnostics run this every step, and every
-      ! density-space diagnostic takes it, so it is not cadence-bounded.  Every array keeps its
-      ! own extents.
+       !! (`invert_density_targets_l`), then donor-cell remap. Cells outside the density range read
+       !! 0. Intensive/extensive as the z-remap.
+       !! Vanished source layers carry zero weight and take the density of the nearest LIVE layer
+       !! (above, else first below), not an EOS evaluation of the filler: the PPM edge to a zero-
+       !! thickness neighbour is that neighbour's density, and an EOS filler would kink the profile.
+       !! A column with no live layer keeps the `eos(0, 0)` fill.
+       ! Explicit-shape: each array keeps its own extents (runs every step, not cadence-bounded).
       integer, intent(in)    :: nx, ny, nz, n_bin
          !! Extents of `layer_buf` (`nx, ny, nz`) and of `rho_tgt` (`n_bin` density bins).
       integer, intent(in)    :: hx, hy, hz, ox, oy, oz
@@ -2703,19 +2660,16 @@ contains
    end function canonical_diag_catalog_name
 
    pure function canonical_diag_gate_hint(name) result(hint)
-      !! The input gate whose closure suppresses canonical diagnostic
-      !! `name`, for the "you asked for this and did not get it" warning.
-      !! `""` for the four unconditional diagnostics (SSH/u/v/KE) — a hint
-      !! of `""` means "this one should have registered; that is a bug,
-      !! not a config".  MUST be kept in lock-step with
-      !! `register_default_diags`'s gates; the count of non-empty hints
-      !! must equal the number of conditionally-registered canonical
-      !! diagnostics (`test_ocean_diag/diag_gate_hint_covers_every_gate` is
-      !! the lock — any PR that adds a new gated canonical diagnostic must
-      !! add its hint here or that test fails).  This duplicates the gate
-      !! NAMES only, never the gate LOGIC — the single `if` in
-      !! `register_default_diags` remains the one place the gate is
-      !! evaluated.
+      !! The input gate whose closure suppresses canonical diagnostic `name`, for the "you asked for
+      !! this and did not get it" warning. `""` for the four unconditional diagnostics (SSH/u/v/KE):
+      !! there it means the diagnostic should have registered (a bug, not a config). MUST stay in
+      !! lock-step with the gates in `register_default_diags`: the count of non-empty hints equals
+      !! the
+      !! number of conditionally-registered canonical diagnostics. The lock is
+      !! `test_ocean_diag/diag_gate_hint_covers_every_gate`: a new gated diagnostic needs its hint
+      !! here.
+      !! Duplicates gate NAMES only, never the gate LOGIC, which stays in the one `if` in
+      !! `register_default_diags`.
       character(len=*), intent(in) :: name
       character(len=64) :: hint
 
