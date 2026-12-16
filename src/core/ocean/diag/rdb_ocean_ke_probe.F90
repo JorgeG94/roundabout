@@ -2,37 +2,21 @@
 module rdb_ocean_ke_probe
     !! Per-term KE attribution meter for the split corrector. Samples the h-weighted layer kinetic
     !! energy between the split stage's tendency applies and prints `KE_ATTR` rows: the dKE between
-    !! consecutive samples IS the energy injected/removed by the segment just executed, so one
-    !! instrumented run names the anti-damping term directly.
+    !! consecutive samples IS the energy injected/removed by the segment just executed.
     !!
-    !! Three regions per sample, one small device pass each:
-    !!   full — all physical cells;
-    !!   rim  — cells within `rim_band` of any GLOBAL domain wall (the slow exponential is
-    !!          rim-trapped);
-    !!   east — cells within `east_band` of the GLOBAL east wall (the mode-1 internal Kelvin wave
-    !!          is wall-trapped there).
+    !! Three regions per sample: `full` (all physical cells), `rim` (within `rim_band` of any GLOBAL
+    !! domain wall) and `east` (within `east_band` of the GLOBAL east wall).
     !!
-    !! Multi-rank: every region is defined in GLOBAL cell indices (`i_offset_global`/`nx_global`).
-    !! The KE is summed PER OWNED FACE (see `ke_region_one`): each u/v face is read by exactly one
-    !! rank, so NO u/v ghost is read. On a PERIODIC axis the east (north) wrap slot is a copy of
-    !! face 1 that the full-range applies advance on their own, so it is not read either; face 1
-    !! then also belongs to cell `nx_g` (`ny_g`) through the wrap. The only ghosts used are those
-    !! of `h_layer` (the face thickness straddles a seam, and at a periodic face 1 it needs cell
-    !! `nx_g`), current at both sample points (the entry sample follows the stage-entry exchange;
-    !! at stage close `h_layer` was last set by the continuity chain, which ends in a halo exchange
-    !! and periodic wrap). Caveat: under `eulerian_z` + `ssp_rk2` the vertical advection updates
-    !! ghost thickness locally AFTER that exchange, so the seam-face thickness at the stage-close
-    !! sample is layout-dependent there. Tripolar fold: the v row at `jg = ny_g+1` (the fold line,
-    !! owned by the north rank row) is read AS STORED, like the one-rank run; whether it is
-    !! refreshed before the stage-close sample is not verified. Sums are reproducing EFP sums,
-    !! combined with `halo_allreduce_efp_list` (collective: all ranks call whenever the
-    !! step-window gate is open) and printed once by rank 0, so the digits are identical on any
-    !! rank count.
+    !! Multi-rank: regions use GLOBAL cell indices. The KE is summed PER OWNED FACE
+    !! (`ke_region_one`), so no u/v ghost is read. Sums are EFP, reduced with
+    !! `halo_allreduce_efp_list` (collective: all ranks call whenever the step-window gate is open)
+    !! and printed once by rank 0. Caveat: under `eulerian_z` + `ssp_rk2` the seam-face thickness at
+    !! the stage-close sample is layout-dependent (ghost thickness is updated locally after the
+    !! exchange).
     !!
     !! Gated by `[ocean.debug] ke_attr` with an optional `[ke_attr_start_step, ke_attr_end_step]`
-    !! outer-step window. Default off; model state is never written. `ke_probe_coradv_split`
-    !! (KE_ATTR_PV rows) has no caller in the stepping loop; it is decomposition-safe as a routine
-    !! but needs the Coriolis scratch (`ke_centre`) ghosts to be current when called.
+    !! window. Default off; model state is never written. `ke_probe_coradv_split` (`KE_ATTR_PV`) has
+    !! no caller in the stepping loop; it needs the Coriolis scratch ghosts current when called.
    use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, efp_carry, efp_to_real, EFP_DIGITS
@@ -153,21 +137,13 @@ contains
    end subroutine ke_probe_sample
 
    subroutine ke_probe_coradv_split(grid, metrics, ms, cor, probe, stage, step, dt, periodic_x, periodic_y)
-      !! Sub-attribute the coriolis_adv segment: split the just-applied
-      !! tendency into its PV-flux part and its −∇KE part and print each
-      !! part's work integral per region (`KE_ATTR_PV` rows).  Call
-      !! immediately AFTER `coriolis_adv_apply_tendencies` (and after
-      !! the "coriolis_adv" KE_ATTR sample).
+      !! Sub-attribute the coriolis_adv segment: split the just-applied tendency into its PV-flux
+      !! part and its -grad(KE) part and print each part's work per region (`KE_ATTR_PV` rows). Call
+      !! immediately AFTER `coriolis_adv_apply_tendencies` and after the "coriolis_adv" `KE_ATTR`
+      !! sample.
       !!
-      !! Method: the kernel left `pv_flux_*` = F_tot = F_pv − ∇KE and
-      !! `ke_centre` in its scratch buffers.  Per face,
-      !! F_ke = −∇KE (recomputed from ke_centre), F_pv = F_tot − F_ke,
-      !! and the work of each part over the apply is
-      !! `W_part = h_face · u_mid · dt · F_part` with
-      !! u_mid = u_new − ½·dt·F_tot (u_new is the post-apply face
-      !! velocity), so W_pv + W_ke equals the segment's dKE up to the
-      !! face/cell weighting convention (a few % — use the split, not
-      !! the sum, as the signal).
+      !! Use the split, not the sum, as the signal: W_pv + W_ke matches the segment's dKE only up to
+      !! a few % of face/cell weighting.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(in) :: ms
@@ -245,27 +221,16 @@ contains
    subroutine ke_region_one(h, u, v, nx, ny, nz, nghost, nx_phys, ny_phys, &
                             i_off, j_off, nx_g, ny_g, rim_w, east_w, &
                             periodic_x, periodic_y, region, total)
-       !! One region (1 full, 2 rim, 3 east) of `ke_regions_efp_local`, summed PER OWNED FACE. The
-       !! per-cell KE `¼(h_W u_W² + h_E u_E²) + ¼(h_S v_S² + h_N v_N²)` is regrouped as
-       !! `Σ_faces ¼·h_face·u_face²·n`, `n` = number of the face's two adjacent cells that lie in
-       !! the region (0..2), so the global sum is algebraically the per-cell one. A face is read
-       !! only by the rank that owns it: west faces (global index 1..nx_g) of its cells, plus the
-       !! global east boundary face (`ig = nx_g+1`) on the east-most rank; v likewise with south
-       !! faces / the global north face. No u/v GHOST is read (they are stale at the stage-close
-       !! sample). PERIODIC axis (`periodic_x`/`periodic_y`, the GLOBAL edge tags): the east
-       !! (north) boundary face slot is a wrap copy of face 1, so it is NOT read; face 1 is the
-       !! east face of cell `nx_g` (`ny_g`), so the region test wraps the non-existent cell 0 to
-       !! `nx_g` and face 1 gets its weight from cells `nx_g` and 1. `h` ghosts are read (the face
-       !! thickness straddles a seam; at a periodic face 1 it needs the h of cell `nx_g`, a
-       !! wrap/halo copy): `h` is current at both sample points (the stage-entry sample follows
-       !! the stage-entry exchange; at stage close `h_layer` was last updated by the continuity
-       !! chain, which ends in a halo exchange + periodic wrap under `ssp_rk2`, or not at all
-       !! before the sample under `pred_corr`, which runs continuity after it). Not so under
-       !! `eulerian_z` + `ssp_rk2`: the vertical advection then updates ghost thickness locally
-       !! after that exchange, so the seam-face thickness is layout-dependent there. Tripolar
-       !! fold: the v row `jg = ny_g+1` is the fold line, read as stored (refresh before the
-       !! stage-close sample not verified).
-       !! One k-slab at a time, seven EFP accumulators, carried between slabs.
+       !! One region (1 full, 2 rim, 3 east) of `ke_regions_efp_local`, summed PER OWNED FACE: each
+       !! cell's KE is regrouped as `sum_faces 1/4 * h_face * u_face**2 * n`, `n` = the number of
+       !! the face's two adjacent cells in the region, so the global sum equals the per-cell one. A
+       !! face is read only by its owning rank; no u/v ghost is read (they are stale at stage
+       !! close). PERIODIC axis: the east (north) boundary face is a wrap copy of face 1, so it is
+       !! NOT read, and the region test wraps cell 0 to `nx_g`. `h` ghosts ARE read (a face
+       !! thickness straddles a seam). Under `eulerian_z` + `ssp_rk2` the vertical advection updates
+       !! ghost thickness after the exchange, so the seam-face thickness is layout-dependent.
+       !! Tripolar fold: the v row `jg = ny_g+1` is read as stored. One k-slab at a time, seven EFP
+       !! accumulators, carried between.
       integer, intent(in) :: nx, ny, nz, nghost, nx_phys, ny_phys
       integer, intent(in) :: i_off, j_off, nx_g, ny_g, rim_w, east_w, region
       logical, intent(in) :: periodic_x, periodic_y

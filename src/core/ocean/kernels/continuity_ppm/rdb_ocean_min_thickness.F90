@@ -1,38 +1,25 @@
 module rdb_ocean_min_thickness
-   !! Conservative minimum-layer-thickness adjustment for the isopycnal (`VCOORD_LAGRANGIAN`)
-   !! ocean path.
+   !! Conservative minimum-layer-thickness adjustment for the isopycnal (`VCOORD_LAGRANGIAN`) ocean
+   !! path.
    !!
-   !! In the remap-free Lagrangian coordinate an eddy can displace an interface so far that a
-   !! layer thins to ~0 ("outcropping"), and then `u = hu/h` blows up.  An `angstrom_h` floor
-   !! `max(h_new, angstrom_h)` would INJECT mass (total column thickness, SSH and tracer mass all
-   !! drift up on every floored step).  This module instead adjusts CONSERVATIVELY: when a layer
-   !! thins below the floor, the deficit is borrowed from the surplus layers of the SAME water
-   !! column (the interface moves, no mass is created).  Per water column these are conserved to
-   !! round-off:
-   !!   * total thickness   Sigma_k h_k   (SSH unchanged)
-   !!   * momentum          Sigma_k h_face_k . u_face_k   (per C-grid face)
-   !!   * every tracer mass Sigma_k h_k . Tr_k
+   !! In the remap-free Lagrangian coordinate an eddy can thin a layer to ~0 ("outcropping"), and
+   !! then `u = hu/h` blows up. An `angstrom_h` floor `max(h_new, angstrom_h)` would INJECT mass, so
+   !! this module borrows the deficit from the surplus layers of the SAME water column: the
+   !! interface moves and no mass is created. Per column these are conserved to round-off: total
+   !! thickness (`Sigma_k h_k`, SSH unchanged), momentum (`Sigma_k h_face_k . u_face_k`) and every
+   !! tracer mass.
    !!
-   !! The adjustment is a STRICT no-op on any column where all layers already meet the floor:
-   !! those columns (and their faces) are left byte-unchanged so the isopycnal interface
-   !! structure, and hence the baroclinic mode, is never pinned.  This is the load-bearing
-   !! constraint that distinguishes it from a z*/sigma remap.
+   !! STRICT no-op on any column where all layers already meet the floor: those columns and faces
+   !! are left byte-unchanged, so the isopycnal interface structure (and the baroclinic mode) is
+   !! never pinned. This is what distinguishes it from a z*/sigma remap.
    !!
-   !! Implementation: the conservative per-column `remap_column` primitive (the ALE remap's
-   !! engine) with a "floor-only" target column, each sub-floor layer inflated to the floor and the
-   !! excess drawn from the surplus layers so the column total is preserved.
+   !! Implementation: the conservative per-column `remap_column` primitive with a "floor-only"
+   !! target. One coalesced pass builds a 2D grounded mask and a global count; zero grounded columns
+   !! returns early.
    !!
-   !! COST STRUCTURE: the borrow is a no-op on every non-grounded column, so ONE coalesced pass
-   !! builds a 2D grounded mask + a global count; zero grounded columns => the whole call returns
-   !! after that read.  Otherwise every kernel consults the mask (2 loads) and only grounded
-   !! columns / active faces do work, reading `h_old` on non-grounded neighbours (where
-   !! `h_new == h_old` by construction).  No per-face neighbour-column re-scans (k-strided access).
-   !!
-   !! COLUMN SCRATCH: the target builder works in place on the 3-D fields (column stride
-   !! `nx*ny`).  The three remap kernels run `nwork` persistent workers over their cells / faces,
-   !! each keeping its columns in one lane of a `(WS_LANES, MT_NSLOT, nz+1, nblk)` workspace
-   !! (slot inside the layer index; FORTRAN_STYLE.md): a region of the shared column pool
-   !! (`rdb_column_pool`).  No compile-time bound on `nz`.
+   !! COLUMN SCRATCH: the target builder works in place on the 3-D fields. The remap kernels run
+   !! `nwork` persistent workers, each keeping its columns in one lane of a `(WS_LANES, MT_NSLOT,
+   !! nz+1, nblk)` workspace (`rdb_column_pool`). No compile-time bound on `nz`.
 #ifdef LFORTRAN_PASSING
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
 #else
@@ -90,25 +77,12 @@ contains
       !$omp declare target
       !! Build the floor-only conservative target thickness column.
       !!
-      !! `grounded` (out): `.true.` iff any layer is strictly below `floor`.
-      !! When `.false.`, `h_new` is an exact copy of `h_old` (no-op) and the
-      !! caller must leave the column untouched.
-      !!
-      !! When grounded, each sub-floor layer is inflated to `floor` and the
-      !! required volume is removed from the surplus layers (`h_old > floor`)
-      !! in proportion to their surplus, so `Sigma h_new == Sigma h_old` and
-      !! every returned `h_new(k) >= floor` (feasible whenever the column can
-      !! hold `nz*floor`).  The largest-surplus layer absorbs the summation
-      !! round-off so the column total is exact to a single ULP.
-      !!
-      !! Degenerate fallback: if the whole column cannot hold `nz*floor`
-      !! (never reached in a deep isopycnal ocean), the mass is spread
-      !! uniformly — still conservative, floor not guaranteed.
-      !!
-      !! Layer `k` of a column is element `(k-1)*ld + 1`: `ld = 1` for a plain
-      !! column, `nx*ny` for a column of an `(nx,ny,nz)` field passed from its
-      !! `(i,j,1)` element (the 1-D shape is exactly what the stride reaches,
-      !! so the sequence association conforms).
+      !! `grounded` (out): `.true.` iff any layer is below `floor`. If `.false.`, `h_new` copies
+      !! `h_old` and the caller leaves the column untouched. Otherwise sub-floor layers are inflated
+      !! to `floor` and the volume comes from the surplus layers in proportion to their surplus
+      !! (`Sigma h_new == Sigma h_old`; the largest surplus absorbs round-off). If the column cannot
+      !! hold `nz*floor`, mass is spread uniformly and the floor is not guaranteed. Layer `k` is
+      !! element `(k-1)*ld + 1`.
       integer, intent(in) :: ld
       integer, intent(in) :: nz
       real(wp), intent(in) :: h_old((nz - 1)*ld + 1)
@@ -182,20 +156,14 @@ contains
                                                      h_floor)
       !! Apply the conservative minimum-thickness adjustment in place on `ms`.
       !!
-      !! `h_new` is caller-owned device-resident scratch shaped
-      !! `(nx_total, ny_total, nz_ml)` (a `scratch_3d_buffer_t%data` slot);
-      !! `grounded_mask` is `(nx_total, ny_total, 1)` scratch (`ct%mt_grounded`).
-      !! On grounded columns `h_new` receives the floor-only target thickness;
-      !! non-grounded columns are never written (their target ≡ h_old).
+      !! `h_new` is caller-owned device scratch `(nx_total, ny_total, nz_ml)`; `grounded_mask` is
+      !! `(nx_total, ny_total, 1)` scratch. Grounded columns receive the floor-only target in
+      !! `h_new`.
       !!
-      !! Order (each step a separate device launch so the h_old reads all
-      !! complete before h_layer is overwritten):
-      !!   0. build the 2D grounded mask + global count (ONE coalesced pass);
-      !!      count == 0 ⇒ return — the entire adjustment is a byte-no-op.
-      !!   1. build the target field h_new on grounded columns,
-      !!   2. remap every tracer   (h_old -> h_new) on grounded columns,
-      !!   3. remap the face velocities (h_old -> h_new) on active faces,
-      !!   4. h_layer := h_new on grounded columns.
+      !! Order (each a separate device launch, so every `h_old` read completes before `h_layer` is
+      !! overwritten): 0. grounded mask and count (one pass; count == 0 returns, a byte-no-op); 1.
+      !! build `h_new`; 2. remap tracers; 3. remap face velocities on active faces; 4. `h_layer :=
+      !! h_new`.
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(inout) :: h_new(grid%nx_total, grid%ny_total, ms%nz_ml)

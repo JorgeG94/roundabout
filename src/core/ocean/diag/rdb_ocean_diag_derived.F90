@@ -467,22 +467,16 @@ contains
    end subroutine derived_requires_fail
 
    subroutine apply_diag_selection(state, spec, dt_out, default_coord)
-       !! Configure the ocean diagnostic set from the unified `[ocean.diag] diags` selection
-       !! string. Single production entry point: parses `spec` once, registers the canonical
-       !! defaults (consulting the spec for per-diagnostic `:off` skips and `:cadence` / `:op` /
-       !! `:coord` overrides), then registers any spec entries that name a derived-catalog
-       !! diagnostic (with their overrides).
+       !! Configure the ocean diagnostic set from the unified `[ocean.diag] diags` selection string.
+       !! Parses `spec` once, registers the canonical defaults (with per-diagnostic `:off` /
+       !! `:cadence` / `:op` / `:coord` overrides), then registers spec-named derived diagnostics.
        !!
-       !! `default_coord` (a `DIAG_VGRID_*`, default LAYER) is the global output vgrid
-       !! (`[ocean.diag] vgrid`) applied to layered diagnostics without a per-diag `:coord`.
+       !! `default_coord` (`DIAG_VGRID_*`, default LAYER) is the global output vgrid for layered
+       !! diagnostics without a per-diag `:coord`. A spec name that is neither canonical nor derived
+       !! fails loud via `register_derived`; `:off` on an unregistered non-canonical name is a
+       !! no-op.
        !!
-       !! An empty `spec` + LAYER default gives the canonical set. A spec name that is neither
-       !! canonical nor in the derived catalog fails loud via `register_derived`. A `:off` on a
-       !! non-canonical name that is not registered is a no-op.
-       !!
-       !! Must be called AFTER the output-level setters (`set_output_z_levels` /
-       !! `set_output_sigma_levels` / `set_output_zstar_levels` / `set_output_density_levels`) so
-       !! non-layer diagnostics size their remap targets correctly.
+       !! Must run AFTER the output-level setters so non-layer diagnostics size their remap targets.
       type(ocean_state_t), intent(inout), target :: state
       character(len=*), intent(in) :: spec
       real(wp), intent(in), optional :: dt_out
@@ -763,25 +757,16 @@ contains
 
    pure subroutine fill_vorticity_z_impl(u_face, v_face, dyCv, dxCu, wet_q, wet_T, &
                                          iareaBu, no_slip, nz_ml, buf)
-      ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded);
-      ! face-sized u_face/v_face and the Cv/Cu/Bu metrics carry the natural
-      ! (nx[+1], ny[+1]) C-grid stagger; size() min-clips at call.
-       !! Cell-centred relative vorticity that MIRRORS the dynamics' own corner ζ bit-for-bit: the
-       !! shared `rdb_rvc_zeta_corner` body (`src/shared_module_utilities/rdb_rel_vort_corner.inc`),
-       !! the circulation-form formula `coriolis_adv_compute_tendencies` Pass 1 evaluates inline
-       !! for its `q_corner` scratch (`src/core/ocean/kernels/coriolis_adv/rdb_coriolis_adv.F90`),
-       !! incl. the C1 slip factor: `no_slip=.false.` (default, free-slip) masks a land corner
-       !! (`wet_q=0`) to zero rel-vort; `.true.` (no-slip) gives it the `2-wet_q` image-vorticity
+      ! assumed-shape-ok: diag fill, cadence-bounded; size() min-clips at call.
+       !! Cell-centred relative vorticity that MIRRORS the dynamics' corner zeta bit-for-bit: the
+       !! shared `rdb_rvc_zeta_corner` body, the circulation-form formula of
+       !! `coriolis_adv_compute_tendencies` Pass 1. `no_slip=.false.` (default, free-slip) masks a
+       !! land corner (`wet_q=0`) to zero; `.true.` (no-slip) gives it the `2-wet_q` image-vorticity
        !! value.
        !!
-       !! The 4 corners of each T-cell (SW=(i,j), SE=(i+1,j), NW=(i,j+1), NE=(i+1,j+1) in the
-       !! corner-storage convention `q_corner(i,j)` at (i-1/2,j-1/2)) are averaged onto the cell
-       !! centre with a plain `0.25*(sw+se+nw+ne)`, the same fixed-count average the dynamics uses
-       !! for `q_corner` onto a u/v-face (`zeta_at_u = 0.5*(q_corner(i,j)+q_corner(i,j+1))`). It is
-       !! NOT re-weighted by `wet_q`: each corner's value already carries the land/coast physics
-       !! via the C1 factor (free-slip: 0 at a land corner, diluting a coastal cell's average;
-       !! no-slip: the image-vorticity value, so the boundary condition reaches the diagnostic). A
-       !! land cell (`wet_T=0`) reports `DIAG_MISSING_VALUE`.
+       !! The 4 corners of each T-cell are averaged with a plain `0.25*(sw+se+nw+ne)`, the same
+       !! fixed-count average the dynamics uses, NOT re-weighted by `wet_q`: the C1 factor already
+       !! carries the land/coast physics. A land cell (`wet_T=0`) reports `DIAG_MISSING_VALUE`.
       real(wp), intent(in)    :: u_face(:, :, :), v_face(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       ! assumed-shape-ok: diag fill — cadence-bounded (once per output frame)
       real(wp), intent(in)    :: dyCv(:, :), dxCu(:, :), wet_q(:, :), wet_T(:, :)  ! assumed-shape-ok: diag fill
@@ -1211,24 +1196,14 @@ contains
    end subroutine fill_ice_v
 
    ! ---------------------------------------------------------------------
-   ! Ice-shelf cavity
+   ! Ice-shelf cavity: eleven melt-interface fields and two geometry fields
    ! ---------------------------------------------------------------------
    !
-   ! Eleven melt-interface fields and two geometry fields. Three rules run through all of them:
-   !
-   !   MISSING OUTSIDE THE CAVITY. Every melt field is IEEE NaN where the column was not solved
-   !   (the sentinel `fill_tracer_impl` writes for a vanished layer), so a domain mean is a mean
-   !   over the CAVITY. The console reduction skips non-finite cells and reports how many, and
-   !   the NetCDF writer tags the variable with `_FillValue` (`has_missing` above). Zero would be
-   !   worse than absent: zero melt is a LEGAL answer.
-   !
-   !   THE MASK IS `cavity_flux%active`, NOT `cover_frac`. `active` is what the kernel was
-   !   actually handed (covered AND wet AND the far-field sample found mass), so a covered column
-   !   that was skipped reads missing rather than the zeros its outputs were left at.
-   !
-   !   NOTHING IS RE-DERIVED. `exch_vel_t`/`exch_vel_s` come off the slot because under
-   !   `hj99`/`yung25` they are implicit functions of the converged interface state;
-   !   `tfreeze_ib` goes through the same `eos_freezing_point` handle the solve used.
+   ! MISSING OUTSIDE THE CAVITY: melt is IEEE NaN where the column was not solved (`_FillValue`), so
+   ! means cover the cavity only. Zero would be wrong: zero melt is a legal answer.
+   ! THE MASK IS `cavity_flux%active`, not `cover_frac`: a covered column the kernel skipped reads
+   ! missing. NOTHING IS RE-DERIVED: `exch_vel_t`/`exch_vel_s` come off the slot, and `tfreeze_ib`
+   ! uses the same `eos_freezing_point` handle the solve used.
 
    pure subroutine cavity_mask_impl(src, active, buf)
        !! Copy a 2-D cavity field into the diag buffer, writing IEEE NaN wherever the column was not

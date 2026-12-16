@@ -159,19 +159,14 @@ contains
       end if
 
       ! Solid-wall velocity masking ([ocean.bc] mask_wall_velocity): thread the per-edge WALL
-      ! flags so only genuine solid walls get their ghost wet_T zeroed (periodic + open/OBC
-      ! edges keep their ghosts).
+      ! flags so only genuine solid walls get their ghost wet_T zeroed (periodic and open edges
+      ! keep their ghosts).
       !
-      ! The `has_*` conjunct is load-bearing under MPI. `bc_type` is the GLOBAL edge tag;
-      ! `has_*` is the per-rank "I sit on that domain edge" flag. Without the AND, every rank
-      ! zeroed its own west/east/south/north ghost band, so an interior MPI SEAM was masked as
-      ! land (wet_u at the seam face went to 0 with the six masked face metrics; on
-      ! double_gyre_mom6 px=2 disagreed with px=1 in En and MaxCFL).
-      ! The periodic flags select a LOCAL wrap of the working wet mask's ghosts, right only on
-      ! an axis this rank holds whole: on a decomposed periodic axis the wrap ghosts are an MPI
-      ! seam the exchange above already filled, and a local wrap would overwrite them with the
-      ! tile's own opposite edge (caught on 4x1 by the decomposed-vs-serial bit-identity test).
-      ! The wall flags below carry the edge tags, so nothing else reads these two.
+      ! The `has_*` conjunct is load-bearing under MPI: `bc_type` is the GLOBAL edge tag, while
+      ! `has_*` says this rank sits on that domain edge. Without it an interior MPI seam was masked
+      ! as land (px=2 disagreed with px=1 on double_gyre_mom6). The periodic flags select a LOCAL
+      ! wrap, right only on an axis this rank holds whole; on a decomposed axis the wrap ghosts are
+      ! an MPI seam the exchange already filled.
       call metrics_apply_land_mask(ocean_state%metrics, &
                                    ocean_state%multilayer%wet_mask, grid, &
                                    ocean_state%bc%periodic_x .and. .not. ocean_halo_is_decomposed_x(), &
@@ -496,34 +491,23 @@ contains
    end subroutine configure_ocean_k_top
 
    module subroutine configure_ocean_k_bot(ocean_state, grid, compute_rank)
-      !! Fill `ms%k_bot` / `k_bot_u` / `k_bot_v`: the shared index of the first LIVE layer
-      !! counting UP from the bed, which every bed-side consumer reads instead of spelling `1`.
-      !! The bed-side mirror of `configure_ocean_k_top`.
+      !! Fill `ms%k_bot` / `k_bot_u` / `k_bot_v`: the shared index of the first LIVE layer counting
+      !! UP from the bed, which every bed-side consumer reads instead of `1`. Mirror of
+      !! `configure_ocean_k_top`.
       !!
-      !! Under `vcoord_type = "z_fixed"` (with a resolved `z_fixed_h_ref`) every column
-      !! shallower than the nominal stack carries inert FILLERS at `zstar_h_min` below its
-      !! partial bed cell, so `k = 1` is not the bed-adjacent layer: a bottom drag, implicit-drag
-      !! diagonal, geothermal deposit or tidal-mixing bed anchor put on `k = 1` lands on a layer
-      !! the vdiff solve has cut out. Unlike `k_top` this is NOT gated on a cavity.
+      !! Under `vcoord_type = "z_fixed"`, columns shallower than the nominal stack carry inert
+      !! FILLERS above the bed, so `k = 1` can be a filler. A bed-side term on `k = 1` would then
+      !! land on a layer the vdiff solve cut out. Unlike `k_top`, this is NOT gated on a cavity.
       !!
-      !! **Static.** Read ONCE from `ocean_vcoord_z_fixed_target` at `eta = 0` (the same kernel,
-      !! `bt_H_ref`, `z_top` and profile as the closed-face mask and `k_top`). The bed is static
-      !! and `eta` is absorbed by the first live layer at the TOP, so the pattern never moves.
-      !! It is derived from bathymetry + the vcoord config, rebuilt on every start, and is not
-      !! restart state.
+      !! **Static.** Read ONCE at `eta = 0` from `ocean_vcoord_z_fixed_target`; rebuilt on every
+      !! start, not restart state. Every other coordinate is a no-op (`source = 1` from
+      !! `multilayer_state_init`).
       !!
-      !! **Every other coordinate is a no-op**: the arrays were allocated at `source = 1` in
-      !! `multilayer_state_init`, the answer wherever nothing vanishes against the bed.
+      !! **Seams.** The outermost face of each twin needs a cell beyond the array, so a face halo
+      !! exchange (integer -> real -> integer, exact below 2**53) fills it from its owner.
       !!
-      !! **Seams.** The centre index is built from the ghost-filled `bt_H_ref`, so it is
-      !! seam-correct; the OUTERMOST face of each face twin cannot be evaluated locally (it needs
-      !! a cell beyond the array). A plain face halo exchange (integer -> real -> integer: an
-      !! integer < 2**53 round-trips exactly) makes that ghost face carry its owner's value on a
-      !! tile seam or a periodic wrap. Single-rank non-periodic: a no-op.
-      !!
-      !! **Ordering.** As `configure_ocean_k_top`: after the cavity draft, after
-      !! `configure_ocean_bt_split` (`bt_H_ref`), after the periodic-wrap / halo pass, BEFORE
-      !! `ocean_state_enter_data`.
+      !! **Ordering.** As `configure_ocean_k_top`: after the cavity draft,
+      !! `configure_ocean_bt_split` and the periodic/halo pass, BEFORE `ocean_state_enter_data`.
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: compute_rank
@@ -582,49 +566,27 @@ contains
    end subroutine configure_ocean_k_bot
 
    module subroutine configure_ocean_closed_faces(cfg, ocean_state, grid, compute_rank, ierr)
-      !! Build the static partial-step z-level FACE-CLOSURE mask (`[vcoord]
-      !! zfixed_closed_faces`; Adcroft, Hill & Marshall 1997; Losch 2008 §2.1 for the ice-shelf
-      !! cavity).
+      !! Build the static partial-step z-level FACE-CLOSURE mask (`[vcoord] zfixed_closed_faces`;
+      !! Adcroft, Hill & Marshall 1997; Losch 2008 §2.1 for the ice-shelf cavity).
       !!
-      !! Under `vcoord_type = "z_fixed"` a layer whose nominal geopotential range lies inside the
-      !! bed, or inside the ice draft, carries an inert FILLER of thickness `zstar_h_min`
-      !! (`<= H_VANISHED`). A face at which layer `k` is a filler on EITHER side would stay open,
-      !! and the FV pressure gradient across that staircase step drives
-      !! `a = |rho'|*g*dz_step/(rho0*dx)` out of a resting stratified state, independent of the
-      !! filler thickness (so no `h`-gate reaches it). A z-LEVEL model treats such a face as a
-      !! WALL for that layer: no normal velocity, no mass or tracer flux, free-slip.
+      !! Under `z_fixed`, a layer that is a filler (`zstar_h_min`, `<= H_VANISHED`) on EITHER side
+      !! of a face would leave that face open, and the FV pressure gradient across the staircase
+      !! drives spurious flow from rest, whatever the filler thickness. Such a face is a WALL for
+      !! that layer: no normal flux, free-slip.
       !!
-      !! This fills `metrics%open_u/open_v` with that wall ONCE, from the coordinate's target at
-      !! `eta = 0` (`ocean_vcoord_eta0_target`), the same kernel the ALE regrid and IC seed use
-      !! (one definition of "live"). The mask is STATIC: bed and draft are static, and under
-      !! `z_fixed` `eta` is absorbed by the first LIVE layer, so the pattern does not move to
-      !! first order in `eta/h_partial`.
+      !! Fills `metrics%open_u/open_v` once, from the `eta = 0` target (`ocean_vcoord_eta0_target`),
+      !! the same kernel the ALE regrid uses. The mask is static: bed and draft are static, and
+      !! `eta` is absorbed by the first live layer.
       !!
-      !! **`zstar_full` too.** `build_zref_full` lays a z-level fine zone (`h_surf` layers from
-      !! the surface) over a terrain-following coarse zone; a column shallower than the fine
-      !! zone ends in a partial cell with `zstar_h_min` fillers below, the same staircase and
-      !! the same thickness-independent FV-PGF defect. Its target puts `eta >= 0` in the surface
-      !! layer (pattern exactly static) and clips `eta < 0` from the bed (a bed-most live layer
-      !! thinner than `|eta|` flips). The mask is built from the `ZSTAR_FULL` target as from the
-      !! `z_fixed` one, every consumer reused. It closes FILLER faces only; the coarse zone's
-      !! open faces keep the sigma PGF error.
+      !! `zstar_full` (fine z-level zone over a terrain-following coarse zone) and `zstar` (MOM6 z*)
+      !! reuse the same mask and consumers. They close FILLER faces only.
       !!
-      !! **`zstar` (MOM6 z*).** `ocean_vcoord_zstar_target` dilates the `z_fixed` nominal
-      !! profile by the free-surface stretching and decides every layer's liveness at `eta = 0`,
-      !! so its pattern is exactly static for `eta` of either sign (MOM6 `build_zstar_column`)
-      !! and its `eta = 0` target is the `z_fixed` one bit for bit: the same mask.
+      !! Also seeds `dy_cu_bt` / `dx_cv_bt` with the OPEN-depth fraction, so the barotropic solve
+      !! sees the closed layers; `ocean_porous_refresh` overwrites this every outer step.
       !!
-      !! It also seeds the barotropic face widths `dy_cu_bt`/`dx_cv_bt` with the OPEN-depth
-      !! fraction of the face so the barotropic solve is not blind to the closed layers;
-      !! `ocean_porous_refresh` refreshes them from the live `h` every outer step, so this is
-      !! only the `eta = 0` value the first stage reads.
-      !!
-      !! **Ordering.** MUST run AFTER `configure_ocean_cavity` (`vcoord%z_top`), after
-      !! `configure_ocean_bt_split` (`bt_H_ref`) and after `configure_ocean_land_mask` and the
-      !! periodic-wrap / halo pass (the target is built from GHOST-FILLED `bt_H_ref` and
-      !! `z_top`, which makes the mask correct at a periodic seam), and BEFORE
-      !! `ocean_state_enter_data`: the host fill is what the `copyin` captures, and
-      !! `metrics_closed_faces_alloc` reallocs.
+      !! **Ordering.** After `configure_ocean_cavity`, `configure_ocean_bt_split`, the land mask and
+      !! the periodic/halo pass (the target uses ghost-filled `bt_H_ref` and `z_top`), and BEFORE
+      !! `ocean_state_enter_data`, which copies in what this fills.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -702,21 +664,11 @@ contains
                    ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
-      ! GM composes: `gm_column_x/y` build the streamfunction on each face's OPEN column
-      ! (`metrics%open_u/open_v` x live on both sides) and the slopes slot masks slope / N^2 to
-      ! it, so `uhD`/`vhD` are zero on every closed face-layer (`test_ocean_gm_zfixed`).
-      ! Redi composes: each face pairs only its OPEN WINDOW (the contiguous open + live-both-sides
-      ! run), so the neutral-surface sweep, PPM reconstruction and flux scatter never touch a
-      ! closed face-layer or a filler (`test_ocean_redi_zfixed`).
-      ! Fox-Kemper MLE composes: the ML walk skips fillers and each face builds its overturning
-      ! on its OPEN column (masked face thickness, `H_vel` clamped to it), so `uhml`/`vhml` are
-      ! zero on every closed face-layer and filler and sum to zero per face
-      ! (`test_ocean_mle_zfixed`).
-      ! The velocity-form BIHARMONIC (scalar `nu_4` and the flow-aware `smag_ah` / `leith_biharm`
-      ! `nu4_face_*`) composes: both chained Laplacians gate every difference by
-      ! `open(a)*open(b)` (free-slip, `hvisc_biharm_lap_closed`). The stress-tensor assembly (and
-      ! `kh_aniso`, which only it reads) does not: its T-cell tension and corner shear use the
-      ! 2-D `wet_*` masks only.
+      ! Composition with the closed-face mask: GM and Fox-Kemper MLE build their overturning on the
+      ! OPEN column, zeroing `uhD`/`vhD` and `uhml`/`vhml` on closed face-layers. Redi pairs only
+      ! each face's open window. The velocity-form BIHARMONIC gates every difference by
+      ! `open(a)*open(b)`. The stress-tensor assembly (and `kh_aniso`) uses only the 2-D `wet_*`
+      ! masks, so it is refused below.
       if (cfg%ocean%hvisc%stress_tensor) then
          call fail("[vcoord] zfixed_closed_faces does not yet compose "// &
                    "with [ocean.hvisc] stress_tensor (nor kh_aniso, which "// &

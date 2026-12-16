@@ -1,45 +1,29 @@
 !! The shared time-varying NetCDF input reader.
 module rdb_ocean_data_input
    !! Generic, decomposition-aware, device-resident reader for time-varying NetCDF fields
-   !! `field(x, y[, z], t)`.  Owns the file handles, the time axis, the bracket bookkeeping, the
-   !! H->D motion (only when the bracket advances) and the per-step linear-in-time blend kernel.
-   !! Owns NO field names and NO state-slot mapping: a consumer registers its own
-   !! `(file, variable, destination)` triple via `ocean_data_input_register_2d/_3d` (or the
-   !! edge-segment variants for OBC files) and gets back an opaque `id`.
+   !! `field(x, y[, z], t)`. Owns the file handles, the time axis, the bracket bookkeeping, the H->D
+   !! motion (only when the bracket advances) and the linear-in-time blend kernel. Owns NO field
+   !! names or state slots: a consumer registers `(file, variable, destination)` via
+   !! `ocean_data_input_register_2d/_3d` and gets back an opaque `id`.
    !!
    !! **The binding seam:**
    !!
-   !!   * The reader never touches state.  It blends on-device into the caller's own,
-   !!     caller-MAPPED, explicit-shape, WHOLE (never a section) array, at a registration-time
-   !!     offset `(dest_i0, dest_j0)`.  Passing a section into an explicit-shape dummy would
-   !!     trigger a host copy-in/out and silently detach from the device map.
-   !!   * The consumer owns the halo exchange (physical cells only are filled) and the vertical
-   !!     (k) orientation: a source file's z axis is read AS STORED, so a 3-D field from a
-   !!     surface-first file arrives bottom-last; flip it in the consumer if needed.
-   !!   * `[ocean.data]` carries no per-field entries, only `max_fields`/`verbose`.  Each consumer
-   !!     defines its own file/variable keys in its own input group.
-   !!   * Out-of-range time is an ABORT by default (`DATA_OOR_ERROR`); `DATA_OOR_CLAMP` is opt-in
-   !!     per field.
-   !!   * No in-core horizontal interpolation (files are pre-regridded to the model's global
-   !!     horizontal extent), no vertical remapping of a source z axis, no calendar.  Time
-   !!     interpolation is linear between the two bracketing records; `DATA_TIME_CYCLIC` wraps a
-   !!     climatology through an explicit period; `DATA_TIME_STATIC` reads record 1 once and never
-   !!     touches the file again.
-   !!   * Time interpolation is a PURE function of `t`, with no reader-side restart state: a
-   !!     resumed run reproduces every field bit-for-bit from `t_current` alone.
-   !!   * `ocean_data_input_update_all(this, t)` refreshes every registered field's bracket (and
-   !!     pushes any new slab to the device); it is the driver's one-line per-step hook and a
-   !!     no-op when `nfields == 0`.  It writes into NO consumer array (the reader keeps the
-   !!     registration-time `dest` shape as metadata only, never a pointer).  Each consumer then
-   !!     calls `update_2d/_3d` with its OWN array at its own point in the step; that call is
-   !!     checked against the `t` `update_all` most recently refreshed with, so calling it before
-   !!     `update_all` has run this step's `t` is a fail-loud ordering bug, not a stale read.
-   !!   * `ocean_data_input_fill_static_host` is a one-shot HOST-side fill for `DATA_TIME_STATIC`
-   !!     fields, legal at SETUP time before the destination is device-mapped.  Touches no device
-   !!     memory; fails loud on a non-static field.
+   !!   * The reader never touches state. It blends into the caller's own MAPPED, explicit-shape,
+   !!     WHOLE array at `(dest_i0, dest_j0)`; passing a section would force a host copy and detach
+   !!     from the device map.
+   !!   * The consumer owns the halo exchange and the k orientation: a z axis is read AS STORED.
+   !!   * Out-of-range time aborts (`DATA_OOR_ERROR`) unless the field opts into `DATA_OOR_CLAMP`.
+   !!   * No horizontal interpolation (files are pre-regridded), no vertical remap, no calendar.
+   !!     Time is linear between the bracketing records; `DATA_TIME_CYCLIC` wraps a climatology;
+   !!     `DATA_TIME_STATIC` reads record 1 once.
+   !!   * Time interpolation is a PURE function of `t`, with no reader-side restart state.
+   !!   * `ocean_data_input_update_all(this, t)` refreshes every bracket and writes into NO consumer
+   !!     array. Each consumer then calls `update_2d/_3d` with its own array; calling it before
+   !!     `update_all` has run this step's `t` is a fail-loud ordering bug.
+   !!   * `ocean_data_input_fill_static_host`: setup-time HOST fill for `DATA_TIME_STATIC` fields.
    !!
-   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`.  A horizontal-dimension
-   !! mismatch aborts rather than silently transposing; regrid/reorder the file if this trips.
+   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`. A horizontal-dimension mismatch
+   !! aborts rather than silently transposing.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -696,40 +680,15 @@ contains
                                                     ryf_period_days, scale, add_offset, &
                                                     t_offset, win_i0, win_j0, win_nx, win_ny, &
                                                     hold, quiet_clamp, ierr)
-      !! Register a 2-D time-varying field backed by an ORDERED LIST of files sharing one variable
-      !! name (the JRA55-do "one file per variable per year" layout; `tools/jra_filelist.py`
-      !! writes the list).  Builds ONE absolute time axis across every file by converting each
-      !! file's own CF `units` reference date through `rdb_calendar` into seconds since
-      !! `start_date`; files may carry different (Gregorian) reference dates.  Every file's
-      !! `units` attribute is REQUIRED (an absolute-date axis needs a reference date).
+      !! Register a 2-D time-varying field from an ORDERED LIST of files sharing one variable name
+      !! (`tools/jra_filelist.py`). One absolute time axis spans every file: each file's CF `units`
+      !! reference date (REQUIRED) goes through `rdb_calendar` to seconds since `start_date`.
       !!
-      !! `oor_mode` (`"limit"`/`"extend"`, default `"limit"`) is the IAF out-of-range taxonomy,
-      !! mapped onto `DATA_OOR_ERROR`/`_CLAMP` by `data_input_oor_from_iaf`.
-      !!
-      !! `time_mode="repeat_year"` (RYF; default `"interannual"`) wraps the query time into
-      !! `[ryf_start_date, ryf_start_date + ryf_period_days)` by DATE arithmetic
-      !! (`rdb_calendar::calendar_ryf_wrap_time`) before the bracket search and reuses
-      !! `DATA_TIME_CYCLIC` for the wrap-seam interpolation.  `ryf_start_date` must land exactly on
-      !! the first file's first record: registration does not re-slice a bigger interannual axis
-      !! down to the window.
-      !!
-      !! `win_i0`/`win_j0`/`win_nx`/`win_ny` (all four, or none) override the file-side read
-      !! hyperslab.  Absent, it is THIS rank's own tile (`grid%i_offset_global+1`,
-      !! `grid%j_offset_global+1`, `grid%nx_phys`, `grid%ny_phys`); present, it is the 1-based
-      !! file-index start/count named, independent of the tile (e.g. a full longitude circle by a
-      !! latitude band for an atmospheric regrid window shared by every column the rank owns).
-      !! `dest_n1`/`dest_n2`/`dest_i0`/`dest_j0` place that slab inside the caller's destination
-      !! array as usual.
-      !!
-      !! `hold` (default `.false.`) makes `data_input_refresh_brackets` force the blend weight to
-      !! 0 after every bracket search, so the field is piecewise-constant at record `n0` instead
-      !! of blending toward `n1` (the held-interval-mean shortwave path, paired with a diurnal
-      !! coszen factor applied by the consumer).
-      !!
-      !! `quiet_clamp` (default `.false.`) suppresses the one-time "clamped at the time-axis
-      !! boundary" warning of an `"extend"` field.  It is for a NEIGHBOUR view of another field
-      !! (the coszen previous/next-bucket `rsds`), whose query runs a whole bucket off the axis at
-      !! the first/last step by construction and whose value is not read there.
+      !! `oor_mode` (`"limit"`/`"extend"`) maps to `DATA_OOR_ERROR`/`_CLAMP`.
+      !! `time_mode="repeat_year"` wraps the query time into `[ryf_start_date, +ryf_period_days)`,
+      !! so `ryf_start_date` must land exactly on the first file's first record. `win_*` (all or
+      !! none) override the read hyperslab. `hold` freezes the field at record `n0`; `quiet_clamp`
+      !! silences the extend warning.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: files(:)
       character(len=*), intent(in) :: var
@@ -1560,23 +1519,14 @@ contains
 
    subroutine ocean_data_input_load_static_2d(file, var, grid, n1, n2, dest_i0, dest_j0, &
                                               dest, ierr)
-      !! One-shot STATIC 2-D read: register, fill, close.  Setup-time wrapper over
-      !! `register_2d(time_mode="static")` + `fill_static_host` for a field read ONCE and never
-      !! updated (prescribed time-constant geometry, not a forcing); consumer:
-      !! `[ocean.cavity_dyn] draft_config="file"`.
+      !! One-shot STATIC 2-D read (register, fill, close) for a field read ONCE and never updated,
+      !! e.g. the `[ocean.cavity_dyn] draft_config="file"` geometry. The reader is LOCAL and
+      !! destroyed on return, so the static geometry stays out of `enter_data`.
       !!
-      !! The reader is LOCAL and destroyed on the way out: nothing is left on
-      !! `ocean_state_t%data_input` (which exists for per-step forcing tags), and the static
-      !! geometry stays out of `enter_data` (the destination array is the state's own, and IT
-      !! is what gets mapped).
-      !!
-      !! FILE CONTRACT (inherited from `register_common`): `var` must be rank 3 in FORTRAN storage
-      !! order `(x, y, t)` (`(nTime, ny, nx)` as a C/Python writer or `ncdump` spells it) with a
-      !! time COORDINATE VARIABLE, and its horizontal extents must cover this rank's slab.  Record
-      !! 1 is read.  NO horizontal interpolation: the file must already be on the model grid, as
-      !! `bathymetry_file` and `[ocean.zinit] file` require.
-      !!
-      !! HOST-ONLY: runs at setup, before `dest` is device-mapped.
+      !! FILE CONTRACT: `var` is rank 3 in FORTRAN order `(x, y, t)` with a time COORDINATE
+      !! VARIABLE, its horizontal extents cover this rank's slab, and record 1 is read. NO
+      !! horizontal interpolation: the file must already be on the model grid. HOST-ONLY (before
+      !! `dest` is mapped).
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: n1, n2

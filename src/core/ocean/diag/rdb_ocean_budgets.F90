@@ -474,19 +474,13 @@ contains
    end function ocean_budget_out
 
    pure function ocean_budget_stage_weight(is_pc) result(w)
-       !! The per-outer-step weight that turns the salt/heat budget ACCUMULATORS into the state
-       !! change they must account for.
+       !! Per-outer-step weight that turns the salt/heat budget ACCUMULATORS into the state change
+       !! they account for: `ssp_rk2` -> 0.5 (`RK2_STAGE_WEIGHT`), `pred_corr` -> 1.0.
        !!
-       !!   ssp_rk2  (is_pc = .false.)  ->  0.5   (= `RK2_STAGE_WEIGHT`)
-       !!   pred_corr  (is_pc = .true. )  ->  1.0
-       !!
-       !! `ms%{salt,heat}_budget_*` are `+=` accumulators filled by the tracer chain, zeroed once
-       !! per OUTER step. Under `ssp_rk2` the chain runs on BOTH identical stages, so the
-       !! accumulator holds twice the step's contribution. Under `pred_corr` there is ONE
-       !! prognostic tracer update (the corrector; the predictor runs `TR_MODE_NONE`), so the
-       !! accumulator already equals the step's contribution and halving it would report half the
-       !! true source/transport. Same distinction as `ocean_frazil_heat_src` (filled once per outer
-       !! step, full weight). Sole home of the mapping.
+       !! Under `ssp_rk2` the tracer chain runs on BOTH identical stages, so the accumulator holds
+       !! twice the step's contribution. Under `pred_corr` there is ONE prognostic tracer update
+       !! (the corrector), so halving it would under-report. `ocean_frazil_heat_src` takes full
+       !! weight.
       logical, intent(in) :: is_pc
       real(wp) :: w
       if (is_pc) then
@@ -497,18 +491,15 @@ contains
    end function ocean_budget_stage_weight
 
    pure function ocean_heat_src_sum(surface_sum, geothermal_sum, sponge_sum) result(s)
-       !! Assemble the total HEAT source integral (pre-weight, pre-ρ) that feeds
-       !! `ocean_budget_src`: surface flux + geothermal bottom flux + the sponge's
-       !! tracer-relaxation source.
+       !! Assemble the total HEAT source integral (pre-weight, pre-rho) feeding `ocean_budget_src`:
+       !! surface flux + geothermal bottom flux + the sponge's tracer-relaxation source.
        !!
        !!   s = surface_sum + geothermal_sum + sponge_sum
        !!
-       !! Geothermal and the sponge are heat sources not accounted for elsewhere; folding them in
-       !! keeps the Heat Error a true numerical-leak residual (all three terms are positive into
-       !! the ocean). `sponge_sum` is `ms%heat_budget_sponge`'s area-weighted reduction, zero
-       !! unless a sponge relaxes tracers (both the map-driven and the legacy band path book
-       !! into it). Sole home of the geothermal + sponge FOLD
-       !! (`test_geothermal_folds_into_heat_src` / `sponge_source_closes_the_heat_budget`).
+       !! Geothermal and sponge are heat sources booked nowhere else, so folding them in keeps the
+       !! Heat Error a true numerical-leak residual. `sponge_sum` is zero unless a sponge relaxes
+       !! tracers. Sole home of the geothermal + sponge FOLD (`test_geothermal_folds_into_heat_src`,
+       !! `sponge_source_closes_the_heat_budget`).
       real(wp), intent(in) :: surface_sum, geothermal_sum, sponge_sum
       real(wp) :: s
       s = surface_sum + geothermal_sum + sponge_sum
@@ -541,22 +532,16 @@ contains
    end function ocean_frazil_heat_src
 
    pure function ocean_budget_is_active(tracer_idx, horiz_adv_budget_valid) result(active)
-       !! Whether a tracer's closed budget (`out`/`src` residual) should be reported. `.true.` iff
-       !! the tracer is registered (`tracer_idx > 0`) AND the horizontal-advection accumulator is
-       !! complete AND no un-instrumented interior source is active.
+       !! Whether a tracer's closed budget (`out`/`src` residual) should be reported: `.true.` iff
+       !! the tracer is registered (`tracer_idx > 0`), the horizontal-advection accumulator is
+       !! complete, and no un-instrumented interior source is active.
        !!
-       !! `horiz_adv_budget_valid = .false.` declares that some horizontal tracer transport moved
-       !! content without being recorded in `*_budget_horiz_adv`, so a "closed" residual read off
-       !! that accumulator would be WRONG. No current transport path sets it: the windowed
-       !! tracer-advection path (`dt_tracer_advect_ratio > 1`) books both halves of its drain and
-       !! concentration hold into the same arrays (`DRAIN_BUDGET_POST_AVERAGE_WEIGHT` in
-       !! `rdb_continuity`), Redi books its realised increment into `*_budget_hdiff`
-       !! (`redi_apply_flux`), and both sponge paths book into `*_budget_sponge`. The dummy is
-       !! kept for a future un-instrumented transport path and for the fall-back unit test.
+       !! `horiz_adv_budget_valid = .false.` declares an unrecorded horizontal transport, so a
+       !! "closed" residual would be WRONG. No current path sets it: the windowed tracer-advection
+       !! path books both halves into the same arrays, Redi books into `*_budget_hdiff`, and both
+       !! sponge paths into `*_budget_sponge`. The dummy is kept for a future un-instrumented path.
        !!
-       !! `.false.` gives `active = .false.`, i.e. raw drift `(Q_total − Q0)/Q0`. The console
-       !! passes `.true.` (every current transport path is instrumented). Sole home of the gate
-       !! logic.
+       !! `.false.` gives `active = .false.` (raw drift); the console passes `.true.`.
       integer, intent(in) :: tracer_idx
       logical, intent(in) :: horiz_adv_budget_valid
       logical :: active
