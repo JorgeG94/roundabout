@@ -1,58 +1,27 @@
 !! File-backed surface forcing: the production consumer of the shared NetCDF reader.
 module rdb_ocean_data_forcing
-    !! Binds time-varying NetCDF surface fields onto the ocean C-grid forcing slots: wind stress
-    !! (`ocean_surface_stress_t%tau_x/tau_y`) and the surface heat / freshwater / salt fluxes
-    !! (`ocean_surface_flux_t`). Owns the `(file, variable) -> slot` mapping that
-    !! `rdb_ocean_data_input` does not; owns no file handles, no time axis and no buffers of its
-    !! own (those live in the reader).
+    !! Binds time-varying NetCDF surface fields onto the ocean C-grid forcing slots: wind stress and
+    !! the heat, freshwater and salt fluxes. Owns the `(file, variable) -> slot` mapping only; the
+    !! reader owns files, time axis and buffers.
     !!
-    !! **Two-call contract.** `ocean_data_forcing_configure` runs once in the driver's configure
-    !! phase, BEFORE `ocean_state_enter_data` (registration opens each file and allocates the
-    !! reader's `f0`/`f1` bracket buffers, which `enter_data` then maps).
-    !! `ocean_data_forcing_apply` runs once per outer step, immediately after the driver's
-    !! `ocean_data_input_update_all(t_current)`; the reader's fail-loud freshness check enforces
-    !! that ordering.
+    !! `ocean_data_forcing_configure` runs once at configure, BEFORE `ocean_state_enter_data` (it
+    !! opens files and allocates the reader's bracket buffers); `ocean_data_forcing_apply` runs each
+    !! outer step after `ocean_data_input_update_all`.
     !!
-    !! **This slot maps nothing.** It holds registration `id`s and logicals read HOST-side only, so
-    !! it adds no term to `ocean_state_enter_data`. The arrays it writes into are mapped by their
-    !! own owning slots.
+    !! Ghosts are EXCHANGED, never extrapolated (the reader fills physical cells only). The stress
+    !! halo comes from `ocean_seam_refresh_surface_stress`; the ASSEMBLED `Q_heat`/`Q_salt` seam
+    !! ghosts that the boundary-layer schemes read are exchanged after the write.
     !!
-    !! **Ghost cells are EXCHANGED, never extrapolated.** The reader fills physical cells only and
-    !! the consumer owns the halo. For the stress pair the halo is filled by
-    !! `ocean_seam_refresh_surface_stress` (MPI exchange, then periodic wrap on any axis the
-    !! exchange did not own, then the tripolar fold), which also re-derives `stress_mag` (read by
-    !! KPP/EPBL for `u_*`). Zero-gradient extension of the blend into its ghosts is wrong under
-    !! decomposition: at an MPI seam the ghost belongs to the neighbour rank, so copying this
-    !! rank's edge value there gives a decomposition-dependent answer no single-rank test can see.
+    !! Runoff (`lrunoff`, `frunoff`, kg m-2 s-1): files must be on the model grid with values on WET
+    !! cells only (`tools/om_runoff_to_model.f90`); routed to `fw_net` or virtual salt per
+    !! `freshwater` (`"none"` refuses). `frunoff` also writes `q_fus_rof = -L_f*frunoff`. Non-zero
+    !! on land is FATAL (`check_runoff_on_land`).
     !!
-    !! The thermodynamic flux tags (`heat`, `salt`, `evap`, `lprec`) are applied column-locally,
-    !! but the boundary-layer schemes read the ASSEMBLED `Q_heat`/`Q_salt` in the GHOST columns
-    !! (their loops span the full array) and the momentum vertical viscosity then averages the
-    !! ghost-column `kv` into the first owned face. So the seam ghosts of the flux the schemes read
-    !! are exchanged: under `use_components` the engine does it once per thermo step after the
-    !! assembler; with components off, where the tags write `Q_heat`/`Q_salt` themselves, this
-    !! module exchanges them right after the write.
+    !! `register_tag` wraps `ocean_data_input_register_2d` so a Python/C driver can register its own
+    !! fields; `ocean_data_forcing_configure` stays a pure translation of config.
     !!
-    !! **Runoff** (`lrunoff`, `frunoff`; kg m-2 s-1, into the ocean). The files must already be on
-    !! the model grid with every value on a WET cell (`tools/om_runoff_to_model.f90` builds them:
-    !! conservative remap of a lon-lat product, then land values moved to the nearest wet coastal
-    !! cell, global total preserved; Tsujino et al. 2018 for the JRA55-do runoff). They land in
-    !! `surface_flux%lrunoff/frunoff`, which the assembler folds into `fw_net` (real volume under
-    !! `freshwater = "mass"`) or into the virtual salt flux (`"virtual"`); `"none"` refuses them.
-    !! `frunoff` also writes `q_fus_rof = -L_f*frunoff` (this routine is its only writer). Runoff
-    !! enthalpy follows the mass step's layer-temperature rule, so no `heat_content_*` is written.
-    !! A non-zero value on a land cell is FATAL (`check_runoff_on_land`, rank-uniform; run at the
-    !! first read and whenever a new record has been read).
-    !!
-    !! **The input is the expert-level surface.** `[ocean.dataovr]` is a flat, fixed set of tags
-    !! because that is what the strict schema can express. The binding itself is programmatic:
-    !! `register_tag` is a thin wrapper over `ocean_data_input_register_2d` returning an opaque id,
-    !! so a Python/C driver can call the registration path DIRECTLY with its own field table.
-    !! Keep `ocean_data_forcing_configure` a pure translation of config to registrations.
-    !!
-    !! **Heat/salt destination depends on `use_components`** (see `resolve_flux_targets`).
-    !! `ocean_surface_flux_assemble` fully overwrites `Q_heat`/`Q_salt` from the component set
-    !! every thermo step, so under components the file must feed a component instead.
+    !! Heat/salt target depends on `use_components` (`resolve_flux_targets`): under components the
+    !! file feeds a component, since the assembler overwrites `Q_heat`/`Q_salt` every thermo step.
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp

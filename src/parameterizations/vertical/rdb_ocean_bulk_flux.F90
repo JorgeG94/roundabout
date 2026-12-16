@@ -1,49 +1,26 @@
-!! Large & Yeager bulk air-sea flux formulae, the CORE/OMIP algorithm (Large & Yeager 2004, NCAR
-!! TN-460; Large & Yeager 2009, Climate Dynamics 33) used by ACCESS-OM3's JRA55-do forcing path:
-!! a GPU-safe `pure` column kernel plus a thin `do concurrent` driver over the 2D model grid.
+!! Large & Yeager bulk air-sea flux formulae, CORE/OMIP algorithm (Large & Yeager 2004, NCAR TN-460;
+!! Large & Yeager 2009, Climate Dynamics 33) used by ACCESS-OM3's JRA55-do forcing: a GPU-safe
+!! `pure` column kernel plus a thin `do concurrent` driver over the 2D grid.
 !!
-!! The module is the physics only: it reads no files and holds no atmospheric state.  The
-!! driver takes plain explicit-shape `(nx,ny)` arrays (`tas`, `huss`, `uas`, `vas`, `psl`
-!! equivalents); `rdb_ocean_bulk_forcing` supplies them.
+!! Physics only: no file reads, no atmospheric state. The driver takes explicit-shape `(nx,ny)`
+!! arrays (`tas`, `huss`, `uas`, `vas`, `psl` equivalents) supplied by `rdb_ocean_bulk_forcing`.
 !!
-!! ## Algorithm
+!! Column kernel: (1) saturation humidity over seawater at SST (`bulk_flux_qsat_seawater`, the
+!! 0.98-reduced Large & Pond 1982 formula); (2) first-guess neutral 10 m drag
+!! (`bulk_flux_cdn10_neutral`, Large & Yeager 2009 eq. 11) and neutral Stanton/Dalton numbers; (3)
+!! `n_iter` Monin-Obukhov iterations (OM3: `flux_max_iteration = 5`; the count is fixed, since a
+!! data-dependent count diverges across warps) of stability `zeta`, Businger-Dyer `psi_m`/`psi_h`,
+!! 10 m equivalent wind and transfer coefficients; (4) stress, sensible, latent and evaporative
+!! fluxes.
 !!
-!! Inputs: 10 m wind (relative to the surface current), air temperature and specific humidity
-!! at a (possibly different) reference height, sea-level pressure, and SST.  The column kernel:
+!! Signs: `sensible` and `latent` are POSITIVE when they warm the ocean. `evap` is POSITIVE for net
+!! evaporation, the OPPOSITE of MOM6's `ocean_surface_flux_t%evap` (`<= 0` = mass leaving), so a
+!! caller writing that field must negate it. The driver's `q_sens`/`q_lat`/`evap_massflux` are
+!! already in `ocean_surface_flux_t`'s convention. `taux`/`tauy` are positive along
+!! wind-minus-current.
 !!
-!!   1. builds the saturation specific humidity over seawater at SST
-!!      (`bulk_flux_qsat_seawater`, the 0.98-reduced Large & Pond 1982 formula);
-!!   2. forms a first-guess neutral 10 m drag coefficient (`bulk_flux_cdn10_neutral`, Large &
-!!      Yeager 2009 eq. 11, constant above 33 m/s) and the neutral Stanton/Dalton numbers;
-!!   3. iterates `n_iter` times (OM3: `flux_max_iteration = 5`) over the Monin-Obukhov
-!!      correction: turbulent scales, buoyancy parameter, stability parameter `zeta` at the
-!!      wind and temperature/humidity heights, Businger-Dyer `psi_m`/`psi_h`, the 10 m
-!!      equivalent wind, the height-adjusted air temperature/humidity, and refreshed transfer
-!!      coefficients;
-!!   4. forms the stress, sensible, latent and evaporative fluxes from the converged
-!!      coefficients.
-!!
-!! The iteration count is fixed (no convergence test): a data-dependent count is GPU-hostile
-!! (divergent warps).
-!!
-!! ## Sign conventions
-!!
-!! `sensible` and `latent` are POSITIVE when they warm the ocean (matching
-!! `ocean_surface_flux_t%q_sens`/`q_lat`).  `evap` is POSITIVE for net evaporation, the OPPOSITE
-!! of the `ocean_surface_flux_t%evap` MOM6 convention (`<= 0` = mass leaving); a caller writing
-!! into that field must negate it.  `taux`/`tauy` are positive along the wind-minus-current
-!! vector, matching `ocean_surface_stress_t%tau_x/tau_y`.
-!!
-!! ## GPU
-!!
-!! Every procedure is `pure` with `!$acc routine seq`, callable from a `do concurrent` on the
-!! device; `bulk_flux_driver_2d` takes explicit-shape dummies.
-!!
-!! ## Driver outputs
-!!
-!! `bulk_flux_driver_2d` produces CELL-CENTRED `taux_cell`/`tauy_cell` (T-point, like
-!! `uas`/`vas`); averaging onto the C-grid stress faces is the caller's job.  `q_sens`/`q_lat`/
-!! `evap_massflux` are already in `ocean_surface_flux_t`'s sign convention.
+!! GPU: procedures are `pure` with `!$acc routine seq`. `bulk_flux_driver_2d` outputs CELL-CENTRED
+!! `taux_cell`/`tauy_cell` (T-point); averaging onto C-grid faces is the caller's job.
 module rdb_ocean_bulk_flux
    !! **Reproducibility.**  Saturation humidity `exp` and the stability-function `log`/`atan` are
    !! the module-local `rdb_sm_*` library bodies (`rdb_safe_math`), so a column's fluxes do not
@@ -231,18 +208,13 @@ contains
    end function bulk_flux_cdn10_neutral
 
    pure function bulk_flux_longwave_up(sst_k, emissivity) result(lw_up)
-      !! Upward longwave emission from the sea surface: the
-      !! Stefan-Boltzmann law, `lw_up = emissivity * sigma * sst_k**4`,
-      !! with `sigma = BULK_STEFAN_BOLTZMANN` (W/(m^2*K^4)) and a
-      !! seawater `emissivity` (see `BULK_EMISSIVITY_SEAWATER`).
+      !! Upward longwave emission from the sea surface: Stefan-Boltzmann
+      !! `lw_up = emissivity * sigma * sst_k**4` with `sigma = BULK_STEFAN_BOLTZMANN` (W/(m^2*K^4))
+      !! and seawater `emissivity` (see `BULK_EMISSIVITY_SEAWATER`).
       !!
-      !! Units: W/m^2.  Sign convention: POSITIVE, radiating AWAY from
-      !! the ocean (upward) — the OPPOSITE of this module's "positive
-      !! down into the ocean" convention for `sensible`/`latent`.  A
-      !! caller forms a NET longwave flux in the positive-down
-      !! convention by subtracting this from the downward longwave
-      !! input, `q_lw = rlds - lw_up`, before writing the
-      !! `ocean_surface_flux_t%q_lw` component.
+      !! Units W/m^2. Sign: POSITIVE, radiating AWAY from the ocean, the OPPOSITE of this module's
+      !! positive-down convention for `sensible`/`latent`. A caller forms the NET longwave in
+      !! positive-down as `q_lw = rlds - lw_up` before writing `ocean_surface_flux_t%q_lw`.
       !$acc routine seq
       real(wp), intent(in) :: sst_k
          !! SST in Kelvin.

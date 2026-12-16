@@ -100,18 +100,15 @@ contains
    end subroutine ocean_hdiff_tracer_exit_data_impl
 
    subroutine tracer_hdiff(grid, metrics, this, ms, dt, active, bc)
-      !! Iterate the tracer registry and apply constant-`kappa_h` horizontal Laplacian diffusion to
-      !! every tracer whose `do_horizontal_diffusion` flag is set.  Outer shim: forwards each
-      !! tracer's c to the flat-impl below, reusing the same scratch buffers.
+      !! Iterate the tracer registry; apply constant-`kappa_h` horizontal Laplacian diffusion to
+      !! each tracer with `do_horizontal_diffusion`. Outer shim for the flat impl below.
       !!
-      !! Optional `active`: when present and false the kernel is a no-op (the dyn step gates on
-      !! thermodynamics + thermo-substep cadence).
+      !! Optional `active`: when false the kernel is a no-op (the dyn step gates it on the
+      !! thermodynamics cadence).
       !!
-      !! Optional `bc`: per-edge OBC tags, resolved to plain host logicals before the kernel call
-      !! (as `continuity_zonal_flux`; a derived-type dummy must never reach a `do concurrent`
-      !! kernel under mem:separate).  Absent => WALL on every edge.  A non-WALL edge, or an MPI seam
-      !! (`has_* = .false.`), keeps the computed physical-edge flux: the halo/periodic-wrap preamble
-      !! the split-solver caller runs just before has filled the ghost band there.
+      !! Optional `bc`: per-edge OBC tags, resolved to host logicals first (no derived type reaches
+      !! a `do concurrent` kernel under mem:separate). Absent => WALL on every edge. A non-WALL edge
+      !! or an MPI seam (`has_* = .false.`) keeps the computed flux.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_hdiff_tracer_t), intent(inout) :: this
@@ -255,27 +252,16 @@ contains
                                          h, c, T_centre, F_x_face, F_y_face, &
                                          wall_w, wall_e, wall_s, wall_n, &
                                          open_u, open_v, budget)
-      !! Four-pass flat-impl horizontal-Laplacian tracer diffusion in conservative curvilinear
-      !! form (mirrors continuity):
+      !! Four-pass flat-impl horizontal-Laplacian diffusion in conservative form (mirrors
+      !! continuity): (1) T = c; (2) east-face flux
+      !! `F_x = kappa*0.5*(h(i-1)+h(i))*(T(i)-T(i-1))*idxCu*dy_cu`, zeroed on PHYSICAL walls
+      !! (`wall_w`/`wall_e`) and always on ARRAY-bound faces (i = 1, i = nx+1), which the divergence
+      !! reads even inside the ghost band; (3) north faces; (4)
+      !! `c += dt*[(F_x(i+1)-F_x(i)) + (F_y(j+1)-F_y(j))]*iareaT/h`.
       !!
-      !!   1. T = c at every cell centre (the stored concentration).
-      !!   2. East-face TRANSPORT flux [tracer·m³/s]:
-      !!        F_x(i) = kappa · 0.5·(h(i-1)+h(i)) · (T(i)-T(i-1)) · idxCu(i) · dy_cu(i)
-      !!      PHYSICAL wall faces (i = nghost+1, i = nghost+nx_phys+1) are zeroed when
-      !!      `wall_w`/`wall_e` (host-resolved has_*/OBC_WALL gate, as `continuity_zonal_flux`).
-      !!      ARRAY-bound faces (i = 1, i = nx+1) are always zeroed too: the pass-4 divergence reads
-      !!      them at the domain-edge cells even when the physical wall sits inside the ghost band.
-      !!   3. North-face flux, mirror of pass 2 (idyCv · dx_cv).
-      !!   4. Divergence into c:
-      !!        c(i,j,k) += dt · [(F_x(i+1)-F_x(i)) + (F_y(j+1)-F_y(j))] · iareaT(i,j) / h(i,j,k)
+      !! Each pass writes a different buffer, so `do concurrent` is race-free; `h*c` is conserved.
       !!
-      !! On uniform Cartesian `dy_cu=dy`, `idxCu=1/dx`, `iareaT=1/(dx·dy)`, so the form collapses to
-      !! `Δ(kappa·h·ΔT/dx)/dx` to round-off.  Each pass writes a different buffer than it reads, so
-      !! `do concurrent` is race-free.  Uniform T gives zero face fluxes, so c is unchanged (content
-      !! `h·c` is what is conserved).  Closed physical walls + the flux-form divergence integrate to
-      !! zero over the physical domain.
-      !!
-      !! Stability (per cell, explicit forward-Euler): kappa · dt · (idxT² + idyT²) <= 0.5.
+      !! Stability (explicit forward-Euler): kappa*dt*(idxT^2 + idyT^2) <= 0.5.
       integer, intent(in) :: nx, ny, nz, nghost, nx_phys, ny_phys
       real(wp), intent(in) :: dt, kappa
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)

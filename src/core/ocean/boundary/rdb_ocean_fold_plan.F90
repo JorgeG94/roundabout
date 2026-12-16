@@ -1,55 +1,28 @@
 !! Routing plan for the DISTRIBUTED tripolar north fold (`px > 1`).
 module rdb_ocean_fold_plan
-   !! Pure index math for the owner-routed north-fold exchange — no MPI,
-   !! no field data.  Given the global fold-row width `ni`, the x process
-   !! count `px`, the ghost width `ng` and a north-row tile `rx`, it lists,
-   !! per peer tile and per column FAMILY, which local storage columns this
-   !! tile sends and which it receives.  The exchange engine
-   !! (`rdb_ocean_fold_exchange`) moves the values; this module only says
-   !! where they come from and where they go, so the routing is testable
-   !! serially (`tests/test_ocean_fold_plan.F90`).
+   !! Pure index math for the owner-routed north-fold exchange: no MPI, no field data. Given the
+   !! fold-row width `ni`, the x process count `px`, the ghost width `ng` and a north-row tile `rx`,
+   !! it lists per peer tile and column FAMILY which storage columns are sent and received. The
+   !! engine (`rdb_ocean_fold_exchange`) moves the values; the routing is testable serially
+   !! (`tests/test_ocean_fold_plan.F90`).
    !!
-   !! ## Mirror (see the `rdb_ocean_fold` header for the derivation)
+   !! Mirror (see `rdb_ocean_fold`): T and v columns (`FOLD_FAM_T`) map `c -> ni+1-c`; u and corner
+   !! columns (`FOLD_FAM_U`) map face `f -> ni+2-f`, periodically reduced into `1..ni`. The
+   !! receiver's north ghost row `d` reads the sender's row `d` below the fold line
+   !! (`fold_row_map`).
    !!
-   !! Global physical columns, reduced periodically into `1..ni`:
-   !!   * T and v (cell columns, family `FOLD_FAM_T`): column `c` mirrors
-   !!     to `ni+1-c`.
-   !!   * u and corner (WEST-face / SW-vertex columns, family
-   !!     `FOLD_FAM_U`): face `f` (`f = 1 ≡ ni+1`) mirrors to `ni+2-f`.
-   !! Rows: the receiver's north ghost row `d` (and, for v / corner, the
-   !! fold-line row itself) reads the sender's row `d` below the fold line;
-   !! both are north-row tiles of the same height, so the row map needs no
-   !! global j offset (`fold_row_map`).
+   !! Owner routing: each value comes from the tile that OWNS the mirror point, never from a halo
+   !! copy, so no preceding x exchange is needed. T/v column `m`: the tile whose cells contain `m`.
+   !! u/corner face `mf`: the EAST face of cell `mf-1`; the sender reads its owned faces
+   !! `ng+2 .. ng+w+1`, never the west-seam copy at `ng+1`.
    !!
-   !! ## Owner routing
+   !! Lists are index lists (a peer's columns can wrap modulo `ni`): a receiver's destinations in
+   !! increasing order, filtered to the sender. Both ends evaluate the same pure function, so the
+   !! lists agree with no handshake.
    !!
-   !! Every value comes from the tile that OWNS the mirror point, never
-   !! from a halo copy, so the fold needs no preceding x exchange:
-   !!   * T / v column `m`: the tile whose cells contain `m`.
-   !!   * u / corner face `mf`: the EAST face of cell `mf-1`, which under
-   !!     the halo's D1 rule (the west/south rank owns a seam face) belongs
-   !!     to the tile holding cell `mf-1`.  The sender reads its owned faces
-   !!     `ng+2 .. ng+w+1`, never the west-seam copy at `ng+1`.
-   !!
-   !! ## Lists
-   !!
-   !! A receiver's destination columns are EVERY storage column of its
-   !! window: `1..w+2ng` (family T) or `1..w+2ng+1` (family U).  The
-   !! canonical entry order of a (sender, receiver) pair is the receiver's
-   !! destination columns in increasing order, filtered to that sender;
-   !! both ends evaluate the same pure function, so their lists agree with
-   !! no handshake.  Lists are index lists, not ranges: a peer's columns
-   !! can wrap modulo `ni`.
-   !!
-   !! ## Fold-line row (v and corner)
-   !!
-   !! Each receive entry carries the fold-row class of its destination
-   !! column (the serial projection rule of `fold_north_v_face_*` /
-   !! `fold_north_corner_2d`): `FOLD_ROW_WEST` takes the (sign-applied)
-   !! mirror value, `FOLD_ROW_SELF` is zeroed for a true vector and left
-   !! for a scalar, `FOLD_ROW_EAST` is the authoritative half and is never
-   !! written.  The v class uses the T-family columns, the corner class the
-   !! U-family columns, so each family carries exactly one class.
+   !! Fold-line row (v and corner): `FOLD_ROW_WEST` takes the sign-applied mirror; `FOLD_ROW_SELF`
+   !! is zeroed for a true vector and left for a scalar; `FOLD_ROW_EAST` is authoritative and never
+   !! written.
    use rdb_decomp_split, only: decomp_split_extent, decomp_split_owner
    implicit none
    private

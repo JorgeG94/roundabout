@@ -1,95 +1,30 @@
 !! Tripolar north-fold seam-exchange helpers for the ocean dyn-core.
 module rdb_ocean_fold
-   !! Discrete tripolar north-fold exchange (Murray 1996), LOCAL to the tile that holds the whole fold
-   !! row.  Pure seam operators only (state orchestration lives in `rdb_ocean_fold_apply`).  Free
-   !! procedures, explicit-shape dummies, j-outer / i-inner `do concurrent`.
+   !! Discrete tripolar north-fold exchange (Murray 1996), LOCAL to the tile holding the whole fold
+   !! row. Pure seam operators; orchestration is in `rdb_ocean_fold_apply`.
    !!
-   !! ## Decomposition
+   !! Exact only on the north-edge tile of a north-south split (`bc%north_fold`, `has_north`; needs
+   !! `nghost+1` rows). An east-west split routes through `rdb_ocean_fold_exchange` instead.
    !!
-   !! Every map below reads the mirror point from the SAME array, so it is exact only on a tile that
-   !! holds the whole fold row: the north-edge rank of a north-south split (`px = 1`, any `py`), where
-   !! `nx_phys` is the global `ni` and `ny_phys` counts the tile's rows up to the fold line (every map
-   !! is relative to the tile's own last row, so no global j offset enters).  Callers apply it only
-   !! there: the gate is the rank-local `bc%north_fold` (tag `.and.` `has_north`); on the other ranks
-   !! the north ghosts are an MPI seam the halo exchange fills.  An east-west split (`px > 1`) needs the
-   !! mirror of column `i`, column `ni+1-i`, from another rank: every fold site routes that case
-   !! through the owner-routed exchange of `rdb_ocean_fold_exchange` instead of these kernels (the
-   !! state-level dispatchers of `rdb_ocean_fold_apply`, the barotropic fast loop, two exchanges per
-   !! substep instead of its inline folds, see `barotropic_substep`, and the setup-time folds in
-   !! `engine_setup`, `configure_ocean_land_mask`).  The fold also reads the `nghost` rows below the
-   !! fold line, so the north tile must be at least `nghost+1` rows tall, and under `px > 1` every tile
-   !! at least `nghost+1` columns wide (both refused at configure).
+   !! Stagger (T-cell (i,j) = [i-1,i]x[j-1,j]): T `h` at centre, Cu `u` WEST face, Cv `v` SOUTH
+   !! face, Bu `q` SW corner. Fold line y = nj; (x,y) maps to (ni-x, 2nj-y) by a 180 deg rotation:
+   !! true vectors NEGATE, scalars and pseudoscalar vorticity COPY.
    !!
-   !! ## Roundabout staggering (the load-bearing input to every map below)
+   !! Storage maps: `i' = 2ng+ni+1-i` (T, v) or `2ng+ni+2-i` (u, corner); `j' = 2ng+2nj+1-j` (T, u)
+   !! or `2ng+2nj+2-j` (v, corner). T and u never lie on the fold line (pure halo fill of rows j >
+   !! ng+nj).
    !!
-   !! Continuous grid coordinates: T-cell (i,j), physical i ∈ 1..ni,
-   !! j ∈ 1..nj, occupies [i-1,i]×[j-1,j]; storage index = nghost + physical.
-   !!   * T  `h(i,j)`         centre      (i-1/2, j-1/2)
-   !!   * Cu `u(i,j)`         WEST face   (i-1,   j-1/2)   extent nx+1
-   !!   * Cv `v(i,j)`         SOUTH face  (i-1/2, j-1)     extent ny+1
-   !!   * Bu `q(i,j)`         SW corner   (i-1,   j-1)     extent (nx+1,ny+1)
-   !! (`rdb_multilayer_state` `u_face_x_layer`/`v_face_y_layer` docstrings;
-   !! `coriolis_adv` "zeta_corner(i,j) sits at (i-1/2,j-1/2)" relative to
-   !! T(i,j); `metrics%wet_q` "SW corner of T-cell (i,j)".)
+   !! v and corners have a row ON the fold line, storage row `ng+nj+1` (the NORTH face of the last
+   !! physical T-row). MOM6's NORTH-face rule, one row off, would antisymmetrise an interior face
+   !! and leak mass across the fold.
    !!
-   !! ## The fold
+   !! Duplicated DOF on that row: slots i and i' are one physical face or vertex. The projection
+   !! enforces `v(i) = -v(i')` and `q(i) = q(i')` by overwriting the WEST half from the east mirror,
+   !! so the cross-fold flux telescopes. Self-conjugate slots: v at `(ni+1)/2` for odd `ni` (zero);
+   !! corners at `c = ni/2+1` and `c = 1` (bipoles, vector components zero).
    !!
-   !! The fold line is y = nj, the NORTH edge of T-row nj.  A point (x, y)
-   !! north of it is the point (ni - x, 2nj - y) (i-periodic, period ni),
-   !! reached through a 180° rotation of the local frame: both unit vectors
-   !! reverse, so a true-vector component (u, v, a face flux) NEGATES and a
-   !! scalar — and the pseudoscalar vorticity / PV (rotation preserves
-   !! orientation) — COPIES.
-   !!
-   !! Solving x' = ni - x, y' = 2nj - y for each stagger's storage index:
-   !! | Stagger | x(i)  | y(j)  | i-map (storage)       | j-map (storage)       | fold-line row |
-   !! |---------|-------|-------|-----------------------|-----------------------|---------------|
-   !! | T       | i-½   | j-½   | i' = 2ng+ni+1 - i     | j' = 2ng+2nj+1 - j    | none          |
-   !! | u (Cu)  | i-1   | j-½   | i' = 2ng+ni+2 - i     | j' = 2ng+2nj+1 - j    | none          |
-   !! | v (Cv)  | i-½   | j-1   | i' = 2ng+ni+1 - i     | j' = 2ng+2nj+2 - j    | ng+nj+1       |
-   !! | corner  | i-1   | j-1   | i' = 2ng+ni+2 - i     | j' = 2ng+2nj+2 - j    | ng+nj+1       |
-   !!
-   !! T and u points never lie on y = nj, so their exchange is a pure halo fill of rows j > ng+nj.  v
-   !! and corners have a row ON the fold line: storage row `ng+nj+1`, the south face of the first ghost
-   !! row, i.e. the NORTH face of the last physical T-row.  (MOM6's NORTH-face / NE-corner rule, one
-   !! row off here, would antisymmetrise the south face of the last T-row, an ordinary interior face,
-   !! and give every cell of the last row an unrelated flux through its north face: a global mass
-   !! leak.)
-   !!
-   !! Cross-check against MOM6 (symmetric memory, `pass_vector` /
-   !! FMS `mpp_update_domains` with a folded north edge, CGRID_NE):
-   !! MOM6 `v(i,J)` is the north face of cell j = roundabout `v(i,J+1)`,
-   !! MOM6 `q(I,J)` NE corner = roundabout `q(I+1,J+1)`, MOM6 `u(I,j)` east
-   !! face = roundabout `u(I+1,j)`.  MOM6's fold maps v(i, nj+d) ←
-   !! -v(ni+1-i, nj-d), q(I, nj+d) ← q(ni-I, nj-d), u(I, nj+d) ←
-   !! -u(ni-I, nj+1-d); shifting by the index offsets gives exactly the
-   !! table above (MOM6's fold-line row J = nj ↔ roundabout row nj+1).
-   !!
-   !! ## The duplicated-DOF fold-line row (v and corners)
-   !!
-   !! On row ng+nj+1 the storage slots i and i' (v: i' = 2ng+ni+1-i;
-   !! corner: i' = 2ng+ni+2-i) are the SAME physical face / vertex seen from
-   !! the two sides of the fold, with opposite orientation.  So a single
-   !! DOF is stored twice and must satisfy v(i) = -v(i') (a true normal
-   !! velocity / normal flux through one edge, which leaves cell (i,nj)
-   !! northward and ENTERS cell (i',nj) from its north) and q(i) = q(i')
-   !! for scalars/vorticity.  The dynamics updates both slots
-   !! independently; the projection overwrites the WEST half from the
-   !! (negated) east mirror so the row is exactly (anti)symmetric.  This is
-   !! what makes the cross-fold mass flux telescope: Σ_i F(i, ng+nj+1)
-   !! pairs off to zero.  Self-conjugate slots (i = i'):
-   !!   * v: only when ni is odd (column (ni+1)/2) → 0 (a normal velocity
-   !!     equal to minus itself).  ni even (every real tripolar grid) has
-   !!     none.
-   !!   * corner: c = ni/2+1 and c = 1 ≡ ni+1 (periodic images) — the two
-   !!     bipoles.  Vector corner components → 0; scalars copy.
-   !! Rows above the fold line (j > ng+nj+1) are pure mirrored images.
-   !!
-   !! Caller ordering (MANDATORY): periodic-x wrap FIRST, then the fold, so
-   !! the fold reads already cyclically-wrapped ghost columns at the corners.
-   !!
-   !! All helpers stay `pure` + `do concurrent` so they run both on
-   !! device-mapped arrays (stdpar) and during host setup of metric ghosts.
+   !! Caller ordering (MANDATORY): periodic-x wrap FIRST, then the fold. All helpers stay `pure` +
+   !! `do concurrent`.
    use rdb_constants, only: wp
    implicit none
    private
