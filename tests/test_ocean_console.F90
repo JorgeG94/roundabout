@@ -8,7 +8,7 @@
 module test_ocean_console
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
-   use rdb_ocean_console, only: ocean_console_t
+   use rdb_ocean_console, only: ocean_console_t, format_startup_detail, format_startup_real
    use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
@@ -22,7 +22,9 @@ contains
 
       testsuite = [ &
                   new_unittest("due_interval_mode", test_due_interval_mode), &
-                  new_unittest("due_step_mode", test_due_step_mode) &
+                  new_unittest("due_step_mode", test_due_step_mode), &
+                  new_unittest("startup_detail_alignment", test_startup_detail_alignment), &
+                  new_unittest("startup_number_compact", test_startup_number_compact) &
                   ]
    end subroutine collect_ocean_console_tests
 
@@ -65,5 +67,25 @@ contains
       clock%step = 300
       call check(error, console%due(clock), "step mode: due at step 300")
    end subroutine test_due_step_mode
+
+   subroutine test_startup_detail_alignment(error)
+      type(error_type), allocatable, intent(out) :: error
+      character(len=:), allocatable :: grid_line, coriolis_line
+
+      grid_line = format_startup_detail("Grid config", "spherical lon-lat sector")
+      coriolis_line = format_startup_detail("Coriolis bound", "ON")
+      call check(error, index(grid_line, ":") == index(coriolis_line, ":"), &
+                 "startup detail labels align at the value separator")
+      if (allocated(error)) return
+      call check(error, index(grid_line, "spherical lon-lat sector") > 0, &
+                 "startup detail keeps its value")
+   end subroutine test_startup_detail_alignment
+
+   subroutine test_startup_number_compact(error)
+      type(error_type), allocatable, intent(out) :: error
+
+      call check(error, trim(format_startup_real(5500.0_wp)) == "5500", &
+                 "startup number formatting removes redundant decimal zeroes")
+   end subroutine test_startup_number_compact
 
 end module test_ocean_console

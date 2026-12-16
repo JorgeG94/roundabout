@@ -358,7 +358,7 @@ contains
       st%vdiff%bbl_per_face = per_face
       st%vdiff%bbl_cd = cd
       call error_ring_clear()
-      call configure_ocean_bbl_mixing(cfg, st, 1, ierr=ierr)
+      call configure_ocean_bbl_mixing(cfg, st, ierr=ierr)
       msg = trim(error_ring_get(0))
       if (ierr == 0) then
          if (.not. (st%vdiff%bbl_mix%enable .and. allocated(st%vdiff%bbl_mix%kd_int) .and. &

@@ -5,7 +5,7 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_grid
 
 contains
 
-   module subroutine configure_ocean_metrics(cfg, ocean_state, grid, compute_rank, ierr)
+   module subroutine configure_ocean_metrics(cfg, ocean_state, grid, ierr)
       !! Fill the `ocean_metrics_t` slot per `cfg%ocean%grid%grid_config`, then single-source
       !! the inverses + hvisc ratio bundle (`metrics_finalize`). Must run BEFORE
       !! `ocean_state_enter_data` (the host fill is what the GPU copyin captures). For
@@ -13,7 +13,6 @@ contains
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
-      integer, intent(in) :: compute_rank
       integer, intent(out), optional :: ierr
          !! Non-zero on a grid/geometry configuration failure when present;
          !! absent behaves as today (`error stop`).
@@ -44,9 +43,6 @@ contains
          call metrics_fill_spherical(ocean_state%metrics, grid, &
                                      cfg%ocean%grid%lon_west, cfg%ocean%grid%lat_south, &
                                      grid%dx, grid%dy, cfg%ocean%grid%rad_earth)
-         if (compute_rank == 0) then
-            call logger%info("Grid config:      spherical lon-lat sector")
-         end if
       case (GRID_CONFIG_SUPERGRID)
          if (len_trim(cfg%ocean%grid%supergrid_file) == 0) then
             call fail("configure_ocean_metrics: grid_config='supergrid' "// &
@@ -73,10 +69,6 @@ contains
                                              cfg%ocean%grid%supergrid_file, &
                                              periodic_x=tags_periodic_x(cfg), &
                                              north_fold=tags_north_fold(cfg))
-         end if
-         if (compute_rank == 0) then
-            call logger%info("Grid config:      supergrid (mosaic) from "// &
-                             trim(cfg%ocean%grid%supergrid_file))
          end if
       case (GRID_CONFIG_TRIPOLAR)
          ! Cross-knob domain checks the schema can't express.
@@ -111,11 +103,6 @@ contains
                                     cfg%ocean%grid%lon_west, cfg%ocean%grid%lat_south, &
                                     grid%dx, grid%dy, cfg%ocean%grid%rad_earth, &
                                     cfg%ocean%grid%phi_join, cfg%ocean%grid%lon_pole)
-         if (compute_rank == 0) then
-            call logger%info("Grid config:      tripolar (Murray 1996), phi_join="// &
-                             to_string(cfg%ocean%grid%phi_join)//" lon_pole="// &
-                             to_string(cfg%ocean%grid%lon_pole))
-         end if
       case default   ! GRID_CONFIG_CARTESIAN
          call metrics_fill_cartesian(ocean_state%metrics, grid, grid%dx, grid%dy)
       end select
@@ -377,10 +364,6 @@ contains
             call logger%info("Coriolis CorAdv:  mass-consistent state fluxes "// &
                              "in the mom6 corrector (MOM6 uh/vh parity)")
          end if
-         if (cfg%ocean%coriolis%bound_coriolis) then
-            call logger%info("Coriolis bound:   BOUND_CORIOLIS ON - "//trim(cfg%ocean%coriolis%form)// &
-                             " accel clamped to the (f+zeta)*v velocity-form range (MOM6)")
-         end if
          if (trim(cfg%ocean%coriolis%corner_h) == "mom6_area") then
             call logger%info("Coriolis corner:  PV corner-h = mom6_area (MOM6 "// &
                              "Area_q/(hArea_q+vol_neglect); round-off-identical to "// &
@@ -389,7 +372,7 @@ contains
       end if
    end subroutine configure_ocean_forcing
 
-   module subroutine configure_ocean_z_fixed_profile(cfg, ocean_state, compute_rank, log_it)
+   module subroutine configure_ocean_z_fixed_profile(cfg, ocean_state)
       !! Resolve the `VCOORD_Z_FIXED` nominal layering onto the vcoord slot, and the
       !! `VCOORD_ZSTAR` one (the same nominal profile, which MOM6 z* dilates per column;
       !! `ocean_vcoord_zstar_target`): `z_fixed_h_ref = [ocean.topo] max_depth` (uniform
@@ -406,9 +389,6 @@ contains
       !! has refused a profile that does not build, or one on another family.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
-      integer, intent(in) :: compute_rank
-      logical, intent(in) :: log_it
-         !! Log the resolved profile (rank 0).
       integer :: code, ierr, nz
       real(wp), allocatable :: dz(:)
 
@@ -429,13 +409,6 @@ contains
                               cfg%z_fixed_tanh_width, dz, ierr)
       if (ierr /= ZFIXED_DZ_OK) return
       call ocean_vcoord_set_z_fixed_profile(ocean_state%vcoord, dz)
-      if (log_it .and. compute_rank == 0) then
-         call logger%info(trim(cfg%vcoord_type)//" z* profile:  "//trim(cfg%z_fixed_profile)// &
-                          " — nominal dz "//to_string(dz(1))//" m (surface) … "// &
-                          to_string(dz(nz))//" m (bed), total "// &
-                          to_string(ocean_state%vcoord%z_fixed_h_ref)//" m over "// &
-                          to_string(nz)//" layers")
-      end if
    end subroutine configure_ocean_z_fixed_profile
 
    module subroutine configure_ocean_k_top(cfg, ocean_state, grid, compute_rank)
