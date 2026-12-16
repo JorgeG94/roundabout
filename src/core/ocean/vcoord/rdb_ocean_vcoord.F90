@@ -106,59 +106,23 @@ module rdb_ocean_vcoord
 
    ! ---- VCOORD_Z_FIXED rigid-top partial cell ----
    real(wp), parameter :: Z_FIXED_TOP_PARTIAL_FRAC = 0.1_wp
-      !! Minimum PARTIAL TOP CELL thickness, as a fraction of the nominal
-      !! layer spacing `h_nominal`, for `VCOORD_Z_FIXED` under a rigid top
-      !! (`z_top > 0`, i.e. an ice-shelf cavity).  The ice base cuts the
-      !! first live layer wherever the draft crosses a nominal level; left
-      !! unguarded that cut can leave a sliver of arbitrarily small
-      !! thickness (`0 < h << h_nominal`) sitting against the ice.  A layer
-      !! that thin is live (it clears `H_VANISHED`) but violates every
-      !! thin-layer CFL the column has, so when the cut would leave less
-      !! than `Z_FIXED_TOP_PARTIAL_FRAC*h_nominal` the sliver is merged
-      !! into the layer BELOW and the vacated index becomes an inert
-      !! filler — exactly mirroring how the BED side treats its own
-      !! slivers today (a would-be sub-`h_min` bed cell collapses to
-      !! `h_min` and hands its water to the layer above).
-      !!
-      !! The two thresholds differ on purpose and the asymmetry is the
-      !! honest one: the bed's threshold is `Z_FIXED_BED_PARTIAL_MIN`
-      !! (below), the top's is a fraction of the spacing.  `0.1` is
-      !! MITgcm's `hFacMin` default, which is the minimum partial-cell
-      !! fraction Losch (2008, JGR 113 C08043, §2.1) used for exactly
-      !! this ice-shelf partial-top-cell problem.  Not an input knob:
-      !! it is inert unless `z_top > 0`, and a cavity on a z-like
-      !! coordinate is itself a new, fenced configuration.
+       !! Minimum PARTIAL TOP CELL thickness, as a fraction of the nominal layer spacing
+       !! `h_nominal`, for `VCOORD_Z_FIXED` under a rigid top (`z_top > 0`, an ice-shelf
+       !! cavity). The ice base can cut the first live layer into a sliver (`0 < h << h_nominal`).
+       !! It is live (clears `H_VANISHED`) but violates the thin-layer CFL. Below this fraction
+       !! the sliver merges into the layer below, and the vacated index becomes an inert filler,
+       !! as on the bed. The bed threshold differs on purpose (`Z_FIXED_BED_PARTIAL_MIN`). The 0.1
+       !! is MITgcm's `hFacMin` default, used by Losch (2008, JGR 113 C08043, sec. 2.1). Not an
+       !! input knob.
 
    real(wp), parameter :: Z_FIXED_BED_PARTIAL_MIN = H_VANISHED
-      !! Minimum LIVE partial BOTTOM cell thickness for `VCOORD_Z_FIXED`
-      !! — the bed mirror of `Z_FIXED_TOP_PARTIAL_FRAC`, expressed as an
-      !! absolute thickness rather than a fraction of the spacing.
-      !!
-      !! **What it closes.** The bed branch used to floor its partial
-      !! cell at `h_min` (`zstar_h_min`) alone, and the contract for this
-      !! family is `zstar_h_min <= H_VANISHED`.  That leaves the half-open
-      !! band `(zstar_h_min, H_VANISHED] = (1e-4, 1.5e-4]` with the
-      !! default `h_min`, in which a layer is **live to the coordinate
-      !! and vanished to every consumer** — the EOS substitutes reference
-      !! T/S, the remap reads its concentration as zero, `k_top`-style
-      !! scans walk past it.  A millimetre of `η` is enough to flip a bed
-      !! remainder across it, and on
-      !! `validation_examples/ocean/isomip_plus/ocean0_idealised_zfixed.toml`
-      !! five columns did so 165 times in five days.  With this floor the
-      !! bed partial cell is either a live layer strictly ABOVE the marker
-      !! or an inert filler at exactly `h_min`; nothing lands in between.
-      !!
-      !! **Why not `Z_FIXED_TOP_PARTIAL_FRAC*h_nominal` at the bed too.**
-      !! That is the full mirror, and it is a different, larger change:
-      !! with a 20 m spacing it would merge away every bed cell thinner
-      !! than 2 m, moving the level structure — and the effective
-      !! bathymetry — of every shipped `z_fixed` configuration.  The
-      !! thin-layer CFL argument that motivates the top's 10 % applies at
-      !! the bed as well and that mirror may still be worth taking, but it
-      !! is a bathymetry change and belongs in its own slice with its own
-      !! validation.  This constant fixes the defect that is actually
-      !! diagnosed: a 0.05 mm window, so in practice only a column whose
-      !! bed remainder lands inside it moves at all.
+       !! Minimum LIVE partial BOTTOM cell thickness for `VCOORD_Z_FIXED`: the bed mirror of
+       !! `Z_FIXED_TOP_PARTIAL_FRAC`, as an absolute thickness rather than a fraction of spacing.
+       !! It closes the band `(zstar_h_min, H_VANISHED]`, where a layer is live to the coordinate
+       !! but vanished to every consumer (EOS, remap, `k_top` scans). With this floor the bed
+       !! partial cell is a live layer strictly above the marker, or an inert filler at `h_min`.
+       !! Not the fraction-of-spacing mirror: that would move the bathymetry of every shipped
+       !! `z_fixed` case, and belongs in its own change.
 
    type :: ocean_vcoord_t
       logical :: is_init = .false.
@@ -209,25 +173,13 @@ module rdb_ocean_vcoord
          !! Per-column z* reference (m), shape `(nx, ny, 0:nz_ml)`.
 
       ! ---- Geopotential depth of the column TOP ----
-      ! The rigid-lid seam of the z-like families.  `z_top(i,j)` is the
-      ! depth (m, positive down, `>= 0`) of the top of the WATER column
-      ! below the `z = 0` datum, i.e. `metrics%z_draft` under an
-      ! ice-shelf cavity and identically `0` everywhere else (open
-      ! ocean, and every non-cavity run).  Filled once at configure
-      ! (`configure_ocean_cavity`) — the draft is static — and never
-      ! touched again, so the remap driver's signature is unchanged and
-      ! no second static 2-D array is threaded through the `pure` call
-      ! chain.
-      !
-      ! Allocated UNCONDITIONALLY with `source = 0.0_wp`, so it is always
-      ! safe to hand to an explicit-shape device dummy: unlike
-      ! `metrics%z_draft` (a `(1,1)` placeholder when no cavity is
-      ! configured) this is always `(nx_total, ny_total)`.
-      !
-      ! Consumed by the `VCOORD_Z_FIXED` branch of `compute_target_h`,
-      ! which measures its nominal interface depths from `z = 0` and
-      ! clips the stack against `z_top`.  `z_top ≡ 0` ⇒ every geometric
-      ! branch reproduces its pre-cavity arithmetic bit-for-bit.
+      ! Rigid-lid seam of the z-like families: depth (m, positive down, >= 0) of the water
+      ! column top below `z = 0`, i.e. `metrics%z_draft` under an ice-shelf cavity, else 0.
+      ! Filled once at configure (`configure_ocean_cavity`), never touched again. Allocated
+      ! unconditionally with `source = 0.0_wp`, so it is always safe for an explicit-shape
+      ! device dummy (unlike `metrics%z_draft`, a (1,1) placeholder). Read by the
+      ! `VCOORD_Z_FIXED` branch of `compute_target_h`. `z_top == 0` reproduces the pre-cavity
+      ! arithmetic bit for bit.
       real(wp), allocatable :: z_top(:, :)
          !! Geopotential depth of the column top (m, positive down),
          !! shape `(nx, ny)`.  `0` = the free surface at `z = 0`.
@@ -304,31 +256,15 @@ module rdb_ocean_vcoord
       real(wp) :: zstar_h_surf_target = 5.0_wp
          !! Surface-layer thickness anchor for `VCOORD_ZSTAR_FULL` (m).
       real(wp) :: zstar_h_min = 1.0e-4_wp
-         !! Bed-side vanishing-layer floor (m).  **Two contracts, picked by
-         !! the coordinate family — see `rdb_vcoord :: vcoord_h_min_role`.**
-         !!
-         !! On the GEOMETRIC families (`VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED`)
-         !! this is the thickness handed to filler layers that lie BELOW the
-         !! local bed.  They hold no water; the floor exists ONLY so
-         !! `target_h` is never exactly zero and no h-dividing kernel can
-         !! 1/0.  They are MEANT to be classified vanished downstream, so the
-         !! default sits deliberately BELOW the D4 skip/merge marker
-         !! `H_VANISHED = 1.5e-4` — not by accident, and not a floor in the
-         !! `angstrom_h` sense (the D4 taxonomy forbids using `H_VANISHED`
-         !! as a positivity floor).  Thinner is also better physics here:
-         !! each filler interface carries the full topographic slope, so the
-         !! spurious rest PGF transport it drives scales WITH the floor (the
-         !! same argument that took `seed_h_layer_uniform_z_impl` off
-         !! `2*H_VANISHED`).  `validate_config` warns on a value above
-         !! `H_VANISHED` under these families, and refuses a non-positive one.
-         !!
-         !! On the DENSITY families (`VCOORD_RHO`, `VCOORD_HYCOM`) the
-         !! collapsed layers are real layers the inversion squeezed shut
-         !! anywhere in the column; they carry tracer mass, so
-         !! `compute_target_h_rho_impl` inflates them to
-         !! `max(zstar_h_min, 2*H_VANISHED)` to keep them above the remap
-         !! drain.  There `zstar_h_min` is additionally the pre-compaction
-         !! strip threshold, so a large value is meaningful rather than wrong.
+          !! Bed-side vanishing-layer floor (m). Its role depends on the coordinate family
+          !! (see `rdb_vcoord :: vcoord_h_min_role`).
+          !! Geometric families (`VCOORD_ZSTAR_FULL`, `VCOORD_Z_FIXED`): thickness of filler
+          !! layers below the bed, which hold no water and are meant to vanish. Set below
+          !! `H_VANISHED` on purpose, so `target_h` stays nonzero for h-dividing kernels.
+          !! `validate_config` warns above `H_VANISHED` and refuses a non-positive value.
+          !! Density families (`VCOORD_RHO`, `VCOORD_HYCOM`): collapsed real layers are inflated
+          !! to `max(zstar_h_min, 2*H_VANISHED)`, and this value is also the pre-compaction strip
+          !! threshold.
       integer  :: zstar_n_surf = 0
          !! Number of fine near-surface layers for ZSTAR_FULL.  ≤ 0 =
          !! auto-pick (max(1, nz_ml/3)).
@@ -344,18 +280,11 @@ module rdb_ocean_vcoord
          !! potential density that defines the `VCOORD_RHO` coordinate.
          !! A rdb convention (not MOM6-inherited).
       real(wp) :: z_fixed_h_ref = 0.0_wp
-         !! Total reference depth (m) for `VCOORD_Z_FIXED` and
-         !! `VCOORD_ZSTAR` (the MOM6 z* nominal profile is the `z_fixed`
-         !! one, dilated per column — `ocean_vcoord_zstar_target`).  Layer
-         !! interfaces sit at `z = k · h_ref / nz_ml` from the surface,
-         !! same as MOM6's `COORD_CONFIG = "gprime"` with `MAXIMUM_DEPTH
-         !! = h_ref`.  Driver writes from `cfg%ocean%topo%max_depth` at init.
-         !! When 0 (default) the `compute_target_h` Z_FIXED branch falls
-         !! back to a uniform `H · dsig(k)` target so the path stays
-         !! sane in tests that don't explicitly set this knob.
-         !! Under a stretched profile (`z_fixed_use_profile`) it is the
-         !! profile's total depth, `z_fixed_zi(0)`, and the nominal
-         !! interfaces come from `z_fixed_zi` instead of `h_ref/nz`.
+          !! Total reference depth (m) for `VCOORD_Z_FIXED` and `VCOORD_ZSTAR` (the z* nominal
+          !! profile is the z_fixed one, dilated per column). Interfaces sit at `z = k*h_ref/nz_ml`
+          !! below the surface, as MOM6 `gprime`. The driver writes it from `max_depth` at init.
+          !! When 0 (default), `compute_target_h` falls back to a uniform `H*dsig(k)` target.
+          !! Under a stretched profile it is the profile's total depth, `z_fixed_zi(0)`.
       logical :: z_fixed_use_profile = .false.
          !! `[vcoord] z_fixed_profile /= "uniform"`: the `VCOORD_Z_FIXED`
          !! (and `VCOORD_ZSTAR`) nominal interfaces come from `z_fixed_zi` /
@@ -385,53 +314,26 @@ module rdb_ocean_vcoord
          !! no new device array.  Default `0.0` ⇒ `wtd = 1` ⇒ jump to
          !! target ⇒ bit-identical to the no-filter remap.
       logical :: remap_boundary_extrap = .false.
-         !! Close the ALE remap's reconstruction at the two boundary cells
-         !! (`k=1`, `k=nz`) with the linear-exact one-sided edge pair
-         !! instead of the PCM flatten (MOM6 `BOUNDARY_EXTRAPOLATION`).
-         !!
-         !! The default closure makes PLM/PPM/PPM_H4/PQM first-order in
-         !! exactly the two cells adjacent to the bed and the surface, so
-         !! a column whose tracer is linear in z is remapped with an O(h)
-         !! error there every thermo step.  Under a terrain-following
-         !! coordinate over a slope that error differs between neighbouring
-         !! columns, which is a horizontal density gradient, which is a
-         !! spurious pressure-gradient force — and with rotation it feeds a
-         !! growing grid mode trapped in those same layers (see
-         !! `docs/CAPABILITIES_AND_LIMITATIONS.md`).  Scalar on the type,
-         !! reaches the device through the existing `copyin(this)`; no new
-         !! device array.  Default `.false.` ⇒ bit-identical.
+          !! Close the ALE remap's reconstruction at the boundary cells (`k=1`, `k=nz`) with
+          !! the linear-exact one-sided edge pair, not the PCM flatten (MOM6
+          !! `BOUNDARY_EXTRAPOLATION`). The default makes PLM/PPM/PPM_H4/PQM first order in those
+          !! two cells. On a terrain-following slope that error differs between neighbouring
+          !! columns, a spurious pressure-gradient force, and under rotation it feeds a grid mode
+          !! (see `docs/CAPABILITIES_AND_LIMITATIONS.md`). Scalar, so no device array. Default
+          !! `.false.` is bit-identical.
       logical :: remap_nonuniform_weights = .false.
-         !! Use the non-uniform-grid reconstruction weights in the ALE
-         !! remap's PLM slope and PPM edge estimate — Colella & Woodward
-         !! (1984) eqs (1.6)-(1.8) — instead of their equal-thickness
-         !! specialisations (`0.5·minmod` and `(7/12, -1/12)`).
-         !!
-         !! The shipped formulae are linear-exact only when the SOURCE
-         !! column is uniform, which under every geometric family but
-         !! `sigma`-on-flat-bed it is not: a stretched column carries an
-         !! O(Δh/h) reconstruction error on a profile linear in z, in the
-         !! whole interior rather than only at the two boundary cells
-         !! `remap_boundary_extrap` addresses.  The two knobs are
-         !! complementary — the interior needs this one, the outermost two
-         !! cells need that one, and a column is exact only with BOTH.
-         !! PPM_H4 and PQM carry thickness-weighted stencils already and are
-         !! unaffected (their small-`nz` fallbacks excepted).  Scalar on the
-         !! type, reaches the device through the existing `copyin(this)`; no
-         !! new device array.  Default `.false.` ⇒ bit-identical.
+          !! Use the non-uniform-grid reconstruction weights in the ALE remap's PLM slope and
+          !! PPM edge estimate, Colella & Woodward (1984) eqs (1.6)-(1.8), not the equal-thickness
+          !! forms (`0.5*minmod`, `(7/12, -1/12)`). Those are linear-exact only on a uniform
+          !! source column, which stretched geometric columns are not. The interior needs this
+          !! knob and the two boundary cells need `remap_boundary_extrap`; a column is exact only
+          !! with both. PPM_H4 and PQM are unaffected. Default `.false.` is bit-identical.
       logical :: remap_check_preconditions = .false.
-         !! Assert the ALE remap's column preconditions once per remap and
-         !! fail loud on a violation (audit findings V5, V6).
-         !!
-         !! The overlap sweep every reconstruction shares assumes both
-         !! `dz >= 0` (a negative source thickness makes the cumulative
-         !! interface stack NON-MONOTONE, and the sweep then integrates the
-         !! reversed interval twice — creating mass with no NaN and no bounds
-         !! hit) and `sum(dz_old) == sum(dz_new)` (a short target silently
-         !! deletes the non-overlapping tail; a long one integrates it as
-         !! `q = 0`).  Neither has ever been checked, and the target builders
-         !! break the second one on degenerate columns.  Diagnostic — a
-         !! per-column reduction at the THERMO cadence, two scalars back to
-         !! the host.  Default `.false.` ⇒ the check never runs.
+          !! Assert the ALE remap's column preconditions once per remap and fail loud on a
+          !! violation (audit findings V5, V6). A per-column reduction at the thermo cadence. It
+          !! checks `dz >= 0`, since a negative thickness makes the interface stack non-monotone
+          !! and creates mass with no NaN, and `sum(dz_old) == sum(dz_new)`, since a mismatch
+          !! silently drops or invents a tail. Default `.false.` never runs the check.
       logical :: remap_vel_conserve_ke = .false.
          !! Enable the KE-conserving rescale of the remapped layer
          !! velocities.  After the per-face column remap (which already
@@ -442,24 +344,13 @@ module rdb_ocean_vcoord
          !! component is never touched (mode-split consistency).  Default
          !! `.false.` ⇒ velocities unchanged ⇒ bit-identical.
       logical :: zfixed_closed_faces = .false.
-         !! `[vcoord] zfixed_closed_faces` — partial-step z-level face
-         !! closure.  Meaningful on the three GEOMETRIC families that
-         !! vanish bed-side layers, `VCOORD_Z_FIXED`, `VCOORD_ZSTAR` (MOM6
-         !! z*) and `VCOORD_ZSTAR_FULL`, where a layer whose reference range lies
-         !! inside the bed (or, under `z_fixed`, the ice draft) is an
-         !! inert FILLER; a velocity face at which that layer is a filler
-         !! on EITHER side is a z-level WALL, not a thin passage (Adcroft,
-         !! Hill & Marshall 1997; Losch 2008).
-         !!
-         !! The per-layer 0/1 face mask itself lives on `ocean_metrics_t`
-         !! (`open_u`/`open_v`, built once at configure by
-         !! `ocean_vcoord_closed_face_masks` from THIS module's target at
-         !! `eta = 0`, `ocean_vcoord_eta0_target`).  The flag is carried here so the ALE
-         !! remap driver — which never sees `ocean_metrics_t` — can build
-         !! its FACE columns as `min(h_L, h_R)` and drop the closed
-         !! layers, instead of pouring momentum into water that is not
-         !! there.  Scalar on the type, reaches the device through the
-         !! existing `copyin(this)`.  Default `.false.` => bit-identical.
+          !! `[vcoord] zfixed_closed_faces`: partial-step z-level face closure. Meaningful on
+          !! the geometric families that vanish bed-side layers (`VCOORD_Z_FIXED`, `VCOORD_ZSTAR`,
+          !! `VCOORD_ZSTAR_FULL`). A face is a z-level WALL, not a thin passage, if a layer on
+          !! either side is an inert filler (Adcroft, Hill & Marshall 1997; Losch 2008). The 0/1
+          !! mask lives on `ocean_metrics_t` (`open_u`/`open_v`, built once by
+          !! `ocean_vcoord_closed_face_masks`). This flag lets the remap build face columns as
+          !! `min(h_L, h_R)` and drop closed layers. Scalar. Default `.false.` is bit-identical.
 
       ! ---- Cached extents (for kernel loops + sanity checks) ----
       integer :: nx_total = 0
@@ -647,23 +538,14 @@ contains
    end subroutine ocean_vcoord_exit_data_impl
 
    pure subroutine ocean_vcoord_build_zref_full(this, h_bed)
-      !! Populate `z_ref(i, j, 0:nz_ml)` per column from the local
-      !! bathymetry `h_bed(i, j)`.  Mirrors `zstar_full_build_column`
-      !! from `src/ALE/rdb_vcoord.F90` but as a 2D loop owned by this
-      !! slot — keeps the coastal helper untouched while letting the
-      !! ocean path own its z_ref lifecycle.
-      !!
-      !! Top-down indexing inside the column: `z_ref(:, :, 0) = 0` is
-      !! the surface, `z_ref(:, :, nz_ml) = h_bed(:, :)` is the bed.
-      !! `compute_target_h(VCOORD_ZSTAR_FULL)` walks this table and
-      !! emits ROMS-ordered `target_h(:, :, 1..nz_ml)`.
-      !!
-      !! Degenerate columns (`h_bed ≤ 0`) get a column of zeros — the
-      !! ZSTAR_FULL branch then produces an all-h_min vanishing-layer
-      !! result which the downstream dry-cell guards already handle.
-      !!
-      !! Call sites: once at setup, then any time bathymetry changes
-      !! (which today is "never" — the ocean path doesn't move the bed).
+       !! Populate `z_ref(i, j, 0:nz_ml)` per column from the local bathymetry `h_bed(i, j)`.
+       !! Mirrors `zstar_full_build_column` in `src/ALE/rdb_vcoord.F90` as a 2-D loop owned by
+       !! this slot, so the coastal helper stays untouched.
+       !! Indexed from the surface: `z_ref(:, :, 0) = 0`, `z_ref(:, :, nz_ml) = h_bed`. The
+       !! `compute_target_h(VCOORD_ZSTAR_FULL)` branch walks this table and emits ROMS-ordered
+       !! `target_h(:, :, 1..nz_ml)`. Degenerate columns (`h_bed <= 0`) get zeros; the ZSTAR_FULL
+       !! branch then yields an all-`h_min` vanishing result, which the dry-cell guards handle.
+       !! Called at setup, and again only if bathymetry changes (the ocean path never does).
       class(ocean_vcoord_t), intent(inout) :: this
       real(wp), intent(in) :: h_bed(:, :)
          !! Bed depth at cell centres (m, positive-down).
@@ -683,18 +565,13 @@ contains
       end if
       n_coarse = nz - n_surf_eff
 
-      ! The per-column work is column-local — different (i, j) cells
-      ! don't read each other.  The do-concurrent `local()` clause keeps
-      ! the scalar scratch private per thread; the bisection branch in
-      ! the LOG stretching case requires a sequential inner loop so we
-      ! keep it as a non-concurrent block.
-      ! One-time z_ref setup runs on the HOST (plain do, not do concurrent):
-      ! it writes this%z_ref, a vcoord allocatable component that is not yet
-      ! device-mapped at seed time (build_zref_full runs before
-      ! ocean_state_enter_data).  A device kernel writing an un-present
-      ! derived-type component faults under OpenMP-target offload (the
-      ! component can't be implicitly mapped); stdpar tolerates it but this
-      ! is one-time init, so host is correct and costs nothing.
+      ! The per-column work is column-local, so the do-concurrent `local()` clause keeps the
+      ! scalar scratch private per thread. The LOG stretching bisection needs a sequential
+      ! inner loop, so that branch stays a non-concurrent block.
+      ! One-time z_ref setup runs on the HOST (plain do): it writes `this%z_ref`, which is not
+      ! yet device-mapped at seed time (`build_zref_full` runs before `ocean_state_enter_data`).
+      ! A device kernel writing an unmapped derived-type component faults under OpenMP-target
+      ! offload.
       do j = 1, this%ny_total
          do i = 1, this%nx_total
          if (h_bed(i, j) <= 0.0_wp) then
@@ -802,38 +679,14 @@ contains
    end subroutine ocean_vcoord_compute_target_h
 
    pure subroutine ocean_vcoord_compute_target_h_impl(this, total_h, eta)
-      !! Populate `target_h(i,j,k)` from the column-total depth (`H`,
-      !! constant per column for the ocean path; coastal would pass
-      !! the bathymetry) and the free-surface anomaly `η`.
-      !!
-      !! Cases:
-      !!
-      !!   VCOORD_EULERIAN_Z — `target_h(:,:,k) = H(:,:) · dsig(k)`.
-      !!     The reference grid that `rdb_ocean_vertical_advection`
-      !!     pins `h_layer` to via its cancellation trick.  No η
-      !!     dependence — that's the whole point of the mode.
-      !!
-      !!   VCOORD_SIGMA      — `target_h(:,:,k) = (H + η) · dsig(k)`.
-      !!     Pure terrain-following.
-      !!
-      !!   VCOORD_ZSTAR      — MOM6 z* (`ocean_vcoord_zstar_target`): the
-      !!     `z_fixed` nominal profile dilated per column by the free-surface
-      !!     stretching, over a partial bed cell and inert bed fillers.
-      !!
-      !!   VCOORD_ZSIGMA / VCOORD_ZSTAR_SIGMA — smoothstep blends, see
-      !!     module head comment.
-      !!
-      !!   VCOORD_ZSTAR_FULL — walks the per-column `z_ref(:, :, 0:nz)`
-      !!     table populated by `build_zref_full`.  Surface layer absorbs
-      !!     η; subsurface layers keep their reference thicknesses
-      !!     when the column is at or above reference depth.  When the
-      !!     column is shallower than reference (η < 0), bed-side
-      !!     layers vanish to `zstar_h_min` and the surface trim makes
-      !!     sum(target_h) = H exactly.  Mirrors coastal
-      !!     `vcoord_target_dz_column_zstar_full`.
-      !!
-      !! All cases preserve `sum_k target_h(i,j,k) = H + η` (or `= H`
-      !! for EULERIAN_Z).  The remap kernel will rely on this.
+       !! Populate `target_h(i,j,k)` from the column-total depth `H` (constant per column here)
+       !! and the free-surface anomaly `eta`. The sum over k is `H + eta` (`H` for EULERIAN_Z),
+       !! which the remap relies on. Cases:
+       !!   EULERIAN_Z: `H*dsig(k)`, no eta dependence (the grid the vertical advection pins to).
+       !!   SIGMA: `(H + eta)*dsig(k)`. ZSIGMA / ZSTAR_SIGMA: smoothstep blends (module head).
+       !!   ZSTAR: MOM6 z* (`ocean_vcoord_zstar_target`): `z_fixed` dilated per column.
+       !!   ZSTAR_FULL: walks the per-column `z_ref` table from `build_zref_full`. The surface
+       !!     layer absorbs eta. Shallow columns vanish bed-side layers to `zstar_h_min`.
       type(ocean_vcoord_t), intent(inout) :: this
       ! assumed-shape-ok: cadence-bounded (once per outer ALE step); flat impl
       ! behind the thin ocean_vcoord_compute_target_h class wrapper below.
@@ -864,21 +717,13 @@ contains
       ! by-reference one to a device callee as a HOST address, see
       ! `ocean_vcoord_rho_target`).
       if (this%coord_type == VCOORD_Z_FIXED) then
-         ! Fixed-z (quasi-geopotential) interfaces with vanishing
-         ! layers at BOTH ends: `h_min` fillers below the bed and —
-         ! under a rigid top (`z_top > 0`, an ice-shelf cavity) —
-         ! `h_min` fillers inside the ice, with a partial cell at each
-         ! live end.  See `ocean_vcoord_z_fixed_target`, which owns the
-         ! algorithm and is shared with the initial-thickness seed.
-         !
-         ! When `z_fixed_h_ref = 0` (knob unset) fall back to uniform
-         ! `(H + η) · dsig(k)` so tests that omit the knob still get
-         ! something sensible: the SIGMA branch of the geometric kernel
-         ! evaluates exactly that expression.
-         !
-         ! A stretched nominal profile (`z_fixed_use_profile`) replaces
-         ! `h_nominal` with the per-layer `z_fixed_zi` / `z_fixed_dz`
-         ! tables; the uniform path below is untouched.
+          ! Fixed-z (quasi-geopotential) interfaces, vanishing layers at BOTH ends: `h_min`
+          ! fillers below the bed and, under a rigid top (`z_top > 0`), `h_min` fillers inside the
+          ! ice, with a partial cell at each live end. The algorithm is
+          ! `ocean_vcoord_z_fixed_target`, shared with the initial-thickness seed.
+          ! `z_fixed_h_ref = 0` falls back to uniform `(H + eta)*dsig(k)`, the SIGMA expression.
+          ! A stretched profile (`z_fixed_use_profile`) replaces `h_nominal` with the per-layer
+          ! `z_fixed_zi` / `z_fixed_dz` tables.
          h_nominal = 0.0_wp
          if (this%z_fixed_h_ref > 0.0_wp) then
             h_nominal = this%z_fixed_h_ref/real(this%nz_ml, wp)
@@ -1177,72 +1022,16 @@ contains
    pure subroutine ocean_vcoord_z_fixed_target(target_h, total_h, eta, z_top, &
                                                nx, ny, nz, h_nominal, use_profile, &
                                                zi, dz_nom, h_min)
-      !! `VCOORD_Z_FIXED` target grid — quasi-geopotential interfaces
-      !! under a rigid top, with inert fillers and a partial cell at BOTH
-      !! ends (Yung, Hallberg, Adcroft & Morrison 2026, JAMES, Fig. 1b:
-      !! quasi-z layers are geopotential and VANISH where they outcrop
-      !! into the ice base; Asay-Davis et al. 2016 §3.1.5: z-level models
-      !! use both partial top and bottom cells).
-      !!
-      !! ### The rule
-      !!
-      !! Nominal interface depths are GEOPOTENTIAL and unchanged by the
-      !! rigid top: the interface above layer `k` sits at depth
-      !! `(nz − k)·h_nominal − η` below `z = 0`, i.e. at
-      !! `(nz − k)·h_nominal − z_top` below the column TOP, which is
-      !! itself at depth `z_top − η`.  The walk is bed-up (`k = 1` is the
-      !! bed) in "depth below the column top", `z_below_loc` tracking the
-      !! bottom interface of the layer being laid:
-      !!
-      !!   * **bed side.** A layer whose nominal top interface is deeper
-      !!     than the remaining column collapses to the inert filler
-      !!     `h_min` and hands its water UP; the lowest live layer is the
-      !!     partial BOTTOM cell and absorbs `η` plus the bed fillers'
-      !!     `h_min` debt.  A cut that would leave the partial bottom
-      !!     cell at or below `Z_FIXED_BED_PARTIAL_MIN` collapses it too
-      !!     — see that constant: no LIVE thickness may land in the
-      !!     `(h_min, H_VANISHED]` band.
-      !!   * **top side, new.** A layer whose nominal range lies entirely
-      !!     above the column top — i.e. inside the ice — collapses to
-      !!     `h_min` and stacks immediately under the ice base.  The
-      !!     layer whose nominal range STRADDLES the column top is the
-      !!     partial TOP cell: its thickness is the part of its nominal
-      !!     range below the top, less the top fillers' `h_min` debt.
-      !!     If that cut would leave less than
-      !!     `max(h_min, Z_FIXED_TOP_PARTIAL_FRAC*h_nominal)`, the sliver
-      !!     is merged into the layer BELOW and the index becomes another
-      !!     filler (`k_live_top` moves down one) — the mirror of the
-      !!     bed's own sliver rule.
-      !!
-      !! ### Stretched nominal profile
-      !!
-      !! With `use_profile` the nominal interface above layer `k` sits at
-      !! `zi(k)` (bottom-up table, `zi(nz) = 0`) instead of
-      !! `(nz − k)·h_nominal`, its bottom interface at `zi(k − 1)`, and the
-      !! partial-top threshold is the straddling layer's OWN nominal
-      !! thickness, `max(h_min, Z_FIXED_TOP_PARTIAL_FRAC*dz_nom(k))`.
-      !! Everything else — the bed rule, the top filler debt, the closing
-      !! rule — is shared.  Each branch keeps its whole expression
-      !! (`a*b − c` stays one expression in the uniform branch) so an
-      !! FMA-contracting build contracts exactly what it did before.
-      !!
-      !! `Σ_k target_h = total_h + eta` is closed by construction: every
-      !! branch assigns exactly what it subtracts from `z_below_loc`, so
-      !! each END pays for its own fillers and there is ONE closing rule
-      !! that works when both ends vanish.  (A degenerate column thinner
-      !! than `nz·h_min` overshoots to `nz·h_min`, exactly as the
-      !! pre-cavity code did.)
-      !!
-      !! ### Bit-identity
-      !!
-      !! `z_top ≡ 0` ⇒ `k_live_top = nz`, so the top branch is taken ONLY
-      !! at `k = nz`, where it evaluates `real(0, wp)*h_min = +0.0` — the
-      !! same value as the pre-cavity `real(nz − nz, wp)*h_nominal`.  Every
-      !! other layer evaluates `real(nz − k, wp)*h_nominal − 0.0_wp`, which
-      !! is bit-for-bit `real(nz − k, wp)*h_nominal` in IEEE round-to-
-      !! nearest (and under FMA contraction, since `fma(a, b, −0.0)`
-      !! rounds `a·b` once).  Pinned by
-      !! `tests/test_ocean_vcoord_zfixed_cavity.F90`.
+       !! `VCOORD_Z_FIXED` target grid: quasi-geopotential interfaces under a rigid top, with
+       !! inert fillers and a partial cell at BOTH ends (Yung et al. 2026, JAMES, Fig. 1b;
+       !! Asay-Davis et al. 2016, sec. 3.1.5). Nominal interfaces are geopotential. The walk is
+       !! bed-up in depth below the column top. Bed side: layers collapse to `h_min`, and the
+       !! lowest live layer is the partial bottom cell, which must stay out of
+       !! `(h_min, H_VANISHED]`. Top side: layers inside the ice collapse to `h_min`, and the
+       !! straddling layer is the partial top cell. A stretched profile (`use_profile`) uses
+       !! `zi(k)` and `dz_nom(k)`. Each branch assigns exactly what it subtracts from
+       !! `z_below_loc`, so the sum closes. Keep each branch's expression intact: FMA
+       !! contraction depends on it. Pinned by `tests/test_ocean_vcoord_zfixed_cavity.F90`.
       integer, intent(in) :: nx
          !! i-extent of every array (total, incl. halos).
       integer, intent(in) :: ny
@@ -1340,66 +1129,14 @@ contains
 
    pure subroutine ocean_vcoord_zstar_target(target_h, total_h, eta, nx, ny, nz, &
                                              h_nominal, use_profile, zi, h_min)
-      !! `VCOORD_ZSTAR` target grid — MOM6 z* (`REGRIDDING_COORDINATE_MODE
-      !! = "Z*"`, `build_zstar_column`, MOM6 `src/ALE/coord_zlike.F90`
-      !! lines 65-146): the FIXED nominal z profile of `z_fixed`
-      !! (`[vcoord] z_fixed_profile` uniform / list / tanh — the same
-      !! `z_fixed_zi` table, not a parallel one) DILATED per column by the
-      !! free-surface stretching, over a partial bed cell and inert bed
-      !! fillers.
-      !!
-      !! ### MOM6
-      !!
-      !! Without a rigid top MOM6 sets `stretching = (H+η)/H`
-      !! (coord_zlike.F90:109), lays the interfaces top-down from the free
-      !! surface at `z_k = η − stretching·Z_k` (`Z_k` the nominal depth,
-      !! l.130-134), pins the bottom interface at `−H` and clamps upward so
-      !! no layer is thinner than `min_thickness` (l.138-143).  The height
-      !! of nominal interface `k` above the bed is therefore
-      !! `stretching·(H − Z_k)`: a layer lies below the bed iff its nominal
-      !! top `Z_k ≥ H`, WHATEVER `η` is (`stretching > 0`).  The live/filler
-      !! pattern is exactly static in `η`, of either sign.
-      !!
-      !! ### This kernel
-      !!
-      !! Two passes per column, both the `z_fixed` bed walk
-      !! (`ocean_vcoord_z_fixed_target` with `z_top = 0`):
-      !!
-      !!   1. at `η = 0`, count the bed fillers `n_f` — the layers whose
-      !!      nominal top is at or below the bed less the partial-cell
-      !!      floor (`Z_FIXED_BED_PARTIAL_MIN`), exactly `z_fixed`'s rule;
-      !!   2. lay the column again from `H + η`: layers `k <= n_f` at
-      !!      `h_min`, every live interface at the DILATED nominal depth
-      !!      `s·Z_k` below the free surface, with
-      !!      `s = (H + η − n_f·h_min)/(H − n_f·h_min)`.
-      !!
-      !! `s` is MOM6's `stretching` with the filler stack taken out of the
-      !! dilation (MOM6 dilates all of `H` and then clamps the fillers back
-      !! to `min_thickness`, which leaves `(s−1)·n_f·h_min` in the partial
-      !! cell — under 1 mm per metre of `η` on the 1-degree Southern Ocean,
-      !! `python_prototypes/mom6_zstar/mom6_zstar.py`).  Consequences:
-      !!
-      !!   * the liveness of every layer is decided at `η = 0`, so the
-      !!     pattern is static BY CONSTRUCTION and the static face mask
-      !!     (`zfixed_closed_faces`) applies with every consumer unchanged;
-      !!   * every live layer, the partial bed cell included, is its
-      !!     `η = 0` thickness times `s` (to round-off) — the dilation keeps
-      !!     ratios, so a partial cell (`p0 > Z_FIXED_BED_PARTIAL_MIN` at
-      !!     `η = 0` by construction) stays above `H_VANISHED` for every
-      !!     `s > H_VANISHED/p0`, i.e. for every `η` that does not all but
-      !!     dry the column;
-      !!   * at `η = 0`, `s == 1` exactly (numerator and denominator are the
-      !!     same expression), `s·Z_k == Z_k`, and the walk is `z_fixed`'s
-      !!     operation for operation: the `η = 0` z* target IS the `η = 0`
-      !!     `z_fixed` target, bit for bit.
-      !!
-      !! `Σ_k target_h = H + η` by construction (each step assigns what it
-      !! takes from `z_below`, and the surface layer closes the column).
-      !! A degenerate column (`H − n_f·h_min <= h_min`: land, or thinner
-      !! than its filler stack) is laid with `s = 1`, `z_fixed`'s own
-      !! degenerate overshoot.  `s` is floored at 0: a column drained past
-      !! its fillers is a dry column, which this coordinate does not
-      !! support (`validate_config` refuses it with wet/dry).
+       !! `VCOORD_ZSTAR` target grid: MOM6 z* (`build_zstar_column`, MOM6 `coord_zlike.F90`).
+       !! The `z_fixed` nominal profile (same `z_fixed_zi` table) is dilated per column by the
+       !! free-surface stretching, over a partial bed cell and inert bed fillers. Two passes:
+       !! (1) at eta = 0, count the bed fillers `n_f` with the `z_fixed` rule; (2) lay the column
+       !! from `H + eta`, layers `k <= n_f` at `h_min` and live interfaces at `s*Z_k`, with
+       !! `s = (H + eta - n_f*h_min)/(H - n_f*h_min)`. Liveness is static in eta, so the closed-face
+       !! mask applies unchanged. At eta = 0, `s == 1` and the target is bit-identical to `z_fixed`.
+       !! `s` is floored at 0. A column drained past its fillers is dry and refused.
       integer, intent(in) :: nx
          !! i-extent of every array (total, incl. halos).
       integer, intent(in) :: ny
@@ -1486,31 +1223,15 @@ contains
    end subroutine ocean_vcoord_zstar_target
 
    pure subroutine ocean_vcoord_eta0_target(vc, target_h, total_h, nx, ny, nz)
-      !! The target layer thickness at `eta = 0` of a GEOMETRIC family
-      !! that vanishes layers — the ONE definition of "live" that the
-      !! partial-step face mask (`configure_ocean_closed_faces`) and the
-      !! on-target initial seed share with the running ALE regrid.
-      !!
-      !! * `VCOORD_Z_FIXED` — `ocean_vcoord_z_fixed_target` with the
-      !!   slot's nominal layering (uniform `z_fixed_h_ref/nz` or the
-      !!   stretched `z_fixed_zi`/`z_fixed_dz` profile) and its rigid top
-      !!   `z_top`: exactly the call `configure_ocean_closed_faces` has
-      !!   always made, argument for argument.
-      !! * `VCOORD_ZSTAR_FULL` — the `ZSTAR_FULL` branch of
-      !!   `ocean_vcoord_geometric_target`, the kernel
-      !!   `compute_target_h` dispatches to every regrid, walking the
-      !!   per-column `z_ref` table `build_zref_full` laid from the
-      !!   bathymetry.  The caller must have built that table first.
-      !! * `VCOORD_ZSTAR` — `ocean_vcoord_zstar_target`, the kernel the
-      !!   regrid dispatches to, at `eta = 0` (where it is the `z_fixed`
-      !!   target with `z_top = 0`, bit for bit).  Its live/filler pattern
-      !!   is decided at `eta = 0` inside the kernel, so it is EXACTLY the
-      !!   pattern of every later regrid, of either sign of `eta`.
-      !!
-      !! Any other family leaves `target_h` untouched (the caller refuses
-      !! it before getting here).  Configure / seed time only: the host
-      !! arrays are local, so the `do concurrent` kernels underneath get
-      !! their own implicit data regions.
+       !! Target layer thickness at `eta = 0` of a GEOMETRIC family that vanishes layers: the ONE
+       !! definition of "live", shared by the closed-face mask, the on-target IC seed and the
+       !! running ALE regrid.
+       !! * `VCOORD_Z_FIXED`: `ocean_vcoord_z_fixed_target` with the slot's nominal layering and
+       !!   its rigid top `z_top`, the call the closed-face configure has always made.
+       !! * `VCOORD_ZSTAR_FULL`: the `ZSTAR_FULL` branch of `ocean_vcoord_geometric_target`, walking
+       !!   the `z_ref` table from `build_zref_full` (the caller builds it first).
+       !! * `VCOORD_ZSTAR`: `ocean_vcoord_zstar_target` at `eta = 0`, bit-identical to `z_fixed`.
+       !! Other families leave `target_h` alone (the caller refuses them). Configure time only.
       integer, intent(in) :: nx
          !! i-extent (total, incl. halos).
       integer, intent(in) :: ny
@@ -1552,52 +1273,15 @@ contains
 
    pure subroutine ocean_vcoord_closed_face_masks(open_u, open_v, target_h, &
                                                   nx, ny, nz, h_vanished)
-      !! Partial-step z-level FACE CLOSURE mask for `VCOORD_Z_FIXED`
-      !! (`[vcoord] zfixed_closed_faces`; Adcroft, Hill & Marshall
-      !! 1997; Losch 2008 §2.1 for the ice-shelf cavity).
-      !!
-      !! Under `z_fixed` a layer whose nominal geopotential range lies
-      !! inside the bed — or inside the ice draft — is an inert FILLER of
-      !! thickness `zstar_h_min` (`<= h_vanished`).  A velocity face at
-      !! which layer `k` is a filler on EITHER side is not a thin
-      !! passage: geometrically there is no water there on one side, so
-      !! it is a **WALL for that layer** — no normal velocity, no mass or
-      !! tracer flux, free-slip on the tangential component.  This marks
-      !! those faces.
-      !!
-      !! ### The rule, in one line
-      !!
-      !! ```
-      !! open_u(I,j,k) = 1  iff  target_h(I-1,j,k) > h_vanished
-      !!                   .and. target_h(I  ,j,k) > h_vanished
-      !! ```
-      !! and the v-face mirror.  The mask is **STATIC**: the bed and the
-      !! draft are static, and under `z_fixed` `η` is absorbed by the
-      !! first LIVE layer (the partial cell) — a filler's target is
-      !! `zstar_h_min` whatever `η` does — so the live/filler pattern
-      !! does not move.  Build it once, from
-      !! `ocean_vcoord_z_fixed_target` at `η = 0`, so there is exactly
-      !! ONE definition of "live" shared with the ALE regrid and the IC
-      !! seed.
-      !!
-      !! ### Composition
-      !!
-      !! The mask is a THIRD, independent factor on the face width, not a
-      !! replacement for either of the other two:
-      !! ```
-      !! dy_eff(I,j,k) = dy_cu(I,j) · por_face_area_u(I,j,k) · open_u(I,j,k)
-      !!                  land (2-D)     porous (subgrid)       z-level (per layer)
-      !! ```
-      !!
-      !! ### Array-edge faces
-      !!
-      !! `I = 1` and `I = nx+1` are left fully OPEN (1), exactly as the
-      !! porous kernel leaves them: their `dy_cu` is already zero and the
-      !! continuity wall zeroing owns them.  The PHYSICAL seam of a
-      !! periodic axis is an interior index (`nghost+1`), so it is
-      !! covered by the `2:nx` sweep — provided the caller built
-      !! `target_h` from GHOST-FILLED inputs (`bt_H_ref` and `z_top` are
-      !! periodic-wrapped + halo-exchanged before this runs).
+       !! Partial-step z-level FACE CLOSURE mask for `VCOORD_Z_FIXED` (`zfixed_closed_faces`;
+       !! Adcroft, Hill & Marshall 1997; Losch 2008 sec. 2.1 for the ice-shelf cavity). A layer
+       !! whose nominal range lies in the bed or the ice draft is an inert filler. A face where
+       !! that layer is a filler on EITHER side is a WALL for it (no normal flux), not a thin
+       !! passage. Rule: `open_u(I,j,k) = 1` iff `target_h(I-1,j,k)` and `target_h(I,j,k)` both
+       !! exceed `h_vanished`; v-faces mirror. The mask is STATIC, so it is built once at eta = 0
+       !! from `ocean_vcoord_z_fixed_target`. It is a third factor after land and porosity:
+       !! `dy_eff = dy_cu * por_face_area_u * open_u`. Array-edge faces stay open; periodic seams
+       !! are interior indices, covered if `target_h` is ghost-filled.
       integer, intent(in) :: nx
          !! i-extent of the CENTRE arrays (total, incl. halos).
       integer, intent(in) :: ny
@@ -1643,52 +1327,15 @@ contains
 
    pure subroutine ocean_vcoord_k_top_from_target(k_top, k_top_u, k_top_v, &
                                                   target_h, nx, ny, nz, h_vanished)
-      !! The shared FIRST-LIVE-LAYER index, counting down from the top —
-      !! `multilayer_state_t%k_top` and its two face twins — built from
-      !! a layer-thickness field.
-      !!
-      !! ### The rule
-      !!
-      !! ```
-      !! k_top(i,j) = the largest k with target_h(i,j,k) > h_vanished,
-      !!              or nz when the column has none
-      !! ```
-      !!
-      !! **Strict `>`**, matching the remap drain's `H_FLOOR`
-      !! (`rdb_ocean_remap.F90`), the melt far-field sampler's
-      !! `<= H_VANISHED ⇒ cycle`, and `ocean_vcoord_closed_face_masks`
-      !! above: a layer sitting exactly ON the marker is dead on every
-      !! side of the contract.  `h_vanished` is `H_VANISHED`, never a
-      !! slot-local `h_min = 1.0e-3` anti-zero floor — those are a
-      !! different thing under the D4 taxonomy.
-      !!
-      !! **The `nz` fallback is what makes the whole indirection free.**
-      !! On sigma, z*-lite, and every geometric family that does not
-      !! vanish a layer against the top, no wet column has
-      !! `h(:,:,nz) <= h_vanished`, so `k_top ≡ nz` and every consumer
-      !! that reads `k_top(i,j)` instead of `nz` reads the same memory
-      !! with the same arithmetic.  A land column (every layer at the
-      !! marker under the land-state contract) also lands on `nz`, which
-      !! is what those consumers index today, and is then masked out by
-      !! `wet_mask` exactly as before.
-      !!
-      !! ### The face rule is `min`, not `max`
-      !!
-      !! `k_top_u(I,j) = min(k_top(I-1,j), k_top(I,j))` and the v-face
-      !! mirror.  A velocity face carries water in layer `k` only where
-      !! BOTH abutting columns are live there — which is precisely the
-      !! statement `ocean_vcoord_closed_face_masks` makes with
-      !! `open_u = 1 iff target_h > h_vanished on both sides` — so the
-      !! shallowest layer the FACE has is the DEEPER of the two column
-      !! tops, i.e. the SMALLER index.  `max` would hand the ice-ocean
-      !! top drag and the implicit stress/drag fold a row that is a
-      !! filler on one side, which is the bug this field exists to stop.
-      !! With `k_top ≡ nz` everywhere, `min(nz, nz) = nz` ⇒ the face
-      !! twins are bit-identical too.
-      !!
-      !! Array-edge faces (`I = 1`, `I = nx+1`) take the one column they
-      !! have, mirroring the mask builder leaving them fully open: their
-      !! `dy_cu` is already zero and the wall zeroing owns them.
+       !! Shared FIRST-LIVE-LAYER index counting down from the top (`multilayer_state_t%k_top` and
+       !! its face twins): the largest k with `target_h(i,j,k) > h_vanished`, or `nz` if none.
+       !! The strict `>` matches the remap drain's `H_FLOOR`; a layer exactly on the marker is dead.
+       !! Pass `H_VANISHED`, never a slot-local `h_min`. The `nz` fallback makes the indirection
+       !! free where no layer vanishes at the top; a land column also lands on `nz`.
+       !! Face rule is `min`: `k_top_u(I,j) = min(k_top(I-1,j), k_top(I,j))`, v mirrored. A face
+       !! holds water only where both columns are live, so its shallowest layer is the deeper
+       !! column top.
+       !! `max` would feed the ice-ocean drag a filler row. Array-edge faces take their one column.
       integer, intent(in) :: nx
          !! i-extent of the CENTRE arrays (total, incl. halos).
       integer, intent(in) :: ny
@@ -1774,39 +1421,14 @@ contains
 
    pure subroutine ocean_vcoord_k_bot_from_target(k_bot, k_bot_u, k_bot_v, &
                                                   target_h, nx, ny, nz, h_vanished)
-      !! The shared FIRST-LIVE-LAYER index counting UP from the bed —
-      !! `multilayer_state_t%k_bot` and its two face twins.  The bed-side
-      !! mirror of `ocean_vcoord_k_top_from_target`, built from the same
-      !! layer-thickness field by the same strict `> h_vanished` test.
-      !!
-      !! ### The rule
-      !!
-      !! ```
-      !! k_bot(i,j) = the smallest k with target_h(i,j,k) > h_vanished,
-      !!              or 1 when the column has none
-      !! ```
-      !!
-      !! **The `1` fallback is what makes the indirection free**: on every
-      !! family without a static bed filler `h(:,:,1) > h_vanished` on a
-      !! wet column, so `k_bot ≡ 1` and a consumer reading `k_bot(i,j)`
-      !! instead of `1` reads the same memory.  A land column (every layer
-      !! AT the marker) also lands on `1`, and `wet_mask` zeroes it as
-      !! before.
-      !!
-      !! ### The face rule is `max`, not `min`
-      !!
-      !! `k_bot_u(I,j) = max(k_bot(I-1,j), k_bot(I,j))`.  A face carries
-      !! water in layer `k` only where BOTH abutting columns are live
-      !! there (`ocean_vcoord_closed_face_masks`), so the deepest layer
-      !! the FACE has is the SHALLOWER of the two column bottoms — the
-      !! LARGER index.  `min` would hand the bottom drag and the vdiff bed
-      !! row a layer that is a filler on one side, i.e. a closed face.
-      !! With `k_bot ≡ 1`, `max(1, 1) = 1` ⇒ bit-identical.
-      !!
-      !! Array-edge faces (`I = 1`, `I = nx+1`) take the one column they
-      !! have, as `k_top`'s do; the configure driver face-halo-exchanges
-      !! the twins afterwards so a tile seam / periodic wrap carries the
-      !! owner's value there.
+       !! Shared FIRST-LIVE-LAYER index counting UP from the bed (`multilayer_state_t%k_bot` and
+       !! its face twins), the bed-side mirror of `ocean_vcoord_k_top_from_target`: the smallest k
+       !! with `target_h(i,j,k) > h_vanished`, or 1 if none. The `1` fallback makes the indirection
+       !! free on every family without a static bed filler.
+       !! Face rule is `max`: `k_bot_u(I,j) = max(k_bot(I-1,j), k_bot(I,j))`, v mirrored. A face
+       !! holds water only where both columns are live, so its deepest layer is the shallower column
+       !! bottom. `min` would give the bottom drag a filler row. The configure driver
+       !! face-halo-exchanges the twins so a tile seam or periodic wrap carries the owner's value.
       integer, intent(in) :: nx
          !! i-extent of the CENTRE arrays (total, incl. halos).
       integer, intent(in) :: ny
@@ -1920,30 +1542,14 @@ contains
    pure function ocean_vcoord_count_bed_steps(target_h, total_h, dy_cu, dx_cv, &
                                               nx, ny, nz, i0, i1, j0, j1, &
                                               h_vanished) result(n_step)
-      !! Count the wet velocity faces at which the two columns' BED falls
-      !! in different nominal `z_fixed` layers — a bed staircase step that
-      !! crosses a nominal interface, so that an OPEN face pairs a live
-      !! layer on one side with a bed FILLER on the other.  That is the
-      !! face `[vcoord] zfixed_closed_faces` closes; left open, the FV
-      !! pressure gradient across the step drives the flow from rest
-      !! (`configure_ocean_closed_faces` refuses the configuration).
-      !!
-      !! The bed layer of a column is its LOWEST live layer under the
-      !! `z_fixed` target at `η = 0` (`target_h > h_vanished`) — the same
-      !! single definition of "live" the closed-face mask is built from,
-      !! so the count is exactly the set of faces whose bed-side layers
-      !! the mask would close.  A column with no live layer, or with
-      !! `total_h <= 0`, is dry and pairs with nothing; a face whose
-      !! land-masked width is zero is a wall and is skipped.  Top-side
-      !! (ice-draft) fillers are deliberately not counted: only the bed
-      !! side is refused.
-      !!
-      !! Only the OWNED faces are visited — `i0:i1` / `j0:j1` are the
-      !! owned CELL ranges and each owned cell contributes its WEST
-      !! (`I = i`) and SOUTH (`J = j`) face, which pairs it with the
-      !! ghost-filled neighbour — so a step at a tile seam or a periodic
-      !! seam is counted exactly once across the decomposition and the
-      !! per-rank counts sum to the global one.
+       !! Counts wet velocity faces where the two columns' BED falls in different nominal
+       !! `z_fixed` layers: an open face pairs a live layer with a bed filler. The closed-face mask
+       !! (`zfixed_closed_faces`) closes these; left open, the pressure gradient drives flow from
+       !! rest, so `configure_ocean_closed_faces` refuses the configuration. A column's bed layer is
+       !! its lowest live layer under the `z_fixed` target at eta = 0. Dry columns (`total_h <= 0`)
+       !! and zero-width faces are skipped; top-side (ice-draft) fillers are not counted. Only owned
+       !! faces are visited (`i0:i1`, `j0:j1`; each cell's WEST and SOUTH face), so a seam is
+       !! counted once across ranks.
       integer, intent(in) :: nx
          !! i-extent of the CENTRE arrays (total, incl. halos).
       integer, intent(in) :: ny
@@ -2002,19 +1608,11 @@ contains
    end function ocean_vcoord_count_bed_steps
 
    subroutine ocean_vcoord_compute_target_h_rho(this, total_h, eta, T, S, eos, hybrid)
-      !! Thin polymorphic wrapper for the isopycnal (`VCOORD_RHO`) and
-      !! hybrid z*/isopycnal (`VCOORD_HYCOM`) target-grid build.  Mirrors
-      !! `ocean_vcoord_compute_target_h` (resolves the concrete type so
-      !! the `do concurrent` kernel runs on `type(ocean_vcoord_t)`, never
-      !! a polymorphic list item).  Separate from `compute_target_h`
-      !! because the RHO/HYCOM branch needs the per-layer T/S
-      !! concentrations and the device-resident EOS coefficients, which
-      !! the shared `pure (total_h, eta)` TBP cannot carry.
-      !!
-      !! `hybrid` selects the variant: `.false.` (default) = pure
-      !! `VCOORD_RHO` (bit-identical with the P2 kernel); `.true.` =
-      !! `VCOORD_HYCOM` (adds the bottom-up density monotonize and the
-      !! z* nominal-floor sweep inside the same column kernel).
+       !! Thin polymorphic wrapper for the isopycnal (`VCOORD_RHO`) and hybrid (`VCOORD_HYCOM`)
+       !! target-grid build. It resolves the concrete type so the `do concurrent` kernel never runs
+       !! on a polymorphic item. It is separate from `compute_target_h` because the RHO/HYCOM branch
+       !! needs per-layer T/S and device EOS coefficients, which the pure TBP cannot carry.
+       !! `hybrid = .false.` is pure RHO (bit-identical to the P2 kernel); `.true.` is HYCOM.
       class(ocean_vcoord_t), intent(inout) :: this
       real(wp), intent(in) :: total_h(:, :)  ! assumed-shape-ok: thin TBP wrapper, no kernel
       real(wp), intent(in) :: eta(:, :)      ! assumed-shape-ok: thin TBP wrapper, no kernel
@@ -2033,94 +1631,16 @@ contains
    end subroutine ocean_vcoord_compute_target_h_rho
 
    subroutine ocean_vcoord_compute_target_h_rho_impl(this, total_h, eta, T, S, eos, hybrid)
-      !! Isopycnal regrid: place layer interfaces on the prescribed
-      !! `rho_target(0:nz)` potential-density surfaces.  ONE
-      !! `do concurrent` of persistent workers over the columns, each running
-      !! the full density-space inversion in its lane of the column-remap workspace — no host
-      !! loop, no per-call allocate.
-      !!
-      !! Algorithm (clean-room from Bleck 2002 / White & Adcroft 2008;
-      !! MOM6 `coord_rho` is the behavioural oracle), per the spec:
-      !!
-      !!   0. Pre-compaction — strip source layers `h <= H_MIN`, donate
-      !!      their volume to the thickest survivor (volume-conserving),
-      !!      build the survivor count.  Fast path: `<= 1` survivor →
-      !!      `h_new = h_old` (no inversion).
-      !!   1. Layer potential densities via `eos_density_point` at
-      !!      `rho_ref_pressure` on the compacted column.
-      !!   2. PPM (Colella-Woodward monotone) reconstruction of the
-      !!      density profile over the compacted thicknesses.
-      !!   3. Per interior target, bracket-ordered inversion: light
-      !!      boundary → surface; discontinuous-jump sweep; dense
-      !!      boundary → bed; else fixed-8-iter Newton on `xi in [0,1]`
-      !!      (convergence on `|delta| < NR_TOL` AFTER `xi += delta`;
-      !!      zero-gradient `NR_OFFSET` escape at both ends; masked
-      !!      fallback to the previous interface on no-bracket).
-      !!   4. Monotone non-decreasing interfaces → `h_new`.
-      !!   5. MOM6 min-thickness inflation, floor = `max(zstar_h_min,
-      !!      H_VANISHED)` (MUST-HAVE #2: keeps RHO-collapsed layers
-      !!      above the remap-drain `H_FLOOR` so the next regrid does
-      !!      not zero their tracer mass); debit the single thickest
-      !!      layer once — or, when that would take it below the floor,
-      !!      every above-floor layer in proportion to its excess.
-      !!   (guard) A column thinner than `nz·h_floor_eff` cannot hold
-      !!      every layer at the floor (land columns hold `nz·H_VANISHED`):
-      !!      it keeps `h_new = h_old` (the remap is the identity on it).
-      !!      Without the guard step 5 wrote a negative thickness or
-      !!      minted mass on every such column (audit finding H3).
-      !!
-      !! Internal working frame is TOP-DOWN (index 1 = surface, +down),
-      !! matching the validated prototype and the `rho_target(0)` =
-      !! lightest = surface convention.  The final assignment FLIPS to
-      !! the bottom-up state (MUST-HAVE #3): `target_h(:,:,k) =
-      !! h_new_td(nz - k + 1)`, so the lightest target lands at the
-      !! surface (k=nz) and the densest at the bed (k=1).  Sum is
-      !! conserved exactly so `sum_k target_h = H` (η is implicit in
-      !! `total_h` here — the caller passes the live column total as
-      !! `total_h`, see `ocean_apply_ale_remap_step`).
-      !!
-      !! HYCOM hybrid (`hybrid = .true.`, Bleck 2002 / MOM6
-      !! `build_hycom1_column`): two deltas around the unchanged RHO
-      !! inversion, both inside this same column kernel.
-      !!   (1b) BOTTOM-UP density monotonize before the PPM reconstruction:
-      !!        in the top-down work frame, cap each cell by the one below
-      !!        it (toward the bed) — `do k=nk-1,1,-1: rhoc(k)=min(rhoc(k),
-      !!        rhoc(k+1))`.  Pure RHO omits this (assumes a monotone
-      !!        profile + leans on the PPM limiter); HYCOM enforces it so
-      !!        the inversion always sees a monotone column.
-      !!   (4b) z* NOMINAL-FLOOR sweep after the inversion, before the
-      !!        monotone/inflation: walk interior+bottom interfaces from
-      !!        the surface down, accumulating the z* NOMINAL THICKNESS IN
-      !!        METRES times `stretching = (H+η)/H`, and push each interface
-      !!        DOWN to at least that depth (clamped to the column bottom).
-      !!        The nominal thicknesses are the z* coordinate resolution —
-      !!        the same `[vcoord] z_fixed_profile` table `z_fixed` uses
-      !!        (`z_fixed_dz` for "list"/"tanh", `max_depth/nz` for
-      !!        "uniform"), as MOM6 HYCOM1 takes its `coordinateResolution`
-      !!        from the ALE_COORDINATE_CONFIG that would define a z* grid.
-      !!        So the band is a fixed depth range in every column (a 2 m
-      !!        surface layer stays 2 m over the shelf and the abyss alike)
-      !!        and a shallow column's deeper interfaces clamp onto its bed;
-      !!        deep isopycnal interfaces already below the floor are
-      !!        untouched.  Until 2026-10-02 the increment was the column
-      !!        FRACTION `dsig·(H+η)` with `dsig ≡ 1/nz` — a sigma floor that
-      !!        set 95 % of the 1-degree Southern Ocean's interfaces (audit
-      !!        finding H1); it survives only as the fallback for a slot no
-      !!        setup path configured (`z_fixed_h_ref <= 0`).
-      !!        CRITICAL: `stretching` multiplies a nominal thickness that is
-      !!        referenced to `H` (= `total_h`), not `H+η`; scaling by
-      !!        `(H+η)` twice over-stretches by `(H+η)/H` — invisible at
-      !!        η=0, wrong with a free surface.  No renormalize after the
-      !!        floor sweep (MOM6 pins the bottom interface + uses the
-      !!        debit-thickest inflation instead).
-      !! `hybrid = .false.` (the `VCOORD_RHO` path) skips BOTH deltas and
-      !! is bit-identical to the P2 kernel.
-      !!
-      !! Host dispatcher: resolves the scalar knobs and hands every
-      !! component to the flat `ocean_vcoord_rho_target` kernel as an
-      !! explicit-shape / scalar dummy, so no `this%` reference and no
-      !! `associate`-name reaches the `do concurrent` (see that kernel's
-      !! docstring for why that is load-bearing on the GPU build).
+       !! Isopycnal regrid: place interfaces on the `rho_target(0:nz)` density surfaces. Algorithm
+       !! after Bleck (2002) and White & Adcroft (2008), MOM6 `coord_rho` as the oracle: compact
+       !! vanished layers (`h <= H_MIN`) into the thickest survivor; PPM; bracket-ordered Newton
+       !! inversion per target; monotone interfaces; min-thickness inflation to `max(zstar_h_min,
+       !! H_VANISHED)`, debited from the thickest layer. A column thinner than `nz*h_floor_eff`
+       !! keeps `h_new = h_old` (else inflation mints or drains mass). The output flips to
+       !! bottom-up; the sum is conserved, so eta is implicit in `total_h`. HYCOM (`hybrid`) adds
+       !! a bottom-up density monotonize before PPM and a z* nominal-floor sweep after the
+       !! inversion; its stretching `(H+eta)/H` scales a thickness referenced to `H`, not `H+eta`.
+       !! Pure RHO skips both.
       type(ocean_vcoord_t), intent(inout) :: this
       ! assumed-shape-ok: cadence-bounded (once per outer ALE step); forwarded
       ! to the explicit-shape kernel below, which is where the loop runs.
@@ -2183,23 +1703,13 @@ contains
                                            floor_dz, rho_target, eos, p_ref, h_min, &
                                            h_floor_eff, hybrid, floor_mode, h_nominal, &
                                            nwork, nzw, nblk, ws)
-      !! Column kernel of the RHO / HYCOM regrid (algorithm: see
-      !! `ocean_vcoord_compute_target_h_rho_impl`).  Flat on purpose:
-      !! every array is an explicit-shape dummy and every knob a scalar
-      !! dummy — no derived-type component and no `associate` reaches the
-      !! `do concurrent`.
-      !!
-      !! This is load-bearing on nvfortran `-stdpar=gpu -gpu=mem:separate`.
-      !! The kernel used to run inside `associate (rho_ref_pressure =>
-      !! this%rho_ref_pressure, ...)` and hand that name BY REFERENCE to the
-      !! out-of-module `!$acc routine seq` `eos_density_point`; the device
-      !! callee received the HOST address of the component and faulted
-      !! (`CUDA_ERROR_ILLEGAL_ADDRESS`, compute-sanitizer: invalid
-      !! `__global__` read at `rdb_eos.F90` `p_plus_p0 = p + p_0`) on the
-      !! first regrid of every RHO/HYCOM × Wright (or Roquet) run.  The
-      !! linear branch never reads `p`, which is why it hid.  Gated by
-      !! `tests/test_ocean_vcoord_wright_device.F90`.  It also retires the
-      !! `associate`-over-`do concurrent` shape CLAUDE.md forbids for ifx.
+       !! Column kernel of the RHO/HYCOM regrid (algorithm: see
+       !! `ocean_vcoord_compute_target_h_rho_impl`). Flat on purpose: explicit-shape array dummies
+       !! and scalar knobs, with no derived-type component and no `associate` reaching the
+       !! `do concurrent`. This is load-bearing on nvfortran `-stdpar=gpu -gpu=mem:separate`: an
+       !! `associate` over `this%rho_ref_pressure` passed the HOST address into the device
+       !! `eos_density_point` and faulted on the first RHO/HYCOM x Wright run. Gated by
+       !! `tests/test_ocean_vcoord_wright_device.F90`.
       integer, intent(in), value :: nx
          !! i-extent of every horizontal array (total, incl. halos).
       integer, intent(in), value :: ny
@@ -2361,17 +1871,10 @@ contains
       col_extent = max(total_h(i, j) + eta(i, j), 0.0_wp)
 
       ! --- too-thin column: cannot carry the coordinate, keep h_old ---
-      ! A column thinner than `nz*h_floor_eff` (land / dry columns hold
-      ! `nz*H_VANISHED`; a wet/dry or ice-cavity sliver can be any size)
-      ! cannot have every layer at the inflation floor.  Step 5 then either
-      ! minted mass (`ns == 0`: every layer to the floor) or debited the one
-      ! surviving layer below zero (`ns > 0`: a 50 x 1.5e-4 m land column
-      ! collapsed into one layer gave 0.0075 - 49*3e-4 = -0.0072 m).  Leave
-      ! such a column exactly where it is — the same no-motion answer as the
-      ! `nk <= 1` fast path below — so the remap is the identity on it: no
-      ! negative thickness, no created mass, `sum(h)` preserved bit-for-bit.
-      ! Every column the guard catches was mis-handled by step 5, so it is
-      ! inert on every column that step handled correctly.
+      ! A column thinner than `nz*h_floor_eff` (land and dry columns hold `nz*H_VANISHED`) cannot
+      ! have every layer at the inflation floor. Step 5 would then mint mass (`ns == 0`) or debit
+      ! the surviving layer below zero (`ns > 0`). Leave it where it is, as the `nk <= 1` fast
+      ! path does, so the remap is the identity on it.
       if (col_extent < real(nz, wp)*h_floor_eff) then
          do k = 1, nz
             target_h(i, j, k) = remap_h_old(i, j, k)
@@ -2441,22 +1944,13 @@ contains
                                     wsl(1, 1, R_RR), wsl(1, 1, R_EDGE), wsl(1, 1, R_ZOLD))
 
       ! --- step 4b (HYCOM only): z* nominal-floor sweep ---
-      ! Surface-side minimum-depth floor on the isopycnal interfaces
-      ! (MOM6 `build_hycom1_column`).  Walk interfaces from the surface
-      ! down, accumulating the nominal z* depth and pushing any
-      ! too-shallow interface DOWN to it (clamped to the column bottom);
-      ! deep interfaces already below the floor are untouched.
-      ! stretching = col_extent/total_h = (H+η)/H, the z* stretch.  The
-      ! nominal increment is a THICKNESS IN METRES — the z* coordinate
-      ! resolution (`floor_dz`, or uniform `h_nominal`) — so the band is
-      ! the same depth range in every column and a shallow column clamps
-      ! its deeper interfaces onto the bed, exactly like a z* grid.  Only
-      ! the `HYCOM_FLOOR_SIGMA` fallback accumulates the column FRACTION
-      ! `dsig·H` (a sigma floor: k/nz of every column's depth).  Both
-      ! tables are bottom-up (index nz = surface layer); the work layer
-      ! above interface kk maps to bottom-up index nz-kk+2.  The floor can
-      ! break monotonicity, so re-monotonize after it.  Pure RHO
-      ! (hybrid=.false.) skips this and is bit-identical.
+      ! Surface-side minimum-depth floor on the isopycnal interfaces (MOM6 `build_hycom1_column`).
+      ! Walk down from the surface, pushing any too-shallow interface to the accumulated nominal
+      ! z* depth (clamped to the bottom). Deep interfaces below the floor are untouched.
+      ! `stretching = col_extent/total_h = (H+eta)/H` scales the nominal thickness, which is in
+      ! METRES (`floor_dz`, or uniform `h_nominal`), so the band is one depth range everywhere.
+      ! Only the `HYCOM_FLOOR_SIGMA` fallback accumulates the column fraction `dsig*H`. Tables are
+      ! bottom-up (index nz = surface). The floor can break monotonicity: re-monotonize.
       if (hybrid) then
          h_ref_col = total_h(i, j)
          if (h_ref_col > 0.0_wp) then
@@ -2558,39 +2052,16 @@ contains
 
    pure subroutine invert_density_targets_l(ld, nk, n_int, hc, rhoc, rho_tgt, z_new, rhoL, &
                                             rhoR, edge, z_old)
-      !! Density-space interface inversion — the single source of truth
-      !! for the RHO vcoord regrid (`ocean_vcoord_compute_target_h_rho_impl`)
-      !! AND the DENSITY diagnostic remap (`rdb_ocean_diag_fills`), on columns of layer
-      !! stride `ld` (`WS_LANES` for a workspace lane) with caller-owned scratch.
-      !!
-      !! Given a TOP-DOWN compacted column of `nk` layers with thicknesses
-      !! `hc(1:nk)` (index 1 = surface, depth positive-down) and layer-mean
-      !! potential densities `rhoc(1:nk)`, plus `n_int` monotone-increasing
-      !! interior target densities `rho_tgt(1:n_int)`, return the `n_int + 2`
-      !! interface depths `z_new(1:n_int+2)` (top-down, 0 .. column total),
-      !! monotone non-decreasing.  `z_new(1) = 0` (surface), `z_new(n_int+2)`
-      !! = Σ hc (bed); interior interfaces 2..n_int+1 invert each target.
-      !!
-      !! Algorithm (clean-room from Bleck 2002 / White & Adcroft 2008;
-      !! MOM6 `coord_rho` is the behavioural oracle):
-      !!   1. PPM (Colella-Woodward monotone) reconstruction of the density
-      !!      profile over `hc`.
-      !!   2. Per interior target: light boundary → surface; discontinuous-
-      !!      jump sweep; dense boundary → bed; else fixed-`NR_ITERS`-iter
-      !!      Newton on `xi in [0,1]` (convergence on `|delta| < NR_TOL`
-      !!      AFTER `xi += delta`; zero-gradient `NR_OFFSET` escape at both
-      !!      ends; masked fallback to the previous interface on no-bracket).
-      !!   3. Monotone non-decreasing clamp on the interfaces.
-      !!
-      !! Caller supplies `nk >= 2`.  The RHO regrid kernel pre-compacts
-      !! vanished layers (so `nk` is the surviving count) and fast-paths
-      !! `nk <= 1` upstream; the DENSITY diagnostic remap passes the full
-      !! `nz` column, with every vanished layer given zero thickness and the
-      !! density of its nearest live neighbour, so the PPM edges it touches
-      !! are the live layer's own value (no compaction, same effect on the
-      !! inversion).  Lightest
-      !! target maps to the surface (index 2), densest to the bed (the
-      !! surface→bed ordering the callers FLIP into the bottom-up state).
+       !! Density-space interface inversion: the single source of truth for the RHO regrid
+       !! (`ocean_vcoord_compute_target_h_rho_impl`) and the DENSITY diagnostic remap
+       !! (`rdb_ocean_diag_fills`), on columns of layer stride `ld` with caller-owned scratch.
+       !! Input: a top-down compacted `nk`-layer column (`hc`, depth positive down; `rhoc`
+       !! layer-mean density) and `n_int` monotone targets `rho_tgt`. Output: `n_int + 2` monotone
+       !! depths `z_new` (`z_new(1) = 0`, `z_new(n_int+2)` = column total). Algorithm: PPM, then a
+       !! bracket-ordered Newton inversion per target on `xi` in [0,1], then a monotone clamp.
+       !! Caller supplies `nk >= 2`. The RHO kernel pre-compacts vanished layers; the DENSITY
+       !! diagnostic passes the full `nz` column, vanished layers at zero thickness and carrying
+       !! their nearest live neighbour's density. Lightest target maps to the surface (index 2).
       !$acc routine seq
       integer, intent(in)  :: ld
          !! Layer stride of every array (1 for plain columns, `WS_LANES` for
