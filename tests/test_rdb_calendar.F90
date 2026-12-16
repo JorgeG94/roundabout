@@ -1,34 +1,20 @@
-!! Unit tests for `rdb_calendar` (OM3 wave-1 PR-C2a: proleptic-Gregorian
-!! calendar arithmetic for the absolute-date / multi-file time axis).
+!! Unit tests for `rdb_calendar` (proleptic-Gregorian calendar arithmetic for
+!! the absolute-date / multi-file time axis).
 !!
-!! Coverage:
-!!   * `calendar_day_roundtrip`    — `gregorian_day_number` <->
-!!                                   `day_number_to_date`, incl. a leap
-!!                                   day (2000-02-29) and the Gregorian
-!!                                   century rule (1900-03-01 is day 60
-!!                                   of 1900, which is NOT a leap year).
-!!   * `calendar_parse_date`       — "YYYY-MM-DD" and "YYYY-MM-DD
-!!                                   hh:mm:ss"; malformed inputs report
-!!                                   `ok = .false.`.
-!!   * `calendar_parse_time_units` — CF `units` attribute parsing
-!!                                   ("days since ...", "hours since
-!!                                   ..."); an unrecognised leading word
-!!                                   or missing "since" is `ok = .false.`.
+!!   * `calendar_day_roundtrip` — `gregorian_day_number` <-> `day_number_to_date`,
+!!     incl. a leap day (2000-02-29) and the century rule (1900 is not a leap year).
+!!   * `calendar_parse_date` — "YYYY-MM-DD" and "YYYY-MM-DD hh:mm:ss"; malformed
+!!     input reports `ok = .false.`.
+!!   * `calendar_parse_time_units` — CF `units` ("days since ...", "hours since
+!!     ..."); an unrecognised leading word or a missing "since" reports `ok = .false.`.
 !!   * `calendar_seconds_date_roundtrip` — `date_to_seconds_since` <->
-!!                                   `seconds_to_date`, exact to
-!!                                   round-off, across a multi-decade
-!!                                   span (the JRA55-do IAF record is
-!!                                   67 years, ~2.1e9 s).
-!!   * `calendar_name_implemented` — gregorian/standard/
-!!                                   proleptic_gregorian accepted;
-!!                                   noleap/360_day refused.
-!!   * `calendar_ryf_wrap`         — `calendar_ryf_wrap_time`: a query
-!!                                   inside the window is unchanged; one
-!!                                   full period later wraps back to the
-!!                                   same in-window value; several
-!!                                   periods and a negative offset both
-!!                                   land in `[ryf_start_t, ryf_start_t +
-!!                                   period)`.
+!!     `seconds_to_date`, exact to round-off over a multi-decade span (a 67-year
+!!     record, about 2.1e9 s).
+!!   * `calendar_name_implemented` — gregorian, standard and proleptic_gregorian
+!!     are accepted; noleap and 360_day are refused.
+!!   * `calendar_ryf_wrap` — `calendar_ryf_wrap_time`: an in-window query is
+!!     unchanged; one full period later wraps back to the same value; several
+!!     periods and a negative offset land in `[ryf_start_t, ryf_start_t + period)`.
 module test_rdb_calendar
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp

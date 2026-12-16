@@ -77,20 +77,10 @@ contains
    end subroutine test_force_constant
 
    subroutine test_scale_curvature(error)
-      !! Marginal case: h_centre = 2, h_min = 1, but PPM parabola has
-      !! strong curvature that would predict an interior min < h_min.
-      !! Pick h_L = h_R = 50 — large symmetric edges → strong curv.
-      !! Interior min at h_centre = 2 (by symmetry), but the
-      !! parabolic profile away from centre dips lower... wait, with
-      !! h_L = h_R the interior extremum is AT h_centre.  Hmm.
-      !!
-      !! Actually rethink: with h_L = h_R > h_centre, the parabola
-      !! curves UP — interior is a MIN at h_centre.  curv > 0,
-      !! |dh| = 0 < curv, h_centre > h_min, so we check the scaling
-      !! condition: 12·curv·(h_centre - h_min) vs curv² + 3·dh².
-      !! curv = 3·(100 - 4) = 288; 12·288·(2-1) = 3456;
-      !! curv² + 3·dh² = 82944 + 0 = 82944 → 3456 < 82944 → SCALE.
-      !! After scaling, edges shrink toward centre.
+      !! Marginal case: `h_centre` just above `h_min` with large symmetric
+      !! edges, so the parabola curves up and would dip below `h_min`. The
+      !! curvature must be scaled down: both edges shrink toward `h_centre`,
+      !! stay above it, and remain symmetric.
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: hL, hR, hL_in, hR_in
       real(wp), parameter :: h_centre = 2.0_wp, h_min = 1.0_wp

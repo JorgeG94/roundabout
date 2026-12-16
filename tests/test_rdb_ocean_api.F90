@@ -1,17 +1,12 @@
-!! Unit tests for the ocean C ABI lifecycle skeleton (Python runtime API
-!! plan, P1: `src/api/rdb_handle.F90` + `src/api/rdb_ocean_api.F90`).
+!! Unit tests for the ocean C ABI lifecycle (`src/api/rdb_ocean_api.F90`).
 !!
-!! Drives the SAME `bind(c)` entry points a Python/C caller uses: in-memory
-!! config create, fixed-dt stepping, the scalar introspection getters, and
-!! destroy — plus the single-live-handle guard and the "no `error stop` on a
-!! bad config" contract. Modelled on the pre-carve-out precedent
-!! (`tmp_local_artifacts/python_ffi_scope/recovered/tests/test_rdb_api_ocean.F90`),
-!! trimmed to this phase's lifecycle-only surface (no state-array accessors —
-!! those are P2).
+!! Drives the same `bind(c)` entry points a Python or C caller uses: in-memory
+!! config create, fixed-dt stepping, the scalar getters, and destroy. Also
+!! covers the single-live-handle guard and the rule that a bad config returns a
+!! status instead of calling `error stop`.
 !!
-!! Own ctest binary: handle lifecycle + the single-live-handle module state
-!! (`rdb_ocean_api`'s `g_handle_live`) must start from a fresh process, same
-!! reasoning as the other `rdb_api*` suites in the recovered precedent.
+!! Own ctest binary: the single-live-handle module state (`g_handle_live`) must
+!! start from a fresh process.
 module test_rdb_ocean_api
    use, intrinsic :: iso_c_binding, only: c_associated, c_char, c_double, c_f_pointer, c_int, &
                                                                              c_null_ptr, c_ptr
@@ -397,15 +392,9 @@ contains
    end subroutine test_create_bad_config
 
    subroutine test_create_missing_supergrid_file(error)
-      !! End-to-end proof for P0.1 review F1: `create()` with
-      !! `grid_config="supergrid"` pointing at a NetCDF file that does not
-      !! exist must return `ERR_IO` — NOT abort the host process. Before
-      !! the F1 fix, `nc_check` (`rdb_io_netcdf.F90`) sat under
-      !! `metrics_fill_from_supergrid` with no status path and
-      !! unconditionally `error stop`-ped, so this exact scenario (a wrong
-      !! file path — by far the most likely real Python-caller mistake)
-      !! would have killed the whole process instead of returning a status
-      !! this test could even observe.
+      !! `create()` with `grid_config="supergrid"` naming a NetCDF file that does
+      !! not exist must return `ERR_IO`, never abort the host process. A wrong
+      !! file path is the most likely Python-caller mistake.
       type(error_type), allocatable, intent(out) :: error
       type(c_ptr) :: handle
       character(len=:), allocatable :: nml
@@ -457,40 +446,15 @@ contains
    end subroutine test_create_missing_supergrid_file
 
    subroutine test_ice_advances_through_abi(error)
-      !! P2.4b regression gate: before this phase, `engine_step`/
-      !! `engine_step_finalize` never ran the sea-ice per-step block, so a
-      !! caller that enabled ice via `engine_setup` got it initialised but
-      !! never advanced ("configured but not executed" — the exact bug
-      !! class `engine_step_ice` closes, see
-      !! `src/core/ocean/rdb_ocean_engine.F90`'s module docstring).
-      !! `rdb_ocean_step` is the ONLY C-ABI entry point that advances
-      !! time, so this drives the fix end-to-end through the ABI, not by
-      !! calling into any Fortran-internal engine routine directly.
+      !! With ice enabled, `rdb_ocean_step` (the only C-ABI entry that advances
+      !! time) must run the per-step ice block, not just initialise it.
       !!
-      !! `initial_temperature` is seeded BELOW the salinity-dependent
-      !! freezing point, so `ice_frazil_accumulate` deterministically banks
-      !! heat on the very first outer step (no multi-day cooling spin-up
-      !! needed — see `rdb_ice_frazil.F90`) and, since `dt_therm_ratio`
-      !! defaults to 1 (thermo cadence fires every step), the thermo chain
-      !! inside `engine_step_ice` spends that bank on the SAME step,
-      !! feeding real ice-derived salt/heat back into the ocean via
-      !! `ice_ocean_brine_flux`/`ice_ocean_heat_flux` — both of which
-      !! OVERWRITE `Q_salt`/`Q_heat` (`rdb_ice_ocean_coupler.F90`).
-      !!
-      !! Q_heat/Q_salt (not ice conc/thickness directly — those have no
-      !! C-ABI accessor yet) are the ABI-visible witness: with ice enabled
-      !! and `[ocean.forcing] enable_components` at its default off,
-      !! NOTHING else in the step path ever touches these two fields after
-      !! `engine_setup` seeds them from the constant `[ocean.thermo]`
-      !! knobs — `ocean_surface_flux_assemble` is a no-op without
-      !! components. So pre-fix, Q_heat/Q_salt are bit-identical to their
-      !! setup value after any number of `rdb_ocean_step` calls;
-      !! post-fix they change on step 1. Each read goes through
-      !! `rdb_ocean_refresh_host` first — the D<->H contract
-      !! (CLAUDE.md, `docs/ocean_python_api_plan.md` S3): a getter alone
-      !! never triggers a device->host copy, so skipping the refresh would
-      !! read stale host memory on the GPU build and could pass/fail for
-      !! the wrong reason.
+      !! `initial_temperature` is below freezing, so frazil banks heat on step 1
+      !! and the thermo chain (`dt_therm_ratio` = 1) spends it on that step,
+      !! overwriting `Q_heat`/`Q_salt`. With `enable_components` off nothing else
+      !! writes them, so they must change on step 1. Each read calls
+      !! `rdb_ocean_refresh_host` first: a getter alone does not copy device to
+      !! host, and a stale read would pass or fail for the wrong reason on GPU.
       type(error_type), allocatable, intent(out) :: error
       type(c_ptr) :: handle
       character(len=:), allocatable :: nml
@@ -573,8 +537,7 @@ contains
          call check(error, ieee_is_finite(q_salt_1), "post-step Q_salt is finite")
          if (allocated(error)) exit checks
 
-         ! The regression gate: pre-P2.4b this never changes (engine_step_ice
-         ! did not exist, so nothing ever wrote these fields after setup).
+         ! Without the ice block nothing writes these fields after setup.
          call check(error, abs(q_heat_1 - q_heat_0) > 1.0e-10_wp .or. &
                     abs(q_salt_1 - q_salt_0) > 1.0e-10_wp, &
                     "sea-ice per-step physics mediates a change into Q_heat/Q_salt "// &

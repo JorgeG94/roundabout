@@ -1,37 +1,26 @@
 !! `VCOORD_Z_FIXED` on a STRETCHED nominal profile
 !! (`[vcoord] z_fixed_profile = "list" | "tanh"`).
 !!
-!! Until this knob `z_fixed` only knew UNIFORM nominal layers
-!! (`h_nominal = max_depth/nz`, i.e. 130 m each at 50 levels over a 6500 m
-!! ocean), which a realistic global grid cannot use.  A profile replaces the
-!! one spacing with a per-layer table, and every consumer of "where are the
-!! nominal interfaces" must read it: the target builder (bed partial cell,
-!! partial top cell under a draft, the fillers at both ends), and through
-!! the target the closed-face mask and `k_top`.  This suite pins each of
-!! them on hand-computable columns, then runs the model:
+!! A profile replaces the uniform `h_nominal = max_depth/nz` spacing with a
+!! per-layer table. Every consumer of the nominal interfaces must read it: the
+!! target builder (bed partial cell, partial top cell under a draft, both
+!! fillers), and through the target the closed-face mask and `k_top`.
 !!
-!!   * `tanh_profile_shape` / `list_profile_*` — the profile builder
-!!     (`rdb_vcoord :: z_fixed_nominal_dz`): exact surface thickness,
-!!     monotone, sums to `max_depth`; a list of the wrong length refused.
-!!   * `stretched_flat_bed` / `stretched_partial_bed` /
-!!     `stretched_partial_top_under_draft` / `stretched_top_sliver_merges`
-!!     — the target on a 6-layer 2/4/8/16/30/40 m column, every thickness
-!!     derived by hand in the test.
-!!   * `stretched_closed_faces_staircase` — three columns stepping down a
-!!     stretched staircase; the mask closes exactly the filler layers.
-!!   * `list_of_equal_dz_matches_uniform` — a list of `nz` equal entries is
-!!     the uniform coordinate (to round-off: the two tables are built by
-!!     different arithmetic, so this is NOT a bitwise claim).
-!!   * `flat_lid_rest_is_exact_zero` — the full model: a resting stratified
-!!     cavity under a FLAT ice shelf on a tanh profile keeps every face
-!!     velocity at exactly 0.0 (the uniform-profile gate
-!!     `cavity_flat_lid_rest_zfixed.toml`, on a stretched stack).
-!!   * `refuses_*` — `validate_config` fails loud on a list of the wrong
-!!     length and on a profile set on another coordinate.
+!!   * `tanh_profile_shape` / `list_profile_*` — `rdb_vcoord :: z_fixed_nominal_dz`:
+!!     exact surface thickness, monotone, sums to `max_depth`; a list of the
+!!     wrong length is refused.
+!!   * `stretched_*` — the target on a 6-layer 2/4/8/16/30/40 m column, every
+!!     thickness derived by hand in the test.
+!!   * `stretched_closed_faces_staircase` — the mask closes exactly the filler layers.
+!!   * `list_of_equal_dz_matches_uniform` — equal list entries give the uniform
+!!     coordinate to round-off (different arithmetic, so not a bitwise claim).
+!!   * `flat_lid_rest_is_exact_zero` — a resting stratified cavity under a flat
+!!     ice shelf on a tanh profile keeps every face velocity at exactly 0.0.
+!!   * `refuses_*` — `validate_config` fails loud on a wrong-length list and on a
+!!     profile set on another coordinate.
 !!
-!! Knob OFF (the default `"uniform"`) takes the unchanged uniform branch of
-!! the same kernel; that byte-identity is carried by every pre-existing
-!! `z_fixed` test and golden, not re-asserted here.
+!! Knob off (default `"uniform"`) takes the unchanged uniform branch; the
+!! existing `z_fixed` tests and goldens carry that byte identity.
 module test_ocean_zfixed_stretched
    use, intrinsic :: iso_c_binding, only: c_ptr, c_int, c_null_ptr, c_f_pointer
    use rdb_constants, only: wp, H_VANISHED
