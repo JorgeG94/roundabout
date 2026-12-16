@@ -958,7 +958,9 @@ to round-off. Definitions and signs in the docstring of
 **Sea-surface temperature and salinity** (opt in through `diags`): `SST`
 (degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live
 layer at or below the column top (`rdb_vl_first_live` from `k_top`, the layer
-surface fluxes land on). A daily surface field costs `1/nz` of the 3-D
+surface fluxes land on), NaN on land and in a fully dry column. Under
+`ts_convention = "cons_abs"` they are conservative temperature and absolute
+salinity (`g kg-1`), with CF names to match, as for `temperature`/`salinity`. A daily surface field costs `1/nz` of the 3-D
 `temperature`/`salinity` output, so long runs can write daily surface maps
 with monthly 3-D means, e.g.
 `diags = "SST  SSS  temperature:30d:mean  salinity:30d:mean"`.
