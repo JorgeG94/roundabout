@@ -163,6 +163,19 @@ contains
       !$acc update device(wk%tau_x, wk%tau_y)
    end subroutine push_restart
 
+   subroutine init_rad(rad, nx, ny, ierr)
+      !! `rad%init` on a plain dummy.  nvfortran 26.9 at -O2 and up (CPU) emitted
+      !! `call wd%rad%init(wd%st%nx, wd%st%ny, NCAT, NIL, ierr)` inside `make_world`
+      !! with its last two arguments and the type descriptor never loaded, so
+      !! `rad_state_init` dereferenced a stale register and segfaulted (26.5 and -O1
+      !! were correct).  The same call made from here is compiled correctly.
+      !! TODO(bug): workaround only; delete this helper with the compiler fix.
+      type(ice_rad_state_t), intent(inout) :: rad
+      integer, intent(in) :: nx, ny
+      integer, intent(out) :: ierr
+      call rad%init(nx, ny, NCAT, NIL, ierr)
+   end subroutine init_rad
+
    subroutine map_area(a)
       real(wp), intent(inout) :: a(:, :)
       !$acc enter data copyin(a)
@@ -411,7 +424,10 @@ contains
       call wd%fx%init(ice_extents_from_grid(wd%g), NCAT, ierr)
       call check(error, ierr, 0, "flux init")
       if (allocated(error)) return
-      call wd%rad%init(wd%st%nx, wd%st%ny, NCAT, NIL, ierr)
+      ! TODO(bug): nvfortran 26.9 miscompiles the direct `call wd%rad%init(...)` here (see
+      ! `init_rad` and the issue "nvfortran 26.9 drops trailing arguments of a type-bound
+      ! call"); go back to the direct call once a fixed NVHPC is the CI's latest.
+      call init_rad(wd%rad, wd%st%nx, wd%st%ny, ierr)
       call check(error, ierr, 0, "radiation init")
       if (allocated(error)) return
       call wd%rad%configure(wd%p%sw%ahmax, wd%p%c%snowpatch)
