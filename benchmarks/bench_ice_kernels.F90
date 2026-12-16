@@ -485,7 +485,7 @@ program bench_ice_kernels
       " launches; verification on rows 1:", nvrows, " against the host cell kernel"
 
    names = [character(len=40) :: "bl99 (6 passes) per (n,j,i)", "shortwave per (n,j,i)", "aggregate packed-gather per (j,i)", &
-            "aggregate in-place per (j,i)", "lateral_melt_step per (j,i)", "ice_err_reduce (clean)", &
+            "aggregate in-place per (j,i)", "lateral_melt_impl per (j,i)", "ice_err_reduce (clean)", &
             "surface heat flux+deriv per (n,j,i)", "STUB atmosphere/strength (not on base)"]
    nitems = [real(nx, wp)*ny*NCAT, real(nx, wp)*ny*NCAT, real(nx, wp)*ny, real(nx, wp)*ny, real(nx, wp)*ny, &
              real(nx, wp)*ny, real(nx, wp)*ny*NCAT, 0.0_wp]
