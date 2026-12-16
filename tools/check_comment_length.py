@@ -46,7 +46,7 @@ SKIP_DIRS = {'.git', 'tmp_local_artifacts'}
 DIRECTIVE_RE = re.compile(r'^!(\$|dir\$|dec\$|gcc\$|nec\$|pgi\$|ibm\*|ocl\b)', re.IGNORECASE)
 BARE_COMMENT_RE = re.compile(r'^!+\s*$')
 LICENSE_RE = re.compile(r'SPDX-License-Identifier|\bCopyright\b')
-UNIT_RE = re.compile(r'^(module(?!\s+procedure\b)|submodule|program)\b', re.IGNORECASE)
+UNIT_RE = re.compile(r'^(module(?!\s+(procedure|subroutine|function|pure|elemental|impure|recursive)\b)|submodule|program)\b', re.IGNORECASE)
 
 
 def skipped(path: Path) -> bool:
