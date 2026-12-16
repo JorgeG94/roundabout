@@ -476,17 +476,11 @@ contains
    end subroutine test_beta_plane_rossby_drift
 
    subroutine test_variable_h_weights_coriolis(error)
-      !! Thickness-weighted Coriolis discriminator.  At a v-face the
-      !! kernel computes `u_at_v = Σ(u·h_face) / Σ(h_face)` over the
-      !! four neighbouring u-faces, instead of the plain 4-point
-      !! average.  Two runs with identical u, f, on the same grid but
-      !! different `h_layer` patterns must therefore produce
-      !! different dv/dt where u is non-uniform.  Setup: u varies
-      !! across i (left half = 0, right half = U0), v = 0.  Run A
-      !! uses uniform h; run B uses h heavily weighted toward the
-      !! left (low-u) columns.  At an interior v-face straddling
-      !! the u-jump, run B must shift `u_at_v` toward the lower-u
-      !! side, so |dv/dt| in run B differs from run A.
+      !! Thickness-weighted Coriolis discriminator: at a v-face the kernel uses
+      !! `u_at_v = Σ(u·h_face) / Σ(h_face)` over the four neighbouring u-faces, not the plain mean.
+      !! With u non-uniform in i (left half 0, right half U0, v=0), two runs with different
+      !! `h_layer` patterns (uniform, and weighted to the low-u side) must give different dv/dt.
+      !! At an interior v-face straddling the jump, run B must shift `u_at_v` toward the low-u side.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -783,18 +777,12 @@ contains
    end subroutine test_hk_shear_flow_discriminator
 
    subroutine test_hk_corner_h_area_weighted(error)
-      !! Deliverable-1 gate: the HK PV corner thickness h_q is the
-      !! AREA-WEIGHTED 4-cell mean
-      !!   h_q = Σ areaT·h / Σ areaT
-      !! NOT the plain arithmetic mean.  On anisotropic metrics (areaT
-      !! varies with j) the two differ; we hand-compute the expected
-      !! area-weighted h_q at a few interior corners and assert the
-      !! kernel matches it AND differs from the plain mean.
-      !!
-      !! Probe trick: with ζ ≡ 0 (uniform v) and uniform f_corner = F0,
-      !! the kernel writes q_corner = F0 / h_q.  So h_q = F0 / q_corner —
-      !! recovered exactly from the kernel output, no internal access
-      !! needed.
+      !! Gate: the HK PV corner thickness h_q is the AREA-WEIGHTED 4-cell mean
+      !!   h_q = Σ areaT·h / Σ areaT,
+      !! not the plain mean. On anisotropic metrics the two differ; the test checks the kernel
+      !! against hand-computed area-weighted values at interior corners and that they differ from
+      !! the plain mean. Probe: with ζ ≡ 0 and uniform f_corner = F0 the kernel writes
+      !! q_corner = F0 / h_q, so h_q = F0 / q_corner is recovered from the output.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -942,17 +930,12 @@ contains
    end subroutine test_energy_uniform_reduction
 
    subroutine test_energy_state_fluxes_gate(error)
-      !! Gate test for the mass-consistent CorAdCalc path
-      !! (`use_state_fluxes`): (a) EQUIVALENCE — with
-      !! `ms%mass_flux_*_layer` filled to exactly the kernel's own
-      !! `u·h_face·dy_cu` recompute, the state-fluxes path must
-      !! reproduce the default path to round-off (proves the
-      !! convention/shape/wall assumptions match); (b) ENGAGEMENT —
-      !! doubling the state fluxes must change the PV part of the
-      !! tendency (proves the flag actually reroutes the transport
-      !! source and doesn't silently fall back to the recompute).
-      !! Sheared v over a thickness step (the nonuniform-h regime where
-      !! the transport form genuinely consumes vh).
+      !! Gate for the mass-consistent CorAdCalc path (`use_state_fluxes`). (a) EQUIVALENCE: with
+      !! `ms%mass_flux_*_layer` set to the kernel's own `u·h_face·dy_cu` recompute, the state-fluxes
+      !! path reproduces the default path to round-off (convention, shape and wall assumptions
+      !! match). (b) ENGAGEMENT: doubling the state fluxes changes the PV part of the tendency, so
+      !! the flag reroutes the transport and does not fall back to the recompute. Sheared v over a
+      !! thickness step (the non-uniform-h regime where the transport form consumes vh).
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1068,22 +1051,14 @@ contains
    end subroutine test_energy_state_fluxes_gate
 
    subroutine test_energy_nonuniform_h_exact(error)
-      !! Exact analytic lock (spec §5.2) of the faithful SADOURNY75_ENERGY
-      !! u-tendency, on uniform Cartesian metrics, in the regime where the
-      !! transport form genuinely differs from the velocity form: SHEARED
-      !! v (varying in j) over a strong thickness STEP in j.  With u ≡ 0 and
-      !! v uniform in i, relative vorticity ζ ≡ 0 and the centre KE varies
-      !! only in j, so ∂x KE = 0; the kernel reduces to the pure q·vh
-      !! transport flux, hand-computed from `h_layer` and `v_face_y_layer`:
-      !!   q(i,j)  = F0 / h_corner(i,j),   h_corner = ¼Σ(4 cell h)
-      !!   vh(i,j) = v(i,j)·½(h(i,j-1)+h(i,j))·dx_cv
-      !!   CAu(i,j)= ¼·( q_N·(vh_NW+vh_NE) + q_S·(vh_SW+vh_SE) )·idxCu
-      !! Asserts (a) the kernel matches this oracle to ~1e-9 relative and
-      !! (b) it DIFFERS from the velocity form `F0·v_at_u` (thickness-
-      !! weighted), proving the transport weighting changed the answer.
-      !! NOTE: under UNIFORM velocity the two forms are identically equal
-      !! for any h (Σ face-h = 2·h_corner telescopes) — the shear is what
-      !! makes this a real discriminator.
+      !! Exact analytic lock (spec §5.2) of the SADOURNY75_ENERGY u-tendency on uniform Cartesian
+      !! metrics, where the transport form differs from the velocity form: sheared v (varying in j)
+      !! over a thickness step in j. With u ≡ 0 and v uniform in i, ζ ≡ 0 and ∂x KE = 0, so the
+      !! kernel reduces to the q·vh flux, CAu = ¼·(q_N·(vh_NW+vh_NE) + q_S·(vh_SW+vh_SE))·idxCu,
+      !! with q = F0/h_corner and vh = v·½(h(j-1)+h(j))·dx_cv, built from `h_layer` and
+      !! `v_face_y_layer`. Asserts (a) the kernel matches this oracle to ~1e-9 relative and (b) it
+      !! differs from the velocity form `F0·v_at_u`. Under uniform velocity the two are identical
+      !! for any h, so the shear is what discriminates.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
@@ -1223,18 +1198,14 @@ contains
    end subroutine test_energy_zero_velocity_null
 
    subroutine test_energy_anisotropic_metrics_exact(error)
-      !! Closes the "uniform-Cartesian-metrics only" coverage gap for the
-      !! energy variant's NOVEL stencil (Pass 5/6): on ANISOTROPIC metrics
-      !! (`dxT/areaT/dx_cv/idxCu` vary in j, uniform in i) the q·vh form
-      !! exercises the area-weighted `h_corner`, the `dx_cv` factor in the
-      !! mass transport, AND the `idxCu` factor that closes the flux — none
-      !! of which vary on uniform Cartesian.  With u ≡ 0 and v uniform in i
-      !! (= V0·j), ζ ≡ 0 (dyCv uniform in i) and KE is uniform in i so
-      !! ∂x KE = 0; the kernel reduces to the pure q·vh transport flux.
-      !! Asserts (a) the kernel matches a hand-computed oracle built from the
-      !! ACTUAL metric arrays to ~1e-9 relative, and (b) that oracle DIFFERS
-      !! from one built with a plain (un-area-weighted) corner-h mean — so
-      !! the area weighting is genuinely exercised, not incidentally equal.
+      !! Closes the uniform-Cartesian-metrics coverage gap for the energy variant's novel stencil.
+      !! On ANISOTROPIC metrics (`dxT/areaT/dx_cv/idxCu` vary in j, uniform in i) the q·vh form
+      !! exercises the area-weighted `h_corner`, the `dx_cv` factor and the `idxCu` factor, none of
+      !! which vary on uniform Cartesian. With u ≡ 0, v = V0·j, ζ ≡ 0 and KE uniform in i, the
+      !! kernel
+      !! reduces to the pure q·vh flux. Asserts (a) the kernel matches an oracle built from the
+      !! actual metric arrays to ~1e-9 relative, and (b) the oracle differs from one using a plain
+      !! (un-area-weighted) corner-h mean, so the area weighting is genuinely exercised.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
