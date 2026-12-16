@@ -1,51 +1,23 @@
-! rdb_remap_column_core.inc -- the column-remap arithmetic: the lane-strided
-! cores `remap_column_{pcm,plm,ppm,ppm_h4,pqm}_l`, the dispatcher
-! `remap_column_l`, the target closure `remap_close_column_l` and their leaf
-! helpers.  ONE source text, included by `rdb_remap_column` (which exports it
-! and wraps it in the plain 1-D entry points) and by every module whose GPU
-! kernels remap columns on a warp-blocked workspace (`rdb_ocean_remap`).
-!
-! Why an include (see this directory's README, "large helper"): nvfortran does
-! not inline this ~20k-instruction dispatcher across files.  Called from
-! another module it stays a device call with a RUNTIME lane stride `ld`: a
-! pointer bump per array per layer, a callee-save frame, 254 registers.
-! Included, it inlines into the kernel, `ld` folds to the literal lane width,
-! and a kernel loop that passes a literal method drops the other methods
-! (face-velocity remap, V100: 254 -> ~160 registers, 8 % faster than the old
-! stack-frame kernel, bitwise equal).
-!
-! #include in the `contains` part, with `rdb_remap_column_consts.inc` in the
-! specification part.  The consumer supplies (`private`, `implicit none`):
-!
-!    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, REMAP_PCM, REMAP_PPM, &
-!                             REMAP_PPM_H4, REMAP_PQM
-!    use rdb_remap_column, only: REMAP_NSLOT, REMAP_CLOSE_RTOL   ! (not in rdb_remap_column itself)
-!
-! and must not also import these procedure names from `rdb_remap_column`.
+! rdb_remap_column_core.inc: the column-remap arithmetic (lane-strided cores
+! `remap_column_{pcm,plm,ppm,ppm_h4,pqm}_l`, dispatcher `remap_column_l`, closure
+! `remap_close_column_l`, leaf helpers). `#include`d by `rdb_remap_column` and by GPU
+! kernels on a warp-blocked workspace (`rdb_ocean_remap`). An include, not a call: nvfortran
+! will not inline the dispatcher across files, and a runtime lane stride `ld` costs registers.
+! The consumer (`private`, `implicit none`) supplies the `use` lines of `rdb_constants` and
+! `rdb_remap_column` and must not import these procedure names from `rdb_remap_column`.
 
    pure subroutine boundary_half_jump(h_self, h_nbr, dq_up, d)
       !$acc routine seq
-      !! Linear-exact half-jump across a BOUNDARY cell (k=1 or k=nz),
-      !! where a centred stencil has no second neighbour.
-      !!
-      !! `dq_up` is the cell-mean increment toward the SURFACE across the
-      !! two cell centres (`q(2)-q(1)` at the bed, `q(nz)-q(nz-1)` at the
-      !! surface).  The centres are `(h_self + h_nbr)/2` apart, so the
-      !! per-metre slope is `dq_up/((h_self+h_nbr)/2)` and the half-jump
-      !! across this cell is
+      !! Linear-exact half-jump across a BOUNDARY cell (k=1 or k=nz), where a centred stencil
+      !! has no second neighbour. `dq_up` is the cell-mean increment toward the SURFACE across
+      !! the two cell centres, `(h_self+h_nbr)/2` apart; the half-jump is
       !!
       !!     d = dq_up * h_self / (h_self + h_nbr)
       !!
-      !! giving edges `q ± d` that reproduce a profile linear in z EXACTLY,
-      !! for any thickness pair.  The default closure — a PCM flatten —
-      !! does not: it leaves a first-order reconstruction error in the two
-      !! cells adjacent to the boundary.  Same device (and same clamp) as
-      !! `rdb_ocean_pgf_reconstruct :: boundary_edges_linear`, which fixed
-      !! the mirror-image defect in the FV pressure-gradient quadrature.
-      !!
-      !! Clamp `|d| <= |dq_up|`: since `h_self/(h_self+h_nbr) < 1` it never
-      !! bites on a real thickness pair — it is armour against a degenerate
-      !! `h_nbr <= 0`.
+      !! giving edges `q ± d` that reproduce a profile linear in z exactly. The default PCM
+      !! flatten does not (first-order error in the two boundary-adjacent cells). Same device
+      !! as `rdb_ocean_pgf_reconstruct :: boundary_edges_linear`. Clamp `|d| <= |dq_up|` only
+      !! guards a degenerate `h_nbr <= 0`.
       real(wp), intent(in) :: h_self
          !! Thickness of the boundary cell itself.
       real(wp), intent(in) :: h_nbr
@@ -62,32 +34,16 @@
 
    pure subroutine remap_close_column_l(ld, nz, dz_old, dz_new, k_hint, z_old, z_new)
       !$acc routine seq
-      !! Close one target column onto its source total, BIT FOR BIT.
+      !! Close one target column onto its source total, BIT FOR BIT. A target total differing
+      !! from the source by round-off would delete the source's top sliver or dilute the top
+      !! cell, a one-signed drift per call (cf. White & Adcroft (2008)).
       !!
-      !! The overlap sweep (see `remap_column_preconditions_ok`) builds the
-      !! cumulative stacks `z(k) = z(k-1) + dz(k)` from the bed up and
-      !! integrates only the overlap of the two, so a target whose total
-      !! differs from the source by round-off (a target builder reaches the
-      !! sum by another arithmetic route than the continuity update) either
-      !! deletes the source's non-overlapping top sliver (short target; its
-      !! content `delta*q_top` is lost) or dilutes the top cell (long
-      !! target).  Per call that is ~1 ulp of the column content, but it has
-      !! one sign, so it accumulates as a steady drift (cf. the integral
-      !! conservation argument of White & Adcroft 2008).
-      !!
-      !! The residual is put into one layer: the highest layer at or below
-      !! `k_hint` that is live (`> H_VANISHED`), so a collapsed or filler top
-      !! layer never absorbs it.  That layer is SOLVED for, not nudged:
-      !! `t = sum(dz_old) - (the other layers)`, summed in the sweep's order
-      !! (`k = 1..nz`, running sum from zero), which is exact in floating
-      !! point when the layer is the topmost nonzero one, so the sweep's
-      !! `z_new(nz)` equals its `z_old(nz)` with no hidden real-arithmetic
-      !! error left (a `t + residual` update can sum to the right float while
-      !! `t` is a rounding off, a one-sided per-column leak).  A running-sum
-      !! check, walking `t` by its own spacing, covers filler layers above
-      !! it.  A column already closed is untouched (bit-identical), as is one
-      !! whose mismatch exceeds `REMAP_CLOSE_RTOL` (a real defect the
-      !! precondition scan reports) or whose absorbing layer would go negative.
+      !! The residual goes into the highest LIVE layer (`> H_VANISHED`) at or below `k_hint`,
+      !! so filler layers never absorb it. That layer is SOLVED for (`t = sum(dz_old) - other
+      !! layers`, in sweep order), not nudged, so `z_new(nz)` equals `z_old(nz)` exactly.
+      !! A closed column is untouched (bit-identical), as is one whose mismatch exceeds
+      !! `REMAP_CLOSE_RTOL` (a real defect the precondition scan reports) or whose absorbing
+      !! layer would go negative.
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
          !! warp-blocked workspace (`rdb_constants :: WS_LANES`).
@@ -162,31 +118,16 @@
 
    pure subroutine plm_slope_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, slope)
       !$acc routine seq
-      !! Thickness-weighted PLM slope — Colella & Woodward (1984) eq (1.7)
-      !! with the (1.8) bound, the form MOM6 ships as `PLM_slope_cw`.
+      !! Thickness-weighted PLM slope: Colella & Woodward (1984) eq (1.7) with the (1.8) bound
+      !! (MOM6's `PLM_slope_cw`). Returns the HALF-jump across the cell (`q_hat(xi) = q +
+      !! slope*(2*xi - 1)`, i.e. half CW84's `delta a_j`). Linear-exact for a profile linear in
+      !! `z` at any thickness triple. NOT the shipped minmod: on an equal-thickness column (1.7)
+      !! gives the centred `0.5*(dq_l + dq_r)` under the (1.8) bound, where the shipped kernel
+      !! uses the more diffusive `0.5*minmod(dq_l, dq_r)`, so the knob changes PLM answers even
+      !! on an unstretched column. Both stay monotone.
       !!
-      !! Returns the HALF-jump across the cell (the module's `slope`
-      !! convention: `q_hat(xi) = q + slope*(2*xi - 1)`), i.e. half CW84's
-      !! `delta a_j`.  For a profile linear in `z` the unlimited estimate is
-      !! exactly `a*h_c` at ANY thickness triple, and the bound
-      !! `2*min(q_c - q_min, q_max - q_c)` is then `a*min(h_l+h_c, h_c+h_r)`
-      !! which never bites — so the reconstruction is linear-exact.
-      !!
-      !! **This is NOT the shipped formula's equal-thickness limit**, and the
-      !! difference is deliberate: on a uniform column (1.7) collapses to the
-      !! CENTRED difference `0.5*(dq_l + dq_r)` under the (1.8) bound, where
-      !! the shipped kernel uses the strictly more diffusive
-      !! `0.5*minmod(dq_l, dq_r)`.  So switching the knob on changes the PLM
-      !! answer even on an unstretched column — it swaps minmod for the CW84
-      !! limiter, which is what MOM6 ships as `PLM_slope_cw` and the only
-      !! h-weighted PLM slope that is second-order rather than first-order at
-      !! a smooth extremum.  (PPM's path, by contrast, reduces exactly; see
-      !! `ppm_jump_nonuniform`.)  Both remain monotone: the (1.8) bound keeps
-      !! the reconstructed edges inside the three cell means.
-      !!
-      !! `H_DIV_EPS` (not `H_NEGLECT`) armours the denominators: every one of
-      !! them is a SUM of thicknesses, already non-negative by the caller's
-      !! precondition, so this is the pure 1/0 role and nothing else.
+      !! `H_DIV_EPS` (not `H_NEGLECT`) guards the denominators: sums of non-negative thicknesses,
+      !! so it is a pure divide-by-zero guard.
       real(wp), intent(in) :: h_l
          !! Thickness of the cell below (toward the bed).
       real(wp), intent(in) :: h_c
@@ -245,20 +186,12 @@
 
    pure subroutine ppm_jump_nonuniform(h_l, h_c, h_r, q_l, q_c, q_r, dq)
       !$acc routine seq
-      !! Colella & Woodward (1984) eq (1.7) — the thickness-weighted
-      !! second-order jump `delta a` across the cell, which eq (1.6)
-      !! consumes.  Returned UNLIMITED, deliberately.
-      !!
-      !! CW84 feeds (1.6) the (1.8)-limited `delta_m a`, and MOM6's explicit
-      !! H4 edge estimate does not limit either.  Here the unlimited estimate
-      !! is the right choice for two reasons: the Colella-Woodward limiter
-      !! this module already runs over the assembled edges (step 2 of
-      !! `remap_column_ppm`) does that job downstream, and leaving (1.7)
-      !! unlimited is what makes the whole non-uniform path reduce EXACTLY to
-      !! the shipped `(7/12, -1/12)` estimate on an equal-thickness column,
-      !! for ANY profile rather than only for a monotone one.  That is the
-      !! property that bounds how far a shipped answer can move when the knob
-      !! is switched on: only by the non-uniformity it was introduced to fix.
+      !! Colella & Woodward (1984) eq (1.7): thickness-weighted second-order jump `delta a` across
+      !! the cell, consumed by (1.6). Returned UNLIMITED, deliberately: the CW limiter that
+      !! `remap_column_ppm` runs over the assembled edges (step 2) does the limiting, and leaving
+      !! (1.7) unlimited makes the non-uniform path reduce EXACTLY to the shipped `(7/12, -1/12)`
+      !! estimate on an equal-thickness column, for any profile. So a shipped answer moves only by
+      !! the non-uniformity the knob fixes.
       real(wp), intent(in) :: h_l
          !! Thickness of the cell below.
       real(wp), intent(in) :: h_c
@@ -557,17 +490,14 @@
    pure subroutine remap_column_ppm_l(ld, nz, dz_old, dz_new, q_old, q_new, bnd_extrap, nonunif, &
                                       z_old, z_new, q_L, q_R, q6, dq_cw)
       !$acc routine seq
-      !! Piecewise-parabolic (Colella & Woodward 1984) remap.
-      !! Per old layer k, xi in [0,1]:
+      !! Piecewise-parabolic (Colella & Woodward 1984) remap. Per old layer k, xi in [0,1]:
       !!   q_hat(xi) = q_L + xi*(q_R - q_L + q6*(1 - xi)), q6 = 6*q_bar - 3*(q_L+q_R)
-      !! Edge values: 4th-order interp + CW monotonicity limiting; boundary
-      !! layers fall back to PLM-quality edges, or — under `bnd_extrap` —
-      !! to the linear-exact one-sided pair (`boundary_half_jump`), which
-      !! zeroes `q6` there so the boundary cell carries a straight line.
-      !! `nonunif` swaps the `(7/12, -1/12)` edge estimate — an EQUAL-
-      !! thickness specialisation — for CW84 (1.6) on the true stencil
-      !! thicknesses, and the `1|2` / `(nz-1)|nz` edges for the
-      !! thickness-weighted two-cell value; see `ppm_edge_nonuniform`.
+      !! Edges: 4th-order interp + CW monotonicity limiting; boundary layers fall back to
+      !! PLM-quality edges, or under `bnd_extrap` to the linear-exact one-sided pair
+      !! (`boundary_half_jump`), zeroing `q6` there. `nonunif` swaps the `(7/12, -1/12)` edge
+      !! estimate (an EQUAL-thickness specialisation) for CW84 (1.6) on the true stencil
+      !! thicknesses, and the `1|2`/`(nz-1)|nz` edges for the thickness-weighted two-cell value
+      !! (see `ppm_edge_nonuniform`).
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `WS_LANES` for one lane of a
          !! warp-blocked workspace (`rdb_constants :: WS_LANES`).

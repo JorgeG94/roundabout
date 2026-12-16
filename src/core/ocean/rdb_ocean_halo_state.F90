@@ -45,17 +45,12 @@ module rdb_ocean_halo_state
 contains
 
    subroutine ocean_halo_exchange_ml_state(ms, device_resident, tracers)
-      !! Exchange ghost cells for the four multilayer prognostic field kinds via the halo
-      !! primitives:
+      !! Exchange ghost cells for the four multilayer prognostic field kinds (halo primitives):
+      !!   * `h_layer` (centre_3d), `u_face_x_layer` (face_x_3d), `v_face_y_layer` (face_y_3d),
+      !!     `tracers(it)%c` (centre_3d, outer-shim loop).
       !!
-      !!   * `h_layer`          cell-centred layer thickness (centre_3d)
-      !!   * `u_face_x_layer`   east-face layer velocity (face_x_3d)
-      !!   * `v_face_y_layer`   north-face layer velocity (face_y_3d)
-      !!   * `tracers(it)%c`    per-tracer concentration (centre_3d, outer-shim loop)
-      !!
-      !! Unconditional: single-rank + non-periodic => no-op; single-rank + periodic => local wrap;
-      !! multi-rank => messages.  Corner ghosts are valid on return (two-pass inside the
-      !! primitives).
+      !! Unconditional: single-rank non-periodic is a no-op; single-rank periodic wraps locally;
+      !! multi-rank sends messages. Corner ghosts are valid on return (two-pass in the primitives).
       type(multilayer_state_t), intent(inout) :: ms
          !! Multilayer C-grid state whose ghost bands are to be filled.
       logical, intent(in), optional :: device_resident
@@ -105,32 +100,15 @@ contains
 
    subroutine ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident)
       !! Make the surface-stress pair valid in every ghost cell, then re-derive `stress_mag` from it.
+      !! `tau_x`/`tau_y` are C-grid faces read ONE CELL BEYOND the cell written (`stress_mag`
+      !! averages `tau_x(i)`+`tau_x(i+1)`; Fox-Kemper/Bodner corner averages reach `tau_y(i-1,:)`).
+      !! At an MPI seam those reads need the neighbour's data: NEVER extrapolate (decomposition-
+      !! dependent, invisible to single-rank tests).
       !!
-      !! **Why.**  `tau_x`/`tau_y` are C-grid face fields that several kernels read ONE CELL
-      !! BEYOND the cell they write:
-      !!
-      !!   * `ocean_surfstress_derived_impl` averages `tau_x(i)`+`tau_x(i+1)` into the cell-centred
-      !!     `stress_mag`, which feeds KPP/EPBL `u_*`.
-      !!   * `mle_face_ustar_x/y` (Fox-Kemper / Bodner) take a 4-point corner average reaching
-      !!     `tau_y(i-1, :)` / `tau_x(:, j-1)`.
-      !!
-      !! At an MPI seam those reads land in ghost cells that belong to the neighbour rank, so they
-      !! MUST come from an exchange.  Nothing may extrapolate them: a zero-gradient / edge-copy fill
-      !! substitutes this rank's edge value for the neighbour's real data, which is
-      !! decomposition-dependent and invisible to any single-rank test (MOM6 likewise
-      !! halo-exchanges the stress pair and never extrapolates forcing).
-      !!
-      !! **Order is load-bearing** and matches the prognostic-state path in
-      !! `ocean_dyn_step_split`: exchange, THEN periodic wrap on any axis the exchange did not own,
-      !! THEN the north fold.  The periodic kernels are skipped on a decomposed axis because the
-      !! halo already filled those ghosts; running both would overwrite correct neighbour data with
-      !! a local wrap (see `rdb_ocean_periodic`).
-      !!
-      !! `stress_mag` needs no wrap or fold of its own: it is recomputed LAST, over the full array,
-      !! from a `tau` pair whose ghosts are already valid.
-      !!
-      !! Safe to call before `ocean_state_enter_data` with `device_resident = .false.` (the
-      !! configure-time seed path).
+      !! Order is load-bearing, as in `ocean_dyn_step_split`: exchange, THEN periodic wrap on any
+      !! axis the exchange did not own, THEN the north fold (periodic kernels are skipped on a
+      !! decomposed axis, else a local wrap overwrites neighbour data; `rdb_ocean_periodic`).
+      !! `stress_mag` is recomputed LAST; safe before `enter_data` if `device_resident = .false.`.
       type(ocean_surface_stress_t), intent(inout) :: ss
          !! Stress slot whose `tau_x`/`tau_y` ghosts are to be filled and whose `stress_mag` is
          !! then refreshed.
@@ -178,37 +156,16 @@ contains
    end subroutine ocean_seam_refresh_surface_stress
 
    subroutine ocean_halo_exchange_ice_state(ice, grid, bc, device_resident)
-      !! Make the sea-ice CATEGORY state valid in every ghost cell: `part_size`, `m_ice`,
-      !! `m_snow`, `enth_ice`, `sal_ice`, `enth_snow`, one two-pass centre exchange each, all
-      !! categories (and ice layers) in one message per direction, THEN the tripolar north fold
-      !! of each.
-      !!
-      !! **Why.**  Nothing inside the ice step refreshes these ghosts (the column thermodynamics,
-      !! ITD and transport compress write PHYSICAL cells only), yet three consumers read them one
-      !! cell into the halo: the EVP's category gather (`mis`/`mice`/`ci` over the full array, then
-      !! strength, face mass and corner ratios), and the stress coupler's face concentration
-      !! `a_u = (ci(i-1)+ci(i))/2` at the west/south-most owned face.  On one rank with a periodic
-      !! axis the primitives' local wrap closes the seam the same way (see `rdb_ice_evp`).
-      !!
-      !! **The fold.**  On a `north = 'tripolar_fold'` grid the MPI/periodic exchange fills every
-      !! ghost EXCEPT the north cap: the fold seam needs its own 180-degree-rotated mirror
-      !! (`rdb_ocean_fold`), which `ocean_halo_centre` knows nothing about.  Without it the
-      !! north-fold ghost band is stale, so the ITD/transport readers one cell into it on the
-      !! fold-seam row see an unrelated cell (a mass source with no physical origin).  Every field
-      !! here is a per-category SCALAR (mass, enthalpy, salinity, fractional area), never a
-      !! vector, so the fold is always the `negate=.false.` copy contract
-      !! (`ocean_fold_wrap_centre_flat`).
-      !!
-      !! **When.**  At the end of every thermo block (the category state changes only there) and
-      !! once at cold-start configure, host-side, BEFORE `enter_data` and NEVER on a warm restart
-      !! (the checkpoint carries the writer's ghosts; re-deriving them resumes a different state).
-      !! Single-rank non-periodic: a no-op.  Requires `ocean_halo_init`; the caller skips it
-      !! otherwise.  The fold itself is gated independently on `bc%north_fold` and no-ops on any
-      !! non-tripolar grid.
-      !!
-      !! The rank-4 `enth_ice`/`sal_ice`/`enth_snow` and the `0:ncat` `part_size` are contiguous
-      !! and go out as one flat `nz` each, through an explicit-shape seam (`ice_halo_centre_flat`),
-      !! never the aggregate `ice` (component arrays only).
+      !! Make the sea-ice CATEGORY state valid in every ghost cell: `part_size`, `m_ice`, `m_snow`,
+      !! `enth_ice`, `sal_ice`, `enth_snow` (two-pass centre exchange each, all categories and
+      !! layers in one message per direction), then the tripolar north fold of each.
+      !! Nothing in the ice step refreshes these ghosts, yet the EVP category gather and the stress
+      !! coupler's face concentration `a_u = (ci(i-1)+ci(i))/2` read one cell into the halo.
+      !! The fold needs its own 180-degree mirror (`rdb_ocean_fold`) that `ocean_halo_centre` does
+      !! not supply, so every field here is a per-category SCALAR (`negate=.false.` copy contract).
+      !! Call at the end of every thermo block and once at cold-start configure, host-side, BEFORE
+      !! `enter_data`; NEVER on a warm restart (the checkpoint carries the writer's ghosts).
+      !! Needs `ocean_halo_init`; pass component arrays, never the aggregate `ice`.
       type(ocean_sea_ice_t), intent(inout) :: ice
          !! Live sea-ice slot (`ice%is_init`); a no-op otherwise.
       type(hgrid_t), intent(in) :: grid
@@ -322,18 +279,12 @@ contains
 
    subroutine ocean_seam_refresh_surface_flux(sf, grid, bc, device_resident)
       !! Seam ghosts of the ASSEMBLED `Q_heat` / `Q_salt`: one centre exchange each (MPI, or the
-      !! periodic wrap on one rank) plus the tripolar fold.
-      !!
-      !! **Why.**  The assembler sums components over the whole array, but a physical-span-only
-      !! filler (the bulk consumer, a data-override reader, the ice-shelf cavity bands) leaves its
-      !! components' ghosts stale, so the ghost `Q_heat`/`Q_salt` lacks that part.  KPP and EPBL
-      !! loop the full array and read the flux in the ghost columns (`B_0`), set `kv` there, and
-      !! the momentum viscosity averages the ghost-column `kv` into the first owned face: a
-      !! decomposed run then differs from the serial one, and the serial periodic seam from the
-      !! interior.  Exchanged, never extrapolated.  Call right after
-      !! `ocean_surface_flux_assemble` (same thermo cadence); a no-op unless `sf%use_components`,
-      !! and unconditional beyond that (no per-filler flag: where the ghosts are already right it
-      !! rewrites identical bits).  Both fields are scalars: no sign flip at the fold.  Under
+      !! periodic wrap on one rank) plus the tripolar fold. Needed because a physical-span-only
+      !! filler leaves component ghosts stale, while KPP/EPBL loop the full array and read the flux
+      !! in ghost columns (`B_0`), and momentum viscosity averages ghost `kv` into the first face.
+      !! Exchanged, never extrapolated. Call right after `ocean_surface_flux_assemble`; a no-op
+      !! unless `sf%use_components`, and unconditional beyond that (rewrites identical bits where
+      !! ghosts are already right). Both fields are scalars: no sign flip at the fold. Under
       !! `freshwater = "mass"` the assembled `fw_net` and `Q_salt_tracer` ride along.
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(hgrid_t), intent(in) :: grid

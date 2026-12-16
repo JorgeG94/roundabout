@@ -1262,20 +1262,16 @@ contains
    end subroutine ocean_state_destroy
 
    pure function pgf_nonoverlap_gate_on(cfg, variant) result(on)
-      !! Single source of truth for "is the grounded-layer PGF gate armed?"
-      !! (`[ocean.isopycnal] pgf_skip_nonoverlap` -> `ocean_pressure_force_t%skip_nonoverlap`).
-      !! Two call sites must agree BEFORE any array is allocated: `ocean_state_init_from_config`
-      !! latches the answer so the PGF slot's allocation gate can decide whether FV_MOM6 needs
-      !! `z_centre`, and `configure_ocean_pgf` re-evaluates it after the full config pass and
-      !! fails loud if the two disagree.
-      !!
-      !! ONLY under `VCOORD_LAGRANGIAN`: there layers wedge out against the bed onto the
-      !! `angstrom_h` floor while staying massive one cell away, which makes the face PGF
-      !! ill-posed and leaves a spurious gradient AT REST. `gprime` differences interface
-      !! positions directly (no layer-centre Jacobian, no `z_centre` buffer) and is excluded;
-      !! `configure_ocean_pgf` warns for it. `mont` IS covered: a grounded layer sits at the bed
-      !! on one side and at its flat-isopycnal height on the other, so `M` stops being
-      !! horizontally uniform.
+       !! Single source of truth for the grounded-layer PGF gate (`[ocean.isopycnal]
+       !! pgf_skip_nonoverlap` -> `ocean_pressure_force_t%skip_nonoverlap`). Both call sites latch
+       !! it before any allocation (`ocean_state_init_from_config`, which needs `z_centre` for
+       !! FV_MOM6, and `configure_ocean_pgf`, which fails loud on disagreement).
+       !!
+       !! ONLY under `VCOORD_LAGRANGIAN`: layers wedge out against the bed onto the `angstrom_h`
+       !! floor while staying massive one cell away, which makes the face PGF ill-posed (a
+       !! spurious gradient at rest). `gprime` differences interface positions directly and is
+       !! excluded (`configure_ocean_pgf` warns). `mont` IS covered: `M` stops being horizontally
+       !! uniform.
       use rdb_constants, only: VCOORD_LAGRANGIAN
       type(config_t), intent(in) :: cfg
       integer, intent(in) :: variant
@@ -1415,22 +1411,12 @@ contains
 
    pure subroutine seed_h_layer_uniform_impl(h_layer, b, nz_ml, apply_wetdry_floor)
       !! Even-split layer thickness per column, in a flat-impl so the `do concurrent` body works
-      !! on plain allocatables (the outer shim reaches the slot components once on the host).
-      !!
-      !! `apply_wetdry_floor`: with dynamic wet/dry ON the static land cutoff moves to
-      !! `-land_margin`, so the intertidal band `b in [-land_margin, LAND_DEPTH_THRESHOLD)` seeds
-      !! LIVE. An emerged rest-bed (`b < 0`) would get NEGATIVE layer thickness `b/nz_ml`, a
-      !! negative barotropic depth at IC (`D = sum h_layer`), which the positive-definite limiter
-      !! preserves rather than repairs. With the flag set each layer is floored to
-      !! `2*H_VANISHED`, so `D >= nz*2*H_VANISHED > 0`, `bt_eta = sum h_layer - bt_H_ref` is
-      !! consistent, and the emerged column sits at ~0 depth ready to flood (`wd_wet_dyn` seeds
-      !! DRY since `sum h_layer < dry_depth`). `2*H_VANISHED`, not `H_VANISHED`, because every
-      !! live-layer test is a STRICT `>` on `H_VANISHED`, so a layer exactly at the marker takes
-      !! no deposits and has closed diffusion faces; this is the floor `rdb_ocean_vcoord` uses
-      !! for its z*/z-blend layers. Deep columns (`b/nz_ml > 2*H_VANISHED`) are untouched; flag
-      !! absent/false => literal `b/nz_ml`.
-      ! assumed-shape-ok: init routine called once at startup; size(b,1/2) used
-      ! to derive loop bounds (flat-impl over registry-dereferenced allocatables).
+      !! on plain allocatables. `apply_wetdry_floor`: with dynamic wet/dry ON the land cutoff
+      !! moves to `-land_margin`, so an emerged rest-bed (`b < 0`) would get negative `b/nz_ml`,
+      !! which the positive-definite limiter preserves. The flag floors each layer at
+      !! `2*H_VANISHED` (live tests are strict `>`), so `D > 0` and the column sits at ~0 depth
+      !! ready to flood. Deep columns are untouched; flag absent/false => literal `b/nz_ml`.
+      ! assumed-shape-ok: init-only; size(b,1/2) sets the loop bounds.
       real(wp), intent(inout) :: h_layer(:, :, :)
       real(wp), intent(in)    :: b(:, :)  ! assumed-shape-ok: init routine; size(b,1/2) derives loop bounds
       integer, intent(in)    :: nz_ml
@@ -1469,35 +1455,16 @@ contains
    end subroutine seed_h_layer_uniform_impl
 
    pure subroutine seed_h_layer_uniform_z_impl(h_layer, b, nz_ml, max_depth, angstrom_h)
-      !! `thickness_config = "uniform_z"`: MOM6 `initialize_thickness_uniform` port. Lays
-      !! uniform **z** interfaces over the GLOBAL `max_depth`, clips them bottom-up against the
-      !! local bathymetry, and collapses whatever will not fit to a minimum-thickness floor:
-      !!
-      !!     z_top_target(k) = -max_depth * (nz_ml - k) / nz_ml
+      !! `thickness_config = "uniform_z"`: uniform **z** interfaces over the GLOBAL `max_depth`,
+      !! clipped bottom-up to the local bathymetry; what does not fit collapses to the floor:
       !!     h(k) = max(z_top_target(k) - z_bot(k), h_floor)
-      !!
-      !! walking `k = 1 -> nz_ml` from the bed up. The surface layer's target is `z = 0`, so it
-      !! absorbs the remainder and the telescoping sum is EXACTLY `b(i,j)`.
-      !!
-      !! Under a horizontally-uniform density stack (the `rho_lightest`/`rho_range`
-      !! linear-coordinate IC) the layer index IS the density, so seeding `b/nz_ml` (`"sigma"`)
-      !! makes every isopycnal follow the bathymetry and stands the whole `rho_range` contrast
-      !! up across each shelf break at t=0 (on the MOM6 double-gyre spoon ~1.9 kg/m3 between the
-      !! 100 m rim and the 2000 m interior). `"uniform_z"` gives flat resting isopycnals with
-      !! the sub-bathymetry layers collapsed against the bed.
-      !!
-      !! Deep columns (`b >= max_depth`) land every layer on its z target at
-      !! `max_depth/nz_ml`, and any excess `b - max_depth` is absorbed by the bed-most layer.
-      !!
-      !! `h_floor` ties the seed to the floor the Lagrangian continuity update uses, so a layer
-      !! seeded as collapsed reads as vanished to `isopycnal_vanish_tol()` and is picked up by
-      !! `reset_vanished_u` / `cfl_ignore_vanished` from step 1; it is `angstrom_h` when that
-      !! knob is on, else `2*H_VANISHED` so no layer is ever seeded at exactly zero.
-      !!
-      !! Degenerate columns (`b <= nz_ml * h_floor`, including dry/negative land bed) fall back
-      !! to the floored even split, as `seed_h_layer_uniform_impl`'s wet/dry branch does.
-      ! assumed-shape-ok: init routine called once at startup; size(b,1/2) used
-      ! to derive loop bounds (flat-impl over registry-dereferenced allocatables).
+      !!     z_top_target(k) = -max_depth*(nz_ml-k)/nz_ml
+      !! The surface layer absorbs the remainder (sum EXACTLY `b(i,j)`). `"sigma"` (`b/nz_ml`)
+      !! would instead stand the whole `rho_range` up at each shelf break at t=0; `"uniform_z"`
+      !! gives flat isopycnals. Deep columns (`b >= max_depth`) land on the z targets; `h_floor`
+      !! matches the Lagrangian continuity floor (`angstrom_h` or `2*H_VANISHED`); `b <= nz_ml*
+      !! h_floor` uses the even split.
+      ! assumed-shape-ok: init-only; size(b,1/2) sets the loop bounds.
       real(wp), intent(inout) :: h_layer(:, :, :)
       real(wp), intent(in)    :: b(:, :)  ! assumed-shape-ok: init routine; size(b,1/2) derives loop bounds
       integer, intent(in)     :: nz_ml
@@ -1553,18 +1520,16 @@ contains
    end subroutine seed_h_layer_uniform_z_impl
 
    pure function topo_length_to_grid_units(length_m, geographic, rad_earth) result(len_grid)
-      !! Convert a metres length scale (`slope_scale` / `half_width`) into the GRID coordinate
-      !! units the formula bathymetry setters operate in. Cartesian grids carry positions in
-      !! metres (passes through unchanged); spherical / supergrid / tripolar grids carry
-      !! DEGREES, so the scale is converted to degrees of latitude (`rad_earth * pi/180` metres
-      !! per degree). Without it a metres scale divided by a degrees position underflows the
-      !! Gaussian/exponential and the basin collapses flat. Zonal cells are narrower by
-      !! `cos(lat)`, so a degree-isotropic bump is mildly elongated zonally in physical space.
+      !! Convert a metres length scale (`slope_scale` / `half_width`) into the GRID units of the
+      !! formula bathymetry setters. Cartesian grids pass through; spherical / supergrid / tripolar
+      !! grids carry DEGREES, so the scale becomes degrees of latitude (`rad_earth * pi/180` m per
+      !! degree). Without it a metres scale over degree positions underflows the Gaussian and the
+      !! basin collapses flat. Zonal cells are narrower by `cos(lat)`, so bumps look mildly
+      !! zonally elongated.
       !!
-      !! `geographic` is `grid_config_is_geographic(grid_config)`, passed as a logical rather
-      !! than the string: nvfortran 26.9 drops the hidden length of a `character(len=*)` dummy
-      !! sitting between two other arguments on the first such call in a routine, and the
-      !! `trim` then segfaults (#203). Keep character dummies out of this signature.
+      !! `geographic` is passed as a logical, not the string: nvfortran 26.9 drops the hidden
+      !! length of a `character(len=*)` dummy between other arguments; `trim` then segfaults
+      !! (#203).
       real(wp), intent(in) :: length_m, rad_earth
       logical, intent(in) :: geographic  !! Grid positions are in degrees.
       real(wp) :: len_grid
@@ -1629,16 +1594,14 @@ contains
 
    pure function isomip_plus_by(y, y_len) result(by)
       !! Across-flow bedrock elevation, Asay-Davis et al. (2016) Eq. (4):
-      !!
       !!     By(y) = d_c/(1 + exp(-2*(y - Ly/2 - w_c)/f_c))
       !!           + d_c/(1 + exp( 2*(y - Ly/2 + w_c)/f_c))
       !!
-      !! A two-sided logistic trough: ~0 within `|y - Ly/2| < w_c` rising to `d_c` on both side
+      !! A two-sided logistic trough: ~0 within `|y - Ly/2| < w_c`, rising to `d_c` on both side
       !! walls over the `f_c` transition. `By` is an OFFSET relative to the trough, not a
-      !! transect (their Fig. 1b): the bed is `Bx + By`, and `Bx` is never zero.
-      !!
-      !! `y` and `y_len` are METRES. `y_len` is the model's own domain width (the paper's `Ly`
-      !! for the prescribed 80 km box), so the trough stays centred in whatever box was built.
+      !! transect: the bed is `Bx + By`, and `Bx` is never zero. `y` and `y_len` are METRES;
+      !! `y_len` is the model's own domain width (the paper's `Ly` for the 80 km box), so the
+      !! trough stays centred in whatever box was built.
       real(wp), intent(in) :: y, y_len
       real(wp) :: by
       real(wp) :: yc

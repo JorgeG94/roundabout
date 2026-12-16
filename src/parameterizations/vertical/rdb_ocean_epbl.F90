@@ -1,47 +1,28 @@
 !! Energetics-based planetary boundary layer (EPBL) for the ocean core.
 module rdb_ocean_epbl
-   !! **Reproducibility.**  Every exp/log/pow/cbrt/erfc here is the position-independent
-   !! `rdb_sm_*` library (module-local include), never the compiler intrinsic, so a column's
-   !! result does not depend on its place in a vectorised loop or on the tile width.  Quantities
-   !! constant per step, column or configuration are evaluated once, outside the loop.
+   !! **Reproducibility.** Every exp/log/pow/cbrt/erfc is the position-independent
+   !! `rdb_sm_*` library, never the compiler intrinsic, so a column does not depend on
+   !! its place in a vector loop or the tile width.
    !!
-   !! Prognostic-energy surface boundary layer: each thermo step the wind supplies mechanical
-   !! TKE (mstar·rho0·u*^3·dt) and surface buoyancy loss supplies convective PE (nstar-weighted);
-   !! the scheme spends that energy interface by interface: the diffusivity at each interface is
-   !! the largest value whose implicit-diffusion PE cost the remaining TKE can pay.  Mixing stops
-   !! where the energy runs out, which IS the mixed-layer depth.  Energetically closed by
-   !! construction; unconditionally stable (the sweep performs the forward elimination of the
-   !! backward-Euler vertical-diffusion solve it feeds).
-   !!
-   !! References: Reichl & Hallberg (2018), Ocean Modelling 132 ("ePBL"); the gravity-wave
-   !! column-height correction follows the same paper's available-PE bookkeeping.  Knob table:
+   !! Prognostic-energy surface boundary layer (Reichl & Hallberg, 2018, Ocean Modelling
+   !! 132): wind gives mechanical TKE (mstar·rho0·u*^3·dt), surface buoyancy loss gives
+   !! convective PE (nstar-weighted). Each interface gets the largest diffusivity whose PE
+   !! cost the remaining TKE can pay; mixing stops where the energy runs out (the mixed-layer
+   !! depth). Energetically closed and unconditionally stable. Knobs:
    !! `docs/generated_nml_knobs.md`.
    !!
-   !! **River mixing** (`[ocean.epbl] rivermix_depth` = D, MOM6 `DO_RIVERMIX` / `RIVERMIX_DEPTH`;
-   !! default 0 = off, bit-identical).  An EXTERNAL energy source standing in for unresolved
-   !! estuarine mixing: `E_river = max(0, 0.5 D g beta_S S_sfc R dt)` (J/m^2,
-   !! `epbl_rivermix_energy`), the potential energy of mixing the fresh runoff over depth D, is
-   !! added to `ctke_sfc` BEFORE its sign test (so it is weighted by `nstar` and also feeds the
-   !! convective velocity scale), with `R = sf%runoff` (= `lrunoff + frunoff`, assembled and
-   !! halo-exchanged by `ocean_data_forcing_apply`) and `beta_S = -rho0 dSV/dS` at the surface
-   !! layer.  It is an energy only: there is no cap of the mixing at D.  Ordering: the
-   !! surface-flux deposit and, under `freshwater = "mass"`, the fresh-water mass step run
-   !! BEFORE the vertical-mixing stage, so EPBL sees the POST-dilution surface salinity `S_sfc`
-   !! (the state its skin buoyancy term already uses).  That matters only at point-source river
-   !! mouths (a very large river in one cell can lower E by tens of percent).
+   !! **River mixing** (`[ocean.epbl] rivermix_depth` = D; default 0 = off, bit-identical):
+   !! external PE of mixing fresh runoff over depth D, `E_river = max(0, 0.5 D g beta_S
+   !! S_sfc R dt)` (J/m^2, `epbl_rivermix_energy`; `R = sf%runoff`, `beta_S = -rho0 dSV/dS`),
+   !! added to `ctke_sfc` before its sign test. Energy only: not capped at D. The surface
+   !! deposit and the `freshwater = "mass"` step run before mixing, so `S_sfc` is post-dilution.
    !!
-   !! Scope: surface boundary layer only (no bottom-boundary ePBL, no mean-KE->TKE conversion, so
-   !! the closed-form direct energy solve applies and there is no inner Newton loop).  Langmuir
-   !! enhancement is the LF17 wind-only path.  Boussinesq SI.
+   !! Scope: surface boundary layer only (no bottom ePBL, no mean-KE->TKE). Langmuir
+   !! enhancement is the LF17 wind-only path. `kd_int(:,:,k)` sits at the bottom of layer
+   !! k; `kd_int(:,:,1)` (bed) and `kd_int(:,:,nz+1)` (surface) are 0.
    !!
-   !! Interface convention (as `rdb_ocean_vmix`): `kd_int(:,:,k)` lives at the bottom interface
-   !! of layer k; `kd_int(:,:,1)` is the bed and `kd_int(:,:,nz+1)` the free surface, both 0.
-   !! Layers are bottom-up: k=1 bed, k=nz surface.
-   !!
-   !! EPBL replaces the KPP overlay (mutually exclusive); the PP81 interior closure + background
-   !! diffusivity run underneath, and `epbl_merge_into_kv_kt` folds `kd_int` into `vmix%kv` /
-   !! `vmix%kt` additively (MOM6 EPBL_IS_ADDITIVE) or by max, every stage; `epbl_compute` itself
-   !! runs at thermo cadence.
+   !! Mutually exclusive with KPP. PP81 interior and background run underneath;
+   !! `epbl_merge_into_kv_kt` folds `kd_int` into `vmix%kv`/`vmix%kt` additively or by max.
    use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -233,22 +214,12 @@ module rdb_ocean_epbl
       real(wp) :: prandtl = 1.0_wp
          !! Kv = prandtl * Kd into the momentum solve.
       logical :: in_eos = .false.
-         !! `[ocean.psurf] in_eos`: start this scheme's column pressure stack at
-         !! `multilayer_state_t%p_top` (the ice-shelf load + surface pressure, Pa) instead of at
-         !! 0 Pa.
-         !!
-         !! The stack has TWO consumers and the knob moves BOTH, deliberately: the IN-SITU
-         !! pressure argument of `eos_specvol_derivs`, and the PE weight
-         !! `dpe_* = dmass*p_mid*dsv_*`.  They are the same pressure (the hydrostatic load the
-         !! layer's centre of mass has to lift, ice included); splitting them would put two
-         !! pressure conventions in one column, which the `p_top` seam contract exists to prevent.
-         !!
-         !! Host scalar, assigned by `configure_ocean_epbl` BEFORE `enter_data` and passed BY
-         !! VALUE into the column kernel, never read through the device-mapped handle.
-         !!
-         !! `.false.` (default): the stack starts at 0 Pa.  It is not enough that `p_top` be the
-         !! zero array: under a cavity `p_top` is the ice load whether or not `in_eos` is set, so
-         !! this gate is what keeps an existing cavity + EPBL run bit-identical.
+         !! `[ocean.psurf] in_eos`: start the column pressure stack at `multilayer_state_t%p_top`
+         !! (ice-shelf load + surface pressure, Pa) instead of 0 Pa. The stack feeds BOTH the
+         !! in-situ EOS pressure and the PE weight `dpe_* = dmass*p_mid*dsv_*`; they must match.
+         !! Host scalar set by `configure_ocean_epbl`, passed BY VALUE into the column kernel.
+         !! `.false.` (default): start at 0 Pa. The gate, not `p_top`, keeps existing cavity
+         !! + EPBL runs bit-identical.
       logical :: tke_diags = .false.
          !! Compute + store the per-column TKE budget terms (W/m^2).  The column ledger closes to
          !! round-off; `test_ocean_epbl` asserts it.
@@ -610,18 +581,14 @@ contains
    ! =================================================================
 
    pure function epbl_rivermix_energy(depth, dsv_ds, s_sfc, rho0, runoff, dt) result(e_river)
-      !! River-mixing energy (J/m^2) handed to the boundary layer for one thermo step:
-      !!
-      !!     E_river = max(0, 0.5 * D * g * beta_S * S_sfc * R * dt),
-      !!     beta_S  = -rho0 * dSV/dS      (haline contraction, 1/psu)
-      !!
-      !! An external energy source representing unresolved estuarine mixing, sized as the
-      !! potential energy of mixing fresh runoff (mass flux `R`, kg m-2 s-1, salinity 0; volume
-      !! `R*dt/rho0`) over a column of depth `D` and salinity `S_sfc`, and injected into the
-      !! surface convective channel of the EPBL budget (Reichl & Hallberg 2018): same units and
-      !! sign convention as `ctke_sfc` (`> 0` releases PE), so it is weighted by `nstar` and
-      !! also feeds the convective velocity scale.  `dsv_ds` is the surface-layer
-      !! specific-volume salinity derivative the skin term of `ctke_sfc` already uses.
+       !! River-mixing energy (J/m^2) for one thermo step:
+       !!     E_river = max(0, 0.5 * D * g * beta_S * S_sfc * R * dt),
+       !!     beta_S  = -rho0 * dSV/dS      (haline contraction, 1/psu)
+       !!
+       !! External energy source for unresolved estuarine mixing: the PE of mixing fresh
+       !! runoff (mass flux `R`, kg m-2 s-1, salinity 0) over depth `D` at salinity `S_sfc`.
+       !! Same sign convention as `ctke_sfc` (`> 0` releases PE): weighted by `nstar`, feeds
+       !! the convective velocity scale. `dsv_ds` is the surface-layer derivative of the skin term.
       real(wp), intent(in) :: depth
          !! `rivermix_depth` (m).
       real(wp), intent(in) :: dsv_ds
@@ -968,25 +935,14 @@ contains
                                       sw_R, sw_zeta1, sw_zeta2, &
                                       sw_chl, sw_nb, sw_frac, sw_kappa, wet_mask_field, &
                                       p_top_in_eos, river_active, runoff_field, nx_arg, ny_arg)
-      !! Per-column EPBL solve.  One `do concurrent (j, i)` with the serial work in k inside
-      !! (j -> i -> k ordering); ALL sweep state is carried in scalars: the only column arrays
-      !! are the iteration-invariant workspaces filled by the prep sweep.
+      !! Per-column EPBL solve (`do concurrent (j, i)`, serial in k; sweep state in scalars).
+      !! Kinematic surface fluxes: `q_t_kin = Q_heat_field(i,j) / (rho0 · cp)` [degC·m/s],
+      !! `q_s_kin = Q_salt_field(i,j) / rho0` [PSU·m/s].
       !!
-      !! Kinematic surface fluxes are read per column inside the loop:
-      !!   q_t_kin = Q_heat_field(i,j) / (rho0 · cp)  [degC·m/s]
-      !!   q_s_kin = Q_salt_field(i,j) / rho0           [PSU·m/s]
-      !!
-      !! Algorithm:
-      !!   prep:  T0, S0 and the pressure-weighted PE / steric sensitivities per layer
-      !!          (downward pressure sum).
-      !!   outer: MLD root-find (false position / bisection); mstar and the mixing-length shape
-      !!          depend on MLD.
-      !!   sweep: interfaces Ki = k_sfc..2 downward (k_sfc = first live layer, nz when live).
-      !!          Decay mech TKE across the layer above; rotation-reduce the convective
-      !!          reservoir; closed-form energy solve for the largest affordable Kd (the
-      !!          gravity-wave column-height correction folds into PEc_core); advance the
-      !!          embedded tridiagonal forward elimination (hp_a / dX_to_dPE_a / Th_a
-      !!          recursions).
+      !! Order: prep (T0, S0, PE/steric weights, downward); MLD root-find (mstar and the
+      !! mixing-length shape depend on MLD); sweep over interfaces `Ki = k_sfc..2` downward
+      !! (`k_sfc` = first live layer): decay mech TKE, rotation-reduce the convective reservoir,
+      !! closed-form energy solve for the largest affordable `Kd`, tridiagonal forward elimination.
       type(hgrid_t), intent(in) :: grid
       type(ocean_epbl_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
@@ -1102,16 +1058,11 @@ contains
                e1_top, e2_top, e1_bot, e2_bot)
 
          ! ---- Column prep: T0/S0 + PE/steric weights (downward) ----
-         ! The top of this column: 0 Pa at a free surface; the ice-shelf load + surface pressure
-         ! `ms%p_top(i,j)` under a lid when `[ocean.psurf] in_eos` is set.  Everything below
-         ! accumulates `g*rho_0*h` downward from here, so `p_mid` is a true per-layer hydrostatic
-         ! pressure either way (the test the `p_top` seam contract applies to a joining builder).
-         ! It reaches BOTH consumers of the stack (the in-situ EOS argument and the PE weight
-         ! `dmass*p_mid*dsv`), which are the same pressure.
-         ! The surface layer is the first LIVE layer at or below `nz`: a collapsed top layer
-         ! (h <= H_VANISHED) holds no water, so the surface forcing, the buoyancy flux, the TKE
-         ! budget and the mixing sweep all start on the first live layer.  `k_sfc == nz`
-         ! whenever the top layer is live (bit-identical).
+         ! Top of the column: 0 Pa at a free surface, or `ms%p_top(i,j)` (ice-shelf load +
+         ! surface pressure) under a lid when `[ocean.psurf] in_eos` is set. Everything below
+         ! accumulates `g*rho_0*h` downward, so `p_mid` is a true per-layer hydrostatic pressure.
+         ! The surface layer is the first LIVE layer at or below `nz` (a collapsed top layer,
+         ! h <= H_VANISHED, holds no water); `k_sfc == nz` whenever the top layer is live.
          k_sfc = rdb_vl_first_live(nx, ny, nz, ms%h_layer, i, j, nz)
          pres = 0.0_wp
          if (p_top_in_eos) pres = ms%p_top(i, j)
@@ -1697,17 +1648,15 @@ contains
    end subroutine epbl_merge_into_kv_kt
 
    pure subroutine epbl_merge_max_shear(this, nx, ny, nzp1, kv, kt, kd_shear, kv_fac)
-      !! `combine = "max_shear"` merge.  `kv`/`kt` ALREADY hold the background plus the
-      !! kappa-shear contribution (merged first, additively); this adds only the part of the
-      !! ePBL diffusivity that exceeds it:
+      !! `combine = "max_shear"` merge: `kv`/`kt` already hold background + kappa-shear
+      !! (merged first, additively); this adds only the part of the ePBL diffusivity above it:
       !!
       !!   kt += max(kd_epbl - kd_shear, 0)           => bg + max(shear, epbl)
       !!   kv += max(prandtl*kd_epbl - kv_fac*kd_shear, 0)
       !!
-      !! `kd_shear` is the persistent `kappa_shear%kd_int` (no copy) and `kv_fac` the factor the
-      !! kappa-shear merge applied to it for kv (`prandtl_turb`, or 0 in the vertex form, whose
-      !! shear viscosity reaches momentum through the corner field instead, so there the kv
-      !! combine is additive).  Interior interfaces only.
+      !! `kd_shear` is the persistent `kappa_shear%kd_int` (no copy); `kv_fac` is the factor
+      !! the kappa-shear merge applied for kv (`prandtl_turb`, or 0 in the vertex form, where
+      !! the combine is additive). Interior interfaces only.
       type(ocean_epbl_t), intent(in) :: this
       integer, intent(in) :: nx, ny, nzp1
       real(wp), intent(inout) :: kv(nx, ny, nzp1)
