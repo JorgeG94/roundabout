@@ -1,50 +1,27 @@
 !! O2 acceptance gate: 2-rank vs 1-rank trajectory agreement for the ocean
-!! split-RK2 dyn-core.
+!! split-RK2 dyn core.
 !!
-!! Proves the O2 multi-rank wiring by running the same small double-gyre-like
-!! problem in two ways within ONE binary, dispatched by MPI rank count.
+!! Runs one small double-gyre-like problem serially (px=1 reference) and decomposed
+!! on the local subdomain, in one binary dispatched by rank count (np=1 and np=2).
+!! Asserts:
+!!   (a) conservation: global mass after N steps equals step 0 to `MASS_TOL`,
+!!       on both the serial and the decomposed run;
+!!   (b) finiteness of global mass and KE;
+!!   (c) decomposition invariance: decomposed mass and KE agree with the serial
+!!       reference to `AGREE_MASS_TOL` and `AGREE_KE_TOL`. On np=1 this is bit-exact;
+!!       on np=2 it proves the seam exchange is wired correctly.
 !!
-!! The binary is registered by ctest at np=1 AND np=2 (two legs).
-!! On EACH launch it:
-!!   1. Builds the SERIAL REFERENCE on a full NX_G x NY_G px=1 grid.
-!!      (All ranks compute the same reference — deterministic.)
-!!   2. Destroys the reference halo topology.
-!!   3. Builds the DECOMPOSED run on the local subdomain.
-!!      On np=1: subdomain == global, trivially identical.
-!!      On np=2: x-split (px=2, py=1); the seam bisects the domain.
-!!   4. Asserts:
-!!      (a) CONSERVATION:  global mass after N steps == global mass at step 0
-!!          to relative < 1e-6.  Checked on BOTH serial reference and decomposed.
-!!      (b) FINITENESS: global mass and global KE are finite.
-!!      (c) DECOMPOSITION-INVARIANCE: decomposed global mass / global KE
-!!          agree with the serial reference to relative < 1e-6 (mass) and
-!!          < 1e-4 (KE).  On np=1 this is trivially bit-exact; on np=2
-!!          it proves the seam exchange is wired correctly.
+!! Grid NX_G=16, NY_G=8, NZ=2, nghost=3. f-plane, flat H0=200 m, 2-gyre wind
+!! tau_x(j) = TAUX (1 - cos(2 pi (j-0.5)/NY_G)) seeded by global j, no viscosity or
+!! tracer diffusion. The flow crosses the x-seam within N_STEPS=100, so a broken
+!! seam exchange shows up in the KE gate.
 !!
-!! Grid: NX_G=16, NY_G=8, NZ=2, nghost=3.
-!! Physics: f-plane Coriolis, uniform flat bathymetry H0=200 m,
-!!          2-gyre wind stress tau_x(j) = TAUX*(1 - cos(2π*(j-0.5)/NY_G))
-!!          seeded per-rank via global j index.  No explicit viscosity,
-!!          no tracer diffusion (defaults off).  The wind drives real flow
-!!          that crosses the x-seam within N_STEPS=100 steps, testing O2 wiring.
-!! N_STEPS=100 gives a broken seam exchange time to grow far beyond the KE
-!! gate (a fully broken exchange measured 7.5e-3 at 100 steps vs 9.5e-6 at 20;
-!! the gate is now 1e-13 against measured round-off ~9e-16 — see AGREE_KE_TOL).
+!! nghost = 3 on all legs: the continuity/tracer PPM is 5-point, so a rank seam
+!! needs three ghost columns for full-order reconstruction. At nghost = 2 the seam
+!! face falls back to first order and the wall/island legs drift from serial.
 !!
-!! nghost = 3 on ALL legs (O4): the continuity/tracer PPM reconstruction is
-!! 5-point, so a rank-seam face needs THREE ghost columns for full-order
-!! reconstruction of the ghost-side donor cell.  At nghost = 2 the PPM
-!! local-array-edge first-order fallback fires AT the seam face and the
-!! wall/island legs drift from the serial reference at O(1e-6) relative KE
-!! per 100 steps (measured growth 3.4e-9 @ N=1 → 5.7e-8 @ N=10 → 2.0e-7
-!! @ N=50 → 8.9e-7 @ N=100 pre-fix) while the periodic leg — which already
-!! ran nghost = 3 — was bit-exact.  Post-fix (nghost = 3 + the has_*-gated
-!! seam-face flux renormalisation in rdb_continuity) all three legs agree
-!! with serial at round-off: wall 5.2e-16, island 8.5e-16, periodic 6.4e-16.
-!!
-!! Architecture note: ocean_halo_init is a module-level singleton.
-!!   We init it for the serial reference (px=1), run+measure, destroy; then
-!!   re-init for the decomposed run (actual rank count), run+measure, destroy.
+!! `ocean_halo_init` is a module singleton: the serial reference is initialised,
+!! run and destroyed before the decomposed run is initialised.
 #ifdef RDB_ENABLE_MPI
 program test_ocean_dyn_mpi
    use, intrinsic :: iso_fortran_env, only: int64
@@ -134,18 +111,11 @@ program test_ocean_dyn_mpi
       !! N_STEPS = 100 — a 1e-13 gate leaves ~2.5 orders of margin while
       !! catching any seam regression at round-off scale.
    real(wp), parameter :: TRACER_CLOSURE_TOL = 1.0e-12_wp
-      !! Tracer CONSERVATION tolerance (relative drift of the global salt /
-      !! heat sum vs its own step-0 value).  This is the gate that the
-      !! seamount heat-leak postmortem exposed as MISSING: the old test
-      !! checked mass + KE but never salt/heat closure.  At the shipped
-      !! nghost = 3 default the measured drift on this config is ~1e-15
-      !! (round-off) for BOTH the uniform-S and structured-T tracers, so a
-      !! 1e-12 gate leaves ~3 orders of margin.  TEETH: reverting the default
-      !! to nghost = 2 makes the seam-face PPM fall to first order and the
-      !! STRUCTURED-T heat sum drifts + grows (~1e-11 by N_STEPS on this
-      !! config; ~5e-11/day on seamount_bench_full) — heat FAILS this gate
-      !! while the UNIFORM-S salt stays clean, exactly the salt-vs-heat
-      !! discriminator (verified by temporarily forcing NG = 2).
+      !! Tracer conservation tolerance: relative drift of the global salt and heat
+      !! sums from their step-0 values. This is the gate that catches a heat leak
+      !! the mass and KE checks miss. At the shipped nghost = 3 the drift is round-off,
+      !! so 1e-12 leaves margin. At nghost = 2 the seam PPM goes first order and the
+      !! structured-T heat sum drifts while uniform-S salt stays clean.
    real(wp), parameter :: TRACER_AGREE_TOL = 1.0e-12_wp
       !! Decomposition-invariance tolerance for the global salt / heat sums
       !! (decomp vs serial, relative).  Same round-off margin as
@@ -393,17 +363,12 @@ program test_ocean_dyn_mpi
                                            dec_salt0, dec_saltN, dec_heat0, dec_heatN)
 
    ! --- POISONED WALL leg ---
-   ! Purpose: prove that the ghost-poison mechanism is transparent when
-   ! every poisoned cell is overwritten by the subsequent exchange.  The
-   ! poisoned decomposed run must agree with the UNPOISONED serial reference
-   ! to the same tolerances as the unpoisoned decomposed run.
-   !
-   ! On a wall leg with no periodic axes, the band-selection rule gives:
-   !   on np=1  : has_*=.true., periodic_*=.false. => no edges qualify => no-op
-   !   on np=2  : MPI seam edges (.not. has_*=.true.) qualify; those ghost
-   !              bands are poisoned then overwritten by ocean_halo_exchange_ml_state
-   !              at the start of each stage.
-   ! Serial reference: runs with poison=OFF (it is the reference).
+   ! The ghost-poison mechanism must be transparent when every poisoned cell is
+   ! overwritten by the next exchange: the poisoned decomposed run must match the
+   ! unpoisoned serial reference to the same tolerances.
+   ! Wall (no periodic axes): no edge qualifies on np=1 (no-op). On np=2 the MPI
+   ! seam edges are poisoned and overwritten by `ocean_halo_exchange_ml_state`
+   ! at each stage. The serial reference runs with poison OFF.
    call run_serial_reference(ref_mass0, ref_massN, ref_ke, &
                              ref_salt0, ref_saltN, ref_heat0, ref_heatN)
    call run_decomposed(dec_mass0, dec_massN, dec_ke, &
@@ -517,29 +482,11 @@ program test_ocean_dyn_mpi
                                            dec_salt0, dec_saltN, dec_heat0, dec_heatN)
 
    ! --- BT_HALO=4 wall leg ---
-   ! Proves the wide-halo march-in path produces the same trajectory as the
-   ! serial reference (bt_halo=0).  This is exact — BIT-IDENTICAL, not
-   ! merely within tolerance: at seams the march keeps the physical
-   ! interior clean by construction (valid wide-band data within the
-   ! 2-cell/substep creep budget), and at physical edges the substep's
-   ! per-side effective-edge insets re-anchor v1's array-edge closures at
-   ! the normal-array edge, so the band evolves exactly as v1's (see the
-   ! physical-edge-insets bullet in the BT wide-halo march-in design notes; the
-   ! naive un-inset widening measured KE reldiff 8.4 after 100 steps).
-   ! At np=1 every reldiff below measures exactly 0.0; at np=2 the
-   ! reldiffs equal the v1 wall-leg values digit-for-digit.
-   ! Skip when ng_wide = NG + 4 = 7 would
-   ! exceed min(nx_phys, ny_phys): on np=2 nxl=8 >= 7 so it runs; on np>2
-   ! nxl=4 < 7 so we skip.  np=1 serial ref always has nx_phys=16 >= 7.
-   !
-   ! Counter expectations per outer step (2 RK2 stages; num_cycles=2):
-   !   entry_exchange (per stage): +1 bt_group, +1 centre_2d, +3 face_x_2d, +3 face_y_2d
-   !   in-loop wide exchange n=2  (per stage): +1 bt_group  (mod(2,2)==0 .and. 2<4)
-   !   exit seam freshen     (per stage): +1 bt_group
-   !   => per step: bt_group=6, centre_2d=2, face_x_2d=6, face_y_2d=6; bt_u_mid=0
-   !   Over N_STEPS=100: bt_group=600, centre_2d=200, face_x_2d=600, face_y_2d=600
-   !   Msgs (np=2 wall, x-only): 68 Isends/step × 100 = 6800 — see the
-   !   per-primitive derivation in check_exchange_counts.
+   ! The wide-halo march-in path must reproduce the serial (bt_halo=0) trajectory
+   ! bit for bit, not merely within tolerance. On np=1 every reldiff is exactly 0.
+   ! Skipped when ng_wide = NG + 4 = 7 exceeds min(nx_phys, ny_phys) (np>2 gives nxl=4).
+   ! Expected exchange counts per step (2 RK2 stages, num_cycles=2):
+   !   bt_group=6, centre_2d=2, face_x_2d=6, face_y_2d=6, bt_u_mid=0.
    if (nprocs <= 2) then
       call run_serial_reference(ref_mass0, ref_massN, ref_ke, &
                                 ref_salt0, ref_saltN, ref_heat0, ref_heatN)
@@ -699,29 +646,13 @@ contains
       ng_loc = grid%nghost
       nz_loc = ms%nz_ml
 
-      ! Seed wet_mask so the test has TEETH for the Part A seam exchange.
-      !
-      ! Geometry: a vertical land strip on rank 0's LAST physical column
-      ! (global i = NX_G/2 = 8 for NX_G=16), a few j-rows tall.  On the
-      ! np=2 x-split rank 0 owns i_global 1..8, rank 1 owns 9..16; the seam
-      ! u-face is between global cells 8 and 9.  The land sits ONLY on
-      ! rank 0's side of the seam — rank 1 is all-wet near the seam.
-      !
-      ! Why this bites: the seam u-face at i_global=9 has
-      ! `wet_u = wet_T(8)*wet_T(9)`.  On RANK 1 the cell i_global=8 is a WEST
-      ! GHOST.  With the Part A seam exchange that ghost carries rank 0's
-      ! real wet_T(8)=0 (land) => wet_u=0*1=0, the face is correctly CLOSED.
-      ! WITHOUT the exchange the ghost is constant-extrapolated from rank 1's
-      ! own edge (wet_T(9)=1) => wet_u=1*1=1, so rank 1 wrongly OPENS a face
-      ! that abuts rank 0's land — flow leaks into the land shadow and the
-      ! decomposed run diverges from the serial reference.  The serial run
-      ! (px=1) always sees the true wet_T(8)=0, so serial-vs-decomposed
-      ! agreement is the discriminator.
-      !
-      ! CRITICAL for teeth: seed only the PHYSICAL region, then
-      ! constant-extrapolate the ghosts (mimicking the production bathymetry
-      ! fill).  If we seeded ghosts by global index the seam ghost would be
-      ! correct WITHOUT any exchange and the test would have no teeth.
+      ! Seed wet_mask so the Part A seam exchange has teeth. A land strip sits on
+      ! rank 0's last physical column (i = NX_G/2) and rank 1 is all wet. The seam
+      ! u-face has wet_u = wet_T(8) * wet_T(9), and rank 1 sees cell 8 only as a west
+      ! ghost. That ghost reads land only if the exchange runs; otherwise it
+      ! extrapolates wet = 1, a face opens into the land, and decomposed diverges from
+      ! serial. Seed only the physical region and extrapolate the ghosts: seeding
+      ! ghosts by global index would make the exchange unnecessary.
       ms%wet_mask = 1.0_wp
       do j = ng_loc + 1, ng_loc + grid%ny_phys
          j_global = (j - ng_loc) + decomp%j_start - 1
@@ -1216,21 +1147,14 @@ contains
 
    end subroutine run_decomposed
 
-   ! =======================================================================
-   ! Wide-halo march-in reach legs (n_inner = 12, bt_halo = 4: five in-loop
-   ! wide exchange cycles per stage, so a stale ghost front has time to reach
-   ! the owned cells).  Four runs on the same problem:
-   !   REF  serial, bt_halo = 0
-   !   B    bt_halo = 4
-   !   C    bt_halo = 4 with the poison hook at the PROVEN reach: between
-   !        exchanges every wide ghost layer that one cell per substep has
-   !        already invalidated is overwritten with NaN (`RDB_BT_INHALO_POISON`
-   !        semantics).  Owned results must be BIT-IDENTICAL to B.
-   !   D    as C with +8 extra layers (deeper than the band: owned cells are
-   !        hit).  Must DIFFER from B -- proves the hook is live.
-   ! On ONE rank B must equal REF bit for bit (bt_halo = W == bt_halo = 0:
-   ! the physical-edge insets re-anchor every closure at the normal edge).
-   ! =======================================================================
+   ! Wide-halo march-in reach legs (n_inner = 12, bt_halo = 4: five wide exchange
+   ! cycles per stage, so a stale ghost front can reach the owned cells). Runs:
+   !   REF serial (bt_halo = 0); B bt_halo = 4;
+   !   C as B, with NaN written into every wide ghost layer that the proven reach
+   !     has invalidated: owned results must be BIT-IDENTICAL to B;
+   !   D as C with 8 extra layers, which hits owned cells and must DIFFER from B
+   !     (proves the hook is live).
+   ! On one rank B must equal REF bit for bit.
    subroutine check_wide_reach_legs()
       real(wp) :: r_m0, r_mN, r_ke, r_s0, r_sN, r_h0, r_hN
       real(wp) :: b_m0, b_mN, b_ke, b_s0, b_sN, b_h0, b_hN
@@ -1359,34 +1283,14 @@ contains
       end if
    end subroutine bits_equal
 
-   ! =======================================================================
-   ! Exchange-count gate: the semantic halo-exchange counters accumulated
-   ! over the N_STEPS step loop must equal the hand-derived exchange
-   ! topology of the split-RK2 step (the RK2 step comm-topology map):
-   !
-   !   ml_state  = 4 * 2 * N_STEPS     (stage entry + post-continuity +
-   !                                    stage tail + the refresh after the
-   !                                    Eulerian-z vertical advection, per
-   !                                    RK2 stage; the step here is driven
-   !                                    without a `vcoord`, i.e. Eulerian)
-   !   centre_3d = 3 * 2 * N_STEPS     (continuity mid-Lie-split: h + the
-   !                                    2 registered tracers, per stage; a
-   !                                    stage that leaves the tracers alone --
-   !                                    the pred_corr predictor -- exchanges h
-   !                                    only)
-   !   bt_packed = (N_INNER + 1) * 2 * N_STEPS  (one packed eta/ubt/vbt exchange
-   !                                       per fast-loop substep, plus the exit
-   !                                       freshen of the time mean; bt_group = 0)
-   !   bt_u_mid  = N_INNER * 2 * N_STEPS on a REAL decomposition (px > 1),
-   !               0 single-rank (the mid-substep u exchange is gated on
-   !               ocean_halo_is_decomposed())
+   ! Exchange-count gate: the halo-exchange counters over the N_STEPS loop must equal
+   ! the hand-derived topology of the split-RK2 step (Eulerian, no vcoord):
+   !   ml_state  = 4 * 2 * N_STEPS  (per stage: entry, post-continuity, tail, refresh)
+   !   centre_3d = 3 * 2 * N_STEPS  (per stage: h and the 2 tracers; pred_corr: h only)
+   !   bt_packed = (N_INNER + 1) * 2 * N_STEPS  (per substep, plus exit freshen)
+   !   bt_u_mid  = N_INNER * 2 * N_STEPS when px > 1, else 0
    !   every other category = 0
-   !
-   ! Deterministic and load-independent: counts are identical on all ranks
-   ! by construction (all call sites unconditional or uniformly gated), so
-   ! the gate runs on every rank.  Fires on each leg (wall/island/periodic —
-   ! the exchange set is leg-invariant).
-   ! =======================================================================
+   ! Counts are rank-invariant, so the gate runs on every rank and every leg.
    subroutine check_exchange_counts(decomposed, periodic, is_pc, bt_halo_in, bebt_on, n_inner_in)
       logical, intent(in) :: decomposed
          !! .true. when the run has a real multi-rank seam (px > 1)
@@ -1436,20 +1340,12 @@ contains
          end if
       end if
 
-      ! pred_corr stage-entry seam fill for the step time-means (rdb_ocean_dyn
-      ! step 0b).  Coriolis-advection and hvisc are evaluated on u_av/v_av/h_av
-      ! rather than on the prognostics, and those means are written INTERIOR
-      ! ONLY by the continuity solve, so their ghost band has to be filled or
-      ! the seam tendency reads stale values.  One exchange each per stage:
-      !
-      !   ocean_halo_face_x(u_av)   -> face_x_3d
-      !   ocean_halo_face_y(v_av)   -> face_y_3d
-      !   ocean_halo_centre(h_av)   -> centre_3d   (on TOP of the 3 below)
-      !
-      ! Gated in the source on an actually-decomposed axis, so single-rank
-      ! runs see none of it -- hence `decomposed` here, matching expect_btu.
-      ! ssp_rk2 never reads these arrays and the `is_pc` gate keeps it
-      ! bit-identical, so this whole term vanishes there.
+      ! pred_corr stage-entry seam fill for the step time means. Coriolis advection and
+      ! hvisc read u_av/v_av/h_av, which the continuity solve writes interior-only, so
+      ! their ghost bands must be refreshed or the seam tendency reads stale values:
+      ! face_x(u_av) -> face_x_3d, face_y(v_av) -> face_y_3d, centre(h_av) -> centre_3d.
+      ! Gated on an actually decomposed axis, so single-rank runs see none of it.
+      ! ssp_rk2 never reads these arrays; the `is_pc` gate keeps it bit-identical.
       pc_per_stage = 0_int64
       if (is_pc .and. decomposed) pc_per_stage = 1_int64
 
@@ -1460,22 +1356,11 @@ contains
       pc_refresh_per_stage = 0_int64
       if (is_pc) pc_refresh_per_stage = 2_int64
 
-      ! PR-2 (bt-rem-from-av-rem): `visc_rem_precompute`'s halo refresh
-      ! (`visc_rem_halo_refresh`) is UNCONDITIONAL (MOM6's `pass_visc_rem`
-      ! halo exchange carries no consumer gate there either).
-      ! Under `is_pc` (this test's split_scheme), `visc_rem_precompute`
-      ! already runs once per stage regardless of any BT-rem consumer
-      ! flag (the `.or. is_pc` arm of its call-site gate), so the refresh
-      ! fires with EXACTLY the same `is_pc .and. decomposed` gating as
-      ! the u_av/v_av seam fill above -- one face_x_3d (visc_rem_u) + one
-      ! face_y_3d (visc_rem_v) per stage, no centre_3d twin (visc_rem has
-      ! no h_av-like scalar). Root-cause note: before this fix PR-1 gated
-      ! the refresh on a BT-rem consumer flag to make this exact canary
-      ! pass; the gate was a workaround, not a fix -- the counts below
-      ! were CORRECT (measured face_x_3d/face_y_3d exactly double, msgs
-      ! exactly +4*N_STEPS wall / +8*N_STEPS periodic, with mass/KE/
-      ! salt/heat agreement unchanged to round-off in every leg), so the
-      ! bug was this stale formula, not the exchange.
+      ! `visc_rem_precompute`'s halo refresh (`visc_rem_halo_refresh`) is unconditional,
+      ! as in MOM6's `pass_visc_rem`. Under `is_pc` it runs every stage, gated only by
+      ! `is_pc .and. decomposed` as the u_av/v_av fill above: one face_x_3d (visc_rem_u)
+      ! and one face_y_3d (visc_rem_v) per stage, with no centre_3d twin. It is not
+      ! gated on any BT-rem consumer flag.
       visc_rem_per_stage = pc_per_stage
 
       expect_ml = int(4*2*N_STEPS, int64)
@@ -1588,18 +1473,10 @@ contains
       end if
    end subroutine assert_count
 
-   ! =======================================================================
-   ! Seed IC and wind stress.
-   !
-   ! IC: uniform h_layer = H0/NZ per layer; zero velocity;
-   !     salinity / temperature at EOS reference values.
-   ! Wind: 2-gyre tau_x(j_global) = TAUX*(1 - cos(2*pi*(j_global-0.5)/NY_G))
-   !       which drives real flow.  The IC is zero-velocity so the first steps
-   !       generate u crossing the x-seam.  tau_y = 0.
-   !
-   ! The IC is trivially decomposition-consistent (uniform h, zero vel).
-   ! The wind stress uses the global j index so each rank seeds its own band.
-   ! =======================================================================
+   ! Seed IC and wind stress. IC: uniform h_layer = H0/NZ, zero velocity, S and T at
+   ! the EOS reference values; trivially decomposition-consistent. Wind: 2-gyre
+   ! tau_x(j_global) = TAUX (1 - cos(2 pi (j_global - 0.5)/NY_G)), tau_y = 0. The
+   ! global j index lets each rank seed its own band.
    subroutine seed_ic_and_wind(ms, ss, eos, decomp, nx_g, ny_g, nxt, nyt, ng, nz_in)
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_surface_stress_t), intent(inout) :: ss
