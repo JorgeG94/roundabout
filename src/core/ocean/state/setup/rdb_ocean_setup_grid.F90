@@ -368,20 +368,15 @@ contains
    end subroutine configure_ocean_forcing
 
    module subroutine configure_ocean_z_fixed_profile(cfg, ocean_state)
-      !! Resolve the `VCOORD_Z_FIXED` nominal layering onto the vcoord slot, and the
-      !! `VCOORD_ZSTAR` one (the same nominal profile, which MOM6 z* dilates per column;
-      !! `ocean_vcoord_zstar_target`): `z_fixed_h_ref = [ocean.topo] max_depth` (uniform
-      !! `max_depth/nz` spacing), or, under `[vcoord] z_fixed_profile = "list" | "tanh"`, the
-      !! stretched per-layer tables `z_fixed_zi` / `z_fixed_dz` built by
-      !! `rdb_vcoord :: z_fixed_nominal_dz` (`z_fixed_h_ref` then becomes the profile's total
-      !! depth). The same tables are the z* NOMINAL FLOOR of `VCOORD_HYCOM` (MOM6 HYCOM1
-      !! `coordinateResolution`), so this also runs for `hycom`.
+      !! Resolve the `VCOORD_Z_FIXED` nominal layering onto the vcoord slot, and the `VCOORD_ZSTAR`
+      !! one (MOM6 z* dilates it per column). Uniform spacing (`z_fixed_h_ref = [ocean.topo]
+      !! max_depth`), or the stretched `z_fixed_zi`/`z_fixed_dz` tables under `[vcoord]
+      !! z_fixed_profile = "list" | "tanh"` (then `z_fixed_h_ref` is the profile's total depth). The
+      !! same tables are the z* nominal floor of `VCOORD_HYCOM`, so this runs for `hycom` too.
       !!
-      !! Idempotent (rebuilds from `cfg` each call). Called by `engine_setup` BEFORE the IC seed
-      !! (the cavity `z_fixed` seed lays `h_layer` from the same target builder and must see
+      !! Idempotent. Called by `engine_setup` BEFORE the IC seed (the cavity `z_fixed` seed must see
       !! the same profile) and from `configure_ocean_lateral`, which owns `z_fixed_h_ref`. Both
-      !! precede `ocean_state_enter_data`, so the copyin captures the tables. `validate_config`
-      !! has refused a profile that does not build, or one on another family.
+      !! precede `ocean_state_enter_data`; `validate_config` refuses a profile that does not build.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       integer :: code, ierr, nz
@@ -407,28 +402,16 @@ contains
    end subroutine configure_ocean_z_fixed_profile
 
    module subroutine configure_ocean_k_top(cfg, ocean_state, grid, compute_rank)
-      !! Fill `ms%k_top` / `k_top_u` / `k_top_v`: the shared index of the first LIVE layer
-      !! counting down from the top, which every top-side consumer reads instead of spelling
-      !! `nz`.
-      !!
-      !! Under a quasi-geopotential coordinate beneath an ice shelf (`vcoord_type = "z_fixed"`
-      !! with `vcoord%z_top > 0`) the layers whose nominal geopotential range lies INSIDE the
-      !! ice are inert fillers at `zstar_h_min`, so on an ice-covered column `k = nz` is NOT the
-      !! ice-adjacent layer. This is the only producer of that index.
-      !!
-      !! **Static.** Read ONCE from `ocean_vcoord_z_fixed_target` at `eta = 0`: the same kernel,
-      !! `bt_H_ref` and `z_top` the closed-face mask is built from, so there is ONE definition
-      !! of "live" (`test_ocean_ktop` asserts the two agree). Under `z_fixed` `eta` is absorbed
-      !! by the first live layer (the partial top cell) and a filler's target is `zstar_h_min`
-      !! whatever `eta` does, so the pattern never moves.
-      !!
-      !! **Every other coordinate is a no-op**: the arrays were allocated at `source = nz_ml` in
-      !! `multilayer_state_init`, the answer wherever nothing vanishes against the top.
-      !!
-      !! **Ordering.** As `configure_ocean_closed_faces`: AFTER `configure_ocean_cavity`
-      !! (`vcoord%z_top`), AFTER `configure_ocean_bt_split` (`bt_H_ref`), AFTER the
-      !! periodic-wrap / halo pass, and BEFORE `ocean_state_enter_data` (the host fill is what
-      !! the `copyin` captures).
+      !! Fill `ms%k_top` / `k_top_u` / `k_top_v`: the index of the first LIVE layer counting down
+      !! from the top, which every top-side consumer reads instead of `nz`. Under `z_fixed` with
+      !! `vcoord%z_top > 0` (beneath an ice shelf) the layers whose nominal range lies inside the
+      !! ice are inert fillers at `zstar_h_min`, so `k = nz` is not the ice-adjacent layer. This is
+      !! the only producer of the index. Static: read once from `ocean_vcoord_z_fixed_target` at
+      !! `eta = 0`, the same kernel the closed-face mask uses, so there is one definition of "live"
+      !! (`test_ocean_ktop` checks it). Every other coordinate is a no-op (the arrays are allocated
+      !! at `source = nz_ml`). Ordering: AFTER `configure_ocean_cavity` (`vcoord%z_top`),
+      !! `configure_ocean_bt_split` (`bt_H_ref`) and the periodic/halo pass; BEFORE
+      !! `ocean_state_enter_data`.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -491,23 +474,15 @@ contains
    end subroutine configure_ocean_k_top
 
    module subroutine configure_ocean_k_bot(ocean_state, grid, compute_rank)
-      !! Fill `ms%k_bot` / `k_bot_u` / `k_bot_v`: the shared index of the first LIVE layer counting
-      !! UP from the bed, which every bed-side consumer reads instead of `1`. Mirror of
-      !! `configure_ocean_k_top`.
-      !!
-      !! Under `vcoord_type = "z_fixed"`, columns shallower than the nominal stack carry inert
-      !! FILLERS above the bed, so `k = 1` can be a filler. A bed-side term on `k = 1` would then
-      !! land on a layer the vdiff solve cut out. Unlike `k_top`, this is NOT gated on a cavity.
-      !!
-      !! **Static.** Read ONCE at `eta = 0` from `ocean_vcoord_z_fixed_target`; rebuilt on every
-      !! start, not restart state. Every other coordinate is a no-op (`source = 1` from
-      !! `multilayer_state_init`).
-      !!
-      !! **Seams.** The outermost face of each twin needs a cell beyond the array, so a face halo
-      !! exchange (integer -> real -> integer, exact below 2**53) fills it from its owner.
-      !!
-      !! **Ordering.** As `configure_ocean_k_top`: after the cavity draft,
-      !! `configure_ocean_bt_split` and the periodic/halo pass, BEFORE `ocean_state_enter_data`.
+      !! Fill `ms%k_bot` / `k_bot_u` / `k_bot_v`: the index of the first LIVE layer counting UP from
+      !! the bed, which every bed-side consumer reads instead of `1`. Mirror of
+      !! `configure_ocean_k_top`. Under `vcoord_type = "z_fixed"`, columns shallower than the
+      !! nominal stack carry inert fillers above the bed, so `k = 1` can be a filler. Unlike
+      !! `k_top`, NOT gated on a cavity. Static: read once at `eta = 0` from
+      !! `ocean_vcoord_z_fixed_target`; rebuilt on every start, not restart state. Other coordinates
+      !! are a no-op (`source = 1`). The outermost face of each twin needs a cell beyond the array,
+      !! filled by a face halo exchange (integer -> real -> integer, exact below 2**53). Ordering:
+      !! as `configure_ocean_k_top`.
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: compute_rank
@@ -567,26 +542,15 @@ contains
 
    module subroutine configure_ocean_closed_faces(cfg, ocean_state, grid, compute_rank, ierr)
       !! Build the static partial-step z-level FACE-CLOSURE mask (`[vcoord] zfixed_closed_faces`;
-      !! Adcroft, Hill & Marshall 1997; Losch 2008 §2.1 for the ice-shelf cavity).
-      !!
-      !! Under `z_fixed`, a layer that is a filler (`zstar_h_min`, `<= H_VANISHED`) on EITHER side
-      !! of a face would leave that face open, and the FV pressure gradient across the staircase
-      !! drives spurious flow from rest, whatever the filler thickness. Such a face is a WALL for
-      !! that layer: no normal flux, free-slip.
-      !!
-      !! Fills `metrics%open_u/open_v` once, from the `eta = 0` target (`ocean_vcoord_eta0_target`),
-      !! the same kernel the ALE regrid uses. The mask is static: bed and draft are static, and
-      !! `eta` is absorbed by the first live layer.
-      !!
-      !! `zstar_full` (fine z-level zone over a terrain-following coarse zone) and `zstar` (MOM6 z*)
-      !! reuse the same mask and consumers. They close FILLER faces only.
-      !!
-      !! Also seeds `dy_cu_bt` / `dx_cv_bt` with the OPEN-depth fraction, so the barotropic solve
-      !! sees the closed layers; `ocean_porous_refresh` overwrites this every outer step.
-      !!
-      !! **Ordering.** After `configure_ocean_cavity`, `configure_ocean_bt_split`, the land mask and
-      !! the periodic/halo pass (the target uses ghost-filled `bt_H_ref` and `z_top`), and BEFORE
-      !! `ocean_state_enter_data`, which copies in what this fills.
+      !! Adcroft, Hill & Marshall 1997; Losch 2008 §2.1 for the ice-shelf cavity). Under `z_fixed`,
+      !! a face with a filler layer (`zstar_h_min`, `<= H_VANISHED`) on EITHER side must be closed:
+      !! left open, the FV pressure gradient across the staircase drives spurious flow from rest. A
+      !! closed face is a free-slip WALL for that layer (no normal flux). Fills
+      !! `metrics%open_u/open_v` once from the `eta = 0` target (`ocean_vcoord_eta0_target`).
+      !! `zstar_full` and `zstar` reuse the mask and close FILLER faces only. Also seeds `dy_cu_bt`
+      !! / `dx_cv_bt` with the OPEN-depth fraction (`ocean_porous_refresh` overwrites it each outer
+      !! step). Ordering: after the cavity, `configure_ocean_bt_split`, the land mask and the
+      !! periodic/halo pass (ghost-filled `bt_H_ref`, `z_top`); BEFORE `ocean_state_enter_data`.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -852,21 +816,13 @@ contains
 
    module subroutine refuse_open_zfixed_staircase(ocean_state, grid, ierr)
       !! The `zfixed_closed_faces = .false.` leg of `configure_ocean_closed_faces`: refuse
-      !! `vcoord_type = "z_fixed"` with OPEN staircase faces over a STEPPED bed.
-      !!
-      !! A face where the two columns' bed falls in different nominal `z_fixed` layers pairs a
-      !! live layer with a bed filler. Left open, the FV pressure gradient across that step
-      !! drives `|rho'|*g*dz_step/(rho0*dx)` out of rest whatever the filler thickness (on the
-      !! 1-degree Southern Ocean: non-finite in `post_bt` within a few steps), so the
-      !! combination fails loud here.
-      !!
-      !! A flat or step-free bed is ACCEPTED untouched (no state written), and so is every
-      !! coordinate but `z_fixed`. Top-side (ice-draft) steps are not counted.
-      !!
-      !! MPI: each rank counts its OWNED faces off the same GHOST-FILLED `bt_H_ref` / `z_top`
-      !! the mask builder reads (a tile-seam step is seen by exactly one rank) and the count is
-      !! summed over the compute communicator, so every rank decides alike. Every early return
-      !! is on rank-uniform state, so all ranks reach the collective or none does.
+      !! `vcoord_type = "z_fixed"` with OPEN staircase faces over a STEPPED bed. A face where the
+      !! two columns' bed falls in different nominal layers pairs a live layer with a bed filler;
+      !! left open, the pressure gradient across that step drives flow from rest whatever the filler
+      !! thickness, so this fails loud. A flat or step-free bed is accepted untouched, as is every
+      !! other coordinate. Top-side (ice-draft) steps are not counted. MPI: each rank counts its
+      !! OWNED faces off the ghost-filled `bt_H_ref` / `z_top`, summed over the compute
+      !! communicator, so all ranks decide alike; early returns are rank-uniform.
       type(ocean_state_t), intent(in) :: ocean_state
       type(hgrid_t), intent(in) :: grid
       integer, intent(out), optional :: ierr
