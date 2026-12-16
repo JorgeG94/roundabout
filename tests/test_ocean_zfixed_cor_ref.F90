@@ -1,109 +1,27 @@
-!! THE CLOSED-FACE Coriolis-reference gate: `[vcoord]
-!! zfixed_closed_faces` under `VCOORD_Z_FIXED`, with ROTATION, on the
-!! `pred_corr` outer split.
+!! Closed-face Coriolis-reference gate: `[vcoord] zfixed_closed_faces` under `VCOORD_Z_FIXED`,
+!! with rotation, on the `pred_corr` outer split. `test_ocean_cor_ref_seiche` is all-open (depth
+!! means coincide when phi = 1) and `test_ocean_zfixed_bt_seiche` runs at f = 0, so neither
+!! sees this.
 !!
-!! ### Why this test exists, given the two tests either side of it
+!! The defect: a closed layer carries zero velocity but a nonzero `h_face`, so the full-column depth
+!! mean of `u_av` is phi_u * ubar_open. `subtract_fast_cor_ref` then removes f*phi_v*vbar where it
+!! must remove f*vbar: a forcing proportional to the barotropic velocity, an amplifier not a seed.
 !!
-!! `tests/test_ocean_cor_ref_seiche.F90` already guards the `pred_corr`
-!! barotropic Coriolis reference — and it CANNOT see the defect this
-!! file exists for, because it is ALL-OPEN.  With `φ ≡ 1` a full-column
-!! depth mean and an open-column depth mean are the same number, so
-!! `set_cor_ref_velocity` omitting the closed-face weights is invisible
-!! there.  `tests/test_ocean_zfixed_bt_seiche.F90` has the staircase and
-!! the mask but runs at `f = 0`, and the residual this guards carries a
-!! factor `f`: it is dead in that case too.  The defect needed BOTH —
-!! closed faces AND rotation — and so needs a third case.
+!!   * `cor_ref_is_open_column_mean`: `set_cor_ref_velocity(..., from_u_av=.true.)` equals the
+!!     open-weighted depth mean to a derived round-off bound. The open and full means must differ
+!!     on this column, so an all-open column cannot pass vacuously.
+!!   * `bt_coriolis_residual_is_roundoff`: on a state exactly barotropic on the open layers, both
+!!     branches of `set_cor_ref_velocity` must give the same reference, so the removed forcing
+!!     matches. The residual is the spurious acceleration; it must be round-off.
+!!   * `rotating_staircase_no_growth`: closed rotating basin (no forcing, mixing or walls-off;
+!!     diagonal ledge so phi_u /= phi_v), production solid walls. KE+PE must not grow under
+!!     `pred_corr`, against the derived bar `1 + omega*dt_inner/2` (`ENERGY_NONINCREASE_BAR`).
+!!   * `unmasked_walls_documents_growth`: the same basin with walls unmasked (`[ocean.bc]
+!!     mask_wall_velocity = false`) must grow, so the bar above is shown to be reachable.
 !!
-!! ### The defect, stated
-!!
-!! A CLOSED layer carries exactly zero velocity (`mask_layer_velocities`)
-!! but a NON-ZERO `h_face`.  Writing
-!! `φ_u = Σ_k h_face·open_u / Σ_k h_face` for the open fraction of a
-!! u-face, a FULL-column depth mean of `u_av` returns
-!!
-!! ```
-!! Σ_k u_av·h_face / Σ_k h_face  =  φ_u · [ Σ_k u_av·h_face·open / Σ_k h_face·open ]
-!!                               =  φ_u · ū_open
-!! ```
-!!
-!! while the fast loop integrates its live `(ζ+f)·v̄ − ∇KE` on
-!! `bt_ubt = ū_open` and `F_bt` is the OPEN-weighted mean of the slow
-!! `cor%pv_flux_*`.  `subtract_fast_cor_ref` then removes `f·φ_v·v̄`
-!! where it must remove `f·v̄`, leaving
-!!
-!! ```
-!! Δa_u = + f·(1 − φ_v)·v̄ ,        Δa_v = − f·(1 − φ_u)·ū
-!! ```
-!!
-!! forcing EVERY barotropic substep **proportionally to the barotropic
-!! velocity itself** — an amplifier, not a seed, which is why the answer
-!! is exponential and why `f` appears steeply.  On a partial-step face
-!! `φ` is O(0.5), not O(1 − 1e-4).
-!!
-!! ### The four assertions, and what each one gates
-!!
-!! **`cor_ref_is_open_column_mean`** — the DIRECT statement, on a
-!! hand-built column with a known mask: `cor_ref_u` from
-!! `set_cor_ref_velocity(..., from_u_av = .true.)` must equal
-!! `Σ_k h_face·open·u_av / Σ_k h_face·open` to a DERIVED round-off bound
-!! — and it asserts in the same breath that the open and full means
-!! DIFFER on this column, so a future all-open column cannot make it
-!! pass vacuously.  Measured: `1.1111111111111E-02` (correct) against
-!! `1.0000000000000E-02` (the full-column answer) on the same column.
-!!
-!! **`bt_coriolis_residual_is_roundoff`** — the MECHANISM, in its own
-!! units.  On a state that is EXACTLY barotropic on the open layers the
-!! two branches of `set_cor_ref_velocity` must produce the same
-!! reference, so `subtract_fast_cor_ref` must remove the same forcing
-!! either way; the difference IS the spurious acceleration the substep
-!! then integrates.  Measured: `2.500E-07 m/s²` before the fix —
-!! matching the derived `f·(1−φ)·V = 2e-4 · 0.25 · 5e-3` to four figures
-!! — against a `5.7E-20` round-off bound after it.
-!!
-!! Those two gate the reference.  The next two gate the ENERGY of the
-!! closed-face rotating basin over a real run:
-!!
-!! **`rotating_staircase_no_growth`** — the integration case (closed
-!! rotating basin, no wind, drag, viscosity, tracer diffusion, vertical
-!! mixing or thermodynamics, uniform density, diagonal bed-layer ledge
-!! so `φ_u ≠ φ_v`) with PRODUCTION solid walls, asserting that `KE + PE`
-!! does not grow over `N_GATE_STEPS` outer steps under `pred_corr` —
-!! against a DERIVED bar of `1 + ω·dt_inner/2 = 1.023` (see
-!! `ENERGY_NONINCREASE_BAR`).
-!!
-!! **`unmasked_walls_documents_growth`** — the SAME basin with the
-!! solid walls left unmasked, which is what this file used to run and
-!! what a run gets with `[ocean.bc] mask_wall_velocity = false`.
-!! It asserts the energy DOES grow, so the bar above is shown to be
-!! reachable from this case rather than vacuous.
-!!
-!! ### The "second amplifier" this file used to report
-!!
-!! This file previously recorded a second `pred_corr` × closed-faces ×
-!! rotation amplifier on this basin (25x over 2000 steps with the
-!! reference fixed, 55x without; linear; dead at `f = 0`, with the mask
-!! all-open, and under `ssp_rk2`).  Localised, it is NOT a mode of the
-!! closed-face dynamics.  It lives entirely on the SOLID-WALL faces,
-!! which this basin never masked: `make_cartesian_metrics` leaves
-!! `wet_u = wet_v = 1` there unless asked, while a configured run masks
-!! them (`mask_wall_velocity` defaults ON).  An unmasked wall face
-!! carries a layer velocity that moves no mass (continuity zeroes the
-!! wall flux) and whose depth mean the BT fold resets every stage — but
-!! whose BAROCLINIC part nothing restores under `pred_corr`, because the
-!! slow Coriolis reads `u_av`, and the transport renormaliser, which is
-!! the only writer of `u_av`, skips the wall faces.  So `u_av` there is
-!! the step-1 copy forever and the wall velocity never sees its own
-!! rotation: it integrates the layer Coriolis of its interior neighbour
-!! — made baroclinic by the closed bed layer — without bound.  Measured
-!! (gfortran, 4000 outer steps): total `KE+PE` x1783 while the energy on
-!! the interior faces is x1.24; masked walls, x0.74 and x0.80.  The
-!! growth is polynomial, not modal: `(KE+PE) − 1` grows x13.7 from 1000
-!! to 2000 steps and x25 from 2000 to 4000, where a normal mode would
-!! give the square of the first factor for the doubled interval (x188).
-!! `ssp_rk2` evaluates the Coriolis on the prognostic, so the wall
-!! velocity rotates with its neighbour and stays bounded (7e-4 m/s).  `validate_config` now refuses the combination
-!! (`pred_corr` + `zfixed_closed_faces` + `mask_wall_velocity =
-!! .false.`).
+!! Unmasked wall faces move no mass, but their baroclinic part is never restored under `pred_corr`
+!! (the transport renormaliser skips them), so they integrate their interior neighbour's Coriolis
+!! without bound. `validate_config` refuses that combination.
 module test_ocean_zfixed_cor_ref
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -149,37 +67,14 @@ module test_ocean_zfixed_cor_ref
    real(wp), parameter :: H_NOM = 100.0_wp
    real(wp), parameter :: H_MIN = 1.0e-4_wp
    real(wp), parameter :: H0 = H_NOM*real(NZ, wp)
-      !! FLAT total depth (m) — `NZ` full nominal layers, so the `z_fixed`
-      !! target is exactly the live column, no fillers anywhere, and the
-      !! ALE regrid has nothing to move.  The bed-layer wall is a
-      !! DIAGONAL LEDGE imposed on `open_u`/`open_v` directly (see
-      !! `run_basin`) rather than implied by a stepped bathymetry.  Both
-      !! halves of that sentence are deliberate:
-      !!
-      !!   * the CLOSED layer must carry REAL water.  A layer closed
-      !!     because it is an inert `H_MIN = 1e-4` filler leaves
-      !!     `φ = Σ h·open / Σ h = 1 − 3e-7`, and the residual is `∝ (1−φ)`
-      !!     — it is unreachable there.  Here the closed layer is 100 m of
-      !!     water and `φ = 0.75`.  (On the real ISOMIP+ geometry the same
-      !!     thing happens through PARTIAL steps: a face with 100 m live on
-      !!     one side and a filler on the other contributes `h_face = 50 m`
-      !!     to the FULL sum and nothing to the open one.)
-      !!   * `φ_u` and `φ_v` must DIFFER, because the residual is
-      !!     `Δa_u = +f·(1−φ_v)·v̄` and `Δa_v = −f·(1−φ_u)·ū`; a spatially
-      !!     uniform `φ` retunes the inertial frequency instead of
-      !!     growing.  A DIAGONAL ledge gives the u-mask and the v-mask
-      !!     different column pairs all along it.
-      !!
-      !! A real stepped bed was tried first and REJECTED, measured: a
-      !! terraced `z_fixed` bathymetry carries an f-dependent,
-      !! `pred_corr`-only exponential mode of its own (e-folding ~430
-      !! outer steps at this `f` and `dt`), present in IDENTICAL strength
-      !! with and without the fix under test — 115x vs 123x over 2300
-      !! steps — so it swamps this signal and gates nothing.  Keeping the
-      !! bed FLAT removes it (ratio 0.97 at `f = 0`, and see the measured
-      !! table below) and leaves the mask as the only difference from
-      !! `test_ocean_cor_ref_seiche`, which is exactly what this file is
-      !! for.  That mode is a separate finding, not this one.
+      !! Flat total depth (m) with `NZ` full layers: the `z_fixed` target is the live column, with
+      !! no fillers. The bed-layer wall is a DIAGONAL LEDGE on `open_u`/`open_v` (see `run_basin`).
+      !! Required:
+      !!   * the CLOSED layer carries real water (100 m, phi = 0.75); a filler closed layer gives
+      !!     phi = 1 - 3e-7, where the residual is unreachable;
+      !!   * `phi_u` and `phi_v` must differ: a uniform phi only retunes the inertial frequency.
+      !! A stepped bed was rejected: its f-dependent `pred_corr`-only mode swamps the signal. A flat
+      !! bed removes it and leaves the mask as the only difference from `test_ocean_cor_ref_seiche`.
 
    real(wp), parameter :: F0 = 2.0e-4_wp
       !! f-plane Coriolis (1/s).  Deliberately stronger than Earth's, for
@@ -216,32 +111,14 @@ module test_ocean_zfixed_cor_ref
 
    real(wp), parameter :: ENERGY_NONINCREASE_BAR = &
                           1.0_wp + 0.5_wp*OMEGA_SEICHE*DT/real(N_INNER, wp)
-      !! Bar for `(KE+PE)_end / (KE+PE)_0` under `pred_corr`, DERIVED,
-      !! not fitted: `1 + ω·dt_inner/2 = 1.023`.
-      !!
-      !! The basin is closed, unforced and inviscid with uniform density,
-      !! so the continuous energy is exactly conserved and the only
-      !! discrete sources are the time schemes.  The slow Coriolis is the
-      !! MOM6 predictor-corrector: `u* = u + β·dt·L(u)`,
-      !! `u^{n+1} = u + dt·L(u*)` gives, for an oscillation at `ω`,
-      !! `G = 1 − βθ² + iθ` with `θ = ω·dt`, so
-      !!
-      !! ```
-      !! |G|² = 1 − (2β − 1)·θ² + β²·θ⁴  <  1   for  θ² < (2β − 1)/β²
-      !! ```
-      !!
-      !! which at `β = pc_be = 0.6` is `θ < 0.745`; here `θ = f·dt = 0.06`.
-      !! It cannot GROW anything.  The barotropic gravity wave lives in
-      !! the forward-backward substep, which is neutral (`c·dt_inner·√2/dx
-      !! = 0.66 < 2`) but conserves a MODIFIED energy, not `KE+PE`
-      !! itself: the two differ by the `u^n·∇η^{n+1}·dt_inner` cross
-      !! term, so the sampled `KE+PE` of a wave at `ω` oscillates about
-      !! the conserved value by up to `ω·dt_inner/2` of the energy it
-      !! carries.  The gravest seiche is the largest `ω` that holds a
-      !! finite share of this seed's energy, so `1 + ω·dt_inner/2` is
-      !! what a scheme that manufactures NOTHING can read (it reads 1.003
-      !! at 250 steps, inside it, then decays).  The seed is linear
-      !! (`V0/(f·L) = 3e-4`), so no nonlinear allowance is owed.
+      !! Bar for `(KE+PE)_end / (KE+PE)_0` under `pred_corr`, derived: `1 + omega*dt_inner/2`.
+      !! The basin is closed, unforced and inviscid with uniform density, so continuous energy is
+      !! conserved and only the time schemes add error. The `pred_corr` Coriolis predictor-corrector
+      !! has |G|^2 = 1 - (2 beta - 1) theta^2 + beta^2 theta^4 < 1 for theta^2 < (2 beta - 1)/beta^2
+      !! (theta = f dt = 0.06, beta = 0.6), so it cannot grow energy. The barotropic wave is neutral
+      !! under the forward-backward substep but conserves a modified energy, so the sampled KE+PE of
+      !! a wave at omega oscillates by up to omega*dt_inner/2 of its energy. The bar is what a
+      !! scheme that manufactures nothing can read. The seed is linear (`V0/(f L) = 3e-4`).
 
 contains
 
@@ -261,20 +138,15 @@ contains
    ! ---------------------------------------------------------------
 
    subroutine test_cor_ref_open_mean(error)
-      !! `set_cor_ref_velocity(..., from_u_av = .true.)` — the
-      !! `pred_corr` branch — must return the OPEN-column depth mean of
-      !! `u_av_layer`, not the full-column one.
+      !! `set_cor_ref_velocity(..., from_u_av = .true.)` (the `pred_corr` branch) must return the
+      !! OPEN-column depth mean of `u_av_layer`, not the full-column one.
       !!
-      !! One u-face column, `nz = 4`, layer 1 CLOSED but carrying 40 m of
-      !! real water: the MASK closes a face, not the thickness, so a test
-      !! whose closed layer was a `1e-4` filler could not see the defect
-      !! at all (`φ` would be `1 − 1e-6`).  The closed layer's `u_av` is
-      !! left at zero, which is where `mask_layer_velocities` leaves the
-      !! prognostic velocity it is the time-mean of.
+      !! One u-face column, `nz = 4`, layer 1 CLOSED but holding 40 m of real water: the mask closes
+      !! the face, not the thickness, so a filler-thickness closed layer could not expose it.
+      !! The closed layer's `u_av` is zero, as `mask_layer_velocities` leaves it.
       !!
-      !! Bound is DERIVED, never bit-zero: both sides are cancellations of
-      !! `nz` products and the compiler is free to contract `h*u` into an
-      !! FMA on one side and not the other.
+      !! Bound is DERIVED, not bit-zero: both sides are sums of `nz` products, and the compiler may
+      !! contract `h*u` into an FMA on one side only.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
@@ -384,32 +256,16 @@ contains
    ! ---------------------------------------------------------------
 
    subroutine test_bt_cor_residual(error)
-      !! The spurious barotropic acceleration itself, on a state where
-      !! the correct answer is EXACTLY zero.
+      !! The spurious barotropic acceleration itself, where the correct answer is exactly zero.
       !!
-      !! Take a column whose layer velocities are a pure barotropic
-      !! `(U0, V0)` on the OPEN layers and zero on the closed ones — i.e.
-      !! exactly what `mask_layer_velocities` leaves, and exactly a state
-      !! whose open-column depth mean is `(U0, V0)`.  Put the same field
-      !! in `u_av/v_av` (the `pred_corr` reference source) and in
-      !! `u_face_x/v_face_y` (from which `derive_bt_from_layers` builds
-      !! `bt_ubt/bt_vbt`).  Then the two branches of
-      !! `set_cor_ref_velocity` MUST agree: `pred_corr`'s depth mean of
-      !! `u_av` and `ssp_rk2`'s plain copy of `bt_ubt` are the same
-      !! number, `(U0, V0)`, and so `subtract_fast_cor_ref` must remove
-      !! the SAME forcing either way.
+      !! The layer velocities are a pure barotropic `(U0, V0)` on the open layers and zero on the
+      !! closed ones (what `mask_layer_velocities` leaves). The same field goes in `u_av/v_av` (the
+      !! `pred_corr` source) and `u_face_x/v_face_y` (for `derive_bt_from_layers`). Both branches of
+      !! `set_cor_ref_velocity` must agree, so `subtract_fast_cor_ref` removes the same forcing. The
+      !! difference of the two runs, `max|dF_bt_u|`, is the spurious acceleration `f*(1-phi_v)*V0`.
       !!
-      !! Running it both ways and differencing gives
-      !! `max|ΔF_bt_u|` = the spurious per-substep acceleration the
-      !! defect injects, in m/s² — which is `f·(1−φ_v)·V0` by the
-      !! derivation in the module docstring.  This is the amplifier
-      !! measured directly, and unlike an energy ratio it cannot be
-      !! swamped by anything else in the chain.
-      !!
-      !! Bound is DERIVED from the magnitude of the terms being
-      !! differenced, never bit-zero: `subtract_fast_cor_ref` evaluates
-      !! `(ζ+f)·v̄ − ∇KE` twice over the same stencil and the compiler may
-      !! contract differently in the two passes.
+      !! Bound is DERIVED from the terms differenced: `subtract_fast_cor_ref` evaluates
+      !! `(zeta+f)*vbar - grad KE` twice, and the compiler may contract the passes differently.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics
