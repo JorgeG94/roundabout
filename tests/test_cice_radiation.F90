@@ -24,7 +24,11 @@ module test_cice_radiation
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
-   use rdb_ice_params, only: ice_sw_params_t
+   use rdb_ice_params, only: ice_sw_params_t, ice_params_t, ice_params_default, ICE_CONSTANTS_ICEPACK
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
+   use test_cice_util, only: ice_test_objects
    use rdb_ice_rad_state, only: ice_rad_state_t, ICE_RAD_INIT_OK, ICE_RAD_INIT_BAD_EXTENT
    use rdb_ice_radiation, only: ice_sw_band_split, ice_step_radiation, ICE_RAD_OK, ICE_RAD_ERR_NOT_INIT, &
                                 ICE_RAD_ERR_NOT_CONFIGURED, ICE_RAD_ERR_SHAPE
@@ -54,10 +58,12 @@ module test_cice_radiation
    type :: fix_t
       !! Inputs of one radiation run plus the slot.
       integer :: nxp = 0, nyp = 0, ng = 0, nx = 0, ny = 0
-      real(wp), allocatable :: aicen(:, :, :), vicen(:, :, :), vsnon(:, :, :), tsfcn(:, :, :), sw(:, :)
-      integer(int32), allocatable :: ice_err(:, :)
+      type(ice_cice_state_t) :: cice
+         !! category state (`aicen, vicen, vsnon, Tsfcn`), `ice_err` and the parameters (`p%sw` = the albedo knobs)
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+         !! `work%sw_down` is the shortwave input
       type(ice_rad_state_t) :: rad
-      type(ice_sw_params_t) :: swp
    end type fix_t
 
 contains
@@ -92,50 +98,51 @@ contains
       integer(int64) :: s
       integer :: i, j, n, ierr
       real(wp) :: u, h
+      type(ice_params_t) :: p
 
       f%nxp = nxp
       f%nyp = nyp
       f%ng = ng
       f%nx = nxp + 2*ng
       f%ny = nyp + 2*ng
-      allocate (f%aicen(f%nx, f%ny, NC), f%vicen(f%nx, f%ny, NC), f%vsnon(f%nx, f%ny, NC), f%tsfcn(f%nx, f%ny, NC))
-      allocate (f%sw(f%nx, f%ny), f%ice_err(f%nx, f%ny))
-      f%ice_err = 0_int32
+      p = ice_params_default(ICE_CONSTANTS_ICEPACK, NC, NL, 1)
+      call ice_test_objects(f%cice, f%flux, f%work, f%nx, f%ny, ng, p, ierr)
+      if (ierr /= 0) error stop "fix_make: object build refused"
       s = lcg_next(seed)
       do j = 1, f%ny
          do i = 1, f%nx
             s = lcg_next(s)
             u = lcg_unit(s)
-            f%sw(i, j) = merge(0.0_wp, 400.0_wp*lcg_unit(lcg_next(s)), u < 0.08_wp)
+            f%work%sw_down(i, j) = merge(0.0_wp, 400.0_wp*lcg_unit(lcg_next(s)), u < 0.08_wp)
             do n = 1, NC
                s = lcg_next(s)
                u = lcg_unit(s)
                s = lcg_next(s)
                if (u < 0.2_wp) then
-                  f%aicen(i, j, n) = 0.0_wp
-                  f%vicen(i, j, n) = 0.0_wp
-                  f%vsnon(i, j, n) = 0.0_wp
+                  f%cice%aicen(i, j, n) = 0.0_wp
+                  f%cice%vicen(i, j, n) = 0.0_wp
+                  f%cice%vsnon(i, j, n) = 0.0_wp
                else if (u < 0.25_wp) then
-                  f%aicen(i, j, n) = 5.0e-12_wp   ! below puny: counts as empty
-                  f%vicen(i, j, n) = 1.0e-12_wp
-                  f%vsnon(i, j, n) = 0.0_wp
+                  f%cice%aicen(i, j, n) = 5.0e-12_wp   ! below puny: counts as empty
+                  f%cice%vicen(i, j, n) = 1.0e-12_wp
+                  f%cice%vsnon(i, j, n) = 0.0_wp
                else
-                  f%aicen(i, j, n) = 0.02_wp + 0.2_wp*lcg_unit(s)
+                  f%cice%aicen(i, j, n) = 0.02_wp + 0.2_wp*lcg_unit(s)
                   s = lcg_next(s)
                   h = 0.05_wp + 5.0_wp*lcg_unit(s)**2
-                  f%vicen(i, j, n) = f%aicen(i, j, n)*h
+                  f%cice%vicen(i, j, n) = f%cice%aicen(i, j, n)*h
                   s = lcg_next(s)
-                  f%vsnon(i, j, n) = merge(0.0_wp, f%aicen(i, j, n)*0.6_wp*lcg_unit(s), lcg_unit(lcg_next(s)) < 0.33_wp)
+                  f%cice%vsnon(i, j, n) = merge(0.0_wp, f%cice%aicen(i, j, n)*0.6_wp*lcg_unit(s), lcg_unit(lcg_next(s)) < 0.33_wp)
                end if
                s = lcg_next(s)
-               f%tsfcn(i, j, n) = -25.0_wp*lcg_unit(s)*merge(1.0_wp, 0.1_wp, lcg_unit(lcg_next(s)) < 0.7_wp)
+               f%cice%Tsfcn(i, j, n) = -25.0_wp*lcg_unit(s)*merge(1.0_wp, 0.1_wp, lcg_unit(lcg_next(s)) < 0.7_wp)
             end do
          end do
       end do
-      f%swp = ice_sw_params_t(albicev=0.86_wp, albicei=0.44_wp, albsnowv=0.98_wp, albsnowi=0.70_wp, ahmax=0.1_wp, &
-                              sw_redist=.true., sw_frac=0.9_wp, sw_dtemp=0.02_wp, sw_vis_frac=vis_frac)
+      f%cice%p%sw = ice_sw_params_t(albicev=0.86_wp, albicei=0.44_wp, albsnowv=0.98_wp, albsnowi=0.70_wp, ahmax=0.1_wp, &
+                                    sw_redist=.true., sw_frac=0.9_wp, sw_dtemp=0.02_wp, sw_vis_frac=vis_frac)
       call f%rad%init(f%nx, f%ny, NC, NL, ierr)
-      call f%rad%configure(f%swp%ahmax, SNOWPATCH)
+      call f%rad%configure(f%cice%p%sw%ahmax, SNOWPATCH)
       f%rad%alvn = SENT; f%rad%alin = SENT
       f%rad%fswsfcn = SENT; f%rad%fswintn = SENT; f%rad%fswthrun = SENT
       f%rad%Iswabsn = SENT
@@ -151,22 +158,25 @@ contains
       ie = f%ng + f%nxp
       js = f%ng + 1
       je = f%ng + f%nyp
-      !$acc enter data copyin(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      call f%cice%enter_data()
+      call f%work%enter_data()
       call f%rad%enter_data()
-      call ice_step_radiation(f%rad, f%swp, is, ie, js, je, f%nx, f%ny, NC, NL, &
-                              f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
+      call ice_step_radiation(f%rad, f%cice, f%work, is, ie, js, je, ierr)
       if (ierr /= ICE_RAD_OK) error stop "fix_run: ice_step_radiation refused"
       !$acc update self(f%rad%alvn, f%rad%alin)
       !$acc update self(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%Iswabsn)
-      !$acc update self(f%rad%alv_ai, f%rad%ali_ai, f%rad%errn, f%ice_err)
+      !$acc update self(f%rad%alv_ai, f%rad%ali_ai, f%rad%errn, f%cice%ice_err)
       call f%rad%exit_data()
-      !$acc exit data delete(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      call f%work%exit_data()
+      call f%cice%exit_data()
    end subroutine fix_run
 
    subroutine fix_free(f)
       type(fix_t), intent(inout) :: f
       call f%rad%destroy()
-      deallocate (f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      call f%work%destroy()
+      call f%flux%destroy()
+      call f%cice%destroy()
    end subroutine fix_free
 
    subroutine ref_cell(f, i, j, n, alvn, alin, fsfc, fint, fthru, isw)
@@ -181,13 +191,13 @@ contains
       fint = 0.0_wp
       fthru = 0.0_wp
       isw = 0.0_wp
-      a = f%aicen(i, j, n)
+      a = f%cice%aicen(i, j, n)
       if (a <= ICE_SW_PUNY) return
-      hi = f%vicen(i, j, n)/a
-      hs = f%vsnon(i, j, n)/a
-      call ice_albedos_ccsm3(hi, hs, f%tsfcn(i, j, n), f%swp%albicev, f%swp%albicei, f%swp%albsnowv, f%swp%albsnowi, &
-                             ice_albedo_fhtan(f%swp%ahmax), SNOWPATCH, vi, ii, vs, is_, as, alvn, alin)
-      call ice_sw_band_split(f%sw(i, j), f%swp%sw_vis_frac, swv, swn)
+      hi = f%cice%vicen(i, j, n)/a
+      hs = f%cice%vsnon(i, j, n)/a
+      call ice_albedos_ccsm3(hi, hs, f%cice%Tsfcn(i, j, n), f%cice%p%sw%albicev, f%cice%p%sw%albicei, f%cice%p%sw%albsnowv, f%cice%p%sw%albsnowi, &
+                             ice_albedo_fhtan(f%cice%p%sw%ahmax), SNOWPATCH, vi, ii, vs, is_, as, alvn, alin)
+      call ice_sw_band_split(f%work%sw_down(i, j), f%cice%p%sw%sw_vis_frac, swv, swn)
       call ice_absorbed_ccsm3(NL, hi, as, swv, swn, vi, ii, vs, is_, fsfc, fint, fthru, isw)
    end subroutine ref_cell
 
@@ -412,40 +422,41 @@ contains
       !! The host shim refuses (ierr /= 0, nothing runs, outputs untouched) an uninitialised slot, an
       !! unconfigured slot and extents that differ from the slot's.
       type(error_type), allocatable, intent(out) :: error
-      type(fix_t) :: f
+      type(fix_t) :: f, g
       type(ice_rad_state_t) :: dead
+      type(ice_cice_state_t) :: cice_l
+      type(ice_flux_t) :: flux_l
+      type(ice_step_work_t) :: work_l
+      type(ice_params_t) :: p
       integer :: ierr
-      integer(int32) :: e0(4, 3)
-      real(wp) :: a(4, 3, NC), sw(4, 3)
 
-      a = 0.1_wp
-      sw = 100.0_wp
-      e0 = 0_int32
-      call ice_step_radiation(dead, f%swp, 1, 4, 1, 3, 4, 3, NC, NL, a, a, a, a, sw, e0, ierr)
+      call fix_make(f, 5, 4, 1, 3_int64, 0.52_wp)
+      call ice_step_radiation(dead, f%cice, f%work, 1, 4, 1, 3, ierr)
       call check(error, ierr, ICE_RAD_ERR_NOT_INIT, "uninitialised slot refused")
       if (allocated(error)) return
-      call fix_make(f, 5, 4, 1, 3_int64, 0.52_wp)
       f%rad%configured = .false.
-      call ice_step_radiation(f%rad, f%swp, 2, 6, 2, 5, f%nx, f%ny, NC, NL, f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, &
-                              f%ice_err, ierr)
+      call ice_step_radiation(f%rad, f%cice, f%work, 2, 6, 2, 5, ierr)
       call check(error, ierr, ICE_RAD_ERR_NOT_CONFIGURED, "unconfigured slot refused")
       if (allocated(error)) return
-      call f%rad%configure(f%swp%ahmax, SNOWPATCH)
-      block
-         real(wp), allocatable :: b(:, :, :), w(:, :)
-         integer(int32), allocatable :: ee(:, :)
-         allocate (b(f%nx + 1, f%ny, NC), w(f%nx + 1, f%ny), ee(f%nx + 1, f%ny))
-         b = 0.1_wp; w = 1.0_wp; ee = 0_int32
-         call ice_step_radiation(f%rad, f%swp, 2, 6, 2, 5, f%nx + 1, f%ny, NC, NL, b, b, b, b, w, ee, ierr)
-         call check(error, ierr, ICE_RAD_ERR_SHAPE, "nx different from the slot refused")
-         if (allocated(error)) return
-      end block
-      call ice_step_radiation(f%rad, f%swp, 2, 6, 2, 5, f%nx, f%ny, NC, NL - 1, f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, &
-                              f%ice_err, ierr)
+      call f%rad%configure(f%cice%p%sw%ahmax, SNOWPATCH)
+      ! a state one cell wider than the slot
+      call fix_make(g, 6, 4, 1, 3_int64, 0.52_wp)
+      call ice_step_radiation(f%rad, g%cice, g%work, 2, 6, 2, 5, ierr)
+      call check(error, ierr, ICE_RAD_ERR_SHAPE, "nx different from the slot refused")
+      if (allocated(error)) return
+      call fix_free(g)
+      ! a state with one layer fewer than the slot
+      p = ice_params_default(ICE_CONSTANTS_ICEPACK, NC, NL - 1, 1)
+      call ice_test_objects(cice_l, flux_l, work_l, f%nx, f%ny, f%ng, p, ierr)
+      call check(error, ierr, 0, "object build for the layer mismatch")
+      if (allocated(error)) return
+      call ice_step_radiation(f%rad, cice_l, work_l, 2, 6, 2, 5, ierr)
       call check(error, ierr, ICE_RAD_ERR_SHAPE, "nilyr different from the slot refused")
       if (allocated(error)) return
-      call ice_step_radiation(f%rad, f%swp, 2, 9, 2, 5, f%nx, f%ny, NC, NL, f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, &
-                              f%ice_err, ierr)
+      call work_l%destroy()
+      call flux_l%destroy()
+      call cice_l%destroy()
+      call ice_step_radiation(f%rad, f%cice, f%work, 2, 9, 2, 5, ierr)
       call check(error, ierr, ICE_RAD_ERR_SHAPE, "cell range outside the grid refused")
       if (allocated(error)) return
       call check(error, all(f%rad%alvn == SENT) .and. all(f%rad%errn == ESENT), .true., "a refused call leaves the slot untouched")
@@ -474,12 +485,12 @@ contains
          do n = 1, NC
             do j = f%ng + 1, f%ng + f%nyp
                do i = f%ng + 1, f%ng + f%nxp
-                  if (f%aicen(i, j, n) <= ICE_SW_PUNY) cycle
+                  if (f%cice%aicen(i, j, n) <= ICE_SW_PUNY) cycle
                   nice = nice + 1
-                  call ice_sw_band_split(f%sw(i, j), VF(iv), swv, swn)
+                  call ice_sw_band_split(f%work%sw_down(i, j), VF(iv), swv, swn)
                   refl = swv*f%rad%alvn(i, j, n) + swn*f%rad%alin(i, j, n)
-                  sc = max(f%sw(i, j), 1.0_wp)
-                  resid = f%sw(i, j) - refl - f%rad%fswsfcn(i, j, n) - f%rad%fswintn(i, j, n) - f%rad%fswthrun(i, j, n)
+                  sc = max(f%work%sw_down(i, j), 1.0_wp)
+                  resid = f%work%sw_down(i, j) - refl - f%rad%fswsfcn(i, j, n) - f%rad%fswintn(i, j, n) - f%rad%fswthrun(i, j, n)
                   if (.not. ieee_is_finite(resid)) then
                      call test_failed(error, "non-finite closure residual")
                      return
@@ -496,7 +507,7 @@ contains
                         call test_failed(error, "near-IR-only forcing must not penetrate")
                         return
                      end if
-                     wb = abs(f%rad%fswsfcn(i, j, n) - f%sw(i, j)*(1.0_wp - f%rad%alin(i, j, n)))/sc
+                     wb = abs(f%rad%fswsfcn(i, j, n) - f%work%sw_down(i, j)*(1.0_wp - f%rad%alin(i, j, n)))/sc
                      if (.not. ieee_is_finite(wb)) then
                         call test_failed(error, "non-finite band residual")
                         return
@@ -505,7 +516,7 @@ contains
                   end if
                   if (VF(iv) == 1.0_wp) then
                      wb = abs(f%rad%fswsfcn(i, j, n) + f%rad%fswintn(i, j, n) + f%rad%fswthrun(i, j, n) &
-                              - f%sw(i, j)*(1.0_wp - f%rad%alvn(i, j, n)))/sc
+                              - f%work%sw_down(i, j)*(1.0_wp - f%rad%alvn(i, j, n)))/sc
                      if (.not. ieee_is_finite(wb)) then
                         call test_failed(error, "non-finite band residual")
                         return
@@ -543,9 +554,9 @@ contains
 
       call fix_make(f, 8, 6, 2, 77_int64, 0.52_wp)
       ! force three whole cells ice-free
-      f%aicen(3, 3, :) = 0.0_wp
-      f%aicen(4, 4, :) = 0.0_wp
-      f%aicen(5, 5, :) = 3.0e-12_wp
+      f%cice%aicen(3, 3, :) = 0.0_wp
+      f%cice%aicen(4, 4, :) = 0.0_wp
+      f%cice%aicen(5, 5, :) = 3.0e-12_wp
       call fix_run(f)
       worst = 0.0_wp
       nempty = 0
@@ -555,12 +566,12 @@ contains
             ncell = ncell + 1
             v1 = 0.0_wp; v3 = 0.0_wp
             do n = 1, NC
-               if (f%aicen(i, j, n) > ICE_SW_PUNY) then
-                  v1 = v1 + f%rad%alvn(i, j, n)*f%aicen(i, j, n)
-                  v3 = v3 + f%rad%alin(i, j, n)*f%aicen(i, j, n)
+               if (f%cice%aicen(i, j, n) > ICE_SW_PUNY) then
+                  v1 = v1 + f%rad%alvn(i, j, n)*f%cice%aicen(i, j, n)
+                  v3 = v3 + f%rad%alin(i, j, n)*f%cice%aicen(i, j, n)
                end if
             end do
-            if (all(f%aicen(i, j, :) <= ICE_SW_PUNY)) then
+            if (all(f%cice%aicen(i, j, :) <= ICE_SW_PUNY)) then
                nempty = nempty + 1
                if (f%rad%alv_ai(i, j) /= 0.0_wp .or. f%rad%ali_ai(i, j) /= 0.0_wp) then
                   call test_failed(error, "ice-free cell must aggregate to exactly 0")
@@ -602,7 +613,7 @@ contains
       do n = 1, NC
          do j = f%ng + 1, f%ng + f%nyp
             do i = f%ng + 1, f%ng + f%nxp
-               if (f%aicen(i, j, n) > ICE_SW_PUNY) cycle
+               if (f%cice%aicen(i, j, n) > ICE_SW_PUNY) cycle
                nemp = nemp + 1
                if (f%rad%alvn(i, j, n) /= ICE_ALBOCN .or. f%rad%alin(i, j, n) /= ICE_ALBOCN) bad = bad + 1
                if (f%rad%fswsfcn(i, j, n) /= 0.0_wp .or. f%rad%fswintn(i, j, n) /= 0.0_wp &
@@ -622,7 +633,7 @@ contains
 
       ! zero incoming shortwave: every absorbed flux exactly zero, albedos still those of the state
       call fix_make(f, 7, 5, 1, 6_int64, 0.52_wp)
-      f%sw = 0.0_wp
+      f%work%sw_down = 0.0_wp
       call fix_run(f)
       bad = 0
       do n = 1, NC
@@ -664,12 +675,12 @@ contains
       base_f = f%rad%fswsfcn
       base_a = f%rad%alv_ai
       base_e = f%rad%errn
-      call check(error, all(f%ice_err(f%ng + 1:f%ng + f%nxp, f%ng + 1:f%ng + f%nyp) == 0_int32), .true., "clean run flags nothing")
+  call check(error, all(f%cice%ice_err(f%ng + 1:f%ng + f%nxp, f%ng + 1:f%ng + f%nyp) == 0_int32), .true., "clean run flags nothing")
       if (allocated(error)) return
-      f%aicen(4, 4, 2) = nan
-      f%vicen(5, 3, 3) = nan
-      f%tsfcn(6, 5, 1) = nan
-      f%sw(7, 6) = nan
+      f%cice%aicen(4, 4, 2) = nan
+      f%cice%vicen(5, 3, 3) = nan
+      f%cice%Tsfcn(6, 5, 1) = nan
+      f%work%sw_down(7, 6) = nan
       f%rad%fswsfcn = SENT
       f%rad%alv_ai = SENT
       f%rad%errn = ESENT
@@ -680,10 +691,10 @@ contains
          do i = f%ng + 1, f%ng + f%nxp
             p_cell = (i == 4 .and. j == 4) .or. (i == 5 .and. j == 3) .or. (i == 6 .and. j == 5) .or. (i == 7 .and. j == 6)
             if (p_cell) then
-               if (iand(f%ice_err(i, j), ICE_ERR_NONFINITE) == 0_int32) bad = bad + 1
+               if (iand(f%cice%ice_err(i, j), ICE_ERR_NONFINITE) == 0_int32) bad = bad + 1
                nflag = nflag + 1
             else
-               if (f%ice_err(i, j) /= 0_int32) bad = bad + 1
+               if (f%cice%ice_err(i, j) /= 0_int32) bad = bad + 1
                if (f%rad%alv_ai(i, j) /= base_a(i, j)) bad = bad + 1
             end if
             do n = 1, NC
@@ -735,7 +746,7 @@ contains
                       .or. f%rad%errn(i, j, n) /= ESENT) bad = bad + 1
                   if (any(f%rad%Iswabsn(i, j, n, :) /= SENT)) bad = bad + 1
                   if (n == 1) then
-                     if (f%rad%alv_ai(i, j) /= SENT .or. f%rad%ali_ai(i, j) /= SENT .or. f%ice_err(i, j) /= 0_int32) &
+                     if (f%rad%alv_ai(i, j) /= SENT .or. f%rad%ali_ai(i, j) /= SENT .or. f%cice%ice_err(i, j) /= 0_int32) &
                         bad = bad + 1
                   end if
                   cycle
@@ -759,14 +770,14 @@ contains
                if (n == NC) then
                   v1 = 0.0_wp; v3 = 0.0_wp
                   do k = 1, NC
-                     if (f%aicen(i, j, k) > ICE_SW_PUNY) then
+                     if (f%cice%aicen(i, j, k) > ICE_SW_PUNY) then
                         call ref_cell(f, i, j, k, av, ai, fsfc, fint, fthru, isw)
-                        v1 = v1 + av*f%aicen(i, j, k)
-                        v3 = v3 + ai*f%aicen(i, j, k)
+                        v1 = v1 + av*f%cice%aicen(i, j, k)
+                        v3 = v3 + ai*f%cice%aicen(i, j, k)
                      end if
                   end do
                   if (.not. (close_to(f%rad%alv_ai(i, j), v1, RTOL) .and. close_to(f%rad%ali_ai(i, j), v3, RTOL) &
-                             .and. f%ice_err(i, j) == 0_int32)) bad = bad + 1
+                             .and. f%cice%ice_err(i, j) == 0_int32)) bad = bad + 1
                end if
             end do
          end do
@@ -808,13 +819,13 @@ contains
             g = merge(gi(:, c), gc(:, c), set == 1)
             sp = merge(0.02_wp, 0.005_wp, set == 1)
             call fix_make(f, 1, 1, 0, 1_int64, 0.52_wp)
-            f%swp%albicev = g(1); f%swp%albicei = g(2); f%swp%albsnowv = g(3); f%swp%albsnowi = g(4); f%swp%ahmax = g(5)
-            f%sw(1, 1) = g(6)
-            f%aicen(1, 1, :) = g(7:11)
-            f%vicen(1, 1, :) = g(12:16)
-            f%vsnon(1, 1, :) = g(17:21)
-            f%tsfcn(1, 1, :) = g(22:26)
-            call f%rad%configure(f%swp%ahmax, sp)
+            f%cice%p%sw%albicev = g(1); f%cice%p%sw%albicei = g(2); f%cice%p%sw%albsnowv = g(3); f%cice%p%sw%albsnowi = g(4); f%cice%p%sw%ahmax = g(5)
+            f%work%sw_down(1, 1) = g(6)
+            f%cice%aicen(1, 1, :) = g(7:11)
+            f%cice%vicen(1, 1, :) = g(12:16)
+            f%cice%vsnon(1, 1, :) = g(17:21)
+            f%cice%Tsfcn(1, 1, :) = g(22:26)
+            call f%rad%configure(f%cice%p%sw%ahmax, sp)
             call fix_run(f)
             do n = 1, NC
                got(27 + n - 1) = f%rad%alvn(1, 1, n)
@@ -854,20 +865,20 @@ contains
       integer :: k, i, j, n, r, bad, ierr
 
       call fix_make(f, 512, 512, 0, 4242_int64, 0.52_wp)
-      !$acc enter data copyin(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      call f%cice%enter_data()
+      call f%work%enter_data()
       call f%rad%enter_data()
-      call ice_step_radiation(f%rad, f%swp, 1, f%nx, 1, f%ny, f%nx, f%ny, NC, NL, &
-                              f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
+      call ice_step_radiation(f%rad, f%cice, f%work, 1, f%nx, 1, f%ny, ierr)
       if (ierr /= ICE_RAD_OK) error stop "throughput: refused"
       t0 = wall_seconds()
       do r = 1, NREP
-         call ice_step_radiation(f%rad, f%swp, 1, f%nx, 1, f%ny, f%nx, f%ny, NC, NL, &
-                                 f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err, ierr)
+         call ice_step_radiation(f%rad, f%cice, f%work, 1, f%nx, 1, f%ny, ierr)
       end do
       !$acc update self(f%rad%fswsfcn, f%rad%fswintn, f%rad%fswthrun, f%rad%alvn, f%rad%alin, f%rad%Iswabsn)
       t1 = wall_seconds()
       call f%rad%exit_data()
-      !$acc exit data delete(f%aicen, f%vicen, f%vsnon, f%tsfcn, f%sw, f%ice_err)
+      call f%work%exit_data()
+      call f%cice%exit_data()
       secs = (t1 - t0)
       write (output_unit, '(a,f10.4,a,es11.3,a)') "radiation driver (step + aggregate): ", secs/real(NREP, wp)*1.0e3_wp, &
          " ms/step, ", real(f%nx*f%ny*NC, wp)*real(NREP, wp)/secs, " cell-categories/s"

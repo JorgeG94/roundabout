@@ -38,10 +38,10 @@ module rdb_ice_sw_wiring
    !! `istat = -1`); a corrupt cell is flagged by the radiation aggregate in `ice_err` and
    !! therm1 then skips that cell whole.  `istat` is therm1's.  Neither may be read as "no
    !! shortwave".
-   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
-   use rdb_ice_dims, only: ICE_NTHX
-   use rdb_ice_params, only: ice_params_t, ice_sw_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_radiation, only: ice_step_radiation, ICE_RAD_OK
    use rdb_ice_therm1, only: ice_step_therm1
@@ -113,62 +113,33 @@ contains
       !$acc end data
    end subroutine ice_sw_thru_merge_impl
 
-   subroutine ice_step_sw_therm1(rad, swp, nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, sw_redist, zlvl, zlvs, &
-                                 sw_down, uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, &
-                                 tau_x, tau_y, aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                                 fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, thx, &
-                                 freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                                 melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, strair_x_T, strair_y_T, &
-                                 fbot, rside, wlat, ierr_n, ice_err, fswthru, fswthru_vis, ierr, istat)
+   subroutine ice_step_sw_therm1(rad, cice, flux, work, is, ie, js, je, dt, ierr, istat)
       !! Radiation -> therm1 -> transmitted-shortwave producer for the cells `is:ie, js:je` (module
-      !! header).  The arguments are `ice_step_therm1`'s with the five shortwave inputs replaced
-      !! by the radiation slot `rad` and the broadband `sw_down` [W/m2], plus the two cell
-      !! accumulators `fswthru, fswthru_vis` (ADDED to; zeroed once per step by `ice_flux_zero`).
-      !! Every array must be device-mapped; nothing is gathered to the host.
+      !! header), on the owning objects: `cice` (category state, parameters `cice%p`, error word),
+      !! `flux` (cell accumulators and per-category outputs, including the two ADDED-to
+      !! `fswthru, fswthru_vis`, zeroed once per step by `ice_flux_zero`), `work` (forcing, the
+      !! stress and basal-heat outputs, `zlvl, zlvs`, the broadband `sw_down` [W/m2]) and the
+      !! radiation slot `rad`.  The shortwave knobs and `sw_redist` are `cice%p%sw`.  The objects
+      !! are unpacked into the explicit-shape kernels by the two shims it calls and by the
+      !! producer call below.  Every object must be device-mapped; nothing is gathered to the host.
       !! `ierr /= ICE_RAD_OK` (radiation refused; therm1 NOT run, `istat = -1`) or `istat /= 0`
       !! (therm1 refused its configuration) is fatal for the step.
       type(ice_rad_state_t), intent(inout) :: rad
-      type(ice_sw_params_t), intent(in) :: swp
-      integer, intent(in) :: nx, ny, ncat, nilyr, nslyr, is, ie, js, je
-      real(wp), intent(in) :: dt, zlvl, zlvs
-      type(ice_params_t), intent(in) :: p
-      logical, intent(in) :: sw_redist
-      real(wp), intent(in) :: sw_down(nx, ny)
-      real(wp), intent(in) :: uatm(nx, ny), vatm(nx, ny), wind(nx, ny), potT(nx, ny), Qa(nx, ny), rhoa(nx, ny)
-      real(wp), intent(in) :: flw(nx, ny), fsnow(nx, ny), uvel(nx, ny), vvel(nx, ny), Tf(nx, ny), sst(nx, ny)
-      real(wp), intent(in) :: frzmlt(nx, ny), tau_x(nx, ny), tau_y(nx, ny)
-      real(wp), intent(in) :: aicen_init(nx, ny, ncat)
-      real(wp), intent(inout) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat), Tsfcn(nx, ny, ncat)
-      real(wp), intent(inout) :: qicen(nx, ny, ncat, nilyr), qsnon(nx, ny, ncat, nslyr)
-      real(wp), intent(in) :: sicen(nx, ny, ncat, nilyr)
-      real(wp), intent(inout) :: fresh(nx, ny), fsalt(nx, ny), fhocn(nx, ny), evap(nx, ny), fsens(nx, ny), flat(nx, ny)
-      real(wp), intent(inout) :: flwout(nx, ny), fswabs(nx, ny), meltt(nx, ny), meltb(nx, ny), congel(nx, ny), snoice(nx, ny)
-      real(wp), intent(inout) :: thx(nx, ny, ICE_NTHX), thxn(nx, ny, ncat, ICE_NTHX)
-      real(wp), intent(inout) :: freshn(nx, ny, ncat), fsaltn(nx, ny, ncat), fhocnn(nx, ny, ncat), evapn(nx, ny, ncat)
-      real(wp), intent(inout) :: fsensn(nx, ny, ncat), flatn(nx, ny, ncat), flwoutn(nx, ny, ncat), fswabsn(nx, ny, ncat)
-      real(wp), intent(inout) :: melttn(nx, ny, ncat), meltbn(nx, ny, ncat), congeln(nx, ny, ncat), snoicen(nx, ny, ncat)
-      real(wp), intent(inout) :: strairxn(nx, ny, ncat), strairyn(nx, ny, ncat), strair_x_T(nx, ny), strair_y_T(nx, ny)
-      real(wp), intent(inout) :: fbot(nx, ny), rside(nx, ny), wlat(nx, ny)
-      integer(int32), intent(inout) :: ierr_n(nx, ny, ncat), ice_err(nx, ny)
-      real(wp), intent(inout) :: fswthru(nx, ny), fswthru_vis(nx, ny)
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      integer, intent(in) :: is, ie, js, je
+      real(wp), intent(in) :: dt
       integer, intent(out) :: ierr, istat
 
       istat = -1
-      call ice_step_radiation(rad, swp, is, ie, js, je, nx, ny, ncat, nilyr, aicen, vicen, vsnon, Tsfcn, sw_down, &
-                              ice_err, ierr)
+      call ice_step_radiation(rad, cice, work, is, ie, js, je, ierr)
       if (ierr /= ICE_RAD_OK) return
-      call ice_sw_wiring_workspace_ensure(nx, ny, ncat, nslyr)
-      call ice_step_therm1(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, dt, p, sw_redist, zlvl, zlvs, &
-                           uatm, vatm, wind, potT, Qa, rhoa, flw, fsnow, uvel, vvel, Tf, sst, frzmlt, tau_x, tau_y, &
-                           aicen_init, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
-                           rad%fswsfcn, rad%fswintn, rad%fswthrun, rad%Iswabsn, sswabs_zero, &
-                           fresh, fsalt, fhocn, evap, fsens, flat, flwout, fswabs, meltt, meltb, congel, snoice, thx, &
-                           freshn, fsaltn, fhocnn, evapn, fsensn, flatn, flwoutn, fswabsn, &
-                           melttn, meltbn, congeln, snoicen, thxn, strairxn, strairyn, strair_x_T, strair_y_T, &
-                           fbot, rside, wlat, ierr_n, ice_err, istat)
+      call ice_sw_wiring_workspace_ensure(cice%nx, cice%ny, cice%ncat, cice%nslyr)
+      call ice_step_therm1(cice, flux, work, rad, sswabs_zero, is, ie, js, je, dt, istat)
       if (istat /= 0) return
-      call ice_sw_thru_merge_impl(nx, ny, ncat, is, ie, js, je, p%c%puny, aicen_init, rad%fswthrun, fswabsn, &
-                                  fswthru, fswthru_vis)
+      call ice_sw_thru_merge_impl(cice%nx, cice%ny, cice%ncat, is, ie, js, je, cice%p%c%puny, cice%aicen_init, &
+                                  rad%fswthrun, flux%fswabsn, flux%fswthru, flux%fswthru_vis)
    end subroutine ice_step_sw_therm1
 
 end module rdb_ice_sw_wiring

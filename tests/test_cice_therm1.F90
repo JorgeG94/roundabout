@@ -45,6 +45,11 @@ module test_cice_therm1
    use rdb_ice_basal_heat, only: ice_basal_heat_step, ice_frzmlt_bottom_lateral_cell
    use rdb_ice_flux, only: ice_flux_merge_impl
    use rdb_ice_thermo_shared, only: ICE_SFC_BULK, ICE_SFC_LINEAR
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use test_cice_util, only: ice_test_objects
    use rdb_ice_therm1, only: ice_step_therm1, ice_therm1_impl, ice_therm1_cell, ice_therm1_merge_impl
    use rdb_ice_bl99, only: ICE_NITERMAX, ICE_SW_FRAC, ICE_SW_DTEMP
    use rdb_ice_thickness, only: ICE_FERRMAX
@@ -72,27 +77,20 @@ module test_cice_therm1
    type :: world_t
       !! One test world: the arrays of `ice_step_therm1` at the ghost-less extent `(nx, ny, ncat, nilyr)`.
       integer :: nx = 0, ny = 0, ncat = 0, nilyr = 0, nslyr = 1, is = 1, ie = 0, js = 1, je = 0
-      type(ice_params_t) :: p
       logical :: sw_redist = .false.
       integer :: sfc_kind = ICE_SFC_BULK
       logical :: manual = .false.   !! run the four launches by hand (needed for `merge_puny`)
       real(wp) :: sf_0 = 0.0_wp, dsf_dT = 0.0_wp, dt = 900.0_wp, zlvl = 10.0_wp, zlvs = 10.0_wp
       real(wp) :: merge_puny = -1.0_wp   !! puny of the manual-path merge (the constants' value unless a test sets it)
-      real(wp), allocatable :: uatm(:, :), vatm(:, :), wind(:, :), potT(:, :), Qa(:, :), rhoa(:, :), &
-                               flw(:, :), fsnow(:, :), uvel(:, :), vvel(:, :), Tf(:, :), sst(:, :), frzmlt(:, :), &
-                               tau_x(:, :), tau_y(:, :), fresh(:, :), fsalt(:, :), fhocn(:, :), evap(:, :), fsens(:, :), &
-                               flat(:, :), flwout(:, :), fswabs(:, :), meltt(:, :), meltb(:, :), congel(:, :), snoice(:, :), &
-                               strair_x_T(:, :), strair_y_T(:, :), fbot(:, :), rside(:, :), wlat(:, :)
-      integer(int32), allocatable :: ice_err(:, :)
-      real(wp), allocatable :: aicen_init(:, :, :), aicen(:, :, :), vicen(:, :, :), vsnon(:, :, :), &
-                               Tsfcn(:, :, :), fswsfcn(:, :, :), fswintn(:, :, :), fswthrun(:, :, :), freshn(:, :, :), &
-                               fsaltn(:, :, :), fhocnn(:, :, :), evapn(:, :, :), fsensn(:, :, :), flatn(:, :, :), &
-                               flwoutn(:, :, :), fswabsn(:, :, :), melttn(:, :, :), meltbn(:, :, :), congeln(:, :, :), &
-                               snoicen(:, :, :), strairxn(:, :, :), strairyn(:, :, :)
-      real(wp), allocatable :: thx(:, :, :), thxn(:, :, :, :)
-      integer(int32), allocatable :: ierr_n(:, :, :)
-      real(wp), allocatable :: qicen(:, :, :, :), sicen(:, :, :, :), Iswabsn(:, :, :, :), &
-                               qsnon(:, :, :, :), Sswabsn(:, :, :, :)
+      type(ice_cice_state_t) :: cice
+         !! category state, `p` and the cell error word
+      type(ice_flux_t) :: flux
+      type(ice_step_work_t) :: work
+         !! forcing, the stress and the basal-heat outputs
+      type(ice_rad_state_t) :: rad
+         !! the shortwave inputs of therm1 (`fswsfcn, fswintn, fswthrun, Iswabsn`)
+      real(wp), allocatable :: Sswabsn(:, :, :, :)
+         !! snow shortwave absorption the caller owns
    end type world_t
 
 contains
@@ -121,6 +119,8 @@ contains
    subroutine world_alloc(w, nx, ny, ncat, nilyr, set)
       type(world_t), intent(inout) :: w
       integer, intent(in) :: nx, ny, ncat, nilyr, set
+      type(ice_params_t) :: p
+      integer :: ierr
 
       w%nx = nx
       w%ny = ny
@@ -131,295 +131,125 @@ contains
       w%ie = nx
       w%js = 1
       w%je = ny
-      w%p = ice_params_default(set, ncat, nilyr, 1)
-      w%merge_puny = w%p%c%puny
-      if (allocated(w%uatm)) deallocate (w%uatm)
-      if (allocated(w%vatm)) deallocate (w%vatm)
-      if (allocated(w%wind)) deallocate (w%wind)
-      if (allocated(w%potT)) deallocate (w%potT)
-      if (allocated(w%Qa)) deallocate (w%Qa)
-      if (allocated(w%rhoa)) deallocate (w%rhoa)
-      if (allocated(w%flw)) deallocate (w%flw)
-      if (allocated(w%fsnow)) deallocate (w%fsnow)
-      if (allocated(w%uvel)) deallocate (w%uvel)
-      if (allocated(w%vvel)) deallocate (w%vvel)
-      if (allocated(w%Tf)) deallocate (w%Tf)
-      if (allocated(w%sst)) deallocate (w%sst)
-      if (allocated(w%frzmlt)) deallocate (w%frzmlt)
-      if (allocated(w%tau_x)) deallocate (w%tau_x)
-      if (allocated(w%tau_y)) deallocate (w%tau_y)
-      if (allocated(w%fresh)) deallocate (w%fresh)
-      if (allocated(w%fsalt)) deallocate (w%fsalt)
-      if (allocated(w%fhocn)) deallocate (w%fhocn)
-      if (allocated(w%evap)) deallocate (w%evap)
-      if (allocated(w%fsens)) deallocate (w%fsens)
-      if (allocated(w%flat)) deallocate (w%flat)
-      if (allocated(w%flwout)) deallocate (w%flwout)
-      if (allocated(w%fswabs)) deallocate (w%fswabs)
-      if (allocated(w%meltt)) deallocate (w%meltt)
-      if (allocated(w%meltb)) deallocate (w%meltb)
-      if (allocated(w%congel)) deallocate (w%congel)
-      if (allocated(w%snoice)) deallocate (w%snoice)
-      if (allocated(w%strair_x_T)) deallocate (w%strair_x_T)
-      if (allocated(w%strair_y_T)) deallocate (w%strair_y_T)
-      if (allocated(w%fbot)) deallocate (w%fbot)
-      if (allocated(w%rside)) deallocate (w%rside)
-      if (allocated(w%wlat)) deallocate (w%wlat)
-      if (allocated(w%ice_err)) deallocate (w%ice_err)
-      if (allocated(w%aicen_init)) deallocate (w%aicen_init)
-      if (allocated(w%aicen)) deallocate (w%aicen)
-      if (allocated(w%vicen)) deallocate (w%vicen)
-      if (allocated(w%vsnon)) deallocate (w%vsnon)
-      if (allocated(w%Tsfcn)) deallocate (w%Tsfcn)
-      if (allocated(w%fswsfcn)) deallocate (w%fswsfcn)
-      if (allocated(w%fswintn)) deallocate (w%fswintn)
-      if (allocated(w%fswthrun)) deallocate (w%fswthrun)
-      if (allocated(w%freshn)) deallocate (w%freshn)
-      if (allocated(w%fsaltn)) deallocate (w%fsaltn)
-      if (allocated(w%fhocnn)) deallocate (w%fhocnn)
-      if (allocated(w%evapn)) deallocate (w%evapn)
-      if (allocated(w%fsensn)) deallocate (w%fsensn)
-      if (allocated(w%flatn)) deallocate (w%flatn)
-      if (allocated(w%flwoutn)) deallocate (w%flwoutn)
-      if (allocated(w%fswabsn)) deallocate (w%fswabsn)
-      if (allocated(w%melttn)) deallocate (w%melttn)
-      if (allocated(w%meltbn)) deallocate (w%meltbn)
-      if (allocated(w%congeln)) deallocate (w%congeln)
-      if (allocated(w%snoicen)) deallocate (w%snoicen)
-      if (allocated(w%thx)) deallocate (w%thx)
-      if (allocated(w%thxn)) deallocate (w%thxn)
-      if (allocated(w%strairxn)) deallocate (w%strairxn)
-      if (allocated(w%strairyn)) deallocate (w%strairyn)
-      if (allocated(w%ierr_n)) deallocate (w%ierr_n)
-      if (allocated(w%qicen)) deallocate (w%qicen)
-      if (allocated(w%sicen)) deallocate (w%sicen)
-      if (allocated(w%Iswabsn)) deallocate (w%Iswabsn)
-      if (allocated(w%qsnon)) deallocate (w%qsnon)
+      p = ice_params_default(set, ncat, nilyr, 1)
+      w%merge_puny = p%c%puny
+      call w%rad%destroy()
+      call w%work%destroy()
+      call w%flux%destroy()
+      call w%cice%destroy()
+      call ice_test_objects(w%cice, w%flux, w%work, nx, ny, 0, p, ierr)
+      if (ierr /= 0) error stop "world_alloc: object build refused"
+      call w%rad%init(nx, ny, ncat, nilyr, ierr)
+      if (ierr /= 0) error stop "world_alloc: radiation slot refused"
       if (allocated(w%Sswabsn)) deallocate (w%Sswabsn)
-      allocate (w%uatm(nx, ny))
-      w%uatm = 0.0_wp
-      allocate (w%vatm(nx, ny))
-      w%vatm = 0.0_wp
-      allocate (w%wind(nx, ny))
-      w%wind = 0.0_wp
-      allocate (w%potT(nx, ny))
-      w%potT = 0.0_wp
-      allocate (w%Qa(nx, ny))
-      w%Qa = 0.0_wp
-      allocate (w%rhoa(nx, ny))
-      w%rhoa = 0.0_wp
-      allocate (w%flw(nx, ny))
-      w%flw = 0.0_wp
-      allocate (w%fsnow(nx, ny))
-      w%fsnow = 0.0_wp
-      allocate (w%uvel(nx, ny))
-      w%uvel = 0.0_wp
-      allocate (w%vvel(nx, ny))
-      w%vvel = 0.0_wp
-      allocate (w%Tf(nx, ny))
-      w%Tf = 0.0_wp
-      allocate (w%sst(nx, ny))
-      w%sst = 0.0_wp
-      allocate (w%frzmlt(nx, ny))
-      w%frzmlt = 0.0_wp
-      allocate (w%tau_x(nx, ny))
-      w%tau_x = 0.0_wp
-      allocate (w%tau_y(nx, ny))
-      w%tau_y = 0.0_wp
-      allocate (w%fresh(nx, ny))
-      w%fresh = 0.0_wp
-      allocate (w%fsalt(nx, ny))
-      w%fsalt = 0.0_wp
-      allocate (w%fhocn(nx, ny))
-      w%fhocn = 0.0_wp
-      allocate (w%evap(nx, ny))
-      w%evap = 0.0_wp
-      allocate (w%fsens(nx, ny))
-      w%fsens = 0.0_wp
-      allocate (w%flat(nx, ny))
-      w%flat = 0.0_wp
-      allocate (w%flwout(nx, ny))
-      w%flwout = 0.0_wp
-      allocate (w%fswabs(nx, ny))
-      w%fswabs = 0.0_wp
-      allocate (w%meltt(nx, ny))
-      w%meltt = 0.0_wp
-      allocate (w%meltb(nx, ny))
-      w%meltb = 0.0_wp
-      allocate (w%congel(nx, ny))
-      w%congel = 0.0_wp
-      allocate (w%snoice(nx, ny))
-      w%snoice = 0.0_wp
-      allocate (w%strair_x_T(nx, ny))
-      w%strair_x_T = 0.0_wp
-      allocate (w%strair_y_T(nx, ny))
-      w%strair_y_T = 0.0_wp
-      allocate (w%fbot(nx, ny))
-      w%fbot = 0.0_wp
-      allocate (w%rside(nx, ny))
-      w%rside = 0.0_wp
-      allocate (w%wlat(nx, ny))
-      w%wlat = 0.0_wp
-      allocate (w%ice_err(nx, ny))
-      w%ice_err = 0_int32
-      allocate (w%aicen_init(nx, ny, ncat))
-      w%aicen_init = 0.0_wp
-      allocate (w%aicen(nx, ny, ncat))
-      w%aicen = 0.0_wp
-      allocate (w%vicen(nx, ny, ncat))
-      w%vicen = 0.0_wp
-      allocate (w%vsnon(nx, ny, ncat))
-      w%vsnon = 0.0_wp
-      allocate (w%Tsfcn(nx, ny, ncat))
-      w%Tsfcn = 0.0_wp
-      allocate (w%fswsfcn(nx, ny, ncat))
-      w%fswsfcn = 0.0_wp
-      allocate (w%fswintn(nx, ny, ncat))
-      w%fswintn = 0.0_wp
-      allocate (w%fswthrun(nx, ny, ncat))
-      w%fswthrun = 0.0_wp
-      allocate (w%freshn(nx, ny, ncat))
-      w%freshn = 0.0_wp
-      allocate (w%fsaltn(nx, ny, ncat))
-      w%fsaltn = 0.0_wp
-      allocate (w%fhocnn(nx, ny, ncat))
-      w%fhocnn = 0.0_wp
-      allocate (w%evapn(nx, ny, ncat))
-      w%evapn = 0.0_wp
-      allocate (w%fsensn(nx, ny, ncat))
-      w%fsensn = 0.0_wp
-      allocate (w%flatn(nx, ny, ncat))
-      w%flatn = 0.0_wp
-      allocate (w%flwoutn(nx, ny, ncat))
-      w%flwoutn = 0.0_wp
-      allocate (w%fswabsn(nx, ny, ncat))
-      w%fswabsn = 0.0_wp
-      allocate (w%melttn(nx, ny, ncat))
-      w%melttn = 0.0_wp
-      allocate (w%meltbn(nx, ny, ncat))
-      w%meltbn = 0.0_wp
-      allocate (w%congeln(nx, ny, ncat))
-      w%congeln = 0.0_wp
-      allocate (w%snoicen(nx, ny, ncat))
-      w%snoicen = 0.0_wp
-      allocate (w%thx(nx, ny, ICE_NTHX), w%thxn(nx, ny, ncat, ICE_NTHX))
-      w%thx = 0.0_wp
-      w%thxn = 0.0_wp
-      allocate (w%strairxn(nx, ny, ncat))
-      w%strairxn = 0.0_wp
-      allocate (w%strairyn(nx, ny, ncat))
-      w%strairyn = 0.0_wp
-      allocate (w%ierr_n(nx, ny, ncat))
-      w%ierr_n = 0_int32
-      allocate (w%qicen(nx, ny, ncat, nilyr))
-      w%qicen = 0.0_wp
-      allocate (w%sicen(nx, ny, ncat, nilyr))
-      w%sicen = 0.0_wp
-      allocate (w%Iswabsn(nx, ny, ncat, nilyr))
-      w%Iswabsn = 0.0_wp
-      allocate (w%qsnon(nx, ny, ncat, 1))
-      w%qsnon = 0.0_wp
-      allocate (w%Sswabsn(nx, ny, ncat, 1))
-      w%Sswabsn = 0.0_wp
+      allocate (w%Sswabsn(nx, ny, ncat, 1), source=0.0_wp)
       call world_forcing_default(w)
    end subroutine world_alloc
 
    subroutine world_forcing_default(w)
       type(world_t), intent(inout) :: w
-      w%potT = 263.0_wp
-      w%Qa = 6.0e-4_wp
-      w%rhoa = 1.3_wp
-      w%wind = 6.0_wp
-      w%uatm = 6.0_wp
-      w%vatm = 0.0_wp
-      w%flw = 200.0_wp
-      w%Tf = -1.8_wp
-      w%sst = -1.8_wp
-      w%tau_x = 0.05_wp
-      w%tau_y = 0.0_wp
+      w%work%potT = 263.0_wp
+      w%work%Qa = 6.0e-4_wp
+      w%work%rhoa = 1.3_wp
+      w%work%wind = 6.0_wp
+      w%work%uatm = 6.0_wp
+      w%work%vatm = 0.0_wp
+      w%work%flw = 200.0_wp
+      w%work%Tf = -1.8_wp
+      w%work%sst = -1.8_wp
+      w%work%tau_x = 0.05_wp
+      w%work%tau_y = 0.0_wp
    end subroutine world_forcing_default
 
    subroutine world_zero_fluxes(w)
       !! The per-step zeroing (`ice_flux_zero`) of the cell accumulators.
       type(world_t), intent(inout) :: w
-      w%fresh = 0.0_wp; w%fsalt = 0.0_wp; w%fhocn = 0.0_wp; w%evap = 0.0_wp; w%fsens = 0.0_wp; w%flat = 0.0_wp
-      w%flwout = 0.0_wp; w%fswabs = 0.0_wp; w%meltt = 0.0_wp; w%meltb = 0.0_wp; w%congel = 0.0_wp; w%snoice = 0.0_wp
+      w%flux%fresh = 0.0_wp; w%flux%fsalt = 0.0_wp; w%flux%fhocn = 0.0_wp; w%flux%evap = 0.0_wp; w%flux%fsens = 0.0_wp; w%flux%flat = 0.0_wp
+      w%flux%flwout = 0.0_wp; w%flux%fswabs = 0.0_wp; w%flux%meltt = 0.0_wp; w%flux%meltb = 0.0_wp; w%flux%congel = 0.0_wp; w%flux%snoice = 0.0_wp
    end subroutine world_zero_fluxes
 
    subroutine world_map(w)
       type(world_t), intent(inout) :: w
-      !$acc enter data copyin(w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
-      !$acc&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
-      !$acc&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
-      !$acc&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
-      !$acc&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
-      !$acc&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
-      !$acc&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      call w%cice%enter_data()
+      call w%flux%enter_data()
+      call w%work%enter_data()
+      call w%rad%enter_data()
+      !$acc enter data copyin(w%Sswabsn)
    end subroutine world_map
 
    subroutine world_unmap(w)
       type(world_t), intent(inout) :: w
-      !$acc exit data delete(w%p, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
-      !$acc&  w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, &
-      !$acc&  w%flat, w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, &
-      !$acc&  w%fbot, w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, &
-      !$acc&  w%fswsfcn, w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, &
-      !$acc&  w%flwoutn, w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, &
-      !$acc&  w%ierr_n, w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      !$acc exit data delete(w%Sswabsn)
+      call w%rad%exit_data()
+      call w%work%exit_data()
+      call w%flux%exit_data()
+      call w%cice%exit_data()
    end subroutine world_unmap
+
+   subroutine world_push(w)
+      !! Host values of every array to the device.
+      type(world_t), intent(inout) :: w
+      !$acc update device(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
+      !$acc& device(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
+      !$acc& device(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
+      !$acc& device(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
+      !$acc& device(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
+      !$acc& device(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
+      !$acc& device(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
+      !$acc& device(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
+      !$acc& device(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
+      !$acc& device(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
+      !$acc& device(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
+   end subroutine world_push
+
+   subroutine world_pull(w)
+      !! Device values of every array back to the host.
+      type(world_t), intent(inout) :: w
+      !$acc update self(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
+      !$acc& self(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
+      !$acc& self(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &
+      !$acc& self(w%work%ierr_n, w%work%strairxn, w%work%strairyn) &
+      !$acc& self(w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout) &
+      !$acc& self(w%flux%fswabs, w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%flux%thxn) &
+      !$acc& self(w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn) &
+      !$acc& self(w%flux%flwoutn, w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen) &
+      !$acc& self(w%cice%ice_err, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn) &
+      !$acc& self(w%cice%qicen, w%cice%sicen, w%cice%qsnon) &
+      !$acc& self(w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn)
+   end subroutine world_pull
 
    subroutine world_step(w)
       !! One ice step on the (mapped) world: push, run the step, pull.  Production path `ice_step_therm1`; with
       !! the BL99 test hook (`sfc_kind /= ICE_SFC_BULK`) the same four launches by hand.
       type(world_t), intent(inout) :: w
       integer :: istat
-      !$acc update device(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, &
-      !$acc&  w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
-      !$acc&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
-      !$acc&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
-      !$acc&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
-      !$acc&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
-      !$acc&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      call world_push(w)
       istat = 0
       if (w%sfc_kind == ICE_SFC_BULK .and. .not. w%manual) then
-         call ice_step_therm1(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p, w%sw_redist, &
-                              w%zlvl, w%zlvs, w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, &
-                              w%vvel, w%Tf, w%sst, w%frzmlt, w%tau_x, w%tau_y, &
-                              w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon, &
-                              w%fswsfcn, w%fswintn, w%fswthrun, w%Iswabsn, w%Sswabsn, &
-                              w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, w%flwout, w%fswabs, w%meltt, &
-                              w%meltb, w%congel, w%snoice, w%thx, &
-                              w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
-                              w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, &
-                              w%strair_x_T, w%strair_y_T, w%fbot, w%rside, w%wlat, w%ierr_n, w%ice_err, istat)
+         w%cice%p%sw%sw_redist = w%sw_redist
+         w%work%zlvl = w%zlvl
+         w%work%zlvs = w%zlvs
+         call ice_step_therm1(w%cice, w%flux, w%work, w%rad, w%Sswabsn, w%is, w%ie, w%js, w%je, w%dt, istat)
       else
-         call ice_basal_heat_step(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p, &
-                                  w%aicen, w%vicen, w%vsnon, w%qicen, w%qsnon, w%frzmlt, w%sst, w%Tf, w%tau_x, w%tau_y, &
-                                  w%fbot, w%rside, w%wlat, w%ice_err)
-         call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p%c, w%p%atm, &
-                              w%p%thermo%conduct, w%p%thermo%l_brine, w%p%thermo%emissivity, &
-                              w%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
+         call ice_basal_heat_step(w%cice, w%work, w%is, w%ie, w%js, w%je, w%dt)
+         call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%cice%p%c, w%cice%p%atm, &
+                              w%cice%p%thermo%conduct, w%cice%p%thermo%l_brine, w%cice%p%thermo%emissivity, &
+                              w%cice%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
                               w%sfc_kind, w%sf_0, w%dsf_dT, w%zlvl, w%zlvs, &
-                              w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
-                              w%fbot, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon, &
-                              w%fswsfcn, w%fswintn, w%fswthrun, w%Iswabsn, w%Sswabsn, &
-                              w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
-                              w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, w%ice_err, w%ierr_n)
-         call ice_flux_merge_impl(w%nx, w%ny, w%ncat, w%is, w%ie, w%js, w%je, w%p%thermo%emissivity, w%merge_puny, w%flw, &
-                                  w%aicen_init, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
-                                  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, &
-                                  w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, w%flwout, w%fswabs, &
-                                  w%meltt, w%meltb, w%congel, w%snoice, w%thx, w%ice_err)
-         call ice_therm1_merge_impl(w%nx, w%ny, w%ncat, w%is, w%ie, w%js, w%je, w%aicen_init, w%strairxn, &
-                                    w%strairyn, w%ierr_n, w%strair_x_T, w%strair_y_T, w%ice_err)
+                              w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw, w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, &
+ w%work%fbot, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn, w%cice%qicen, w%cice%sicen, w%cice%qsnon, &
+                              w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn, &
+           w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, w%flux%fswabsn, &
+                              w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, w%work%strairxn, w%work%strairyn, w%cice%ice_err, w%work%ierr_n)
+        call ice_flux_merge_impl(w%nx, w%ny, w%ncat, w%is, w%ie, w%js, w%je, w%cice%p%thermo%emissivity, w%merge_puny, w%work%flw, &
+        w%cice%aicen_init, w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, &
+                                  w%flux%fswabsn, w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, &
+                   w%flux%fresh, w%flux%fsalt, w%flux%fhocn, w%flux%evap, w%flux%fsens, w%flux%flat, w%flux%flwout, w%flux%fswabs, &
+                                  w%flux%meltt, w%flux%meltb, w%flux%congel, w%flux%snoice, w%flux%thx, w%cice%ice_err)
+         call ice_therm1_merge_impl(w%nx, w%ny, w%ncat, w%is, w%ie, w%js, w%je, w%cice%aicen_init, w%work%strairxn, &
+                                    w%work%strairyn, w%work%ierr_n, w%work%strair_x_T, w%work%strair_y_T, w%cice%ice_err)
       end if
-      !$acc update self(w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
-      !$acc&  w%sst, w%frzmlt, w%tau_x, w%tau_y, w%fresh, w%fsalt, w%fhocn, w%evap, w%fsens, w%flat, &
-      !$acc&  w%flwout, w%fswabs, w%meltt, w%meltb, w%congel, w%snoice, w%strair_x_T, w%strair_y_T, w%fbot, &
-      !$acc&  w%rside, w%wlat, w%ice_err, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%fswsfcn, &
-      !$acc&  w%fswintn, w%fswthrun, w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, &
-      !$acc&  w%fswabsn, w%melttn, w%meltbn, w%congeln, w%snoicen, w%thx, w%thxn, w%strairxn, w%strairyn, w%ierr_n, &
-      !$acc&  w%qicen, w%sicen, w%Iswabsn, w%qsnon, w%Sswabsn)
+      call world_pull(w)
    end subroutine world_step
 
    subroutine set_column(w, i, j, n, a, hin, hsn, Tsfc, Ttop, Tbase, fresh_ice)
@@ -432,23 +262,23 @@ contains
       integer :: k
       real(wp) :: S(w%nilyr + 1), T, fr
 
-      call ice_salinity_profile(w%nilyr, w%p%c%saltmax, w%p%c%min_salin, S)
-      w%aicen(i, j, n) = a
-      w%aicen_init(i, j, n) = a
-      w%vicen(i, j, n) = a*hin
-      w%vsnon(i, j, n) = a*hsn
-      w%Tsfcn(i, j, n) = Tsfc
+      call ice_salinity_profile(w%nilyr, w%cice%p%c%saltmax, w%cice%p%c%min_salin, S)
+      w%cice%aicen(i, j, n) = a
+      w%cice%aicen_init(i, j, n) = a
+      w%cice%vicen(i, j, n) = a*hin
+      w%cice%vsnon(i, j, n) = a*hsn
+      w%cice%Tsfcn(i, j, n) = Tsfc
       do k = 1, w%nilyr
          fr = merge(0.0_wp, real(k - 1, wp)/real(w%nilyr - 1, wp), w%nilyr == 1)
          T = Ttop + (Tbase - Ttop)*fr
          if (fresh_ice) then
-            w%sicen(i, j, n, k) = 0.0_wp
+            w%cice%sicen(i, j, n, k) = 0.0_wp
          else
-            w%sicen(i, j, n, k) = S(k)
+            w%cice%sicen(i, j, n, k) = S(k)
          end if
-         w%qicen(i, j, n, k) = ice_q_from_T(T, w%sicen(i, j, n, k), w%p%c, w%p%thermo%l_brine)
+         w%cice%qicen(i, j, n, k) = ice_q_from_T(T, w%cice%sicen(i, j, n, k), w%cice%p%c, w%cice%p%thermo%l_brine)
       end do
-      w%qsnon(i, j, n, 1) = ice_qsno_from_T(min(0.5_wp*Tsfc, -0.01_wp), w%p%c)
+      w%cice%qsnon(i, j, n, 1) = ice_qsno_from_T(min(0.5_wp*Tsfc, -0.01_wp), w%cice%p%c)
    end subroutine set_column
 
    function near(a, b, rtol, atol) result(ok)
@@ -478,27 +308,27 @@ contains
       real(wp) :: z, T
 
       call world_alloc(w, 1, 1, 1, 4, ICE_CONSTANTS_ICEPACK)
-      w%p%thermo%conduct = ICE_CONDUCT_MU71
-      w%p%thermo%l_brine = .false.
-      w%p%c%min_salin = 0.0_wp   ! fresh ice: zero salinity must pass the profile's range check
+      w%cice%p%thermo%conduct = ICE_CONDUCT_MU71
+      w%cice%p%thermo%l_brine = .false.
+      w%cice%p%c%min_salin = 0.0_wp   ! fresh ice: zero salinity must pass the profile's range check
       w%dt = dt
       w%sfc_kind = ICE_SFC_LINEAR
       w%dsf_dT = 1.0e6_wp
       w%sf_0 = -w%dsf_dT*Ts
-      w%Tf = 0.0_wp
-      w%sst = 0.0_wp
-      w%tau_x = 0.0_wp
-      w%aicen(1, 1, 1) = 1.0_wp
-      w%aicen_init(1, 1, 1) = 1.0_wp
-      w%vicen(1, 1, 1) = h0
-      w%Tsfcn(1, 1, 1) = Ts
+      w%work%Tf = 0.0_wp
+      w%work%sst = 0.0_wp
+      w%work%tau_x = 0.0_wp
+      w%cice%aicen(1, 1, 1) = 1.0_wp
+      w%cice%aicen_init(1, 1, 1) = 1.0_wp
+      w%cice%vicen(1, 1, 1) = h0
+      w%cice%Tsfcn(1, 1, 1) = Ts
       do k = 1, w%nilyr
          z = (real(k, wp) - 0.5_wp)*h0/real(w%nilyr, wp)
          T = Ts*(1.0_wp - z/h0)
-         w%sicen(1, 1, 1, k) = 0.0_wp
-         w%qicen(1, 1, 1, k) = -w%p%c%rhoi*(w%p%c%Lfresh - w%p%c%cp_ice*T)
+         w%cice%sicen(1, 1, 1, k) = 0.0_wp
+         w%cice%qicen(1, 1, 1, k) = -w%cice%p%c%rhoi*(w%cice%p%c%Lfresh - w%cice%p%c%cp_ice*T)
       end do
-      w%qsnon(1, 1, 1, 1) = -w%p%c%rhos*w%p%c%Lfresh
+      w%cice%qsnon(1, 1, 1, 1) = -w%cice%p%c%rhos*w%cice%p%c%Lfresh
    end subroutine stefan_world
 
    subroutine test_stefan_first(error)
@@ -514,26 +344,26 @@ contains
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
-      k = w%p%c%kice
-      dhi = k*abs(TS)*DT/(H0*w%p%c%rhoi*w%p%c%Lfresh)
-      dhi_got = w%vicen(1, 1, 1) - H0
-      if (w%ice_err(1, 1) /= 0_int32) then
-         write (output_unit, '(a,i0,a,i0)') "ice_err = ", w%ice_err(1, 1), " cat err ", w%ierr_n(1, 1, 1)
+      k = w%cice%p%c%kice
+      dhi = k*abs(TS)*DT/(H0*w%cice%p%c%rhoi*w%cice%p%c%Lfresh)
+      dhi_got = w%cice%vicen(1, 1, 1) - H0
+      if (w%cice%ice_err(1, 1) /= 0_int32) then
+         write (output_unit, '(a,i0,a,i0)') "ice_err = ", w%cice%ice_err(1, 1), " cat err ", w%work%ierr_n(1, 1, 1)
          call test_failed(error, "no error bit")
          return
       end if
       call check(error, near(dhi_got, dhi, 2.0e-5_wp, 0.0_wp), "first-step growth is the closed form")
       if (allocated(error)) return
-      call check(error, near(w%congeln(1, 1, 1), dhi_got, 1.0e-12_wp, 0.0_wp), "congelation is the thickness gain")
+      call check(error, near(w%flux%congeln(1, 1, 1), dhi_got, 1.0e-12_wp, 0.0_wp), "congelation is the thickness gain")
       if (allocated(error)) return
-      call check(error, near(w%fsaltn(1, 1, 1), -w%p%c%rhoi*dhi_got*w%p%thermo%ice_ref_salinity*0.001_wp/DT, 1.0e-12_wp, 0.0_wp), &
+      call check(error, near(w%flux%fsaltn(1, 1, 1), -w%cice%p%c%rhoi*dhi_got*w%cice%p%thermo%ice_ref_salinity*0.001_wp/DT, 1.0e-12_wp, 0.0_wp), &
                  "salt flux books the total thickness change")
       if (allocated(error)) return
-      call check(error, near(w%freshn(1, 1, 1), -w%p%c%rhoi*dhi_got/DT, 1.0e-12_wp, 0.0_wp), "fresh water books the ice mass")
+  call check(error, near(w%flux%freshn(1, 1, 1), -w%cice%p%c%rhoi*dhi_got/DT, 1.0e-12_wp, 0.0_wp), "fresh water books the ice mass")
       if (allocated(error)) return
-      call check(error, abs(w%fhocnn(1, 1, 1)) < 1.0e-9_wp, "no heat to the ocean when only growing")
+      call check(error, abs(w%flux%fhocnn(1, 1, 1)) < 1.0e-9_wp, "no heat to the ocean when only growing")
       if (allocated(error)) return
-      call check(error, near(w%fsalt(1, 1), w%fsaltn(1, 1, 1), 1.0e-14_wp, 0.0_wp), "cell flux is the weight-1 category flux")
+  call check(error, near(w%flux%fsalt(1, 1), w%flux%fsaltn(1, 1, 1), 1.0e-14_wp, 0.0_wp), "cell flux is the weight-1 category flux")
    end subroutine test_stefan_first
 
    subroutine test_stefan_law(error)
@@ -553,25 +383,25 @@ contains
       call stefan_world(w, H0, TS, DT)
       call world_map(w)
       do s = 1, NSTEP
-         w%aicen_init = w%aicen
+         w%cice%aicen_init = w%cice%aicen
          call world_zero_fluxes(w)
          call world_step(w)
-         if (w%ice_err(1, 1) /= 0_int32) then
+         if (w%cice%ice_err(1, 1) /= 0_int32) then
             call world_unmap(w)
             call test_failed(error, "error bit during the Stefan run")
             return
          end if
       end do
       call world_unmap(w)
-      h = w%vicen(1, 1, 1)
-      hlaw = H0**2 + 2.0_wp*w%p%c%kice*abs(TS)*real(NSTEP, wp)*DT/(w%p%c%rhoi*w%p%c%Lfresh)
+      h = w%cice%vicen(1, 1, 1)
+      hlaw = H0**2 + 2.0_wp*w%cice%p%c%kice*abs(TS)*real(NSTEP, wp)*DT/(w%cice%p%c%rhoi*w%cice%p%c%Lfresh)
       rel = (h*h - H0*H0)/(hlaw - H0*H0) - 1.0_wp
       write (output_unit, '(a,f8.4,a,f8.4,a,es10.3)') "Stefan: h(end) = ", h, " m (law ", sqrt(hlaw), "), relative error of h^2 - h0^2 = ", rel
       call check(error, ieee_is_finite(rel), "finite")
       if (allocated(error)) return
       call check(error, rel > -0.045_wp .and. rel < -0.02_wp, "thickness follows the Stefan law on the side the sensible heat predicts (Stefan number 0.126: about 4 % below)")
       if (allocated(error)) return
-      call check(error, abs(w%Tsfcn(1, 1, 1) - TS) < 1.0e-3_wp, "the surface is held at Ts")
+      call check(error, abs(w%cice%Tsfcn(1, 1, 1) - TS) < 1.0e-3_wp, "the surface is held at Ts")
    end subroutine test_stefan_law
 
    ! ------------------------------------------------------------------
@@ -604,16 +434,16 @@ contains
       vs = 0.0_wp
       E = 0.0_wp
       do n = 1, w%ncat
-         vi = vi + w%vicen(1, 1, n)
-         vs = vs + w%vsnon(1, 1, n)
+         vi = vi + w%cice%vicen(1, 1, n)
+         vs = vs + w%cice%vsnon(1, 1, n)
          ei = 0.0_wp
          do k = 1, w%nilyr
-            ei = ei + w%qicen(1, 1, n, k)*w%vicen(1, 1, n)/real(w%nilyr, wp)
+            ei = ei + w%cice%qicen(1, 1, n, k)*w%cice%vicen(1, 1, n)/real(w%nilyr, wp)
          end do
-         E = E + ei + w%qsnon(1, 1, n, 1)*w%vsnon(1, 1, n)
+         E = E + ei + w%cice%qsnon(1, 1, n, 1)*w%cice%vsnon(1, 1, n)
       end do
-      M = w%p%c%rhoi*vi + w%p%c%rhos*vs
-      S = w%p%c%rhoi*vi*w%p%thermo%ice_ref_salinity*0.001_wp
+      M = w%cice%p%c%rhoi*vi + w%cice%p%c%rhos*vs
+      S = w%cice%p%c%rhoi*vi*w%cice%p%thermo%ice_ref_salinity*0.001_wp
    end subroutine ledger_totals
 
    subroutine ledger_force(w, s, nstep, kind, SW)
@@ -634,32 +464,32 @@ contains
          Tair = 277.0_wp + 2.0_wp*cos(ph)
          SW = 260.0_wp
       end if
-      w%potT = Tair
-      w%rhoa = 1.3_wp
-      qs = 11637800.0_wp*exp(-5897.8_wp/Tair)/w%rhoa(1, 1)
-      w%Qa = 0.8_wp*qs
-      w%flw = 0.8_wp*5.67e-8_wp*Tair**4
-      w%wind = 6.0_wp
-      w%uatm = 6.0_wp
-      w%vatm = 0.0_wp
-      w%fsnow = merge(1.5e-4_wp, 0.0_wp, Tair < 270.0_wp .and. mod(s, 50) < 5)
-      w%frzmlt = merge(-30.0_wp*max(0.0_wp, -cos(ph)), 0.0_wp, kind == 1)
-      if (kind == 2) w%frzmlt = -20.0_wp
-      w%sst = w%Tf + merge(0.2_wp, 0.0_wp, SW > 100.0_wp)
-      w%tau_x = 0.03_wp
+      w%work%potT = Tair
+      w%work%rhoa = 1.3_wp
+      qs = 11637800.0_wp*exp(-5897.8_wp/Tair)/w%work%rhoa(1, 1)
+      w%work%Qa = 0.8_wp*qs
+      w%work%flw = 0.8_wp*5.67e-8_wp*Tair**4
+      w%work%wind = 6.0_wp
+      w%work%uatm = 6.0_wp
+      w%work%vatm = 0.0_wp
+      w%work%fsnow = merge(1.5e-4_wp, 0.0_wp, Tair < 270.0_wp .and. mod(s, 50) < 5)
+      w%work%frzmlt = merge(-30.0_wp*max(0.0_wp, -cos(ph)), 0.0_wp, kind == 1)
+      if (kind == 2) w%work%frzmlt = -20.0_wp
+      w%work%sst = w%work%Tf + merge(0.2_wp, 0.0_wp, SW > 100.0_wp)
+      w%work%tau_x = 0.03_wp
       wsum = 0.0_wp
       do k = 1, w%nilyr
          wk(k) = 0.5_wp**k
          wsum = wsum + wk(k)
       end do
       do n = 1, w%ncat
-         w%fswsfcn(1, 1, n) = 0.25_wp*SW
-         w%fswthrun(1, 1, n) = 0.03_wp*SW*real(n, wp)/5.0_wp
+         w%rad%fswsfcn(1, 1, n) = 0.25_wp*SW
+         w%rad%fswthrun(1, 1, n) = 0.03_wp*SW*real(n, wp)/5.0_wp
          do k = 1, w%nilyr
-            w%Iswabsn(1, 1, n, k) = 0.08_wp*SW*wk(k)/wsum
+            w%rad%Iswabsn(1, 1, n, k) = 0.08_wp*SW*wk(k)/wsum
          end do
          w%Sswabsn(1, 1, n, 1) = 0.0_wp
-         w%fswintn(1, 1, n) = 0.08_wp*SW
+         w%rad%fswintn(1, 1, n) = 0.08_wp*SW
       end do
    end subroutine ledger_force
 
@@ -685,11 +515,11 @@ contains
       call world_map(w)
       do s = 1, nstep
          call ledger_force(w, s, nstep, kind, SW)
-         w%aicen_init = w%aicen
+         w%cice%aicen_init = w%cice%aicen
          call world_zero_fluxes(w)
          call ledger_totals(w, M0, S0, E0)
          call world_step(w)
-         if (w%ice_err(1, 1) /= 0_int32) then
+         if (w%cice%ice_err(1, 1) /= 0_int32) then
             call world_unmap(w)
             call test_failed(error, "error bit raised in the ledger run")
             return
@@ -698,29 +528,29 @@ contains
          a0 = 0.0_wp
          fsw_thru = 0.0_wp
          do n = 1, w%ncat
-            if (w%aicen_init(1, 1, n) > w%p%c%puny) then
-               a0 = a0 + w%aicen_init(1, 1, n)
-               fsw_thru = fsw_thru + w%aicen_init(1, 1, n)*w%fswthrun(1, 1, n)
+            if (w%cice%aicen_init(1, 1, n) > w%cice%p%c%puny) then
+               a0 = a0 + w%cice%aicen_init(1, 1, n)
+               fsw_thru = fsw_thru + w%cice%aicen_init(1, 1, n)*w%rad%fswthrun(1, 1, n)
             end if
          end do
-         fsn = w%fsnow(1, 1)
+         fsn = w%work%fsnow(1, 1)
          ! water
-         term = [dt*fsn*a0, dt*w%evap(1, 1), -dt*w%fresh(1, 1), M1, M0, 0.0_wp, 0.0_wp, 0.0_wp]
-         res_w = (M1 - M0) - (dt*fsn*a0 + dt*(w%evap(1, 1) - w%fresh(1, 1)))
+         term = [dt*fsn*a0, dt*w%flux%evap(1, 1), -dt*w%flux%fresh(1, 1), M1, M0, 0.0_wp, 0.0_wp, 0.0_wp]
+         res_w = (M1 - M0) - (dt*fsn*a0 + dt*(w%flux%evap(1, 1) - w%flux%fresh(1, 1)))
          sc = sum(abs(term))
          wres = max(wres, abs(res_w)/sc)
          if (.not. ieee_is_finite(res_w)) wres = huge(1.0_wp)
          ! salt
-         res_s = (S1 - S0) + dt*w%fsalt(1, 1)
-         sc = abs(S1) + abs(S0) + abs(dt*w%fsalt(1, 1))
+         res_s = (S1 - S0) + dt*w%flux%fsalt(1, 1)
+         sc = abs(S1) + abs(S0) + abs(dt*w%flux%fsalt(1, 1))
          sres = max(sres, abs(res_s)/max(sc, tiny(1.0_wp)))
          if (.not. ieee_is_finite(res_s)) sres = huge(1.0_wp)
          ! heat
-         lw = dt*(w%fswabs(1, 1) - fsw_thru + w%flwout(1, 1) + w%fsens(1, 1) - w%fhocn(1, 1) + w%p%c%Lvap*w%evap(1, 1))
-         th = dt*(a0*w%flw(1, 1) - w%p%c%Lfresh*fsn*a0)
+         lw = dt*(w%flux%fswabs(1, 1) - fsw_thru + w%flux%flwout(1, 1) + w%flux%fsens(1, 1) - w%flux%fhocn(1, 1) + w%cice%p%c%Lvap*w%flux%evap(1, 1))
+         th = dt*(a0*w%work%flw(1, 1) - w%cice%p%c%Lfresh*fsn*a0)
          res_h = (E1 - E0) - (lw + th)
-         sc = abs(E1) + abs(E0) + dt*(abs(w%fswabs(1, 1)) + abs(fsw_thru) + abs(w%flwout(1, 1)) + abs(w%fsens(1, 1)) &
-                                      + abs(w%fhocn(1, 1)) + a0*w%flw(1, 1) + w%p%c%Lfresh*fsn*a0 + w%p%c%Lvap*abs(w%evap(1, 1)))
+        sc = abs(E1) + abs(E0) + dt*(abs(w%flux%fswabs(1, 1)) + abs(fsw_thru) + abs(w%flux%flwout(1, 1)) + abs(w%flux%fsens(1, 1)) &
+                + abs(w%flux%fhocn(1, 1)) + a0*w%work%flw(1, 1) + w%cice%p%c%Lfresh*fsn*a0 + w%cice%p%c%Lvap*abs(w%flux%evap(1, 1)))
          hres = max(hres, abs(res_h)/sc)
          ! the BL99 solver accepts a pass at ferr <= 0.9*ferrmax W/m2 per ice area and the check at 1.1*ferrmax, so
          ! the cell residual over a step is bounded by 1.1*ferrmax*dt*sum(aicen_init) (plus round-off of the terms)
@@ -729,8 +559,8 @@ contains
             hres = huge(1.0_wp)
             hratio = huge(1.0_wp)
          end if
-         if (w%meltt(1, 1) > 0.0_wp) nmeltt = nmeltt + 1
-         if (sum(w%vsnon(1, 1, :)) > 0.0_wp) nsnow = nsnow + 1
+         if (w%flux%meltt(1, 1) > 0.0_wp) nmeltt = nmeltt + 1
+         if (sum(w%cice%vsnon(1, 1, :)) > 0.0_wp) nsnow = nsnow + 1
       end do
       call world_unmap(w)
    end subroutine run_ledger
@@ -769,18 +599,18 @@ contains
 
       call ledger_world(w)
       call set_column(w, 1, 1, 3, 0.30_wp, 1.0_wp, 0.15_wp, -0.2_wp, -0.3_wp, -1.0_wp, .false.)
-      w%Tsfcn(1, 1, :) = -0.2_wp
-      snow0 = sum(w%vsnon)
-      ice0 = sum(w%vicen)
+      w%cice%Tsfcn(1, 1, :) = -0.2_wp
+      snow0 = sum(w%cice%vsnon)
+      ice0 = sum(w%cice%vicen)
       call run_ledger(error, 2, 300, w, wres, sres, hres, hratio, nm, ns)
       if (allocated(error)) return
       write (output_unit, '(a,3es11.3,a,i0,a,f6.3,a,f6.3)') "melt season 300 steps, worst relative residual water/salt/heat: ", &
-         wres, sres, hres, "; melting steps ", nm, "; snow volume ", sum(w%vsnon), " m (from ", snow0
+         wres, sres, hres, "; melting steps ", nm, "; snow volume ", sum(w%cice%vsnon), " m (from ", snow0
       call check(error, nm > 100, "the surface melts")
       if (allocated(error)) return
-      call check(error, sum(w%vsnon) < 0.2_wp*snow0, "the snow is mostly gone")
+      call check(error, sum(w%cice%vsnon) < 0.2_wp*snow0, "the snow is mostly gone")
       if (allocated(error)) return
-      call check(error, sum(w%vicen) < ice0, "the ice thins")
+      call check(error, sum(w%cice%vicen) < ice0, "the ice thins")
       if (allocated(error)) return
       call check(error, wres < 1.0e-14_wp .and. sres < 1.0e-14_wp .and. hratio <= 1.0_wp, "the ledger closes through the melt")
    end subroutine test_melt
@@ -805,7 +635,7 @@ contains
             call random_cell(w, i, j, st)
          end do
       end do
-      w%aicen_init = w%aicen
+      w%cice%aicen_init = w%cice%aicen
    end subroutine fill_grid_world
 
    subroutine random_cell(w, i, j, st)
@@ -819,22 +649,22 @@ contains
 
       summer = uniform(st) < 0.4_wp
       Tair = merge(271.5_wp + 13.0_wp*uniform(st), 245.0_wp + 30.0_wp*uniform(st), summer)
-      w%potT(i, j) = Tair + (2.0_wp*uniform(st) - 1.0_wp)
-      w%Qa(i, j) = 5.0e-4_wp + 3.5e-3_wp*uniform(st)
-      w%rhoa(i, j) = 1.15_wp + 0.2_wp*uniform(st)
+      w%work%potT(i, j) = Tair + (2.0_wp*uniform(st) - 1.0_wp)
+      w%work%Qa(i, j) = 5.0e-4_wp + 3.5e-3_wp*uniform(st)
+      w%work%rhoa(i, j) = 1.15_wp + 0.2_wp*uniform(st)
       u = 0.5_wp + 14.0_wp*uniform(st)
-      w%uatm(i, j) = u*(2.0_wp*uniform(st) - 1.0_wp)
-      w%vatm(i, j) = u*(2.0_wp*uniform(st) - 1.0_wp)
-      w%wind(i, j) = sqrt(w%uatm(i, j)**2 + w%vatm(i, j)**2)
-      w%flw(i, j) = 150.0_wp + 170.0_wp*uniform(st)
-      w%fsnow(i, j) = merge(3.0e-4_wp*uniform(st), 0.0_wp, uniform(st) > 0.35_wp)
-      w%uvel(i, j) = 0.4_wp*(2.0_wp*uniform(st) - 1.0_wp)
-      w%vvel(i, j) = 0.4_wp*(2.0_wp*uniform(st) - 1.0_wp)
-      w%Tf(i, j) = -1.9_wp + 0.3_wp*uniform(st)
-      w%sst(i, j) = w%Tf(i, j) + 0.4_wp*uniform(st)
-      w%frzmlt(i, j) = merge(-150.0_wp*uniform(st), 30.0_wp*uniform(st), uniform(st) < 0.5_wp)
-      w%tau_x(i, j) = 0.3_wp*(2.0_wp*uniform(st) - 1.0_wp)
-      w%tau_y(i, j) = 0.3_wp*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%uatm(i, j) = u*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%vatm(i, j) = u*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%wind(i, j) = sqrt(w%work%uatm(i, j)**2 + w%work%vatm(i, j)**2)
+      w%work%flw(i, j) = 150.0_wp + 170.0_wp*uniform(st)
+      w%work%fsnow(i, j) = merge(3.0e-4_wp*uniform(st), 0.0_wp, uniform(st) > 0.35_wp)
+      w%work%uvel(i, j) = 0.4_wp*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%vvel(i, j) = 0.4_wp*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%Tf(i, j) = -1.9_wp + 0.3_wp*uniform(st)
+      w%work%sst(i, j) = w%work%Tf(i, j) + 0.4_wp*uniform(st)
+      w%work%frzmlt(i, j) = merge(-150.0_wp*uniform(st), 30.0_wp*uniform(st), uniform(st) < 0.5_wp)
+      w%work%tau_x(i, j) = 0.3_wp*(2.0_wp*uniform(st) - 1.0_wp)
+      w%work%tau_y(i, j) = 0.3_wp*(2.0_wp*uniform(st) - 1.0_wp)
       rsum = 0.0_wp
       do n = 1, w%ncat
          u = uniform(st)
@@ -850,34 +680,34 @@ contains
          rsum = 1.0_wp
       end if
       do n = 1, w%ncat
-         w%aicen(i, j, n) = 0.92_wp*r(n)/rsum
+         w%cice%aicen(i, j, n) = 0.92_wp*r(n)/rsum
          u = uniform(st)
          hin = 0.03_wp + 3.5_wp*u*u
          hsn = merge(0.45_wp*uniform(st), 0.0_wp, uniform(st) > 0.35_wp)
-         w%vicen(i, j, n) = w%aicen(i, j, n)*hin
-         w%vsnon(i, j, n) = w%aicen(i, j, n)*hsn
+         w%cice%vicen(i, j, n) = w%cice%aicen(i, j, n)*hin
+         w%cice%vsnon(i, j, n) = w%cice%aicen(i, j, n)*hsn
          Tsfc = -0.05_wp - 34.0_wp*uniform(st)
-         w%Tsfcn(i, j, n) = Tsfc
+         w%cice%Tsfcn(i, j, n) = Tsfc
          do k = 1, w%nilyr
             Sk = 0.3_wp + 5.5_wp*uniform(st)
-            w%sicen(i, j, n, k) = Sk
+            w%cice%sicen(i, j, n, k) = Sk
             Tm = -0.054_wp*Sk
             T = Tm - 1.0e-3_wp + (min(Tsfc, Tm) - Tm)*0.9_wp*uniform(st)
-            w%qicen(i, j, n, k) = ice_q_from_T(T, Sk, w%p%c, w%p%thermo%l_brine)
+            w%cice%qicen(i, j, n, k) = ice_q_from_T(T, Sk, w%cice%p%c, w%cice%p%thermo%l_brine)
          end do
          T = min(Tsfc*(0.2_wp + 0.8_wp*uniform(st)), -0.01_wp)
-         w%qsnon(i, j, n, 1) = ice_qsno_from_T(T, w%p%c)
+         w%cice%qsnon(i, j, n, 1) = ice_qsno_from_T(T, w%cice%p%c)
          SW = merge(120.0_wp + 140.0_wp*uniform(st), 90.0_wp*uniform(st), summer)
-         w%fswsfcn(i, j, n) = SW
-         w%fswthrun(i, j, n) = merge(25.0_wp, 15.0_wp, summer)*uniform(st)
+         w%rad%fswsfcn(i, j, n) = SW
+         w%rad%fswthrun(i, j, n) = merge(25.0_wp, 15.0_wp, summer)*uniform(st)
          ws = 0.0_wp
          do k = 1, w%nilyr
             wk = 10.0_wp*uniform(st)*0.5_wp**k
-            w%Iswabsn(i, j, n, k) = wk
+            w%rad%Iswabsn(i, j, n, k) = wk
             ws = ws + wk
          end do
          w%Sswabsn(i, j, n, 1) = merge(5.0_wp*uniform(st), 0.0_wp, hsn > 1.0e-3_wp)
-         w%fswintn(i, j, n) = ws + w%Sswabsn(i, j, n, 1)
+         w%rad%fswintn(i, j, n) = ws + w%Sswabsn(i, j, n, 1)
       end do
    end subroutine random_cell
 
@@ -893,8 +723,8 @@ contains
       wm = w
       wk = w
       wm%manual = .true.
-      wk%p%sw%sw_frac = 0.3_wp
-      wk%p%sw%sw_dtemp = 0.5_wp
+      wk%cice%p%sw%sw_frac = 0.3_wp
+      wk%cice%p%sw%sw_dtemp = 0.5_wp
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
@@ -904,11 +734,11 @@ contains
       call world_map(wk)
       call world_step(wk)
       call world_unmap(wk)
-      same_def = all(transfer(w%qicen, [0_int64]) == transfer(wm%qicen, [0_int64])) .and. &
-                 all(transfer(w%Tsfcn, [0_int64]) == transfer(wm%Tsfcn, [0_int64])) .and. &
-                 all(transfer(w%fhocn, [0_int64]) == transfer(wm%fhocn, [0_int64]))
-      same_knob = all(transfer(w%qicen, [0_int64]) == transfer(wk%qicen, [0_int64])) .and. &
-                  all(transfer(w%Tsfcn, [0_int64]) == transfer(wk%Tsfcn, [0_int64]))
+      same_def = all(transfer(w%cice%qicen, [0_int64]) == transfer(wm%cice%qicen, [0_int64])) .and. &
+                 all(transfer(w%cice%Tsfcn, [0_int64]) == transfer(wm%cice%Tsfcn, [0_int64])) .and. &
+                 all(transfer(w%flux%fhocn, [0_int64]) == transfer(wm%flux%fhocn, [0_int64]))
+      same_knob = all(transfer(w%cice%qicen, [0_int64]) == transfer(wk%cice%qicen, [0_int64])) .and. &
+                  all(transfer(w%cice%Tsfcn, [0_int64]) == transfer(wk%cice%Tsfcn, [0_int64]))
       call check(error, same_def, "defaults: production step is bitwise the constants path")
       if (allocated(error)) return
       call check(error,.not. same_knob, "non-default sw_frac/sw_dtemp changes the step")
@@ -924,45 +754,45 @@ contains
       call fill_grid_world(w, 3, 2, 3, 4, 777_int64)
       ! categories 2 and 3 of every cell carry garbage state and (almost) no area at the start of the step
       do n = 2, 3
-         w%aicen_init(:, :, n) = merge(0.0_wp, 0.5_wp*w%p%c%puny, n == 2)
-         w%aicen(:, :, n) = w%aicen_init(:, :, n)
-         w%vicen(:, :, n) = 0.7_wp
-         w%vsnon(:, :, n) = 0.3_wp
-         w%Tsfcn(:, :, n) = -3.0_wp
-         w%qicen(:, :, n, :) = -2.5e8_wp
-         w%qsnon(:, :, n, 1) = -1.0e8_wp
+         w%cice%aicen_init(:, :, n) = merge(0.0_wp, 0.5_wp*w%cice%p%c%puny, n == 2)
+         w%cice%aicen(:, :, n) = w%cice%aicen_init(:, :, n)
+         w%cice%vicen(:, :, n) = 0.7_wp
+         w%cice%vsnon(:, :, n) = 0.3_wp
+         w%cice%Tsfcn(:, :, n) = -3.0_wp
+         w%cice%qicen(:, :, n, :) = -2.5e8_wp
+         w%cice%qsnon(:, :, n, 1) = -1.0e8_wp
       end do
       ref = w
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
       do n = 2, 3
-         call check(error, all(transfer(w%aicen(:, :, n), [0_int64]) == transfer(ref%aicen(:, :, n), [0_int64])), "aicen untouched")
+         call check(error, all(transfer(w%cice%aicen(:, :, n), [0_int64]) == transfer(ref%cice%aicen(:, :, n), [0_int64])), "aicen untouched")
          if (allocated(error)) return
-         call check(error, all(transfer(w%vicen(:, :, n), [0_int64]) == transfer(ref%vicen(:, :, n), [0_int64])), "vicen untouched")
+         call check(error, all(transfer(w%cice%vicen(:, :, n), [0_int64]) == transfer(ref%cice%vicen(:, :, n), [0_int64])), "vicen untouched")
          if (allocated(error)) return
-         call check(error, all(transfer(w%vsnon(:, :, n), [0_int64]) == transfer(ref%vsnon(:, :, n), [0_int64])), "vsnon untouched")
+         call check(error, all(transfer(w%cice%vsnon(:, :, n), [0_int64]) == transfer(ref%cice%vsnon(:, :, n), [0_int64])), "vsnon untouched")
          if (allocated(error)) return
-         call check(error, all(transfer(w%Tsfcn(:, :, n), [0_int64]) == transfer(ref%Tsfcn(:, :, n), [0_int64])), "Tsfcn untouched")
+         call check(error, all(transfer(w%cice%Tsfcn(:, :, n), [0_int64]) == transfer(ref%cice%Tsfcn(:, :, n), [0_int64])), "Tsfcn untouched")
          if (allocated(error)) return
          do k = 1, 4
-            call check(error, all(transfer(w%qicen(:, :, n, k), [0_int64]) == transfer(ref%qicen(:, :, n, k), [0_int64])), &
+          call check(error, all(transfer(w%cice%qicen(:, :, n, k), [0_int64]) == transfer(ref%cice%qicen(:, :, n, k), [0_int64])), &
                        "qicen untouched")
             if (allocated(error)) return
          end do
-         call check(error, all(transfer(w%qsnon(:, :, n, 1), [0_int64]) == transfer(ref%qsnon(:, :, n, 1), [0_int64])), &
+         call check(error, all(transfer(w%cice%qsnon(:, :, n, 1), [0_int64]) == transfer(ref%cice%qsnon(:, :, n, 1), [0_int64])), &
                     "qsnon untouched")
          if (allocated(error)) return
-         call check(error, all(w%ierr_n(:, :, n) == 0_int32), "clean per-category error word")
+         call check(error, all(w%work%ierr_n(:, :, n) == 0_int32), "clean per-category error word")
          if (allocated(error)) return
-         call check(error, all(w%freshn(:, :, n) == 0.0_wp) .and. all(w%fhocnn(:, :, n) == 0.0_wp) .and. &
-                    all(w%strairxn(:, :, n) == 0.0_wp) .and. all(w%melttn(:, :, n) == 0.0_wp), "outputs are zero")
+         call check(error, all(w%flux%freshn(:, :, n) == 0.0_wp) .and. all(w%flux%fhocnn(:, :, n) == 0.0_wp) .and. &
+                    all(w%work%strairxn(:, :, n) == 0.0_wp) .and. all(w%flux%melttn(:, :, n) == 0.0_wp), "outputs are zero")
          if (allocated(error)) return
       end do
-      call check(error, all(w%ice_err == 0_int32), "no cell error")
+      call check(error, all(w%cice%ice_err == 0_int32), "no cell error")
       if (allocated(error)) return
       ! the active category (1) is the same as in a world without the other two categories
-      call check(error, all(w%vicen(:, :, 1) /= ref%vicen(:, :, 1) .or. ref%aicen(:, :, 1) == 0.0_wp), "category 1 stepped")
+      call check(error, all(w%cice%vicen(:, :, 1) /= ref%cice%vicen(:, :, 1) .or. ref%cice%aicen(:, :, 1) == 0.0_wp), "category 1 stepped")
    end subroutine test_empty
 
    subroutine test_errors(error)
@@ -985,47 +815,47 @@ contains
          call world_map(w)
          call world_step(w)
          call world_unmap(w)
-         if (all(w%ice_err == 0_int32) .and. maxval(base%aicen_init(ib, jb, :)) > 0.1_wp) then
+         if (all(w%cice%ice_err == 0_int32) .and. maxval(base%cice%aicen_init(ib, jb, :)) > 0.1_wp) then
             ok = .true.
             exit
          end if
       end do
       call check(error, ok, "found a random world whose clean run raises no error")
       if (allocated(error)) return
-      nb = maxloc(base%aicen_init(ib, jb, :), dim=1)
+      nb = maxloc(base%cice%aicen_init(ib, jb, :), dim=1)
       ! the basal heat of a cell reads the enthalpy of all its categories while `frzmlt < 0`: with a melt potential the NaN
       ! would refuse the whole cell (fbot = 0), so this cell has none
-      base%frzmlt(ib, jb) = 10.0_wp
+      base%work%frzmlt(ib, jb) = 10.0_wp
       w = base
       clean = base
       call world_map(clean)
       call world_step(clean)
       call world_unmap(clean)
-      call check(error, all(clean%ice_err == 0_int32), "the clean run is error-free")
+      call check(error, all(clean%cice%ice_err == 0_int32), "the clean run is error-free")
       if (allocated(error)) return
-      w%qicen(ib, jb, nb, 3) = ieee_value(1.0_wp, ieee_quiet_nan)
+      w%cice%qicen(ib, jb, nb, 3) = ieee_value(1.0_wp, ieee_quiet_nan)
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
       do j = 1, 3
          do i = 1, 4
-            bits = w%ice_err(i, j)
+            bits = w%cice%ice_err(i, j)
             if (i == ib .and. j == jb) then
                call check(error, iand(bits, ICE_ERR_NONFINITE) /= 0_int32, "the flagged cell carries the bit")
                if (allocated(error)) return
-               call check(error, w%ierr_n(i, j, nb) /= 0_int32, "the flagged category carries the bit")
+               call check(error, w%work%ierr_n(i, j, nb) /= 0_int32, "the flagged category carries the bit")
                if (allocated(error)) return
-               call check(error, w%vicen(i, j, nb) == base%vicen(i, j, nb) .and. w%aicen(i, j, nb) == base%aicen(i, j, nb), &
+  call check(error, w%cice%vicen(i, j, nb) == base%cice%vicen(i, j, nb) .and. w%cice%aicen(i, j, nb) == base%cice%aicen(i, j, nb), &
                           "flagged category not committed")
                if (allocated(error)) return
-               call check(error, w%freshn(i, j, nb) == 0.0_wp .and. w%fhocnn(i, j, nb) == 0.0_wp, "flagged category outputs zero")
+       call check(error, w%flux%freshn(i, j, nb) == 0.0_wp .and. w%flux%fhocnn(i, j, nb) == 0.0_wp, "flagged category outputs zero")
                if (allocated(error)) return
                do n = 1, 3
                   if (n == nb) cycle
-                  call check(error, w%ierr_n(i, j, n) == 0_int32, "other categories of the cell are clean")
+                  call check(error, w%work%ierr_n(i, j, n) == 0_int32, "other categories of the cell are clean")
                   if (allocated(error)) return
-                  same = w%vicen(i, j, n) == clean%vicen(i, j, n) .and. w%Tsfcn(i, j, n) == clean%Tsfcn(i, j, n) .and. &
-                         w%freshn(i, j, n) == clean%freshn(i, j, n) .and. w%qicen(i, j, n, 2) == clean%qicen(i, j, n, 2)
+          same = w%cice%vicen(i, j, n) == clean%cice%vicen(i, j, n) .and. w%cice%Tsfcn(i, j, n) == clean%cice%Tsfcn(i, j, n) .and. &
+                 w%flux%freshn(i, j, n) == clean%flux%freshn(i, j, n) .and. w%cice%qicen(i, j, n, 2) == clean%cice%qicen(i, j, n, 2)
                   call check(error, same, "other categories of the flagged cell are as in the clean run")
                   if (allocated(error)) return
                end do
@@ -1034,13 +864,13 @@ contains
                if (allocated(error)) return
                same = .true.
                do n = 1, 3
-                  same = same .and. w%vicen(i, j, n) == clean%vicen(i, j, n) .and. w%freshn(i, j, n) == clean%freshn(i, j, n) &
-                         .and. w%fsaltn(i, j, n) == clean%fsaltn(i, j, n)
+   same = same .and. w%cice%vicen(i, j, n) == clean%cice%vicen(i, j, n) .and. w%flux%freshn(i, j, n) == clean%flux%freshn(i, j, n) &
+                         .and. w%flux%fsaltn(i, j, n) == clean%flux%fsaltn(i, j, n)
                   do k = 1, 4
-                     same = same .and. w%qicen(i, j, n, k) == clean%qicen(i, j, n, k)
+                     same = same .and. w%cice%qicen(i, j, n, k) == clean%cice%qicen(i, j, n, k)
                   end do
                end do
-               same = same .and. w%fresh(i, j) == clean%fresh(i, j) .and. w%strair_x_T(i, j) == clean%strair_x_T(i, j)
+         same = same .and. w%flux%fresh(i, j) == clean%flux%fresh(i, j) .and. w%work%strair_x_T(i, j) == clean%work%strair_x_T(i, j)
                call check(error, same, "other cells are bitwise as in the clean run")
                if (allocated(error)) return
             end if
@@ -1049,19 +879,19 @@ contains
 
       ! a non-finite forcing and a NaN start-of-step area flag their own cells only
       w = base
-      w%potT(3, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
-      w%aicen_init(1, 3, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
+      w%work%potT(3, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
+      w%cice%aicen_init(1, 3, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
       do j = 1, 3
          do i = 1, 4
             if (i == 3 .and. j == 1) then
-               call check(error, iand(w%ice_err(i, j), ICE_ERR_NONFINITE) /= 0_int32, "non-finite forcing is flagged")
+               call check(error, iand(w%cice%ice_err(i, j), ICE_ERR_NONFINITE) /= 0_int32, "non-finite forcing is flagged")
             else if (i == 1 .and. j == 3) then
-               call check(error, iand(w%ice_err(i, j), ICE_ERR_NONFINITE) /= 0_int32, "NaN area is flagged")
+               call check(error, iand(w%cice%ice_err(i, j), ICE_ERR_NONFINITE) /= 0_int32, "NaN area is flagged")
             else
-               call check(error, w%ice_err(i, j) == 0_int32, "unaffected cells are clean")
+               call check(error, w%cice%ice_err(i, j) == 0_int32, "unaffected cells are clean")
             end if
             if (allocated(error)) return
          end do
@@ -1085,37 +915,37 @@ contains
          call fill_grid_world(w, 1, 1, 3, 4, 31000_int64 + iseed)
          do n = 1, 3
             ! the random columns keep their thickness and snow depth; only the areas are set
-            if (w%aicen(1, 1, n) > 0.0_wp) then
-               w%vicen(1, 1, n) = w%vicen(1, 1, n)/w%aicen(1, 1, n)*A(n)
-               w%vsnon(1, 1, n) = w%vsnon(1, 1, n)/w%aicen(1, 1, n)*A(n)
+            if (w%cice%aicen(1, 1, n) > 0.0_wp) then
+               w%cice%vicen(1, 1, n) = w%cice%vicen(1, 1, n)/w%cice%aicen(1, 1, n)*A(n)
+               w%cice%vsnon(1, 1, n) = w%cice%vsnon(1, 1, n)/w%cice%aicen(1, 1, n)*A(n)
             else
-               w%vicen(1, 1, n) = 0.5_wp*A(n)
-               w%vsnon(1, 1, n) = 0.0_wp
+               w%cice%vicen(1, 1, n) = 0.5_wp*A(n)
+               w%cice%vsnon(1, 1, n) = 0.0_wp
             end if
-            w%aicen(1, 1, n) = A(n)
+            w%cice%aicen(1, 1, n) = A(n)
          end do
-         w%aicen_init = w%aicen
+         w%cice%aicen_init = w%cice%aicen
          w%manual = .true.
-         w%frzmlt = 0.0_wp
+         w%work%frzmlt = 0.0_wp
          w%merge_puny = 0.3_wp
          call world_map(w)
          call world_step(w)
          call world_unmap(w)
-         if (w%ice_err(1, 1) == 0_int32) then
+         if (w%cice%ice_err(1, 1) == 0_int32) then
             ok = .true.
             exit
          end if
       end do
       call check(error, ok, "a clean random column was found")
       if (allocated(error)) return
-      emis = w%p%thermo%emissivity
+      emis = w%cice%p%thermo%emissivity
       want = 0.0_wp
       wrong = 0.0_wp
       do n = 1, 3
-         if (A(n) > 0.3_wp) want = want + A(n)*(w%flwoutn(1, 1, n) - (1.0_wp - emis)*w%flw(1, 1))
-         wrong = wrong + A(n)*(w%flwoutn(1, 1, n) - (1.0_wp - emis)*w%flw(1, 1))
+         if (A(n) > 0.3_wp) want = want + A(n)*(w%flux%flwoutn(1, 1, n) - (1.0_wp - emis)*w%work%flw(1, 1))
+         wrong = wrong + A(n)*(w%flux%flwoutn(1, 1, n) - (1.0_wp - emis)*w%work%flw(1, 1))
       end do
-      call check(error, near(w%flwout(1, 1), want, SUMTOL + 1.0e-15_wp, 0.0_wp), "reflected longwave only for active categories")
+    call check(error, near(w%flux%flwout(1, 1), want, SUMTOL + 1.0e-15_wp, 0.0_wp), "reflected longwave only for active categories")
       if (allocated(error)) return
       call check(error, abs(wrong - want) > 1.0_wp, "the gate is visible (the ungated sum differs)")
    end subroutine test_flwout_gate
@@ -1134,44 +964,44 @@ contains
       w%ie = 4
       w%js = 2
       w%je = 3
-      w%fresh = 0.37_wp; w%fsalt = 0.011_wp; w%fhocn = 3.5_wp; w%evap = 1.0e-5_wp; w%fsens = -7.0_wp; w%flat = 2.5_wp
-      w%flwout = -300.0_wp; w%fswabs = 12.0_wp; w%meltt = 0.002_wp; w%meltb = 0.003_wp; w%congel = 0.004_wp; w%snoice = 0.005_wp
-      w%strair_x_T = 9.0_wp
-      w%strair_y_T = 9.0_wp
+      w%flux%fresh = 0.37_wp; w%flux%fsalt = 0.011_wp; w%flux%fhocn = 3.5_wp; w%flux%evap = 1.0e-5_wp; w%flux%fsens = -7.0_wp; w%flux%flat = 2.5_wp
+      w%flux%flwout = -300.0_wp; w%flux%fswabs = 12.0_wp; w%flux%meltt = 0.002_wp; w%flux%meltb = 0.003_wp; w%flux%congel = 0.004_wp; w%flux%snoice = 0.005_wp
+      w%work%strair_x_T = 9.0_wp
+      w%work%strair_y_T = 9.0_wp
       pre = [0.37_wp, 0.011_wp, 3.5_wp, 1.0e-5_wp, -7.0_wp, 2.5_wp, -300.0_wp, 12.0_wp, 0.002_wp, 0.003_wp, 0.004_wp, 0.005_wp]
-      emis = w%p%thermo%emissivity
+      emis = w%cice%p%thermo%emissivity
       call world_map(w)
       call world_step(w)
       call world_unmap(w)
       do j = 1, 4
          do i = 1, 5
             if (i < 2 .or. i > 4 .or. j < 2 .or. j > 3) then
-               call check(error, w%fresh(i, j) == 0.37_wp .and. w%strair_x_T(i, j) == 9.0_wp .and. w%flwout(i, j) == -300.0_wp, &
+   call check(error, w%flux%fresh(i, j) == 0.37_wp .and. w%work%strair_x_T(i, j) == 9.0_wp .and. w%flux%flwout(i, j) == -300.0_wp, &
                           "outside the owned range nothing is written")
                if (allocated(error)) return
                cycle
             end if
             s = 0.0_wp
             do n = 1, 5
-               a = w%aicen_init(i, j, n)
-               s(1) = s(1) + a*w%freshn(i, j, n)
-               s(2) = s(2) + a*w%fsaltn(i, j, n)
-               s(3) = s(3) + a*w%fhocnn(i, j, n)
-               s(4) = s(4) + a*w%evapn(i, j, n)
-               s(5) = s(5) + a*w%fsensn(i, j, n)
-               s(6) = s(6) + a*w%flatn(i, j, n)
-               s(7) = s(7) + a*(w%flwoutn(i, j, n) - (1.0_wp - emis)*w%flw(i, j))
-               s(8) = s(8) + a*w%fswabsn(i, j, n)
-               s(9) = s(9) + a*w%melttn(i, j, n)
-               s(10) = s(10) + a*w%meltbn(i, j, n)
-               s(11) = s(11) + a*w%congeln(i, j, n)
-               s(12) = s(12) + a*w%snoicen(i, j, n)
-               s(13) = s(13) + a*w%strairxn(i, j, n)
-               s(14) = s(14) + a*w%strairyn(i, j, n)
+               a = w%cice%aicen_init(i, j, n)
+               s(1) = s(1) + a*w%flux%freshn(i, j, n)
+               s(2) = s(2) + a*w%flux%fsaltn(i, j, n)
+               s(3) = s(3) + a*w%flux%fhocnn(i, j, n)
+               s(4) = s(4) + a*w%flux%evapn(i, j, n)
+               s(5) = s(5) + a*w%flux%fsensn(i, j, n)
+               s(6) = s(6) + a*w%flux%flatn(i, j, n)
+               s(7) = s(7) + a*(w%flux%flwoutn(i, j, n) - (1.0_wp - emis)*w%work%flw(i, j))
+               s(8) = s(8) + a*w%flux%fswabsn(i, j, n)
+               s(9) = s(9) + a*w%flux%melttn(i, j, n)
+               s(10) = s(10) + a*w%flux%meltbn(i, j, n)
+               s(11) = s(11) + a*w%flux%congeln(i, j, n)
+               s(12) = s(12) + a*w%flux%snoicen(i, j, n)
+               s(13) = s(13) + a*w%work%strairxn(i, j, n)
+               s(14) = s(14) + a*w%work%strairyn(i, j, n)
             end do
-            x = [w%fresh(i, j), w%fsalt(i, j), w%fhocn(i, j), w%evap(i, j), w%fsens(i, j), w%flat(i, j), w%flwout(i, j), &
-                 w%fswabs(i, j), w%meltt(i, j), w%meltb(i, j), w%congel(i, j), w%snoice(i, j), w%strair_x_T(i, j), &
-                 w%strair_y_T(i, j)]
+            x = [w%flux%fresh(i, j), w%flux%fsalt(i, j), w%flux%fhocn(i, j), w%flux%evap(i, j), w%flux%fsens(i, j), w%flux%flat(i, j), w%flux%flwout(i, j), &
+   w%flux%fswabs(i, j), w%flux%meltt(i, j), w%flux%meltb(i, j), w%flux%congel(i, j), w%flux%snoice(i, j), w%work%strair_x_T(i, j), &
+                 w%work%strair_y_T(i, j)]
             do n = 1, 12
                call check(error, near(x(n), pre(n) + s(n), SUMTOL, 0.0_wp), "cell flux = pre-existing + weighted category sum")
                if (allocated(error)) return
@@ -1200,41 +1030,41 @@ contains
       integer :: n, k, p0
 
       w%dt = v(1)
-      w%potT(1, 1) = v(2)
-      w%uatm(1, 1) = v(3)
-      w%vatm(1, 1) = v(4)
-      w%wind(1, 1) = v(5)
-      w%Qa(1, 1) = v(6)
-      w%rhoa(1, 1) = v(7)
-      w%flw(1, 1) = v(8)
-      w%fsnow(1, 1) = v(9)
-      w%uvel(1, 1) = v(10)
-      w%vvel(1, 1) = v(11)
-      w%Tf(1, 1) = v(12)
-      w%sst(1, 1) = v(13)
-      w%frzmlt(1, 1) = v(14)
-      w%tau_x(1, 1) = v(15)
-      w%tau_y(1, 1) = v(16)
+      w%work%potT(1, 1) = v(2)
+      w%work%uatm(1, 1) = v(3)
+      w%work%vatm(1, 1) = v(4)
+      w%work%wind(1, 1) = v(5)
+      w%work%Qa(1, 1) = v(6)
+      w%work%rhoa(1, 1) = v(7)
+      w%work%flw(1, 1) = v(8)
+      w%work%fsnow(1, 1) = v(9)
+      w%work%uvel(1, 1) = v(10)
+      w%work%vvel(1, 1) = v(11)
+      w%work%Tf(1, 1) = v(12)
+      w%work%sst(1, 1) = v(13)
+      w%work%frzmlt(1, 1) = v(14)
+      w%work%tau_x(1, 1) = v(15)
+      w%work%tau_y(1, 1) = v(16)
       p0 = 16
       do n = 1, 5
-         w%aicen(1, 1, n) = v(p0 + 1)
-         w%aicen_init(1, 1, n) = v(p0 + 1)
-         w%vicen(1, 1, n) = v(p0 + 2)
-         w%vsnon(1, 1, n) = v(p0 + 3)
-         w%Tsfcn(1, 1, n) = v(p0 + 4)
+         w%cice%aicen(1, 1, n) = v(p0 + 1)
+         w%cice%aicen_init(1, 1, n) = v(p0 + 1)
+         w%cice%vicen(1, 1, n) = v(p0 + 2)
+         w%cice%vsnon(1, 1, n) = v(p0 + 3)
+         w%cice%Tsfcn(1, 1, n) = v(p0 + 4)
          p0 = p0 + 4
          do k = 1, nil
-            w%qicen(1, 1, n, k) = v(p0 + k)
-            w%sicen(1, 1, n, k) = v(p0 + nil + k)
+            w%cice%qicen(1, 1, n, k) = v(p0 + k)
+            w%cice%sicen(1, 1, n, k) = v(p0 + nil + k)
          end do
          p0 = p0 + 2*nil
-         w%qsnon(1, 1, n, 1) = v(p0 + 1)
-         w%fswsfcn(1, 1, n) = v(p0 + 2)
-         w%fswintn(1, 1, n) = v(p0 + 3)
-         w%fswthrun(1, 1, n) = v(p0 + 4)
+         w%cice%qsnon(1, 1, n, 1) = v(p0 + 1)
+         w%rad%fswsfcn(1, 1, n) = v(p0 + 2)
+         w%rad%fswintn(1, 1, n) = v(p0 + 3)
+         w%rad%fswthrun(1, 1, n) = v(p0 + 4)
          p0 = p0 + 4
          do k = 1, nil
-            w%Iswabsn(1, 1, n, k) = v(p0 + k)
+            w%rad%Iswabsn(1, 1, n, k) = v(p0 + k)
          end do
          p0 = p0 + nil
          w%Sswabsn(1, 1, n, 1) = v(p0 + 1)
@@ -1251,27 +1081,27 @@ contains
 
       q = 0
       do n = 1, 5
-         got(q + 1) = w%aicen(1, 1, n)
-         got(q + 2) = w%vicen(1, 1, n)
-         got(q + 3) = w%vsnon(1, 1, n)
-         got(q + 4) = w%Tsfcn(1, 1, n)
+         got(q + 1) = w%cice%aicen(1, 1, n)
+         got(q + 2) = w%cice%vicen(1, 1, n)
+         got(q + 3) = w%cice%vsnon(1, 1, n)
+         got(q + 4) = w%cice%Tsfcn(1, 1, n)
          q = q + 4
          do k = 1, nil
-            got(q + k) = w%qicen(1, 1, n, k)
+            got(q + k) = w%cice%qicen(1, 1, n, k)
          end do
          q = q + nil
-         got(q + 1) = w%qsnon(1, 1, n, 1)
-         got(q + 2) = w%melttn(1, 1, n)
-         got(q + 3) = w%meltbn(1, 1, n)
-         got(q + 4) = w%congeln(1, 1, n)
-         got(q + 5) = w%snoicen(1, 1, n)
-         got(q + 6) = w%fsensn(1, 1, n)
-         got(q + 7) = w%flatn(1, 1, n)
+         got(q + 1) = w%cice%qsnon(1, 1, n, 1)
+         got(q + 2) = w%flux%melttn(1, 1, n)
+         got(q + 3) = w%flux%meltbn(1, 1, n)
+         got(q + 4) = w%flux%congeln(1, 1, n)
+         got(q + 5) = w%flux%snoicen(1, 1, n)
+         got(q + 6) = w%flux%fsensn(1, 1, n)
+         got(q + 7) = w%flux%flatn(1, 1, n)
          q = q + 7
       end do
-      got(q + 1:q + 17) = [w%fresh(1, 1), w%fsalt(1, 1), w%fhocn(1, 1), w%evap(1, 1), w%fsens(1, 1), w%flat(1, 1), &
-                           w%flwout(1, 1), w%fswabs(1, 1), w%meltt(1, 1), w%meltb(1, 1), w%congel(1, 1), w%snoice(1, 1), &
-                           w%strair_x_T(1, 1), w%strair_y_T(1, 1), w%fbot(1, 1), w%rside(1, 1), w%wlat(1, 1)]
+      got(q + 1:q + 17) = [w%flux%fresh(1, 1), w%flux%fsalt(1, 1), w%flux%fhocn(1, 1), w%flux%evap(1, 1), w%flux%fsens(1, 1), w%flux%flat(1, 1), &
+       w%flux%flwout(1, 1), w%flux%fswabs(1, 1), w%flux%meltt(1, 1), w%flux%meltb(1, 1), w%flux%congel(1, 1), w%flux%snoice(1, 1), &
+                         w%work%strair_x_T(1, 1), w%work%strair_y_T(1, 1), w%work%fbot(1, 1), w%work%rside(1, 1), w%work%wlat(1, 1)]
    end subroutine collect_row
 
    subroutine golden_group(error, G, ncell, nil, hf, swr, set, tag, worst)
@@ -1292,14 +1122,14 @@ contains
       allocate (got(nout))
       do r = 1, ncell
          call world_alloc(w, 1, 1, 5, nil, set)
-         w%p%atm%highfreq = hf
+         w%cice%p%atm%highfreq = hf
          w%sw_redist = swr
          call load_row(w, G(1:nin, r), nil)
          call world_map(w)
          call world_step(w)
          call world_unmap(w)
-         if (w%ice_err(1, 1) /= 0_int32) then
-            write (msg, '(a,a,i0,a,i0)') tag, " row ", r, ": error word ", w%ice_err(1, 1)
+         if (w%cice%ice_err(1, 1) /= 0_int32) then
+            write (msg, '(a,a,i0,a,i0)') tag, " row ", r, ": error word ", w%cice%ice_err(1, 1)
             call test_failed(error, trim(msg))
             return
          end if
@@ -1396,125 +1226,125 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(world_t), intent(in) :: a, b
       character(len=*), intent(in) :: label
-      call cmp2(error, label//" uatm", a%uatm, b%uatm, .false.)
+      call cmp2(error, label//" uatm", a%work%uatm, b%work%uatm, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" vatm", a%vatm, b%vatm, .false.)
+      call cmp2(error, label//" vatm", a%work%vatm, b%work%vatm, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" wind", a%wind, b%wind, .false.)
+      call cmp2(error, label//" wind", a%work%wind, b%work%wind, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" potT", a%potT, b%potT, .true.)
+      call cmp2(error, label//" potT", a%work%potT, b%work%potT, .true.)
       if (allocated(error)) return
-      call cmp2(error, label//" Qa", a%Qa, b%Qa, .false.)
+      call cmp2(error, label//" Qa", a%work%Qa, b%work%Qa, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" rhoa", a%rhoa, b%rhoa, .false.)
+      call cmp2(error, label//" rhoa", a%work%rhoa, b%work%rhoa, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" flw", a%flw, b%flw, .false.)
+      call cmp2(error, label//" flw", a%work%flw, b%work%flw, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fsnow", a%fsnow, b%fsnow, .false.)
+      call cmp2(error, label//" fsnow", a%work%fsnow, b%work%fsnow, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" uvel", a%uvel, b%uvel, .false.)
+      call cmp2(error, label//" uvel", a%work%uvel, b%work%uvel, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" vvel", a%vvel, b%vvel, .false.)
+      call cmp2(error, label//" vvel", a%work%vvel, b%work%vvel, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" Tf", a%Tf, b%Tf, .false.)
+      call cmp2(error, label//" Tf", a%work%Tf, b%work%Tf, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" sst", a%sst, b%sst, .false.)
+      call cmp2(error, label//" sst", a%work%sst, b%work%sst, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" frzmlt", a%frzmlt, b%frzmlt, .false.)
+      call cmp2(error, label//" frzmlt", a%work%frzmlt, b%work%frzmlt, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" tau_x", a%tau_x, b%tau_x, .false.)
+      call cmp2(error, label//" tau_x", a%work%tau_x, b%work%tau_x, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" tau_y", a%tau_y, b%tau_y, .false.)
+      call cmp2(error, label//" tau_y", a%work%tau_y, b%work%tau_y, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fresh", a%fresh, b%fresh, .false.)
+      call cmp2(error, label//" fresh", a%flux%fresh, b%flux%fresh, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fsalt", a%fsalt, b%fsalt, .false.)
+      call cmp2(error, label//" fsalt", a%flux%fsalt, b%flux%fsalt, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fhocn", a%fhocn, b%fhocn, .false.)
+      call cmp2(error, label//" fhocn", a%flux%fhocn, b%flux%fhocn, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" evap", a%evap, b%evap, .false.)
+      call cmp2(error, label//" evap", a%flux%evap, b%flux%evap, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fsens", a%fsens, b%fsens, .false.)
+      call cmp2(error, label//" fsens", a%flux%fsens, b%flux%fsens, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" flat", a%flat, b%flat, .false.)
+      call cmp2(error, label//" flat", a%flux%flat, b%flux%flat, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" flwout", a%flwout, b%flwout, .false.)
+      call cmp2(error, label//" flwout", a%flux%flwout, b%flux%flwout, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fswabs", a%fswabs, b%fswabs, .false.)
+      call cmp2(error, label//" fswabs", a%flux%fswabs, b%flux%fswabs, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" meltt", a%meltt, b%meltt, .false.)
+      call cmp2(error, label//" meltt", a%flux%meltt, b%flux%meltt, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" meltb", a%meltb, b%meltb, .false.)
+      call cmp2(error, label//" meltb", a%flux%meltb, b%flux%meltb, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" congel", a%congel, b%congel, .false.)
+      call cmp2(error, label//" congel", a%flux%congel, b%flux%congel, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" snoice", a%snoice, b%snoice, .false.)
+      call cmp2(error, label//" snoice", a%flux%snoice, b%flux%snoice, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" strair_x_T", a%strair_x_T, b%strair_x_T, .false.)
+      call cmp2(error, label//" strair_x_T", a%work%strair_x_T, b%work%strair_x_T, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" strair_y_T", a%strair_y_T, b%strair_y_T, .false.)
+      call cmp2(error, label//" strair_y_T", a%work%strair_y_T, b%work%strair_y_T, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" fbot", a%fbot, b%fbot, .false.)
+      call cmp2(error, label//" fbot", a%work%fbot, b%work%fbot, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" rside", a%rside, b%rside, .false.)
+      call cmp2(error, label//" rside", a%work%rside, b%work%rside, .false.)
       if (allocated(error)) return
-      call cmp2(error, label//" wlat", a%wlat, b%wlat, .false.)
+      call cmp2(error, label//" wlat", a%work%wlat, b%work%wlat, .false.)
       if (allocated(error)) return
-      call cmp_i2(error, label//" ice_err", a%ice_err, b%ice_err)
+      call cmp_i2(error, label//" ice_err", a%cice%ice_err, b%cice%ice_err)
       if (allocated(error)) return
-      call cmp3(error, label//" aicen_init", a%aicen_init, b%aicen_init, .false.)
+      call cmp3(error, label//" aicen_init", a%cice%aicen_init, b%cice%aicen_init, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" aicen", a%aicen, b%aicen, .false.)
+      call cmp3(error, label//" aicen", a%cice%aicen, b%cice%aicen, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" vicen", a%vicen, b%vicen, .false.)
+      call cmp3(error, label//" vicen", a%cice%vicen, b%cice%vicen, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" vsnon", a%vsnon, b%vsnon, .false.)
+      call cmp3(error, label//" vsnon", a%cice%vsnon, b%cice%vsnon, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" Tsfcn", a%Tsfcn, b%Tsfcn, .false.)
+      call cmp3(error, label//" Tsfcn", a%cice%Tsfcn, b%cice%Tsfcn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fswsfcn", a%fswsfcn, b%fswsfcn, .false.)
+      call cmp3(error, label//" fswsfcn", a%rad%fswsfcn, b%rad%fswsfcn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fswintn", a%fswintn, b%fswintn, .false.)
+      call cmp3(error, label//" fswintn", a%rad%fswintn, b%rad%fswintn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fswthrun", a%fswthrun, b%fswthrun, .false.)
+      call cmp3(error, label//" fswthrun", a%rad%fswthrun, b%rad%fswthrun, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" freshn", a%freshn, b%freshn, .false.)
+      call cmp3(error, label//" freshn", a%flux%freshn, b%flux%freshn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fsaltn", a%fsaltn, b%fsaltn, .false.)
+      call cmp3(error, label//" fsaltn", a%flux%fsaltn, b%flux%fsaltn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fhocnn", a%fhocnn, b%fhocnn, .false.)
+      call cmp3(error, label//" fhocnn", a%flux%fhocnn, b%flux%fhocnn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" evapn", a%evapn, b%evapn, .false.)
+      call cmp3(error, label//" evapn", a%flux%evapn, b%flux%evapn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fsensn", a%fsensn, b%fsensn, .false.)
+      call cmp3(error, label//" fsensn", a%flux%fsensn, b%flux%fsensn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" flatn", a%flatn, b%flatn, .false.)
+      call cmp3(error, label//" flatn", a%flux%flatn, b%flux%flatn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" flwoutn", a%flwoutn, b%flwoutn, .false.)
+      call cmp3(error, label//" flwoutn", a%flux%flwoutn, b%flux%flwoutn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" fswabsn", a%fswabsn, b%fswabsn, .false.)
+      call cmp3(error, label//" fswabsn", a%flux%fswabsn, b%flux%fswabsn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" melttn", a%melttn, b%melttn, .false.)
+      call cmp3(error, label//" melttn", a%flux%melttn, b%flux%melttn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" meltbn", a%meltbn, b%meltbn, .false.)
+      call cmp3(error, label//" meltbn", a%flux%meltbn, b%flux%meltbn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" congeln", a%congeln, b%congeln, .false.)
+      call cmp3(error, label//" congeln", a%flux%congeln, b%flux%congeln, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" snoicen", a%snoicen, b%snoicen, .false.)
+      call cmp3(error, label//" snoicen", a%flux%snoicen, b%flux%snoicen, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" strairxn", a%strairxn, b%strairxn, .false.)
+      call cmp3(error, label//" strairxn", a%work%strairxn, b%work%strairxn, .false.)
       if (allocated(error)) return
-      call cmp3(error, label//" strairyn", a%strairyn, b%strairyn, .false.)
+      call cmp3(error, label//" strairyn", a%work%strairyn, b%work%strairyn, .false.)
       if (allocated(error)) return
-      call cmp_i3(error, label//" ierr_n", a%ierr_n, b%ierr_n)
+      call cmp_i3(error, label//" ierr_n", a%work%ierr_n, b%work%ierr_n)
       if (allocated(error)) return
-      call cmp4(error, label//" qicen", a%qicen, b%qicen, .true.)
+      call cmp4(error, label//" qicen", a%cice%qicen, b%cice%qicen, .true.)
       if (allocated(error)) return
-      call cmp4(error, label//" sicen", a%sicen, b%sicen, .false.)
+      call cmp4(error, label//" sicen", a%cice%sicen, b%cice%sicen, .false.)
       if (allocated(error)) return
-      call cmp4(error, label//" Iswabsn", a%Iswabsn, b%Iswabsn, .false.)
+      call cmp4(error, label//" Iswabsn", a%rad%Iswabsn, b%rad%Iswabsn, .false.)
       if (allocated(error)) return
-      call cmp4(error, label//" qsnon", a%qsnon, b%qsnon, .false.)
+      call cmp4(error, label//" qsnon", a%cice%qsnon, b%cice%qsnon, .false.)
       if (allocated(error)) return
       call cmp4(error, label//" Sswabsn", a%Sswabsn, b%Sswabsn, .false.)
       if (allocated(error)) return
@@ -1636,39 +1466,39 @@ contains
       integer, intent(in) :: i0, j0
       integer :: n, k
 
-      w%uatm = w%uatm(i0, j0)
-      w%vatm = w%vatm(i0, j0)
-      w%wind = w%wind(i0, j0)
-      w%potT = w%potT(i0, j0)
-      w%Qa = w%Qa(i0, j0)
-      w%rhoa = w%rhoa(i0, j0)
-      w%flw = w%flw(i0, j0)
-      w%fsnow = w%fsnow(i0, j0)
-      w%uvel = w%uvel(i0, j0)
-      w%vvel = w%vvel(i0, j0)
-      w%Tf = w%Tf(i0, j0)
-      w%sst = w%sst(i0, j0)
-      w%frzmlt = w%frzmlt(i0, j0)
-      w%tau_x = w%tau_x(i0, j0)
-      w%tau_y = w%tau_y(i0, j0)
+      w%work%uatm = w%work%uatm(i0, j0)
+      w%work%vatm = w%work%vatm(i0, j0)
+      w%work%wind = w%work%wind(i0, j0)
+      w%work%potT = w%work%potT(i0, j0)
+      w%work%Qa = w%work%Qa(i0, j0)
+      w%work%rhoa = w%work%rhoa(i0, j0)
+      w%work%flw = w%work%flw(i0, j0)
+      w%work%fsnow = w%work%fsnow(i0, j0)
+      w%work%uvel = w%work%uvel(i0, j0)
+      w%work%vvel = w%work%vvel(i0, j0)
+      w%work%Tf = w%work%Tf(i0, j0)
+      w%work%sst = w%work%sst(i0, j0)
+      w%work%frzmlt = w%work%frzmlt(i0, j0)
+      w%work%tau_x = w%work%tau_x(i0, j0)
+      w%work%tau_y = w%work%tau_y(i0, j0)
       do n = 1, w%ncat
-         w%aicen_init(:, :, n) = w%aicen_init(i0, j0, n)
-         w%aicen(:, :, n) = w%aicen(i0, j0, n)
-         w%vicen(:, :, n) = w%vicen(i0, j0, n)
-         w%vsnon(:, :, n) = w%vsnon(i0, j0, n)
-         w%Tsfcn(:, :, n) = w%Tsfcn(i0, j0, n)
-         w%fswsfcn(:, :, n) = w%fswsfcn(i0, j0, n)
-         w%fswintn(:, :, n) = w%fswintn(i0, j0, n)
-         w%fswthrun(:, :, n) = w%fswthrun(i0, j0, n)
-         w%qsnon(:, :, n, 1) = w%qsnon(i0, j0, n, 1)
+         w%cice%aicen_init(:, :, n) = w%cice%aicen_init(i0, j0, n)
+         w%cice%aicen(:, :, n) = w%cice%aicen(i0, j0, n)
+         w%cice%vicen(:, :, n) = w%cice%vicen(i0, j0, n)
+         w%cice%vsnon(:, :, n) = w%cice%vsnon(i0, j0, n)
+         w%cice%Tsfcn(:, :, n) = w%cice%Tsfcn(i0, j0, n)
+         w%rad%fswsfcn(:, :, n) = w%rad%fswsfcn(i0, j0, n)
+         w%rad%fswintn(:, :, n) = w%rad%fswintn(i0, j0, n)
+         w%rad%fswthrun(:, :, n) = w%rad%fswthrun(i0, j0, n)
+         w%cice%qsnon(:, :, n, 1) = w%cice%qsnon(i0, j0, n, 1)
          w%Sswabsn(:, :, n, 1) = w%Sswabsn(i0, j0, n, 1)
          do k = 1, w%nilyr
-            w%qicen(:, :, n, k) = w%qicen(i0, j0, n, k)
-            w%sicen(:, :, n, k) = w%sicen(i0, j0, n, k)
-            w%Iswabsn(:, :, n, k) = w%Iswabsn(i0, j0, n, k)
+            w%cice%qicen(:, :, n, k) = w%cice%qicen(i0, j0, n, k)
+            w%cice%sicen(:, :, n, k) = w%cice%sicen(i0, j0, n, k)
+            w%rad%Iswabsn(:, :, n, k) = w%rad%Iswabsn(i0, j0, n, k)
          end do
       end do
-      w%ice_err = 0_int32
+      w%cice%ice_err = 0_int32
    end subroutine make_smooth
 
    subroutine report_word_differences(a, b)
@@ -1678,10 +1508,10 @@ contains
       nshown = 0
       do j = a%js, a%je
          do i = a%is, a%ie
-            if (a%ice_err(i, j) /= b%ice_err(i, j) .and. nshown < 4) then
+            if (a%cice%ice_err(i, j) /= b%cice%ice_err(i, j) .and. nshown < 4) then
                nshown = nshown + 1
                write (output_unit, '(a,2i5,a,5i6,a,5i6,a,2es12.4)') "error words differ at ", i, j, ": device ", &
-                  a%ierr_n(i, j, :), " host ", b%ierr_n(i, j, :), " potT, Qa ", a%potT(i, j), a%Qa(i, j)
+                  a%work%ierr_n(i, j, :), " host ", b%work%ierr_n(i, j, :), " potT, Qa ", a%work%potT(i, j), a%work%Qa(i, j)
             end if
          end do
       end do
@@ -1713,23 +1543,23 @@ contains
          do i = 1, NX
             call random_cell(w, i, j, st)
             ! one cell in 1500 and one category in 3000 get a NaN: error words must differ between cells too
-            if (mod(i*7 + j*13, 1500) == 0) w%potT(i, j) = ieee_value(1.0_wp, ieee_quiet_nan)
-            if (mod(i*11 + j*5, 3000) == 0) w%qicen(i, j, 2, 2) = ieee_value(1.0_wp, ieee_quiet_nan)
+            if (mod(i*7 + j*13, 1500) == 0) w%work%potT(i, j) = ieee_value(1.0_wp, ieee_quiet_nan)
+            if (mod(i*11 + j*5, 3000) == 0) w%cice%qicen(i, j, 2, 2) = ieee_value(1.0_wp, ieee_quiet_nan)
          end do
       end do
-      w%aicen_init = w%aicen
+      w%cice%aicen_init = w%cice%aicen
       ! sentinels in every output so that an unwritten element is detected, and non-zero cell accumulators
-      w%freshn = -777.0_wp; w%fsaltn = -777.0_wp; w%fhocnn = -777.0_wp; w%evapn = -777.0_wp; w%fsensn = -777.0_wp
-      w%flatn = -777.0_wp; w%flwoutn = -777.0_wp; w%fswabsn = -777.0_wp; w%melttn = -777.0_wp; w%meltbn = -777.0_wp
-      w%congeln = -777.0_wp; w%snoicen = -777.0_wp; w%strairxn = -555.0_wp; w%strairyn = -555.0_wp; w%ierr_n = 12345_int32
-      w%strair_x_T = -444.0_wp; w%strair_y_T = -444.0_wp; w%fbot = -333.0_wp; w%rside = -333.0_wp; w%wlat = -333.0_wp
+      w%flux%freshn = -777.0_wp; w%flux%fsaltn = -777.0_wp; w%flux%fhocnn = -777.0_wp; w%flux%evapn = -777.0_wp; w%flux%fsensn = -777.0_wp
+      w%flux%flatn = -777.0_wp; w%flux%flwoutn = -777.0_wp; w%flux%fswabsn = -777.0_wp; w%flux%melttn = -777.0_wp; w%flux%meltbn = -777.0_wp
+      w%flux%congeln = -777.0_wp; w%flux%snoicen = -777.0_wp; w%work%strairxn = -555.0_wp; w%work%strairyn = -555.0_wp; w%work%ierr_n = 12345_int32
+      w%work%strair_x_T = -444.0_wp; w%work%strair_y_T = -444.0_wp; w%work%fbot = -333.0_wp; w%work%rside = -333.0_wp; w%work%wlat = -333.0_wp
       do j = 1, NY
          do i = 1, NX
-            w%fresh(i, j) = 1.0e-3_wp*real(1 + mod(i + 3*j, 17), wp)
+            w%flux%fresh(i, j) = 1.0e-3_wp*real(1 + mod(i + 3*j, 17), wp)
          end do
       end do
-      w%fsalt = 1.0e-5_wp; w%fhocn = 0.5_wp; w%evap = 1.0e-6_wp; w%fsens = -2.0_wp; w%flat = -1.0_wp; w%flwout = -250.0_wp
-      w%fswabs = 3.0_wp; w%meltt = 1.0e-3_wp; w%meltb = 2.0e-3_wp; w%congel = 3.0e-3_wp; w%snoice = 4.0e-3_wp
+      w%flux%fsalt = 1.0e-5_wp; w%flux%fhocn = 0.5_wp; w%flux%evap = 1.0e-6_wp; w%flux%fsens = -2.0_wp; w%flux%flat = -1.0_wp; w%flux%flwout = -250.0_wp
+      w%flux%fswabs = 3.0_wp; w%flux%meltt = 1.0e-3_wp; w%flux%meltb = 2.0e-3_wp; w%flux%congel = 3.0e-3_wp; w%flux%snoice = 4.0e-3_wp
       h = w
 
       ! host reference: plain loops over the same cell kernels
@@ -1745,15 +1575,15 @@ contains
       tdev = (t1 - t0)
       write (output_unit, '(a,i0,a,i0,a,i0,a,i0,a,f8.3,a,f8.3,a)') "therm1 step ", NX, "x", NY, "x", NC, "x", NIL, &
          ": first step incl. the transfers of every array ", tdev, " s; host loops ", thost, " s"
-      nbad = count(h%ierr_n(3:NX - 2, 3:NY - 2, :) /= 0_int32)
+      nbad = count(h%work%ierr_n(3:NX - 2, 3:NY - 2, :) /= 0_int32)
       write (output_unit, '(a,i0,a,i0)') "error words nonzero: ", nbad, " of ", int(NX - 4, int64)*(NY - 4)*NC
       call check(error, nbad > 10 .and. nbad < 4000, "the state exercises the error words")
       call report_word_differences(w, h)
       if (.not. allocated(error)) call cmp_all(error, w, h, "device vs host")
       if (.not. allocated(error)) then
          ! the ring: untouched (still the sentinels), in every output
-         call check(error, all(w%freshn(1:2, :, :) == -777.0_wp) .and. all(w%ierr_n(:, NY - 1:NY, :) == 12345_int32) .and. &
-                    all(w%strair_x_T(:, 1:2) == -444.0_wp) .and. all(w%fbot(NX - 1:NX, :) == -333.0_wp), "the ring is untouched")
+       call check(error, all(w%flux%freshn(1:2, :, :) == -777.0_wp) .and. all(w%work%ierr_n(:, NY - 1:NY, :) == 12345_int32) .and. &
+             all(w%work%strair_x_T(:, 1:2) == -444.0_wp) .and. all(w%work%fbot(NX - 1:NX, :) == -333.0_wp), "the ring is untouched")
       end if
       ! the injected-NaN cells: the words are compared EXACTLY (every category and the cell), device against host
       if (.not. allocated(error)) then
@@ -1762,9 +1592,9 @@ contains
             do i = 3, NX - 2
                if (mod(i*7 + j*13, 1500) == 0 .or. mod(i*11 + j*5, 3000) == 0) then
                   nexact = nexact + 1
-                  if (w%ice_err(i, j) /= h%ice_err(i, j) .or. any(w%ierr_n(i, j, :) /= h%ierr_n(i, j, :))) then
-                     write (output_unit, '(a,2i5,a,i0,a,i0)') "injected-NaN cell ", i, j, ": device word ", w%ice_err(i, j), &
-                        " host word ", h%ice_err(i, j)
+                  if (w%cice%ice_err(i, j) /= h%cice%ice_err(i, j) .or. any(w%work%ierr_n(i, j, :) /= h%work%ierr_n(i, j, :))) then
+                     write (output_unit, '(a,2i5,a,i0,a,i0)') "injected-NaN cell ", i, j, ": device word ", w%cice%ice_err(i, j), &
+                        " host word ", h%cice%ice_err(i, j)
                      call test_failed(error, "error words of an injected-NaN cell differ")
                      exit
                   end if
@@ -1779,15 +1609,15 @@ contains
          ncell = real(NX - 4, wp)*real(NY - 4, wp)*NC
          t0 = wall_seconds()
          do rep = 1, 5
-            call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p%c, w%p%atm, &
-                                 w%p%thermo%conduct, w%p%thermo%l_brine, w%p%thermo%emissivity, &
-                                 w%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
+            call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%cice%p%c, w%cice%p%atm, &
+                                 w%cice%p%thermo%conduct, w%cice%p%thermo%l_brine, w%cice%p%thermo%emissivity, &
+                                 w%cice%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
                                  ICE_SFC_BULK, 0.0_wp, 0.0_wp, w%zlvl, w%zlvs, &
-                                 w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
-                                 w%fbot, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon, &
-                                 w%fswsfcn, w%fswintn, w%fswthrun, w%Iswabsn, w%Sswabsn, &
-                                 w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
-                                 w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, w%ice_err, w%ierr_n)
+                                 w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw, w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, &
+ w%work%fbot, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn, w%cice%qicen, w%cice%sicen, w%cice%qsnon, &
+                                 w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn, &
+           w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, w%flux%fswabsn, &
+                                 w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, w%work%strairxn, w%work%strairyn, w%cice%ice_err, w%work%ierr_n)
          end do
          !$acc wait
          t1 = wall_seconds()
@@ -1802,22 +1632,22 @@ contains
          call world_step(w)
          t0 = wall_seconds()
          do rep = 1, 5
-            call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%p%c, w%p%atm, &
-                                 w%p%thermo%conduct, w%p%thermo%l_brine, w%p%thermo%emissivity, &
-                                 w%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
+            call ice_therm1_impl(w%nx, w%ny, w%ncat, w%nilyr, w%nslyr, w%is, w%ie, w%js, w%je, w%dt, w%cice%p%c, w%cice%p%atm, &
+                                 w%cice%p%thermo%conduct, w%cice%p%thermo%l_brine, w%cice%p%thermo%emissivity, &
+                                 w%cice%p%thermo%ice_ref_salinity, w%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
                                  ICE_SFC_BULK, 0.0_wp, 0.0_wp, w%zlvl, w%zlvs, &
-                                 w%uatm, w%vatm, w%wind, w%potT, w%Qa, w%rhoa, w%flw, w%fsnow, w%uvel, w%vvel, w%Tf, &
-                                 w%fbot, w%aicen_init, w%aicen, w%vicen, w%vsnon, w%Tsfcn, w%qicen, w%sicen, w%qsnon, &
-                                 w%fswsfcn, w%fswintn, w%fswthrun, w%Iswabsn, w%Sswabsn, &
-                                 w%freshn, w%fsaltn, w%fhocnn, w%evapn, w%fsensn, w%flatn, w%flwoutn, w%fswabsn, &
-                                 w%melttn, w%meltbn, w%congeln, w%snoicen, w%thxn, w%strairxn, w%strairyn, w%ice_err, w%ierr_n)
+                                 w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw, w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, &
+ w%work%fbot, w%cice%aicen_init, w%cice%aicen, w%cice%vicen, w%cice%vsnon, w%cice%Tsfcn, w%cice%qicen, w%cice%sicen, w%cice%qsnon, &
+                                 w%rad%fswsfcn, w%rad%fswintn, w%rad%fswthrun, w%rad%Iswabsn, w%Sswabsn, &
+           w%flux%freshn, w%flux%fsaltn, w%flux%fhocnn, w%flux%evapn, w%flux%fsensn, w%flux%flatn, w%flux%flwoutn, w%flux%fswabsn, &
+                                 w%flux%melttn, w%flux%meltbn, w%flux%congeln, w%flux%snoicen, w%flux%thxn, w%work%strairxn, w%work%strairyn, w%cice%ice_err, w%work%ierr_n)
          end do
          !$acc wait
          t1 = wall_seconds()
          tdev = (t1 - t0)/5.0_wp
          write (output_unit, '(a,f8.4,a,es10.3,a,i0)') "category launch alone, smooth state: ", tdev, " s (", &
             ncell/max(tdev, 1.0e-9_wp), " cell-cat/s); error words nonzero after the first smooth step: ", &
-            count(w%ierr_n(3:NX - 2, 3:NY - 2, :) /= 0_int32)
+            count(w%work%ierr_n(3:NX - 2, 3:NY - 2, :) /= 0_int32)
       end if
       call world_unmap(w)
    contains
@@ -1829,24 +1659,24 @@ contains
 
          do jj = x%js, x%je
             do ii = x%is, x%ie
-               call ice_frzmlt_bottom_lateral_cell(ii, jj, x%nx, x%ny, x%ncat, x%nilyr, x%nslyr, x%dt, x%p%thermo%ustar_min, &
-                                                   x%p%thermo%floediam, x%p%thermo%floeshape, x%p%c%rhow, x%p%c%cp_ocn, &
-                                                   x%p%c%pi, x%p%c%puny, x%aicen, x%vicen, x%vsnon, x%qicen, x%qsnon, &
-                                                   x%frzmlt, x%sst, x%Tf, x%tau_x, x%tau_y, x%fbot, x%rside, x%wlat, x%ice_err)
+               call ice_frzmlt_bottom_lateral_cell(ii, jj, x%nx, x%ny, x%ncat, x%nilyr, x%nslyr, x%dt, x%cice%p%thermo%ustar_min, &
+                                          x%cice%p%thermo%floediam, x%cice%p%thermo%floeshape, x%cice%p%c%rhow, x%cice%p%c%cp_ocn, &
+                             x%cice%p%c%pi, x%cice%p%c%puny, x%cice%aicen, x%cice%vicen, x%cice%vsnon, x%cice%qicen, x%cice%qsnon, &
+           x%work%frzmlt, x%work%sst, x%work%Tf, x%work%tau_x, x%work%tau_y, x%work%fbot, x%work%rside, x%work%wlat, x%cice%ice_err)
             end do
          end do
          do nn = 1, x%ncat
             do jj = x%js, x%je
                do ii = x%is, x%ie
-                  call ice_therm1_cell(ii, jj, nn, x%nx, x%ny, x%ncat, x%nilyr, x%nslyr, x%dt, x%p%c, x%p%atm, &
-                                       x%p%thermo%conduct, x%p%thermo%l_brine, x%p%thermo%emissivity, &
-                                       x%p%thermo%ice_ref_salinity, x%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
+                  call ice_therm1_cell(ii, jj, nn, x%nx, x%ny, x%ncat, x%nilyr, x%nslyr, x%dt, x%cice%p%c, x%cice%p%atm, &
+                                       x%cice%p%thermo%conduct, x%cice%p%thermo%l_brine, x%cice%p%thermo%emissivity, &
+                                       x%cice%p%thermo%ice_ref_salinity, x%sw_redist, ICE_SW_FRAC, ICE_SW_DTEMP, ICE_NITERMAX, &
                                        ICE_SFC_BULK, 0.0_wp, 0.0_wp, x%zlvl, x%zlvs, &
-                                       x%uatm, x%vatm, x%wind, x%potT, x%Qa, x%rhoa, x%flw, x%fsnow, x%uvel, x%vvel, x%Tf, &
-                                       x%fbot, x%aicen_init, x%aicen, x%vicen, x%vsnon, x%Tsfcn, x%qicen, x%sicen, x%qsnon, &
-                                       x%fswsfcn, x%fswintn, x%fswthrun, x%Iswabsn, x%Sswabsn, &
-                                       x%freshn, x%fsaltn, x%fhocnn, x%evapn, x%fsensn, x%flatn, x%flwoutn, x%fswabsn, &
-                                      x%melttn, x%meltbn, x%congeln, x%snoicen, x%thxn, x%strairxn, x%strairyn, x%ice_err, x%ierr_n)
+                                       x%work%uatm, x%work%vatm, x%work%wind, x%work%potT, x%work%Qa, x%work%rhoa, x%work%flw, x%work%fsnow, x%work%uvel, x%work%vvel, x%work%Tf, &
+ x%work%fbot, x%cice%aicen_init, x%cice%aicen, x%cice%vicen, x%cice%vsnon, x%cice%Tsfcn, x%cice%qicen, x%cice%sicen, x%cice%qsnon, &
+                                       x%rad%fswsfcn, x%rad%fswintn, x%rad%fswthrun, x%rad%Iswabsn, x%Sswabsn, &
+           x%flux%freshn, x%flux%fsaltn, x%flux%fhocnn, x%flux%evapn, x%flux%fsensn, x%flux%flatn, x%flux%flwoutn, x%flux%fswabsn, &
+                                      x%flux%melttn, x%flux%meltbn, x%flux%congeln, x%flux%snoicen, x%flux%thxn, x%work%strairxn, x%work%strairyn, x%cice%ice_err, x%work%ierr_n)
                end do
             end do
          end do
@@ -1854,37 +1684,37 @@ contains
             do ii = x%is, x%ie
                s = 0.0_wp
                do nn = 1, x%ncat
-                  a = x%aicen_init(ii, jj, nn)
-                  s(1) = s(1) + a*x%freshn(ii, jj, nn)
-                  s(2) = s(2) + a*x%fsaltn(ii, jj, nn)
-                  s(3) = s(3) + a*x%fhocnn(ii, jj, nn)
-                  s(4) = s(4) + a*x%evapn(ii, jj, nn)
-                  s(5) = s(5) + a*x%fsensn(ii, jj, nn)
-                  s(6) = s(6) + a*x%flatn(ii, jj, nn)
-                  s(7) = s(7) + a*(x%flwoutn(ii, jj, nn) - (1.0_wp - x%p%thermo%emissivity)*x%flw(ii, jj))
-                  s(8) = s(8) + a*x%fswabsn(ii, jj, nn)
-                  s(9) = s(9) + a*x%melttn(ii, jj, nn)
-                  s(10) = s(10) + a*x%meltbn(ii, jj, nn)
-                  s(11) = s(11) + a*x%congeln(ii, jj, nn)
-                  s(12) = s(12) + a*x%snoicen(ii, jj, nn)
-                  s(13) = s(13) + a*x%strairxn(ii, jj, nn)
-                  s(14) = s(14) + a*x%strairyn(ii, jj, nn)
-                  x%ice_err(ii, jj) = ior(x%ice_err(ii, jj), x%ierr_n(ii, jj, nn))
+                  a = x%cice%aicen_init(ii, jj, nn)
+                  s(1) = s(1) + a*x%flux%freshn(ii, jj, nn)
+                  s(2) = s(2) + a*x%flux%fsaltn(ii, jj, nn)
+                  s(3) = s(3) + a*x%flux%fhocnn(ii, jj, nn)
+                  s(4) = s(4) + a*x%flux%evapn(ii, jj, nn)
+                  s(5) = s(5) + a*x%flux%fsensn(ii, jj, nn)
+                  s(6) = s(6) + a*x%flux%flatn(ii, jj, nn)
+                  s(7) = s(7) + a*(x%flux%flwoutn(ii, jj, nn) - (1.0_wp - x%cice%p%thermo%emissivity)*x%work%flw(ii, jj))
+                  s(8) = s(8) + a*x%flux%fswabsn(ii, jj, nn)
+                  s(9) = s(9) + a*x%flux%melttn(ii, jj, nn)
+                  s(10) = s(10) + a*x%flux%meltbn(ii, jj, nn)
+                  s(11) = s(11) + a*x%flux%congeln(ii, jj, nn)
+                  s(12) = s(12) + a*x%flux%snoicen(ii, jj, nn)
+                  s(13) = s(13) + a*x%work%strairxn(ii, jj, nn)
+                  s(14) = s(14) + a*x%work%strairyn(ii, jj, nn)
+                  x%cice%ice_err(ii, jj) = ior(x%cice%ice_err(ii, jj), x%work%ierr_n(ii, jj, nn))
                end do
-               x%fresh(ii, jj) = x%fresh(ii, jj) + s(1)
-               x%fsalt(ii, jj) = x%fsalt(ii, jj) + s(2)
-               x%fhocn(ii, jj) = x%fhocn(ii, jj) + s(3)
-               x%evap(ii, jj) = x%evap(ii, jj) + s(4)
-               x%fsens(ii, jj) = x%fsens(ii, jj) + s(5)
-               x%flat(ii, jj) = x%flat(ii, jj) + s(6)
-               x%flwout(ii, jj) = x%flwout(ii, jj) + s(7)
-               x%fswabs(ii, jj) = x%fswabs(ii, jj) + s(8)
-               x%meltt(ii, jj) = x%meltt(ii, jj) + s(9)
-               x%meltb(ii, jj) = x%meltb(ii, jj) + s(10)
-               x%congel(ii, jj) = x%congel(ii, jj) + s(11)
-               x%snoice(ii, jj) = x%snoice(ii, jj) + s(12)
-               x%strair_x_T(ii, jj) = s(13)
-               x%strair_y_T(ii, jj) = s(14)
+               x%flux%fresh(ii, jj) = x%flux%fresh(ii, jj) + s(1)
+               x%flux%fsalt(ii, jj) = x%flux%fsalt(ii, jj) + s(2)
+               x%flux%fhocn(ii, jj) = x%flux%fhocn(ii, jj) + s(3)
+               x%flux%evap(ii, jj) = x%flux%evap(ii, jj) + s(4)
+               x%flux%fsens(ii, jj) = x%flux%fsens(ii, jj) + s(5)
+               x%flux%flat(ii, jj) = x%flux%flat(ii, jj) + s(6)
+               x%flux%flwout(ii, jj) = x%flux%flwout(ii, jj) + s(7)
+               x%flux%fswabs(ii, jj) = x%flux%fswabs(ii, jj) + s(8)
+               x%flux%meltt(ii, jj) = x%flux%meltt(ii, jj) + s(9)
+               x%flux%meltb(ii, jj) = x%flux%meltb(ii, jj) + s(10)
+               x%flux%congel(ii, jj) = x%flux%congel(ii, jj) + s(11)
+               x%flux%snoice(ii, jj) = x%flux%snoice(ii, jj) + s(12)
+               x%work%strair_x_T(ii, jj) = s(13)
+               x%work%strair_y_T(ii, jj) = s(14)
                k = 0
             end do
          end do

@@ -43,7 +43,8 @@ module rdb_ice_radiation
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NILYR_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
-   use rdb_ice_params, only: ice_sw_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_shortwave, only: ice_albedos_ccsm3, ice_absorbed_ccsm3, ICE_ALBOCN, ICE_SW_PUNY
    implicit none
@@ -206,20 +207,19 @@ contains
       !$acc end data
    end subroutine ice_radiation_aggregate_impl
 
-   subroutine ice_step_radiation(rad, swp, is, ie, js, je, nx, ny, ncat, nilyr, aicen, vicen, vsnon, &
-                                 tsfcn, sw_down, ice_err, ierr)
-      !! Host shim: recompute the radiation slot `rad` from the current category state and the
-      !! broadband downward shortwave `sw_down` over the cells `is:ie, js:je` (two launches).
-      !! `swp` holds the albedo knobs and `sw_vis_frac`; `fhtan` and `snowpatch` come from
-      !! `rad%configure`.  FAILS LOUD: `ierr /= ICE_RAD_OK` (and nothing runs) if the slot is not
-      !! initialised or configured, or `nx, ny, ncat, nilyr` or the cell range disagree with the
-      !! slot.  The slot and every input must be device-mapped on an offload build.
+   subroutine ice_step_radiation(rad, cice, work, is, ie, js, je, ierr)
+      !! Host shim: recompute the radiation slot `rad` from the category state of `cice` and the
+      !! broadband downward shortwave `work%sw_down` over the cells `is:ie, js:je` (two launches).
+      !! The albedo knobs and `sw_vis_frac` are `cice%p%sw`; `fhtan` and `snowpatch` come from
+      !! `rad%configure`; the aggregate's error word is OR-ed into `cice%ice_err`.  FAILS LOUD:
+      !! `ierr /= ICE_RAD_OK` (and nothing runs) if the slot is not initialised or configured, or
+      !! the extents of `cice` or the cell range disagree with the slot.  The objects are unpacked
+      !! into the explicit-shape kernels here and only here.  All three must be device-mapped on an
+      !! offload build.
       type(ice_rad_state_t), intent(inout) :: rad
-      type(ice_sw_params_t), intent(in) :: swp
-      integer, intent(in) :: is, ie, js, je, nx, ny, ncat, nilyr
-      real(wp), intent(in) :: aicen(nx, ny, ncat), vicen(nx, ny, ncat), vsnon(nx, ny, ncat)
-      real(wp), intent(in) :: tsfcn(nx, ny, ncat), sw_down(nx, ny)
-      integer(int32), intent(inout) :: ice_err(nx, ny)
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_step_work_t), intent(in) :: work
+      integer, intent(in) :: is, ie, js, je
       integer, intent(out) :: ierr
 
       ierr = ICE_RAD_OK
@@ -231,17 +231,18 @@ contains
          ierr = ICE_RAD_ERR_NOT_CONFIGURED
          return
       end if
-      if (nx /= rad%nx .or. ny /= rad%ny .or. ncat /= rad%ncat .or. nilyr /= rad%nilyr &
-          .or. is < 1 .or. ie > nx .or. js < 1 .or. je > ny) then
+      if (cice%nx /= rad%nx .or. cice%ny /= rad%ny .or. cice%ncat /= rad%ncat .or. cice%nilyr /= rad%nilyr &
+          .or. is < 1 .or. ie > cice%nx .or. js < 1 .or. je > cice%ny) then
          ierr = ICE_RAD_ERR_SHAPE
          return
       end if
-      call ice_step_radiation_impl(nx, ny, ncat, nilyr, is, ie, js, je, &
-                                   swp%albicev, swp%albicei, swp%albsnowv, swp%albsnowi, rad%fhtan, rad%snowpatch, &
-                                   swp%sw_vis_frac, aicen, vicen, vsnon, tsfcn, sw_down, &
+      call ice_step_radiation_impl(cice%nx, cice%ny, cice%ncat, cice%nilyr, is, ie, js, je, &
+                                   cice%p%sw%albicev, cice%p%sw%albicei, cice%p%sw%albsnowv, cice%p%sw%albsnowi, &
+                                   rad%fhtan, rad%snowpatch, cice%p%sw%sw_vis_frac, &
+                                   cice%aicen, cice%vicen, cice%vsnon, cice%Tsfcn, work%sw_down, &
                                    rad%alvn, rad%alin, rad%fswsfcn, rad%fswintn, rad%fswthrun, rad%Iswabsn, rad%errn)
-      call ice_radiation_aggregate_impl(nx, ny, ncat, is, ie, js, je, aicen, rad%alvn, rad%alin, rad%errn, &
-                                        rad%alv_ai, rad%ali_ai, ice_err)
+      call ice_radiation_aggregate_impl(cice%nx, cice%ny, cice%ncat, is, ie, js, je, cice%aicen, rad%alvn, rad%alin, &
+                                        rad%errn, rad%alv_ai, rad%ali_ai, cice%ice_err)
    end subroutine ice_step_radiation
 
 end module rdb_ice_radiation

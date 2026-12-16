@@ -9,9 +9,15 @@ module test_cice_util
    use rdb_constants, only: wp
    use lcg_deterministic, only: lcg_next, lcg_unit
    use testdrive, only: error_type, test_failed
+   use rdb_ice_dims, only: ice_extents_t
+   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_step_work, only: ice_step_work_t, ICE_STEP_INIT_OK
    implicit none
    private
 
+   public :: ice_test_objects
    public :: ice_random_columns, ice_ledger_t, ice_golden_check, ice_golden_first_bad, ICE_LEDGER_MAX
 
    integer, parameter :: ICE_LEDGER_MAX = 16
@@ -31,6 +37,35 @@ module test_cice_util
    end type ice_ledger_t
 
 contains
+
+   subroutine ice_test_objects(cice, flux, work, nx, ny, nghost, p, ierr)
+      !! Build the three owning objects of the CICE-port ice step on an `(nx, ny)` ghosted tile (`nghost`
+      !! ghost cells each side; `nghost = 0` is a ghost-less tile) for the parameter bundle `p`
+      !! (`p%ncat, p%nilyr, p%nslyr` set the layer extents).  Host-initialised and zeroed, NOT device
+      !! mapped: a test maps them with `enter_data` after it has written its inputs, or pushes host values
+      !! with `!$acc update device(component)` once they are mapped.  `ierr /= 0` on a refused build.
+      type(ice_cice_state_t), intent(inout) :: cice
+      type(ice_flux_t), intent(inout) :: flux
+      type(ice_step_work_t), intent(inout) :: work
+      integer, intent(in) :: nx, ny, nghost
+      type(ice_params_t), intent(in) :: p
+      integer, intent(out) :: ierr
+      type(ice_extents_t) :: ext
+      integer :: e
+
+      ext%nx = nx
+      ext%ny = ny
+      ext%nghost = nghost
+      ext%nx_phys = nx - 2*nghost
+      ext%ny_phys = ny - 2*nghost
+      ext%nx_global = ext%nx_phys
+      call cice%init(ext, p, ierr)
+      if (ierr /= 0) return
+      call flux%init(ext, p%ncat, ierr)
+      if (ierr /= 0) return
+      call work%init(cice, e)
+      if (e /= ICE_STEP_INIT_OK) ierr = e
+   end subroutine ice_test_objects
 
    subroutine ice_random_columns(n, nilyr, seed, hi, hs, Tsfc, S, T)
       !! `n` deterministic pseudo-random columns, bit-identical across
