@@ -88,15 +88,15 @@ module rdb_eos
       !! SA and the result is a Conservative Temperature, so it requires
       !! `ts_convention = "cons_abs"`.
 
-    ! ======================================================================
-    ! Seawater freezing-point (liquidus) coefficient SETS.
-    ! ----------------------------------------------------------------------
-    ! Both sets evaluate T_f = lambda_1*S + lambda_2 + lambda_3*p and differ only in their three
-    ! numbers. `tfreeze_set` picks one; it is held on the handle (`eos%tfr_s/tfr_0/tfr_p`) so every
-    ! `eos_t` copy inherits it. The sets differ by 0.03 °C at S = 34.5, enough to flip the sign of
-    ! an ice-shelf basal melt rate. Sea ice wants SIS2, ISOMIP+ requires its own: picking one
-    ! silently is the bug.
-    ! ======================================================================
+   ! ======================================================================
+   ! Seawater freezing-point (liquidus) coefficient SETS.
+   ! ----------------------------------------------------------------------
+   ! Both sets evaluate T_f = lambda_1*S + lambda_2 + lambda_3*p and differ only in their three
+   ! numbers. `tfreeze_set` picks one; it is held on the handle (`eos%tfr_s/tfr_0/tfr_p`) so every
+   ! `eos_t` copy inherits it. The sets differ by 0.03 °C at S = 34.5, enough to flip the sign of
+   ! an ice-shelf basal melt rate. Sea ice wants SIS2, ISOMIP+ requires its own: picking one
+   ! silently is the bug.
+   ! ======================================================================
 
    integer, parameter, public :: TFREEZE_SET_INVALID = 0
       !! Unrecognised `tfreeze_set` string — `validate_config` fails loud
@@ -123,10 +123,10 @@ module rdb_eos
       !! Pressure depression dT_f/dp (degC/Pa) — MOM6 `DTFREEZE_DP`
       !! reference value (−7.53e-8 °C/Pa ≈ −0.75 °C per 1000 dbar).
 
-    ! ---- `tfreeze_set = "isomip"` ----
-    ! Asay-Davis, X. S., et al. (2016), Table 4 (p. 2483, common experiments) and eq. (25)
-    ! (p. 2485): T_zd = lambda1*S + lambda2 + lambda3*p, with p a positive pressure in Pa.
-    ! Based on Jenkins et al. (2010), modified to give the potential freezing point.
+   ! ---- `tfreeze_set = "isomip"` ----
+   ! Asay-Davis, X. S., et al. (2016), Table 4 (p. 2483, common experiments) and eq. (25)
+   ! (p. 2485): T_zd = lambda1*S + lambda2 + lambda3*p, with p a positive pressure in Pa.
+   ! Based on Jenkins et al. (2010), modified to give the potential freezing point.
    real(wp), parameter, public :: TFR_ISOMIP_S_COEFF = -0.0573_wp
       !! ISOMIP+ λ1, liquidus slope (degC per PSU).
    real(wp), parameter, public :: TFR_ISOMIP_0_COEFF = 0.0832_wp
@@ -157,13 +157,13 @@ module rdb_eos
    real(wp), parameter, public :: WRIGHT_C4 = -2.302158e2_wp
    real(wp), parameter, public :: WRIGHT_C5 = -3.079464e0_wp
 
-    ! ======================================================================
-    ! Roquet et al. (2015) specific-volume (SpV) polynomial coefficients.
-    ! ----------------------------------------------------------------------
-    ! Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015), Ocean Modelling 90:29-43.
-    ! The I_Ts / Pa2kb scalings are folded into the coefficients: evaluation uses degC and Pa.
-    !
-    ! Normalisation constants (g/kg, degC, Pa).
+   ! ======================================================================
+   ! Roquet et al. (2015) specific-volume (SpV) polynomial coefficients.
+   ! ----------------------------------------------------------------------
+   ! Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015), Ocean Modelling 90:29-43.
+   ! The I_Ts / Pa2kb scalings are folded into the coefficients: evaluation uses degC and Pa.
+   !
+   ! Normalisation constants (g/kg, degC, Pa).
    real(wp), parameter :: ROQ_PA2KB = 1.0e-8_wp
       !! Pa -> kbar.
    real(wp), parameter :: ROQ_RDELTAS = 24.0_wp
@@ -308,16 +308,16 @@ module rdb_eos
    public :: ROQ_CP0, ROQ_CT_SFAC, ROQ_R1_S0, ROQ_RDELTAS, ROQ_SR_FACTOR
    public :: roquet_model_ct, roquet_model_ct_derivs
 
-    ! ======================================================================
-    ! Roquet et al. (2015) in-situ DENSITY polynomial coefficients (polyTEOS10_55t fit,
-    ! dS = 32 g/kg; distinct from the SpV fit above, dS = 24 g/kg).
-    ! ----------------------------------------------------------------------
-    ! Citation of record: Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015),
-    ! Ocean Modelling 90:29-43.
-    !
-    ! Returns in-situ density directly (rho = R0(zp) + R'(zs,zt,zp)), so no 1/SV division.
-    ! It is an independent fit, not bit-identical to the SpV form. The I_Ts / Pa2kb / r1_S0
-    ! constants are shared with the SpV table; only the salinity offset differs.
+   ! ======================================================================
+   ! Roquet et al. (2015) in-situ DENSITY polynomial coefficients (polyTEOS10_55t fit,
+   ! dS = 32 g/kg; distinct from the SpV fit above, dS = 24 g/kg).
+   ! ----------------------------------------------------------------------
+   ! Citation of record: Roquet, F., Madec, G., McDougall, T. J., Barker, P. M. (2015),
+   ! Ocean Modelling 90:29-43.
+   !
+   ! Returns in-situ density directly (rho = R0(zp) + R'(zs,zt,zp)), so no 1/SV division.
+   ! It is an independent fit, not bit-identical to the SpV form. The I_Ts / Pa2kb / r1_S0
+   ! constants are shared with the SpV table; only the salinity offset differs.
    real(wp), parameter :: ROQ_RHO_RDELTAS = 32.0_wp
       !! Salinity offset before the sqrt (g/kg), this fit's ΔS.
 

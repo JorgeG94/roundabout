@@ -206,11 +206,11 @@ contains
 
       integer :: ierr, hstat
 
-       ! Bring the comm env up before anything touches it. `comm_world()` before MPI_Init aborts the
-       ! process in an RDB_ENABLE_MPI=ON build, even for this single-rank API. `comm_env_init` is
-       ! idempotent, so calling it per create is free. This does NOT help a host that has already
-       ! called MPI_Init (mpi4py, a C driver): `pic_mpi_init` would double-initialise, and the
-       ! `no-mpi-in-rdb` rule means this file cannot query MPI. That needs an upstream wrapper.
+      ! Bring the comm env up before anything touches it. `comm_world()` before MPI_Init aborts the
+      ! process in an RDB_ENABLE_MPI=ON build, even for this single-rank API. `comm_env_init` is
+      ! idempotent, so calling it per create is free. This does NOT help a host that has already
+      ! called MPI_Init (mpi4py, a C driver): `pic_mpi_init` would double-initialise, and the
+      ! `no-mpi-in-rdb` rule means this file cannot query MPI. That needs an upstream wrapper.
       call comm_env_init()
 
       c_handle = handle_create()
@@ -1076,14 +1076,14 @@ contains
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_refresh_host
 
-    ! ================================================================
-    ! P2 getters: (ptr, extents..., generation)
-    !
-    ! Getters do not refresh the host copy. The pointer and `generation` (`dyn%outer_step_count`
-    ! at issue) are cheap to return, so the caller compares `generation` with its last value and
-    ! calls `rdb_ocean_refresh_host` on a mismatch. `mass_flux_*_layer` and `flux_h_layer` are not
-    ! exposed: they are device-only.
-    ! ================================================================
+   ! ================================================================
+   ! P2 getters: (ptr, extents..., generation)
+   !
+   ! Getters do not refresh the host copy. The pointer and `generation` (`dyn%outer_step_count`
+   ! at issue) are cheap to return, so the caller compares `generation` with its last value and
+   ! calls `rdb_ocean_refresh_host` on a mismatch. `mass_flux_*_layer` and `flux_h_layer` are not
+   ! exposed: they are device-only.
+   ! ================================================================
 
    function rdb_ocean_get_h_layer_ptr(c_handle, ptr, nx, ny, nz, gen) result(status) &
       bind(c, name="rdb_ocean_get_h_layer_ptr")
@@ -2191,14 +2191,14 @@ contains
       if (ncopy < cap) buf(ncopy + 1) = achar(0)
    end function rdb_ocean_list_diags
 
-    ! ================================================================
-    ! P7 in-memory diagnostics: the diag manager's own `output_buffer` for a registered diagnostic,
-    ! by name, with no NetCDF round-trip. The buffer is pulled host-ward at every cadence fire, so
-    ! no `refresh_host` is needed: once `rdb_ocean_step` returns, fired diagnostics are
-    ! host-current.
-    ! The generation is `fire_count`, not `dyn%outer_step_count`, so a slow-cadence diagnostic does
-    ! not look stale between fires.
-    ! ================================================================
+   ! ================================================================
+   ! P7 in-memory diagnostics: the diag manager's own `output_buffer` for a registered diagnostic,
+   ! by name, with no NetCDF round-trip. The buffer is pulled host-ward at every cadence fire, so
+   ! no `refresh_host` is needed: once `rdb_ocean_step` returns, fired diagnostics are
+   ! host-current.
+   ! The generation is `fire_count`, not `dyn%outer_step_count`, so a slow-cadence diagnostic does
+   ! not look stale between fires.
+   ! ================================================================
 
    function rdb_ocean_get_diagnostic_ptr(c_handle, name, name_len, ptr, &
                                          nx, ny, nz, gen) result(status) &

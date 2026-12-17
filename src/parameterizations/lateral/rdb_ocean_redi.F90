@@ -74,13 +74,13 @@ module rdb_ocean_redi
    real(wp), parameter :: REDI_H_NEGLECT = 1.0e-30_wp
       !! Default negligible thickness of the PPM edge reconstruction (MOM6 `h_neglect`).
 
-    ! ---- Column workspace (`ws` / `wss` / `iws`: regions of the shared `rdb_column_pool`) ----
-    ! Worker `w` keeps column scratch in lane `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`
-    ! of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants :: WS_LANES`). The slot index runs
-    ! inside the layer index, `ws(lane, S, k, blk)`, read as `x(1, k)` through a dummy
-    ! `x(REDI_LD, nz+1)`, so every slot sits at a compile-time offset and `REDI_LD` is constant
-    ! (slot-outer order put the slots a runtime `nz` apart, costing registers). Neutral-
-    ! surface arrays (`2*nz+2` entries) live in `wss` / `iws`, same layout with `2*(nz+1)` levels.
+   ! ---- Column workspace (`ws` / `wss` / `iws`: regions of the shared `rdb_column_pool`) ----
+   ! Worker `w` keeps column scratch in lane `mod(w-1, WS_LANES)+1` of block `(w-1)/WS_LANES+1`
+   ! of `ws(WS_LANES, REDI_NSLOT, nz+1, nblk)` (`rdb_constants :: WS_LANES`). The slot index runs
+   ! inside the layer index, `ws(lane, S, k, blk)`, read as `x(1, k)` through a dummy
+   ! `x(REDI_LD, nz+1)`, so every slot sits at a compile-time offset and `REDI_LD` is constant
+   ! (slot-outer order put the slots a runtime `nz` apart, costing registers). Neutral-
+   ! surface arrays (`2*nz+2` entries) live in `wss` / `iws`, same layout with `2*(nz+1)` levels.
    integer, parameter :: A_HL = 1, A_TL = 2, A_SL = 3, A_HR = 4, A_TR = 5, A_SR = 6
       !! The two native columns of the face (h, T, S; left then right).
    integer, parameter :: A_HTD = 7, A_TTD = 8, A_STD = 9, A_CT = 10, A_CS = 11, A_DIFF = 12
