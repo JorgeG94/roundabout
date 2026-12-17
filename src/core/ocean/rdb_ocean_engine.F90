@@ -99,6 +99,7 @@ module rdb_ocean_engine
                                      ocean_data_forcing_register_sss
    use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
    use rdb_atm_state, only: atm_state_configure, atm_state_update
+   use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
@@ -2077,6 +2078,11 @@ contains
                               engine%state%atm, engine%state%multilayer, engine%state%ice, &
                               engine%state%bulk_forcing, engine%state%surface_stress, &
                               engine%state%surface_flux, cgrid=engine%state%ice_cgrid)
+      ! WOMBAT-lite gas exchange inputs (wind, open water, pressure) of this step, folded into the running
+      ! means of the thermo interval; no-op unless `[ocean.wombatlite] gas_exchange`.
+      call ocean_wombatlite_gas_inputs(engine%grid, engine%state%metrics, engine%state%atm, &
+                                       engine%state%multilayer, engine%state%bulk_forcing, &
+                                       engine%state%wombatlite, dt)
 #endif
 
       ! Interval-mean treatment (`dt_therm_ratio > 1`): add this step's atmospheric components into

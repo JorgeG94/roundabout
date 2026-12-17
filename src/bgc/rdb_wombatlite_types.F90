@@ -5,24 +5,25 @@ module rdb_wombatlite_types
    !! carbon / iron / chlorophyll, zooplankton carbon / iron, detritus carbon / iron, calcium
    !! carbonate, dissolved inorganic carbon, alkalinity, dissolved iron and oxygen.
    !!
-   !! The tracers themselves live in the tracer registry (`multilayer_state_t%tracers(:)`, passive,
-   !! `budget_id = NONE`), so every registry-driven operator moves them with no code here. This slot
-   !! holds only their registry positions, so a kernel indexes `tracers(wl%idx(WL_NO3))` and never
-   !! looks a tracer up by name.
+   !! The tracers live in the tracer registry (`multilayer_state_t%tracers(:)`, passive, `budget_id =
+   !! NONE`), so every registry-driven operator moves them. This slot holds only their registry
+   !! positions: a kernel indexes `tracers(wl%idx(WL_NO3))`, never a lookup by name.
    !!
    !! Device data exists only with `sources` on (`[ocean.wombatlite] sources`): the light and
    !! carbonate work fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`,
-   !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`). They are
-   !! scratch recomputed at the start of every source call, not restart state. With `sources` off
-   !! the slot is a handful of host integers and `bytes` is 0. With `sinking` (which needs `sources`) the slot also holds the sinking speed, the
-   !! solve scratch, the three sediment pools (2-D, restart state) and the burial and iron-floor ledgers (restart state).
+   !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`), scratch
+   !! recomputed every source call. With `sources` off the slot is a few host integers, `bytes` 0. `sinking` (needs `sources`) adds the
+   !! sinking speed, the solve scratch, the three sediment pools and the burial and iron-floor
+   !! ledgers (2-D, restart state). `gas_exchange` (needs `sources`) adds 2-D fields: the per-step
+   !! inputs (wind speed squared, open-water fraction, sea-level pressure), the two interval-mean
+   !! accumulators of the thermo window (restart state, with their window counters), and the CO2 / O2
+   !! fluxes, applied piston velocities and cap flag of the last source call (scratch).
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    !!
-   !! `wl_params_t` is the biological parameter bundle (the OM3 values come from `wl_params_default`):
-   !! a flat POD with no allocatable component and no default initialisers, passed by value to the
-   !! kernels, never built in device code.
+   !! `wl_params_t`: the biological parameters (OM3 values from `wl_params_default`), a flat POD passed
+   !! by value to the kernels, never built in device code.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -237,6 +238,25 @@ module rdb_wombatlite_types
          !! `[ocean.wombatlite] sinking`: detritus, detrital iron and CaCO3 sink, coupled into the implicit
          !! vertical diffusion, and the sediment pools, bottom fluxes and burial act. Needs `sources`. Latched
          !! from the config before `ocean_state_t%init`, which allocates the fields below only when it is set.
+      logical :: gas_exchange = .false.
+         !! `[ocean.wombatlite] gas_exchange`: air-sea CO2 (into `dic`) and O2 (into `o2`) exchange once per source
+         !! call (see `rdb_wombatlite_gasex`). Needs `sources`. Latched from the config before `ocean_state_t%init`,
+         !! which allocates the fields below only when it is set.
+      real(wp) :: xco2 = 284.3e-6_wp
+         !! Atmospheric CO2 mole fraction (mol mol-1), constant (`[ocean.wombatlite] xco2`).
+      real(wp) :: xo2 = 0.21_wp
+         !! Atmospheric O2 mole fraction (mol mol-1) (`[ocean.wombatlite] xo2`).
+      real(wp) :: pa_per_atm = 101325.0_wp
+         !! Pa per atmosphere for the sea-level pressure (`[ocean.wombatlite] pa_per_atm`); the standard atmosphere.
+      real(wp) :: wind_const = -1.0_wp
+         !! Test-only constant 10 m wind speed (m s-1); negative = off (the wind comes from the bulk forcing).
+      real(wp) :: gx_t_acc = 0.0_wp
+         !! Seconds in the open gas-exchange averaging window (steps folded since the last source call). Restart state.
+      real(wp) :: gx_n_acc = 0.0_wp
+         !! Steps in the open gas-exchange averaging window. Restart state.
+      integer(int64) :: n_capped = 0_int64
+         !! Owned cells whose piston velocity the thin-layer cap limited, summed over every source call and rank
+         !! since the start of the run (not restart state).
       logical :: convert_ts = .false.
          !! The carbonate chemistry gets T/S converted (TEOS-10 CT -> potential temperature, SA ->
          !! practical salinity): `carbonate_ts = "convert"` AND `[ocean.eos] ts_convention =
@@ -302,6 +322,29 @@ module rdb_wombatlite_types
          !! Iron added to the sediment pool by its shallow-column floor (mol Fe m-2), cumulative: an
          !! EXTERNAL iron source (the reference raises `detfe_sediment` to `detfesedfloor` in columns
          !! <= 200 m). Ledger, restart state (optional). Sinking only.
+      real(wp), allocatable :: gx_u10sq(:, :)
+         !! Gas exchange input: squared 10 m wind speed (m2 s-2), owned cells. Gas exchange only.
+      real(wp), allocatable :: gx_openw(:, :)
+         !! Gas exchange input: open-water fraction `1 - ice` (the piston velocity weight). Gas exchange only.
+      real(wp), allocatable :: gx_patm(:, :)
+         !! Gas exchange input: sea-level pressure (atm; 1 without atmospheric forcing). Gas exchange only.
+      real(wp), allocatable :: gx_acc_wo(:, :)
+         !! Gas exchange window mean of `openw u10sq` (m2 s-2) over the steps since the last source call
+         !! (`acc <- acc + (x - acc) w`, `w = dt/(t_acc + dt)`). Restart state (optional). Gas exchange only.
+      real(wp), allocatable :: gx_acc_wop(:, :)
+         !! Gas exchange window mean of `openw u10sq patm`. Restart state (optional). Gas exchange only.
+      real(wp), allocatable :: gx_capped(:, :)
+         !! 1 where the thin-layer cap limited the CO2 or O2 piston velocity of the last source call, else 0.
+         !! Scratch. Gas exchange only.
+      real(wp), allocatable :: stf_dic(:, :)
+         !! Air-sea CO2 flux of the last source call (mol m-2 s-1, positive into the ocean). Gas exchange only.
+      real(wp), allocatable :: stf_o2(:, :)
+         !! Air-sea O2 flux of the last source call (mol m-2 s-1, positive into the ocean). Gas exchange only.
+      real(wp), allocatable :: kw_co2(:, :)
+         !! CO2 piston velocity APPLIED in the last source call (m s-1), i.e. after the thin-layer cap (what
+         !! `stf_dic` used). Gas exchange only.
+      real(wp), allocatable :: kw_o2(:, :)
+         !! O2 piston velocity applied in the last source call (m s-1), after the thin-layer cap. Gas exchange only.
       real(wp), allocatable :: zeuphot(:, :)
          !! Euphotic depth (m): lower interface of the deepest layer whose mid-point PAR exceeds 1 % of
          !! the surface PAR and 0.01 W m-2.
@@ -423,6 +466,18 @@ contains
          allocate (this%bury_caco3(nx, ny), source=0.0_wp)
          allocate (this%fe_sed_floor(nx, ny), source=0.0_wp)
       end if
+      if (this%gas_exchange) then
+         allocate (this%gx_u10sq(nx, ny), source=max(this%wind_const, 0.0_wp)**2)
+         allocate (this%gx_openw(nx, ny), source=1.0_wp)
+         allocate (this%gx_patm(nx, ny), source=1.0_wp)
+         allocate (this%gx_acc_wo(nx, ny), source=0.0_wp)
+         allocate (this%gx_acc_wop(nx, ny), source=0.0_wp)
+         allocate (this%gx_capped(nx, ny), source=0.0_wp)
+         allocate (this%stf_dic(nx, ny), source=0.0_wp)
+         allocate (this%stf_o2(nx, ny), source=0.0_wp)
+         allocate (this%kw_co2(nx, ny), source=0.0_wp)
+         allocate (this%kw_o2(nx, ny), source=0.0_wp)
+      end if
       allocate (this%zw(nx, ny, nz), source=0.0_wp)
       allocate (this%radbio(nx, ny, nz), source=0.0_wp)
       allocate (this%radmld(nx, ny, nz), source=0.0_wp)
@@ -443,6 +498,10 @@ contains
       if (.not. allocated(this%zw)) return
       !$acc enter data copyin(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
       !$acc&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+      if (allocated(this%gx_u10sq)) then
+         !$acc enter data copyin(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
+         !$acc&                  this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
+      end if
       if (allocated(this%wsink)) then
          !$acc enter data copyin(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
          !$acc&                  this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
@@ -455,6 +514,10 @@ contains
       !! Unmap the work fields. No-op without `sources`.
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
+      if (allocated(this%gx_u10sq)) then
+         !$acc exit data delete(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
+         !$acc&                 this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
+      end if
       if (allocated(this%wsink)) then
          !$acc exit data delete(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
          !$acc&                 this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
@@ -471,6 +534,14 @@ contains
       this%enable = .false.
       this%sources = .false.
       this%sinking = .false.
+      this%gas_exchange = .false.
+      this%xco2 = 284.3e-6_wp
+      this%xo2 = 0.21_wp
+      this%pa_per_atm = 101325.0_wp
+      this%wind_const = -1.0_wp
+      this%gx_t_acc = 0.0_wp
+      this%gx_n_acc = 0.0_wp
+      this%n_capped = 0_int64
       this%convert_ts = .false.
       this%idx = 0
       this%n_source_calls = 0
@@ -487,6 +558,16 @@ contains
       if (allocated(this%zeuphot)) deallocate (this%zeuphot)
       if (allocated(this%par0)) deallocate (this%par0)
       if (allocated(this%hbl)) deallocate (this%hbl)
+      if (allocated(this%gx_u10sq)) deallocate (this%gx_u10sq)
+      if (allocated(this%gx_openw)) deallocate (this%gx_openw)
+      if (allocated(this%gx_patm)) deallocate (this%gx_patm)
+      if (allocated(this%gx_acc_wo)) deallocate (this%gx_acc_wo)
+      if (allocated(this%gx_acc_wop)) deallocate (this%gx_acc_wop)
+      if (allocated(this%gx_capped)) deallocate (this%gx_capped)
+      if (allocated(this%stf_dic)) deallocate (this%stf_dic)
+      if (allocated(this%stf_o2)) deallocate (this%stf_o2)
+      if (allocated(this%kw_co2)) deallocate (this%kw_co2)
+      if (allocated(this%kw_o2)) deallocate (this%kw_o2)
       if (allocated(this%wsink)) deallocate (this%wsink)
       if (allocated(this%sk_cp)) deallocate (this%sk_cp)
       if (allocated(this%sk_rhs)) deallocate (this%sk_rhs)
@@ -516,7 +597,10 @@ contains
                + arr_bytes(this%kd) + arr_bytes(this%det_sediment) + arr_bytes(this%detfe_sediment) &
                + arr_bytes(this%caco3_sediment) + arr_bytes(this%dep_det) + arr_bytes(this%dep_detfe) &
                + arr_bytes(this%dep_caco3) + arr_bytes(this%bury_c) + arr_bytes(this%bury_fe) &
-               + arr_bytes(this%bury_caco3) + arr_bytes(this%fe_sed_floor)
+               + arr_bytes(this%bury_caco3) + arr_bytes(this%fe_sed_floor) &
+               + arr_bytes(this%gx_u10sq) + arr_bytes(this%gx_openw) + arr_bytes(this%gx_patm) &
+               + arr_bytes(this%gx_acc_wo) + arr_bytes(this%gx_acc_wop) + arr_bytes(this%gx_capped) &
+               + arr_bytes(this%stf_dic) + arr_bytes(this%stf_o2) + arr_bytes(this%kw_co2) + arr_bytes(this%kw_o2)
    end function wombatlite_bytes
 
 end module rdb_wombatlite_types
