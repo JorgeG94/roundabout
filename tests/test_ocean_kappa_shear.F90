@@ -1609,6 +1609,8 @@ contains
       integer, parameter :: NZ = 24, NROWS = 2
       real(wp), parameter :: DT = 1800.0_wp
       integer :: it
+      logical :: mapped
+      mapped = .false.
       checks: block
          call setup_lb_domain(grid, ms, NZ)
          call solve_lb_reference(grid, ms, NZ, DT, ks_ref)
@@ -1618,10 +1620,13 @@ contains
          ks%load_balance_selftest_rows = NROWS  ! latched before init: it sizes the records
          call setup_ks(ks, grid, NZ)
          ks%massless_merge = .true.
+         call map_lb(ms, ks, mapped)
          do it = 1, 2
             ks%kd_int = -1.0_wp
             ks%tke_int = -1.0_wp
+            !$acc update device(ks%kd_int, ks%tke_int)
             call kappa_shear_compute(grid, ks, ms, DT)
+            !$acc update self(ks%kd_int, ks%tke_int, ks%ks_cost)
             call check(error, ks%ks_nrec == NROWS*grid%nx_phys - 1 .and. &
                        count(ks%ks_export /= 0) == ks%ks_nrec, &
                        "lb selftest: records must be the wet columns of the first owned rows")
@@ -1635,6 +1640,7 @@ contains
             if (allocated(error)) exit checks
          end do
       end block checks
+      if (mapped) call unmap_lb(ms, ks)
       call ks%destroy()
       call ks_ref%destroy()
       call ms%destroy()
@@ -1655,18 +1661,23 @@ contains
       logical, allocatable :: seen(:)
       integer :: it, c, nx, ncol
       logical :: ordered
+      logical :: mapped
+      mapped = .false.
       checks: block
          call setup_lb_domain(grid, ms, NZ)
          call solve_lb_reference(grid, ms, NZ, DT, ks_ref)
          call setup_ks(ks, grid, NZ)
          ks%massless_merge = .true.
          ks%longest_first = .true.
+         call map_lb(ms, ks, mapped)
          nx = grid%nx_total
          ncol = nx*grid%ny_total
          do it = 1, 2  ! call 1 runs the identity order, call 2 the cost order it built
             ks%kd_int = -1.0_wp
             ks%tke_int = -1.0_wp
+            !$acc update device(ks%kd_int, ks%tke_int)
             call kappa_shear_compute(grid, ks, ms, DT)
+            !$acc update self(ks%kd_int, ks%tke_int, ks%ks_cost)
             call check(error, all(ks%kd_int == ks_ref%kd_int) .and. &
                        all(ks%tke_int == ks_ref%tke_int), &
                        "longest_first: the column order changed kd_int/tke_int")
@@ -1691,6 +1702,7 @@ contains
          end do
          call check(error, ordered, "longest_first: order is not descending-bucket, stable")
       end block checks
+      if (mapped) call unmap_lb(ms, ks)
       call ks%destroy()
       call ks_ref%destroy()
       call ms%destroy()
@@ -1709,6 +1721,8 @@ contains
       integer, parameter :: NZ = 24
       real(wp), parameter :: DT = 1800.0_wp
       integer :: it
+      logical :: mapped
+      mapped = .false.
       checks: block
          call ensure_comm()
          call setup_lb_domain(grid, ms, NZ)
@@ -1718,10 +1732,13 @@ contains
          ks%longest_first = .true.
          call setup_ks(ks, grid, NZ)
          ks%massless_merge = .true.
+         call map_lb(ms, ks, mapped)
          do it = 1, 3
             ks%kd_int = -1.0_wp
             ks%tke_int = -1.0_wp
+            !$acc update device(ks%kd_int, ks%tke_int)
             call kappa_shear_compute(grid, ks, ms, DT)
+            !$acc update self(ks%kd_int, ks%tke_int, ks%ks_cost)
             call check(error, ks%ks_ntr == 0 .and. ks%ks_nrec == 0 .and. ks%ks_nsolve == 0 .and. &
                        count(ks%ks_export /= 0) == 0, &
                        "lb single rank: a single rank must plan no transfer")
@@ -1735,10 +1752,31 @@ contains
          call check(error, ieee_is_finite(ks%ks_t_kernel) .and. ks%ks_t_kernel >= 0.0_wp, &
                     "lb single rank: kernel time must be finite and non-negative")
       end block checks
+      if (mapped) call unmap_lb(ms, ks)
       call ks%destroy()
       call ks_ref%destroy()
       call ms%destroy()
    end subroutine test_lb_single_rank_bitwise
+
+   subroutine map_lb(ms, ks, mapped)
+      !! Map the state and the closure as the production step has them (`mem:separate`): the
+      !! load-balance and longest-first paths issue explicit `update` / `present` directives on
+      !! the `ks` arrays, which need a device copy.
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_kappa_shear_t), intent(inout) :: ks
+      logical, intent(out) :: mapped
+      call ms%enter_data()
+      call ks%enter_data()
+      mapped = .true.
+   end subroutine map_lb
+
+   subroutine unmap_lb(ms, ks)
+      !! Undo `map_lb` before the objects are destroyed.
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_kappa_shear_t), intent(inout) :: ks
+      call ks%exit_data()
+      call ms%exit_data()
+   end subroutine unmap_lb
 
    subroutine check_greedy_plan(error, label, loads, from_exp, to_exp, amt_exp)
       !! Run `ks_greedy_plan` on `loads` and require the expected transfers, in order, plus the

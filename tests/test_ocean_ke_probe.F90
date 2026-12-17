@@ -523,6 +523,9 @@ contains
       !$acc enter data copyin(ms)
       call ms%enter_data()
       call cor%enter_data()
+      ! The scratch payloads map as `create` plus a device zero fill (`rdb_lazy_fill`), so the host
+      ! fill above must be pushed explicitly.
+      !$acc update device(cor%ke_centre%data, cor%pv_flux_x%data, cor%pv_flux_y%data)
       call ensure_comm()
 
       probe = ke_probe_t()
