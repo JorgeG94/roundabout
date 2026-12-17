@@ -11,6 +11,11 @@
 !! Fortran's name-collision rules when two test modules export the same
 !! `collect_*` symbol (e.g. `collect_dam_break_tests` exists in both
 !! `test_dam_break` and `test_dam_break_unstr`).
+!!
+!! Run it with the environment `tests/CMakeLists.txt` gives the matching
+!! ctest legs, or `toml_config` fails and `cice_closure` error-stops:
+!!
+!!     RDB_SOURCE_DIR=$PWD RDB_ICE_ALLOW_SKIP_THERMO=1 OMP_NUM_THREADS=1 fpm test
 program rdb_tests
    use, intrinsic :: iso_fortran_env, only: error_unit
    use testdrive, only: run_testsuite, new_testsuite, testsuite_type
@@ -305,6 +310,151 @@ program rdb_tests
    use test_decomp_extras, only: decomp_extras_collect => collect_decomp_extras_tests
    use test_rdb_ocean_api, only: rdb_ocean_api_collect => collect_rdb_ocean_api_tests
    use test_ocean_api_p2, only: ocean_api_p2_collect => collect_ocean_api_p2_tests
+   use test_cice_config, only: cice_config_collect => collect_cice_config_tests
+   use test_cice_state, only: cice_state_collect => collect_cice_state_tests
+   use test_cice_flux, only: cice_flux_collect => collect_cice_flux_tests
+   use test_cice_restart_convert, only: cice_restart_convert_collect => collect_cice_restart_convert_tests
+   use test_cice_therm1_ledger, only: cice_therm1_ledger_collect => collect_cice_therm1_ledger_tests
+   use test_toml_config, only: toml_config_collect => collect_toml_config_tests
+   use test_config_schema, only: config_schema_collect => collect_config_schema_tests
+   use test_config_schema_toml, only: config_schema_toml_collect => collect_config_schema_toml_tests
+   use test_ocean_knob_retirement, only: ocean_knob_retirement_collect => collect_ocean_knob_retirement_tests
+   use test_ocean_pgf_mont, only: ocean_pgf_mont_collect => collect_ocean_pgf_mont_tests
+   use test_ocean_surface_fw_mass, only: ocean_surface_fw_mass_collect => collect_ocean_surface_fw_mass_tests
+   use test_ocean_surface_flux_interval_mean, only: ocean_surface_flux_interval_mean_collect => &
+                                                    collect_ocean_surface_flux_interval_mean_tests
+   use test_ocean_runoff, only: ocean_runoff_collect => collect_ocean_runoff_tests
+   use test_ocean_pgf_gprime, only: ocean_pgf_gprime_collect => collect_ocean_pgf_gprime_tests
+   use test_ocean_pgf_gfs_scale, only: ocean_pgf_gfs_scale_collect => collect_ocean_pgf_gfs_scale_tests
+   use test_ocean_vdiff_implicit_stress_drag, only: ocean_vdiff_implicit_stress_drag_collect => &
+                                                    collect_ocean_vdiff_implicit_stress_drag_tests
+   use test_ocean_visc_rem, only: ocean_visc_rem_collect => collect_ocean_visc_rem_tests
+   use test_ocean_vdiff_bbl, only: ocean_vdiff_bbl_collect => collect_ocean_vdiff_bbl_tests
+   use test_ocean_kv_ml_invz2, only: ocean_kv_ml_invz2_collect => collect_ocean_kv_ml_invz2_tests
+   use test_ocean_dt_therm, only: ocean_dt_therm_collect => collect_ocean_dt_therm_tests
+   use test_ocean_bathymetry_fill, only: ocean_bathymetry_fill_collect => collect_ocean_bathymetry_fill_tests
+   use test_ocean_topo_isomip_plus, only: ocean_topo_isomip_plus_collect => collect_ocean_topo_isomip_plus_tests
+   use test_ocean_neverworld2, only: ocean_neverworld2_collect => collect_ocean_neverworld2_tests
+   use test_ocean_topo_benchmark, only: ocean_topo_benchmark_collect => collect_ocean_topo_benchmark_tests
+   use test_ocean_layer_rho_init, only: ocean_layer_rho_init_collect => collect_ocean_layer_rho_init_tests
+   use test_ocean_thickness_config, only: ocean_thickness_config_collect => collect_ocean_thickness_config_tests
+   use test_ocean_land_mask, only: ocean_land_mask_collect => collect_ocean_land_mask_tests
+   use test_ocean_epbl, only: ocean_epbl_collect => collect_ocean_epbl_tests
+   use test_ocean_kappa_shear, only: ocean_kappa_shear_collect => collect_ocean_kappa_shear_tests
+   use test_ocean_tidal_mixing, only: ocean_tidal_mixing_collect => collect_ocean_tidal_mixing_tests
+   use test_ocean_convection, only: ocean_convection_collect => collect_ocean_convection_tests
+   use test_ocean_double_diffusion, only: ocean_double_diffusion_collect => collect_ocean_double_diffusion_tests
+   use test_ocean_p_surf, only: ocean_p_surf_collect => collect_ocean_p_surf_tests
+   use test_ocean_p_surf_bitident, only: ocean_p_surf_bitident_collect => collect_ocean_p_surf_bitident_tests
+   use test_ocean_massless, only: ocean_massless_collect => collect_ocean_massless_tests
+   use test_ocean_vmix_assembly, only: ocean_vmix_assembly_collect => collect_ocean_vmix_assembly_tests
+   use test_ocean_bt_cor_ref, only: ocean_bt_cor_ref_collect => collect_ocean_bt_cor_ref_tests
+   use test_ocean_bt_substep_zeta_ke, only: ocean_bt_substep_zeta_ke_collect => collect_bt_substep_zeta_ke_tests
+   use test_ocean_pred_corr, only: ocean_pred_corr_collect => collect_ocean_pred_corr_tests
+   use test_ocean_step_bt_mode, only: ocean_step_bt_mode_collect => collect_ocean_step_bt_mode_tests
+   use test_ocean_api_setter_eos_active, only: ocean_api_setter_eos_active_collect => collect_ocean_api_setter_eos_active_tests
+   use test_ocean_bt_cfl, only: ocean_bt_cfl_collect => collect_ocean_bt_cfl_tests
+   use test_ocean_bt_cont_type, only: ocean_bt_cont_type_collect => collect_ocean_bt_cont_type_tests
+   use test_ocean_bt_upstream_h_face, only: ocean_bt_upstream_h_face_collect => collect_ocean_bt_upstream_h_face_tests
+   use test_ocean_surface_freshwater, only: ocean_surface_freshwater_collect => collect_ocean_surface_freshwater_tests
+   use test_cice_cgrid_metrics, only: cice_cgrid_metrics_collect => collect_cice_cgrid_metrics_tests
+   use test_cice_dyn_c_kernels, only: cice_dyn_c_kernels_collect => collect_cice_dyn_c_kernels_tests
+   use test_cice_dyn_c_engine, only: cice_dyn_c_engine_collect => collect_cice_dyn_c_engine_tests
+   use test_cice_ice_ocean_flip, only: cice_ice_ocean_flip_collect => collect_cice_ice_ocean_flip_tests
+   use test_cice_step_plan, only: cice_step_plan_collect => collect_cice_step_plan_tests
+   use test_cice_coupling, only: cice_coupling_collect => collect_cice_coupling_tests
+   use test_cice_engine, only: cice_engine_collect => collect_cice_engine_tests
+   use test_cice_tripole, only: cice_tripole_collect => collect_cice_tripole_tests
+   use test_cice_forcing, only: cice_forcing_collect => collect_cice_forcing_tests
+   use test_cice_closure, only: cice_closure_collect => collect_cice_closure_tests
+   use test_cice_ledger_cost, only: cice_ledger_cost_collect => collect_cice_ledger_cost_tests
+   use test_cice_stefan_column, only: cice_stefan_column_collect => collect_cice_stefan_column_tests
+   use test_cice_diags, only: cice_diags_collect => collect_cice_diags_tests
+   use test_ocean_ice_restart, only: ocean_ice_restart_collect => collect_ocean_ice_restart_tests
+   use test_ocean_ice_aggregates, only: ocean_ice_aggregates_collect => collect_ocean_ice_aggregates_tests
+   use test_ocean_ice_stress_mag, only: ocean_ice_stress_mag_collect => collect_ocean_ice_stress_mag_tests
+   use test_ocean_sw_bl_coupling, only: ocean_sw_bl_coupling_collect => collect_ocean_sw_bl_coupling_tests
+   use test_ocean_kpp_nonlocal, only: ocean_kpp_nonlocal_collect => collect_ocean_kpp_nonlocal_tests
+   use test_ocean_validation, only: ocean_validation_collect => collect_ocean_validation_tests
+   use test_ocean_zfixed_stretched, only: ocean_zfixed_stretched_collect => collect_ocean_zfixed_stretched_tests
+   use test_vcoord_parse, only: vcoord_parse_collect => collect_vcoord_parse_tests
+   use test_scratch_3d_device, only: scratch_3d_device_collect => collect_scratch_3d_device_tests
+   use test_remap_boundary_extrap, only: remap_boundary_extrap_collect => collect_remap_boundary_extrap_tests
+   use test_remap_nonuniform, only: remap_nonuniform_collect => collect_remap_nonuniform_tests
+   use test_ocean_min_thickness, only: ocean_min_thickness_collect => collect_ocean_min_thickness_tests
+   use test_ocean_continuity_positive, only: ocean_continuity_positive_collect => collect_ocean_continuity_positive_tests
+   use test_ocean_hvisc_kh_bound, only: ocean_hvisc_kh_bound_collect => collect_ocean_hvisc_kh_bound_tests
+   use test_ocean_hvisc_stress_biharm, only: ocean_hvisc_stress_biharm_collect => collect_ocean_hvisc_stress_biharm_tests
+   use test_ocean_pseudo_salt, only: ocean_pseudo_salt_collect => collect_ocean_pseudo_salt_tests
+   use test_ocean_eady_ic, only: ocean_eady_ic_collect => collect_ocean_eady_ic_tests
+   use test_ocean_balanced_vortex, only: ocean_balanced_vortex_collect => collect_ocean_balanced_vortex_tests
+   use test_ocean_balance_velocity, only: ocean_balance_velocity_collect => collect_ocean_balance_velocity_tests
+   use test_ocean_geostrophic_adjustment_ic, only: ocean_geostrophic_adjustment_ic_collect => &
+                                                   collect_ocean_geostrophic_adjustment_ic_tests
+   use test_ocean_diag_precision, only: ocean_diag_precision_collect => collect_ocean_diag_precision_tests
+   use test_ocean_boundary, only: ocean_boundary_collect => collect_ocean_boundary_tests
+   use test_ocean_surface_flux_seam, only: ocean_surface_flux_seam_collect => collect_ocean_surface_flux_seam_tests
+   use test_ocean_driver_diag, only: ocean_driver_diag_collect => collect_ocean_driver_diag_tests
+   use test_ocean_restart_engine, only: ocean_restart_engine_collect => collect_ocean_restart_engine_tests
+   use test_ocean_double_gyre_helpers, only: ocean_double_gyre_helpers_collect => collect_ocean_double_gyre_helpers_tests
+   use test_ocean_analytical, only: ocean_analytical_collect => collect_ocean_analytical_tests
+   use test_ocean_baroclinic_longrun, only: ocean_baroclinic_geostrophic_collect => collect_ocean_baroclinic_geostrophic_tests
+   use test_ocean_baroclinic_longrun, only: ocean_baroclinic_stommel_collect => collect_ocean_baroclinic_stommel_tests
+   use test_ocean_baroclinic_longrun, only: ocean_baroclinic_budget_collect => collect_ocean_baroclinic_budget_tests
+   use test_ocean_bottom_drag_live_kbot, only: ocean_bottom_drag_live_kbot_collect => collect_ocean_bottom_drag_live_kbot_tests
+   use test_ppm_limit_pos, only: ppm_limit_pos_collect => collect_ppm_limit_pos_tests
+   use test_ocean_bt_corrector_bc_pgf, only: ocean_bt_corrector_bc_pgf_collect => collect_bt_corrector_bc_pgf_tests
+   use test_ocean_bt_substep_drag, only: ocean_bt_substep_drag_collect => collect_bt_substep_drag_tests
+   use test_ocean_wave_drag, only: ocean_wave_drag_collect => collect_ocean_wave_drag_tests
+   use test_ocean_wetdry, only: ocean_wetdry_collect => collect_ocean_wetdry_tests
+   use test_ocean_wetdry_driver, only: ocean_wetdry_driver_collect => collect_ocean_wetdry_driver_tests
+   use test_ocean_wetdry_engine, only: ocean_wetdry_engine_collect => collect_ocean_wetdry_engine_tests
+   use test_ocean_chksum, only: ocean_chksum_collect => collect_ocean_chksum_tests
+   use test_dc_reduce, only: dc_reduce_collect => collect_dc_reduce_tests
+   use test_dc_transfer_sentinel, only: dc_transfer_sentinel_collect => collect_dc_transfer_sentinel_tests
+   use test_ocean_accel_visc_rem, only: ocean_accel_visc_rem_collect => collect_ocean_accel_visc_rem_tests
+   use test_ocean_halo_single_rank, only: ocean_halo_single_rank_collect => collect_ocean_halo_single_rank_tests
+   use test_ocean_geometry_inject, only: ocean_geometry_inject_collect => collect_ocean_geometry_inject_tests
+   use test_ocean_staged_ic, only: ocean_staged_ic_collect => collect_ocean_staged_ic_tests
+   use test_ocean_rebaseline, only: ocean_rebaseline_collect => collect_ocean_rebaseline_tests
+   use test_cice_conversions, only: cice_conversions_collect => collect_cice_conversions_tests
+   use test_cice_device, only: cice_device_collect => collect_cice_device_tests
+   use test_cice_errors, only: cice_errors_collect => collect_cice_errors_tests
+   use test_cice_golden, only: cice_golden_collect => collect_cice_golden_tests
+   use test_cice_params, only: cice_params_collect => collect_cice_params_tests
+   use test_cice_shortwave, only: cice_shortwave_collect => collect_cice_shortwave_tests
+   use test_cice_golden_thermo_shared, only: cice_golden_thermo_shared_collect => collect_cice_golden_thermo_shared_tests
+   use test_cice_thermo_shared, only: cice_thermo_shared_collect => collect_cice_thermo_shared_tests
+   use test_cice_itd_params, only: cice_itd_params_collect => collect_cice_itd_params_tests
+   use test_cice_lateral_melt, only: cice_lateral_melt_collect => collect_cice_lateral_melt_tests
+   use test_cice_bl99_pieces, only: cice_bl99_pieces_collect => collect_cice_bl99_pieces_tests
+   use test_cice_golden_bl99_pieces, only: cice_golden_bl99_pieces_collect => collect_cice_golden_bl99_pieces_tests
+   use test_cice_ridge_itd, only: cice_ridge_itd_collect => collect_cice_ridge_itd_tests
+   use test_cice_atmo, only: cice_atmo_collect => collect_cice_atmo_tests
+   use test_cice_golden_atmo, only: cice_golden_atmo_collect => collect_cice_golden_atmo_tests
+   use test_cice_thickness_pieces, only: cice_thickness_pieces_collect => collect_cice_thickness_pieces_tests
+   use test_cice_golden_thickness_pieces, only: cice_golden_thickness_pieces_collect => collect_cice_golden_thickness_pieces_tests
+   use test_cice_bl99_solver, only: cice_bl99_solver_collect => collect_cice_bl99_solver_tests
+   use test_cice_golden_bl99_solver, only: cice_golden_bl99_solver_collect => collect_cice_golden_bl99_solver_tests
+   use test_cice_agg_cell, only: cice_agg_cell_collect => collect_cice_agg_cell_tests
+   use test_cice_thickness_changes, only: cice_thickness_changes_collect => collect_cice_thickness_changes_tests
+   use test_cice_basal_heat, only: cice_basal_heat_collect => collect_cice_basal_heat_tests
+   use test_cice_itd_linear, only: cice_itd_linear_collect => collect_cice_itd_linear_tests
+   use test_cice_new_ice, only: cice_new_ice_collect => collect_cice_new_ice_tests
+   use test_cice_itd_cleanup, only: cice_itd_cleanup_collect => collect_cice_itd_cleanup_tests
+   use test_cice_transport_pack, only: cice_transport_pack_collect => collect_cice_transport_pack_tests
+   use test_cice_therm1, only: cice_therm1_collect => collect_cice_therm1_tests
+   use test_cice_radiation, only: cice_radiation_collect => collect_cice_radiation_tests
+   use test_cice_therm2, only: cice_therm2_collect => collect_cice_therm2_tests
+   use test_cice_sw_wiring, only: cice_sw_wiring_collect => collect_cice_sw_wiring_tests
+   use test_cice_evp_c, only: cice_evp_c_collect => collect_cice_evp_c_tests
+   use test_cice_upwind, only: cice_upwind_collect => collect_cice_upwind_tests
+   use test_cice_ridge_ice, only: cice_ridge_ice_collect => collect_cice_ridge_ice_tests
+   use test_cice_atm_inputs, only: cice_atm_inputs_collect => collect_cice_atm_inputs_tests
+   use test_cice_remap_geom, only: cice_remap_geom_collect => collect_cice_remap_geom_tests
+   use test_cice_remap_recon, only: cice_remap_recon_collect => collect_cice_remap_recon_tests
+   use test_cice_remap_flux, only: cice_remap_flux_collect => collect_cice_remap_flux_tests
+   use test_cice_evp_c_fold, only: cice_evp_c_fold_collect => collect_cice_evp_c_fold_tests
    implicit none
 
    integer :: stat, is
@@ -544,7 +694,149 @@ program rdb_tests
                 new_testsuite("vcoord_zstar_full", vcoord_zstar_full_collect), &
                 new_testsuite("decomp_extras", decomp_extras_collect), &
                 new_testsuite("rdb_ocean_api", rdb_ocean_api_collect), &
-                new_testsuite("ocean_api_p2", ocean_api_p2_collect) &
+                new_testsuite("ocean_api_p2", ocean_api_p2_collect), &
+                new_testsuite("cice_config", cice_config_collect), &
+                new_testsuite("cice_state", cice_state_collect), &
+                new_testsuite("cice_flux", cice_flux_collect), &
+                new_testsuite("cice_restart_convert", cice_restart_convert_collect), &
+                new_testsuite("cice_therm1_ledger", cice_therm1_ledger_collect), &
+                new_testsuite("toml_config", toml_config_collect), &
+                new_testsuite("config_schema", config_schema_collect), &
+                new_testsuite("config_schema_toml", config_schema_toml_collect), &
+                new_testsuite("ocean_knob_retirement", ocean_knob_retirement_collect), &
+                new_testsuite("ocean_pgf_mont", ocean_pgf_mont_collect), &
+                new_testsuite("ocean_surface_fw_mass", ocean_surface_fw_mass_collect), &
+                new_testsuite("ocean_surface_flux_interval_mean", ocean_surface_flux_interval_mean_collect), &
+                new_testsuite("ocean_runoff", ocean_runoff_collect), &
+                new_testsuite("ocean_pgf_gprime", ocean_pgf_gprime_collect), &
+                new_testsuite("ocean_pgf_gfs_scale", ocean_pgf_gfs_scale_collect), &
+                new_testsuite("ocean_vdiff_implicit_stress_drag", ocean_vdiff_implicit_stress_drag_collect), &
+                new_testsuite("ocean_visc_rem", ocean_visc_rem_collect), &
+                new_testsuite("ocean_vdiff_bbl", ocean_vdiff_bbl_collect), &
+                new_testsuite("ocean_kv_ml_invz2", ocean_kv_ml_invz2_collect), &
+                new_testsuite("ocean_dt_therm", ocean_dt_therm_collect), &
+                new_testsuite("ocean_bathymetry_fill", ocean_bathymetry_fill_collect), &
+                new_testsuite("ocean_topo_isomip_plus", ocean_topo_isomip_plus_collect), &
+                new_testsuite("ocean_neverworld2", ocean_neverworld2_collect), &
+                new_testsuite("ocean_topo_benchmark", ocean_topo_benchmark_collect), &
+                new_testsuite("ocean_layer_rho_init", ocean_layer_rho_init_collect), &
+                new_testsuite("ocean_thickness_config", ocean_thickness_config_collect), &
+                new_testsuite("ocean_land_mask", ocean_land_mask_collect), &
+                new_testsuite("ocean_epbl", ocean_epbl_collect), &
+                new_testsuite("ocean_kappa_shear", ocean_kappa_shear_collect), &
+                new_testsuite("ocean_tidal_mixing", ocean_tidal_mixing_collect), &
+                new_testsuite("ocean_convection", ocean_convection_collect), &
+                new_testsuite("ocean_double_diffusion", ocean_double_diffusion_collect), &
+                new_testsuite("ocean_p_surf", ocean_p_surf_collect), &
+                new_testsuite("ocean_p_surf_bitident", ocean_p_surf_bitident_collect), &
+                new_testsuite("ocean_massless", ocean_massless_collect), &
+                new_testsuite("ocean_vmix_assembly", ocean_vmix_assembly_collect), &
+                new_testsuite("ocean_bt_cor_ref", ocean_bt_cor_ref_collect), &
+                new_testsuite("ocean_bt_substep_zeta_ke", ocean_bt_substep_zeta_ke_collect), &
+                new_testsuite("ocean_pred_corr", ocean_pred_corr_collect), &
+                new_testsuite("ocean_step_bt_mode", ocean_step_bt_mode_collect), &
+                new_testsuite("ocean_api_setter_eos_active", ocean_api_setter_eos_active_collect), &
+                new_testsuite("ocean_bt_cfl", ocean_bt_cfl_collect), &
+                new_testsuite("ocean_bt_cont_type", ocean_bt_cont_type_collect), &
+                new_testsuite("ocean_bt_upstream_h_face", ocean_bt_upstream_h_face_collect), &
+                new_testsuite("ocean_surface_freshwater", ocean_surface_freshwater_collect), &
+                new_testsuite("cice_cgrid_metrics", cice_cgrid_metrics_collect), &
+                new_testsuite("cice_dyn_c_kernels", cice_dyn_c_kernels_collect), &
+                new_testsuite("cice_dyn_c_engine", cice_dyn_c_engine_collect), &
+                new_testsuite("cice_ice_ocean_flip", cice_ice_ocean_flip_collect), &
+                new_testsuite("cice_step_plan", cice_step_plan_collect), &
+                new_testsuite("cice_coupling", cice_coupling_collect), &
+                new_testsuite("cice_engine", cice_engine_collect), &
+                new_testsuite("cice_tripole", cice_tripole_collect), &
+                new_testsuite("cice_forcing", cice_forcing_collect), &
+                new_testsuite("cice_closure", cice_closure_collect), &
+                new_testsuite("cice_ledger_cost", cice_ledger_cost_collect), &
+                new_testsuite("cice_stefan_column", cice_stefan_column_collect), &
+                new_testsuite("cice_diags", cice_diags_collect), &
+                new_testsuite("ocean_ice_restart", ocean_ice_restart_collect), &
+                new_testsuite("ocean_ice_aggregates", ocean_ice_aggregates_collect), &
+                new_testsuite("ocean_ice_stress_mag", ocean_ice_stress_mag_collect), &
+                new_testsuite("ocean_sw_bl_coupling", ocean_sw_bl_coupling_collect), &
+                new_testsuite("ocean_kpp_nonlocal", ocean_kpp_nonlocal_collect), &
+                new_testsuite("ocean_validation", ocean_validation_collect), &
+                new_testsuite("ocean_zfixed_stretched", ocean_zfixed_stretched_collect), &
+                new_testsuite("vcoord_parse", vcoord_parse_collect), &
+                new_testsuite("scratch_3d_device", scratch_3d_device_collect), &
+                new_testsuite("remap_boundary_extrap", remap_boundary_extrap_collect), &
+                new_testsuite("remap_nonuniform", remap_nonuniform_collect), &
+                new_testsuite("ocean_min_thickness", ocean_min_thickness_collect), &
+                new_testsuite("ocean_continuity_positive", ocean_continuity_positive_collect), &
+                new_testsuite("ocean_hvisc_kh_bound", ocean_hvisc_kh_bound_collect), &
+                new_testsuite("ocean_hvisc_stress_biharm", ocean_hvisc_stress_biharm_collect), &
+                new_testsuite("ocean_pseudo_salt", ocean_pseudo_salt_collect), &
+                new_testsuite("ocean_eady_ic", ocean_eady_ic_collect), &
+                new_testsuite("ocean_balanced_vortex", ocean_balanced_vortex_collect), &
+                new_testsuite("ocean_balance_velocity", ocean_balance_velocity_collect), &
+                new_testsuite("ocean_geostrophic_adjustment_ic", ocean_geostrophic_adjustment_ic_collect), &
+                new_testsuite("ocean_diag_precision", ocean_diag_precision_collect), &
+                new_testsuite("ocean_boundary", ocean_boundary_collect), &
+                new_testsuite("ocean_surface_flux_seam", ocean_surface_flux_seam_collect), &
+                new_testsuite("ocean_driver_diag", ocean_driver_diag_collect), &
+                new_testsuite("ocean_restart_engine", ocean_restart_engine_collect), &
+                new_testsuite("ocean_double_gyre_helpers", ocean_double_gyre_helpers_collect), &
+                new_testsuite("ocean_analytical", ocean_analytical_collect), &
+                new_testsuite("ocean_baroclinic_geostrophic", ocean_baroclinic_geostrophic_collect), &
+                new_testsuite("ocean_baroclinic_stommel", ocean_baroclinic_stommel_collect), &
+                new_testsuite("ocean_baroclinic_budget", ocean_baroclinic_budget_collect), &
+                new_testsuite("ocean_bottom_drag_live_kbot", ocean_bottom_drag_live_kbot_collect), &
+                new_testsuite("ppm_limit_pos", ppm_limit_pos_collect), &
+                new_testsuite("ocean_bt_corrector_bc_pgf", ocean_bt_corrector_bc_pgf_collect), &
+                new_testsuite("ocean_bt_substep_drag", ocean_bt_substep_drag_collect), &
+                new_testsuite("ocean_wave_drag", ocean_wave_drag_collect), &
+                new_testsuite("ocean_wetdry", ocean_wetdry_collect), &
+                new_testsuite("ocean_wetdry_driver", ocean_wetdry_driver_collect), &
+                new_testsuite("ocean_wetdry_engine", ocean_wetdry_engine_collect), &
+                new_testsuite("ocean_chksum", ocean_chksum_collect), &
+                new_testsuite("dc_reduce", dc_reduce_collect), &
+                new_testsuite("dc_transfer_sentinel", dc_transfer_sentinel_collect), &
+                new_testsuite("ocean_accel_visc_rem", ocean_accel_visc_rem_collect), &
+                new_testsuite("ocean_halo_single_rank", ocean_halo_single_rank_collect), &
+                new_testsuite("ocean_geometry_inject", ocean_geometry_inject_collect), &
+                new_testsuite("ocean_staged_ic", ocean_staged_ic_collect), &
+                new_testsuite("ocean_rebaseline", ocean_rebaseline_collect), &
+                new_testsuite("cice_conversions", cice_conversions_collect), &
+                new_testsuite("cice_device", cice_device_collect), &
+                new_testsuite("cice_errors", cice_errors_collect), &
+                new_testsuite("cice_golden", cice_golden_collect), &
+                new_testsuite("cice_params", cice_params_collect), &
+                new_testsuite("cice_shortwave", cice_shortwave_collect), &
+                new_testsuite("cice_golden_thermo_shared", cice_golden_thermo_shared_collect), &
+                new_testsuite("cice_thermo_shared", cice_thermo_shared_collect), &
+                new_testsuite("cice_itd_params", cice_itd_params_collect), &
+                new_testsuite("cice_lateral_melt", cice_lateral_melt_collect), &
+                new_testsuite("cice_bl99_pieces", cice_bl99_pieces_collect), &
+                new_testsuite("cice_golden_bl99_pieces", cice_golden_bl99_pieces_collect), &
+                new_testsuite("cice_ridge_itd", cice_ridge_itd_collect), &
+                new_testsuite("cice_atmo", cice_atmo_collect), &
+                new_testsuite("cice_golden_atmo", cice_golden_atmo_collect), &
+                new_testsuite("cice_thickness_pieces", cice_thickness_pieces_collect), &
+                new_testsuite("cice_golden_thickness_pieces", cice_golden_thickness_pieces_collect), &
+                new_testsuite("cice_bl99_solver", cice_bl99_solver_collect), &
+                new_testsuite("cice_golden_bl99_solver", cice_golden_bl99_solver_collect), &
+                new_testsuite("cice_agg_cell", cice_agg_cell_collect), &
+                new_testsuite("cice_thickness_changes", cice_thickness_changes_collect), &
+                new_testsuite("cice_basal_heat", cice_basal_heat_collect), &
+                new_testsuite("cice_itd_linear", cice_itd_linear_collect), &
+                new_testsuite("cice_new_ice", cice_new_ice_collect), &
+                new_testsuite("cice_itd_cleanup", cice_itd_cleanup_collect), &
+                new_testsuite("cice_transport_pack", cice_transport_pack_collect), &
+                new_testsuite("cice_therm1", cice_therm1_collect), &
+                new_testsuite("cice_radiation", cice_radiation_collect), &
+                new_testsuite("cice_therm2", cice_therm2_collect), &
+                new_testsuite("cice_sw_wiring", cice_sw_wiring_collect), &
+                new_testsuite("cice_evp_c", cice_evp_c_collect), &
+                new_testsuite("cice_upwind", cice_upwind_collect), &
+                new_testsuite("cice_ridge_ice", cice_ridge_ice_collect), &
+                new_testsuite("cice_atm_inputs", cice_atm_inputs_collect), &
+                new_testsuite("cice_remap_geom", cice_remap_geom_collect), &
+                new_testsuite("cice_remap_recon", cice_remap_recon_collect), &
+                new_testsuite("cice_remap_flux", cice_remap_flux_collect), &
+                new_testsuite("cice_evp_c_fold", cice_evp_c_fold_collect) &
                 ]
 
    do is = 1, size(testsuites)
