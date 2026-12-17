@@ -6,12 +6,15 @@ module test_profiler
                            profiler_start, profiler_stop, &
                            profiler_enable, profiler_disable, &
                            profiler_reset, profiler_report, &
-                           profiler_get_time
+                           profiler_get_time, profiler_get_self_time
    use rdb_test_clock, only: wall_seconds
    implicit none
    private
 
    public :: collect_profiler_tests
+
+   real(wp), parameter :: SUM_TOL = 1.0e-12_wp
+      !! Round-off allowance (s) on self + nested = inclusive identities.
 
 contains
 
@@ -26,7 +29,11 @@ contains
                   new_unittest("reset_clears_times", test_reset_clears_times), &
                   new_unittest("report_runs", test_report_runs), &
                   new_unittest("get_time_unknown_region_zero", test_unknown_region), &
-                  new_unittest("nvtx_only_flag", test_nvtx_only_flag) &
+                  new_unittest("nvtx_only_flag", test_nvtx_only_flag), &
+                  new_unittest("nested_self_time", test_nested_self_time), &
+                  new_unittest("shared_child_two_parents", test_shared_child), &
+                  new_unittest("nvtx_only_parent_looked_through", test_hidden_parent), &
+                  new_unittest("nested_report_runs", test_nested_report) &
                   ]
    end subroutine collect_profiler_tests
 
@@ -221,5 +228,133 @@ contains
 
       call profiler_end()
    end subroutine test_nvtx_only_flag
+
+   subroutine test_nested_self_time(error)
+      !! outer { work; inner { work } }: outer's self time is its time minus inner's.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: t_outer, t_inner, s_outer, s_inner, dummy
+      checks: block
+
+         call profiler_init(.true.)
+         call profiler_start("outer")
+         call spin_work(dummy)
+         call profiler_start("inner")
+         call spin_work(dummy)
+         call profiler_stop("inner")
+         call profiler_stop("outer")
+
+         t_outer = profiler_get_time("outer")
+         t_inner = profiler_get_time("inner")
+         s_outer = profiler_get_self_time("outer")
+         s_inner = profiler_get_self_time("inner")
+         call check(error, s_outer > 0.0_wp .and. s_outer < t_outer, &
+                    "outer self time must be positive and below its inclusive time")
+         if (allocated(error)) exit checks
+         call check(error, abs(s_outer + t_inner - t_outer) <= SUM_TOL, &
+                    "outer self + inner time must equal outer time")
+         if (allocated(error)) exit checks
+         call check(error, abs(s_inner - t_inner) <= SUM_TOL, &
+                    "a leaf region's self time is its whole time")
+         if (allocated(error)) exit checks
+
+      end block checks
+      continue
+      call profiler_end()
+   end subroutine test_nested_self_time
+
+   subroutine test_shared_child(error)
+      !! a { c } then b { c }: c's time is split between the two parents, never double-counted.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: t_a, t_b, t_c, dummy
+      checks: block
+
+         call profiler_init(.true.)
+         call profiler_start("parent_a")
+         call profiler_start("child_c")
+         call spin_work(dummy)
+         call profiler_stop("child_c")
+         call profiler_stop("parent_a")
+         call profiler_start("parent_b")
+         call profiler_start("child_c")
+         call spin_work(dummy)
+         call profiler_stop("child_c")
+         call profiler_stop("parent_b")
+
+         t_a = profiler_get_time("parent_a")
+         t_b = profiler_get_time("parent_b")
+         t_c = profiler_get_time("child_c")
+         call check(error, abs(profiler_get_self_time("parent_a") + profiler_get_self_time("parent_b") &
+                               + t_c - (t_a + t_b)) <= SUM_TOL, &
+                    "self times of both parents plus the shared child must equal the parents' total")
+         if (allocated(error)) exit checks
+         call check(error, profiler_get_self_time("parent_a") < t_a, "parent_a must lose its child's time")
+         if (allocated(error)) exit checks
+         call check(error, profiler_get_self_time("parent_b") < t_b, "parent_b must lose its child's time")
+         if (allocated(error)) exit checks
+
+      end block checks
+      continue
+      call profiler_end()
+   end subroutine test_shared_child
+
+   subroutine test_hidden_parent(error)
+      !! outer { hidden(nvtx_only) { inner } }: the report prints inner under outer, so outer's
+      !! self time excludes inner but keeps the hidden region's own time.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: t_outer, t_inner, dummy
+      checks: block
+
+         call profiler_init(.true.)
+         call profiler_start("outer_h")
+         call profiler_start("hidden_h", nvtx_only=.true.)
+         call spin_work(dummy)
+         call profiler_start("inner_h")
+         call spin_work(dummy)
+         call profiler_stop("inner_h")
+         call profiler_stop("hidden_h")
+         call profiler_stop("outer_h")
+
+         t_outer = profiler_get_time("outer_h")
+         t_inner = profiler_get_time("inner_h")
+         call check(error, abs(profiler_get_self_time("outer_h") + t_inner - t_outer) <= SUM_TOL, &
+                    "outer self time must look through the nvtx_only region")
+         if (allocated(error)) exit checks
+         call profiler_report("nested_with_hidden", root_region="outer_h")
+
+      end block checks
+      continue
+      call profiler_end()
+   end subroutine test_hidden_parent
+
+   subroutine test_nested_report(error)
+      !! A three-deep tree, an out-of-order stop and a reset: the report must not crash, and the
+      !! out-of-order stop must still charge each region.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: dummy
+      checks: block
+
+         call profiler_init(.true.)
+         call profiler_start("loop")
+         call profiler_start("lvl1")
+         call profiler_start("lvl2")
+         call spin_work(dummy)
+         call profiler_stop("lvl1")
+         call profiler_stop("lvl2")
+         call profiler_stop("loop")
+         call check(error, profiler_get_time("lvl1") > 0.0_wp .and. profiler_get_time("lvl2") > 0.0_wp, &
+                    "regions stopped out of order must still record time")
+         if (allocated(error)) exit checks
+
+         call profiler_report("nested")
+         call profiler_report("nested_root", root_region="loop")
+         call profiler_reset()
+         call check(error, profiler_get_self_time("lvl1") == 0.0_wp, "reset must zero self time")
+         if (allocated(error)) exit checks
+         call profiler_report("after_reset")
+
+      end block checks
+      continue
+      call profiler_end()
+   end subroutine test_nested_report
 
 end module test_profiler
