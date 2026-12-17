@@ -952,14 +952,14 @@ contains
       end select
    end subroutine cavity_exchange_velocities_f
 
-    ! Three-equation solve. Eliminating `m` gives `A*S_b^2 + B*S_b + C = 0` with
-    !   `A = -P1*E1 - H1`, `B = P1*(S_w*E1 - E0) - H0 + H1*S_i`, `C = P1*S_w*E0 + H0*S_i`
-    ! (`E0, E1` the effective-latent-heat terms, `H0, H1` the heat terms, `P1 = rho_w*gamma_s`).
-    ! The physical root is the LARGER one: `A < 0` and `S_i` lies between the roots.
-    ! Melt/freeze is fixed from `T_star` before the solve, since `sign(S_w - S_b) = sign(m)`
-    ! (not valid for the reserved DIFFUSIVE mode). Use `q = -0.5*(B + sign(sqrt(disc), B))` with
-    ! roots `q/A` and `C/q`: the naive `(-B - sqrt(disc))/(2A)` cancels when `gamma_s/gamma_t -> 0`.
-    ! A nonlinear liquidus would need a bracketed bisection instead of this closed form.
+   ! Three-equation solve. Eliminating `m` gives `A*S_b^2 + B*S_b + C = 0` with
+   !   `A = -P1*E1 - H1`, `B = P1*(S_w*E1 - E0) - H0 + H1*S_i`, `C = P1*S_w*E0 + H0*S_i`
+   ! (`E0, E1` the effective-latent-heat terms, `H0, H1` the heat terms, `P1 = rho_w*gamma_s`).
+   ! The physical root is the LARGER one: `A < 0` and `S_i` lies between the roots.
+   ! Melt/freeze is fixed from `T_star` before the solve, since `sign(S_w - S_b) = sign(m)`
+   ! (not valid for the reserved DIFFUSIVE mode). Use `q = -0.5*(B + sign(sqrt(disc), B))` with
+   ! roots `q/A` and `C/q`: the naive `(-B - sqrt(disc))/(2A)` cancels when `gamma_s/gamma_t -> 0`.
+   ! A nonlinear liquidus would need a bracketed bisection instead of this closed form.
 
    pure function cavity_t_ice(ice) result(T_ice)
       !! Ice temperature actually used: exactly zero when the mode ignores

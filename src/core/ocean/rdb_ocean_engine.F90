@@ -390,10 +390,10 @@ contains
       end if
       xw_min = decomp_split_min_width(cfg%nx, cfg%px, cfg%x_widths)
       if (csize > 1) then
-        ! Tripolar north fold, px > 1: the fold point mirrors to another rank of the north row,
-        ! routed through `rdb_ocean_fold_exchange`. Refuse tiles narrower than nghost+1 columns:
-        ! the halo's seam stencils assume each tile is wider than its ghost band. The narrowest tile
-        ! is `decomp_split_min_width`, so the check is rank-invariant and every rank fails together.
+         ! Tripolar north fold, px > 1: the fold point mirrors to another rank of the north row,
+         ! routed through `rdb_ocean_fold_exchange`. Refuse tiles narrower than nghost+1 columns:
+         ! the halo's seam stencils assume each tile is wider than its ghost band. The narrowest tile
+         ! is `decomp_split_min_width`, so the check is rank-invariant and every rank fails together.
          if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD .and. &
              cfg%px > 1 .and. xw_min < cfg%nghost + 1) then
             call fail("Tripolar north fold with px = "//to_string(cfg%px)// &
@@ -418,14 +418,14 @@ contains
                       ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
-        ! Windowed tracer-advection drain (ratio > 1) is decomposition-safe via the C-grid halo of
-        ! each off-tile drain field and a global pass count, including under the tripolar fold.
-        ! Single-rank features are keyed on the ACTUAL rank count (`validate_config` sees only
-        ! `px*py > 1`), so every rank fails together. Dynamic wet/dry is decomposition-safe on
-        ! walls, periodic edges (nghost >= 3) and legacy-Flather open and tidal edges. Still refused
-        ! on a decomposed domain: the tripolar fold (wd_* masks and limiter fluxes are never folded)
-        ! and every other edge type, plus Orlanski, full Flather, asymmetric nudging and tracer
-        ! reservoirs.
+         ! Windowed tracer-advection drain (ratio > 1) is decomposition-safe via the C-grid halo of
+         ! each off-tile drain field and a global pass count, including under the tripolar fold.
+         ! Single-rank features are keyed on the ACTUAL rank count (`validate_config` sees only
+         ! `px*py > 1`), so every rank fails together. Dynamic wet/dry is decomposition-safe on
+         ! walls, periodic edges (nghost >= 3) and legacy-Flather open and tidal edges. Still refused
+         ! on a decomposed domain: the tripolar fold (wd_* masks and limiter fluxes are never folded)
+         ! and every other edge type, plus Orlanski, full Flather, asymmetric nudging and tracer
+         ! reservoirs.
          if (cfg%ocean%wetdry%enable .and. &
              ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
             call fail("[ocean.wetdry] enable = true with north = 'tripolar_fold' is "// &
@@ -521,12 +521,12 @@ contains
                return
             end if
          end if
-        ! Sea ice runs on the ocean's decomposition: category state, EVP velocity, CAS state and
-        ! surface stress are halo-exchanged (`engine_step_ice`) and folded across a tripolar seam
-        ! through the same px-aware dispatcher as the ocean prognostics. The CICE C-grid EVP
-        ! (`dyn_scheme = 'cice_c'`) exchanges its face pair every subcycle (`ice_halo_faces`).
-        ! The CICE-port ice (`scheme = "cice"`) is decomposed on walls, periodic edges and the fold.
-        ! In-memory geometry injection (staged bathymetry or supergrid) takes WHOLE-grid arrays.
+         ! Sea ice runs on the ocean's decomposition: category state, EVP velocity, CAS state and
+         ! surface stress are halo-exchanged (`engine_step_ice`) and folded across a tripolar seam
+         ! through the same px-aware dispatcher as the ocean prognostics. The CICE C-grid EVP
+         ! (`dyn_scheme = 'cice_c'`) exchanges its face pair every subcycle (`ice_halo_faces`).
+         ! The CICE-port ice (`scheme = "cice"`) is decomposed on walls, periodic edges and the fold.
+         ! In-memory geometry injection (staged bathymetry or supergrid) takes WHOLE-grid arrays.
          if (allocated(engine%staged_bathymetry) .or. allocated(engine%staged_metrics_x)) then
             call fail("in-memory geometry injection (staged bathymetry / supergrid "// &
                       "arrays) is single-rank ("//to_string(csize)//" ranks requested): "// &

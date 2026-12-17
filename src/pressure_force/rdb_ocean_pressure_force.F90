@@ -600,15 +600,15 @@ contains
          return
       end if
 
-       ! ---- Pass 1b: per-column z_centre from h_layer ----
-       ! z_centre(:, :, k) is the physical z of the layer-k mid-depth, measured down from the
-       ! free surface (z=0 at surface), summed top-down so the surface is the reference for any
-       ! bathymetry. A bed-relative z_centre would inject a spurious -g*rho*dH/dx residual at
-       ! every shelf-break face, and the FV_LITE/FV_WRIGHT Jacobian would not cancel it.
-       !
-       ! Hoisted ahead of the variant branches (depends only on `h_layer`). FV_LITE/FV_WRIGHT
-       ! use it in Passes 2/3; MONT derives the layer-top height `z_centre + h/2` from it.
-       ! FV_MOM6 fills it only to feed the Pass-4 gate.
+      ! ---- Pass 1b: per-column z_centre from h_layer ----
+      ! z_centre(:, :, k) is the physical z of the layer-k mid-depth, measured down from the
+      ! free surface (z=0 at surface), summed top-down so the surface is the reference for any
+      ! bathymetry. A bed-relative z_centre would inject a spurious -g*rho*dH/dx residual at
+      ! every shelf-break face, and the FV_LITE/FV_WRIGHT Jacobian would not cancel it.
+      !
+      ! Hoisted ahead of the variant branches (depends only on `h_layer`). FV_LITE/FV_WRIGHT
+      ! use it in Passes 2/3; MONT derives the layer-top height `z_centre + h/2` from it.
+      ! FV_MOM6 fills it only to feed the Pass-4 gate.
       if (pgf%variant == OPGF_VARIANT_MONT .or. &
           pgf%variant == OPGF_VARIANT_FV_LITE .or. &
           pgf%variant == OPGF_VARIANT_FV_WRIGHT .or. &
@@ -864,15 +864,15 @@ contains
          end do
       end if
 
-       ! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----
-       ! Passes 2/3 form a two-point Jacobian that cancels at rest only while both layer
-       ! centres share a z-interval of density rho_layer. Where an isopycnal layer has
-       ! grounded on one side, the surviving g*(rho_layer - rho_ambient)*dz/dx is a PGF on a
-       ! motionless ocean with no common depth to difference across: zero the face. Continuity
-       ! and the barotropic correction may re-wet it. FV_MOM6 and MONT are gated by the same
-       ! test (the 1/(h_L+h_R+h_neglect) divisor does not suppress it). GROUNDED, not merely
-       ! non-overlapping: zero only where the layer is vanished (<= nonoverlap_vanish_tol) on
-       ! one side. Separate guarded pass, so gate-off issues no extra load.
+      ! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----
+      ! Passes 2/3 form a two-point Jacobian that cancels at rest only while both layer
+      ! centres share a z-interval of density rho_layer. Where an isopycnal layer has
+      ! grounded on one side, the surviving g*(rho_layer - rho_ambient)*dz/dx is a PGF on a
+      ! motionless ocean with no common depth to difference across: zero the face. Continuity
+      ! and the barotropic correction may re-wet it. FV_MOM6 and MONT are gated by the same
+      ! test (the 1/(h_L+h_R+h_neglect) divisor does not suppress it). GROUNDED, not merely
+      ! non-overlapping: zero only where the layer is vanished (<= nonoverlap_vanish_tol) on
+      ! one side. Separate guarded pass, so gate-off issues no extra load.
       if (pgf%skip_nonoverlap) then
          vtol = pgf%nonoverlap_vanish_tol
          do concurrent(k=1:nz, j=1:ny, i=2:nx)
@@ -1214,12 +1214,12 @@ contains
          dpdy_face(i, ny + 1, k) = 0.0_wp
       end do
 
-       ! ---- Pass 5: Montgomery dM correction (MOM6 GFS_scale) ----
-       ! Subtracts `(1 - gfs_scale)*(g/rho_0)*rho_surf*grad(eta)` from every layer's PGF
-       ! (rho_surf = Rlay(top), as in MOM6), so the slow tendency carries only
-       ! `gfs_scale*g*grad(eta)`; the BT substep uses `g_bt = gfs_scale*GRAVITY`.
-       ! Depth-independent, so BT mass-flux invariance holds. No-op at `gfs_scale = 1`
-       ! (within tolerance), so the default is bit-identical.
+      ! ---- Pass 5: Montgomery dM correction (MOM6 GFS_scale) ----
+      ! Subtracts `(1 - gfs_scale)*(g/rho_0)*rho_surf*grad(eta)` from every layer's PGF
+      ! (rho_surf = Rlay(top), as in MOM6), so the slow tendency carries only
+      ! `gfs_scale*g*grad(eta)`; the BT substep uses `g_bt = gfs_scale*GRAVITY`.
+      ! Depth-independent, so BT mass-flux invariance holds. No-op at `gfs_scale = 1`
+      ! (within tolerance), so the default is bit-identical.
       if (gfs_scale < 1.0_wp - 1.0e-12_wp) then
          dM_coeff = (gfs_scale - 1.0_wp)*GRAVITY*inv_rho0
          do concurrent(k=1:nz, j=1:ny, i=2:nx) local(ddM_dx)
@@ -1300,13 +1300,13 @@ contains
       eos_variant = eos%variant
       cons = eos%ts_convention == TS_CONS_ABS
 
-       ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
-       ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the
-       ! nearest live layer above, or the topmost live layer for a run reaching the column
-       ! top, and 0 in a column with no live layer. A filler keeps its last concentration,
-       ! which is only safe multiplied by the filler's own thickness. The cross-face Boole
-       ! integral interpolates over the live thickness, so using a filler's own value there
-       ! integrates the wrong salinity over live water at an open z-like step.
+      ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
+      ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the
+      ! nearest live layer above, or the topmost live layer for a run reaching the column
+      ! top, and 0 in a column with no live layer. A filler keeps its last concentration,
+      ! which is only safe multiplied by the filler's own thickness. The cross-face Boole
+      ! integral interpolates over the live thickness, so using a filler's own value there
+      ! integrates the wrong salinity over live water at an open z-like step.
       do concurrent(j=1:ny, i=1:nx) local(k, k_top_c, k_don_c)
          k_top_c = 0
          do k = nz, 1, -1
@@ -1372,12 +1372,12 @@ contains
          end if
       end do
 
-       ! ---- Pass 1: e_face, pa, intz_dpa via Boole quadrature ----
-       ! The reconstructed `dpa(k)` marches the pa stack; `intz_dpa(k)` is the first-moment
-       ! piece. Passes 1b and 2 have one loop copy per EOS, selected outside the loops, with
-       ! the same sub-points, weights and summation order in each copy so the copies stay
-       ! bit-identical. Wright and Roquet use their Boole twins; the linear EOS takes the
-       ! generic `eos_density_point` rule.
+      ! ---- Pass 1: e_face, pa, intz_dpa via Boole quadrature ----
+      ! The reconstructed `dpa(k)` marches the pa stack; `intz_dpa(k)` is the first-moment
+      ! piece. Passes 1b and 2 have one loop copy per EOS, selected outside the loops, with
+      ! the same sub-points, weights and summation order in each copy so the copies stay
+      ! bit-identical. Wright and Roquet use their Boole twins; the linear EOS takes the
+      ! generic `eos_density_point` rule.
       do concurrent(j=1:ny, i=1:nx) local(k)
          e_face(i, j, 1) = -b(i, j)
          do k = 1, nz
@@ -1798,13 +1798,13 @@ contains
 
       inv_rho0 = 1.0_wp/rho0
 
-       ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
-       ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the nearest
-       ! live layer above, or the topmost live layer for a run reaching the column top, and 0
-       ! in a column with no live layer. A filler keeps its last concentration, which is only
-       ! safe multiplied by the filler's own thickness. The cross-face Boole integral
-       ! interpolates over the live thickness, so using a filler's own value there integrates
-       ! the wrong salinity over live water at an open z-like step.
+      ! ---- Pass C (per column): the layer-mean T/S every pass reads ----
+      ! The stored `T` on a live layer; on a vanished (filler) layer, its donor's: the nearest
+      ! live layer above, or the topmost live layer for a run reaching the column top, and 0
+      ! in a column with no live layer. A filler keeps its last concentration, which is only
+      ! safe multiplied by the filler's own thickness. The cross-face Boole integral
+      ! interpolates over the live thickness, so using a filler's own value there integrates
+      ! the wrong salinity over live water at an open z-like step.
       do concurrent(j=1:ny, i=1:nx) local(k, k_top_c, k_don_c)
          k_top_c = 0
          do k = nz, 1, -1
