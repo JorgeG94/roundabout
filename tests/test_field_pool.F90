@@ -206,7 +206,7 @@ contains
       real(wp), intent(in) :: a(n)
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
+      !$omp target teams distribute parallel do reduction(+:nbad)
       do i = 1, n
          if (ieee_is_finite(a(i))) nbad = nbad + 1_int64
       end do
@@ -218,7 +218,7 @@ contains
       integer, intent(in) :: a(n)
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
+      !$omp target teams distribute parallel do reduction(+:nbad)
       do i = 1, n
          if (a(i) /= -huge(0)) nbad = nbad + 1_int64
       end do
@@ -231,7 +231,7 @@ contains
       real(wp), intent(in) :: val
       integer(int64) :: nbad, i
       nbad = 0_int64
-      !$acc parallel loop reduction(+:nbad) present(a)
+      !$omp target teams distribute parallel do reduction(+:nbad)
       do i = 1, n
          if (a(i) /= val) nbad = nbad + 1_int64
       end do

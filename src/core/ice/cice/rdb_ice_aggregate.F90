@@ -38,7 +38,7 @@ contains
       integer :: i, j, n
       real(wp) :: a, v, s
 
-      !$acc data present(aicen, vicen, vsnon, aice, vice, vsno, aice0, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, a, v, s)
          a = 0.0_wp
          v = 0.0_wp
@@ -58,7 +58,7 @@ contains
             ice_err(i, j) = ior(ice_err(i, j), ICE_ERR_NONFINITE)
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_aggregate_state_impl
 
 end module rdb_ice_aggregate

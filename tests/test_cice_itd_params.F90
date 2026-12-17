@@ -1032,7 +1032,7 @@ contains
       trcr = 0.0_wp
       htrcr = 0.0_wp
 
-      !$acc enter data copyin(aicen, vicen, vsnon, trcrn, hmean, fa, ierr, trcr) create(aice, vice, vsno, aice0, g)
+      !$omp target enter data map(to: aicen, vicen, vsnon, trcrn, hmean, fa, ierr, trcr) map(alloc: aice, vice, vsno, aice0, g)
       do concurrent(c=1:ncol)
          call itd_aggregate(ncat, ldt, 4, 1, aicen(:, c), vicen(:, c), vsnon(:, c), trcrn(:, :, c), &
                             -1.86_wp, PUNY, aice(c), vice(c), vsno(c), aice0(c), trcr(:, c), ierr(c))
@@ -1040,8 +1040,8 @@ contains
       do concurrent(c=1:ncol)
          call itd_fit_line(fa(c), hmean(c), HB1, HB2, PUNY, g(1, c), g(2, c), g(3, c), g(4, c))
       end do
-      !$acc update self(aice, vice, vsno, aice0, trcr, g, ierr)
-      !$acc exit data delete(aicen, vicen, vsnon, trcrn, hmean, fa, ierr, trcr, aice, vice, vsno, aice0, g)
+      !$omp target update from(aice, vice, vsno, aice0, trcr, g, ierr)
+      !$omp target exit data map(delete: aicen, vicen, vsnon, trcrn, hmean, fa, ierr, trcr, aice, vice, vsno, aice0, g)
 
       do c = 1, ncol
          call itd_aggregate(ncat, ldt, 4, 1, aicen(:, c), vicen(:, c), vsnon(:, c), trcrn(:, :, c), &

@@ -956,7 +956,7 @@ contains
       call cice%enter_data()
       call work%enter_data()
       call ice_basal_heat_step(cice, work, 2, NX - 1, 2, NY - 1, dt)
-      !$acc update self(work%fbot, work%rside, work%wlat, cice%ice_err)
+      !$omp target update from(work%fbot, work%rside, work%wlat, cice%ice_err)
       call work%exit_data()
       call cice%exit_data()
       fb = work%fbot; rs = work%rside; wl = work%wlat; ie = cice%ice_err
@@ -1037,14 +1037,14 @@ contains
       call cice%enter_data()
       call work%enter_data()
       call ice_basal_heat_step(cice, work, 1, NX, 1, NY, 1200.0_wp)                                ! warm-up
-      !$acc update self(work%fbot)
+      !$omp target update from(work%fbot)
       t0 = wall_seconds()
       do it = 1, NIT
          call ice_basal_heat_step(cice, work, 1, NX, 1, NY, 1200.0_wp)
       end do
-      !$acc update self(work%fbot)
+      !$omp target update from(work%fbot)
       t1 = wall_seconds()
-      !$acc update self(work%rside, work%wlat, cice%ice_err)
+      !$omp target update from(work%rside, work%wlat, cice%ice_err)
       call work%exit_data()
       call cice%exit_data()
       fb = work%fbot; rs = work%rside; wl = work%wlat; ie = cice%ice_err

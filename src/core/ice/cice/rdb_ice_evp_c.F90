@@ -49,7 +49,7 @@ contains
       !! `zeta2 = (1 + Ktens) tmp`, `P_rep = (1 - Ktens) tmp Delta`,
       !! `eta2 = zeta2 / e_plasticpot^2`.  A non-finite `Delta` is not
       !! capped (the cap would turn NaN into `Dmin`); it propagates.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: strength, dmin, delta, ktens, epp2i
       logical, value :: cap_max
       real(wp), intent(out) :: zetax2, etax2, rep_prs
@@ -74,7 +74,7 @@ contains
       result(f)
       !! x stress divergence at E(i,j) [N/m2] (Lemieux et al. 2024):
       !! `T(i+1)` is index 1, `T(i)` index 0, `U(i,j)` index 1, `U(i,j-1)` 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: dxE, dyE, dyT1, dyT0, dxU1, dxU0, sp1, sp0, sm1, sm0, s121, s120, arear, rheo
       real(wp) :: f
       f = rheo*arear*(0.5_wp*dyE*(sp1 - sp0) &
@@ -86,7 +86,7 @@ contains
       result(f)
       !! y stress divergence at N(i,j) [N/m2]: `T(j+1)` index 1, `T(j)` 0,
       !! `U(i,j)` 1, `U(i-1,j)` 0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: dxN, dyN, dxT1, dxT0, dyU1, dyU0, sp1, sp0, sm1, sm0, s121, s120, arear, rheo
       real(wp) :: f
       f = rheo*arear*(0.5_wp*dxN*(sp1 - sp0) &
@@ -98,7 +98,7 @@ contains
       !! Area-weighted mean of four face values (0 when the weights sum to 0):
       !! the tangential velocity interpolation of the C grid, written once so the
       !! kernels that need it inline compute it with the same operands, same order.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a1, a2, a3, a4, w1, w2, w3, w4
       real(wp) :: s
       real(wp) :: wt
@@ -109,7 +109,7 @@ contains
 
    pure function evp_wavg2(a1, a2, w1, w2) result(s)
       !! Two-point version of `evp_wavg4` (corner velocities).
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a1, a2, w1, w2
       real(wp) :: s
       real(wp) :: wt
@@ -123,7 +123,7 @@ contains
       !! quotient everywhere else).  A face of zero length is a pole of the tripolar grid (the
       !! ocean closes it, `epm`/`npm` = 0, and it carries no normal velocity), so its `u/dy`
       !! or `v/dx` rate contribution is dropped instead of becoming 0/0.
-      !$acc routine seq
+      !$omp declare target
       real(wp), value :: a, b
       real(wp) :: q
       if (b /= 0.0_wp) then
@@ -160,7 +160,7 @@ contains
       real(wp) :: uEijp1, uEij, vNip1j, vNij, uNip1j, uNij, vEijp1, vEij, shr, dvg, ten, uvelU, vvelU
       real(wp) :: uvelNij, uvelNip1j, vvelEij, vvelEjp1
 
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=js - 2:je + 1, i=is - 2:ie + 1) local(uEijp1, uEij, vNip1j, vNij, uNip1j, uNij, &
                                                             vEijp1, vEij, shr, dvg, ten, uvelU, vvelU, &
                                                             uvelNij, uvelNip1j, vvelEij, vvelEjp1)
@@ -203,7 +203,7 @@ contains
             end if
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine evp_strain_u_impl
 
    ! ------------------------------------------------------------------
@@ -230,7 +230,7 @@ contains
       real(wp) :: uE1, uE0, vN1, vN0, divT, tenT, w1, w2, w3, w4, ssq, delta, zeta2, eta2, rep, keep
 
       keep = 1.0_wp - arlx1i*revp
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=js - 1:je + 1, i=is - 1:ie + 1) local(uE1, uE0, vN1, vN0, divT, tenT, w1, w2, w3, w4, &
                                                             ssq, delta, zeta2, eta2, rep)
          if (iand(imask(i, j), EVP_BIT_T) /= 0_int8) then
@@ -260,7 +260,7 @@ contains
             stressmT(i, j) = (stressmT(i, j)*keep + arlx1i*eta2*tenT)*denom1
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine evp_stress_t_impl
 
    ! ------------------------------------------------------------------
@@ -286,7 +286,7 @@ contains
       real(wp) :: w1, w2, w3, w4, wt, etaU, zeta2, rep, keep
 
       keep = 1.0_wp - arlx1i*revp
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=js - 1:je, i=is - 1:ie) local(w1, w2, w3, w4, wt, etaU, zeta2, rep)
          if (iand(imask(i, j), EVP_BIT_U) /= 0_int8) then
             if (avg_strength) then
@@ -311,7 +311,7 @@ contains
             stress12U(i + 1, j + 1) = (stress12U(i + 1, j + 1)*keep + arlx1i*0.5_wp*etaU*shearU(i, j))*denom1
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine evp_stress_u_impl
 
    ! ------------------------------------------------------------------
@@ -347,7 +347,7 @@ contains
       real(wp) :: rheo, strint, uold, vold, vrel, sg, cca, ccb, cc, wat
       integer(int8) :: mk
 
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(j=js:je, i=is:ie) local(rheo, strint, uold, vold, vrel, sg, cca, ccb, cc, wat, mk)
          mk = imask(i, j)
          ! ---- u at E(i,j) ----
@@ -387,7 +387,7 @@ contains
             vn(i, j + 1) = (-ccb*uold + cc)/cca
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine evp_momentum_impl
 
    subroutine evp_div_stress_impl(nx, ny, is, ie, js, je, free_drift, rheo_amin, dxE, dyE, dxN, dyN, dxU, dyU, &
@@ -775,7 +775,7 @@ contains
       ! K1-K4 are queued on async(1) (each kernel waits for the previous on the in-order
       ! queue); ONE wait here instead of a stream sync per launch -- the subcycle is
       ! launch-latency bound (~25 us of kernels in a ~400 us subcycle at 0.25 deg).
-      !$acc wait(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
    end subroutine ice_evp_c_substep
 
    subroutine ice_evp_c_finish(w, k, nx, ny, is, ie, js, je, u, v, dxN, dyE, dxT, dyT, uarea, tarear, &

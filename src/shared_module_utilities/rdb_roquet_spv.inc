@@ -7,7 +7,7 @@
 ! `rdb_teos10_ct.inc`): change all together. Include this before `rdb_roquet_rho.inc`.
 
    pure function rdb_roq_ct_of(t_roq, s_roq, cons_roq) result(ct_roq)
-      !$acc routine seq
+      !$omp declare target
       !! CT = ct_from_pt(SR, PT), the GSW surface polynomial (McDougall & Barker 2011; GSW
       !! `gsw_ct_from_pt`), same nesting as `rdb_teos10_ct.inc`'s `rdb_ct_from_pt`.  Kept as an
       !! inline module-local copy (a cross-module call would not inline; see file header).
@@ -60,7 +60,7 @@
    end function rdb_roq_ct_of
 
    pure subroutine rdb_roq_ts_coeffs(t_roq, s_roq, sv0_roq, sv1_roq, sv2_roq, sv3_roq, cons_roq)
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in)   :: cons_roq
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion.
@@ -112,7 +112,7 @@
    end subroutine rdb_roq_ts_coeffs
 
    pure function rdb_roq_spv_p(sv0_roq, sv1_roq, sv2_roq, sv3_roq, p_roq) result(sv_roq)
-      !$acc routine seq
+      !$omp declare target
       !! Roquet specific volume (m^3/kg) at pressure `p_roq` (Pa) of the parcel whose (T, S)
       !! coefficients `rdb_roq_ts_coeffs` returned: the degree-3 pressure polynomial plus the
       !! (T, S)-independent degree-6 reference profile `SV00p`.

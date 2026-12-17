@@ -10,7 +10,7 @@
       !! Three-part Cody & Waite (1980, ch. 8) reduction: k*P1 and k*P2 are exact
       !! (31- and 32-bit constants, |k| < 2**20) so only the last, rounded, subtraction
       !! contributes error.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp), intent(out) :: r_sm
       integer, intent(out) :: q_sm
@@ -28,7 +28,7 @@
 
    pure function rdb_sm_sin_poly(r_sm) result(y_sm)
       !! sin(r), |r| <= pi/4: degree-17 odd Taylor polynomial.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
       real(wp) :: u_sm, p_sm
@@ -43,7 +43,7 @@
 
    pure function rdb_sm_cos_poly(r_sm) result(y_sm)
       !! cos(r), |r| <= pi/4: degree-16 even Taylor polynomial.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
       real(wp) :: u_sm, p_sm
@@ -58,7 +58,7 @@
 
    pure function rdb_sm_trig(x_sm, shift_sm) result(y_sm)
       !! sin (shift 0) or cos (shift 1) of x; shared body of the two entry points.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       integer, intent(in) :: shift_sm
       real(wp) :: y_sm
@@ -92,7 +92,7 @@
       !! years of M2).  A caller whose phase grows with model time (tides: omega*t) must
       !! reduce it on the host, `modulo(phase, 2*pi)`, before the kernel.
       !! Method: Cody & Waite (1980) ch. 8.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       y_sm = rdb_sm_trig(x_sm, 0)
@@ -100,7 +100,7 @@
 
    pure function rdb_sm_cos(x_sm) result(y_sm)
       !! Cosine.  Same range, accuracy and special values as `rdb_sm_sin`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       y_sm = rdb_sm_trig(x_sm, 1)
@@ -110,7 +110,7 @@
       !! Tangent, sin/cos from the same reduced argument.  Same range and special
       !! values as `rdb_sm_sin`; <= 5 ulp away from the poles (Cody & Waite 1980
       !! ch. 9).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: r_sm

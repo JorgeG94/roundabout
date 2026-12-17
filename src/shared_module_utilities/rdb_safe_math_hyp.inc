@@ -5,7 +5,7 @@
 
    pure function rdb_sm_expm1_small(x_sm) result(y_sm)
       !! `exp(x) - 1` for |x| <= 0.36 without cancellation: `x + x**2 * E(x)`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: p_sm
@@ -21,7 +21,7 @@
       !! Hyperbolic tangent.  NaN -> NaN, +-Inf -> +-1.  <= 4 ulp.  For |x| >= 0.18
       !! (via t = expm1(2|x|)): tanh = t/(t+2), with expm1 from the exp
       !! reduction below 0.36 and `exp(.) - 1` above (Cody & Waite 1980 ch. 12).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: ax_sm, t_sm
@@ -47,7 +47,7 @@
    pure function rdb_sm_cosh(x_sm) result(y_sm)
       !! Hyperbolic cosine.  NaN -> NaN, +-Inf -> +Inf, overflow (|x| > 710.4758)
       !! -> +Inf.  <= 2.5 ulp.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: ax_sm, e_sm
@@ -70,7 +70,7 @@
    pure function rdb_sm_log1p(t_sm) result(y_sm)
       !! log(1+t) for t >= 0 without cancellation (Kahan 1983): the logarithm of the
       !! ROUNDED 1+t times t over the exact increment (u-1).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: t_sm
       real(wp) :: y_sm
       real(wp) :: u_sm
@@ -87,7 +87,7 @@
       !! `+Inf` -> `+Inf`.  <= 5 ulp.  With t = x-1: log1p(t + sqrt(2t + t*t)) up
       !! to x = 2, log(2x - 1/(x + sqrt(x*x-1))) beyond, log(x) + ln2 above 2**28
       !! (Cody & Waite 1980 ch. 13).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: t_sm

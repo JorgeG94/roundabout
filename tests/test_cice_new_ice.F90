@@ -917,8 +917,8 @@ contains
       call flux%enter_data()
       call work%enter_data()
       call ice_new_ice_step(cice, flux, work, i_lo, i_hi, j_lo, j_hi, DT)
-      !$acc update self(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
-      !$acc update self(flux%fresh, flux%fsalt, flux%frazil_vol, work%bank)
+      !$omp target update from(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
+      !$omp target update from(flux%fresh, flux%fsalt, flux%frazil_vol, work%bank)
       call work%exit_data()
       call flux%exit_data()
       call cice%exit_data()
@@ -1141,10 +1141,10 @@ contains
       do rep = 1, NREP
          call ice_new_ice_step(cice, flux, work, 1, NX, 1, NY, DT)
       end do
-      !$acc wait
+      ! [acc->omp] dropped CUDA-graph wrapper: wait
       t1 = wall_seconds()
-      !$acc update self(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
-      !$acc update self(flux%frazil_vol)
+      !$omp target update from(cice%aicen, cice%vicen, cice%Tsfcn, cice%qicen, cice%sicen, cice%aice0, cice%ice_err)
+      !$omp target update from(flux%frazil_vol)
       call work%exit_data()
       call flux%exit_data()
       call cice%exit_data()

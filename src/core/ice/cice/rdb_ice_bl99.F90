@@ -90,7 +90,7 @@ contains
       !! salinity `S` [ppt] for the `conduct` option, floored at `ICE_KIMIN`.
       !! `T` must be finite (the guard `min(-puny, T)` is NaN-blind); a value
       !! other than `ICE_CONDUCT_MU71` selects the bubbly form, as upstream.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: T, S
       type(ice_constants_t), intent(in) :: c
       integer, intent(in) :: conduct
@@ -111,7 +111,7 @@ contains
       !! `hilyr > 0` and, with snow, `hslyr > 0`.  An entry-check failure
       !! leaves `kh` untouched; a non-finite result is only found after `kh`
       !! was written, so on any later error `kh` is unspecified.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: l_snow
       integer, intent(in) :: nilyr, nslyr, conduct
       real(wp), intent(in) :: hilyr, hslyr
@@ -157,7 +157,7 @@ contains
       !! (the temperature solve does it once at entry).  A non-finite result
       !! is caught downstream, by the pivot and the solution test of
       !! `ice_tridiag_solver_core`.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: l_snow
       integer, intent(in) :: nilyr, nslyr, conduct
       real(wp), intent(in) :: hilyr, hslyr
@@ -208,7 +208,7 @@ contains
       !! value (melting branch); `fsurfn`, `dfsurf_dT` the net surface flux and
       !! its derivative; `Sswabs`/`Iswabs` absorbed shortwave [W/m2];
       !! `etas`/`etai` = `dt/(rho*cp*h)` of the snow/ice layers.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: l_snow, l_cold
       integer, intent(in) :: nilyr, nslyr
       real(wp), intent(in) :: Tsf, Tbot, fsurfn, dfsurf_dT
@@ -260,7 +260,7 @@ contains
       !! layer counts and the finiteness of the inputs (or relies on the
       !! pivot / solution test of `ice_tridiag_solver_core`, which a
       !! non-finite coefficient cannot pass).
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: l_snow, l_cold
       integer, intent(in) :: nilyr, nslyr
       real(wp), intent(in) :: Tsf, Tbot, fsurfn, dfsurf_dT
@@ -382,7 +382,7 @@ contains
       !! dominant.  A non-finite coefficient or a zero/non-finite pivot sets
       !! `ICE_ERR_NONFINITE` and is returned with `xout` unspecified (non-finite
       !! coefficients are caught before `xout` is written).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nmat
       real(wp), intent(in) :: sbdiag(nmat), diag(nmat), spdiag(nmat), rhs(nmat)
       real(wp), intent(inout) :: xout(nmat)
@@ -412,7 +412,7 @@ contains
       !! (`rhs`, `spdiag`) a solution entry, and both are tested, with
       !! `ieee_is_finite`, so the same `ICE_ERR_NONFINITE` is raised.  `xout`
       !! is written as the sweep goes, so it is unspecified on error.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nmat
       real(wp), intent(in) :: sbdiag(nmat), diag(nmat), spdiag(nmat), rhs(nmat)
       real(wp), intent(inout) :: xout(nmat)
@@ -462,7 +462,7 @@ contains
       !! [J/m3], temperatures `zTin, zTsn`, `Tsf` (start value on entry). Outputs: `fsensn, flatn, flwoutn`
       !! (downward positive), `fsurfn` (net surface flux excluding conduction), `fcondtopn, fcondbot`
       !! [W/m2], `einex_sfc_flux` (zero for `calc_Tsfc`). `diag = (iterations, ferr, dTsf_prev)`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nilyr, nslyr
       real(wp), intent(in) :: dt, rhoa, flw, potT, Qa, shcoef, lhcoef
       real(wp), intent(in) :: emissivity, sf_0, dsf_dT
@@ -799,7 +799,7 @@ contains
       !! by `do concurrent (n, j, i)`. The column is gathered once into contiguous column locals, solved,
       !! and scattered once. `niter` receives the pass count; `ierr(i, j, n)` is OR-ed into. On an error the
       !! state arrays are untouched (non-finite input) or hold the last iterate (`ICE_ERR_TSFC_NOCONV`).
-      !$acc routine seq
+      !$omp declare target
       integer, value :: i, j, n
          !! Loop indices BY VALUE: by reference, nvfortran -stdpar=gpu reads the wrong cells.
       integer, intent(in) :: nx, ny, ncat, nilyr, nslyr

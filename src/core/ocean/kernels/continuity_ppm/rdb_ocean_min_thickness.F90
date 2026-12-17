@@ -73,7 +73,6 @@ contains
    end subroutine min_thickness_target_column
 
    pure subroutine min_thickness_target_column_l(ld, nz, h_old, h_floor, h_new, grounded)
-      !$acc routine seq
       !$omp declare target
       !! Build the floor-only conservative target thickness column.
       !!
@@ -283,7 +282,7 @@ contains
       integer :: w, lane, blk, cell, i, j, k
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -306,7 +305,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_tracer_grounded
 
    pure subroutine remap_x_face_grounded(nx, ny, nz, h_old, h_new, mask, u_face_x, &
@@ -331,7 +330,7 @@ contains
       logical :: active, gw, ge
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, f, I, j, k, hnw, hne, active, gw, ge)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -369,7 +368,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_x_face_grounded
 
    pure subroutine remap_y_face_grounded(nx, ny, nz, h_old, h_new, mask, v_face_y, &
@@ -387,7 +386,7 @@ contains
       logical :: active, gs, gn
 
       call mt_ws_check(nz, nwork, nzw, nblk)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, f, i, J, k, hns, hnn, active, gs, gn)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -425,11 +424,11 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_y_face_grounded
 
    pure subroutine mt_remap_lane(nz, nzw, wsl)
-      !$acc routine seq
+      !$omp declare target
       !! PPM remap of the lane's `M_QO` column from the `M_HO` to the `M_HN`
       !! thicknesses into `M_QN` (default closures, as `remap_column(REMAP_PPM, ...)`).
       !! `wsl` is the worker's lane of the workspace (`ws(lane, 1, 1, blk)`), indexed `(1, slot, k)`.

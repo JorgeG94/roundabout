@@ -227,12 +227,12 @@ contains
       r%hm = 1.0_wp
       call r%ws%enter_data()
       call r%rw%enter_data()
-      !$acc enter data copyin(r%hm)
+      !$omp target enter data map(to: r%hm)
    end subroutine rig_init
 
    subroutine rig_destroy(r)
       type(rig_t), intent(inout) :: r
-      !$acc exit data delete(r%hm)
+      !$omp target exit data map(delete: r%hm)
       call r%rw%destroy()
       call r%ws%destroy()
       if (allocated(r%hm)) deallocate (r%hm)
@@ -241,13 +241,13 @@ contains
    subroutine rig_push(r)
       !! Host to device: the packed inputs, the mask and (sentinel-fillable) outputs.
       type(rig_t), intent(inout) :: r
-      !$acc update device(r%ws%aim, r%ws%trm, r%hm)
-      !$acc update device(r%rw%mmask, r%rw%tmask, r%rw%mc, r%rw%mx, r%rw%my, r%rw%tc, r%rw%tx, r%rw%ty)
+      !$omp target update to(r%ws%aim, r%ws%trm, r%hm)
+      !$omp target update to(r%rw%mmask, r%rw%tmask, r%rw%mc, r%rw%mx, r%rw%my, r%rw%tc, r%rw%tx, r%rw%ty)
    end subroutine rig_push
 
    subroutine rig_pull(r)
       type(rig_t), intent(inout) :: r
-      !$acc update self(r%rw%mmask, r%rw%tmask, r%rw%mc, r%rw%mx, r%rw%my, r%rw%tc, r%rw%tx, r%rw%ty)
+      !$omp target update from(r%rw%mmask, r%rw%tmask, r%rw%mc, r%rw%mx, r%rw%my, r%rw%tc, r%rw%tx, r%rw%ty)
    end subroutine rig_pull
 
    subroutine rig_run(r, is, ie, js, je, nbad, cfg)
@@ -709,9 +709,9 @@ contains
       r%hm(1, 8) = 0.5_wp      ! on the read ring corner of the range 2:7
       call rig_push(r)
       r%rw%mc = 7.0_wp
-      !$acc update device(r%rw%mc)
+      !$omp target update to(r%rw%mc)
       call rig_run(r, 2, 7, 2, 7, nbad, cfg)
-      !$acc update self(r%rw%mc)
+      !$omp target update from(r%rw%mc)
       call check(error, cfg, RECON_CFG_MASK, "a land mask value of 0.5 is refused")
       if (allocated(error)) return
       call check(error, all(r%rw%mc == 7.0_wp), "nothing reconstructed on a refusal")

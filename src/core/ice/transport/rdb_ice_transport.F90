@@ -1200,7 +1200,7 @@ contains
 
    pure subroutine ice_compress_cell_inline(part_size, m_ice, m_snow, enth_ice, enth_snow, &
                                             sal_ice, mh_lim, i, j, ncat, nk, nx, ny, ok)
-      !$acc routine seq
+      !$omp declare target
       !! Device twin of `ice_transport_compress_cell`: full device-present arrays plus scalar `(i,j)`,
       !! with no array sections. KEEP IN SYNC: any change to the compaction logic must be mirrored in the
       !! host twin, since the unit test drives only the host twin. It recomputes `mca_this = part*m_ice`

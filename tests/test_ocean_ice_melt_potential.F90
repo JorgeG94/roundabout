@@ -101,24 +101,24 @@ contains
       type(ocean_sea_ice_t), intent(inout) :: ice
       real(wp), intent(in) :: hfreeze
       real(wp), intent(inout), optional :: hbl(:, :)
-      !$acc enter data copyin(ms)
+      !$omp target enter data map(to: ms)
       call ms%enter_data()
       call ice%enter_data()
       if (present(hbl)) then
-         !$acc enter data copyin(hbl)
+         !$omp target enter data map(to: hbl)
          call ice_melt_potential(grid, eos, ms, ice%frazil_heat, hfreeze, DT, &
                                  ice%melt_potential, ice%frzmlt, h_bl=hbl)
-         !$acc exit data delete(hbl)
+         !$omp target exit data map(delete: hbl)
       else
          call ice_melt_potential(grid, eos, ms, ice%frazil_heat, hfreeze, DT, &
                                  ice%melt_potential, ice%frzmlt)
       end if
       associate (mp => ice%melt_potential, fm => ice%frzmlt)
-         !$acc update self(mp, fm)
+         !$omp target update from(mp, fm)
       end associate
       call ice%exit_data()
       call ms%exit_data()
-      !$acc exit data delete(ms)
+      !$omp target exit data map(delete: ms)
    end subroutine run
 
    subroutine test_partial(error)
@@ -680,7 +680,7 @@ contains
       associate (fz => engine%state%ice%frazil_heat, fm => engine%state%ice%frzmlt)
          fz = BANK
          fm = -77.0_wp
-         !$acc update device(fz, fm)
+         !$omp target update to(fz, fm)
       end associate
 
       changed = .false.
@@ -691,7 +691,7 @@ contains
          call check(error, ierr == OCEAN_STATUS_OK, name//": outer step")
          if (allocated(error)) return
          associate (fm => engine%state%ice%frzmlt)
-            !$acc update self(fm)
+            !$omp target update from(fm)
          end associate
          changed(istep) = engine%state%ice%frzmlt(ip, jp) /= -77.0_wp
       end do
@@ -717,20 +717,20 @@ contains
       ! non-conforming even when the name is never used.
       associate (fm => engine%state%ice%frzmlt, mp => engine%state%ice%melt_potential, &
                  hl => engine%state%multilayer%h_layer)
-         !$acc update self(fm, mp, hl)
+         !$omp target update from(fm, mp, hl)
       end associate
       if (kind == 2) then
          associate (bl => engine%state%vmix%bl_depth)
-            !$acc update self(bl)
+            !$omp target update from(bl)
          end associate
       end if
       if (kind == 3) then
          associate (ml => engine%state%epbl%mld)
-            !$acc update self(ml)
+            !$omp target update from(ml)
          end associate
       end if
       do k = 1, size(engine%state%multilayer%tracers)
-         !$acc update self(engine%state%multilayer%tracers(k)%c)
+         !$omp target update from(engine%state%multilayer%tracers(k)%c)
       end do
       t_top = engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c(ip, jp, 4)
       s_top = engine%state%multilayer%tracers(engine%state%multilayer%idx_salinity)%c(ip, jp, 4)

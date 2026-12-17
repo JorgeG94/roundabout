@@ -515,28 +515,28 @@ contains
    subroutine ocean_kappa_shear_enter_data_impl(this)
       type(ocean_kappa_shear_t), intent(inout) :: this
       if (allocated(this%f_centre)) then
-         !$acc enter data copyin(this%f_centre)
+         !$omp target enter data map(to: this%f_centre)
       end if
       if (allocated(this%kd_int)) then
-         !$acc enter data copyin(this%kd_int)
+         !$omp target enter data map(to: this%kd_int)
       end if
       if (allocated(this%tke_int)) then
-         !$acc enter data copyin(this%tke_int)
+         !$omp target enter data map(to: this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc enter data copyin(this%ks_export, this%ks_perm)
-         !$acc enter data create(this%ks_cost, this%ks_rowc)
+         !$omp target enter data map(to: this%ks_export, this%ks_perm)
+         !$omp target enter data map(alloc: this%ks_cost, this%ks_rowc)
          call device_fill(this%ks_cost, 0.0_wp)
          call device_fill(this%ks_rowc, 0.0_wp)
       end if
       if (allocated(this%ks_ri)) then
-         !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
+         !$omp target enter data map(to: this%ks_ri, this%ks_rj) map(alloc: this%ks_rin, this%ks_rout)
       end if
       if (allocated(this%f_corner)) then
-         !$acc enter data copyin(this%f_corner)
+         !$omp target enter data map(to: this%f_corner)
       end if
       if (allocated(this%kd_corner)) then
-         !$acc enter data copyin(this%kd_corner)
+         !$omp target enter data map(to: this%kd_corner)
       end if
    end subroutine ocean_kappa_shear_enter_data_impl
 
@@ -551,25 +551,25 @@ contains
    subroutine ocean_kappa_shear_exit_data_impl(this)
       type(ocean_kappa_shear_t), intent(inout) :: this
       if (allocated(this%kd_corner)) then
-         !$acc exit data delete(this%kd_corner)
+         !$omp target exit data map(delete: this%kd_corner)
       end if
       if (allocated(this%f_corner)) then
-         !$acc exit data delete(this%f_corner)
+         !$omp target exit data map(delete: this%f_corner)
       end if
       if (allocated(this%tke_int)) then
-         !$acc exit data delete(this%tke_int)
+         !$omp target exit data map(delete: this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
+         !$omp target exit data map(delete: this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
       end if
       if (allocated(this%ks_ri)) then
-         !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
+         !$omp target exit data map(delete: this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
       end if
       if (allocated(this%kd_int)) then
-         !$acc exit data delete(this%kd_int)
+         !$omp target exit data map(delete: this%kd_int)
       end if
       if (allocated(this%f_centre)) then
-         !$acc exit data delete(this%f_centre)
+         !$omp target exit data map(delete: this%f_centre)
       end if
    end subroutine ocean_kappa_shear_exit_data_impl
 
@@ -783,7 +783,7 @@ contains
       real(wp) :: total
       integer :: i, j
       total = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(+:total) present(cost, export)
+      !$omp target teams distribute parallel do collapse(2) reduction(+:total)
       do j = ng + 1, ng + nyp
          do i = ng + 1, ng + nxp
             if (export(i, j) == 0) total = total + cost(i, j)
@@ -799,7 +799,7 @@ contains
       integer :: r
       total = 0.0_wp
       if (nrec <= 0) return
-      !$acc parallel loop reduction(+:total) present(rout)
+      !$omp target teams distribute parallel do reduction(+:total)
       do r = 1, nrec
          total = total + rout(nout, r)
       end do
@@ -863,7 +863,7 @@ contains
       ng = grid%nghost
       nyp = grid%ny_phys
       call ks_row_costs(grid%nx_total, grid%ny_total, ng, grid%nx_phys, nyp, this%ks_cost, this%ks_rowc)
-      !$acc update self(this%ks_rowc)
+      !$omp target update from(this%ks_rowc)
       allocate (loc(np), loads(np), source=0.0_wp)
       ! Calibrate cost units into seconds on THIS rank: the kernel time over the cost it actually
       ! solved (its kept columns + the imported records).  A donor whose work runs slower per unit
@@ -936,13 +936,13 @@ contains
       type(request_t), intent(out) :: req
       type(comm_t) :: comm
       comm = comm_env_compute_comm()
-      !$acc host_data use_device(buf)
+      !$omp target data use_device_addr(buf)
       if (is_send) then
          call KS_ISEND_N(comm, buf(a:a + n - 1), n, peer, tag, req)
       else
          call KS_IRECV_N(comm, buf(a:a + n - 1), n, peer, tag, req)
       end if
-      !$acc end host_data
+      !$omp end target data
    end subroutine ks_lb_send_recv
 
    subroutine ks_lb_prepare(this, grid, ms)
@@ -968,7 +968,7 @@ contains
       this%ks_nsolve = 0
       if (this%ks_export_any) then
          this%ks_export = 0
-         !$acc update device(this%ks_export)
+         !$omp target update to(this%ks_export)
          this%ks_export_any = .false.
       end if
       ! cl(1:np*np): record counts, donor-major; cl(np*np + r): rank r's import capacity.
@@ -1006,7 +1006,7 @@ contains
       nreq = 0
       if (n > 0) then
          this%ks_export_any = .true.
-         !$acc update device(this%ks_ri(1:n), this%ks_rj(1:n), this%ks_export)
+         !$omp target update to(this%ks_ri(1:n), this%ks_rj(1:n), this%ks_export)
          call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, n, &
                                        this%ks_ri, this%ks_rj, this%massless_merge, ms%h_layer, &
                                        ms%u_face_x_layer, ms%v_face_y_layer, &
@@ -1079,7 +1079,7 @@ contains
       integer, allocatable :: key(:)
       nx = grid%nx_total
       ny = grid%ny_total
-      !$acc update self(this%ks_cost)
+      !$omp target update from(this%ks_cost)
       allocate (key(nx*ny))
       cnt = 0
       do c = 1, nx*ny
@@ -1095,7 +1095,7 @@ contains
          this%ks_perm(pos(key(c))) = c
          pos(key(c)) = pos(key(c)) + 1
       end do
-      !$acc update device(this%ks_perm)
+      !$omp target update to(this%ks_perm)
    end subroutine ks_build_perm
 
    subroutine ks_build_selftest_list(this, grid, ms)
@@ -1119,7 +1119,7 @@ contains
          end do
       end do
       this%ks_nrec = n
-      !$acc update device(this%ks_ri, this%ks_rj, this%ks_export)
+      !$omp target update to(this%ks_ri, this%ks_rj, this%ks_export)
    end subroutine ks_build_selftest_list
 
    pure subroutine kappa_shear_pack_records(nx, ny, nz, nrec, ri, rj, merge_on, h_layer, u_face, v_face, &
@@ -1234,7 +1234,7 @@ contains
       ! association) fault.  `present`, not `create`: the kernel is `pure`,
       ! and the OpenMP translation drops `present` but turns `create` into
       ! a `target data` region, which a pure procedure may not hold.
-      !$acc data present(ws, iws, ctr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       ! Column scheduling. On the nvfortran OpenACC GPU build a worker takes its next column
       ! from the shared counter `ctr`, so a lane whose columns converge early keeps working
       ! (per-column cost varies with shear). Other builds take columns `w, w + nwork, ...`:
@@ -1356,7 +1356,7 @@ contains
             this%ks_cost(i, j) = real(n_out, wp)
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine kappa_shear_column_kernel
 
    ! =================================================================
@@ -1380,7 +1380,7 @@ contains
       !!   h   : 4-cell mask-weighted average (no thickness weight; it IS the thickness).
       !! Returns RAW h (no floor); the caller decides floor vs massless-merge as the column path
       !! does.  The (SW+NE)+(SE+NW) bracketing is reproducible-sum ordering: do not reassociate.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld
          !! Lane stride of the output columns (`KS_WL` from the kernel, 1
          !! for a plain 1-D column); output `x(ld, nz)` is read `x(1, k)`.
@@ -1492,7 +1492,7 @@ contains
       if (nz + 1 > nzw) error stop "kappa_shear_vertex_kernel: workspace has fewer layers than nz"
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_vertex_kernel: nwork out of range"
 
-      !$acc data present(ws, iws, ctr)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       ! Column scheduling. On the nvfortran OpenACC GPU build a worker takes its next column
       ! from the shared counter `ctr`, so a lane whose columns converge early keeps working
       ! (per-column cost varies with shear). Other builds take columns `w, w + nwork, ...`:
@@ -1652,7 +1652,7 @@ contains
             this%kd_corner(ic, jc, nz + 1) = 0.0_wp
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine kappa_shear_vertex_kernel
 
    pure subroutine kappa_shear_vertex_scatter(nx, ny, nzp1, geometric, kdmin, &
@@ -1707,7 +1707,7 @@ contains
       result(ksrc)
       !! Shear-source function K_src at one interface (JHL08 eq. for the
       !! source term): nonzero only where N^2 < Ri_c * S^2.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature, n2, s2
       real(wp) :: ksrc
       real(wp) :: dnom
@@ -1729,7 +1729,7 @@ contains
       !! band [ks,ke], and recompute N^2/S^2 at interfaces (band edges blend mixed inside /
       !! original outside).  Backward-Euler tridiagonal; no-slip for u,v iff the band reaches
       !! the bed (ke==nz), insulating T,S.  N^2 floored at 0.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz, ks, ke
       real(wp), intent(in) :: dt_now, vel_underflow
       real(wp), intent(in) :: dbuoy_t(KS_LD, nz + 1), dbuoy_s(KS_LD, nz + 1)
@@ -1871,7 +1871,7 @@ contains
       !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
       !! supplied by the caller to avoid double-allocating per-thread stack.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nz, max_inner_it
       integer, intent(inout) :: n_it
          !! Running count of Picard iterations (the column's cost proxy; write-only).
@@ -2110,7 +2110,7 @@ contains
       !! Largest dt_test <= dt_rem such that, after mixing for 0.5*dt_test with `kappa_out_s`, the
       !! regenerated source stays within the tolerance bands of the accepted-state source: a
       !! halving pass followed by a 5-step refinement pass.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)
@@ -2250,7 +2250,7 @@ contains
       !! derivatives, e1 tail recursion, then the adaptive predictor-corrector outer loop
       !! driving the Picard inner solve.
       !! Returns the time-mean diffusivity `kappa_avg_sd` and TKE `tke_avg_sd` over dt.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: nzw
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)

@@ -251,7 +251,7 @@ contains
    !! `fv_diff`; Colella & Woodward 1984).  Returns the cell-centred difference
    !! across layer k given the three layer thicknesses and values.
    pure function redi_fv_diff(hkm1, hk, hkp1, skm1, sk, skp1) result(d)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hkm1, hk, hkp1  !! layer thicknesses (above/centre/below)
       real(wp), intent(in) :: skm1, sk, skp1  !! layer scalar values
       real(wp) :: d
@@ -269,7 +269,7 @@ contains
 
    !> A true signum: -|a| if x<0, +|a| if x>0, 0 if x==0 (MOM6 `signum`).
    pure function redi_signum(a, x) result(s)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: a, x
       real(wp) :: s
 
@@ -281,7 +281,7 @@ contains
    !! c_method=2 finite-volume slope, b_method=1 PCM ends) — the slope input to
    !! the PPM edge interpolation.
    pure subroutine redi_plm_diff_l(ld, nk, h, s, diff)
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld
          !! Lane stride: 1 for a plain column, `WS_LANES` for a workspace lane.
       integer, intent(in) :: nk
@@ -312,7 +312,7 @@ contains
    !> PPM quasi-fourth-order edge value at interface k+1/2 (MOM6 `ppm_edge`;
    !! Colella & Woodward 1984 eq. 1.6).
    pure function redi_ppm_edge(hkm1, hk, hkp1, hkp2, ak, akp1, pk, pkp1, h_neglect) result(e)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hkm1, hk, hkp1, hkp2  !! widths of cells k-1..k+2
       real(wp), intent(in) :: ak, akp1              !! cell averages k, k+1
       real(wp), intent(in) :: pk, pkp1              !! PLM slopes k, k+1
@@ -364,7 +364,7 @@ contains
    end subroutine redi_interface_scalar
 
    pure subroutine redi_interface_scalar_l(ld, nk, h, tr, edge, diff, hn)
-      !$acc routine seq
+      !$omp declare target
       !! Strided core of `redi_interface_scalar`: one column of a lane-strided
       !! workspace (`ld = WS_LANES`) or a plain column (`ld = 1`).
       integer, intent(in) :: ld, nk
@@ -391,7 +391,7 @@ contains
    !! degenerate (dRhoPos==dRhoNeg) cases device-safely (clamped values, no
    !! host I/O).
    pure function redi_interpolate_position(dRhoNeg, Pneg, dRhoPos, Ppos) result(pos)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: dRhoNeg  !! negative density difference
       real(wp), intent(in) :: Pneg     !! position of the negative difference
       real(wp), intent(in) :: dRhoPos  !! positive density difference
@@ -420,7 +420,7 @@ contains
    !> Absolute (pressure) position of neutral surface `ks` in a column
    !! (MOM6 `absolute_position`): Pint(K) + frac*(Pint(K+1)-Pint(K)).
    pure function redi_absolute_position(ld, nk, Pint, Karr, frac) result(p)
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld            !! lane stride
       integer, intent(in) :: nk
       real(wp), intent(in) :: Pint(ld, nk + 1)  !! interface pressures
@@ -441,7 +441,7 @@ contains
    pure subroutine redi_neutral_positions_continuous(nk, Pl, Tl, Sl, dRdTl, dRdSl, &
                                                      Pr, Tr, Sr, dRdTr, dRdSr, &
                                                      PoL, PoR, KoL, KoR, hEff)
-      !$acc routine seq
+      !$omp declare target
       !! 1-D entry point of `redi_neutral_positions_continuous_l` (`ld = 1`).
       integer, intent(in) :: nk
       real(wp), intent(in) :: Pl(nk + 1), Tl(nk + 1), Sl(nk + 1)     !! left interface P, T, S
@@ -460,7 +460,7 @@ contains
    pure subroutine redi_neutral_positions_continuous_l(ld, ldr, ldk, nk, Pl, Tl, Sl, dRdTl, dRdSl, &
                                                        Pr, Tr, Sr, dRdTr, dRdSr, &
                                                        PoL, PoR, KoL, KoR, hEff)
-      !$acc routine seq
+      !$omp declare target
       !! Strided core of the sweep: every array is one column of a lane-strided
       !! workspace or a plain column (all strides 1).
       integer, intent(in) :: ld
@@ -745,10 +745,10 @@ contains
    subroutine ocean_redi_enter_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data create(this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
-      !$acc enter data create(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
-      !$acc enter data create(this%uKb, this%uKt, this%vKb, this%vKt)
-      !$acc enter data create(this%khtr_u, this%khtr_v)
+      !$omp target enter data map(alloc: this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
+      !$omp target enter data map(alloc: this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
+      !$omp target enter data map(alloc: this%uKb, this%uKt, this%vKb, this%vKt)
+      !$omp target enter data map(alloc: this%khtr_u, this%khtr_v)
       ! Device-side fill (rdb_lazy_fill): the host twins stay untouched.
       call device_fill(this%uPoL, 0.0_wp)
       call device_fill(this%uPoR, 0.0_wp)
@@ -779,10 +779,10 @@ contains
    subroutine ocean_redi_exit_data_impl(this)
       type(ocean_redi_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%khtr_u, this%khtr_v)
-      !$acc exit data delete(this%uKb, this%uKt, this%vKb, this%vKt)
-      !$acc exit data delete(this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
-      !$acc exit data delete(this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
+      !$omp target exit data map(delete: this%khtr_u, this%khtr_v)
+      !$omp target exit data map(delete: this%uKb, this%uKt, this%vKb, this%vKt)
+      !$omp target exit data map(delete: this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff)
+      !$omp target exit data map(delete: this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff)
    end subroutine ocean_redi_exit_data_impl
 
    ! =====================================================================
@@ -933,7 +933,7 @@ contains
    end subroutine redi_ws_check
 
    pure logical function redi_face_ok(open_k, h_a, h_b) result(ok)
-      !$acc routine seq
+      !$omp declare target
       !! One face-layer of an OPEN WINDOW (module header): open at the face and
       !! live on both sides (`rdb_vl_is_live`).
       real(wp), intent(in) :: open_k    !! 0/1 face open mask of the layer
@@ -1018,7 +1018,7 @@ contains
       !! Interface P is surface-relative hydrostatic, seeded with the column ABOVE the window
       !! (exactly 0 when `kt = nz`). dR/dT, dR/dS = -rho² dSV/dX. Only the first `nk+1` entries
       !! are written. Each array is one column of a lane-strided workspace (`ld = WS_LANES`).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld
       integer, intent(in) :: nz
       integer, intent(in) :: kb, kt
@@ -1081,7 +1081,7 @@ contains
       !! FULL top-down frame (`Ko + nz - kt`).  The k-flip is confined to the Phase-B scatter.  A
       !! short window (`nk < nz`) leaves `2*(nz-nk)` trailing surfaces as inert padding: the last
       !! surface repeated and `hEff = 0`, which Phase B skips.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ld
          !! Column stride of the interface arrays.
       integer, intent(in) :: ldr, ldk
@@ -1133,7 +1133,7 @@ contains
                                      PoL, PoR, KoL, KoR, hEff)
       !! Copy one face's sweep output from its workspace lane to the face
       !! arrays at `(a, b)`.
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in) :: ldr, ldk
          !! Column strides of the real / integer lane arrays.
       integer, intent(in) :: ns, nfx, nfy, a, b
@@ -1201,7 +1201,7 @@ contains
       else
          error stop "redi_calc_coeffs_dir: dir must be 1 or 2"
       end if
-      !$acc data present(ws, wss, iws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, f)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -1212,12 +1212,12 @@ contains
                                  nzw, ws(lane, 1, 1, blk), wss(lane, 1, 1, blk), iws(lane, 1, 1, blk))
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine redi_calc_coeffs_dir
 
    pure subroutine redi_coeff_face(dir, f, nx, ny, nz, ns, nfx, nfy, eos, h_layer, t_htr, s_htr, &
                                    wet, Kb, Kt, PoL, PoR, KoL, KoR, hEff, nzw, wsl, wssl, iwsl)
-      !$acc routine seq
+      !$omp declare target
       !! Interior face `f` of `redi_calc_coeffs_dir`: reset its coefficients to
       !! the inert values, then (wet, non-empty window) gather the two native
       !! columns, build them, sweep and store.  `wsl`/`wssl`/`iwsl` are the
@@ -1311,7 +1311,7 @@ contains
    ! =====================================================================
 
    pure function redi_signum1(x) result(s)
-      !$acc routine seq
+      !$omp declare target
       !! signum(1.,x): -1 if x<0, +1 if x>0, 0 if x==0 (MOM6 sign guard).
       real(wp), intent(in) :: x
       real(wp) :: s
@@ -1320,7 +1320,7 @@ contains
    end function redi_signum1
 
    pure function redi_ppm_ave(xL, xR, aL, aR, aMean) result(av)
-      !$acc routine seq
+      !$omp declare target
       !! Mean of a PPM parabola between fractional positions xL,xR in [0,1]
       !! (MOM6 `ppm_ave`).  Device-safe: dx<0 / dx>1 FATALs collapse to the
       !! dx==0 branch value (no host I/O on device).
@@ -1339,7 +1339,7 @@ contains
    end function redi_ppm_ave
 
    pure subroutine redi_tracer_column_l(ld, kb, kt, h_col, htr_col, Tlay, Tint, aLe, aRe, htd, cc, diff)
-      !$acc routine seq
+      !$omp declare target
       !! Build one column's TOP-DOWN layer-average tracer `Tlay`, PPM
       !! interface edges `Tint`, and per-layer limited PPM left/right edges
       !! `aLe/aRe` from the bottom-up native (h, c) column, restricted to the
@@ -1391,7 +1391,7 @@ contains
    pure function redi_sublayer_dT(ld, nz, klt, klb, krt, krb, &
                                   PoLt, PoLb, PoRt, PoRb, &
                                   TlL, TiL, aLL, aRL, TlR, TiR, aLR, aRR) result(dT)
-      !$acc routine seq
+      !$omp declare target
       !! Along-neutral tracer difference for one sublayer (MOM6
       !! neutral_surface_flux continuous branch).  TOP-DOWN layer indices
       !! (klt/klb = KoL at the surface/bed bound of the sublayer; krt/krb
@@ -1674,7 +1674,7 @@ contains
       !! (`cap = max_diffusive_cfl/8`), then split over `n_itt` passes.
       !! Both off ⇒ returns `c` untouched (bit-identical).
       !! `!$acc routine seq` so the `do concurrent` face loop can call it.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: c, cap, aL, aR
       logical, intent(in) :: use_cap
       integer, intent(in) :: n_itt
@@ -1708,8 +1708,7 @@ contains
       real(wp) :: cw, ce, cs, cn, cfl
 
       cmax = 0.0_wp
-      !$acc parallel loop collapse(2) reduction(max:cmax) &
-      !$acc    present(khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT)
+      !$omp target teams distribute parallel do collapse(2) reduction(max:cmax)
       do j = nghost + 1, nghost + nyp
          do i = nghost + 1, nghost + nxp
             cw = redi_limit_coef(dt*khtr_u(i, j)*dy_cu(i, j)*idxCu(i, j), use_cap, cap, &
@@ -1850,7 +1849,7 @@ contains
                                   iL, jL, iR, jR, fa, fb, &
                                   PoL, PoR, KoL, KoR, hEff, kb, kt, use_open, &
                                   coef, is_left, nzw, wsl)
-      !$acc routine seq
+      !$omp declare target
       !! Accumulate ONE C-grid face's neutral-surface tracer flux into the owning cell's `dTr`
       !! (slot `B_DTR` of lane `wsl`). Tracer columns come from the READ-ONLY snapshot `c_in`
       !! (reading the live `c` would race under do-concurrent) and loop the `ns-1` sublayers.
@@ -1990,7 +1989,7 @@ contains
 
       ! Per-cell double-visit: each interior face is computed by both adjacent
       ! cells (race-free — every cell writes only its own dTr).
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, iaij)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -2049,7 +2048,7 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine redi_apply_flux_impl
 
    pure subroutine redi_fast_mask(dir, nx, ny, nz, ns, nfx, nfy, h_layer, KoL, KoR, hEff, Kb, Kt, use_open)
@@ -2111,7 +2110,7 @@ contains
       integer :: w, lane, blk, cell, i, j, k, t, cellt
 
       call redi_ws_check(nz, nwork, nzw, nblk)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, t, cellt)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -2140,7 +2139,7 @@ contains
             ti(t, i, j, nz + 1) = ws(lane, B_TIL, nz + 1, blk)
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine redi_fast_recon
 
    pure subroutine redi_fast_face_flux(nx, ny, nz, ns, nb, nuse, dt, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
@@ -2185,7 +2184,7 @@ contains
       wvf_n = nghost + nyp + 1
       nfu = (nx + 1)*ny
       nfv = nx*(ny + 1)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, f, fa, fb, iL, jL, iR, jR, k, ks, kb, kt, coef, dtdiff, is_u, skip, &
                                      shut, t, ft)
          lane = mod(w - 1, WS_LANES) + 1
@@ -2267,7 +2266,7 @@ contains
             end if
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine redi_fast_face_flux
 
    pure subroutine redi_fast_divergence(nx, ny, nz, ns, nb, nuse, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
@@ -2295,7 +2294,7 @@ contains
       wuf_e = nghost + nxp + 1
       wvf_s = nghost + 1
       wvf_n = nghost + nyp + 1
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, ks, knat, iaij, t, cellt)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -2358,7 +2357,7 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine redi_fast_divergence
 
    pure function ocean_redi_bytes(this) result(nbytes)

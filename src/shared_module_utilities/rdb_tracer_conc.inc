@@ -8,7 +8,7 @@
 ! is `(c*hb + src)/ha`. Needs `wp`, `H_DIV_EPS`, `H_VANISHED`. Pure, no state.
 
    pure real(wp) function rdb_conc_add_source(c, h, src)
-      !$acc routine seq
+      !$omp declare target
       !! Concentration after adding a CONTENT source `src` (`h·Δc`, units of
       !! `c·m`) to a layer of thickness `h` that the operator does not move:
       !! `c + src/(h + h_neglect)`; a layer at or below `H_VANISHED` refuses
@@ -27,7 +27,7 @@
    end function rdb_conc_add_source
 
    pure real(wp) function rdb_conc_accepted_source(h, src)
-      !$acc routine seq
+      !$omp declare target
       !! The part of a CONTENT source `src` that `rdb_conc_add_source` actually
       !! deposits into a layer of thickness `h`: all of it on a live layer
       !! (`h > H_VANISHED`), none on a vanished one.  Budgets book THIS.
@@ -43,7 +43,7 @@
    end function rdb_conc_accepted_source
 
    pure real(wp) function rdb_conc_add_source_mass(c, h_before, h_after, src)
-      !$acc routine seq
+      !$omp declare target
       !! Concentration after adding a CONTENT source `src` to a layer whose
       !! thickness the SAME operator changes, `h_before -> h_after` (melt
       !! with mass): `(c*h_before + src)/h_after`.  A layer the operator leaves

@@ -10,7 +10,7 @@
       !! the sign. For finite x > 0: `exp(y log x)` with the logarithm as a head + tail pair and
       !! `y*log x` formed exactly (Dekker 1971; Muller 2016), so <= ~2 ulp for |y log x| <= 32.
       !! Overflow -> `+Inf`; a result below `tiny` is exactly 0 (see `rdb_sm_exp`).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm, y_sm
       real(wp) :: r_sm
       real(wp) :: ax_sm, ay_sm, lh_sm, ll_sm, t_sm, ph_sm, pl_sm, c_sm, c2_sm, e_sm, h_sm
@@ -103,7 +103,7 @@
       !! <= 1.5 ulp (Kahan 1991; Muller 2016 ch. 5): the binary exponent is split
       !! modulo 3, the mantissa part in [1/2, 4) gets a degree-4 seed (0.5% error)
       !! and two Halley steps `y <- y + y (m - y**3) / (2 y**3 + m)`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: ax_sm, m_sm, y0_sm, y3_sm

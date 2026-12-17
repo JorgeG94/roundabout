@@ -7,7 +7,7 @@
 ! a vanished layer on EITHER side decouples the face (MIN of the two); otherwise `kb_live = kb`.
 ! Needs `wp` and `rdb_vanished_layer.inc`; use `rdb_vl_is_live`, never a hand-rolled test.
 pure function rdb_blf_is_live(hl, hr, zlevel_faces) result(is_live)
-   !$acc routine seq
+   !$omp declare target
    real(wp), intent(in) :: hl, hr
       !! The two abutting cells' layer thickness at this face/layer.
    logical, intent(in) :: zlevel_faces

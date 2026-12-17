@@ -39,7 +39,7 @@ contains
 
       mass = 0.0_wp
       salt = 0.0_wp
-      !$acc data present(area, vicen, vsnon)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, vi, vs) reduce(+:mass, salt)
          vi = 0.0_wp
          vs = 0.0_wp
@@ -51,7 +51,7 @@ contains
          mass = mass + area(i, j)*(rhoi*vi + rhos*vs)
          salt = salt + area(i, j)*(rhoi*vi*sref*1.0e-3_wp)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_ledger_mass_salt_sums_impl
 
    pure subroutine ice_ledger_energy_sum_impl(nx, ny, ncat, nilyr, nslyr, is, ie, js, je, area, &
@@ -66,7 +66,7 @@ contains
       real(wp) :: e
 
       energy = 0.0_wp
-      !$acc data present(area, vicen, vsnon, qicen, qsnon)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, k, e) reduce(+:energy)
          e = 0.0_wp
          !$acc loop seq
@@ -80,7 +80,7 @@ contains
          end do
          energy = energy + area(i, j)*e
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_ledger_energy_sum_impl
 
    pure subroutine ice_ledger_ocean_flux_sums_impl(nx, ny, is, ie, js, je, area, fresh, fsalt, fhocn, &
@@ -95,13 +95,13 @@ contains
       s_fresh = 0.0_wp
       s_fsalt = 0.0_wp
       s_fhocn = 0.0_wp
-      !$acc data present(area, fresh, fsalt, fhocn)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) reduce(+:s_fresh, s_fsalt, s_fhocn)
          s_fresh = s_fresh + area(i, j)*fresh(i, j)
          s_fsalt = s_fsalt + area(i, j)*fsalt(i, j)
          s_fhocn = s_fhocn + area(i, j)*fhocn(i, j)
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_ledger_ocean_flux_sums_impl
 
    pure subroutine ice_ledger_atm_flux_sums_impl(nx, ny, is, ie, js, je, Lvap, area, fswthru, evap, fswabs, &
@@ -127,13 +127,13 @@ contains
       s_fswthru = 0.0_wp
       s_evap = 0.0_wp
       s_atm = 0.0_wp
-      !$acc data present(area, fswthru, evap, fswabs, flwout, fsens)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) reduce(+:s_fswthru, s_evap, s_atm)
          s_fswthru = s_fswthru + area(i, j)*fswthru(i, j)
          s_evap = s_evap + area(i, j)*evap(i, j)
          s_atm = s_atm + area(i, j)*(((fswabs(i, j) + flwout(i, j)) + fsens(i, j)) + Lvap*evap(i, j))
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ice_ledger_atm_flux_sums_impl
 
 end module rdb_ice_ledger_sums

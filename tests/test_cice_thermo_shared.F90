@@ -473,7 +473,7 @@ contains
          ierr_h(i) = ierr_l
       end do
 
-      !$acc enter data copyin(c, Tsfc, hi, hl, z1, z2, qo, ierr) create(fsurf, dfsurf, flat)
+      !$omp target enter data map(to: c, Tsfc, hi, hl, z1, z2, qo, ierr) map(alloc: fsurf, dfsurf, flat)
       do concurrent(i=1:N) local(lw, se, la, dd1, dd2, dd3, ierr_l, tsf_k)
          ierr_l = 0_int32
          tsf_k = Tsfc(i)
@@ -485,8 +485,8 @@ contains
          call adjust_enthalpy(NL, z1(:, i), z2(:, i), hl(i), hi(i), qo(:, i), c, ierr_l)
          ierr(i) = ierr_l
       end do
-      !$acc update self(fsurf, dfsurf, flat, qo, ierr)
-      !$acc exit data delete(c, Tsfc, hi, hl, z1, z2, qo, ierr, fsurf, dfsurf, flat)
+      !$omp target update from(fsurf, dfsurf, flat, qo, ierr)
+      !$omp target exit data map(delete: c, Tsfc, hi, hl, z1, z2, qo, ierr, fsurf, dfsurf, flat)
 
       call check(error, all(ierr == 0_int32) .and. all(ierr_h == 0_int32), "no error bits")
       if (allocated(error)) return

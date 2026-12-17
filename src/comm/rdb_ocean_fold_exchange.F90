@@ -300,8 +300,8 @@ contains
       c%re = c%plan%recv_e
       c%rcls = c%plan%recv_cls
       allocate (c%reqs(2*max(c%npeer, 1)), c%stats(2*max(c%npeer, 1)))
-      !$acc enter data copyin(c%sn, c%rn, c%scol, c%speer, c%se, &
-      !$acc&                  c%rcol, c%rpeer, c%re, c%rcls)
+      !$omp target enter data map(to: c%sn, c%rn, c%scol, c%speer, c%se, &
+      !$omp&                  c%rcol, c%rpeer, c%re, c%rcls)
 
       ! Base capacity: one field of the widest stagger, one layer.
       call grow_buffers(c, c%ng + 1)
@@ -320,10 +320,10 @@ contains
       type(fx_ctx_t), intent(inout), target :: c
       if (.not. c%initialised) return
       if (c%active) then
-         !$acc exit data delete(c%sn, c%rn, c%scol, c%speer, c%se, &
-         !$acc&                 c%rcol, c%rpeer, c%re, c%rcls)
+         !$omp target exit data map(delete: c%sn, c%rn, c%scol, c%speer, c%se, &
+         !$omp&                 c%rcol, c%rpeer, c%re, c%rcls)
          if (allocated(c%sbuf)) then
-            !$acc exit data delete(c%sbuf, c%rbuf)
+            !$omp target exit data map(delete: c%sbuf, c%rbuf)
             deallocate (c%sbuf, c%rbuf)
          end if
          deallocate (c%peer_rank, c%sn, c%rn, c%scol, c%speer, c%se, &
@@ -438,13 +438,13 @@ contains
 
       if (c%open) error stop "rdb_ocean_fold_exchange: buffer growth inside an open group"
       if (allocated(c%sbuf)) then
-         !$acc exit data delete(c%sbuf, c%rbuf)
+         !$omp target exit data map(delete: c%sbuf, c%rbuf)
          deallocate (c%sbuf, c%rbuf)
       end if
       c%slab_cap = nslab
       c%cap = nslab*c%nmax
       allocate (c%sbuf(c%cap*max(c%npeer, 1)), c%rbuf(c%cap*max(c%npeer, 1)))
-      !$acc enter data create(c%sbuf, c%rbuf)
+      !$omp target enter data map(alloc: c%sbuf, c%rbuf)
    end subroutine grow_buffers
 
    ! ==================================================================
@@ -494,7 +494,7 @@ contains
       fxc(ic)%open = .false.
       fxc(ic)%sent = .false.
       ! The unpack kernels run on async(1): a closed group's fields are final on return.
-      !$acc wait(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
    end subroutine ocean_fold_end
 
    subroutine ocean_fold_pack_2d(fld, nxa, nya, stagger, device_resident, ctx)
@@ -590,14 +590,14 @@ contains
       real(wp), intent(inout) :: sbuf(nbuf)
       integer :: g, L, r, p
 
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(L=1:nz, r=1:nrow, g=g0 + 1:g0 + ng_e) local(p)
          p = speer(g)
          sbuf((p - 1)*cap + oT*sn(p, FOLD_FAM_T) + oU*sn(p, FOLD_FAM_U) &
               + ((L - 1)*nrow + (r - 1))*sn(p, fam) + se(g)) = &
             fld(scol(g), sbase - r, L)
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine pack_dev
 
    subroutine pack_host(fld, nxa, nya, nz, nrow, sbase, g0, ng_e, cap, oT, oU, fam, &
@@ -628,11 +628,11 @@ contains
       real(wp), intent(in) :: sbuf(nbuf)
       real(wp), intent(inout) :: rbuf(nbuf)
       integer :: i
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(i=o + 1:o + n)
          rbuf(i) = sbuf(i)
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine copy_dev
 
    subroutine ocean_fold_exchange(device_resident, ctx)
@@ -677,7 +677,7 @@ contains
       comm = comm_env_compute_comm()
       ! The device pack / self-copy / unpack kernels are queued on async(1): the sends must be
       ! complete on the device before MPI reads the buffers.
-      !$acc wait(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: wait (1)
 
       nreq = 0
       do p = 1, fxc(ic)%npeer
@@ -742,7 +742,7 @@ contains
       type(request_t), intent(inout) :: reqs(nreqmax)
       integer, intent(inout) :: nreq
 
-      !$acc host_data use_device(sbuf, rbuf)
+      !$omp target data use_device_addr(sbuf, rbuf)
       if (n_r > 0) then
          nreq = nreq + 1
          call FOLD_IRECV_N(comm, rbuf(o + 1:o + n_r), n_r, peer, TAG_OC_FOLD, reqs(nreq))
@@ -751,7 +751,7 @@ contains
          nreq = nreq + 1
          call FOLD_ISEND_N(comm, sbuf(o + 1:o + n_s), n_s, peer, TAG_OC_FOLD, reqs(nreq))
       end if
-      !$acc end host_data
+      !$omp end target data
    end subroutine post_dev
 
    subroutine ocean_fold_unpack_2d(fld, nxa, nya, stagger, negate, device_resident, ctx)
@@ -853,7 +853,7 @@ contains
       integer :: g, L, r, p, ib, cls
       real(wp) :: val
 
-      !$acc kernels async(1)
+      ! [acc->omp] dropped CUDA-graph wrapper: kernels async(1)
       do concurrent(L=1:nz, r=1:nrow, g=g0 + 1:g0 + ng_e) local(p, ib, cls, val)
          p = rpeer(g)
          ib = (p - 1)*cap + oT*rn(p, FOLD_FAM_T) + oU*rn(p, FOLD_FAM_U) &
@@ -870,7 +870,7 @@ contains
             fld(rcol(g), dbase + r, L) = val
          end if
       end do
-      !$acc end kernels
+      ! [acc->omp] dropped CUDA-graph wrapper: end kernels
    end subroutine unpack_dev
 
    subroutine unpack_host(fld, nxa, nya, nz, nrow, dbase, g0, ng_e, cap, oT, oU, fam, &

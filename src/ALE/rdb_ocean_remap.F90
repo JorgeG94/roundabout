@@ -319,7 +319,7 @@ contains
       integer :: w, lane, blk, col, i, j, k
 
       call remap_ws_check(nz, nwork, nzw, nblk)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, col, i, j, k)
          lane = mod(w - 1, RM_WL) + 1
          blk = (w - 1)/RM_WL + 1
@@ -340,7 +340,7 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ocean_remap_close_targets
 
    pure subroutine remap_ws_check(nz, nwork, nzw, nblk)
@@ -399,7 +399,7 @@ contains
       ! Gate the budget write INSIDE the one loop (as vdiff does); splitting
       ! present(budget) into two loops makes NVHPC compile the no-budget branch
       ! ~25x slower.
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, col, i, j, k, p_new, p_old)
          lane = mod(w - 1, RM_WL) + 1
          blk = (w - 1)/RM_WL + 1
@@ -434,12 +434,12 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ocean_remap_tracer_field_ws
 
    pure subroutine remap_bound_column(ld, nz, h_old_col, h_new_col, c_old, c_own, c_new, clamp_amt, &
                                       bnd_extrap, z_old, z_new)
-      !$acc routine seq
+      !$omp declare target
       !! Concentration-form closure of one remapped column (reference path; stream kernel 3 does
       !! the same per cell). Per target layer `k`, over its contributing source cells:
       !!  * `h_new(k) > 0` with a contributor: clamp `c_new(k)` to `[min, max]` of `c_old` over the
@@ -549,7 +549,7 @@ contains
    end subroutine remap_bound_column
 
    pure subroutine remap_add_filler_excess(ld, nz, h_old_col, h_new_col, c_don, c_own, c_new)
-      !$acc routine seq
+      !$omp declare target
       !! Reference-path half of the filler rule (the stream kernel 2 shifts the
       !! filler's parabola instead).  The column kernel ran on the
       !! donor-substituted `c_don`; each source filler `m` (`0 < h_old <=
@@ -608,7 +608,7 @@ contains
    end function remap_use_stream
 
    pure function remap_ppm_edge(ko, nz, c_m1, c_0, c_p1, c_p2) result(e_hi)
-      !$acc routine seq
+      !$omp declare target
       !! Raw (unlimited) PPM edge between source cells `ko` and `ko+1` from
       !! the four-cell window `c(ko-1..ko+2)`: Colella & Woodward (1984) eq.
       !! 1.9 for uniform cells, the two-point mean next to either boundary.
@@ -626,7 +626,7 @@ contains
    end function remap_ppm_edge
 
    pure function remap_c_at(nx, ny, nz, i, j, kk, c_old) result(c)
-      !$acc routine seq
+      !$omp declare target
       !! Source concentration of layer `kk` of column `(i,j)`, `0` outside
       !! `1..nz`.
       integer, intent(in) :: nx, ny, nz, i, j, kk
@@ -640,7 +640,7 @@ contains
    end function remap_c_at
 
    pure function remap_c_don_at(nx, ny, nz, i, j, kk, c_old, h_old) result(c)
-      !$acc routine seq
+      !$omp declare target
       !! DONOR-substituted source concentration of layer `kk` of column
       !! `(i,j)` (`0` outside `1..nz`): the stored value on a live layer; on a
       !! filler (`h_old <= H_VANISHED`) the nearest live layer above it, or the
@@ -677,7 +677,7 @@ contains
    end function remap_c_don_at
 
    pure subroutine remap_ppm_cell(ko, nz, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6)
-      !$acc routine seq
+      !$omp declare target
       !! One source cell of the uniform-weight PPM column, from its window:
       !! the RAW right edge `e_hi` shared with cell `ko+1`, and the Colella &
       !! Woodward (1984) limited parabola `(q_l, q_r, q_6)` of cell `ko`.
@@ -1083,7 +1083,7 @@ contains
       else
          error stop "remap_face_velocity_ws: dir must be 1 or 2"
       end if
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       select case (method)
       case (REMAP_PCM)
          do concurrent(w=1:nwork) local(lane, blk, col)
@@ -1136,12 +1136,12 @@ contains
             end do
          end do
       end select
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_face_velocity_ws
 
    pure subroutine face_column(mth, dir, col, lane, blk, nx, ny, nz, h_old, h_new, nfx, nfy, vel, &
                                conserve_ke, zlevel_faces, bnd_extrap, nonunif, nzw, nblk, ws)
-      !$acc routine seq
+      !$omp declare target
       !! One face column of `remap_face_velocity_ws`: gather, close, remap,
       !! optional KE rescale, scatter.  `mth` is a literal at every call.
       integer, intent(in) :: mth, dir, col, lane, blk
@@ -1207,7 +1207,6 @@ contains
    end subroutine face_column
 
    pure subroutine rescale_anomaly_ke(ld, nz, h_old_face, h_new_face, u_old_col, u_new_col)
-      !$acc routine seq
       !$omp declare target
       !! KE-conserving rescale of a remapped face-velocity column.
       !! The column remap conserves momentum (Σ h·u) but not KE; restore it by

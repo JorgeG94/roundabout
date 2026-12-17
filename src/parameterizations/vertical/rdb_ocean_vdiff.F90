@@ -278,7 +278,7 @@ contains
 
    subroutine ocean_vdiff_enter_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
-      !$acc enter data copyin(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
+      !$omp target enter data map(to: this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
       if (this%bbl_mix%enable) call this%bbl_mix%enter_data()
    end subroutine ocean_vdiff_enter_data_impl
 
@@ -292,7 +292,7 @@ contains
 
    subroutine ocean_vdiff_exit_data_impl(this)
       type(ocean_vdiff_t), intent(inout) :: this
-      !$acc exit data delete(this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
+      !$omp target exit data map(delete: this%kv_bbl_u, this%kv_bbl_v, this%bbl_thick_u, this%bbl_thick_v)
       if (this%bbl_mix%enable) call this%bbl_mix%exit_data()
    end subroutine ocean_vdiff_exit_data_impl
 
@@ -831,7 +831,7 @@ contains
       !! Layer `k` thickness at face `(i, j)` of `bbl_faces_impl` (MOM6 `set_viscous_BBL`,
       !! lines 491-516): the harmonic mean of the two cells where the normal flow runs from
       !! the thinner one, the arithmetic mean otherwise.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: x_face
       integer, intent(in) :: nx, ny, nz, i, j, k, il, jl, ir, jr
       real(wp), intent(in) :: u_x(nx + 1, ny, nz)
@@ -858,7 +858,7 @@ contains
    pure function bbl_face_c(use_eos, ncx, ncy, ncz, conc, il, jl, ir, jr, k) result(cv)
       !! Layer `k` face mean of a cell concentration in `bbl_faces_impl`; `0` without an EOS
       !! (then `conc` is unwritten field-pool scratch and is not read).
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: use_eos
       integer, intent(in) :: ncx, ncy, ncz, il, jl, ir, jr, k
       real(wp), intent(in) :: conc(ncx, ncy, ncz)
@@ -1690,7 +1690,7 @@ contains
       !! the arithmetic mean `0.5 (h_a + h_b)`. `.true.` gives the harmonic mean
       !! `2 h_a h_b / max(h_a + h_b, eps)`, better conditioned when one neighbour is thin.
       !! Marked `pure` and `!$acc routine seq` so NVHPC can inline it into `do concurrent` callers.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: h_a, h_b
       logical, intent(in) :: use_harmonic
       real(wp) :: dz
@@ -1717,7 +1717,7 @@ contains
       !! `zcol_l` / `zcol_r`.  Called for k = 1, 2, ..., nz in order by
       !! `diffuse_velocity_columns_impl`.  k = 1 is the BED (MOM6 counts
       !! from the surface), so the height accumulates UPWARD.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hl_c, hr_c
          !! The two abutting cells' thickness of layer k.
       real(wp), intent(in) :: u_k
@@ -1801,7 +1801,7 @@ contains
       !! distance `dz`, so that each of the two rows it couples takes
       !! `num/(hf_k·dz)` as its alpha (row lo) / beta (row hi).  `cut` is the
       !! z-level partial-step decoupling.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: hv_lo, hv_hi
          !! Unfloored face thicknesses of the two layers.
       real(wp), intent(in) :: zint_lo

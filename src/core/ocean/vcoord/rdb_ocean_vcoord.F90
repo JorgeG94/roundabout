@@ -510,12 +510,12 @@ contains
    subroutine ocean_vcoord_enter_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc enter data copyin(this%dsig, this%z_ref_global, this%target_h, this%z_ref)
-      !$acc enter data copyin(this%z_top)
-      !$acc enter data copyin(this%z_fixed_zi, this%z_fixed_dz)
-      !$acc enter data copyin(this%rho_target)
-      !$acc enter data copyin(this%remap_h_ref, this%remap_h_old)
-      !$acc enter data create(this%remap_total_h)
+      !$omp target enter data map(to: this%dsig, this%z_ref_global, this%target_h, this%z_ref)
+      !$omp target enter data map(to: this%z_top)
+      !$omp target enter data map(to: this%z_fixed_zi, this%z_fixed_dz)
+      !$omp target enter data map(to: this%rho_target)
+      !$omp target enter data map(to: this%remap_h_ref, this%remap_h_old)
+      !$omp target enter data map(alloc: this%remap_total_h)
       call device_fill(this%remap_total_h, 0.0_wp)
    end subroutine ocean_vcoord_enter_data_impl
 
@@ -530,11 +530,11 @@ contains
    subroutine ocean_vcoord_exit_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%remap_h_old, this%remap_h_ref, this%remap_total_h)
-      !$acc exit data delete(this%rho_target)
-      !$acc exit data delete(this%z_fixed_zi, this%z_fixed_dz)
-      !$acc exit data delete(this%z_top)
-      !$acc exit data delete(this%z_ref, this%target_h, this%z_ref_global, this%dsig)
+      !$omp target exit data map(delete: this%remap_h_old, this%remap_h_ref, this%remap_total_h)
+      !$omp target exit data map(delete: this%rho_target)
+      !$omp target exit data map(delete: this%z_fixed_zi, this%z_fixed_dz)
+      !$omp target exit data map(delete: this%z_top)
+      !$omp target exit data map(delete: this%z_ref, this%target_h, this%z_ref_global, this%dsig)
    end subroutine ocean_vcoord_exit_data_impl
 
    pure subroutine ocean_vcoord_build_zref_full(this, h_bed)
@@ -1774,7 +1774,7 @@ contains
       ! shared-memory reductions whose scratch fell outside the kernel's
       ! shared allocation — compute-sanitizer: invalid `__shared__` write in
       ! the `donate` reduction, every RHO/HYCOM run, both EOS.)
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -1789,7 +1789,7 @@ contains
                                                 nzw, ws(lane, 1, 1, blk))
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine ocean_vcoord_rho_target
 
    pure subroutine ocean_vcoord_rho_target_column(i, j, nx, ny, nz, target_h, remap_h_old, &
@@ -1801,7 +1801,7 @@ contains
       !! `ocean_vcoord_compute_target_h_rho_impl`) — the per-thread body of
       !! `ocean_vcoord_rho_target`.  Same module as its caller (the
       !! project rule for `!$acc routine seq` callees of a `do concurrent`).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in), value :: i
          !! Column i-index.
       integer, intent(in), value :: j
@@ -2062,7 +2062,7 @@ contains
        !! Caller supplies `nk >= 2`. The RHO kernel pre-compacts vanished layers; the DENSITY
        !! diagnostic passes the full `nz` column, vanished layers at zero thickness and carrying
        !! their nearest live neighbour's density. Lightest target maps to the surface (index 2).
-      !$acc routine seq
+      !$omp declare target
       integer, intent(in)  :: ld
          !! Layer stride of every array (1 for plain columns, `WS_LANES` for
          !! workspace slots).

@@ -142,10 +142,10 @@ contains
       do n = 1, NWARM + NMEAS
          call engine_step(engine, DT, t, ierr=ierr)
          if (ierr /= OCEAN_STATUS_OK) exit
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          c0 = wall_seconds()
          call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
-         !$acc wait
+         ! [acc->omp] dropped CUDA-graph wrapper: wait
          c1 = wall_seconds()
          if (ierr /= OCEAN_STATUS_OK) exit
          if (n > NWARM) tice = tice + (c1 - c0)
@@ -155,7 +155,7 @@ contains
       end do
       if (ierr == OCEAN_STATUS_OK) then
          ms_per_step = 1.0e3_wp*tice/real(NMEAS, wp)
-         !$acc update self(engine%state%ice%cice%vicen)
+         !$omp target update from(engine%state%ice%cice%vicen)
          vsum = sum(engine%state%ice%cice%vicen)
          if (ledger) finite = ieee_is_finite(engine%state%icec%ledger%cum_scale(3)) .and. engine%state%icec%ledger%finite
          ok = .true.

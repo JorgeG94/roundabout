@@ -370,7 +370,7 @@ contains
         !! summand makes the final total read NaN. `ieee_is_finite` (not a `>=`/`<` chain) is the
         !! guard: it is immune to `-fast` reassociation (see the NaN-blind clamp gotcha in
         !! CLAUDE.md).
-      !$acc routine seq
+      !$omp declare target
       real(real64), intent(in) :: r
       integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6
       integer(int64), intent(out) :: epoison

@@ -14,7 +14,7 @@
       !! w = 1/x**2, F a (5,5) rational fit.  exp(-x**2) is formed as one
       !! exponential of the exactly split argument (Cody 1969: the same range split;
       !! tables of this library are fitted anew, tools/gen_safe_math_coeffs.py).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: ax_sm, v_sm, p_sm, q_sm, c_sm, xh_sm, xl_sm, ex_sm, w_sm, rax_sm

@@ -9,7 +9,7 @@
       !! <= 2.5 ulp.  Method (Cody & Waite 1980 ch. 11): |x| > 1 -> pi/2 - atan(1/|x|);
       !! t > 2-sqrt(3) -> pi/6 + atan((sqrt(3) t - 1)/(sqrt(3) + t)); then
       !! a*P(a**2), a fitted degree-11 polynomial on |a| <= 2-sqrt(3).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
       real(wp) :: ax_sm, t_sm, a_sm, u_sm, p_sm
@@ -46,7 +46,7 @@
    pure function rdb_sm_atan2(y_sm, x_sm) result(r_sm)
       !! Four-quadrant arctangent in [-pi, pi] with the C99 special-value table
       !! (signed zeros, infinities); NaN if either argument is NaN.  <= 3 ulp.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: y_sm, x_sm
       real(wp) :: r_sm
       real(wp) :: ay_sm, ax_sm

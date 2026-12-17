@@ -1468,13 +1468,13 @@ contains
       diag_remap_zo = 0.0_wp
       diag_remap_zn = 0.0_wp
       diag_remap_dzn = 0.0_wp
-      !$acc enter data copyin(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
+      !$omp target enter data map(to: diag_remap_zo, diag_remap_zn, diag_remap_dzn)
    end subroutine diag_remap_workspace_ensure
 
    subroutine diag_remap_workspace_cleanup()
       !! Release the flat remap's scratch (engine teardown; idempotent).
       if (.not. allocated(diag_remap_zo)) return
-      !$acc exit data delete(diag_remap_zo, diag_remap_zn, diag_remap_dzn)
+      !$omp target exit data map(delete: diag_remap_zo, diag_remap_zn, diag_remap_dzn)
       deallocate (diag_remap_zo, diag_remap_zn, diag_remap_dzn)
    end subroutine diag_remap_workspace_cleanup
 
@@ -1574,7 +1574,7 @@ contains
 
    pure function diag_remap_src_q(nx, ny, nz, i, j, kw, h_layer, layer_buf, is_extensive) &
       result(q)
-      !$acc routine seq
+      !$omp declare target
       !! Source value of TOP-DOWN work layer `kw` (state layer `nz-kw+1`)
       !! as the remap sees it: 0 for a vanished layer (zero weight, its
       !! buffer value — possibly the NaN sentinel — is never read) and for
@@ -1851,7 +1851,7 @@ contains
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "remap_layer_to_vcoord_impl: workspace smaller than n+2 levels x nwork workers"
       end if
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, col_h, zf_prev, zf, dz, lvl_scale)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -1928,7 +1928,7 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_layer_to_vcoord_impl
 
    subroutine remap_layer_to_density(state_handle, z_out, layer_buf, output_buf, is_extensive)
@@ -2011,7 +2011,7 @@ contains
       if (nzw < n + 2 .or. (nwork + WS_LANES - 1)/WS_LANES > nblk) then
          error stop "remap_layer_to_density_impl: workspace smaller than n+2 levels x nwork workers"
       end if
-      !$acc data present(ws)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(w=1:nwork) local(lane, blk, cell, i, j, k, m, hh, tt, ss, rho_live, seen_live)
          lane = mod(w - 1, WS_LANES) + 1
          blk = (w - 1)/WS_LANES + 1
@@ -2099,7 +2099,7 @@ contains
             end do
          end do
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine remap_layer_to_density_impl
 
    subroutine fill_mld_epbl(state_handle, buf)

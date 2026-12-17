@@ -1357,19 +1357,19 @@ call check(error, near(col%snoice, dhsn*c%rhos/c%rhoi, 1.0e-8_wp, 0.0_wp) .and. 
       thost = (t1 - t0)
 
       ! device sweep
-      !$acc enter data copyin(c, Tbot, fbot, fsnow, flatn, fsurfn, fcondtopn, fcondbotn, sicen, fswint, einit, hin, hsn, hilyr, &
-      !$acc&  hslyr, qicen, qsnon, o_d, ierr_d)
+      !$omp target enter data map(to: c, Tbot, fbot, fsnow, flatn, fsurfn, fcondtopn, fcondbotn, sicen, fswint, einit, hin, hsn, hilyr, &
+      !$omp&  hslyr, qicen, qsnon, o_d, ierr_d)
       t0 = wall_seconds()
       call sweep(NX, NY, NCAT, NIL, c, lb, Tbot, fbot, fsnow, flatn, fsurfn, fcondtopn, fcondbotn, sicen, hin, hsn, hilyr, hslyr, &
                  qicen, qsnon, o_d(:, :, :, 1), o_d(:, :, :, 2), o_d(:, :, :, 3), o_d(:, :, :, 4), o_d(:, :, :, 5), &
                  o_d(:, :, :, 6), o_d(:, :, :, 7), o_d(:, :, :, 8), o_d(:, :, :, 9), o_d(:, :, :, 10), o_d(:, :, :, 11), &
                  o_d(:, :, :, 12), fswint, einit, o_d(:, :, :, 13), ierr_d)
-      !$acc wait
+      ! [acc->omp] dropped CUDA-graph wrapper: wait
       t1 = wall_seconds()
       tdev = (t1 - t0)
-      !$acc update self(hin, hsn, hilyr, hslyr, qicen, qsnon, o_d, ierr_d)
-      !$acc exit data delete(c, Tbot, fbot, fsnow, flatn, fsurfn, fcondtopn, fcondbotn, sicen, fswint, einit, hin, hsn, hilyr, &
-      !$acc&  hslyr, qicen, qsnon, o_d, ierr_d)
+      !$omp target update from(hin, hsn, hilyr, hslyr, qicen, qsnon, o_d, ierr_d)
+      !$omp target exit data map(delete: c, Tbot, fbot, fsnow, flatn, fsurfn, fcondtopn, fcondbotn, sicen, fswint, einit, hin, hsn, hilyr, &
+      !$omp&  hslyr, qicen, qsnon, o_d, ierr_d)
       write (output_unit, '(a,i0,a,i0,a,i0,a,i0,a,f8.3,a,es10.3,a,f8.3,a,es10.3,a)') "thickness_changes sweep ", NX, "x", NY, "x", &
          NCAT, "x", NIL, ": sweep ", tdev, " s (", real(NX*NY*NCAT, wp)/max(tdev, 1.0e-9_wp), " cell-cat/s; host loop ", thost, &
          " s, ", real(NX*NY*NCAT, wp)/max(thost, 1.0e-9_wp), " cell-cat/s)"

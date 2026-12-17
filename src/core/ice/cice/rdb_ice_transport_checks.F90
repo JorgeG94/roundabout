@@ -144,9 +144,9 @@ contains
    subroutine check_ws_enter_data(this)
       class(transport_check_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%rows, this%tot)
+      !$omp target enter data map(to: this%rows, this%tot)
       if (this%has_bounds) then
-         !$acc enter data copyin(this%tmin, this%tmax)
+         !$omp target enter data map(to: this%tmin, this%tmax)
       end if
       this%mapped = .true.
    end subroutine check_ws_enter_data
@@ -155,9 +155,9 @@ contains
       class(transport_check_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (this%has_bounds) then
-         !$acc exit data delete(this%tmin, this%tmax)
+         !$omp target exit data map(delete: this%tmin, this%tmax)
       end if
-      !$acc exit data delete(this%rows, this%tot)
+      !$omp target exit data map(delete: this%rows, this%tot)
       this%mapped = .false.
    end subroutine check_ws_exit_data
 
@@ -208,7 +208,7 @@ contains
       logical :: bad
 
       nviol = 0
-      !$acc data present(aim, trm, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, nt, bad) reduce(+:nviol)
          bad = .not. ieee_is_finite(aim(i, j, 0))
          !$acc loop seq
@@ -224,7 +224,7 @@ contains
             nviol = nviol + 1
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_check_finite_impl
 
    ! ------------------------------------------------------------------
@@ -254,7 +254,7 @@ contains
       logical :: bad
 
       nviol = 0
-      !$acc data present(aim, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, bad) reduce(+:nviol)
          bad = .false.
          !$acc loop seq
@@ -266,7 +266,7 @@ contains
             nviol = nviol + 1
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_check_neg_area_impl
 
    ! ------------------------------------------------------------------
@@ -310,7 +310,7 @@ contains
       nsliver = 0
       vi_drop = 0.0_wp
       vs_drop = 0.0_wp
-      !$acc data present(aicen, vicen, vsnon, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, k, vi, vs) reduce(+:nsliver, vi_drop, vs_drop)
          k = 0
          vi = 0.0_wp
@@ -330,7 +330,7 @@ contains
             vs_drop = vs_drop + vs
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_check_slivers_impl
 
    ! ------------------------------------------------------------------
@@ -363,7 +363,7 @@ contains
       real(wp) :: dx, dy, du, dv
 
       nviol = 0
-      !$acc data present(uE, vN, dxT, dyT, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(w, dx, dy, du, dv) reduce(+:nviol)
          w = ICE_ERR_NONE
          dx = min(dxT(i, j), dxT(i + 1, j))
@@ -380,7 +380,7 @@ contains
             nviol = nviol + 1
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_check_cfl_impl
 
    ! ------------------------------------------------------------------
@@ -392,7 +392,7 @@ contains
       !! outputs so the callers accumulate in registers; `epoison = 1` for a
       !! non-finite or bin-1-overflowing input, bins zero then).  Pinned
       !! bin-for-bin against the canonical procedure by the tests.
-      !$acc routine seq
+      !$omp declare target
       real(real64), intent(in) :: r
       integer(int64), intent(out) :: e1, e2, e3, e4, e5, e6, epoison
       real(real64) :: rs, s
@@ -473,7 +473,7 @@ contains
       if (int(ie - is + 1, int64)*int(je - js + 1, int64) > EFP_MAX_SUMMANDS) return
       call transport_efp_rows_impl(nx, ny, ncat, ntrace, nq, is, ie, js, je, depend, area, aim, trm, ws%rows)
       call transport_efp_total_impl(nq, is, ie, nx, ws%rows, ws%tot)
-      !$acc update self(ws%tot)
+      !$omp target update from(ws%tot)
       do q = 1, nq
          sums(q)%v = ws%tot(1:EFP_DIGITS, q)
          sums(q)%poison = ws%tot(NBIN, q)
@@ -493,7 +493,7 @@ contains
       integer(int64) :: s1, s2, s3, s4, s5, s6, sp, d1, d2, d3, d4, d5, d6, dp
       real(real64) :: v
 
-      !$acc data present(depend, area, aim, trm, rows)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(q=1:nq, i=is:ie) local(j, n, nt, qq, par, s1, s2, s3, s4, s5, s6, sp, &
                                            d1, d2, d3, d4, d5, d6, dp, v)
          s1 = 0_int64
@@ -540,7 +540,7 @@ contains
          rows(6, q, i) = s6
          rows(7, q, i) = sp
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_efp_rows_impl
 
    pure subroutine transport_efp_total_impl(nq, is, ie, nx, rows, tot)
@@ -551,7 +551,7 @@ contains
       integer :: b, q, i
       integer(int64) :: s
 
-      !$acc data present(rows, tot)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(q=1:nq, b=1:NBIN) local(i, s)
          s = 0_int64
          !$acc loop seq
@@ -560,7 +560,7 @@ contains
          end do
          tot(b, q) = s
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_efp_total_impl
 
    subroutine transport_conservation_compare(ncat, ntrace, before, after, puny, ierr, worst_rel, worst_q)
@@ -654,7 +654,7 @@ contains
       real(wp) :: lo, hi, home, v
       logical :: m
 
-      !$acc data present(tracer_type, depend, aim, trm, tmin, tmax)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(n=1:ncat, nt=1:ntrace, j=js:je, i=is:ie) local(di, dj, ei, ej, ii, jj, par, lo, hi, home, v, m)
          par = depend(nt)
          lo = trm(i, j, nt, n)
@@ -694,7 +694,7 @@ contains
          tmin(i, j, nt, n) = lo
          tmax(i, j, nt, n) = hi
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_bounds_impl
 
    subroutine transport_check_monotone(ws, nx, ny, ncat, ntrace, is, ie, js, je, puny, tracer_type, depend, &
@@ -734,7 +734,7 @@ contains
       real(wp) :: w1, w2, x
 
       nviol = 0
-      !$acc data present(tracer_type, depend, aim, trm, tmin, tmax, ice_err)
+      ! [acc->omp] dropped clause-less target data: acc data present(...) asserts residency, moves nothing (bare target data is invalid OpenMP)
       do concurrent(j=js:je, i=is:ie) local(n, nt, par, bad, chk, w1, w2, x) reduce(+:nviol)
          bad = .false.
          !$acc loop seq
@@ -765,7 +765,7 @@ contains
             nviol = nviol + 1
          end if
       end do
-      !$acc end data
+      ! [acc->omp] dropped clause-less end target data
    end subroutine transport_check_monotone_impl
 
 end module rdb_ice_transport_checks

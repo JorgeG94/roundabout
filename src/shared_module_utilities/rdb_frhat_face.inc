@@ -8,7 +8,7 @@
 ! `#include` in `contains`; needs `wp`, `H_DIV_EPS`, `H_VANISHED`, `FRHAT_HYBRID`. Pure.
 
    pure subroutine frhat_h_face_step(h_l, h_r, href_l, href_r, scheme, e_prev, h_face)
-      !$acc routine seq
+      !$omp declare target
       !! One k-step of the MOM6 `btcalc` HYBRID face-thickness sweep (see this file's header).
       !! Call for k = 1, 2, ..., nz IN ORDER with `e_prev` initialised to
       !! `-0.5*(href_l + href_r)` before k=1; it is updated in place.  `scheme /= FRHAT_HYBRID`

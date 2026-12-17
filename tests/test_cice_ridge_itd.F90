@@ -767,11 +767,11 @@ contains
       rp = params_for(1, 1, 1)
       cc = cst()
 
-      !$acc enter data copyin(rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
+      !$omp target enter data map(to: rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
       call ice_compute_strength(nx, ny, NCAT, 2, nx - 1, 2, ny - 1, rp, cc, wet, aice, vice, aice0, aicen, vicen, &
                                 strength, ice_err)
-      !$acc update self(strength, ice_err)
-      !$acc exit data delete(rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
+      !$omp target update from(strength, ice_err)
+      !$omp target exit data map(delete: rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
 
       call check(error, strength(1, 1) == -7.0_wp .and. strength(nx, ny) == -7.0_wp .and. strength(1, ny) == -7.0_wp, .true., &
                  "cells outside the window are untouched")
@@ -842,10 +842,10 @@ contains
          cc = cst()
          strength = -1.0_wp
          ice_err = 0_int32
-         !$acc enter data copyin(rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
+         !$omp target enter data map(to: rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
          call ice_compute_strength(nx, ny, NCAT, 1, nx, 1, ny, rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
-         !$acc update self(strength, ice_err)
-         !$acc exit data delete(rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
+         !$omp target update from(strength, ice_err)
+         !$omp target exit data map(delete: rp, cc, wet, aice, vice, aice0, aicen, vicen, strength, ice_err)
 
          worst = 0.0_wp
          do j = 1, ny

@@ -736,28 +736,28 @@ contains
    subroutine ocean_vmix_enter_data_impl(this)
       type(ocean_vmix_t), intent(inout) :: this
       if (allocated(this%kv)) then
-         !$acc enter data copyin(this%kv)
+         !$omp target enter data map(to: this%kv)
       end if
       if (allocated(this%kt)) then
-         !$acc enter data copyin(this%kt)
+         !$omp target enter data map(to: this%kt)
       end if
       if (allocated(this%ks)) then
-         !$acc enter data copyin(this%ks)
+         !$omp target enter data map(to: this%ks)
       end if
       if (allocated(this%smooth_scratch)) then
-         !$acc enter data copyin(this%smooth_scratch)
+         !$omp target enter data map(to: this%smooth_scratch)
       end if
       if (allocated(this%bl_depth)) then
-         !$acc enter data copyin(this%bl_depth)
+         !$omp target enter data map(to: this%bl_depth)
       end if
       if (allocated(this%b0)) then
-         !$acc enter data copyin(this%b0)
+         !$omp target enter data map(to: this%b0)
       end if
       if (allocated(this%gamma_t)) then
-         !$acc enter data copyin(this%gamma_t)
+         !$omp target enter data map(to: this%gamma_t)
       end if
       if (allocated(this%gamma_s)) then
-         !$acc enter data copyin(this%gamma_s)
+         !$omp target enter data map(to: this%gamma_s)
       end if
       ! The Bryan-Lewis field exists only with `bkgnd_profile`, built by `ensure_kd_bg` before
       ! the parent is mapped (a member allocated after its parent's copyin would need a lazy attach).
@@ -766,7 +766,7 @@ contains
             "call vmix%ensure_kd_bg() after setting the knob, before mapping"
       end if
       if (allocated(this%kd_bg)) then
-         !$acc enter data copyin(this%kd_bg)
+         !$omp target enter data map(to: this%kd_bg)
       end if
    end subroutine ocean_vmix_enter_data_impl
 
@@ -781,31 +781,31 @@ contains
    subroutine ocean_vmix_exit_data_impl(this)
       type(ocean_vmix_t), intent(inout) :: this
       if (allocated(this%kv)) then
-         !$acc exit data delete(this%kv)
+         !$omp target exit data map(delete: this%kv)
       end if
       if (allocated(this%kt)) then
-         !$acc exit data delete(this%kt)
+         !$omp target exit data map(delete: this%kt)
       end if
       if (allocated(this%ks)) then
-         !$acc exit data delete(this%ks)
+         !$omp target exit data map(delete: this%ks)
       end if
       if (allocated(this%smooth_scratch)) then
-         !$acc exit data delete(this%smooth_scratch)
+         !$omp target exit data map(delete: this%smooth_scratch)
       end if
       if (allocated(this%bl_depth)) then
-         !$acc exit data delete(this%bl_depth)
+         !$omp target exit data map(delete: this%bl_depth)
       end if
       if (allocated(this%b0)) then
-         !$acc exit data delete(this%b0)
+         !$omp target exit data map(delete: this%b0)
       end if
       if (allocated(this%gamma_t)) then
-         !$acc exit data delete(this%gamma_t)
+         !$omp target exit data map(delete: this%gamma_t)
       end if
       if (allocated(this%gamma_s)) then
-         !$acc exit data delete(this%gamma_s)
+         !$omp target exit data map(delete: this%gamma_s)
       end if
       if (allocated(this%kd_bg)) then
-         !$acc exit data delete(this%kd_bg)
+         !$omp target exit data map(delete: this%kd_bg)
       end if
    end subroutine ocean_vmix_exit_data_impl
 
@@ -1230,7 +1230,7 @@ contains
       !! `q_T_kin = Q_heat/(rho_0 cp)` [K m/s] and `q_S_kin = Q_salt/rho_0` [psu m/s] are the
       !! kinematic fluxes, with penetrating SW already charged by the caller.  `b0 > 0` is
       !! stabilizing.  Same quantity as EPBL's `b0`, equal to round-off only.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: alpha_T, beta_S
          !! Dimensional linear-EOS sensitivities (kg/m^3 per degC / psu).
       real(wp), intent(in) :: rho0
@@ -1353,7 +1353,7 @@ contains
    end subroutine vmix_apply_nonlocal_tendencies
 
    pure function nonlocal_face_flux(gamma, h_below, h_above) result(flux)
-      !$acc routine seq
+      !$omp declare target
       !! The KPP non-local flux carried by one interior interface: `gamma`
       !! when BOTH adjacent layers are live (`h > H_VANISHED`), zero
       !! otherwise.  A vanished layer refuses deposits
@@ -1947,7 +1947,7 @@ contains
    end subroutine vmix_bkgnd_fill_impl
 
    pure function henyey_lat_factor_impl(lat_deg, n0_2omega, max_lat) result(fac)
-      !$acc routine seq
+      !$omp declare target
       !! Henyey, Wright & Flatte (1986) JGR 91:8487 latitude factor, in the simplified constant-`N0`
       !! form of Harrison & Hallberg (2008) JPO 38:1894: `L(phi) = |sin phi| acosh(N0_2Omega /
       !! max(|sin phi|, HENYEY_MIN_SINLAT)) / [sin 30 acosh(N0_2Omega / sin 30)]`, with
@@ -1980,7 +1980,7 @@ contains
       !! `0.5*acosh(2*N0/(2 Omega))`, the normaliser of `L`: depends on the
       !! configuration alone, so the column kernels evaluate it once per
       !! call and hand it to `henyey_lat_factor_core`.
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: n0_2omega
       real(wp) :: den
       den = 0.5_wp*rdb_sm_acosh(2.0_wp*n0_2omega)
@@ -1989,7 +1989,7 @@ contains
    pure function henyey_lat_factor_core(lat_deg, n0_2omega, max_lat, den) result(fac)
       !! `henyey_lat_factor_impl` with the configuration constant
       !! `den = henyey_norm_impl(n0_2omega)` passed in (bitwise the same value).
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: lat_deg, n0_2omega, max_lat, den
       real(wp) :: fac
       real(wp) :: abs_sinlat

@@ -142,14 +142,14 @@ contains
             bt_eta = 0.0_wp           ! the remap re-derives eta from the column total
             vc%remap_nwork = nw_default
             if (NW(iw) > 0) vc%remap_nwork = NW(iw)
-            !$acc enter data copyin(ms, vc, bt_eta, bt_H_ref)
+            !$omp target enter data map(to: ms, vc, bt_eta, bt_H_ref)
             call ms%enter_data()
             call vc%enter_data()
             call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, method=REMAP_PPM, eos=eos)
-            !$acc update self(ms%h_layer, ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c)
+            !$omp target update from(ms%h_layer, ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c)
             call vc%exit_data()
             call ms%exit_data()
-            !$acc exit data delete(ms, vc, bt_eta, bt_H_ref)
+            !$omp target exit data map(delete: ms, vc, bt_eta, bt_H_ref)
             if (iw == 1) then
                href = ms%h_layer
                tref = ms%tracers(ms%idx_temperature)%c
@@ -610,16 +610,16 @@ contains
          allocate (bt_eta(nx, ny), source=0.0_wp)
          allocate (bt_H_ref(nx, ny), source=H)
 
-         !$acc enter data copyin(ms, vc, bt_eta, bt_H_ref)
+         !$omp target enter data map(to: ms, vc, bt_eta, bt_H_ref)
          call ms%enter_data()
          call vc%enter_data()
          call ocean_apply_ale_remap_step(grid, vc, ms, bt_eta, bt_H_ref, &
                                          method=REMAP_PPM, eos=eos)
-         !$acc update self(ms%h_layer, ms%tracers(ms%idx_temperature)%c)
-         !$acc update self(bt_eta)
+         !$omp target update from(ms%h_layer, ms%tracers(ms%idx_temperature)%c)
+         !$omp target update from(bt_eta)
          call vc%exit_data()
          call ms%exit_data()
-         !$acc exit data delete(ms, vc, bt_eta, bt_H_ref)
+         !$omp target exit data map(delete: ms, vc, bt_eta, bt_H_ref)
 
          finite = .true.
          do k = 1, NZ

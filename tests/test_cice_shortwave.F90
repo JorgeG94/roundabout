@@ -810,10 +810,10 @@ contains
       end do
       fsfc = 0.0_wp; fint = 0.0_wp; fthru = 0.0_wp; isw = 0.0_wp; alv = 0.0_wp
       fhtan = ice_albedo_fhtan(OM3_AHMAX)
-      !$acc enter data copyin(hi, hs, ts, swv, swn) create(fsfc, fint, fthru, isw, alv)
+      !$omp target enter data map(to: hi, hs, ts, swv, swn) map(alloc: fsfc, fint, fthru, isw, alv)
       call run_kernel(N, NL, fhtan, hi, hs, ts, swv, swn, fsfc, fint, fthru, isw, alv)
-      !$acc update self(fsfc, fint, fthru, isw, alv)
-      !$acc exit data delete(hi, hs, ts, swv, swn, fsfc, fint, fthru, isw, alv)
+      !$omp target update from(fsfc, fint, fthru, isw, alv)
+      !$omp target exit data map(delete: hi, hs, ts, swv, swn, fsfc, fint, fthru, isw, alv)
       nbad_close = 0
       nbad_layers = 0
       nbad_host = 0

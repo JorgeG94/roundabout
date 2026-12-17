@@ -963,7 +963,7 @@ contains
       !! path converts it: SR = SP·ROQ_SR_FACTOR, CT = ct_from_pt(SR, PT)
       !! (McDougall & Barker 2011). Public so the conversion the EOS
       !! actually uses can be pinned against the TEOS-10 check value.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -980,7 +980,7 @@ contains
    pure subroutine roquet_model_ct_derivs(T_pt, S_sp, SR, CT, dct_dpt, dct_dsr, cons)
       !! `roquet_model_ct` plus SR and the analytic dCT/dPT (1) and
       !! dCT/dSR (degC per g/kg) the Roquet points chain-rule through.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1003,7 +1003,7 @@ contains
        !!   dSV/dSP = [dSV/dSA + (dSV/dCT)*(dCT/dSR)] * (35.16504/35)
        !!
        !! dCT/dPT and dCT/dSR come from `rdb_teos10_convert`; one sqrt is shared.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1021,7 +1021,7 @@ contains
        !! `SV00p` is the (T, S)-independent reference profile. Value only, no derivatives. Split for
        !! cost: the sqrt, PT->CT and ~50-term sums depend on T and S alone, so one parcel at several
        !! pressures pays only the pressure Horner. Body is `rdb_roq_ts_coeffs` (`rdb_roquet_spv.inc`).
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1043,7 +1043,7 @@ contains
       !! `roquet_spv_point`'s `sv` without the dSV/dT, dSV/dS and PT->CT
       !! chain-rule work that a density-only consumer (`rho_layer`,
       !! `eos_density_point`) would discard -- roughly half the arithmetic.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1065,7 +1065,7 @@ contains
        !! `R00p` is the (T, S)-independent reference profile. This is the value half of
        !! `roquet_rho_point`, with dS = 32 (not the SpV fit's 24) and no derivative work.
        !! The body is `rdb_roq_rho_ts_coeffs` (`rdb_roquet_rho.inc`), included by kernel modules.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1088,7 +1088,7 @@ contains
        !! of,
        !! and not bit-identical to, the SpV fit (dS = 24 g/kg). Conversion chain as in
        !! `roquet_spv_point`: SR = SP*(35.16504/35), CT = ct_from_pt_derivs(SR, PT).
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1104,7 +1104,7 @@ contains
        !! The body is `rdb_roq_rho_ts_coeffs` + `rdb_roq_rho_p` (`rdb_roquet_rho.inc`), included
        !! here
        !! for a local, inlinable copy.
-      !$acc routine seq
+      !$omp declare target
       logical, intent(in) :: cons
          !! `.true.` = (T, S) are already (CT, SA) (`TS_CONS_ABS`): no SR
          !! factor, no PT->CT conversion, unit Jacobian.
@@ -1128,7 +1128,7 @@ contains
        !!   dSV/dX = d(alpha_0)/dX + d(lambda)/dX / P - lambda * d(p_0)/dX / P^2.
        !! The `else` is unreachable by contract: `eos_validate` runs at configure, and device code
        !! cannot `error stop`.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (variant + scalar coeffs), by value.
       real(wp), intent(in) :: T, S
@@ -1152,7 +1152,7 @@ contains
        !! Wright is the quotient rule on rho = P/D; Roquet SpV uses d(rho)/dX = -SV_X/SV^2 from the
        !! fused `roquet_spv_point`. Do not use -rho^2*dSV/dX for linear: it equals `alpha_T` only to
        !! round-off. The `else` is unreachable by contract (`eos_validate`, configure time).
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (variant + scalar coeffs), by value.
       real(wp), intent(in) :: T, S
@@ -1220,7 +1220,7 @@ contains
        !! of `eos_buoyancy_coeffs`. d(rho)/dT = -alpha_T, d(rho)/dS = +beta_S. Negation is exact in
        !! IEEE-754, so this is never a second EOS evaluation. Prefer it for density gradients.
        !! `eos_specvol_derivs` stays the entry point for consumers working in specific volume.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: T, S
       real(wp), intent(in) :: p
@@ -1243,7 +1243,7 @@ contains
       !! diagnostics.  Takes the shared `eos_t` handle by value.
       !! The `else` is unreachable-by-contract (see
       !! `eos_validate`).
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: T, S, p
       real(wp) :: rho
@@ -1278,7 +1278,7 @@ contains
       !! of which threw its derivatives away.  Each branch uses the same
       !! expressions as the two routines it fuses, so `rho`, `dsv_dt` and
       !! `dsv_ds` are the numbers they return.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle (variant + scalar coeffs), by value.
       real(wp), intent(in) :: T, S
@@ -1340,7 +1340,7 @@ contains
        !! Keep `(lambda1*S) + (lambda3*p)` grouped and lambda2 last, for bit-identity.
        !! Signed zero: `+0.0` at S = p = 0 where the legacy form gave `-0.0`; no consumer branches
        !! on it.
-      !$acc routine seq
+      !$omp declare target
       type(eos_t), intent(in) :: eos
          !! Shared EOS handle, by value — carries the liquidus
          !! coefficient set (`tfr_s`/`tfr_0`/`tfr_p`) written at configure

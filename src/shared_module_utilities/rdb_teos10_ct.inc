@@ -7,7 +7,7 @@
 ! `rdb_roquet_spv.inc` is a separate copy of the polynomial: change one, change both.
 
    pure function rdb_ct_from_pt(sa_ct, pt_ct) result(ct_ct)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa_ct  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt_ct  !! Potential temperature, p_ref=0 (degC).
       real(wp) :: ct_ct  !! Conservative Temperature (degC).
@@ -45,7 +45,7 @@
    end function rdb_ct_from_pt
 
    pure subroutine rdb_ct_from_pt_derivs(sa_ct, pt_ct, ct_ct, dct_dpt_ct, dct_dsa_ct)
-      !$acc routine seq
+      !$omp declare target
       real(wp), intent(in) :: sa_ct  !! Reference/Absolute Salinity (g/kg).
       real(wp), intent(in) :: pt_ct  !! Potential temperature, p_ref=0 (degC).
       real(wp), intent(out) :: ct_ct  !! Conservative Temperature (degC).
