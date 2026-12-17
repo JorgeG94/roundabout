@@ -2080,6 +2080,14 @@ module rdb_config
          !! D4: merge vanished (< H_VANISHED) layers onto the massive
          !! sub-grid before the column solve (vs the blunt gather floor).
          !! Default off (bit-identical); identity columns bypass the merge.
+      logical :: massless_dz_mom6 = .false.
+         !! With `massless_merge`: merge layers thinner than MOM6's `dz_massless =
+         !! 0.1*sqrt(dt*kappa_0)` (KAPPA_SHEAR_ELIM_MASSLESS) instead of only the vanished
+         !! (< H_VANISHED) ones. Default off (bit-identical).
+      logical :: restrictive_tolerance_check = .false.
+         !! MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK: the adaptive-substep halving pass accepts a
+         !! trial source only inside the NARROWER of the two tolerance bands (min/max swapped).
+         !! Default off (bit-identical: the wider band, MOM6's default).
       logical :: at_vertex = .false.
          !! Solve the JHL08 columns at C-grid CORNERS (vorticity points)
          !! from the native face velocities, then average the corner Kd

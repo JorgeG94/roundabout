@@ -77,12 +77,22 @@ contains
                              "Merge vanished (<H_VANISHED) layers onto the "// &
                              "massive sub-grid before the column solve "// &
                              "(default off; identity columns bypass)"))
+      pl => cfg%ocean%kshear%massless_dz_mom6
+      call g%add(nml_logical("massless_dz_mom6", pl, &
+                             "With massless_merge: merge layers thinner than MOM6's "// &
+                             "0.1*sqrt(dt*kappa_0) (KAPPA_SHEAR_ELIM_MASSLESS), not "// &
+                             "only the vanished ones"))
+      pl => cfg%ocean%kshear%restrictive_tolerance_check
+      call g%add(nml_logical("restrictive_tolerance_check", pl, &
+                             "Adaptive-substep halving accepts only inside the narrower "// &
+                             "tolerance band (MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK)"))
       pl => cfg%ocean%kshear%at_vertex
       call g%add(nml_logical("at_vertex", pl, &
                              "Solve the JHL08 columns at C-grid corners "// &
                              "(vorticity points) from the native face "// &
-                             "velocities, averaging corner Kd back to tracer "// &
-                             "points (MOM6 VERTEX_SHEAR; v1 = Kd only)"))
+                             "velocities: corner Kd averaged back to tracer "// &
+                             "points, corner Kv averaged onto the velocity faces "// &
+                             "(MOM6 VERTEX_SHEAR)"))
       pl => cfg%ocean%kshear%vertex_geometric_mean
       call g%add(nml_logical("vertex_geometric_mean", pl, &
                              "Geometric (vs arithmetic) mean in the "// &
