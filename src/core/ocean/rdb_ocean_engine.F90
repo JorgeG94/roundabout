@@ -101,6 +101,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
@@ -1005,9 +1006,17 @@ contains
       ! WOMBAT-lite atmospheric CO2 series (host read + run-span check); no-op without `co2_file`.
       call wombatlite_co2_configure(cfg, engine%state%wombatlite, ierr=ierr)
       if (setup_failed(ierr)) return
+      ! WOMBAT-lite dust iron: registers the dust-flux file in the reader (before enter_data); no-op without `dust_file`.
+      call wombatlite_dust_configure(cfg, engine%state%data_input, engine%grid, engine%state%wombatlite, ierr=ierr)
+      if (setup_failed(ierr)) return
 #else
       if (len_trim(cfg%ocean%wombatlite%co2_file) > 0) then
          call fail("engine_setup: [ocean.wombatlite] co2_file is set but this build has no NetCDF support "// &
+                   "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      if (len_trim(cfg%ocean%wombatlite%dust_file) > 0) then
+         call fail("engine_setup: [ocean.wombatlite] dust_file is set but this build has no NetCDF support "// &
                    "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
@@ -2093,6 +2102,10 @@ contains
       call ocean_wombatlite_gas_inputs(engine%grid, engine%state%metrics, engine%state%atm, &
                                        engine%state%multilayer, engine%state%bulk_forcing, &
                                        engine%state%wombatlite, dt)
+      ! WOMBAT-lite dust iron of this step (reader blend, wet cells, open water), folded into the thermo interval's
+      ! mean; no-op unless `[ocean.wombatlite] dust_file`.
+      call wombatlite_dust_apply(engine%state%wombatlite, engine%state%data_input, engine%grid, &
+                                 engine%state%multilayer%wet_mask, engine%state%bulk_forcing%open_water, t, dt)
 #endif
 
       ! Interval-mean treatment (`dt_therm_ratio > 1`): add this step's atmospheric components into

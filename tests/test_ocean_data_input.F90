@@ -19,7 +19,6 @@
 !!                                  advance in one mapped session: passes only if
 !!                                  `!$acc update device` fires on the advance.
 !!   data_input_fill_static_host  - host-only fill_static_host matches update_2d bit for bit.
-!!
 !! Bit identity: the reader runs only when a consumer registers a field. With none, the
 !! full `ctest -R rdb` suite staying green is the guarantee (the `nfields == 0` early
 !! return in `ocean_data_input_update_all`).
@@ -42,6 +41,7 @@ module test_ocean_data_input
                                    data_input_oor_from_iaf, &
                                    DATA_TIME_LINEAR, DATA_TIME_CYCLIC, DATA_TIME_STATIC, &
                                    DATA_OOR_ERROR, DATA_OOR_CLAMP
+   use rdb_calendar, only: date_t, date_to_seconds_since, CLIM365_YEAR_SECONDS
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, &
                             nc_def_var_4d, rdb_def_var_1d, nc_enddef, rdb_put_var_1d, &
                             nc_put_att
@@ -76,7 +76,11 @@ contains
                   new_unittest("data_input_filelist_oor_mapping", test_filelist_oor_mapping), &
                   new_unittest("data_input_filelist_window", test_filelist_window), &
                   new_unittest("data_input_filelist_window_bad", test_filelist_window_bad), &
-                  new_unittest("data_input_filelist_hold", test_filelist_hold) &
+                  new_unittest("data_input_filelist_hold", test_filelist_hold), &
+                  new_unittest("data_input_calendar_year", test_calendar_year), &
+                  new_unittest("data_input_calendar_year_bad", test_calendar_year_bad), &
+                  new_unittest("data_input_calendar_year_axes", test_calendar_year_axes), &
+                  new_unittest("data_input_calendar_year_offset", test_calendar_year_offset) &
                   ]
    end subroutine collect_ocean_data_input_tests
 
@@ -84,13 +88,13 @@ contains
    ! Test-support: synthetic Fortran-ordered (x, y[, z], time) files.
    ! =================================================================
 
-   subroutine write_2d_time_file(filename, nx, ny, nt, t_axis, f, tunits)
+   subroutine write_2d_time_file(filename, nx, ny, nt, t_axis, f, tunits, calendar)
       !! Write a `field(x, y, time)` NetCDF, Fortran dim order (no
       !! transpose needed on read back — mirrors `write_zfile`).
       character(len=*), intent(in) :: filename
       integer, intent(in) :: nx, ny, nt
       real(wp), intent(in) :: t_axis(nt), f(nx, ny, nt)
-      character(len=*), intent(in), optional :: tunits
+      character(len=*), intent(in), optional :: tunits, calendar
 
       integer :: ncid, dim_x, dim_y, dim_t, vid_f, vid_t, ierr
 
@@ -101,6 +105,7 @@ contains
       call nc_def_var_3d(ncid, "field", [dim_x, dim_y, dim_t], vid_f)
       call rdb_def_var_1d(ncid, "time", dim_t, vid_t)
       if (present(tunits)) call nc_put_att(ncid, vid_t, "units", tunits)
+      if (present(calendar)) call nc_put_att(ncid, vid_t, "calendar", calendar)
       call nc_enddef(ncid)
       ierr = nf90_put_var(ncid, vid_f, f)
       call rdb_put_var_1d(ncid, vid_t, t_axis)
@@ -1172,5 +1177,398 @@ contains
       call reader_hold%destroy()
       call reader_blend%destroy()
    end subroutine test_filelist_hold
+
+   ! =================================================================
+   ! Calendar-year cyclic mode (`clim_start_date`)
+   ! =================================================================
+
+   function mk_date(y, m, d, h, mi, s) result(dt)
+      !! A `date_t` by component assignment (no structure constructor: the derived type carries default initialisers).
+      integer, intent(in) :: y, m, d, h, mi
+      real(wp), intent(in) :: s
+      type(date_t) :: dt
+
+      dt%y = y
+      dt%m = m
+      dt%d = d
+      dt%h = h
+      dt%mi = mi
+      dt%s = s
+   end function mk_date
+
+   subroutine clim_month_file(filename, nx, ny, f, t_axis)
+      !! A monthly climatology of a 365-day year: record `m` stamped at the middle of month `m` (seconds), value
+      !! `m + 0.1 i + 0.01 j`, so the blend of two records is exactly linear in the record index.
+      character(len=*), intent(in) :: filename
+      integer, intent(in) :: nx, ny
+      real(wp), intent(out) :: f(nx, ny, 12), t_axis(12)
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      integer :: m, i, j, start
+
+      start = 0
+      do m = 1, 12
+         t_axis(m) = (real(start, wp) + 0.5_wp*real(MD(m), wp))*86400.0_wp
+         start = start + MD(m)
+         do j = 1, ny
+            do i = 1, nx
+               f(i, j, m) = real(m, wp) + 0.1_wp*real(i, wp) + 0.01_wp*real(j, wp)
+            end do
+         end do
+      end do
+      call write_2d_time_file(filename, nx, ny, 12, t_axis, f, tunits="seconds since 0001-01-01 00:00:00")
+   end subroutine clim_month_file
+
+   subroutine read_clim(reader, id, t, nx, ny, dest)
+      !! One mapped read of field `id` of `reader` at model time `t` into `dest`.
+      type(ocean_data_input_t), intent(inout) :: reader
+      integer, intent(in) :: id, nx, ny
+      real(wp), intent(in) :: t
+      real(wp), intent(inout) :: dest(nx, ny)
+
+      dest = -999.0_wp
+      !$acc enter data copyin(dest)
+      call ocean_data_input_update_all(reader, t)
+      call ocean_data_input_update_2d(reader, id, t, nx, ny, dest)
+      !$acc update self(dest)
+      !$acc exit data delete(dest)
+   end subroutine read_clim
+
+   subroutine test_calendar_year(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 3, NY = 2
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      type(ocean_data_input_t) :: rl, rn, rp
+      type(hgrid_t) :: grid
+      character(len=*), parameter :: FN = "test_data_input_climcal.nc"
+      real(wp) :: f(NX, NY, 12), t_axis(12), dest(NX, NY), dest2(NX, NY), t, expect, w, tclim
+      type(date_t) :: e0, e1, d
+      integer :: m, i, j, id_l, id_n, id_p, ierr, ylen
+      real(wp), parameter :: DAY = 86400.0_wp
+
+      call clim_month_file(FN, NX, NY, f, t_axis)
+      grid = make_grid(NX, NY)
+      e0 = mk_date(2000, 1, 1, 0, 0, 0.0_wp)
+      e1 = mk_date(2001, 1, 1, 0, 0, 0.0_wp)
+      call rl%init()
+      call rn%init()
+      call rp%init()
+      call ocean_data_input_register_2d(rl, FN, "field", grid, NX, NY, 1, 1, id_l, clim_start_date="2000-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr == 0, "calendar mode registers (leap-year clock)")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(rn, FN, "field", grid, NX, NY, 1, 1, id_n, clim_start_date="2001-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr == 0, "calendar mode registers (non-leap clock)")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(rp, FN, "field", grid, NX, NY, 1, 1, id_p, time_mode="cyclic", &
+                                        cycle_period=CLIM365_YEAR_SECONDS, ierr=ierr)
+      call check(error, ierr == 0, "the plain cyclic registration is unchanged")
+      if (allocated(error)) return
+      !$acc enter data copyin(rl, rn, rp)
+      call rl%enter_data()
+      call rn%enter_data()
+      call rp%enter_data()
+
+      ! Mid-month of every month of 2000 (leap) and 2001: the record of that month, exactly.
+      do ylen = 1, 2
+         do m = 1, 12
+            d = mk_date(1999 + ylen, m, 1, 0, 0, 0.0_wp)
+            if (ylen == 1) then
+               t = date_to_seconds_since(d, e0)
+               t = t + 0.5_wp*real(merge(29, MD(m), m == 2), wp)*DAY
+               call read_clim(rl, id_l, t, NX, NY, dest)
+            else
+               t = date_to_seconds_since(d, e1) + 0.5_wp*real(MD(m), wp)*DAY
+               call read_clim(rn, id_n, t, NX, NY, dest)
+            end if
+            do j = 1, NY
+               do i = 1, NX
+                  call check(error, abs(dest(i, j) - f(i, j, m)) < 1.0e-9_wp, "mid-month reads that month's record")
+                  if (allocated(error)) return
+               end do
+            end do
+         end do
+      end do
+
+      ! 29 February 12:00 2000: 28.5 days into a 29-day month -> day 31 + 28.5*28/29 of the 365-day year, in the
+      ! February (day 45) -> March (day 74.5) bracket.
+      d = mk_date(2000, 2, 29, 12, 0, 0.0_wp)
+      t = date_to_seconds_since(d, e0)
+      call read_clim(rl, id_l, t, NX, NY, dest)
+      tclim = (31.0_wp + 28.5_wp*28.0_wp/29.0_wp)*DAY
+      w = (tclim - t_axis(2))/(t_axis(3) - t_axis(2))
+      expect = 2.0_wp + w
+      call check(error, abs(dest(1, 1) - (expect + 0.11_wp)) < 1.0e-9_wp .and. w > 0.0_wp .and. w < 1.0_wp, &
+                 "29 February 12:00 interpolates inside the February-March bracket")
+      if (allocated(error)) return
+
+      ! The seam: 1 January 2001 (clim 0) lies half way from the December record (349.5 d) to the January one
+      ! (15.5 d of the next cycle): value 12 + 0.5 * (1 - 12).
+      d = mk_date(2001, 1, 1, 0, 0, 0.0_wp)
+      t = date_to_seconds_since(d, e0)
+      call read_clim(rl, id_l, t, NX, NY, dest)
+      call check(error, abs(dest(1, 1) - (6.5_wp + 0.11_wp)) < 1.0e-9_wp, "31 December -> 1 January seam interpolates")
+      if (allocated(error)) return
+
+      ! 1 March of the leap year (day 60 of the clock) and of the non-leap year (day 59): the same bits.
+      d = mk_date(2000, 3, 1, 0, 0, 0.0_wp)
+      t = date_to_seconds_since(d, e0)
+      call read_clim(rl, id_l, t, NX, NY, dest)
+      d = mk_date(2001, 3, 1, 0, 0, 0.0_wp)
+      t = date_to_seconds_since(d, e1)
+      call read_clim(rn, id_n, t, NX, NY, dest2)
+      call check(error, all(dest == dest2), "1 March of a leap and of a non-leap year read bit for bit the same")
+      if (allocated(error)) return
+
+      ! In a non-leap year the calendar mode IS the plain 365-day cyclic read, bit for bit, at any time of the year.
+      do m = 1, 12
+         t = (real(sum(MD(1:m - 1)), wp) + 3.37_wp)*DAY
+         call read_clim(rn, id_n, t, NX, NY, dest)
+         call read_clim(rp, id_p, t, NX, NY, dest2)
+         call check(error, all(dest == dest2), "non-leap year: calendar mode == plain cyclic, bitwise")
+         if (allocated(error)) return
+      end do
+      ! ... and the plain path still slips in a leap year (the reason for the mode): day 60 of 2000 is 1 March in the
+      ! calendar mode but day 60 (2 March) of the plain 365-day cycle.
+      t = 60.0_wp*DAY
+      call read_clim(rl, id_l, t, NX, NY, dest)
+      call read_clim(rp, id_p, t, NX, NY, dest2)
+      call check(error, dest(1, 1) /= dest2(1, 1), "the plain cyclic read differs from the calendar one in a leap year")
+
+      call rl%exit_data()
+      call rn%exit_data()
+      call rp%exit_data()
+      !$acc exit data delete(rl, rn, rp)
+      call rl%destroy()
+      call rn%destroy()
+      call rp%destroy()
+   end subroutine test_calendar_year
+
+   subroutine test_calendar_year_bad(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 3, NY = 2
+      type(ocean_data_input_t) :: reader
+      type(hgrid_t) :: grid
+      character(len=*), parameter :: FN = "test_data_input_climcal_bad.nc", FOK = "test_data_input_climcal_ok.nc"
+      real(wp) :: f(NX, NY, 12), t_axis(12), fb(NX, NY, 2)
+      integer :: id, ierr
+
+      f = 1.0_wp
+      fb = 1.0_wp
+      ! two records on the same calendar day of different years: not one year of records
+      call write_2d_time_file(FN, NX, NY, 2, [10.0_wp*86400.0_wp, 375.0_wp*86400.0_wp], fb, &
+                              tunits="seconds since 0001-01-01 00:00:00")
+      call clim_month_file(FOK, NX, NY, f, t_axis)
+      grid = make_grid(NX, NY)
+      call reader%init()
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "two records a year apart are refused, nothing registered")
+      if (allocated(error)) return
+      ! the same axis with no units attribute: refused (an axis in days would pass as seconds)
+      call write_2d_time_file(FN, NX, NY, 2, [-5.0_wp*86400.0_wp, 100.0_wp*86400.0_wp], fb)
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "a file without time units is refused")
+      if (allocated(error)) return
+      ! a unit the reader does not know ("months since"): refused as well
+      call write_2d_time_file(FN, NX, NY, 2, [1.0_wp, 5.0_wp], fb, tunits="months since 2000-01-01")
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "an unrecognised time unit is refused")
+      if (allocated(error)) return
+      ! ... unless the caller states the scale: then the axis must lie in [0, 365 d) after it
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        t_scale=86400.0_wp, ierr=ierr)
+      call check(error, ierr == 0 .and. reader%nfields == 1, "an explicit t_scale replaces the unit")
+      if (allocated(error)) return
+      call reader%destroy()
+      call reader%init()
+      call write_2d_time_file(FN, NX, NY, 2, [10.0_wp, 400.0_wp], fb)
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        t_scale=86400.0_wp, ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "with t_scale an axis outside [0, 365 d) is refused")
+      if (allocated(error)) return
+      ! the plain-cyclic twin (clim_axis) refuses a two-year file too, and a missing unit
+      call ocean_data_input_register_2d(reader, FN, "field", grid, NX, NY, 1, 1, id, time_mode="cyclic", &
+                                        cycle_period=CLIM365_YEAR_SECONDS, clim_axis=.true., ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "clim_axis refuses a file without time units")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-13-01", &
+                                        ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "an impossible start date is refused")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="linear", &
+                                        clim_start_date="2000-01-01", ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "calendar mode needs the cyclic time mode")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="cyclic", &
+                                        cycle_period=1.0e7_wp, clim_start_date="2000-01-01", ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "calendar mode fixes the period at 365 days")
+      if (allocated(error)) return
+      ! after four refusals a good registration still gets slot 1
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
+                                        ierr=ierr)
+      call check(error, ierr == 0 .and. id == 1 .and. reader%nfields == 1, "a valid registration follows the refusals")
+      call reader%destroy()
+   end subroutine test_calendar_year_bad
+
+   subroutine compare_clim_files(error, fx, label, start_a, start_b, nreg_expect, t_off_x)
+      !! Register the reference climatology (`clim_month_file`, [0, 365 d)) and the file `fx` in the calendar-year
+      !! mode, the first on a clock starting `start_a`, the second on `start_b`, and require the same values at a
+      !! spread of model times. `nreg_expect` is the registration status expected for `fx` (0 = accepted).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: fx, label, start_a, start_b
+      integer, intent(in) :: nreg_expect
+      real(wp), intent(in), optional :: t_off_x
+      integer, parameter :: NX = 3, NY = 2
+      character(len=*), parameter :: FR = "test_data_input_climcal_ref.nc"
+      type(ocean_data_input_t) :: rr, rx
+      type(hgrid_t) :: grid
+      real(wp) :: f(NX, NY, 12), t_axis(12), d_ref(NX, NY), d_x(NX, NY), t
+      integer :: ir, ix, ierr, k
+
+      grid = make_grid(NX, NY)
+      call clim_month_file(FR, NX, NY, f, t_axis)
+      call rr%init()
+      call rx%init()
+      call ocean_data_input_register_2d(rr, FR, "field", grid, NX, NY, 1, 1, ir, clim_start_date=start_a, ierr=ierr)
+      call check(error, ierr == 0, label//": reference registers")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(rx, fx, "field", grid, NX, NY, 1, 1, ix, clim_start_date=start_b, &
+                                        t_offset=t_off_x, ierr=ierr)
+      call check(error, (ierr == 0) .eqv. (nreg_expect == 0), label//": registration status")
+      if (allocated(error)) return
+      if (nreg_expect == 0) then
+         !$acc enter data copyin(rr, rx)
+         call rr%enter_data()
+         call rx%enter_data()
+         do k = 0, 60
+            t = real(k, wp)*6.1_wp*86400.0_wp + 0.3_wp*86400.0_wp
+            call read_clim(rr, ir, t, NX, NY, d_ref)
+            call read_clim(rx, ix, t, NX, NY, d_x)
+            call check(error, maxval(abs(d_x - d_ref)) < 1.0e-9_wp, label//": same records at the same dates")
+            if (allocated(error)) exit
+         end do
+         call rr%exit_data()
+         call rx%exit_data()
+         !$acc exit data delete(rr, rx)
+      end if
+      call rr%destroy()
+      call rx%destroy()
+   end subroutine compare_clim_files
+
+   subroutine stamped_file(fname, y0, epoch_y, unit_s, tunits, calendar, two_years)
+      !! A monthly file with the values of `clim_month_file`, stamped at the middle of each calendar month of year
+      !! `y0` as `tunits` counts them from 1 January `epoch_y` (`unit_s` seconds per unit); `two_years` stamps 24
+      !! records (the same twelve in `y0` and `y0 + 1`).
+      character(len=*), intent(in) :: fname, tunits
+      integer, intent(in) :: y0, epoch_y
+      real(wp), intent(in) :: unit_s
+      character(len=*), intent(in), optional :: calendar
+      logical, intent(in), optional :: two_years
+      integer, parameter :: NX = 3, NY = 2
+      real(wp) :: f(NX, NY, 12), tref(12), f24(NX, NY, 24), t(24)
+      type(date_t) :: epoch, d0
+      integer :: m, k, nrec, y
+      logical :: two
+
+      two = .false.
+      if (present(two_years)) two = two_years
+      nrec = merge(24, 12, two)
+      call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
+      epoch = mk_date(epoch_y, 1, 1, 0, 0, 0.0_wp)
+      do k = 1, nrec
+         m = mod(k - 1, 12) + 1
+         y = y0 + (k - 1)/12
+         d0 = mk_date(y, m, 1, 0, 0, 0.0_wp)
+         t(k) = (date_to_seconds_since(d0, epoch) + 0.5_wp*real(days_of(y, m), wp)*86400.0_wp)/unit_s
+         f24(:, :, k) = f(:, :, m)
+      end do
+      call write_2d_time_file(fname, NX, NY, nrec, t(1:nrec), f24(:, :, 1:nrec), tunits=tunits, calendar=calendar)
+   end subroutine stamped_file
+
+   integer function days_of(y, m) result(nd)
+      integer, intent(in) :: y, m
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+      nd = MD(m)
+      if (m == 2 .and. ((mod(y, 4) == 0 .and. mod(y, 100) /= 0) .or. mod(y, 400) == 0)) nd = 29
+   end function days_of
+
+   subroutine test_calendar_year_axes(error)
+      !! A monthly file stamped in a calendar year (CF "days|hours since <date>", the usual layout) reads the same
+      !! records at the same model dates as the [0, 365 d) file; a wrapped (July-start) file is rotated; a noleap
+      !! file is folded; a two-year file is refused.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 3, NY = 2
+      character(len=*), parameter :: FX = "test_data_input_climcal_x.nc"
+      real(wp) :: f(NX, NY, 12), tref(12), fr(NX, NY, 12)
+      integer, parameter :: ROT(12) = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
+      integer :: m
+
+      ! the 1900 / leap-year case, on a leap clock and on a non-leap one
+      call stamped_file(FX, 2000, 1900, 86400.0_wp, "days since 1900-01-01 00:00:00")
+      call compare_clim_files(error, FX, "days since 1900, stamped 2000", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      call compare_clim_files(error, FX, "days since 1900, stamped 2000 (non-leap clock)", "2001-01-01", &
+                              "2001-01-01", 0)
+      if (allocated(error)) return
+      call stamped_file(FX, 2010, 2010, 3600.0_wp, "hours since 2010-01-01 00:00:00")
+      call compare_clim_files(error, FX, "hours since 2010", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      ! a file that starts in July: stamps July 2001 .. June 2002, rotated to start at its earliest record
+      call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
+      do m = 1, 12
+         fr(:, :, m) = f(:, :, ROT(m))
+      end do
+      call write_2d_time_file(FX, NX, NY, 12, [(tref(ROT(m)) + merge(0.0_wp, 365.0_wp*86400.0_wp, m <= 6), m=1, 12)], &
+                              fr, tunits="seconds since 2001-01-01 00:00:00")
+      call compare_clim_files(error, FX, "a July-start file", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      ! calendar = noleap folds by 365-day years (epoch year 1, stamped year 2000)
+      call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
+      call write_2d_time_file(FX, NX, NY, 12, tref/86400.0_wp + 1999.0_wp*365.0_wp, f, &
+                              tunits="days since 0001-01-01 00:00:00", calendar="noleap")
+      call compare_clim_files(error, FX, "noleap file", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      ! two years of records
+      call stamped_file(FX, 2000, 1900, 86400.0_wp, "days since 1900-01-01 00:00:00", two_years=.true.)
+      call compare_clim_files(error, FX, "two years", "2000-01-01", "2000-01-01", 1)
+   end subroutine test_calendar_year_axes
+
+   subroutine test_calendar_year_offset(error)
+      !! `t_offset` in the calendar-year mode (the file axis is `clim + t_offset`), and a negative model time (the
+      !! previous year's date maps like the same date a year on).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 3, NY = 2
+      character(len=*), parameter :: FX = "test_data_input_climcal_x.nc"
+      type(ocean_data_input_t) :: r
+      type(hgrid_t) :: grid
+      real(wp) :: f(NX, NY, 12), tref(12), d1(NX, NY), d2(NX, NY)
+      real(wp), parameter :: DAY = 86400.0_wp
+      integer :: id, ierr
+
+      call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
+      call write_2d_time_file(FX, NX, NY, 12, tref + 10.0_wp*DAY, f, tunits="seconds since 0001-01-01 00:00:00")
+      call compare_clim_files(error, FX, "t_offset = 10 d", "2000-01-01", "2000-01-01", 0, t_off_x=10.0_wp*DAY)
+      if (allocated(error)) return
+      grid = make_grid(NX, NY)
+      call r%init()
+      call ocean_data_input_register_2d(r, "test_data_input_climcal_ref.nc", "field", grid, NX, NY, 1, 1, id, &
+                                        clim_start_date="2001-01-01", ierr=ierr)
+      call check(error, ierr == 0, "registers")
+      if (allocated(error)) return
+      !$acc enter data copyin(r)
+      call r%enter_data()
+      ! 2001 starts on a non-leap clock: -20 d is 12 December 2000 (a leap December), 345 d is 12 December 2001
+      call read_clim(r, id, -20.0_wp*DAY, NX, NY, d1)
+      call read_clim(r, id, 345.0_wp*DAY, NX, NY, d2)
+      call check(error, maxval(abs(d1 - d2)) < 1.0e-12_wp .and. all(d1 > 0.0_wp), &
+                 "a negative model time maps into the previous year")
+      call r%exit_data()
+      !$acc exit data delete(r)
+      call r%destroy()
+   end subroutine test_calendar_year_offset
 
 end module test_ocean_data_input

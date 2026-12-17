@@ -16,15 +16,15 @@ module rdb_wombatlite
    !! refused). In order: light sweep and carbonate system from the START-of-step pools, the air-sea gas fluxes from
    !! the same surface state (`gas_exchange`), `nint(dt/dt_npzd)` ecosystem sub-steps with both held fixed, dFe
    !! floor, sinking speeds and sediment (`sinking`, see `rdb_wombatlite_sink`), the gas deposit into the first live
-   !! layer, and last (`runoff_loads`, `virtual_flux`) the load deposit of `rdb_wombatlite_inputs`. With `co2_file`
-   !! the series value at the middle of the forcing window the call consumes replaces the constant `xco2`. Law,
-   !! timing, interval-mean inputs and the parity differences (thin-layer cap, pressure and O2 constants):
-   !! `rdb_wombatlite_gasex`; its wind, ice and pressure: `ocean_wombatlite_gas_inputs`. Differences from the
-   !! reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the source sees the thicknesses AFTER the
-   !! fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net`; the
-   !! boundary-layer depth is `epbl%mld`, else the KPP depth (neither: refused at configure). Adapted from
-   !! WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
-   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! layer, then (`runoff_loads`, `virtual_flux`) the load deposit of `rdb_wombatlite_inputs` and last
+   !! (`dust_file`) the dust iron deposit into `fe`. With `co2_file` the series value at the middle of the forcing
+   !! window the call consumes replaces the constant `xco2`. Law, timing, interval-mean inputs and the parity
+   !! differences (thin-layer cap, pressure and O2 constants): `rdb_wombatlite_gasex`; its wind, ice and pressure:
+   !! `ocean_wombatlite_gas_inputs`. Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not
+   !! computed; the source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
+   !! Manizza et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`, else the KPP depth (neither:
+   !! refused at configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers,
+   !! CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
@@ -38,7 +38,8 @@ module rdb_wombatlite
 #ifndef RDB_NO_NETCDF
    use rdb_wombatlite_gasex, only: wl_gasex_inputs_impl
 #endif
-   use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, wl_co2_interp
+   use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, wl_co2_interp, &
+                                    wl_dust_deposit_impl, wl_dust_count_nonfinite
    use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
    use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
    use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
@@ -371,8 +372,50 @@ contains
       if (wl%runoff_loads .or. wl%virtual_flux) then
          call wombatlite_loads_deposit(grid, ms, wl, dt, sf)
       end if
+      ! Dust iron: the window mean of the steps' flux, deposited into the first live layer after the loads.
+      if (wl%dust) call wombatlite_dust_deposit(grid, ms, wl, dt)
       call profiler_stop("ocean_wombatlite_source")
    end subroutine ocean_wombatlite_source
+
+   subroutine wombatlite_dust_deposit(grid, ms, wl, dt)
+      !! Deposit the window-mean dust flux `wl%dust_acc` (filled step by step by `rdb_wombatlite_dust ::
+      !! wombatlite_dust_apply`) into `fe` of the first live layer, keep it as `wl%ld_fe`, and open the next window.
+      !! A non-finite mean on any rank stops every rank (rank-uniform verdict) before anything is deposited. An EMPTY
+      !! window (no step folded since the last deposit) is a stop too, unlike the surface loads, which fold the current
+      !! value: dust exists only with the engine's reader, so an empty window is a wiring bug, not a missing input.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      integer :: nx, ny, nz, ng, nfail
+      real(wp) :: nfail_glob
+
+      if (.not. allocated(wl%dust_acc)) then
+         call error_ring_push("ocean_wombatlite_source: dust on but its work fields are missing")
+         error stop "ocean_wombatlite_source: dust on but its work fields are missing"
+      end if
+      if (wl%dust_n_acc <= 0.0_wp) then
+         call error_ring_push("ocean_wombatlite_source: dust on but no step of the window was folded")
+         error stop "ocean_wombatlite_source: dust on but no step of the window was folded"
+      end if
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      ng = grid%nghost
+      call wl_dust_count_nonfinite(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%dust_acc, nfail)
+      call halo_allreduce_max(real(nfail, wp), nfail_glob)
+      if (nfail_glob > 0.0_wp) then
+         call error_ring_push("ocean_wombatlite_source: non-finite dust flux")
+         call global_logger%error("ocean_wombatlite_source: the dust flux is not finite on at least one wet cell "// &
+                                  "(a NaN or fill value in dust_file, or a non-finite open-water fraction)")
+         error stop "ocean_wombatlite_source: non-finite dust flux"
+      end if
+      call wl_dust_deposit_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, dt, wl%p%Rho_0, &
+                                ms%h_layer, ms%k_top, wl%dust_acc, wl%ld_fe, ms%tracers(wl%idx(WL_FE))%c)
+      call wl_fill2d_impl(nx, ny, 0.0_wp, wl%dust_acc)
+      wl%dust_t_acc = 0.0_wp
+      wl%dust_n_acc = 0.0_wp
+   end subroutine wombatlite_dust_deposit
 
    subroutine wombatlite_loads_deposit(grid, ms, wl, dt, sf)
       !! Assemble the four load fluxes (`wl%ld_no3 ld_det ld_dic ld_alk`) from the window-mean liquid runoff and the
