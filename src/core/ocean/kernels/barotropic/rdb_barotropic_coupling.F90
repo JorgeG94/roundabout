@@ -10,7 +10,8 @@ module rdb_barotropic_coupling
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
+   use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, &
+                                       local_BT_cont_v_type
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_coriolis_adv, only: coriolis_adv_t
    use rdb_ocean_pressure_force, only: ocean_pressure_force_t, OPGF_VARIANT_FV_MOM6, &
@@ -92,10 +93,8 @@ contains
          !! those are `(1,1,1)` placeholders, and indexing one inside `do concurrent` faults under
          !! `mem:separate`.
 
-      integer :: i, j, k, nx, ny, nz, nx_face, ny_face, il, ir, jl, jr
+      integer :: nx, ny, nz, nx_face, ny_face
       logical :: use_upstream, use_open
-      real(wp) :: total_h, hu_sum, h_face_sum, h_face, hv_sum
-      real(wp) :: href_l, href_r, e_prev
       integer :: scheme
 
       nx = grid%nx_total
@@ -117,12 +116,44 @@ contains
       ! that found it.
       scheme = merge(bt_work%frhat_scheme, FRHAT_ARITHMETIC, use_open)
 
+      if (use_open) then
+         call bc_derive_bt_impl(nx, ny, nz, nx_face, ny_face, use_upstream, use_open, scheme, &
+                                ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+                                metrics%open_u, metrics%open_v, bt_work%bt_H_ref, &
+                                bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt)
+      else
+         ! `open_*` are `(1,1,1)` placeholders here: the face velocities
+         ! stand in (right shape, mapped, `intent(in)`, never indexed).
+         call bc_derive_bt_impl(nx, ny, nz, nx_face, ny_face, use_upstream, use_open, scheme, &
+                                ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, &
+                                ms%u_face_x_layer, ms%v_face_y_layer, bt_work%bt_H_ref, &
+                                bt_work%bt_eta, bt_work%bt_ubt, bt_work%bt_vbt)
+      end if
+   end subroutine derive_bt_from_layers
+
+   pure subroutine bc_derive_bt_impl(nx, ny, nz, nx_face, ny_face, use_upstream, use_open, scheme, &
+                                     h_layer, u_face_x_layer, v_face_y_layer, open_u, open_v, &
+                                     bt_H_ref, bt_eta, bt_ubt, bt_vbt)
+      !! Flat explicit-shape impl of `derive_bt_from_layers`: `bt_eta`, `bt_ubt`, `bt_vbt`.
+      !! `open_u`/`open_v` are indexed only when `use_open`.
+      integer, intent(in) :: nx, ny, nz, nx_face, ny_face
+      logical, intent(in) :: use_upstream, use_open
+      integer, intent(in) :: scheme
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: u_face_x_layer(nx_face, ny, nz), v_face_y_layer(nx, ny_face, nz)
+      real(wp), intent(in) :: open_u(nx_face, ny, nz), open_v(nx, ny_face, nz)
+      real(wp), intent(in) :: bt_H_ref(nx, ny)
+      real(wp), intent(inout) :: bt_eta(nx, ny), bt_ubt(nx_face, ny), bt_vbt(nx, ny_face)
+      integer :: i, j, k, il, ir, jl, jr
+      real(wp) :: total_h, hu_sum, h_face_sum, h_face, hv_sum
+      real(wp) :: href_l, href_r, e_prev
+
       do concurrent(j=1:ny, i=1:nx) local(k, total_h)
          total_h = 0.0_wp
          do k = 1, nz
-            total_h = total_h + ms%h_layer(i, j, k)
+            total_h = total_h + h_layer(i, j, k)
          end do
-         bt_work%bt_eta(i, j) = total_h - bt_work%bt_H_ref(i, j)
+         bt_eta(i, j) = total_h - bt_H_ref(i, j)
       end do
 
       ! `il`/`ir` are the two columns a u-face abuts (equal at a wall, where
@@ -135,30 +166,30 @@ contains
             local(k, il, ir, href_l, href_r, e_prev, hu_sum, h_face_sum, h_face)
             il = max(1, i - 1)
             ir = min(nx, i)
-            href_l = bt_work%bt_H_ref(il, j)
-            href_r = bt_work%bt_H_ref(ir, j)
+            href_l = bt_H_ref(il, j)
+            href_r = bt_H_ref(ir, j)
             e_prev = -0.5_wp*(href_l + href_r)
             hu_sum = 0.0_wp
             h_face_sum = 0.0_wp
             do k = 1, nz
                if (use_upstream .and. i > 1 .and. i < nx_face) then
-                  if (ms%u_face_x_layer(i, j, k) >= 0.0_wp) then
-                     h_face = ms%h_layer(i - 1, j, k)
+                  if (u_face_x_layer(i, j, k) >= 0.0_wp) then
+                     h_face = h_layer(i - 1, j, k)
                   else
-                     h_face = ms%h_layer(i, j, k)
+                     h_face = h_layer(i, j, k)
                   end if
                else
-                  call frhat_h_face_step(ms%h_layer(il, j, k), ms%h_layer(ir, j, k), &
+                  call frhat_h_face_step(h_layer(il, j, k), h_layer(ir, j, k), &
                                          href_l, href_r, scheme, e_prev, h_face)
                end if
-               h_face = h_face*metrics%open_u(i, j, k)
-               hu_sum = hu_sum + ms%u_face_x_layer(i, j, k)*h_face
+               h_face = h_face*open_u(i, j, k)
+               hu_sum = hu_sum + u_face_x_layer(i, j, k)*h_face
                h_face_sum = h_face_sum + h_face
             end do
             if (h_face_sum > 0.0_wp) then
-               bt_work%bt_ubt(i, j) = hu_sum/h_face_sum
+               bt_ubt(i, j) = hu_sum/h_face_sum
             else
-               bt_work%bt_ubt(i, j) = 0.0_wp
+               bt_ubt(i, j) = 0.0_wp
             end if
          end do
       else
@@ -166,29 +197,29 @@ contains
             local(k, il, ir, href_l, href_r, e_prev, hu_sum, h_face_sum, h_face)
             il = max(1, i - 1)
             ir = min(nx, i)
-            href_l = bt_work%bt_H_ref(il, j)
-            href_r = bt_work%bt_H_ref(ir, j)
+            href_l = bt_H_ref(il, j)
+            href_r = bt_H_ref(ir, j)
             e_prev = -0.5_wp*(href_l + href_r)
             hu_sum = 0.0_wp
             h_face_sum = 0.0_wp
             do k = 1, nz
                if (use_upstream .and. i > 1 .and. i < nx_face) then
-                  if (ms%u_face_x_layer(i, j, k) >= 0.0_wp) then
-                     h_face = ms%h_layer(i - 1, j, k)
+                  if (u_face_x_layer(i, j, k) >= 0.0_wp) then
+                     h_face = h_layer(i - 1, j, k)
                   else
-                     h_face = ms%h_layer(i, j, k)
+                     h_face = h_layer(i, j, k)
                   end if
                else
-                  call frhat_h_face_step(ms%h_layer(il, j, k), ms%h_layer(ir, j, k), &
+                  call frhat_h_face_step(h_layer(il, j, k), h_layer(ir, j, k), &
                                          href_l, href_r, scheme, e_prev, h_face)
                end if
-               hu_sum = hu_sum + ms%u_face_x_layer(i, j, k)*h_face
+               hu_sum = hu_sum + u_face_x_layer(i, j, k)*h_face
                h_face_sum = h_face_sum + h_face
             end do
             if (h_face_sum > 0.0_wp) then
-               bt_work%bt_ubt(i, j) = hu_sum/h_face_sum
+               bt_ubt(i, j) = hu_sum/h_face_sum
             else
-               bt_work%bt_ubt(i, j) = 0.0_wp
+               bt_ubt(i, j) = 0.0_wp
             end if
          end do
       end if
@@ -198,30 +229,30 @@ contains
             local(k, jl, jr, href_l, href_r, e_prev, hv_sum, h_face_sum, h_face)
             jl = max(1, j - 1)
             jr = min(ny, j)
-            href_l = bt_work%bt_H_ref(i, jl)
-            href_r = bt_work%bt_H_ref(i, jr)
+            href_l = bt_H_ref(i, jl)
+            href_r = bt_H_ref(i, jr)
             e_prev = -0.5_wp*(href_l + href_r)
             hv_sum = 0.0_wp
             h_face_sum = 0.0_wp
             do k = 1, nz
                if (use_upstream .and. j > 1 .and. j < ny_face) then
-                  if (ms%v_face_y_layer(i, j, k) >= 0.0_wp) then
-                     h_face = ms%h_layer(i, j - 1, k)
+                  if (v_face_y_layer(i, j, k) >= 0.0_wp) then
+                     h_face = h_layer(i, j - 1, k)
                   else
-                     h_face = ms%h_layer(i, j, k)
+                     h_face = h_layer(i, j, k)
                   end if
                else
-                  call frhat_h_face_step(ms%h_layer(i, jl, k), ms%h_layer(i, jr, k), &
+                  call frhat_h_face_step(h_layer(i, jl, k), h_layer(i, jr, k), &
                                          href_l, href_r, scheme, e_prev, h_face)
                end if
-               h_face = h_face*metrics%open_v(i, j, k)
-               hv_sum = hv_sum + ms%v_face_y_layer(i, j, k)*h_face
+               h_face = h_face*open_v(i, j, k)
+               hv_sum = hv_sum + v_face_y_layer(i, j, k)*h_face
                h_face_sum = h_face_sum + h_face
             end do
             if (h_face_sum > 0.0_wp) then
-               bt_work%bt_vbt(i, j) = hv_sum/h_face_sum
+               bt_vbt(i, j) = hv_sum/h_face_sum
             else
-               bt_work%bt_vbt(i, j) = 0.0_wp
+               bt_vbt(i, j) = 0.0_wp
             end if
          end do
       else
@@ -229,33 +260,33 @@ contains
             local(k, jl, jr, href_l, href_r, e_prev, hv_sum, h_face_sum, h_face)
             jl = max(1, j - 1)
             jr = min(ny, j)
-            href_l = bt_work%bt_H_ref(i, jl)
-            href_r = bt_work%bt_H_ref(i, jr)
+            href_l = bt_H_ref(i, jl)
+            href_r = bt_H_ref(i, jr)
             e_prev = -0.5_wp*(href_l + href_r)
             hv_sum = 0.0_wp
             h_face_sum = 0.0_wp
             do k = 1, nz
                if (use_upstream .and. j > 1 .and. j < ny_face) then
-                  if (ms%v_face_y_layer(i, j, k) >= 0.0_wp) then
-                     h_face = ms%h_layer(i, j - 1, k)
+                  if (v_face_y_layer(i, j, k) >= 0.0_wp) then
+                     h_face = h_layer(i, j - 1, k)
                   else
-                     h_face = ms%h_layer(i, j, k)
+                     h_face = h_layer(i, j, k)
                   end if
                else
-                  call frhat_h_face_step(ms%h_layer(i, jl, k), ms%h_layer(i, jr, k), &
+                  call frhat_h_face_step(h_layer(i, jl, k), h_layer(i, jr, k), &
                                          href_l, href_r, scheme, e_prev, h_face)
                end if
-               hv_sum = hv_sum + ms%v_face_y_layer(i, j, k)*h_face
+               hv_sum = hv_sum + v_face_y_layer(i, j, k)*h_face
                h_face_sum = h_face_sum + h_face
             end do
             if (h_face_sum > 0.0_wp) then
-               bt_work%bt_vbt(i, j) = hv_sum/h_face_sum
+               bt_vbt(i, j) = hv_sum/h_face_sum
             else
-               bt_work%bt_vbt(i, j) = 0.0_wp
+               bt_vbt(i, j) = 0.0_wp
             end if
          end do
       end if
-   end subroutine derive_bt_from_layers
+   end subroutine bc_derive_bt_impl
 
    pure subroutine compute_h_face_upstream(grid, bt_work, ms, metrics)
       !! Per-face upstream column-sum thickness `h_face_up_x/y(I,j) =
@@ -277,8 +308,7 @@ contains
          !! `h_face_upstream_open_impl`: the full-column sum would make the barotropic transport
          !! disagree with the renormalised layer transports by up to ~2 at a staircase face.
 
-      integer :: i, j, k, nx, ny, nz, nx_face, ny_face
-      real(wp) :: h_sum, h_k
+      integer :: nx, ny, nz, nx_face, ny_face
 
       if (.not. bt_work%use_upstream_h_face) return
 
@@ -318,22 +348,36 @@ contains
          return
       end if
 
+      call bc_h_face_up_impl(nx, ny, nz, nx_face, ny_face, ms%h_layer, ms%u_face_x_layer, &
+                             ms%v_face_y_layer, bt_work%h_face_up_x, bt_work%h_face_up_y)
+   end subroutine compute_h_face_upstream
+
+   pure subroutine bc_h_face_up_impl(nx, ny, nz, nx_face, ny_face, h_layer, u_face_x_layer, &
+                                     v_face_y_layer, h_face_up_x, h_face_up_y)
+      !! Flat explicit-shape impl of `compute_h_face_upstream`'s full-column (default) branch.
+      integer, intent(in) :: nx, ny, nz, nx_face, ny_face
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: u_face_x_layer(nx_face, ny, nz), v_face_y_layer(nx, ny_face, nz)
+      real(wp), intent(inout) :: h_face_up_x(nx_face, ny), h_face_up_y(nx, ny_face)
+      integer :: i, j, k
+      real(wp) :: h_sum, h_k
+
       ! East-face: upstream pick from u_face_x_layer sign.
       do concurrent(j=1:ny, i=1:nx_face) local(k, h_sum, h_k)
          h_sum = 0.0_wp
          do k = 1, nz
             if (i == 1) then
-               h_k = ms%h_layer(1, j, k)
+               h_k = h_layer(1, j, k)
             else if (i == nx_face) then
-               h_k = ms%h_layer(nx, j, k)
-            else if (ms%u_face_x_layer(i, j, k) >= 0.0_wp) then
-               h_k = ms%h_layer(i - 1, j, k)
+               h_k = h_layer(nx, j, k)
+            else if (u_face_x_layer(i, j, k) >= 0.0_wp) then
+               h_k = h_layer(i - 1, j, k)
             else
-               h_k = ms%h_layer(i, j, k)
+               h_k = h_layer(i, j, k)
             end if
             h_sum = h_sum + h_k
          end do
-         bt_work%h_face_up_x(i, j) = h_sum
+         h_face_up_x(i, j) = h_sum
       end do
 
       ! North-face: upstream pick from v_face_y_layer sign.
@@ -341,19 +385,19 @@ contains
          h_sum = 0.0_wp
          do k = 1, nz
             if (j == 1) then
-               h_k = ms%h_layer(i, 1, k)
+               h_k = h_layer(i, 1, k)
             else if (j == ny_face) then
-               h_k = ms%h_layer(i, ny, k)
-            else if (ms%v_face_y_layer(i, j, k) >= 0.0_wp) then
-               h_k = ms%h_layer(i, j - 1, k)
+               h_k = h_layer(i, ny, k)
+            else if (v_face_y_layer(i, j, k) >= 0.0_wp) then
+               h_k = h_layer(i, j - 1, k)
             else
-               h_k = ms%h_layer(i, j, k)
+               h_k = h_layer(i, j, k)
             end if
             h_sum = h_sum + h_k
          end do
-         bt_work%h_face_up_y(i, j) = h_sum
+         h_face_up_y(i, j) = h_sum
       end do
-   end subroutine compute_h_face_upstream
+   end subroutine bc_h_face_up_impl
 
    pure subroutine h_face_upstream_open_impl(nx, ny, nz, use_por, h_layer, &
                                              u_face, v_face, open_u, open_v, &
@@ -448,7 +492,7 @@ contains
       type(ocean_surface_stress_t), intent(in) :: ss
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nu, nv, nx, ny, nz
+      integer :: nu, nv, nx, ny, nz
 
       nu = size(bt_work%F_slow_u, 1)
       nv = size(bt_work%F_slow_v, 2)
@@ -456,21 +500,39 @@ contains
       ny = size(bt_work%F_slow_u, 2)
       nz = ms%nz_ml
 
+      call bc_sum_slow_impl(nu, nv, nx, ny, nz, pgf%dpdx_face%data, cor%pv_flux_x%data, &
+                            hv%du_visc%data, bd%du_drag%data, ss%du_stress%data, &
+                            pgf%dpdy_face%data, cor%pv_flux_y%data, hv%dv_visc%data, &
+                            bd%dv_drag%data, ss%dv_stress%data, bt_work%F_slow_u, bt_work%F_slow_v)
+   end subroutine sum_slow_tendencies_into_F_slow
+
+   pure subroutine bc_sum_slow_impl(nu, nv, nx, ny, nz, dpdx_face, pv_flux_x, du_visc, du_drag, &
+                                    du_stress, dpdy_face, pv_flux_y, dv_visc, dv_drag, dv_stress, &
+                                    F_slow_u, F_slow_v)
+      !! Flat explicit-shape impl of `sum_slow_tendencies_into_F_slow`.
+      integer, intent(in) :: nu, nv, nx, ny, nz
+      real(wp), intent(in) :: dpdx_face(nu, ny, nz), pv_flux_x(nu, ny, nz), du_visc(nu, ny, nz)
+      real(wp), intent(in) :: du_drag(nu, ny, nz), du_stress(nu, ny, nz)
+      real(wp), intent(in) :: dpdy_face(nx, nv, nz), pv_flux_y(nx, nv, nz), dv_visc(nx, nv, nz)
+      real(wp), intent(in) :: dv_drag(nx, nv, nz), dv_stress(nx, nv, nz)
+      real(wp), intent(inout) :: F_slow_u(nu, ny, nz), F_slow_v(nx, nv, nz)
+      integer :: i, j, k
+
       do concurrent(k=1:nz, j=1:ny, i=1:nu)
-         bt_work%F_slow_u(i, j, k) = pgf%dpdx_face%data(i, j, k) + &
-                                     cor%pv_flux_x%data(i, j, k) + &
-                                     hv%du_visc%data(i, j, k) + &
-                                     bd%du_drag%data(i, j, k) + &
-                                     ss%du_stress%data(i, j, k)
+         F_slow_u(i, j, k) = dpdx_face(i, j, k) + &
+                                     pv_flux_x(i, j, k) + &
+                                     du_visc(i, j, k) + &
+                                     du_drag(i, j, k) + &
+                                     du_stress(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:nv, i=1:nx)
-         bt_work%F_slow_v(i, j, k) = pgf%dpdy_face%data(i, j, k) + &
-                                     cor%pv_flux_y%data(i, j, k) + &
-                                     hv%dv_visc%data(i, j, k) + &
-                                     bd%dv_drag%data(i, j, k) + &
-                                     ss%dv_stress%data(i, j, k)
+         F_slow_v(i, j, k) = dpdy_face(i, j, k) + &
+                                     pv_flux_y(i, j, k) + &
+                                     dv_visc(i, j, k) + &
+                                     dv_drag(i, j, k) + &
+                                     dv_stress(i, j, k)
       end do
-   end subroutine sum_slow_tendencies_into_F_slow
+   end subroutine bc_sum_slow_impl
 
    pure subroutine add_top_drag_into_F_slow(bt_work, td, ms)
       !! Add the ice-shelf top-drag tendency into the already-summed slow forcing. It is kept out of
@@ -486,7 +548,7 @@ contains
       type(ocean_top_drag_t), intent(in) :: td
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nu, nv, nx, ny, nz
+      integer :: nu, nv, nx, ny, nz
 
       if (.not. td%enable) return
 
@@ -496,15 +558,26 @@ contains
       ny = size(bt_work%F_slow_u, 2)
       nz = ms%nz_ml
 
+      call bc_add_top_drag_impl(nu, nv, nx, ny, nz, td%du_drag%data, td%dv_drag%data, &
+                                bt_work%F_slow_u, bt_work%F_slow_v)
+   end subroutine add_top_drag_into_F_slow
+
+   pure subroutine bc_add_top_drag_impl(nu, nv, nx, ny, nz, du_drag, dv_drag, F_slow_u, F_slow_v)
+      !! Flat explicit-shape impl of `add_top_drag_into_F_slow`.
+      integer, intent(in) :: nu, nv, nx, ny, nz
+      real(wp), intent(in) :: du_drag(nu, ny, nz), dv_drag(nx, nv, nz)
+      real(wp), intent(inout) :: F_slow_u(nu, ny, nz), F_slow_v(nx, nv, nz)
+      integer :: i, j, k
+
       do concurrent(k=1:nz, j=1:ny, i=1:nu)
-         bt_work%F_slow_u(i, j, k) = bt_work%F_slow_u(i, j, k) + &
-                                     td%du_drag%data(i, j, k)
+         F_slow_u(i, j, k) = F_slow_u(i, j, k) + &
+                                     du_drag(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:nv, i=1:nx)
-         bt_work%F_slow_v(i, j, k) = bt_work%F_slow_v(i, j, k) + &
-                                     td%dv_drag%data(i, j, k)
+         F_slow_v(i, j, k) = F_slow_v(i, j, k) + &
+                                     dv_drag(i, j, k)
       end do
-   end subroutine add_top_drag_into_F_slow
+   end subroutine bc_add_top_drag_impl
 
    pure subroutine subtract_fast_cor_ref(grid, metrics, bt_work, f_corner, &
                                          bc_w, bc_e, bc_s, bc_n, &
@@ -528,9 +601,7 @@ contains
       logical, intent(in) :: has_w, has_e, has_s, has_n
          !! Physical-edge flags (.false. at an MPI seam).
 
-      integer :: i, j, nx, ny
-      real(wp) :: zeta_at_u, f_at_u, v_at_u, ke_grad_x
-      real(wp) :: zeta_at_v, f_at_v, u_at_v, ke_grad_y
+      integer :: nx, ny
       real(wp) :: w_nl
          !! Mirror of the substep's live-nonlinear weight
          !! (`bt_work%substep_zeta_ke`): the reference MUST subtract
@@ -542,78 +613,108 @@ contains
       ny = grid%ny_total
       w_nl = merge(1.0_wp, 0.0_wp, bt_work%substep_zeta_ke)
 
+      call bc_sub_cor_ref_impl(nx, ny, grid%nghost, grid%nx_phys, grid%ny_phys, bc_w, bc_e, bc_s, &
+                               bc_n, has_w, has_e, has_s, has_n, w_nl, f_corner, metrics%dyCv, &
+                               metrics%dxCu, metrics%iareaBu, metrics%iareaT, metrics%areaCu, &
+                               metrics%areaCv, metrics%idxCu, metrics%idyCv, bt_work%cor_ref_u, &
+                               bt_work%cor_ref_v, bt_work%bt_zeta_corner, bt_work%bt_ke_centre, &
+                               bt_work%F_bt_u_fast, bt_work%F_bt_v_fast)
+   end subroutine subtract_fast_cor_ref
+
+   pure subroutine bc_sub_cor_ref_impl(nx, ny, nghost, nx_phys, ny_phys, bc_w, bc_e, bc_s, bc_n, &
+                                       has_w, has_e, has_s, has_n, w_nl, f_corner, dyCv, dxCu, &
+                                       iareaBu, iareaT, areaCu, areaCv, idxCu, idyCv, cor_ref_u, &
+                                       cor_ref_v, bt_zeta_corner, bt_ke_centre, F_bt_u_fast, &
+                                       F_bt_v_fast)
+      !! Flat explicit-shape impl of `subtract_fast_cor_ref`: corner ζ, centre KE, then the u- and
+      !! v-face reference subtraction.
+      integer, intent(in) :: nx, ny, nghost, nx_phys, ny_phys
+      integer, intent(in) :: bc_w, bc_e, bc_s, bc_n
+      logical, intent(in) :: has_w, has_e, has_s, has_n
+      real(wp), intent(in) :: w_nl
+      real(wp), intent(in) :: f_corner(nx + 1, ny + 1), dyCv(nx, ny + 1), dxCu(nx + 1, ny)
+      real(wp), intent(in) :: iareaBu(nx + 1, ny + 1), iareaT(nx, ny)
+      real(wp), intent(in) :: areaCu(nx + 1, ny), areaCv(nx, ny + 1)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1)
+      real(wp), intent(in) :: cor_ref_u(nx + 1, ny), cor_ref_v(nx, ny + 1)
+      real(wp), intent(inout) :: bt_zeta_corner(nx + 1, ny + 1), bt_ke_centre(nx, ny)
+      real(wp), intent(inout) :: F_bt_u_fast(nx + 1, ny), F_bt_v_fast(nx, ny + 1)
+      integer :: i, j
+      real(wp) :: zeta_at_u, f_at_u, v_at_u, ke_grad_x
+      real(wp) :: zeta_at_v, f_at_v, u_at_v, ke_grad_y
+
       ! ---- ζ at corners from the stage-entry bt state (substep Pass-1
       ! formula + closure).  Corner ring + physical-wall lines → 0.
       do concurrent(j=1:ny + 1, i=1:nx + 1)
          if (i >= 2 .and. i <= nx .and. j >= 2 .and. j <= ny) then
-            bt_work%bt_zeta_corner(i, j) = &
-               ((bt_work%cor_ref_v(i, j)*metrics%dyCv(i, j) &
-                 - bt_work%cor_ref_v(i - 1, j)*metrics%dyCv(i - 1, j)) - &
-                (bt_work%cor_ref_u(i, j)*metrics%dxCu(i, j) &
-                 - bt_work%cor_ref_u(i, j - 1)*metrics%dxCu(i, j - 1)))* &
-               metrics%iareaBu(i, j)
+            bt_zeta_corner(i, j) = &
+               ((cor_ref_v(i, j)*dyCv(i, j) &
+                 - cor_ref_v(i - 1, j)*dyCv(i - 1, j)) - &
+                (cor_ref_u(i, j)*dxCu(i, j) &
+                 - cor_ref_u(i, j - 1)*dxCu(i, j - 1)))* &
+               iareaBu(i, j)
          else
-            bt_work%bt_zeta_corner(i, j) = 0.0_wp
+            bt_zeta_corner(i, j) = 0.0_wp
          end if
-         if (bc_w /= OBC_PERIODIC .and. has_w .and. i == grid%nghost + 1) then
-            bt_work%bt_zeta_corner(i, j) = 0.0_wp
+         if (bc_w /= OBC_PERIODIC .and. has_w .and. i == nghost + 1) then
+            bt_zeta_corner(i, j) = 0.0_wp
          end if
-         if (bc_e /= OBC_PERIODIC .and. has_e .and. i == grid%nghost + grid%nx_phys + 1) then
-            bt_work%bt_zeta_corner(i, j) = 0.0_wp
+         if (bc_e /= OBC_PERIODIC .and. has_e .and. i == nghost + nx_phys + 1) then
+            bt_zeta_corner(i, j) = 0.0_wp
          end if
-         if (bc_s /= OBC_PERIODIC .and. has_s .and. j == grid%nghost + 1) then
-            bt_work%bt_zeta_corner(i, j) = 0.0_wp
+         if (bc_s /= OBC_PERIODIC .and. has_s .and. j == nghost + 1) then
+            bt_zeta_corner(i, j) = 0.0_wp
          end if
          ! The tripolar fold line is a seam (interior corners), not a wall.
          if (bc_n /= OBC_PERIODIC .and. bc_n /= OBC_TRIPOLAR_FOLD .and. has_n .and. &
-             j == grid%nghost + grid%ny_phys + 1) then
-            bt_work%bt_zeta_corner(i, j) = 0.0_wp
+             j == nghost + ny_phys + 1) then
+            bt_zeta_corner(i, j) = 0.0_wp
          end if
       end do
 
       ! ---- KE at centres (substep Pass-1 formula). ----
       do concurrent(j=1:ny, i=1:nx)
-         bt_work%bt_ke_centre(i, j) = 0.25_wp*metrics%iareaT(i, j)*( &
-                                      metrics%areaCu(i, j)*bt_work%cor_ref_u(i, j)**2 + &
-                                      metrics%areaCu(i + 1, j)*bt_work%cor_ref_u(i + 1, j)**2 + &
-                                      metrics%areaCv(i, j)*bt_work%cor_ref_v(i, j)**2 + &
-                                      metrics%areaCv(i, j + 1)*bt_work%cor_ref_v(i, j + 1)**2)
+         bt_ke_centre(i, j) = 0.25_wp*iareaT(i, j)*( &
+                                      areaCu(i, j)*cor_ref_u(i, j)**2 + &
+                                      areaCu(i + 1, j)*cor_ref_u(i + 1, j)**2 + &
+                                      areaCv(i, j)*cor_ref_v(i, j)**2 + &
+                                      areaCv(i, j + 1)*cor_ref_v(i, j + 1)**2)
       end do
 
       ! ---- Subtract the u-face reference (substep Pass-2b operand). ----
       do concurrent(j=1:ny, i=2:nx) local(zeta_at_u, f_at_u, v_at_u, ke_grad_x)
-         zeta_at_u = w_nl*0.5_wp*(bt_work%bt_zeta_corner(i, j) + bt_work%bt_zeta_corner(i, j + 1))
+         zeta_at_u = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i, j + 1))
          f_at_u = 0.5_wp*(f_corner(i, j) + f_corner(i, j + 1))
          if (j > 1 .and. j < ny) then
-            v_at_u = 0.25_wp*(bt_work%cor_ref_v(i - 1, j) + bt_work%cor_ref_v(i - 1, j + 1) + &
-                              bt_work%cor_ref_v(i, j) + bt_work%cor_ref_v(i, j + 1))
+            v_at_u = 0.25_wp*(cor_ref_v(i - 1, j) + cor_ref_v(i - 1, j + 1) + &
+                              cor_ref_v(i, j) + cor_ref_v(i, j + 1))
          else if (j == 1) then
-            v_at_u = 0.5_wp*(bt_work%cor_ref_v(i - 1, j + 1) + bt_work%cor_ref_v(i, j + 1))
+            v_at_u = 0.5_wp*(cor_ref_v(i - 1, j + 1) + cor_ref_v(i, j + 1))
          else
-            v_at_u = 0.5_wp*(bt_work%cor_ref_v(i - 1, j) + bt_work%cor_ref_v(i, j))
+            v_at_u = 0.5_wp*(cor_ref_v(i - 1, j) + cor_ref_v(i, j))
          end if
-         ke_grad_x = w_nl*(bt_work%bt_ke_centre(i, j) - bt_work%bt_ke_centre(i - 1, j))*metrics%idxCu(i, j)
-         bt_work%F_bt_u_fast(i, j) = bt_work%F_bt_u_fast(i, j) - &
+         ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idxCu(i, j)
+         F_bt_u_fast(i, j) = F_bt_u_fast(i, j) - &
                                      ((zeta_at_u + f_at_u)*v_at_u - ke_grad_x)
       end do
 
       ! ---- Subtract the v-face reference (substep Pass-2c operand). ----
       do concurrent(j=2:ny, i=1:nx) local(zeta_at_v, f_at_v, u_at_v, ke_grad_y)
-         zeta_at_v = w_nl*0.5_wp*(bt_work%bt_zeta_corner(i, j) + bt_work%bt_zeta_corner(i + 1, j))
+         zeta_at_v = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i + 1, j))
          f_at_v = 0.5_wp*(f_corner(i, j) + f_corner(i + 1, j))
          if (i > 1 .and. i < nx) then
-            u_at_v = 0.25_wp*(bt_work%cor_ref_u(i, j - 1) + bt_work%cor_ref_u(i + 1, j - 1) + &
-                              bt_work%cor_ref_u(i, j) + bt_work%cor_ref_u(i + 1, j))
+            u_at_v = 0.25_wp*(cor_ref_u(i, j - 1) + cor_ref_u(i + 1, j - 1) + &
+                              cor_ref_u(i, j) + cor_ref_u(i + 1, j))
          else if (i == 1) then
-            u_at_v = 0.5_wp*(bt_work%cor_ref_u(i + 1, j - 1) + bt_work%cor_ref_u(i + 1, j))
+            u_at_v = 0.5_wp*(cor_ref_u(i + 1, j - 1) + cor_ref_u(i + 1, j))
          else
-            u_at_v = 0.5_wp*(bt_work%cor_ref_u(i, j - 1) + bt_work%cor_ref_u(i, j))
+            u_at_v = 0.5_wp*(cor_ref_u(i, j - 1) + cor_ref_u(i, j))
          end if
-         ke_grad_y = w_nl*(bt_work%bt_ke_centre(i, j) - bt_work%bt_ke_centre(i, j - 1))*metrics%idyCv(i, j)
-         bt_work%F_bt_v_fast(i, j) = bt_work%F_bt_v_fast(i, j) - &
+         ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idyCv(i, j)
+         F_bt_v_fast(i, j) = F_bt_v_fast(i, j) - &
                                      (-(zeta_at_v + f_at_v)*u_at_v - ke_grad_y)
       end do
-   end subroutine subtract_fast_cor_ref
+   end subroutine bc_sub_cor_ref_impl
 
    pure subroutine set_cor_ref_velocity(grid, bt_work, ms, from_u_av, metrics, n_inner)
       !! Fill `bt_work%cor_ref_u/v`, the barotropic velocity at which `subtract_fast_cor_ref`
@@ -642,7 +743,7 @@ contains
          !! be touched — a real `forcing_visc_rem` run must pass the true
          !! value or the floor's `Instep` is wrong.
 
-      integer :: i, j, nu, nv, nx, ny, n_inner_use
+      integer :: nu, nv, nx, ny, n_inner_use
       logical :: use_av
 
       n_inner_use = 1
@@ -669,14 +770,25 @@ contains
          ny = size(bt_work%bt_ubt, 2)
          nx = size(bt_work%bt_vbt, 1)
          nv = size(bt_work%bt_vbt, 2)
-         do concurrent(j=1:ny, i=1:nu)
-            bt_work%cor_ref_u(i, j) = bt_work%bt_ubt(i, j)
-         end do
-         do concurrent(j=1:nv, i=1:nx)
-            bt_work%cor_ref_v(i, j) = bt_work%bt_vbt(i, j)
-         end do
+         call bc_cor_ref_copy_impl(nu, nv, nx, ny, bt_work%bt_ubt, bt_work%bt_vbt, &
+                                   bt_work%cor_ref_u, bt_work%cor_ref_v)
       end if
    end subroutine set_cor_ref_velocity
+
+   pure subroutine bc_cor_ref_copy_impl(nu, nv, nx, ny, bt_ubt, bt_vbt, cor_ref_u, cor_ref_v)
+      !! Flat explicit-shape impl of `set_cor_ref_velocity`'s `ssp_rk2` branch (copy `bt_ubt/vbt`).
+      integer, intent(in) :: nu, nv, nx, ny
+      real(wp), intent(in) :: bt_ubt(nu, ny), bt_vbt(nx, nv)
+      real(wp), intent(inout) :: cor_ref_u(nu, ny), cor_ref_v(nx, nv)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nu)
+         cor_ref_u(i, j) = bt_ubt(i, j)
+      end do
+      do concurrent(j=1:nv, i=1:nx)
+         cor_ref_v(i, j) = bt_vbt(i, j)
+      end do
+   end subroutine bc_cor_ref_copy_impl
 
    pure subroutine face_depth_mean_u(grid, F_3d, h_layer, F_mean_2d, nz, metrics, href, scheme)
       !! Depth-average a u-face 3D field, weighted by the per-layer face
@@ -713,8 +825,7 @@ contains
       integer, intent(in) :: scheme
          !! A `FRHAT_*` constant (`rdb_constants`; `[ocean.bt]
          !! frhat_scheme`, via `bt_work%frhat_scheme`).
-      integer :: i, j, k, nu, ny, nx_cells, il, ir
-      real(wp) :: h_face, num, denom, href_l, href_r, e_prev
+      integer :: nu, ny, nx_cells
       logical :: use_open
       integer :: eff_scheme
 
@@ -728,6 +839,28 @@ contains
       eff_scheme = merge(scheme, FRHAT_ARITHMETIC, use_open)
 
       if (use_open) then
+         call bc_fdm_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                            metrics%open_u, href, F_mean_2d)
+      else
+         ! `open_u` is the `(1,1,1)` placeholder: `F_3d` stands in (never indexed).
+         call bc_fdm_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                            F_3d, href, F_mean_2d)
+      end if
+   end subroutine face_depth_mean_u
+
+   pure subroutine bc_fdm_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                                 open_u, href, F_mean_2d)
+      !! Flat explicit-shape impl of `face_depth_mean_u`. `open_u` is indexed only when `use_open`.
+      integer, intent(in) :: nu, ny, nx_cells, nz
+      logical, intent(in) :: use_open
+      integer, intent(in) :: eff_scheme
+      real(wp), intent(in) :: F_3d(nu, ny, nz), h_layer(nx_cells, ny, nz), open_u(nu, ny, nz)
+      real(wp), intent(in) :: href(nx_cells, ny)
+      real(wp), intent(out) :: F_mean_2d(nu, ny)
+      integer :: i, j, k, il, ir
+      real(wp) :: h_face, num, denom, href_l, href_r, e_prev
+
+      if (use_open) then
          do concurrent(j=1:ny, i=1:nu) local(k, il, ir, href_l, href_r, e_prev, h_face, num, denom)
             il = max(1, i - 1)
             ir = min(nx_cells, i)
@@ -739,7 +872,7 @@ contains
             do k = 1, nz
                call frhat_h_face_step(h_layer(il, j, k), h_layer(ir, j, k), &
                                       href_l, href_r, eff_scheme, e_prev, h_face)
-               h_face = h_face*metrics%open_u(i, j, k)
+               h_face = h_face*open_u(i, j, k)
                num = num + F_3d(i, j, k)*h_face
                denom = denom + h_face
             end do
@@ -771,7 +904,7 @@ contains
             end if
          end do
       end if
-   end subroutine face_depth_mean_u
+   end subroutine bc_fdm_u_impl
 
    pure subroutine face_depth_mean_rem_u(grid, F_3d, h_layer, rem, F_mean_2d, nz, metrics, n_inner, &
                                          href, scheme)
@@ -806,8 +939,8 @@ contains
       real(wp), intent(in) :: href(:, :)  ! assumed-shape-ok: cell-centred (nx,ny); see face_depth_mean_u
       integer, intent(in) :: scheme
          !! A `FRHAT_*` constant.  See `face_depth_mean_u`.
-      integer :: i, j, k, nu, ny, nx_cells, il, ir
-      real(wp) :: h_face, wt, num, denom, vr, instep, href_l, href_r, e_prev
+      integer :: nu, ny, nx_cells
+      real(wp) :: instep
       logical :: use_open
       integer :: eff_scheme
 
@@ -820,6 +953,30 @@ contains
       ! matching comment.
       eff_scheme = merge(scheme, FRHAT_ARITHMETIC, use_open)
       instep = 1.0_wp/real(max(n_inner, 1), wp)
+
+      if (use_open) then
+         call bc_fdm_rem_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                h_layer, rem, metrics%open_u, href, F_mean_2d)
+      else
+         ! `open_u` is the `(1,1,1)` placeholder: `F_3d` stands in (never indexed).
+         call bc_fdm_rem_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                h_layer, rem, F_3d, href, F_mean_2d)
+      end if
+   end subroutine face_depth_mean_rem_u
+
+   pure subroutine bc_fdm_rem_u_impl(nu, ny, nx_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                     h_layer, rem, open_u, href, F_mean_2d)
+      !! Flat explicit-shape impl of `face_depth_mean_rem_u`. `open_u` is indexed only when
+      !! `use_open`.
+      integer, intent(in) :: nu, ny, nx_cells, nz
+      logical, intent(in) :: use_open
+      integer, intent(in) :: eff_scheme
+      real(wp), intent(in) :: instep
+      real(wp), intent(in) :: F_3d(nu, ny, nz), h_layer(nx_cells, ny, nz), rem(nu, ny, nz)
+      real(wp), intent(in) :: open_u(nu, ny, nz), href(nx_cells, ny)
+      real(wp), intent(out) :: F_mean_2d(nu, ny)
+      integer :: i, j, k, il, ir
+      real(wp) :: h_face, wt, num, denom, vr, href_l, href_r, e_prev
 
       if (use_open) then
          do concurrent(j=1:ny, i=1:nu) &
@@ -844,7 +1001,7 @@ contains
                else
                   vr = rem(i, j, k)
                end if
-               wt = metrics%open_u(i, j, k)*h_face*vr
+               wt = open_u(i, j, k)*h_face*vr
                num = num + F_3d(i, j, k)*wt
                denom = denom + wt
             end do
@@ -888,7 +1045,7 @@ contains
             end if
          end do
       end if
-   end subroutine face_depth_mean_rem_u
+   end subroutine bc_fdm_rem_u_impl
 
    pure subroutine face_depth_mean_rem_v(grid, F_3d, h_layer, rem, F_mean_2d, nz, metrics, n_inner, &
                                          href, scheme)
@@ -916,8 +1073,8 @@ contains
       real(wp), intent(in) :: href(:, :)  ! assumed-shape-ok: cell-centred (nx,ny); see face_depth_mean_u
       integer, intent(in) :: scheme
          !! A `FRHAT_*` constant.  See `face_depth_mean_u`.
-      integer :: i, j, k, nx, nv, ny_cells, jl, jr
-      real(wp) :: h_face, wt, num, denom, vr, instep, href_l, href_r, e_prev
+      integer :: nx, nv, ny_cells
+      real(wp) :: instep
       logical :: use_open
       integer :: eff_scheme
 
@@ -930,6 +1087,30 @@ contains
       ! matching comment.
       eff_scheme = merge(scheme, FRHAT_ARITHMETIC, use_open)
       instep = 1.0_wp/real(max(n_inner, 1), wp)
+
+      if (use_open) then
+         call bc_fdm_rem_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                h_layer, rem, metrics%open_v, href, F_mean_2d)
+      else
+         ! `open_v` is the `(1,1,1)` placeholder: `F_3d` stands in (never indexed).
+         call bc_fdm_rem_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                h_layer, rem, F_3d, href, F_mean_2d)
+      end if
+   end subroutine face_depth_mean_rem_v
+
+   pure subroutine bc_fdm_rem_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, instep, F_3d, &
+                                     h_layer, rem, open_v, href, F_mean_2d)
+      !! Flat explicit-shape impl of `face_depth_mean_rem_v`. `open_v` is indexed only when
+      !! `use_open`.
+      integer, intent(in) :: nx, nv, ny_cells, nz
+      logical, intent(in) :: use_open
+      integer, intent(in) :: eff_scheme
+      real(wp), intent(in) :: instep
+      real(wp), intent(in) :: F_3d(nx, nv, nz), h_layer(nx, ny_cells, nz), rem(nx, nv, nz)
+      real(wp), intent(in) :: open_v(nx, nv, nz), href(nx, ny_cells)
+      real(wp), intent(out) :: F_mean_2d(nx, nv)
+      integer :: i, j, k, jl, jr
+      real(wp) :: h_face, wt, num, denom, vr, href_l, href_r, e_prev
 
       if (use_open) then
          do concurrent(j=1:nv, i=1:nx) &
@@ -954,7 +1135,7 @@ contains
                else
                   vr = rem(i, j, k)
                end if
-               wt = metrics%open_v(i, j, k)*h_face*vr
+               wt = open_v(i, j, k)*h_face*vr
                num = num + F_3d(i, j, k)*wt
                denom = denom + wt
             end do
@@ -998,7 +1179,7 @@ contains
             end if
          end do
       end if
-   end subroutine face_depth_mean_rem_v
+   end subroutine bc_fdm_rem_v_impl
 
    pure subroutine face_depth_mean_v(grid, F_3d, h_layer, F_mean_2d, nz, metrics, href, scheme)
       !! Symmetric v-face counterpart of `face_depth_mean_u`.
@@ -1016,8 +1197,7 @@ contains
       real(wp), intent(in) :: href(:, :)  ! assumed-shape-ok: cell-centred (nx,ny); see face_depth_mean_u
       integer, intent(in) :: scheme
          !! A `FRHAT_*` constant.  See `face_depth_mean_u`.
-      integer :: i, j, k, nx, nv, ny_cells, jl, jr
-      real(wp) :: h_face, num, denom, href_l, href_r, e_prev
+      integer :: nx, nv, ny_cells
       logical :: use_open
       integer :: eff_scheme
 
@@ -1028,6 +1208,28 @@ contains
       ! FRHAT_HYBRID only under closed faces -- see `derive_bt_from_layers`'
       ! matching comment.
       eff_scheme = merge(scheme, FRHAT_ARITHMETIC, use_open)
+
+      if (use_open) then
+         call bc_fdm_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                            metrics%open_v, href, F_mean_2d)
+      else
+         ! `open_v` is the `(1,1,1)` placeholder: `F_3d` stands in (never indexed).
+         call bc_fdm_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                            F_3d, href, F_mean_2d)
+      end if
+   end subroutine face_depth_mean_v
+
+   pure subroutine bc_fdm_v_impl(nx, nv, ny_cells, nz, use_open, eff_scheme, F_3d, h_layer, &
+                                 open_v, href, F_mean_2d)
+      !! Flat explicit-shape impl of `face_depth_mean_v`. `open_v` is indexed only when `use_open`.
+      integer, intent(in) :: nx, nv, ny_cells, nz
+      logical, intent(in) :: use_open
+      integer, intent(in) :: eff_scheme
+      real(wp), intent(in) :: F_3d(nx, nv, nz), h_layer(nx, ny_cells, nz), open_v(nx, nv, nz)
+      real(wp), intent(in) :: href(nx, ny_cells)
+      real(wp), intent(out) :: F_mean_2d(nx, nv)
+      integer :: i, j, k, jl, jr
+      real(wp) :: h_face, num, denom, href_l, href_r, e_prev
 
       if (use_open) then
          do concurrent(j=1:nv, i=1:nx) local(k, jl, jr, href_l, href_r, e_prev, h_face, num, denom)
@@ -1041,7 +1243,7 @@ contains
             do k = 1, nz
                call frhat_h_face_step(h_layer(i, jl, k), h_layer(i, jr, k), &
                                       href_l, href_r, eff_scheme, e_prev, h_face)
-               h_face = h_face*metrics%open_v(i, j, k)
+               h_face = h_face*open_v(i, j, k)
                num = num + F_3d(i, j, k)*h_face
                denom = denom + h_face
             end do
@@ -1073,7 +1275,7 @@ contains
             end if
          end do
       end if
-   end subroutine face_depth_mean_v
+   end subroutine bc_fdm_v_impl
 
    pure subroutine apply_bt_correction(bt_work, ms, dt, metrics, skip_h_rescale, &
                                        grid, use_bc_pgf, use_visc_rem, scale, n_nonfin, n_inner, &
@@ -1138,23 +1340,15 @@ contains
          !! correction consistent with the TRUE depth-mean remnant.
          !! Ignored when `bt_rescale_strong_drag` is off.
 
-      integer :: i, j, k, nu, nv, nx, ny, nz, nfin
+      integer :: nu, nv, nx, ny, nz, nfin
       integer :: nxh, nyh
       integer :: n_in
          !! Local copy of the optional `n_inner`.  Never read an absent
          !! optional inside `do concurrent`: ifx lowers the loop to an
          !! OpenMP region and loads every captured scalar at region entry,
          !! so a null reference segfaults even on a branch never taken.
-      real(wp) :: delta_u, delta_v, total_h_old, total_h_new, ratio
       real(wp) :: du_scale
-      real(wp) :: h_face, sum_h, sum_hvr, vr_bar, wt, vr_k
-      real(wp) :: du_bc, dv_bc
-      real(wp) :: href_l, href_r, e_prev
-      real(wp) :: hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc
-         !! Hand-inlined `frhat_h_face_step` locals for the visc_rem-weighted
-         !! fold's two `do concurrent` blocks below -- see the comment at
-         !! their first use for why this is inlined rather than called.
-      integer :: il, ir, jl, jr, frhat_scheme
+      integer :: frhat_scheme
       logical :: do_rescale, do_bc_pgf, do_visc_rem, do_open, do_bt_rescale
       integer :: it
       logical :: do_tr_rescale
@@ -1198,16 +1392,110 @@ contains
       ! unmapped unit tests.)
       if (present(n_nonfin)) then
          nfin = 0
-         do concurrent(j=1:ny, i=1:nu) reduce(+:nfin)
-            if (.not. ieee_is_finite(bt_work%bt_ubt_end(i, j) - bt_work%ubt_at_n(i, j) &
-                                     - dt*bt_work%F_bt_u(i, j))) nfin = nfin + 1
-         end do
-         do concurrent(j=1:nv, i=1:nx) reduce(+:nfin)
-            if (.not. ieee_is_finite(bt_work%bt_vbt_end(i, j) - bt_work%vbt_at_n(i, j) &
-                                     - dt*bt_work%F_bt_v(i, j))) nfin = nfin + 1
-         end do
+         call bc_nonfin_impl(nu, nv, nx, ny, dt, bt_work%bt_ubt_end, bt_work%ubt_at_n, &
+                             bt_work%F_bt_u, bt_work%bt_vbt_end, bt_work%vbt_at_n, &
+                             bt_work%F_bt_v, nfin)
          n_nonfin = nfin
       end if
+
+      if (do_open) then
+         call bc_fold_impl(nu, nv, nx, ny, nz, dt, du_scale, n_in, frhat_scheme, do_open, &
+                           do_visc_rem, do_bt_rescale, bt_work%bt_ubt_end, bt_work%ubt_at_n, &
+                           bt_work%F_bt_u, bt_work%av_rem_u, bt_work%bt_rem_u, bt_work%visc_rem_u, &
+                           metrics%open_u, bt_work%bt_vbt_end, bt_work%vbt_at_n, bt_work%F_bt_v, &
+                           bt_work%av_rem_v, bt_work%bt_rem_v, bt_work%visc_rem_v, metrics%open_v, &
+                           bt_work%bt_H_ref, ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
+      else
+         ! `open_*` are `(1,1,1)` placeholders here: `visc_rem_*` stand in
+         ! (right shape, `intent(in)`, never indexed as `open_*`).
+         call bc_fold_impl(nu, nv, nx, ny, nz, dt, du_scale, n_in, frhat_scheme, do_open, &
+                           do_visc_rem, do_bt_rescale, bt_work%bt_ubt_end, bt_work%ubt_at_n, &
+                           bt_work%F_bt_u, bt_work%av_rem_u, bt_work%bt_rem_u, bt_work%visc_rem_u, &
+                           bt_work%visc_rem_u, bt_work%bt_vbt_end, bt_work%vbt_at_n, bt_work%F_bt_v, &
+                           bt_work%av_rem_v, bt_work%bt_rem_v, bt_work%visc_rem_v, bt_work%visc_rem_v, &
+                           bt_work%bt_H_ref, ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
+      end if
+
+      ! bc-PGF additive per-layer correction. L = west/south cell, R =
+      ! east/north cell. Each (pbce(k) - gtot_face) term is depth-mean-zero per
+      ! column, so the column-mean velocity is unchanged (mass-flux invariant
+      ! preserved). Interior faces only (wall faces already BT-zeroed).
+      if (do_bc_pgf) then
+         call bc_bc_pgf_impl(nu, nv, nx, ny, nz, dt, bt_work%pbce, bt_work%gtot_E, bt_work%gtot_W, &
+                             bt_work%gtot_N, bt_work%gtot_S, bt_work%e_anom, metrics%idxCu, &
+                             metrics%idyCv, ms%u_face_x_layer, ms%v_face_y_layer)
+      end if
+
+      if (do_rescale) then
+         ! The tracer CONTENT `h*c` must survive the rescale (the slow
+         ! continuity moved tracer and water together; this step only
+         ! re-anchors the column total on the barotropic mode), so each
+         ! `c` is divided by the same ratio `h` is multiplied by.  Runs
+         ! BEFORE the `h` rescale, which it reads.
+         do_tr_rescale = .true.
+         if (present(rescale_tracers)) do_tr_rescale = rescale_tracers
+         if (allocated(ms%tracers) .and. do_tr_rescale) then
+            do it = 1, size(ms%tracers)
+               call bt_rescale_conc_impl(size(ms%h_layer, 1), size(ms%h_layer, 2), nz, &
+                                         ms%h_layer, bt_work%bt_H_ref, bt_work%bt_eta_end, &
+                                         ms%tracers(it)%c)
+            end do
+         end if
+         ! Bounds hoisted: `size()` in the loop header crashes ifx 2026.1's
+         ! spir64 do-concurrent offload (ICE #5633).
+         nxh = size(ms%h_layer, 1)
+         nyh = size(ms%h_layer, 2)
+         call bc_h_rescale_impl(nxh, nyh, nz, bt_work%bt_H_ref, bt_work%bt_eta_end, ms%h_layer)
+      end if
+   end subroutine apply_bt_correction
+
+   pure subroutine bc_nonfin_impl(nu, nv, nx, ny, dt, bt_ubt_end, ubt_at_n, F_bt_u, bt_vbt_end, &
+                                  vbt_at_n, F_bt_v, nfin)
+      !! Flat explicit-shape impl of `apply_bt_correction`'s non-finite fold-Δ count.
+      integer, intent(in) :: nu, nv, nx, ny
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: bt_ubt_end(nu, ny), ubt_at_n(nu, ny), F_bt_u(nu, ny)
+      real(wp), intent(in) :: bt_vbt_end(nx, nv), vbt_at_n(nx, nv), F_bt_v(nx, nv)
+      integer, intent(inout) :: nfin
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nu) reduce(+:nfin)
+         if (.not. ieee_is_finite(bt_ubt_end(i, j) - ubt_at_n(i, j) &
+                                  - dt*F_bt_u(i, j))) nfin = nfin + 1
+      end do
+      do concurrent(j=1:nv, i=1:nx) reduce(+:nfin)
+         if (.not. ieee_is_finite(bt_vbt_end(i, j) - vbt_at_n(i, j) &
+                                  - dt*F_bt_v(i, j))) nfin = nfin + 1
+      end do
+   end subroutine bc_nonfin_impl
+
+   pure subroutine bc_fold_impl(nu, nv, nx, ny, nz, dt, du_scale, n_in, frhat_scheme, do_open, &
+                                do_visc_rem, do_bt_rescale, bt_ubt_end, ubt_at_n, F_bt_u, av_rem_u, &
+                                bt_rem_u, visc_rem_u, open_u, bt_vbt_end, vbt_at_n, F_bt_v, av_rem_v, &
+                                bt_rem_v, visc_rem_v, open_v, bt_H_ref, h_layer, u_face_x_layer, &
+                                v_face_y_layer)
+      !! Flat explicit-shape impl of `apply_bt_correction`'s Δu/Δv fold (open-layer, uniform and
+      !! visc_rem-weighted branches). `open_u`/`open_v` are indexed only when `do_open`.
+      integer, intent(in) :: nu, nv, nx, ny, nz
+      real(wp), intent(in) :: dt, du_scale
+      integer, intent(in) :: n_in, frhat_scheme
+      logical, intent(in) :: do_open, do_visc_rem, do_bt_rescale
+      real(wp), intent(in) :: bt_ubt_end(nu, ny), ubt_at_n(nu, ny), F_bt_u(nu, ny)
+      real(wp), intent(in) :: av_rem_u(nu, ny), bt_rem_u(nu, ny)
+      real(wp), intent(in) :: visc_rem_u(nu, ny, nz), open_u(nu, ny, nz)
+      real(wp), intent(in) :: bt_vbt_end(nx, nv), vbt_at_n(nx, nv), F_bt_v(nx, nv)
+      real(wp), intent(in) :: av_rem_v(nx, nv), bt_rem_v(nx, nv)
+      real(wp), intent(in) :: visc_rem_v(nx, nv, nz), open_v(nx, nv, nz)
+      real(wp), intent(in) :: bt_H_ref(nx, ny), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: u_face_x_layer(nu, ny, nz), v_face_y_layer(nx, nv, nz)
+      integer :: i, j, k, il, ir, jl, jr
+      real(wp) :: delta_u, delta_v
+      real(wp) :: h_face, sum_h, sum_hvr, vr_bar, wt, vr_k
+      real(wp) :: href_l, href_r, e_prev
+      real(wp) :: hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc
+         !! Hand-inlined `frhat_h_face_step` locals for the visc_rem-weighted
+         !! fold's two `do concurrent` blocks below -- see the comment at
+         !! their first use for why this is inlined rather than called.
 
       if (do_open) then
          ! OPEN-LAYER fold (`[vcoord] zfixed_closed_faces`):
@@ -1222,22 +1510,22 @@ contains
             ! visc_rem-weighted fold below (same `apply_bt_correction`
             ! call-site miscompile under NVHPC 25.5 `-stdpar=gpu`,
             ! reproduced here too via compute-sanitizer).
-            delta_u = du_scale*(bt_work%bt_ubt_end(i, j) - bt_work%ubt_at_n(i, j) - dt*bt_work%F_bt_u(i, j))
+            delta_u = du_scale*(bt_ubt_end(i, j) - ubt_at_n(i, j) - dt*F_bt_u(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_u(i, j))) then
-                  delta_u = delta_u*min(bt_work%bt_rem_u(i, j)**n_in/bt_work%av_rem_u(i, j), 1.0_wp)
+               if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
+                  delta_u = delta_u*min(bt_rem_u(i, j)**n_in/av_rem_u(i, j), 1.0_wp)
                end if
             end if
             il = max(1, i - 1)
             ir = min(nu - 1, i)
-            href_l = bt_work%bt_H_ref(il, j)
-            href_r = bt_work%bt_H_ref(ir, j)
+            href_l = bt_H_ref(il, j)
+            href_r = bt_H_ref(ir, j)
             e_prev = -0.5_wp*(href_l + href_r)
             sum_h = 0.0_wp
             sum_hvr = 0.0_wp
             do k = 1, nz
-               hl_loc = ms%h_layer(il, j, k)
-               hr_loc = ms%h_layer(ir, j, k)
+               hl_loc = h_layer(il, j, k)
+               hr_loc = h_layer(ir, j, k)
                h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
                if (frhat_scheme == FRHAT_HYBRID) then
                   d_shallow_loc = -min(href_l, href_r)
@@ -1260,9 +1548,9 @@ contains
                else
                   h_face = h_arith_loc
                end if
-               h_face = h_face*metrics%open_u(i, j, k)
+               h_face = h_face*open_u(i, j, k)
                if (do_visc_rem) then
-                  vr_k = bt_work%visc_rem_u(i, j, k)
+                  vr_k = visc_rem_u(i, j, k)
                else
                   vr_k = 1.0_wp
                end if
@@ -1274,11 +1562,11 @@ contains
                if (do_visc_rem .and. sum_hvr > 0.0_wp) vr_bar = sum_hvr/sum_h
                do k = 1, nz
                   if (do_visc_rem) then
-                     wt = metrics%open_u(i, j, k)*bt_work%visc_rem_u(i, j, k)/vr_bar
+                     wt = open_u(i, j, k)*visc_rem_u(i, j, k)/vr_bar
                   else
-                     wt = metrics%open_u(i, j, k)
+                     wt = open_u(i, j, k)
                   end if
-                  ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + delta_u*wt
+                  u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + delta_u*wt
                end do
             end if
          end do
@@ -1286,22 +1574,22 @@ contains
             local(k, jl, jr, href_l, href_r, e_prev, delta_v, sum_h, sum_hvr, h_face, vr_bar, wt, vr_k, &
                   hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
             ! See the matching comment in the u-branch above.
-            delta_v = du_scale*(bt_work%bt_vbt_end(i, j) - bt_work%vbt_at_n(i, j) - dt*bt_work%F_bt_v(i, j))
+            delta_v = du_scale*(bt_vbt_end(i, j) - vbt_at_n(i, j) - dt*F_bt_v(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_v(i, j))) then
-                  delta_v = delta_v*min(bt_work%bt_rem_v(i, j)**n_in/bt_work%av_rem_v(i, j), 1.0_wp)
+               if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
+                  delta_v = delta_v*min(bt_rem_v(i, j)**n_in/av_rem_v(i, j), 1.0_wp)
                end if
             end if
             jl = max(1, j - 1)
             jr = min(nv - 1, j)
-            href_l = bt_work%bt_H_ref(i, jl)
-            href_r = bt_work%bt_H_ref(i, jr)
+            href_l = bt_H_ref(i, jl)
+            href_r = bt_H_ref(i, jr)
             e_prev = -0.5_wp*(href_l + href_r)
             sum_h = 0.0_wp
             sum_hvr = 0.0_wp
             do k = 1, nz
-               hl_loc = ms%h_layer(i, jl, k)
-               hr_loc = ms%h_layer(i, jr, k)
+               hl_loc = h_layer(i, jl, k)
+               hr_loc = h_layer(i, jr, k)
                h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
                if (frhat_scheme == FRHAT_HYBRID) then
                   d_shallow_loc = -min(href_l, href_r)
@@ -1324,9 +1612,9 @@ contains
                else
                   h_face = h_arith_loc
                end if
-               h_face = h_face*metrics%open_v(i, j, k)
+               h_face = h_face*open_v(i, j, k)
                if (do_visc_rem) then
-                  vr_k = bt_work%visc_rem_v(i, j, k)
+                  vr_k = visc_rem_v(i, j, k)
                else
                   vr_k = 1.0_wp
                end if
@@ -1338,11 +1626,11 @@ contains
                if (do_visc_rem .and. sum_hvr > 0.0_wp) vr_bar = sum_hvr/sum_h
                do k = 1, nz
                   if (do_visc_rem) then
-                     wt = metrics%open_v(i, j, k)*bt_work%visc_rem_v(i, j, k)/vr_bar
+                     wt = open_v(i, j, k)*visc_rem_v(i, j, k)/vr_bar
                   else
-                     wt = metrics%open_v(i, j, k)
+                     wt = open_v(i, j, k)
                   end if
-                  ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + delta_v*wt
+                  v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + delta_v*wt
                end do
             end if
          end do
@@ -1351,25 +1639,25 @@ contains
          ! guard skips a face whose Δ is non-finite (Inf/NaN from a blown-up BT
          ! loop) so the fold never mints NaN into the layer velocity.
          do concurrent(k=1:nz, j=1:ny, i=1:nu) local(delta_u)
-            delta_u = du_scale*(bt_work%bt_ubt_end(i, j) - bt_work%ubt_at_n(i, j) - dt*bt_work%F_bt_u(i, j))
+            delta_u = du_scale*(bt_ubt_end(i, j) - ubt_at_n(i, j) - dt*F_bt_u(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_u(i, j))) then
-                  delta_u = delta_u*min(bt_work%bt_rem_u(i, j)**n_in/bt_work%av_rem_u(i, j), 1.0_wp)
+               if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
+                  delta_u = delta_u*min(bt_rem_u(i, j)**n_in/av_rem_u(i, j), 1.0_wp)
                end if
             end if
             if (ieee_is_finite(delta_u)) then
-               ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + delta_u
+               u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + delta_u
             end if
          end do
          do concurrent(k=1:nz, j=1:nv, i=1:nx) local(delta_v)
-            delta_v = du_scale*(bt_work%bt_vbt_end(i, j) - bt_work%vbt_at_n(i, j) - dt*bt_work%F_bt_v(i, j))
+            delta_v = du_scale*(bt_vbt_end(i, j) - vbt_at_n(i, j) - dt*F_bt_v(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_v(i, j))) then
-                  delta_v = delta_v*min(bt_work%bt_rem_v(i, j)**n_in/bt_work%av_rem_v(i, j), 1.0_wp)
+               if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
+                  delta_v = delta_v*min(bt_rem_v(i, j)**n_in/av_rem_v(i, j), 1.0_wp)
                end if
             end if
             if (ieee_is_finite(delta_v)) then
-               ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + delta_v
+               v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + delta_v
             end if
          end do
       else
@@ -1387,12 +1675,12 @@ contains
             ! to the body of `rdb_frhat_face.inc` (see the cross-TU inlining gotcha in `CLAUDE.md`).
             il = max(1, i - 1)
             ir = min(nu - 1, i)
-            href_l = bt_work%bt_H_ref(il, j)
-            href_r = bt_work%bt_H_ref(ir, j)
-            delta_u = du_scale*(bt_work%bt_ubt_end(i, j) - bt_work%ubt_at_n(i, j) - dt*bt_work%F_bt_u(i, j))
+            href_l = bt_H_ref(il, j)
+            href_r = bt_H_ref(ir, j)
+            delta_u = du_scale*(bt_ubt_end(i, j) - ubt_at_n(i, j) - dt*F_bt_u(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_u(i, j))) then
-                  delta_u = delta_u*min(bt_work%bt_rem_u(i, j)**n_in/bt_work%av_rem_u(i, j), 1.0_wp)
+               if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
+                  delta_u = delta_u*min(bt_rem_u(i, j)**n_in/av_rem_u(i, j), 1.0_wp)
                end if
             end if
             if (ieee_is_finite(delta_u)) then
@@ -1400,8 +1688,8 @@ contains
                sum_h = 0.0_wp
                sum_hvr = 0.0_wp
                do k = 1, nz
-                  hl_loc = ms%h_layer(il, j, k)
-                  hr_loc = ms%h_layer(ir, j, k)
+                  hl_loc = h_layer(il, j, k)
+                  hr_loc = h_layer(ir, j, k)
                   h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
                   if (frhat_scheme == FRHAT_HYBRID) then
                      d_shallow_loc = -min(href_l, href_r)
@@ -1425,17 +1713,17 @@ contains
                      h_face = h_arith_loc
                   end if
                   sum_h = sum_h + h_face
-                  sum_hvr = sum_hvr + h_face*bt_work%visc_rem_u(i, j, k)
+                  sum_hvr = sum_hvr + h_face*visc_rem_u(i, j, k)
                end do
                if (sum_h > 0.0_wp .and. sum_hvr > 0.0_wp) then
                   vr_bar = sum_hvr/sum_h
                   do k = 1, nz
-                     wt = bt_work%visc_rem_u(i, j, k)/vr_bar
-                     ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + delta_u*wt
+                     wt = visc_rem_u(i, j, k)/vr_bar
+                     u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + delta_u*wt
                   end do
                else
                   do k = 1, nz
-                     ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + delta_u
+                     u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + delta_u
                   end do
                end if
             end if
@@ -1448,12 +1736,12 @@ contains
             ! `frhat_h_face_step` inlined by hand for the same reason.
             jl = max(1, j - 1)
             jr = min(nv - 1, j)
-            href_l = bt_work%bt_H_ref(i, jl)
-            href_r = bt_work%bt_H_ref(i, jr)
-            delta_v = du_scale*(bt_work%bt_vbt_end(i, j) - bt_work%vbt_at_n(i, j) - dt*bt_work%F_bt_v(i, j))
+            href_l = bt_H_ref(i, jl)
+            href_r = bt_H_ref(i, jr)
+            delta_v = du_scale*(bt_vbt_end(i, j) - vbt_at_n(i, j) - dt*F_bt_v(i, j))
             if (do_bt_rescale) then
-               if (bt_work%av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_v(i, j))) then
-                  delta_v = delta_v*min(bt_work%bt_rem_v(i, j)**n_in/bt_work%av_rem_v(i, j), 1.0_wp)
+               if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
+                  delta_v = delta_v*min(bt_rem_v(i, j)**n_in/av_rem_v(i, j), 1.0_wp)
                end if
             end if
             if (ieee_is_finite(delta_v)) then
@@ -1461,8 +1749,8 @@ contains
                sum_h = 0.0_wp
                sum_hvr = 0.0_wp
                do k = 1, nz
-                  hl_loc = ms%h_layer(i, jl, k)
-                  hr_loc = ms%h_layer(i, jr, k)
+                  hl_loc = h_layer(i, jl, k)
+                  hr_loc = h_layer(i, jr, k)
                   h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
                   if (frhat_scheme == FRHAT_HYBRID) then
                      d_shallow_loc = -min(href_l, href_r)
@@ -1486,79 +1774,75 @@ contains
                      h_face = h_arith_loc
                   end if
                   sum_h = sum_h + h_face
-                  sum_hvr = sum_hvr + h_face*bt_work%visc_rem_v(i, j, k)
+                  sum_hvr = sum_hvr + h_face*visc_rem_v(i, j, k)
                end do
                if (sum_h > 0.0_wp .and. sum_hvr > 0.0_wp) then
                   vr_bar = sum_hvr/sum_h
                   do k = 1, nz
-                     wt = bt_work%visc_rem_v(i, j, k)/vr_bar
-                     ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + delta_v*wt
+                     wt = visc_rem_v(i, j, k)/vr_bar
+                     v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + delta_v*wt
                   end do
                else
                   do k = 1, nz
-                     ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + delta_v
+                     v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + delta_v
                   end do
                end if
             end if
          end do
       end if
+   end subroutine bc_fold_impl
 
-      ! bc-PGF additive per-layer correction. L = west/south cell, R =
-      ! east/north cell. Each (pbce(k) - gtot_face) term is depth-mean-zero per
-      ! column, so the column-mean velocity is unchanged (mass-flux invariant
-      ! preserved). Interior faces only (wall faces already BT-zeroed).
-      if (do_bc_pgf) then
-         do concurrent(k=1:nz, j=1:ny, i=2:nu - 1) local(du_bc)
-            du_bc = -dt*((bt_work%pbce(i, j, k) - bt_work%gtot_W(i, j)) &
-                         *bt_work%e_anom(i, j) &
-                         - (bt_work%pbce(i - 1, j, k) - bt_work%gtot_E(i - 1, j)) &
-                         *bt_work%e_anom(i - 1, j))*metrics%idxCu(i, j)
-            if (ieee_is_finite(du_bc)) ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + du_bc
-         end do
-         do concurrent(k=1:nz, j=2:nv - 1, i=1:nx) local(dv_bc)
-            dv_bc = -dt*((bt_work%pbce(i, j, k) - bt_work%gtot_S(i, j)) &
-                         *bt_work%e_anom(i, j) &
-                         - (bt_work%pbce(i, j - 1, k) - bt_work%gtot_N(i, j - 1)) &
-                         *bt_work%e_anom(i, j - 1))*metrics%idyCv(i, j)
-            if (ieee_is_finite(dv_bc)) ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + dv_bc
-         end do
-      end if
+   pure subroutine bc_bc_pgf_impl(nu, nv, nx, ny, nz, dt, pbce, gtot_E, gtot_W, gtot_N, gtot_S, &
+                                  e_anom, idxCu, idyCv, u_face_x_layer, v_face_y_layer)
+      !! Flat explicit-shape impl of `apply_bt_correction`'s bc-PGF per-layer correction.
+      integer, intent(in) :: nu, nv, nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: pbce(nx, ny, nz), e_anom(nx, ny)
+      real(wp), intent(in) :: gtot_E(nx, ny), gtot_W(nx, ny), gtot_N(nx, ny), gtot_S(nx, ny)
+      real(wp), intent(in) :: idxCu(nu, ny), idyCv(nx, nv)
+      real(wp), intent(inout) :: u_face_x_layer(nu, ny, nz), v_face_y_layer(nx, nv, nz)
+      integer :: i, j, k
+      real(wp) :: du_bc, dv_bc
 
-      if (do_rescale) then
-         ! The tracer CONTENT `h*c` must survive the rescale (the slow
-         ! continuity moved tracer and water together; this step only
-         ! re-anchors the column total on the barotropic mode), so each
-         ! `c` is divided by the same ratio `h` is multiplied by.  Runs
-         ! BEFORE the `h` rescale, which it reads.
-         do_tr_rescale = .true.
-         if (present(rescale_tracers)) do_tr_rescale = rescale_tracers
-         if (allocated(ms%tracers) .and. do_tr_rescale) then
-            do it = 1, size(ms%tracers)
-               call bt_rescale_conc_impl(size(ms%h_layer, 1), size(ms%h_layer, 2), nz, &
-                                         ms%h_layer, bt_work%bt_H_ref, bt_work%bt_eta_end, &
-                                         ms%tracers(it)%c)
+      do concurrent(k=1:nz, j=1:ny, i=2:nu - 1) local(du_bc)
+         du_bc = -dt*((pbce(i, j, k) - gtot_W(i, j)) &
+                      *e_anom(i, j) &
+                      - (pbce(i - 1, j, k) - gtot_E(i - 1, j)) &
+                      *e_anom(i - 1, j))*idxCu(i, j)
+         if (ieee_is_finite(du_bc)) u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + du_bc
+      end do
+      do concurrent(k=1:nz, j=2:nv - 1, i=1:nx) local(dv_bc)
+         dv_bc = -dt*((pbce(i, j, k) - gtot_S(i, j)) &
+                      *e_anom(i, j) &
+                      - (pbce(i, j - 1, k) - gtot_N(i, j - 1)) &
+                      *e_anom(i, j - 1))*idyCv(i, j)
+         if (ieee_is_finite(dv_bc)) v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + dv_bc
+      end do
+   end subroutine bc_bc_pgf_impl
+
+   pure subroutine bc_h_rescale_impl(nxh, nyh, nz, bt_H_ref, bt_eta_end, h_layer)
+      !! Flat explicit-shape impl of `apply_bt_correction`'s column `h` rescale to `H_ref + η_end`.
+      integer, intent(in) :: nxh, nyh, nz
+      real(wp), intent(in) :: bt_H_ref(nxh, nyh), bt_eta_end(nxh, nyh)
+      real(wp), intent(inout) :: h_layer(nxh, nyh, nz)
+      integer :: i, j, k
+      real(wp) :: total_h_old, total_h_new, ratio
+
+      do concurrent(j=1:nyh, i=1:nxh) &
+         local(k, total_h_old, total_h_new, ratio)
+         total_h_old = 0.0_wp
+         do k = 1, nz
+            total_h_old = total_h_old + h_layer(i, j, k)
+         end do
+         total_h_new = bt_H_ref(i, j) + bt_eta_end(i, j)
+         if (total_h_old > 0.0_wp) then
+            ratio = total_h_new/total_h_old
+            do k = 1, nz
+               h_layer(i, j, k) = h_layer(i, j, k)*ratio
             end do
          end if
-         ! Bounds hoisted: `size()` in the loop header crashes ifx 2026.1's
-         ! spir64 do-concurrent offload (ICE #5633).
-         nxh = size(ms%h_layer, 1)
-         nyh = size(ms%h_layer, 2)
-         do concurrent(j=1:nyh, i=1:nxh) &
-            local(k, total_h_old, total_h_new, ratio)
-            total_h_old = 0.0_wp
-            do k = 1, nz
-               total_h_old = total_h_old + ms%h_layer(i, j, k)
-            end do
-            total_h_new = bt_work%bt_H_ref(i, j) + bt_work%bt_eta_end(i, j)
-            if (total_h_old > 0.0_wp) then
-               ratio = total_h_new/total_h_old
-               do k = 1, nz
-                  ms%h_layer(i, j, k) = ms%h_layer(i, j, k)*ratio
-               end do
-            end if
-         end do
-      end if
-   end subroutine apply_bt_correction
+      end do
+   end subroutine bc_h_rescale_impl
 
    pure subroutine bt_rescale_conc_impl(nx, ny, nz, h_layer, H_ref, eta_end, c)
       !! Companion of the `h` rescale in `apply_bt_correction`: the column's
@@ -1589,13 +1873,23 @@ contains
       !! Snapshot `bt_eta` into `eta_PF` — the free-surface height the slow PGF
       !! sees this stage. Later differenced by `compute_e_anom`.
       type(barotropic_workstate_t), intent(inout) :: bt_work
-      integer :: i, j, nx, ny
+      integer :: nx, ny
       nx = size(bt_work%bt_eta, 1)
       ny = size(bt_work%bt_eta, 2)
-      do concurrent(j=1:ny, i=1:nx)
-         bt_work%eta_PF(i, j) = bt_work%bt_eta(i, j)
-      end do
+      call bc_snapshot_eta_impl(nx, ny, bt_work%bt_eta, bt_work%eta_PF)
    end subroutine snapshot_eta_PF
+
+   pure subroutine bc_snapshot_eta_impl(nx, ny, bt_eta, eta_PF)
+      !! Flat explicit-shape impl of `snapshot_eta_PF`.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: bt_eta(nx, ny)
+      real(wp), intent(inout) :: eta_PF(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         eta_PF(i, j) = bt_eta(i, j)
+      end do
+   end subroutine bc_snapshot_eta_impl
 
    pure function pgf_free_surface_gravity(pgf) result(g_pf)
       !! The gravity of the free-surface term the slow layer PGF carries, `−∂⟨PGF⟩/∂(∇η)` (m/s²) for
@@ -1632,31 +1926,47 @@ contains
       real(wp), intent(in) :: g_pf
       real(wp), intent(in) :: eta_seam(nx, ny)
       logical, intent(in) :: use_seam
-      integer :: i, j, nu, nv
-      real(wp) :: d_eta
+      integer :: nu, nv
 
       if (.false.) nu = grid%nx_total
       nu = nx + 1
       nv = ny + 1
+      call bc_fast_forcing_impl(nx, ny, nu, nv, g_pf, use_seam, eta_seam, bt_work%bt_eta, &
+                                bt_work%F_bt_u, bt_work%F_bt_v, metrics%idxCu, metrics%idyCv, &
+                                bt_work%F_bt_u_fast, bt_work%F_bt_v_fast)
+   end subroutine set_fast_forcing_eta_pf
+
+   pure subroutine bc_fast_forcing_impl(nx, ny, nu, nv, g_pf, use_seam, eta_seam, bt_eta, F_bt_u, &
+                                        F_bt_v, idxCu, idyCv, F_bt_u_fast, F_bt_v_fast)
+      !! Flat explicit-shape impl of `set_fast_forcing_eta_pf`.
+      integer, intent(in) :: nx, ny, nu, nv
+      real(wp), intent(in) :: g_pf
+      logical, intent(in) :: use_seam
+      real(wp), intent(in) :: eta_seam(nx, ny), bt_eta(nx, ny)
+      real(wp), intent(in) :: F_bt_u(nu, ny), F_bt_v(nx, nv), idxCu(nu, ny), idyCv(nx, nv)
+      real(wp), intent(inout) :: F_bt_u_fast(nu, ny), F_bt_v_fast(nx, nv)
+      integer :: i, j
+      real(wp) :: d_eta
+
       do concurrent(j=1:ny, i=1:nu) local(d_eta)
          if (i == 1 .or. i == nu) then
-            bt_work%F_bt_u_fast(i, j) = bt_work%F_bt_u(i, j)
+            F_bt_u_fast(i, j) = F_bt_u(i, j)
          else
-            d_eta = bt_work%bt_eta(i, j) - bt_work%bt_eta(i - 1, j)
+            d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
             if (use_seam) d_eta = d_eta - (eta_seam(i, j) - eta_seam(i - 1, j))
-            bt_work%F_bt_u_fast(i, j) = bt_work%F_bt_u(i, j) + g_pf*d_eta*metrics%idxCu(i, j)
+            F_bt_u_fast(i, j) = F_bt_u(i, j) + g_pf*d_eta*idxCu(i, j)
          end if
       end do
       do concurrent(j=1:nv, i=1:nx) local(d_eta)
          if (j == 1 .or. j == nv) then
-            bt_work%F_bt_v_fast(i, j) = bt_work%F_bt_v(i, j)
+            F_bt_v_fast(i, j) = F_bt_v(i, j)
          else
-            d_eta = bt_work%bt_eta(i, j) - bt_work%bt_eta(i, j - 1)
+            d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
             if (use_seam) d_eta = d_eta - (eta_seam(i, j) - eta_seam(i, j - 1))
-            bt_work%F_bt_v_fast(i, j) = bt_work%F_bt_v(i, j) + g_pf*d_eta*metrics%idyCv(i, j)
+            F_bt_v_fast(i, j) = F_bt_v(i, j) + g_pf*d_eta*idyCv(i, j)
          end if
       end do
-   end subroutine set_fast_forcing_eta_pf
+   end subroutine bc_fast_forcing_impl
 
    pure subroutine compute_pbce(grid, bt_work, pgf, ms)
       !! Per-layer pressure-anomaly gravity coefficient (m/s²): the response of layer k's pressure
@@ -1671,8 +1981,8 @@ contains
       type(ocean_pressure_force_t), intent(in) :: pgf
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: g_surf, inv_rho0, h_col, g_prime_K, e_above, e_bed
+      integer :: nx, ny, nz
+      real(wp) :: g_surf, inv_rho0
 
       if (pgf%variant /= OPGF_VARIANT_FV_MOM6) then
          error stop "compute_pbce: requires ocean_pgf_form = 'fv_mom6' "// &
@@ -1685,22 +1995,35 @@ contains
       inv_rho0 = 1.0_wp/pgf%rho0
       g_surf = GRAVITY*pgf%rho_ref*inv_rho0
 
+      call bc_pbce_impl(nx, ny, nz, g_surf, inv_rho0, ms%h_layer, ms%rho_layer, &
+                        pgf%e_face%data, bt_work%pbce)
+   end subroutine compute_pbce
+
+   pure subroutine bc_pbce_impl(nx, ny, nz, g_surf, inv_rho0, h_layer, rho_layer, e_face, pbce)
+      !! Flat explicit-shape impl of `compute_pbce`.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: g_surf, inv_rho0
+      real(wp), intent(in) :: h_layer(nx, ny, nz), rho_layer(nx, ny, nz), e_face(nx, ny, nz + 1)
+      real(wp), intent(inout) :: pbce(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: h_col, g_prime_K, e_above, e_bed
+
       do concurrent(j=1:ny, i=1:nx) local(k, h_col, g_prime_K, e_above, e_bed)
          h_col = 0.0_wp
          do k = 1, nz
-            h_col = h_col + ms%h_layer(i, j, k)
+            h_col = h_col + h_layer(i, j, k)
          end do
          if (h_col <= 0.0_wp) h_col = 1.0_wp     ! dry cell — pbce won't be used
-         e_bed = pgf%e_face%data(i, j, 1)
-         bt_work%pbce(i, j, nz) = g_surf
+         e_bed = e_face(i, j, 1)
+         pbce(i, j, nz) = g_surf
          do k = nz - 1, 1, -1
-            g_prime_K = GRAVITY*(ms%rho_layer(i, j, k + 1) - ms%rho_layer(i, j, k))*inv_rho0
-            e_above = pgf%e_face%data(i, j, k + 1)
-            bt_work%pbce(i, j, k) = bt_work%pbce(i, j, k + 1) &
+            g_prime_K = GRAVITY*(rho_layer(i, j, k + 1) - rho_layer(i, j, k))*inv_rho0
+            e_above = e_face(i, j, k + 1)
+            pbce(i, j, k) = pbce(i, j, k + 1) &
                                     + g_prime_K*(e_above - e_bed)/h_col
          end do
       end do
-   end subroutine compute_pbce
+   end subroutine bc_pbce_impl
 
    pure subroutine compute_gtot_faces(grid, bt_work, ms, metrics)
       !! Face-centred depth-weighted column averages of `pbce` (gtot_E/W/N/S). Wall cells fall back
@@ -1719,11 +2042,7 @@ contains
          !! see `derive_bt_from_layers`'s docstring for why an optional
          !! here is the defect class, not a defect.
 
-      integer :: i, j, k, nx, ny, nz, scheme
-      real(wp) :: h_face, h_sum, p_sum, href_l, href_r, e_prev
-      real(wp) :: hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc
-         !! Hand-inlined `frhat_h_face_step` locals -- see the docstring
-         !! above for why this routine inlines rather than calls.
+      integer :: nx, ny, nz, scheme
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -1732,19 +2051,35 @@ contains
       ! see `derive_bt_from_layers`'s matching comment.
       scheme = merge(bt_work%frhat_scheme, FRHAT_ARITHMETIC, metrics%use_closed_faces)
 
+      call bc_gtot_impl(nx, ny, nz, scheme, bt_work%bt_H_ref, ms%h_layer, bt_work%pbce, &
+                        bt_work%gtot_E, bt_work%gtot_W, bt_work%gtot_N, bt_work%gtot_S)
+   end subroutine compute_gtot_faces
+
+   pure subroutine bc_gtot_impl(nx, ny, nz, scheme, bt_H_ref, h_layer, pbce, gtot_E, gtot_W, &
+                                gtot_N, gtot_S)
+      !! Flat explicit-shape impl of `compute_gtot_faces` (E, W, N, S faces and their walls).
+      integer, intent(in) :: nx, ny, nz, scheme
+      real(wp), intent(in) :: bt_H_ref(nx, ny), h_layer(nx, ny, nz), pbce(nx, ny, nz)
+      real(wp), intent(inout) :: gtot_E(nx, ny), gtot_W(nx, ny), gtot_N(nx, ny), gtot_S(nx, ny)
+      integer :: i, j, k
+      real(wp) :: h_face, h_sum, p_sum, href_l, href_r, e_prev
+      real(wp) :: hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc
+         !! Hand-inlined `frhat_h_face_step` locals -- see `compute_gtot_faces`'
+         !! docstring for why this routine inlines rather than calls.
+
       do concurrent(j=1:ny, i=1:nx - 1) &
          local(k, h_face, h_sum, p_sum, href_l, href_r, e_prev, &
                hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
-         href_l = bt_work%bt_H_ref(i, j)
-         href_r = bt_work%bt_H_ref(i + 1, j)
+         href_l = bt_H_ref(i, j)
+         href_r = bt_H_ref(i + 1, j)
          e_prev = -0.5_wp*(href_l + href_r)
          h_sum = 0.0_wp
          p_sum = 0.0_wp
          do k = 1, nz
             ! `frhat_h_face_step` hand-inlined -- see this routine's
             ! docstring above (NVHPC call-site miscompile).
-            hl_loc = ms%h_layer(i, j, k)
-            hr_loc = ms%h_layer(i + 1, j, k)
+            hl_loc = h_layer(i, j, k)
+            hr_loc = h_layer(i + 1, j, k)
             h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
             if (scheme == FRHAT_HYBRID) then
                d_shallow_loc = -min(href_l, href_r)
@@ -1768,30 +2103,30 @@ contains
                h_face = h_arith_loc
             end if
             h_sum = h_sum + h_face
-            p_sum = p_sum + h_face*bt_work%pbce(i, j, k)
+            p_sum = p_sum + h_face*pbce(i, j, k)
          end do
          if (h_sum > 0.0_wp) then
-            bt_work%gtot_E(i, j) = p_sum/h_sum
+            gtot_E(i, j) = p_sum/h_sum
          else
-            bt_work%gtot_E(i, j) = bt_work%pbce(i, j, nz)
+            gtot_E(i, j) = pbce(i, j, nz)
          end if
       end do
       do concurrent(j=1:ny)
-         bt_work%gtot_E(nx, j) = bt_work%pbce(nx, j, nz)
+         gtot_E(nx, j) = pbce(nx, j, nz)
       end do
 
       do concurrent(j=1:ny, i=2:nx) &
          local(k, h_face, h_sum, p_sum, href_l, href_r, e_prev, &
                hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
-         href_l = bt_work%bt_H_ref(i - 1, j)
-         href_r = bt_work%bt_H_ref(i, j)
+         href_l = bt_H_ref(i - 1, j)
+         href_r = bt_H_ref(i, j)
          e_prev = -0.5_wp*(href_l + href_r)
          h_sum = 0.0_wp
          p_sum = 0.0_wp
          do k = 1, nz
             ! See the matching comment in the E-face loop above.
-            hl_loc = ms%h_layer(i - 1, j, k)
-            hr_loc = ms%h_layer(i, j, k)
+            hl_loc = h_layer(i - 1, j, k)
+            hr_loc = h_layer(i, j, k)
             h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
             if (scheme == FRHAT_HYBRID) then
                d_shallow_loc = -min(href_l, href_r)
@@ -1815,30 +2150,30 @@ contains
                h_face = h_arith_loc
             end if
             h_sum = h_sum + h_face
-            p_sum = p_sum + h_face*bt_work%pbce(i, j, k)
+            p_sum = p_sum + h_face*pbce(i, j, k)
          end do
          if (h_sum > 0.0_wp) then
-            bt_work%gtot_W(i, j) = p_sum/h_sum
+            gtot_W(i, j) = p_sum/h_sum
          else
-            bt_work%gtot_W(i, j) = bt_work%pbce(i, j, nz)
+            gtot_W(i, j) = pbce(i, j, nz)
          end if
       end do
       do concurrent(j=1:ny)
-         bt_work%gtot_W(1, j) = bt_work%pbce(1, j, nz)
+         gtot_W(1, j) = pbce(1, j, nz)
       end do
 
       do concurrent(j=1:ny - 1, i=1:nx) &
          local(k, h_face, h_sum, p_sum, href_l, href_r, e_prev, &
                hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
-         href_l = bt_work%bt_H_ref(i, j)
-         href_r = bt_work%bt_H_ref(i, j + 1)
+         href_l = bt_H_ref(i, j)
+         href_r = bt_H_ref(i, j + 1)
          e_prev = -0.5_wp*(href_l + href_r)
          h_sum = 0.0_wp
          p_sum = 0.0_wp
          do k = 1, nz
             ! See the matching comment in the E-face loop above.
-            hl_loc = ms%h_layer(i, j, k)
-            hr_loc = ms%h_layer(i, j + 1, k)
+            hl_loc = h_layer(i, j, k)
+            hr_loc = h_layer(i, j + 1, k)
             h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
             if (scheme == FRHAT_HYBRID) then
                d_shallow_loc = -min(href_l, href_r)
@@ -1862,30 +2197,30 @@ contains
                h_face = h_arith_loc
             end if
             h_sum = h_sum + h_face
-            p_sum = p_sum + h_face*bt_work%pbce(i, j, k)
+            p_sum = p_sum + h_face*pbce(i, j, k)
          end do
          if (h_sum > 0.0_wp) then
-            bt_work%gtot_N(i, j) = p_sum/h_sum
+            gtot_N(i, j) = p_sum/h_sum
          else
-            bt_work%gtot_N(i, j) = bt_work%pbce(i, j, nz)
+            gtot_N(i, j) = pbce(i, j, nz)
          end if
       end do
       do concurrent(i=1:nx)
-         bt_work%gtot_N(i, ny) = bt_work%pbce(i, ny, nz)
+         gtot_N(i, ny) = pbce(i, ny, nz)
       end do
 
       do concurrent(j=2:ny, i=1:nx) &
          local(k, h_face, h_sum, p_sum, href_l, href_r, e_prev, &
                hl_loc, hr_loc, h_arith_loc, h_harm_loc, e_cur_loc, d_shallow_loc, wt_arith_loc)
-         href_l = bt_work%bt_H_ref(i, j - 1)
-         href_r = bt_work%bt_H_ref(i, j)
+         href_l = bt_H_ref(i, j - 1)
+         href_r = bt_H_ref(i, j)
          e_prev = -0.5_wp*(href_l + href_r)
          h_sum = 0.0_wp
          p_sum = 0.0_wp
          do k = 1, nz
             ! See the matching comment in the E-face loop above.
-            hl_loc = ms%h_layer(i, j - 1, k)
-            hr_loc = ms%h_layer(i, j, k)
+            hl_loc = h_layer(i, j - 1, k)
+            hr_loc = h_layer(i, j, k)
             h_arith_loc = 0.5_wp*(hl_loc + hr_loc)
             if (scheme == FRHAT_HYBRID) then
                d_shallow_loc = -min(href_l, href_r)
@@ -1909,31 +2244,42 @@ contains
                h_face = h_arith_loc
             end if
             h_sum = h_sum + h_face
-            p_sum = p_sum + h_face*bt_work%pbce(i, j, k)
+            p_sum = p_sum + h_face*pbce(i, j, k)
          end do
          if (h_sum > 0.0_wp) then
-            bt_work%gtot_S(i, j) = p_sum/h_sum
+            gtot_S(i, j) = p_sum/h_sum
          else
-            bt_work%gtot_S(i, j) = bt_work%pbce(i, j, nz)
+            gtot_S(i, j) = pbce(i, j, nz)
          end if
       end do
       do concurrent(i=1:nx)
-         bt_work%gtot_S(i, 1) = bt_work%pbce(i, 1, nz)
+         gtot_S(i, 1) = pbce(i, 1, nz)
       end do
-   end subroutine compute_gtot_faces
+   end subroutine bc_gtot_impl
 
    pure subroutine compute_e_anom(bt_work)
       !! SSH anomaly = 0.5·(bt_eta_end + bt_eta) − eta_PF: the part of η the BT
       !! substep produced beyond what the slow PGF saw. Zero at steady state.
       type(barotropic_workstate_t), intent(inout) :: bt_work
-      integer :: i, j, nx, ny
+      integer :: nx, ny
       nx = size(bt_work%e_anom, 1)
       ny = size(bt_work%e_anom, 2)
-      do concurrent(j=1:ny, i=1:nx)
-         bt_work%e_anom(i, j) = 0.5_wp*(bt_work%bt_eta_end(i, j) + bt_work%bt_eta(i, j)) &
-                                - bt_work%eta_PF(i, j)
-      end do
+      call bc_e_anom_impl(nx, ny, bt_work%bt_eta_end, bt_work%bt_eta, bt_work%eta_PF, &
+                          bt_work%e_anom)
    end subroutine compute_e_anom
+
+   pure subroutine bc_e_anom_impl(nx, ny, bt_eta_end, bt_eta, eta_PF, e_anom)
+      !! Flat explicit-shape impl of `compute_e_anom`.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: bt_eta_end(nx, ny), bt_eta(nx, ny), eta_PF(nx, ny)
+      real(wp), intent(inout) :: e_anom(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         e_anom(i, j) = 0.5_wp*(bt_eta_end(i, j) + bt_eta(i, j)) &
+                                - eta_PF(i, j)
+      end do
+   end subroutine bc_e_anom_impl
 
    pure subroutine compute_bt_rem(grid, bt_work, ms, metrics, r_linear, hbbl, dt_inner)
       !! Per-face multiplicative damping factor for the BT-substep velocity
@@ -1959,8 +2305,8 @@ contains
       real(wp), intent(in) :: hbbl       !! BBL thickness over which drag acts (m)
       real(wp), intent(in) :: dt_inner   !! BT-substep dt (s)
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: htot_face, drag_dt
+      integer :: nx, ny, nz
+      real(wp) :: drag_dt
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -1974,38 +2320,50 @@ contains
          return
       end if
 
+      call bc_bt_rem_impl(nx, ny, nz, ms%h_layer, drag_dt, bt_work%bt_rem_u, bt_work%bt_rem_v)
+   end subroutine compute_bt_rem
+
+   pure subroutine bc_bt_rem_impl(nx, ny, nz, h_layer, drag_dt, bt_rem_u, bt_rem_v)
+      !! Flat explicit-shape impl of `compute_bt_rem`'s full-column (default) branch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: drag_dt
+      real(wp), intent(inout) :: bt_rem_u(nx + 1, ny), bt_rem_v(nx, ny + 1)
+      integer :: i, j, k
+      real(wp) :: htot_face
+
       do concurrent(j=1:ny, i=2:nx) local(k, htot_face)
          htot_face = 0.0_wp
          do k = 1, nz
-            htot_face = htot_face + 0.5_wp*(ms%h_layer(i - 1, j, k) + ms%h_layer(i, j, k))
+            htot_face = htot_face + 0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k))
          end do
          if (htot_face > 0.0_wp) then
-            bt_work%bt_rem_u(i, j) = htot_face/(htot_face + drag_dt)
+            bt_rem_u(i, j) = htot_face/(htot_face + drag_dt)
          else
-            bt_work%bt_rem_u(i, j) = 1.0_wp
+            bt_rem_u(i, j) = 1.0_wp
          end if
       end do
       do concurrent(j=1:ny)
-         bt_work%bt_rem_u(1, j) = 1.0_wp
-         bt_work%bt_rem_u(nx + 1, j) = 1.0_wp
+         bt_rem_u(1, j) = 1.0_wp
+         bt_rem_u(nx + 1, j) = 1.0_wp
       end do
 
       do concurrent(j=2:ny, i=1:nx) local(k, htot_face)
          htot_face = 0.0_wp
          do k = 1, nz
-            htot_face = htot_face + 0.5_wp*(ms%h_layer(i, j - 1, k) + ms%h_layer(i, j, k))
+            htot_face = htot_face + 0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k))
          end do
          if (htot_face > 0.0_wp) then
-            bt_work%bt_rem_v(i, j) = htot_face/(htot_face + drag_dt)
+            bt_rem_v(i, j) = htot_face/(htot_face + drag_dt)
          else
-            bt_work%bt_rem_v(i, j) = 1.0_wp
+            bt_rem_v(i, j) = 1.0_wp
          end if
       end do
       do concurrent(i=1:nx)
-         bt_work%bt_rem_v(i, 1) = 1.0_wp
-         bt_work%bt_rem_v(i, ny + 1) = 1.0_wp
+         bt_rem_v(i, 1) = 1.0_wp
+         bt_rem_v(i, ny + 1) = 1.0_wp
       end do
-   end subroutine compute_bt_rem
+   end subroutine bc_bt_rem_impl
 
    pure subroutine reset_bt_rem(grid, bt_work)
       !! `bt_rem_u/v` ≡ 1 (the init value). Wave drag MULTIPLIES into it, so something must reset it
@@ -2019,17 +2377,26 @@ contains
       !! Gate: `test_ocean_wave_drag :: wave_drag_no_compounding`.
       type(hgrid_t), intent(in) :: grid
       type(barotropic_workstate_t), intent(inout) :: bt_work
-      integer :: i, j, nx, ny
+      integer :: nx, ny
 
       nx = grid%nx_total
       ny = grid%ny_total
+      call bc_reset_bt_rem_impl(nx, ny, bt_work%bt_rem_u, bt_work%bt_rem_v)
+   end subroutine reset_bt_rem
+
+   pure subroutine bc_reset_bt_rem_impl(nx, ny, bt_rem_u, bt_rem_v)
+      !! Flat explicit-shape impl of `reset_bt_rem`.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: bt_rem_u(nx + 1, ny), bt_rem_v(nx, ny + 1)
+      integer :: i, j
+
       do concurrent(j=1:ny, i=1:nx + 1)
-         bt_work%bt_rem_u(i, j) = 1.0_wp
+         bt_rem_u(i, j) = 1.0_wp
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
-         bt_work%bt_rem_v(i, j) = 1.0_wp
+         bt_rem_v(i, j) = 1.0_wp
       end do
-   end subroutine reset_bt_rem
+   end subroutine bc_reset_bt_rem_impl
 
    pure subroutine compute_bt_rem_from_visc_rem(grid, bt_work, ms, metrics, n_inner)
       !! Build the barotropic multiplier from the viscous remnant used by the layered momentum
@@ -2048,7 +2415,7 @@ contains
          !! >= 1 — `auto_n_inner`/the input floor already enforce
          !! that).  `Instep = 1/n_inner`.
 
-      integer :: i, j, nu, nv, ny_u, nx_v
+      integer :: nu, nv, ny_u, nx_v
       real(wp) :: instep
       real(wp) :: rn
       integer :: av_rem_scheme
@@ -2072,36 +2439,51 @@ contains
       instep = 1.0_wp/real(n_inner, wp)
       rn = real(n_inner, wp)
 
-      if (bt_work%bt_strong_drag) then
+      call bc_bt_rem_visc_impl(nu, nv, ny_u, nx_v, bt_work%bt_strong_drag, instep, rn, &
+                               bt_work%av_rem_u, bt_work%av_rem_v, bt_work%bt_rem_u, &
+                               bt_work%bt_rem_v)
+   end subroutine compute_bt_rem_from_visc_rem
+
+   pure subroutine bc_bt_rem_visc_impl(nu, nv, ny_u, nx_v, bt_strong_drag, instep, rn, av_rem_u, &
+                                       av_rem_v, bt_rem_u, bt_rem_v)
+      !! Flat explicit-shape impl of `compute_bt_rem_from_visc_rem`: `bt_rem` from `av_rem`.
+      integer, intent(in) :: nu, nv, ny_u, nx_v
+      logical, intent(in) :: bt_strong_drag
+      real(wp), intent(in) :: instep, rn
+      real(wp), intent(in) :: av_rem_u(nu, ny_u), av_rem_v(nx_v, nv)
+      real(wp), intent(inout) :: bt_rem_u(nu, ny_u), bt_rem_v(nx_v, nv)
+      integer :: i, j
+
+      if (bt_strong_drag) then
          do concurrent(j=1:ny_u, i=1:nu)
-            bt_work%bt_rem_u(i, j) = 0.0_wp
-            if (bt_work%av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_u(i, j))) then
-               bt_work%bt_rem_u(i, j) = (rn*bt_work%av_rem_u(i, j))/ &
-                                        (1.0_wp + (rn - 1.0_wp)*bt_work%av_rem_u(i, j))
+            bt_rem_u(i, j) = 0.0_wp
+            if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
+               bt_rem_u(i, j) = (rn*av_rem_u(i, j))/ &
+                                        (1.0_wp + (rn - 1.0_wp)*av_rem_u(i, j))
             end if
          end do
          do concurrent(j=1:nv, i=1:nx_v)
-            bt_work%bt_rem_v(i, j) = 0.0_wp
-            if (bt_work%av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_v(i, j))) then
-               bt_work%bt_rem_v(i, j) = (rn*bt_work%av_rem_v(i, j))/ &
-                                        (1.0_wp + (rn - 1.0_wp)*bt_work%av_rem_v(i, j))
+            bt_rem_v(i, j) = 0.0_wp
+            if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
+               bt_rem_v(i, j) = (rn*av_rem_v(i, j))/ &
+                                        (1.0_wp + (rn - 1.0_wp)*av_rem_v(i, j))
             end if
          end do
       else
          do concurrent(j=1:ny_u, i=1:nu)
-            bt_work%bt_rem_u(i, j) = 0.0_wp
-            if (bt_work%av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_u(i, j))) then
-               bt_work%bt_rem_u(i, j) = rdb_sm_pow(bt_work%av_rem_u(i, j), instep)
+            bt_rem_u(i, j) = 0.0_wp
+            if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
+               bt_rem_u(i, j) = rdb_sm_pow(av_rem_u(i, j), instep)
             end if
          end do
          do concurrent(j=1:nv, i=1:nx_v)
-            bt_work%bt_rem_v(i, j) = 0.0_wp
-            if (bt_work%av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(bt_work%av_rem_v(i, j))) then
-               bt_work%bt_rem_v(i, j) = rdb_sm_pow(bt_work%av_rem_v(i, j), instep)
+            bt_rem_v(i, j) = 0.0_wp
+            if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
+               bt_rem_v(i, j) = rdb_sm_pow(av_rem_v(i, j), instep)
             end if
          end do
       end if
-   end subroutine compute_bt_rem_from_visc_rem
+   end subroutine bc_bt_rem_visc_impl
 
    pure subroutine bt_rem_open_impl(nx, ny, nz, h_layer, open_u, open_v, drag_dt, &
                                     bt_rem_u, bt_rem_v)
@@ -2177,8 +2559,7 @@ contains
          !! `r_H/H_open`.  `.false.` ⇒ the original loops, unchanged.
       real(wp), intent(in) :: dt_inner   !! BT-substep dt (s)
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: htot_face
+      integer :: nx, ny, nz
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -2192,28 +2573,43 @@ contains
          return
       end if
 
+      call bc_wave_drag_impl(nx, ny, nz, ms%h_layer, bt_work%lwd_drag_u, bt_work%lwd_drag_v, &
+                             dt_inner, bt_work%bt_rem_u, bt_work%bt_rem_v)
+   end subroutine compute_bt_rem_wave_drag
+
+   pure subroutine bc_wave_drag_impl(nx, ny, nz, h_layer, lwd_drag_u, lwd_drag_v, dt_inner, &
+                                     bt_rem_u, bt_rem_v)
+      !! Flat explicit-shape impl of `compute_bt_rem_wave_drag`'s full-column (default) branch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: lwd_drag_u(nx + 1, ny), lwd_drag_v(nx, ny + 1)
+      real(wp), intent(in) :: dt_inner
+      real(wp), intent(inout) :: bt_rem_u(nx + 1, ny), bt_rem_v(nx, ny + 1)
+      integer :: i, j, k
+      real(wp) :: htot_face
+
       do concurrent(j=1:ny, i=2:nx) local(k, htot_face)
          htot_face = 0.0_wp
          do k = 1, nz
-            htot_face = htot_face + 0.5_wp*(ms%h_layer(i - 1, j, k) + ms%h_layer(i, j, k))
+            htot_face = htot_face + 0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k))
          end do
          if (htot_face > 0.0_wp) then
-            bt_work%bt_rem_u(i, j) = bt_work%bt_rem_u(i, j)* &
-                                     (htot_face/(htot_face + bt_work%lwd_drag_u(i, j)*dt_inner))
+            bt_rem_u(i, j) = bt_rem_u(i, j)* &
+                                     (htot_face/(htot_face + lwd_drag_u(i, j)*dt_inner))
          end if
       end do
 
       do concurrent(j=2:ny, i=1:nx) local(k, htot_face)
          htot_face = 0.0_wp
          do k = 1, nz
-            htot_face = htot_face + 0.5_wp*(ms%h_layer(i, j - 1, k) + ms%h_layer(i, j, k))
+            htot_face = htot_face + 0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k))
          end do
          if (htot_face > 0.0_wp) then
-            bt_work%bt_rem_v(i, j) = bt_work%bt_rem_v(i, j)* &
-                                     (htot_face/(htot_face + bt_work%lwd_drag_v(i, j)*dt_inner))
+            bt_rem_v(i, j) = bt_rem_v(i, j)* &
+                                     (htot_face/(htot_face + lwd_drag_v(i, j)*dt_inner))
          end if
       end do
-   end subroutine compute_bt_rem_wave_drag
+   end subroutine bc_wave_drag_impl
 
    pure subroutine bt_rem_wave_drag_open_impl(nx, ny, nz, h_layer, open_u, open_v, &
                                               lwd_u, lwd_v, dt_inner, bt_rem_u, bt_rem_v)
@@ -2261,17 +2657,28 @@ contains
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(barotropic_workstate_t), intent(inout) :: bt_work
-      integer :: i, j, nx, ny
+      integer :: nx, ny
 
       nx = grid%nx_total
       ny = grid%ny_total
+      call bc_mask_bt_rem_impl(nx, ny, metrics%wet_u, metrics%wet_v, bt_work%bt_rem_u, &
+                               bt_work%bt_rem_v)
+   end subroutine mask_bt_rem
+
+   pure subroutine bc_mask_bt_rem_impl(nx, ny, wet_u, wet_v, bt_rem_u, bt_rem_v)
+      !! Flat explicit-shape impl of `mask_bt_rem`.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: wet_u(nx + 1, ny), wet_v(nx, ny + 1)
+      real(wp), intent(inout) :: bt_rem_u(nx + 1, ny), bt_rem_v(nx, ny + 1)
+      integer :: i, j
+
       do concurrent(j=1:ny, i=1:nx + 1)
-         bt_work%bt_rem_u(i, j) = metrics%wet_u(i, j)*bt_work%bt_rem_u(i, j)
+         bt_rem_u(i, j) = wet_u(i, j)*bt_rem_u(i, j)
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
-         bt_work%bt_rem_v(i, j) = metrics%wet_v(i, j)*bt_work%bt_rem_v(i, j)
+         bt_rem_v(i, j) = wet_v(i, j)*bt_rem_v(i, j)
       end do
-   end subroutine mask_bt_rem
+   end subroutine bc_mask_bt_rem_impl
 
    pure subroutine set_local_BT_cont_types(grid, metrics, bt_work, ms, dt_outer)
       !! Populate `bt_work%BTCL_u/v` — the per-face flux-closure coefficients
@@ -2287,13 +2694,8 @@ contains
       type(multilayer_state_t), intent(in) :: ms
       real(wp), intent(in) :: dt_outer
 
-      real(wp), parameter :: C1_3 = 1.0_wp/3.0_wp
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: fa_centre, fa_up_W, fa_up_E, fa_up_N, fa_up_S
-      real(wp) :: h_face, u_cfl_x, u_cfl_y, inv_ucfl_x2, inv_ucfl_y2
+      integer :: nx, ny, nz
       real(wp) :: inv_dt
-      ! u_cfl_x/y + inv_ucfl_x2/y2 are written per-iteration as DC locals
-      ! (declared here so the `local()` clause can name them).
 
       ! Boundary u/v-faces are not written — they keep their type-default zero;
       ! find_uhbt(0, zero_BTC) = 0, matching the wall-zero ubt they carry.
@@ -2305,78 +2707,97 @@ contains
       nz = ms%nz_ml
       inv_dt = 1.0_wp/dt_outer
 
+      call bc_btcl_impl(nx, ny, nz, inv_dt, metrics%dxCu, metrics%dyCv, ms%h_layer, &
+                        bt_work%BTCL_u, bt_work%BTCL_v)
+
+      ! Boundary u-faces (i=1, i=nx_face) and v-faces (j=1, j=ny_face)
+      ! stay at their type-default zero — wall faces in our setup carry
+      ! ubt=0 and find_uhbt(0, anything)=0, so no flux through them.
+   end subroutine set_local_BT_cont_types
+
+   pure subroutine bc_btcl_impl(nx, ny, nz, inv_dt, dxCu, dyCv, h_layer, BTCL_u, BTCL_v)
+      !! Flat explicit-shape impl of `set_local_BT_cont_types`. `BTCL_u/v` are arrays of a POD
+      !! derived type, so the element `%` stays; no parent object is mapped.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: inv_dt
+      real(wp), intent(in) :: dxCu(nx + 1, ny), dyCv(nx, ny + 1), h_layer(nx, ny, nz)
+      type(local_BT_cont_u_type), intent(inout) :: BTCL_u(nx + 1, ny)
+      type(local_BT_cont_v_type), intent(inout) :: BTCL_v(nx, ny + 1)
+      real(wp), parameter :: C1_3 = 1.0_wp/3.0_wp
+      integer :: i, j, k
+      real(wp) :: fa_centre, fa_up_W, fa_up_E, fa_up_N, fa_up_S
+      real(wp) :: h_face, u_cfl_x, u_cfl_y, inv_ucfl_x2, inv_ucfl_y2
+      ! u_cfl_x/y + inv_ucfl_x2/y2 are written per-iteration as DC locals
+      ! (declared here so the `local()` clause can name them).
+
       ! ---- u-faces (i in 2..nx) ----
       ! Per-face CFL velocity BTC_VOL_CFL·dxCu/dt_outer.
       do concurrent(j=1:ny, i=2:nx) &
          local(k, fa_centre, fa_up_W, fa_up_E, h_face, u_cfl_x, inv_ucfl_x2)
-         u_cfl_x = BTC_VOL_CFL*metrics%dxCu(i, j)*inv_dt
+         u_cfl_x = BTC_VOL_CFL*dxCu(i, j)*inv_dt
          inv_ucfl_x2 = 0.0_wp
          if (u_cfl_x > 0.0_wp) inv_ucfl_x2 = 1.0_wp/(u_cfl_x*u_cfl_x)
          fa_centre = 0.0_wp
          fa_up_W = 0.0_wp
          fa_up_E = 0.0_wp
          do k = 1, nz
-            h_face = 0.5_wp*(ms%h_layer(i - 1, j, k) + ms%h_layer(i, j, k))
+            h_face = 0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k))
             if (h_face > BTC_H_NEGLECT) fa_centre = fa_centre + h_face
-            if (ms%h_layer(i - 1, j, k) > BTC_H_NEGLECT) then
-               fa_up_W = fa_up_W + ms%h_layer(i - 1, j, k)
+            if (h_layer(i - 1, j, k) > BTC_H_NEGLECT) then
+               fa_up_W = fa_up_W + h_layer(i - 1, j, k)
             end if
-            if (ms%h_layer(i, j, k) > BTC_H_NEGLECT) then
-               fa_up_E = fa_up_E + ms%h_layer(i, j, k)
+            if (h_layer(i, j, k) > BTC_H_NEGLECT) then
+               fa_up_E = fa_up_E + h_layer(i, j, k)
             end if
          end do
 
-         bt_work%BTCL_u(i, j)%FA_u_W0 = fa_centre
-         bt_work%BTCL_u(i, j)%FA_u_E0 = fa_centre
-         bt_work%BTCL_u(i, j)%FA_u_WW = fa_up_W
-         bt_work%BTCL_u(i, j)%FA_u_EE = fa_up_E
-         bt_work%BTCL_u(i, j)%uBT_WW = u_cfl_x
-         bt_work%BTCL_u(i, j)%uBT_EE = -u_cfl_x
-         bt_work%BTCL_u(i, j)%uh_crvW = C1_3*(fa_up_W - fa_centre)*inv_ucfl_x2
-         bt_work%BTCL_u(i, j)%uh_crvE = C1_3*(fa_up_E - fa_centre)*inv_ucfl_x2
-         bt_work%BTCL_u(i, j)%uh_WW = u_cfl_x*C1_3*(2.0_wp*fa_centre + fa_up_W)
-         bt_work%BTCL_u(i, j)%uh_EE = -u_cfl_x*C1_3*(2.0_wp*fa_centre + fa_up_E)
+         BTCL_u(i, j)%FA_u_W0 = fa_centre
+         BTCL_u(i, j)%FA_u_E0 = fa_centre
+         BTCL_u(i, j)%FA_u_WW = fa_up_W
+         BTCL_u(i, j)%FA_u_EE = fa_up_E
+         BTCL_u(i, j)%uBT_WW = u_cfl_x
+         BTCL_u(i, j)%uBT_EE = -u_cfl_x
+         BTCL_u(i, j)%uh_crvW = C1_3*(fa_up_W - fa_centre)*inv_ucfl_x2
+         BTCL_u(i, j)%uh_crvE = C1_3*(fa_up_E - fa_centre)*inv_ucfl_x2
+         BTCL_u(i, j)%uh_WW = u_cfl_x*C1_3*(2.0_wp*fa_centre + fa_up_W)
+         BTCL_u(i, j)%uh_EE = -u_cfl_x*C1_3*(2.0_wp*fa_centre + fa_up_E)
       end do
 
       ! ---- v-faces (j in 2..ny) ----
       do concurrent(j=2:ny, i=1:nx) &
          local(k, fa_centre, fa_up_N, fa_up_S, h_face, u_cfl_y, inv_ucfl_y2)
-         u_cfl_y = BTC_VOL_CFL*metrics%dyCv(i, j)*inv_dt
+         u_cfl_y = BTC_VOL_CFL*dyCv(i, j)*inv_dt
          inv_ucfl_y2 = 0.0_wp
          if (u_cfl_y > 0.0_wp) inv_ucfl_y2 = 1.0_wp/(u_cfl_y*u_cfl_y)
          fa_centre = 0.0_wp
          fa_up_N = 0.0_wp
          fa_up_S = 0.0_wp
          do k = 1, nz
-            h_face = 0.5_wp*(ms%h_layer(i, j - 1, k) + ms%h_layer(i, j, k))
+            h_face = 0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k))
             if (h_face > BTC_H_NEGLECT) fa_centre = fa_centre + h_face
-            if (ms%h_layer(i, j - 1, k) > BTC_H_NEGLECT) then
-               fa_up_S = fa_up_S + ms%h_layer(i, j - 1, k)
+            if (h_layer(i, j - 1, k) > BTC_H_NEGLECT) then
+               fa_up_S = fa_up_S + h_layer(i, j - 1, k)
             end if
-            if (ms%h_layer(i, j, k) > BTC_H_NEGLECT) then
-               fa_up_N = fa_up_N + ms%h_layer(i, j, k)
+            if (h_layer(i, j, k) > BTC_H_NEGLECT) then
+               fa_up_N = fa_up_N + h_layer(i, j, k)
             end if
          end do
 
          ! Convention: vBT_SS > 0 → southward-draw saturation (v > 0 flow,
          ! upstream is cell j-1, the "S" column).  vBT_NN < 0 → northward-
          ! draw saturation.  Mirrors MOM6's local_BT_cont_v_type.
-         bt_work%BTCL_v(i, j)%FA_v_S0 = fa_centre
-         bt_work%BTCL_v(i, j)%FA_v_N0 = fa_centre
-         bt_work%BTCL_v(i, j)%FA_v_SS = fa_up_S
-         bt_work%BTCL_v(i, j)%FA_v_NN = fa_up_N
-         bt_work%BTCL_v(i, j)%vBT_SS = u_cfl_y
-         bt_work%BTCL_v(i, j)%vBT_NN = -u_cfl_y
-         bt_work%BTCL_v(i, j)%vh_crvS = C1_3*(fa_up_S - fa_centre)*inv_ucfl_y2
-         bt_work%BTCL_v(i, j)%vh_crvN = C1_3*(fa_up_N - fa_centre)*inv_ucfl_y2
-         bt_work%BTCL_v(i, j)%vh_SS = u_cfl_y*C1_3*(2.0_wp*fa_centre + fa_up_S)
-         bt_work%BTCL_v(i, j)%vh_NN = -u_cfl_y*C1_3*(2.0_wp*fa_centre + fa_up_N)
+         BTCL_v(i, j)%FA_v_S0 = fa_centre
+         BTCL_v(i, j)%FA_v_N0 = fa_centre
+         BTCL_v(i, j)%FA_v_SS = fa_up_S
+         BTCL_v(i, j)%FA_v_NN = fa_up_N
+         BTCL_v(i, j)%vBT_SS = u_cfl_y
+         BTCL_v(i, j)%vBT_NN = -u_cfl_y
+         BTCL_v(i, j)%vh_crvS = C1_3*(fa_up_S - fa_centre)*inv_ucfl_y2
+         BTCL_v(i, j)%vh_crvN = C1_3*(fa_up_N - fa_centre)*inv_ucfl_y2
+         BTCL_v(i, j)%vh_SS = u_cfl_y*C1_3*(2.0_wp*fa_centre + fa_up_S)
+         BTCL_v(i, j)%vh_NN = -u_cfl_y*C1_3*(2.0_wp*fa_centre + fa_up_N)
       end do
-
-      ! Boundary u-faces (i=1, i=nx_face) and v-faces (j=1, j=ny_face)
-      ! stay at their type-default zero — wall faces in our setup carry
-      ! ubt=0 and find_uhbt(0, anything)=0, so no flux through them.
-   end subroutine set_local_BT_cont_types
+   end subroutine bc_btcl_impl
 
 #include "rdb_frhat_face.inc"
 
