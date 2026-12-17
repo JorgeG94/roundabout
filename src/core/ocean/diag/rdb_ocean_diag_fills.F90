@@ -1985,7 +1985,7 @@ contains
        !! (above, else first below), not an EOS evaluation of the filler: the PPM edge to a zero-
        !! thickness neighbour is that neighbour's density, and an EOS filler would kink the profile.
        !! A column with no live layer keeps the `eos(0, 0)` fill.
-       ! Explicit-shape: each array keeps its own extents (runs every step, not cadence-bounded).
+      ! Explicit-shape: each array keeps its own extents (runs every step, not cadence-bounded).
       integer, intent(in)    :: nx, ny, nz, n_bin
          !! Extents of `layer_buf` (`nx, ny, nz`) and of `rho_tgt` (`n_bin` density bins).
       integer, intent(in)    :: hx, hy, hz, ox, oy, oz

@@ -329,13 +329,13 @@ contains
       call destroy_cartesian_metrics(metrics)
    end subroutine test_equilibrium
 
-    ! ------------------------------------------------------------------
-    ! Test (PR-5): analytic E^{3/2} equilibrium with cdrag /= 0. The bottom-drag sink is
-    ! `drag_rate*bf2*E ~ E^{3/2}`, so the fixed point is not src/damp:
-    !   bf2 = 1 (cd_scale = 0, ldeform = 0), rho0*i_mass = 1/depth_tot, bgsrc = S:
-    !   S = (cdrag/H)*sqrt(2)*E^1.5  ⇒  E_eq = ( S*H / (cdrag*sqrt(2)) )^(2/3)
-    ! A missing or spurious rho0 factor moves E_eq by rho0^(2/3), not linearly.
-    ! ------------------------------------------------------------------
+   ! ------------------------------------------------------------------
+   ! Test (PR-5): analytic E^{3/2} equilibrium with cdrag /= 0. The bottom-drag sink is
+   ! `drag_rate*bf2*E ~ E^{3/2}`, so the fixed point is not src/damp:
+   !   bf2 = 1 (cd_scale = 0, ldeform = 0), rho0*i_mass = 1/depth_tot, bgsrc = S:
+   !   S = (cdrag/H)*sqrt(2)*E^1.5  ⇒  E_eq = ( S*H / (cdrag*sqrt(2)) )^(2/3)
+   ! A missing or spurious rho0 factor moves E_eq by rho0^(2/3), not linearly.
+   ! ------------------------------------------------------------------
    subroutine test_drag_equilibrium_cdrag(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid

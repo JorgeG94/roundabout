@@ -1077,9 +1077,9 @@ contains
       write (*, '(a,2es13.5,a,2es13.5,a,es10.3,a,es10.3)') "E1 no strength: sis2_c (u,v) =", ua, va, &
          "  cice_c =", ub, vb, "  |du|/|u| =", sqrt((ua - ub)**2 + (va - vb)**2)/sqrt(ua**2 + va**2), &
          "  KE ratio -1 =", kb/ka - 1.0_wp
-       ! With no strength the pack is in free drift against the walls and the two cores agree, so
-       ! the coupling (wind, drag, tilt, masks) is the same in both. A factor 3 here would be a
-       ! coupling bug.
+      ! With no strength the pack is in free drift against the walls and the two cores agree, so
+      ! the coupling (wind, drag, tilt, masks) is the same in both. A factor 3 here would be a
+      ! coupling bug.
       call check(error, ieee_is_finite(kb/ka) .and. ka > 0.0_wp, "finite, non-zero energy")
       if (allocated(error)) return
       call check(error, sqrt((ua - ub)**2 + (va - vb)**2)/sqrt(ua**2 + va**2) < 2.0e-3_wp, &

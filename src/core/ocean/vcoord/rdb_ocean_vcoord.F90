@@ -717,13 +717,13 @@ contains
       ! by-reference one to a device callee as a HOST address, see
       ! `ocean_vcoord_rho_target`).
       if (this%coord_type == VCOORD_Z_FIXED) then
-          ! Fixed-z (quasi-geopotential) interfaces, vanishing layers at BOTH ends: `h_min`
-          ! fillers below the bed and, under a rigid top (`z_top > 0`), `h_min` fillers inside the
-          ! ice, with a partial cell at each live end. The algorithm is
-          ! `ocean_vcoord_z_fixed_target`, shared with the initial-thickness seed.
-          ! `z_fixed_h_ref = 0` falls back to uniform `(H + eta)*dsig(k)`, the SIGMA expression.
-          ! A stretched profile (`z_fixed_use_profile`) replaces `h_nominal` with the per-layer
-          ! `z_fixed_zi` / `z_fixed_dz` tables.
+         ! Fixed-z (quasi-geopotential) interfaces, vanishing layers at BOTH ends: `h_min`
+         ! fillers below the bed and, under a rigid top (`z_top > 0`), `h_min` fillers inside the
+         ! ice, with a partial cell at each live end. The algorithm is
+         ! `ocean_vcoord_z_fixed_target`, shared with the initial-thickness seed.
+         ! `z_fixed_h_ref = 0` falls back to uniform `(H + eta)*dsig(k)`, the SIGMA expression.
+         ! A stretched profile (`z_fixed_use_profile`) replaces `h_nominal` with the per-layer
+         ! `z_fixed_zi` / `z_fixed_dz` tables.
          h_nominal = 0.0_wp
          if (this%z_fixed_h_ref > 0.0_wp) then
             h_nominal = this%z_fixed_h_ref/real(this%nz_ml, wp)

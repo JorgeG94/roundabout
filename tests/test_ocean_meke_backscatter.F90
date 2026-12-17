@@ -259,14 +259,14 @@ contains
       call destroy_cartesian_metrics(metrics)
    end subroutine test_apply_subtracts
 
-    ! ------------------------------------------------------------------
-    ! Test 3: CFL floor. A huge ku is clamped so the net coefficient keeps the per-face metric
-    ! |A|*dt*(idx²+idy²) <= backscatter_cfl*0.5 (the forward-Euler viscous CFL).
-    !
-    ! This bounds the negative mode's GROWTH RATE, not |g| <= 1: a floored negative Laplacian
-    ! still amplifies in isolation. Stability relies on a co-present positive biharmonic
-    ! (mandatory at configure). This test only asserts the floor caps the magnitude.
-    ! ------------------------------------------------------------------
+   ! ------------------------------------------------------------------
+   ! Test 3: CFL floor. A huge ku is clamped so the net coefficient keeps the per-face metric
+   ! |A|*dt*(idx²+idy²) <= backscatter_cfl*0.5 (the forward-Euler viscous CFL).
+   !
+   ! This bounds the negative mode's GROWTH RATE, not |g| <= 1: a floored negative Laplacian
+   ! still amplifies in isolation. Stability relies on a co-present positive biharmonic
+   ! (mandatory at configure). This test only asserts the floor caps the magnitude.
+   ! ------------------------------------------------------------------
    subroutine test_cfl_floor(error)
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
