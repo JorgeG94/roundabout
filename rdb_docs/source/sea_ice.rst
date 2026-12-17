@@ -38,12 +38,11 @@ gives byte-identical results.
 
 .. warning::
 
-   The sea ice is tuned for global, ice-covered configurations and is
-   **not** performance-tuned: it runs every outer step, and the EVP
-   subcycles many times per step (``evp_sub_steps = 432`` under SIS2,
-   ``ndte = 120`` under CICE, by default). Expect it to be very slow on a
-   regional or coastal domain that is mostly ice-free. The model warns at
-   configure under either scheme.
+   The sea ice is performance-tuned for global, ice-covered configurations.
+   It runs every outer step over the whole grid, and the EVP subcycles many
+   times per step (``evp_sub_steps = 432`` under SIS2, ``ndte = 120`` under
+   CICE, by default). Expect it to be slow on a regional or coastal domain
+   that is mostly ice-free. The model warns at configure under either scheme.
 
 
 Choosing a scheme
