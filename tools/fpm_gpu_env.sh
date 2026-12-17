@@ -4,23 +4,30 @@
 # SOURCE it, so the exports reach your shell; the only argument is the GPU arch:
 #
 #   source tools/fpm_gpu_env.sh cc80     # cc70 (default), cc80, cc90, ...
-#   fpm build                            # NO --profile: see below
-#   fpm test
+#   fpm build --profile release
+#   fpm test --profile release
 #
 # The arch can also come from RDB_GPU_ARCH, the name the CMake build uses. It is
-# deliberately not called CC: that is the C compiler's variable.
+# deliberately not called CC: that is the C compiler's variable. Pass the arch
+# explicitly when sourcing from inside a script or function: `source` with no
+# arguments keeps the caller's positional parameters, so its $1 would be read.
 #
-# fpm has no environment variable for its profile. Instead, with FPM_FFLAGS set
-# and no `--profile` on the command line, fpm uses these flags IN PLACE of its
-# debug defaults, so a plain `fpm build` is the release build below. Passing
-# `--profile release` would add fpm's own gfortran-style flags on top.
+# Always pass `--profile release`. Without a profile, fpm 0.13 and later treat the
+# build as a debug request and append nvfortran's debug defaults (-Mbounds
+# -Mchkptr -Mchkstk -traceback) after FPM_FFLAGS. With it, fpm adds only
+# -Mbackslash -fPIC for nvfortran, on every fpm version.
 #
 # The flags mirror CMake's NVHPC GPU Release build (cmake/compiler_flags.cmake):
-# -Mfree -Mbackslash -O3 -fast, -stdpar=gpu -acc=gpu -gpu=<arch>,mem:separate
-# (plus tripcount:host on nvfortran >= 26.5), and the RDB_GPU_OFFLOAD and
-# RDB_HAS_OPENACC_RUNTIME defines; fpm.toml already supplies RDB_DOUBLE_PRECISION
-# and RDB_ENABLE_TESTING. No -Mnofma: the GPU build keeps FMA contraction on.
-# RDB_PARALLEL_BACKEND=openmp swaps -acc=gpu for -mp=gpu (the dc-openmp tree).
+# -Mbackslash -O3 -fast, -stdpar=gpu -acc=gpu -gpu=<arch>,mem:separate (plus
+# tripcount:host on nvfortran >= 26.5), and the RDB_GPU_OFFLOAD and
+# RDB_HAS_OPENACC_RUNTIME defines. fpm.toml supplies free form (-Mfree) and the
+# RDB_DOUBLE_PRECISION and RDB_ENABLE_TESTING macros, and fpm links with the
+# compile flags, so the offload flags reach the link too. No -Mnofma: the GPU
+# build keeps FMA contraction on. RDB_PARALLEL_BACKEND=openmp swaps -acc=gpu for
+# -mp=gpu (the dc-openmp tree).
+#
+# NetCDF: fpm.toml's `netcdf = "*"` needs a netcdf-fortran built with nvfortran
+# that pkg-config can find (.mod files are compiler-specific).
 #
 # Not mirrored: CMake's per-file -gpu=maxregcount:168 on
 # rdb_ocean_kappa_shear.F90 (fpm has no per-file flags). That cap is a
@@ -70,15 +77,12 @@ _rdb_fpm_gpu_env() {
 
   export RDB_GPU_ARCH="$arch"
   export FPM_FC=nvfortran
-  export FPM_FFLAGS="-Mfree -Mbackslash -O3 -fast -stdpar=gpu ${offload} -gpu=${gpu_opts} -DRDB_GPU_OFFLOAD -DRDB_HAS_OPENACC_RUNTIME"
-  # The GPU runtime libraries are pulled in at link time by the same offload flags.
-  export FPM_LDFLAGS="-stdpar=gpu ${offload} -gpu=${gpu_opts}"
+  export FPM_FFLAGS="-Mbackslash -O3 -fast -stdpar=gpu ${offload} -gpu=${gpu_opts} -DRDB_GPU_OFFLOAD -DRDB_HAS_OPENACC_RUNTIME"
 
   echo "fpm_gpu_env: NVHPC GPU build for ${arch} (${backend} backend${version:+, nvfortran ${major}.${minor}})"
   echo "  FPM_FC=${FPM_FC}"
   echo "  FPM_FFLAGS=${FPM_FFLAGS}"
-  echo "  FPM_LDFLAGS=${FPM_LDFLAGS}"
-  echo "  build with: fpm build && fpm test   (no --profile)"
+  echo "  build with: fpm build --profile release && fpm test --profile release"
 }
 
 if [ -n "${BASH_VERSION:-}" ] && [ "${BASH_SOURCE[0]}" = "$0" ]; then
@@ -86,4 +90,10 @@ if [ -n "${BASH_VERSION:-}" ] && [ "${BASH_SOURCE[0]}" = "$0" ]; then
   echo "  source $0 ${1:-cc70}" >&2
   exit 1
 fi
-_rdb_fpm_gpu_env "$@"
+# Run, then drop the helper so nothing but the exports stays in the caller's shell.
+if _rdb_fpm_gpu_env "$@"; then
+  unset -f _rdb_fpm_gpu_env
+else
+  unset -f _rdb_fpm_gpu_env
+  return 1
+fi

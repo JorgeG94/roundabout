@@ -193,10 +193,10 @@ cmake -B build -S . -DRDB_ENABLE_MPI=ON && cmake --build build
 # kernels and benchmarks still build, and unit tests that don't need I/O run.
 cmake -B build -S . -DRDB_ENABLE_NETCDF=OFF && cmake --build build
 
-# fpm, NVHPC GPU: tools/fpm_gpu_env.sh sets FPM_FC/FPM_FFLAGS/FPM_LDFLAGS to the
-# CMake GPU Release flags; its only argument is the arch (cc70 by default).
+# fpm, NVHPC GPU: tools/fpm_gpu_env.sh sets FPM_FC/FPM_FFLAGS to the CMake GPU
+# Release flags; its only argument is the arch (cc70 by default).
 source tools/fpm_gpu_env.sh cc80
-fpm build && fpm test    # no --profile: FPM_FFLAGS replaces fpm's debug defaults
+fpm build --profile release && fpm test --profile release
 ```
 
 ### CMake Options
