@@ -114,7 +114,7 @@ module rdb_ocean_dyn
    use rdb_ocean_ideal_age, only: ocean_ideal_age_apply, ocean_ideal_age_reset_surface, &
                                   ocean_ideal_age_young_val
    use rdb_wombatlite_types, only: ocean_wombatlite_t
-   use rdb_wombatlite, only: ocean_wombatlite_source
+   use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink
    use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t, &
                                            compute_w_from_continuity, &
                                            tracer_advect_vertical
@@ -3652,6 +3652,8 @@ contains
       else
          call vdiff_apply_tracers(grid, vd, ms, therm_dt)
       end if
+      ! WOMBAT-lite: the coupled sinking solve of the particles `vdiff_apply_tracers` skipped.
+      if (present(wl)) call ocean_wombatlite_sink(grid, ms, wl, therm_dt, vd, vmix)
       call profiler_stop("ocean_thermo_vdiff")
    end subroutine apply_deferred_thermo
 
@@ -5422,6 +5424,11 @@ contains
                                      metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
+      end if
+      ! WOMBAT-lite: the coupled sinking solve of the particles `vdiff_apply_tracers` skipped, in the
+      ! stage that applied the source (same gate: one application per interval).
+      if (present(wl)) then
+         if (flux_active) call ocean_wombatlite_sink(grid, ms, wl, therm_dt, vd, vmix)
       end if
       ! KE attribution: implicit vertical friction (+ folded drag/stress
       ! when implicit_*) — the stage-close segment (debug_ke_attr).

@@ -14,15 +14,15 @@ module rdb_wombatlite_types
    !! carbonate work fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`,
    !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`). They are
    !! scratch recomputed at the start of every source call, not restart state. With `sources` off
-   !! the slot is a handful of host integers and `bytes` is 0. The sediment pools (2-D, restart
-   !! state) arrive with the sinking kernel, which is their first writer.
+   !! the slot is a handful of host integers and `bytes` is 0. With `sinking` (which needs `sources`) the slot also holds the sinking speed, the
+   !! solve scratch, the three sediment pools (2-D, restart state) and the burial and iron-floor ledgers (restart state).
+   !!
+   !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
+   !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    !!
    !! `wl_params_t` is the biological parameter bundle (the OM3 values come from `wl_params_default`):
    !! a flat POD with no allocatable component and no default initialisers, passed by value to the
    !! kernels, never built in device code.
-   !!
-   !! Provenance: the parameter values are adapted from WOMBAT-lite (Buchanan et
-   !! al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -187,6 +187,32 @@ module rdb_wombatlite_types
          !! Colloid aggregation rate.
       real(wp) :: kagg_kcol
          !! Colloid aggregation half-saturation (umol m-3).
+      real(wp) :: wdetbio
+         !! Detritus sinking speed per (mmol C m-3)**0.21 of surface phytoplankton above `phybiot` (m s-1).
+      real(wp) :: wdetmax
+         !! Terminal detritus sinking speed reached at 5000 m (m s-1).
+      real(wp) :: wcaco3
+         !! CaCO3 sinking speed per surface phytoplankton as `wdetbio` is for detritus (m s-1): CaCO3 sinks at
+         !! the detritus speed times `wcaco3/wdetbio`.
+      real(wp) :: bottom_thickness
+         !! Thickness of the bottom water the sediment sees (m): its properties are the thickness-weighted mean
+         !! of the lowest `bottom_thickness` metres of live water.
+      real(wp) :: detlrem_sed
+         !! Sediment detritus remineralisation rate at 0 degC (s-1).
+      real(wp) :: caco3lrem_sed
+         !! Sediment CaCO3 dissolution rate at 0 degC (s-1).
+      real(wp) :: omegamax_sed
+         !! Ceiling of the pore-water calcite saturation state in the dissolution law.
+      real(wp) :: detfesedfloor
+         !! Floor of the detrital-iron sediment pool in columns <= 200 m deep (umol m-2).
+      real(wp) :: ffeburymin
+         !! Minimum fraction of the iron reaching the sediment that is buried.
+      real(wp) :: ffeburymax
+         !! Maximum fraction of the iron reaching the sediment that is buried.
+      logical :: do_burial
+         !! `[ocean.wombatlite] do_burial`: permanent burial of part of the particulate flux to the sediment.
+      logical :: do_benthic_denitrification
+         !! `[ocean.wombatlite] do_benthic_denitrification`: sedimentary denitrification (Bohlen et al., 2012).
       logical :: do_caco3_dynamics
          !! `[ocean.wombatlite] do_caco3_dynamics`: dynamic CaCO3 production and dissolution.
       logical :: do_colloidal_shunt
@@ -206,6 +232,10 @@ module rdb_wombatlite_types
       logical :: sources = .false.
          !! `[ocean.wombatlite] sources`: the light + ecosystem source step. Latched from the config
          !! before `ocean_state_t%init`, which allocates the work fields only when it is set.
+      logical :: sinking = .false.
+         !! `[ocean.wombatlite] sinking`: detritus, detrital iron and CaCO3 sink, coupled into the implicit
+         !! vertical diffusion, and the sediment pools, bottom fluxes and burial act. Needs `sources`. Latched
+         !! from the config before `ocean_state_t%init`, which allocates the fields below only when it is set.
       logical :: convert_ts = .false.
          !! The carbonate chemistry gets T/S converted (TEOS-10 CT -> potential temperature, SA ->
          !! practical salinity): `carbonate_ts = "convert"` AND `[ocean.eos] ts_convention =
@@ -214,6 +244,8 @@ module rdb_wombatlite_types
          !! Biological parameters and process switches (set by `wl_params_default`; latched from the config before `init`).
       integer :: n_source_calls = 0
          !! Diagnostic counter: source calls so far (one per thermo interval).
+      integer :: n_sink_calls = 0
+         !! Diagnostic counter: sinking-solve calls so far (one per thermo interval; equals `n_source_calls`).
       real(wp), allocatable :: zw(:, :, :)
          !! Depth of the lower interface of each live layer (m, from the surface).
       real(wp), allocatable :: radbio(:, :, :)
@@ -235,6 +267,39 @@ module rdb_wombatlite_types
          !! model has no shortwave component (dark).
       real(wp), allocatable :: hbl(:, :)
          !! Boundary-layer depth (m) of this call: the EPBL depth, else the KPP depth, else 0.
+      real(wp), allocatable :: wsink(:, :, :)
+         !! Detritus (= detrital iron) sinking speed of each live layer (m s-1, positive down), set by the
+         !! source step; CaCO3 sinks at `wsink * wcaco3/wdetbio`. Sinking only.
+      real(wp), allocatable :: sk_cp(:, :, :)
+         !! Scratch of the coupled sinking solve (eliminated super-diagonal). Sinking only.
+      real(wp), allocatable :: sk_rhs(:, :, :)
+         !! Scratch of the coupled sinking solve (eliminated right-hand side). Sinking only.
+      real(wp), allocatable :: kd(:, :, :)
+         !! Scalar-diffusivity fill `(nx, ny, nz+1)` for runs without a mixing closure. Sinking only.
+      real(wp), allocatable :: det_sediment(:, :)
+         !! Sediment detritus carbon pool (mol C m-2). Restart state. Sinking only.
+      real(wp), allocatable :: detfe_sediment(:, :)
+         !! Sediment detrital iron pool (mol Fe m-2). Restart state. Sinking only.
+      real(wp), allocatable :: caco3_sediment(:, :)
+         !! Sediment CaCO3 pool (mol C m-2). Restart state. Sinking only.
+      real(wp), allocatable :: dep_det(:, :)
+         !! Detritus carbon that left the bed layer this call (mol C m-2): scratch between the sinking solve
+         !! and the burial step. Sinking only.
+      real(wp), allocatable :: dep_detfe(:, :)
+         !! Detrital iron that left the bed layer this call (mol Fe m-2). Scratch. Sinking only.
+      real(wp), allocatable :: dep_caco3(:, :)
+         !! CaCO3 that left the bed layer this call (mol C m-2). Scratch. Sinking only.
+      real(wp), allocatable :: bury_c(:, :)
+         !! Organic carbon buried permanently since the start of the run (mol C m-2), a diagnostic ledger
+         !! (restart state). Sinking only.
+      real(wp), allocatable :: bury_fe(:, :)
+         !! Iron buried permanently since the start of the run (mol Fe m-2). Restart state. Sinking only.
+      real(wp), allocatable :: bury_caco3(:, :)
+         !! CaCO3 buried permanently since the start of the run (mol C m-2). Restart state. Sinking only.
+      real(wp), allocatable :: fe_sed_floor(:, :)
+         !! Iron added to the sediment pool by its shallow-column floor (mol Fe m-2), cumulative: an
+         !! EXTERNAL iron source (the reference raises `detfe_sediment` to `detfesedfloor` in columns
+         !! <= 200 m). Ledger, restart state (optional). Sinking only.
       real(wp), allocatable :: zeuphot(:, :)
          !! Euphotic depth (m): lower interface of the deepest layer whose mid-point PAR exceeds 1 % of
          !! the surface PAR and 0.01 W m-2.
@@ -302,6 +367,18 @@ contains
       p%kcoag_dfe = 1.0e-7_wp/86400.0_wp
       p%kagg_col = 0.1_wp/86400.0_wp
       p%kagg_kcol = 2.0_wp
+      p%wdetbio = 25.0_wp/86400.0_wp
+      p%wdetmax = 42.0_wp/86400.0_wp
+      p%wcaco3 = 12.5_wp/86400.0_wp
+      p%bottom_thickness = 0.1_wp
+      p%detlrem_sed = 0.01_wp/86400.0_wp
+      p%caco3lrem_sed = 0.01_wp/86400.0_wp
+      p%omegamax_sed = 0.8_wp
+      p%detfesedfloor = 30.0_wp
+      p%ffeburymin = 0.5_wp
+      p%ffeburymax = 0.9_wp
+      p%do_burial = .true.
+      p%do_benthic_denitrification = .true.
       p%do_caco3_dynamics = .true.
       p%do_colloidal_shunt = .true.
       p%do_nitrogen_fixation = .true.
@@ -313,6 +390,7 @@ contains
       class(ocean_wombatlite_t), intent(inout) :: this
       this%idx = 0
       this%n_source_calls = 0
+      this%n_sink_calls = 0
    end subroutine wombatlite_init
 
    subroutine wombatlite_alloc(this, grid, nz)
@@ -327,6 +405,22 @@ contains
       if (allocated(this%zw)) return
       nx = grid%nx_total
       ny = grid%ny_total
+      if (this%sinking) then
+         allocate (this%wsink(nx, ny, nz), source=0.0_wp)
+         allocate (this%sk_cp(nx, ny, nz), source=0.0_wp)
+         allocate (this%sk_rhs(nx, ny, nz), source=0.0_wp)
+         allocate (this%kd(nx, ny, nz + 1), source=0.0_wp)
+         allocate (this%det_sediment(nx, ny), source=0.0_wp)
+         allocate (this%detfe_sediment(nx, ny), source=0.0_wp)
+         allocate (this%caco3_sediment(nx, ny), source=0.0_wp)
+         allocate (this%dep_det(nx, ny), source=0.0_wp)
+         allocate (this%dep_detfe(nx, ny), source=0.0_wp)
+         allocate (this%dep_caco3(nx, ny), source=0.0_wp)
+         allocate (this%bury_c(nx, ny), source=0.0_wp)
+         allocate (this%bury_fe(nx, ny), source=0.0_wp)
+         allocate (this%bury_caco3(nx, ny), source=0.0_wp)
+         allocate (this%fe_sed_floor(nx, ny), source=0.0_wp)
+      end if
       allocate (this%zw(nx, ny, nz), source=0.0_wp)
       allocate (this%radbio(nx, ny, nz), source=0.0_wp)
       allocate (this%radmld(nx, ny, nz), source=0.0_wp)
@@ -347,12 +441,24 @@ contains
       if (.not. allocated(this%zw)) return
       !$acc enter data copyin(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
       !$acc&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+      if (allocated(this%wsink)) then
+         !$acc enter data copyin(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
+         !$acc&                  this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
+         !$acc&                  this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
+         !$acc&                  this%fe_sed_floor)
+      end if
    end subroutine wombatlite_enter_data
 
    subroutine wombatlite_exit_data(this)
       !! Unmap the work fields. No-op without `sources`.
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
+      if (allocated(this%wsink)) then
+         !$acc exit data delete(this%wsink, this%sk_cp, this%sk_rhs, this%kd, this%det_sediment, &
+         !$acc&                 this%detfe_sediment, this%caco3_sediment, this%dep_det, this%dep_detfe, &
+         !$acc&                 this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
+         !$acc&                 this%fe_sed_floor)
+      end if
       !$acc exit data delete(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
       !$acc&                 this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
    end subroutine wombatlite_exit_data
@@ -362,9 +468,11 @@ contains
       class(ocean_wombatlite_t), intent(inout) :: this
       this%enable = .false.
       this%sources = .false.
+      this%sinking = .false.
       this%convert_ts = .false.
       this%idx = 0
       this%n_source_calls = 0
+      this%n_sink_calls = 0
       this%p = wl_params_default()
       if (allocated(this%zw)) deallocate (this%zw)
       if (allocated(this%radbio)) deallocate (this%radbio)
@@ -377,6 +485,20 @@ contains
       if (allocated(this%zeuphot)) deallocate (this%zeuphot)
       if (allocated(this%par0)) deallocate (this%par0)
       if (allocated(this%hbl)) deallocate (this%hbl)
+      if (allocated(this%wsink)) deallocate (this%wsink)
+      if (allocated(this%sk_cp)) deallocate (this%sk_cp)
+      if (allocated(this%sk_rhs)) deallocate (this%sk_rhs)
+      if (allocated(this%kd)) deallocate (this%kd)
+      if (allocated(this%det_sediment)) deallocate (this%det_sediment)
+      if (allocated(this%detfe_sediment)) deallocate (this%detfe_sediment)
+      if (allocated(this%caco3_sediment)) deallocate (this%caco3_sediment)
+      if (allocated(this%dep_det)) deallocate (this%dep_det)
+      if (allocated(this%dep_detfe)) deallocate (this%dep_detfe)
+      if (allocated(this%dep_caco3)) deallocate (this%dep_caco3)
+      if (allocated(this%bury_c)) deallocate (this%bury_c)
+      if (allocated(this%bury_fe)) deallocate (this%bury_fe)
+      if (allocated(this%bury_caco3)) deallocate (this%bury_caco3)
+      if (allocated(this%fe_sed_floor)) deallocate (this%fe_sed_floor)
    end subroutine wombatlite_destroy
 
    pure function wombatlite_bytes(this) result(nbytes)
@@ -387,7 +509,12 @@ contains
       nbytes = arr_bytes(this%zw) + arr_bytes(this%radbio) + arr_bytes(this%radmld) &
                + arr_bytes(this%htotal) + arr_bytes(this%co3) + arr_bytes(this%co2s) &
                + arr_bytes(this%omega_c) + arr_bytes(this%omega_a) + arr_bytes(this%zeuphot) &
-               + arr_bytes(this%par0) + arr_bytes(this%hbl)
+               + arr_bytes(this%par0) + arr_bytes(this%hbl) &
+               + arr_bytes(this%wsink) + arr_bytes(this%sk_cp) + arr_bytes(this%sk_rhs) &
+               + arr_bytes(this%kd) + arr_bytes(this%det_sediment) + arr_bytes(this%detfe_sediment) &
+               + arr_bytes(this%caco3_sediment) + arr_bytes(this%dep_det) + arr_bytes(this%dep_detfe) &
+               + arr_bytes(this%dep_caco3) + arr_bytes(this%bury_c) + arr_bytes(this%bury_fe) &
+               + arr_bytes(this%bury_caco3) + arr_bytes(this%fe_sed_floor)
    end function wombatlite_bytes
 
 end module rdb_wombatlite_types

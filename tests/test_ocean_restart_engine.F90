@@ -90,6 +90,8 @@ contains
                   new_unittest("restart_engine_bit_exact_fw_mass_ssp_rk2", test_engine_bit_exact_fw_mass_ssp), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ratio2", test_engine_bit_exact_fw_mass_r2), &
                   new_unittest("restart_engine_bit_exact_fw_mass_deferred", test_engine_bit_exact_fw_mass_def), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_sink", test_engine_bit_exact_wl_sink), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_sink_deferred", test_engine_bit_exact_wl_sink_def), &
                   new_unittest("restart_engine_bit_exact_bulk_boundary_layer", &
                                test_engine_bit_exact_bulk_bl), &
                   new_unittest("restart_engine_old_checkpoint_stale_flux_ghosts_repaired", &
@@ -151,6 +153,14 @@ contains
       character(len=*), parameter :: NL = new_line("a")
       if (index(label, "cavity_") == 1) then
          nml = cavity_nml(label)
+         return
+      end if
+      if (label == "wl_sink") then
+         nml = wl_sink_nml(1, .true.)
+         return
+      end if
+      if (label == "wl_sink_def") then
+         nml = wl_sink_nml(4, .false.)
          return
       end if
       select case (label)
@@ -905,6 +915,89 @@ contains
       r = s(1:p - 1)//b//s(p + len(a):)
    end function swap
 
+   function wl_sink_nml(therm, dfirst) result(nml)
+      !! A closed island basin (z*, with beds shallower than the nominal stack), WOMBAT-lite sources and
+      !! sinking on, dark, realistic uniform pools, `ic_uniform_*_sediment`, no nitrogen fixation.
+      integer, intent(in) :: therm
+      logical, intent(in) :: dfirst
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=16) :: ts
+
+      write (ts, '(i0)') therm
+      nml = "[sim]"//NL// &
+            'sim_type = "ocean"'//NL// &
+            "[time]"//NL// &
+            "t_end = 86400.0"//NL// &
+            "dt_fixed = 600.0"//NL// &
+            "[nonhydrostatic]"//NL// &
+            "nz_layers = 6"//NL// &
+            "[tracer]"//NL// &
+            "initial_temperature = 12.0"//NL// &
+            "initial_salinity = 35.0"//NL// &
+            "T_init_surface = 20.0"//NL// &
+            "T_init_bottom = 4.0"//NL// &
+            "[ocean.bt]"//NL// &
+            "auto_n_inner = true"//NL// &
+            "[ocean.hvisc]"//NL// &
+            "nu_h = 200.0"//NL// &
+            'lateral_closure = "smagorinsky"'//NL// &
+            "smag_ah = true"//NL// &
+            "[ocean.vmix]"//NL// &
+            "dt_therm_ratio = "//trim(ts)//NL// &
+            trim(merge("                       ", "diabatic_first = false"//NL, dfirst))// &
+            "[ocean.thermo]"//NL// &
+            'sw_source = "q_sw"'//NL// &
+            "[ocean.forcing]"//NL// &
+            "enable_components = true"//NL// &
+            "[ocean.wombatlite]"//NL// &
+            "enable = true"//NL// &
+            "sources = true"//NL// &
+            "sinking = true"//NL// &
+            "do_nitrogen_fixation = false"//NL// &
+            'ic_source = "uniform"'//NL// &
+            "ic_uniform_no3 = 4.0e-6"//NL// &
+            "ic_uniform_phy = 3.0e-7"//NL// &
+            "ic_uniform_phyfe = 3.0e-12"//NL// &
+            "ic_uniform_o2 = 2.0e-4"//NL// &
+            "ic_uniform_zoo = 2.0e-7"//NL// &
+            "ic_uniform_zoofe = 2.0e-12"//NL// &
+            "ic_uniform_det = 2.0e-7"//NL// &
+            "ic_uniform_detfe = 2.0e-12"//NL// &
+            "ic_uniform_caco3 = 1.0e-8"//NL// &
+            "ic_uniform_dic = 2.0e-3"//NL// &
+            "ic_uniform_alk = 2.3e-3"//NL// &
+            "ic_uniform_fe = 5.0e-10"//NL// &
+            "ic_uniform_pchl = 3.0e-9"//NL// &
+            "ic_uniform_det_sediment = 0.5"//NL// &
+            "ic_uniform_detfe_sediment = 1.0e-5"//NL// &
+            "ic_uniform_caco3_sediment = 0.3"//NL// &
+            "[ocean.diag]"//NL// &
+            "enabled = false"//NL// &
+            "[grid]"//NL// &
+            "nx = 24"//NL// &
+            "ny = 16"//NL// &
+            "nghost = 3"//NL// &
+            "dx = 10000.0"//NL// &
+            "dy = 10000.0"//NL// &
+            "[physics]"//NL// &
+            "coriolis_f = 1.0e-4"//NL// &
+            "wind_stress_x = 0.08"//NL// &
+            "[vcoord]"//NL// &
+            'vcoord_type = "zstar"'//NL// &
+            "[ocean.topo]"//NL// &
+            'topo_config = "island"'//NL// &
+            "max_depth = 1000.0"//NL// &
+            "slope_scale = 0.25"//NL// &
+            "[ocean.bc]"//NL// &
+            'west = "wall"'//NL// &
+            'east = "wall"'//NL// &
+            'south = "wall"'//NL// &
+            'north = "wall"'//NL// &
+            "[output]"//NL// &
+            "output_to_file = false"//NL
+   end function wl_sink_nml
+
    function cavity_nml(label) result(nml)
       !! Ice-shelf cavity with basal melt (optionally top drag) over a seamount, in a closed basin,
       !! with `enable_components`: the engine-driven cavity inputs of the cavity engine tests. The
@@ -1288,6 +1381,21 @@ contains
       integer :: n_ice
       call run_round_trip(error, "island_periodic_zfixed", 6, 3, n_ice)
    end subroutine test_engine_bit_exact
+
+   subroutine test_engine_bit_exact_wl_sink(error)
+      !! WOMBAT-lite with sinking: the sediment pools and the burial ledgers ride the registry, so the
+      !! resumed run is the straight one bit for bit (checkpoint mid-run, every step a thermo step).
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call run_round_trip(error, "wl_sink", 5, 3, n_ice)
+   end subroutine test_engine_bit_exact_wl_sink
+
+   subroutine test_engine_bit_exact_wl_sink_def(error)
+      !! The deferred order at `dt_therm_ratio = 4`, checkpoint mid interval.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call run_round_trip(error, "wl_sink_def", 6, 4, n_ice)
+   end subroutine test_engine_bit_exact_wl_sink_def
 
    subroutine test_engine_bit_exact_visc_rem(error)
       !! `visc_rem_chain` live, so the visc_rem fields are non-trivial at checkpoint. Checkpointing
