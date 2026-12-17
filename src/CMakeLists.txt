@@ -336,6 +336,9 @@ set(KERNEL_SOURCES
     # seed.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_types.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite.F90
+    # WOMBATlite carbonate-chemistry solver ported from mocsy (library only, not
+    # yet called by the model).
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_carbonate.F90
     # Column remap kernel + the ocean-side orchestrator that wires it across the
     # tracer registry — both live under ALE/ since they're vcoord machinery, not
     # split-RK2-specific.
