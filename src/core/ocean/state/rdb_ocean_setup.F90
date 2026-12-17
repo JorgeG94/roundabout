@@ -118,6 +118,7 @@ module rdb_ocean_setup
    public :: configure_ocean_hdiff
    public :: configure_ocean_vmix
    public :: configure_ocean_bbl_mixing
+   public :: configure_ocean_epbl
    public :: configure_ocean_tracers
    public :: configure_ocean_lateral
    public :: configure_ocean_reference_density

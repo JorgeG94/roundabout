@@ -3,7 +3,7 @@ module test_config_schema
    use rdb_constants, only: wp
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_config, only: config_t
-   use rdb_config_schema, only: build_rdb_schema
+   use rdb_config_schema, only: build_rdb_schema, nml_dirname
    use rdb_nml_schema, only: nml_schema_t
    use rdb_toml_read, only: toml_schema_parse_file
    implicit none
@@ -32,7 +32,8 @@ contains
                   new_unittest("retired_split_rk2_names_successor", &
                                test_retired_split_rk2), &
                   new_unittest("split_scheme_default_is_pred_corr", &
-                               test_split_scheme_default) &
+                               test_split_scheme_default), &
+                  new_unittest("nml_dirname_last_slash", test_nml_dirname) &
                   ]
    end subroutine collect_config_schema_tests
 
@@ -364,5 +365,41 @@ contains
       call check(error, abs(cfg%ocean%bc%west_tidal_amp(1) - 1.5_rk) < 1.0e-12_rk, &
                  "west_tidal_amp(1) applied")
    end subroutine test_ocean_bc
+
+   subroutine test_nml_dirname(error)
+      !! `nml_dirname`: the directory prefix up to and INCLUDING the last
+      !! '/', or '' when the path has none (a bare basename).  The trailing
+      !! slash is what callers concatenate against; the reverse scan takes
+      !! the LAST separator; `len_trim` first means trailing blanks cannot
+      !! fake one.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=:), allocatable :: dir
+
+      dir = nml_dirname("case.toml")
+      call check(error, dir == "", "bare filename has no directory part")
+      if (allocated(error)) return
+
+      dir = nml_dirname("cases/atlantic.toml")
+      call check(error, dir == "cases/", "relative path keeps its trailing slash")
+      if (allocated(error)) return
+
+      dir = nml_dirname("/abs/root/case.toml")
+      call check(error, dir == "/abs/root/", "absolute path keeps every component")
+      if (allocated(error)) return
+
+      dir = nml_dirname("/case.toml")
+      call check(error, dir == "/", "root-level file has the root slash")
+      if (allocated(error)) return
+
+      ! Reverse scan: the LAST slash wins, so a doubled separator keeps
+      ! both (the result is still a prefix of the input).
+      dir = nml_dirname("a//case.toml")
+      call check(error, dir == "a//", "last slash wins, earlier ones kept")
+      if (allocated(error)) return
+
+      ! len_trim runs first: trailing blanks must not read as a separator.
+      dir = nml_dirname("case.toml   ")
+      call check(error, dir == "", "trailing blanks are not a separator")
+   end subroutine test_nml_dirname
 
 end module test_config_schema
