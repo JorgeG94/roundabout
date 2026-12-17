@@ -1139,6 +1139,7 @@ contains
          !! Ignored when `bt_rescale_strong_drag` is off.
 
       integer :: i, j, k, nu, nv, nx, ny, nz, nfin
+      integer :: nxh, nyh
       integer :: n_in
          !! Local copy of the optional `n_inner`.  Never read an absent
          !! optional inside `do concurrent`: ifx lowers the loop to an
@@ -1538,7 +1539,11 @@ contains
                                          ms%tracers(it)%c)
             end do
          end if
-         do concurrent(j=1:size(ms%h_layer, 2), i=1:size(ms%h_layer, 1)) &
+         ! Bounds hoisted: `size()` in the loop header crashes ifx 2026.1's
+         ! spir64 do-concurrent offload (ICE #5633).
+         nxh = size(ms%h_layer, 1)
+         nyh = size(ms%h_layer, 2)
+         do concurrent(j=1:nyh, i=1:nxh) &
             local(k, total_h_old, total_h_new, ratio)
             total_h_old = 0.0_wp
             do k = 1, nz
