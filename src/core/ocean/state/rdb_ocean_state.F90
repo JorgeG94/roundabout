@@ -693,6 +693,11 @@ contains
       this%wombatlite%enable = cfg%ocean%wombatlite%enable
       this%wombatlite%sources = cfg%ocean%wombatlite%sources
       this%wombatlite%sinking = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%sinking
+      this%wombatlite%gas_exchange = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%gas_exchange
+      this%wombatlite%xco2 = cfg%ocean%wombatlite%xco2
+      this%wombatlite%xo2 = cfg%ocean%wombatlite%xo2
+      this%wombatlite%pa_per_atm = cfg%ocean%wombatlite%pa_per_atm
+      this%wombatlite%wind_const = cfg%ocean%wombatlite%wind_const
       this%wombatlite%convert_ts = trim(cfg%ocean%wombatlite%carbonate_ts) == "convert" .and. &
                                    trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs"
       this%wombatlite%p = wl_params_default()

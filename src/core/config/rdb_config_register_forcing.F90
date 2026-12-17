@@ -1025,20 +1025,41 @@ contains
       character(len=:), pointer :: ps
 
       g%name = "ocean_wombatlite"
-      g%doc = "WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step."
+      g%doc = "WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking and air-sea gas exchange."
       pl => cfg%ocean%wombatlite%enable
       call g%add(nml_logical("enable", pl, &
                              "Register the 13 WOMBAT-lite tracers"))
       pl => cfg%ocean%wombatlite%sources
       call g%add(nml_logical("sources", pl, &
                              "Apply the light + ecosystem source-minus-sink step once per thermo interval "// &
-                             "(no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). "// &
+                             "(sinking and the sediment come with `sinking`, air-sea gas exchange with `gas_exchange`). "// &
                              "Needs enable, split_scheme = pred_corr and the q_sw shortwave component"))
       pl => cfg%ocean%wombatlite%sinking
       call g%add(nml_logical("sinking", pl, &
                              "Sink detritus, detrital iron and CaCO3 (speeds from surface phytoplankton, "// &
                              "CaCO3 ballast and depth), coupled into the implicit vertical diffusion, with "// &
                              "the sediment pools, their bottom fluxes and burial. Needs sources"))
+      pl => cfg%ocean%wombatlite%gas_exchange
+      call g%add(nml_logical("gas_exchange", pl, &
+                             "Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, "// &
+                             "Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate "// &
+                             "solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, "// &
+                             "sea-level pressure)"))
+      pr => cfg%ocean%wombatlite%xco2
+      call g%add(nml_real("xco2", pr, "Atmospheric CO2 mole fraction (constant; gas_exchange)", &
+                          units="mol mol-1", min=0.0_wp, max=1.0_wp))
+      pr => cfg%ocean%wombatlite%xo2
+      call g%add(nml_real("xo2", pr, "Atmospheric O2 mole fraction (constant; gas_exchange)", &
+                          units="mol mol-1", min=0.0_wp, max=1.0_wp))
+      pr => cfg%ocean%wombatlite%pa_per_atm
+      call g%add(nml_real("pa_per_atm", pr, &
+                          "Pa per atmosphere for the sea-level pressure (gas_exchange): 101325 = standard atmosphere; "// &
+                          "102500 reproduces the WOMBAT-lite reference / OM3 factor 9.7561e-6", &
+                          units="Pa atm-1", min=1.0e-30_wp))
+      pr => cfg%ocean%wombatlite%wind_const
+      call g%add(nml_real("wind_const", pr, &
+                          "TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; "// &
+                          "negative = off (wind from the bulk forcing)", units="m s-1"))
       pl => cfg%ocean%wombatlite%do_burial
       call g%add(nml_logical("do_burial", pl, "Permanently bury part of what reaches the sediment (Dunne et al. 2007)"))
       pl => cfg%ocean%wombatlite%do_benthic_denitrification

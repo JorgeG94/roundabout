@@ -477,6 +477,18 @@ contains
          end do
       end if
 
+      ! --- WOMBAT-lite gas exchange (with `gas_exchange`): the running means of the open thermo window and their
+      !     counters, so a checkpoint inside an interval resumes the same interval mean. Optional (a file written
+      !     without the exchange starts an empty window). ---
+      if (allocated(state%wombatlite%gx_acc_wo)) then
+         call reg%register_2d("wl_gx_acc_wo", state%wombatlite%gx_acc_wo, 0, &
+                              size(state%wombatlite%gx_acc_wo, 1), size(state%wombatlite%gx_acc_wo, 2), optional=.true.)
+         call reg%register_2d("wl_gx_acc_wop", state%wombatlite%gx_acc_wop, 0, &
+                              size(state%wombatlite%gx_acc_wop, 1), size(state%wombatlite%gx_acc_wop, 2), optional=.true.)
+         call reg%register_scalar("wl_gx_n", state%wombatlite%gx_n_acc, optional=.true.)
+         call reg%register_scalar("wl_gx_t", state%wombatlite%gx_t_acc, optional=.true.)
+      end if
+
       ! --- WOMBAT-lite sediment pools (with `sinking`): carried state, the sink of the particle flux.
       !     The burial and iron-floor ledgers are diagnostic continuity only, so they are optional. ---
       if (allocated(state%wombatlite%det_sediment)) then

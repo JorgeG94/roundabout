@@ -4908,7 +4908,7 @@ class OceanTracers(Group):
 
 
 class OceanWombatlite(Group):
-    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step."""
+    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking and air-sea gas exchange."""
 
     _group = 'ocean_wombatlite'
     _table = 'ocean.wombatlite'
@@ -4923,7 +4923,7 @@ class OceanWombatlite(Group):
 
     sources = Bool(
         'sources',
-        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). Needs enable, split_scheme = pred_corr and the q_sw shortwave component',
+        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (sinking and the sediment come with `sinking`, air-sea gas exchange with `gas_exchange`). Needs enable, split_scheme = pred_corr and the q_sw shortwave component',
         units='',
         required=False,
         default=False,
@@ -4935,6 +4935,56 @@ class OceanWombatlite(Group):
         units='',
         required=False,
         default=False,
+    )
+
+    gas_exchange = Bool(
+        'gas_exchange',
+        doc='Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, sea-level pressure)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    xco2 = Real(
+        'xco2',
+        doc='Atmospheric CO2 mole fraction (constant; gas_exchange)',
+        units='mol mol-1',
+        required=False,
+        default=0.0002843,
+        has_min=True,
+        vmin=0.0,
+        has_max=True,
+        vmax=1.0,
+    )
+
+    xo2 = Real(
+        'xo2',
+        doc='Atmospheric O2 mole fraction (constant; gas_exchange)',
+        units='mol mol-1',
+        required=False,
+        default=0.21,
+        has_min=True,
+        vmin=0.0,
+        has_max=True,
+        vmax=1.0,
+    )
+
+    pa_per_atm = Real(
+        'pa_per_atm',
+        doc='Pa per atmosphere for the sea-level pressure (gas_exchange): 101325 = standard atmosphere; 102500 reproduces the WOMBAT-lite reference / OM3 factor 9.7561e-6',
+        units='Pa atm-1',
+        required=False,
+        default=101325.0,
+        has_min=True,
+        vmin=1e-30,
+    )
+
+    wind_const = Real(
+        'wind_const',
+        doc='TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; negative = off (wind from the bulk forcing)',
+        units='m s-1',
+        required=False,
+        default=-1.0,
     )
 
     do_burial = Bool(
@@ -8630,4 +8680,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 943
+N_KNOBS = 948
