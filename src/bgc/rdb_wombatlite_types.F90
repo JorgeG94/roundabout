@@ -21,7 +21,9 @@ module rdb_wombatlite_types
    !! the last source call (scratch). `runoff_loads` and `virtual_flux` (need `sources`) add the four
    !! load fluxes of the last source call (scratch), the runoff window mean (restart state, with its
    !! window counters) and the exported restoring flux (scratch); the CO2 series (`co2_file`) is two
-   !! small host arrays (`co2_t`, `co2_v`).
+   !! small host arrays (`co2_t`, `co2_v`). `dust` (`dust_file`, needs `sources`) adds the blended dust
+   !! flux read from the file (scratch), its window mean (restart state, with its counters) and the
+   !! dust flux of the last source call (scratch).
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
@@ -288,6 +290,19 @@ module rdb_wombatlite_types
          !! CO2 series record times (s since `[time] start_date`), host only; unallocated without `co2_file`.
       real(wp), allocatable :: co2_v(:)
          !! CO2 series values (mol mol-1) at `co2_t`, host only.
+      logical :: dust = .false.
+         !! `[ocean.wombatlite] dust_file` is set: dust iron is deposited into `fe` (see
+         !! `rdb_wombatlite_dust`). Needs `sources`. Latched before `ocean_state_t%init`.
+      logical :: dust_open_water = .false.
+         !! `dust_under_ice = "open_water"`: the dust flux is weighted by the open-water fraction.
+      real(wp) :: dust_factor = 1.0_wp
+         !! Multiplier on the file's flux (net sign: +1 puts `+SFe` into the ocean).
+      integer :: dust_id = 0
+         !! Registration id of the dust field in the data-input reader.
+      real(wp) :: dust_t_acc = 0.0_wp
+         !! Seconds in the open dust averaging window (steps folded since the last source call). Restart state.
+      real(wp) :: dust_n_acc = 0.0_wp
+         !! Steps in the open dust averaging window. Restart state.
       logical :: convert_ts = .false.
          !! The carbonate chemistry gets T/S converted (TEOS-10 CT -> potential temperature, SA ->
          !! practical salinity): `carbonate_ts = "convert"` AND `[ocean.eos] ts_convention =
@@ -392,6 +407,16 @@ module rdb_wombatlite_types
          !! Runoff + virtual `dic` flux of the last source call (mol m-2 s-1; the air-sea part is `stf_dic`).
       real(wp), allocatable :: ld_alk(:, :)
          !! Runoff + virtual `alk` flux of the last source call (mol m-2 s-1). Loads only.
+      real(wp), allocatable :: dust_raw(:, :)
+         !! The dust-flux field of the file at the current step (mol Fe m-2 s-1, as stored; owned cells, ghosts
+         !! and land as the file left them). Scratch rewritten by every step's reader blend. `dust` only.
+      real(wp), allocatable :: dust_acc(:, :)
+         !! Window mean over the steps since the last source call of the flux put into the ocean
+         !! (`dust_factor` x `dust_raw`, zero on land, times the open-water fraction with `dust_under_ice =
+         !! "open_water"`; mol Fe m-2 s-1). Restart state (optional). `dust` only.
+      real(wp), allocatable :: ld_fe(:, :)
+         !! The dust iron flux of the last source call (mol Fe m-2 s-1, positive into the ocean): the budget
+         !! term, as `ld_no3` of the loads. `dust` only.
       real(wp), allocatable :: zeuphot(:, :)
          !! Euphotic depth (m): lower interface of the deepest layer whose mid-point PAR exceeds 1 % of
          !! the surface PAR and 0.01 W m-2.
@@ -523,6 +548,11 @@ contains
          allocate (this%ld_acc_lr(nx, ny), source=0.0_wp)
          allocate (this%vf_restore(nx, ny), source=0.0_wp)
       end if
+      if (this%dust) then
+         allocate (this%dust_raw(nx, ny), source=0.0_wp)
+         allocate (this%dust_acc(nx, ny), source=0.0_wp)
+         allocate (this%ld_fe(nx, ny), source=0.0_wp)
+      end if
       if (this%gas_exchange) then
          allocate (this%gx_u10sq(nx, ny), source=max(this%wind_const, 0.0_wp)**2)
          allocate (this%gx_openw(nx, ny), source=1.0_wp)
@@ -561,6 +591,9 @@ contains
       if (allocated(this%ld_acc_lr)) then
          !$acc enter data copyin(this%ld_acc_lr)
       end if
+      if (allocated(this%dust_raw)) then
+         !$acc enter data copyin(this%dust_raw, this%dust_acc, this%ld_fe)
+      end if
       if (allocated(this%vf_restore)) then
          !$acc enter data copyin(this%vf_restore)
       end if
@@ -585,6 +618,9 @@ contains
       end if
       if (allocated(this%ld_acc_lr)) then
          !$acc exit data delete(this%ld_acc_lr)
+      end if
+      if (allocated(this%dust_raw)) then
+         !$acc exit data delete(this%dust_raw, this%dust_acc, this%ld_fe)
       end if
       if (allocated(this%vf_restore)) then
          !$acc exit data delete(this%vf_restore)
@@ -619,6 +655,12 @@ contains
       this%n_capped = 0_int64
       this%runoff_loads = .false.
       this%virtual_flux = .false.
+      this%dust = .false.
+      this%dust_open_water = .false.
+      this%dust_factor = 1.0_wp
+      this%dust_id = 0
+      this%dust_t_acc = 0.0_wp
+      this%dust_n_acc = 0.0_wp
       this%r_no3 = 0.0_wp
       this%r_det = 0.0_wp
       this%r_dic = 0.0_wp
@@ -651,6 +693,9 @@ contains
       if (allocated(this%co2_t)) deallocate (this%co2_t)
       if (allocated(this%co2_v)) deallocate (this%co2_v)
       if (allocated(this%ld_acc_lr)) deallocate (this%ld_acc_lr)
+      if (allocated(this%dust_raw)) deallocate (this%dust_raw)
+      if (allocated(this%dust_acc)) deallocate (this%dust_acc)
+      if (allocated(this%ld_fe)) deallocate (this%ld_fe)
       if (allocated(this%vf_restore)) deallocate (this%vf_restore)
       if (allocated(this%ld_no3)) deallocate (this%ld_no3)
       if (allocated(this%ld_det)) deallocate (this%ld_det)
@@ -701,6 +746,7 @@ contains
                + arr_bytes(this%stf_dic) + arr_bytes(this%stf_o2) + arr_bytes(this%kw_co2) + arr_bytes(this%kw_o2) &
                + arr_bytes(this%ld_acc_lr) + arr_bytes(this%vf_restore) + arr_bytes(this%ld_no3) &
                + arr_bytes(this%ld_det) + arr_bytes(this%ld_dic) + arr_bytes(this%ld_alk) &
+               + arr_bytes(this%dust_raw) + arr_bytes(this%dust_acc) + arr_bytes(this%ld_fe) &
                + arr_bytes(this%co2_t) + arr_bytes(this%co2_v)
    end function wombatlite_bytes
 

@@ -1,7 +1,7 @@
 !! Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
 !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
 !! Tests of the WOMBAT-lite external inputs (`rdb_wombatlite_inputs`): runoff loads, virtual fluxes from the salinity
-!! restoring and the atmospheric CO2 series.
+!! restoring, the atmospheric CO2 series and dust iron.
 !!
 !! No oracle: every expectation is analytical.
 !!   * runoff loads: a closed block gains `C R A t` of each tracer (concentration, runoff, area, time) to round-off,
@@ -17,15 +17,20 @@
 !!     runoff alone, the virtual fluxes alone and both; the virtual fluxes integrate to zero; knobs reach the slot;
 !!     refusals. Restart: `tests/test_ocean_restart_engine.F90` case `wl_loads*`; decomposition: `wl_loads*` in
 !!     `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
+!!   * dust iron (`dust_*`): kernels on a block, the reader module, the engine's iron budget, inertness, refusals;
+!!     restart `wl_dust_def`, decomposition `wl_dust`, calendar map in `test_rdb_calendar` / `test_ocean_data_input`.
 module test_wombatlite_inputs
    use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan, ieee_negative_inf
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NO3, WL_DET, WL_DIC, WL_ALK, WL_PHY, WL_ZOO, WL_CACO3
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NO3, WL_DET, WL_DIC, WL_ALK, WL_PHY, WL_ZOO, WL_CACO3, &
+                                   WL_FE, WL_PHYFE, WL_ZOOFE, WL_DETFE
    use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, &
-                                    wl_co2_interp, wl_co2_axis_seconds, wl_co2_span_check
+                                    wl_co2_interp, wl_co2_axis_seconds, wl_co2_span_check, &
+                                    wl_dust_accumulate_impl, wl_dust_accumulate_ow_impl, wl_dust_deposit_impl, &
+                                    wl_dust_count_nonfinite
    use rdb_ocean_sss_restore, only: sss_export_impl, sss_deposit_impl, sss_cell_flux, sss_net_factors, &
                                     SSS_NET_NONE, SSS_NET_MEAN, SSS_NET_SCALE
    use rdb_wombatlite, only: ocean_wombatlite_loads_accumulate, ocean_wombatlite_step_inputs
@@ -38,6 +43,8 @@ module test_wombatlite_inputs
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, nc_enddef, rdb_def_var_1d, &
                             rdb_put_var_1d, nc_put_att
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
+   use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_update_all
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
                                engine_step_finalize, engine_exit_data, engine_teardown
@@ -65,7 +72,11 @@ contains
                   new_unittest("inputs_virtual_flux_exact_and_net_zero", test_virtual_flux), &
                   new_unittest("inputs_restore_export_is_the_deposited_flux", test_export_matches_deposit), &
                   new_unittest("inputs_everything_off_is_bitwise_inert", test_off_inert), &
-                  new_unittest("inputs_slot_fields_and_bytes", test_slot) &
+                  new_unittest("inputs_slot_fields_and_bytes", test_slot), &
+                  new_unittest("dust_block_gains_factor_flux_area_time", test_dust_block), &
+                  new_unittest("dust_land_nan_never_read_and_window_mean", test_dust_window), &
+                  new_unittest("dust_slot_fields_and_bytes", test_dust_slot), &
+                  new_unittest("dust_refusals", test_dust_refusals) &
 #ifndef RDB_NO_NETCDF
                   , new_unittest("inputs_co2_file_read_refuse_hold", test_co2_file) &
                   , new_unittest("inputs_knobs_reach_the_slot", test_knobs) &
@@ -73,6 +84,11 @@ contains
                   , new_unittest("inputs_engine_closes_carbon_budget", test_engine) &
                   , new_unittest("inputs_engine_co2_series", test_engine_co2) &
                   , new_unittest("inputs_engine_zero_loads_are_inert", test_engine_zero_loads) &
+                  , new_unittest("dust_reader_module_calendar_and_open_water", test_dust_module) &
+                  , new_unittest("dust_knobs_reach_the_slot", test_dust_knobs) &
+                  , new_unittest("dust_engine_closes_iron_budget", test_dust_engine) &
+                  , new_unittest("dust_engine_window_mean_of_a_varying_file", test_dust_engine_varying) &
+                  , new_unittest("dust_engine_off_and_zero_are_bitwise_inert", test_dust_engine_inert) &
 #endif
                   ]
    end subroutine collect_wombatlite_inputs_tests
@@ -583,6 +599,285 @@ contains
       call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%ld_no3) .and. .not. wl%runoff_loads, &
                  "destroy releases the fields and resets the knobs")
    end subroutine test_slot
+
+   ! ------------------------------------------------------------------
+   ! Dust iron: kernels on a small block
+   ! ------------------------------------------------------------------
+
+   subroutine test_dust_block(error)
+      !! A closed block with a constant dust flux `F`, factor `K`: after `n` deposits of `dt` the iron inventory has
+      !! changed by exactly `K F A_wet n dt` (relative error < 1e-12), into the first live layer of every wet column
+      !! only (the layer below a dead top layer), nothing on land (where the file's value is NaN) or outside the owned
+      !! range; the kept flux `f_fe` is the window mean, bitwise.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 6, NZ = 4, NCALL = 5
+      real(wp), parameter :: DT = 3600.0_wp, AREA = 1.0e6_wp, KF = 2.5_wp
+      real(wp) :: h(NX, NY, NZ), fe(NX, NY, NZ), fe0(NX, NY, NZ), raw(NX, NY), wet(NX, NY), acc(NX, NY), f_fe(NX, NY)
+      real(wp) :: d, expect, fsum
+      integer :: ktop(NX, NY), n, i, j, k
+      logical :: only_top, ghosts_ok
+
+      call fill_block(NX, NY, NZ, h, ktop)
+      do k = 1, NZ
+         fe(:, :, k) = 5.0e-10_wp*(1.0_wp + 0.1_wp*real(k, wp))
+      end do
+      fe0 = fe
+      wet = 1.0_wp
+      wet(3, 3) = 0.0_wp
+      raw = 3.0e-9_wp
+      do j = 1, NY
+         do i = 1, NX
+            raw(i, j) = raw(i, j)*(1.0_wp + 0.1_wp*real(i, wp) + 0.05_wp*real(j, wp))
+         end do
+      end do
+      raw(3, 3) = ieee_value(0.0_wp, ieee_quiet_nan)   ! a land point holding a fill value
+      raw(1, 1) = 9.0_wp                                ! ghost samples: never read into a deposit
+      raw(7, 6) = 9.0_wp
+      fsum = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            if (wet(i, j) > 0.5_wp) fsum = fsum + KF*raw(i, j)
+         end do
+      end do
+      acc = 0.0_wp
+      f_fe = -1.0_wp
+      !$acc data copyin(h, ktop, raw, wet) copy(fe, acc, f_fe)
+      call wl_dust_accumulate_impl(NX, NY, 2, 6, 2, 5, 1.0_wp, KF, raw, wet, acc)
+      do n = 1, NCALL
+         call wl_dust_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, h, ktop, acc, f_fe, fe)
+      end do
+      !$acc end data
+      d = content_change(NX, NY, NZ, 2, 6, 2, 5, h, fe, fe0, AREA)
+      expect = fsum*AREA*real(NCALL, wp)*DT
+      call check(error, abs(d - expect) <= 1.0e-12_wp*expect, "iron inventory gains K F A n dt (relative error < 1e-12)")
+      if (allocated(error)) return
+      call check(error, acc(3, 3) == 0.0_wp .and. f_fe(3, 3) == 0.0_wp, "a NaN on land is never read: the flux there is exactly 0")
+      if (allocated(error)) return
+      call check(error, all(f_fe(2:6, 2:5) == acc(2:6, 2:5)) .and. f_fe(1, 1) == -1.0_wp .and. acc(1, 1) == 0.0_wp, &
+                 "the kept flux is the window mean on the owned cells only")
+      if (allocated(error)) return
+      call check(error, acc(4, 2) == KF*raw(4, 2), "a constant flux: the window mean is K x the file value, bitwise")
+      if (allocated(error)) return
+      only_top = .true.
+      ghosts_ok = .true.
+      do k = 1, NZ
+         do j = 1, NY
+            do i = 1, NX
+               if (fe(i, j, k) /= fe0(i, j, k)) then
+                  if (i < 2 .or. i > 6 .or. j < 2 .or. j > 5) ghosts_ok = .false.
+                  if (i == 3 .and. j == 3) ghosts_ok = .false.
+                  if (k /= NZ - merge(1, 0, i == 4 .and. j == 3)) only_top = .false.
+               end if
+            end do
+         end do
+      end do
+      call check(error, only_top, "only the first live layer receives the dust (the layer below a dead top layer)")
+      if (allocated(error)) return
+      call check(error, ghosts_ok, "nothing is deposited on land or outside the owned range")
+   end subroutine test_dust_block
+
+   subroutine test_dust_window(error)
+      !! The running mean over four steps is the arithmetic mean (times the factor); the open-water twin multiplies
+      !! the flux by the open-water fraction; a NaN on land is invisible, a NaN on a wet cell is counted (once per
+      !! cell) and a NaN under zero open water of a wet cell is still counted (0 x NaN is NaN).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 5, NY = 4, N = 4
+      real(wp), parameter :: DT = 600.0_wp, KF = -1.5_wp
+      real(wp) :: raw(NX, NY), wet(NX, NY), ow(NX, NY), acc(NX, NY), acc2(NX, NY), tacc, w, vals(N), sum_v
+      integer :: n_, nbad
+
+      wet = 1.0_wp
+      wet(4, 3) = 0.0_wp
+      ow = 1.0_wp
+      ow(2, 2) = 0.25_wp
+      ow(3, 2) = 0.0_wp
+      vals = [1.0e-9_wp, 4.0e-9_wp, 0.0_wp, 7.0e-9_wp]
+      acc = 0.0_wp
+      acc2 = 0.0_wp
+      tacc = 0.0_wp
+      sum_v = 0.0_wp
+      do n_ = 1, N
+         raw = vals(n_)
+         raw(4, 3) = ieee_value(0.0_wp, ieee_quiet_nan)
+         sum_v = sum_v + vals(n_)
+         w = DT/(tacc + DT)
+         !$acc data copyin(raw, wet, ow) copy(acc, acc2)
+         call wl_dust_accumulate_impl(NX, NY, 2, 4, 2, 3, w, KF, raw, wet, acc)
+         call wl_dust_accumulate_ow_impl(NX, NY, 2, 4, 2, 3, w, KF, raw, wet, ow, acc2)
+         !$acc end data
+         tacc = tacc + DT
+      end do
+      call check(error, abs(acc(3, 3) - KF*sum_v/real(N, wp)) <= 1.0e-12_wp*abs(KF*sum_v/real(N, wp)), &
+                 "the window mean of a varying flux is K x the mean")
+      if (allocated(error)) return
+      call check(error, acc(4, 3) == 0.0_wp .and. acc2(4, 3) == 0.0_wp, "the NaN on land leaves a window mean of exactly 0")
+      if (allocated(error)) return
+      call check(error, acc2(3, 3) == acc(3, 3) .and. abs(acc2(2, 2) - 0.25_wp*acc(2, 2)) <= 1.0e-12_wp*abs(acc(2, 2)) &
+                 .and. acc2(3, 2) == 0.0_wp, "open water 1 / 0.25 / 0 multiplies the flux by that fraction")
+      if (allocated(error)) return
+      call check(error, acc(1, 1) == 0.0_wp .and. acc(5, 4) == 0.0_wp, "cells outside the owned range are not written")
+      if (allocated(error)) return
+      acc(3, 2) = ieee_value(0.0_wp, ieee_quiet_nan)
+      acc(2, 3) = ieee_value(0.0_wp, ieee_negative_inf)
+      acc(1, 4) = ieee_value(0.0_wp, ieee_quiet_nan)   ! outside the owned range
+      !$acc data copyin(acc)
+      call wl_dust_count_nonfinite(NX, NY, 2, 4, 2, 3, acc, nbad)
+      !$acc end data
+      call check(error, nbad == 2, "a NaN and an infinity on owned cells are counted, a NaN outside the range is not")
+   end subroutine test_dust_window
+
+   subroutine test_dust_slot(error)
+      !! The slot: no dust field without `dust`; with it the three 2-D fields exist and `bytes` counts them; `destroy`
+      !! releases them and resets the knobs.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_wombatlite_t) :: wl
+      integer(kind=8) :: b0, b1, n2
+
+      call grid%init(5, 4, 2, 1.0_wp, 1.0_wp)
+      call wl%init()
+      wl%sources = .true.
+      call wl%alloc(grid, 3)
+      b0 = wl%bytes()
+      call check(error,.not. allocated(wl%dust_raw) .and. .not. allocated(wl%dust_acc) .and. .not. allocated(wl%ld_fe), &
+                 "no dust fields with dust off")
+      if (allocated(error)) return
+      call wl%destroy()
+      call wl%init()
+      wl%sources = .true.
+      wl%dust = .true.
+      call wl%alloc(grid, 3)
+      b1 = wl%bytes()
+      n2 = int(grid%nx_total*grid%ny_total, 8)
+      call check(error, allocated(wl%dust_raw) .and. allocated(wl%dust_acc) .and. allocated(wl%ld_fe), "the three fields exist")
+      if (allocated(error)) return
+      call check(error, b1 - b0 == 8_8*3_8*n2, "bytes() counts the three 2-D dust fields")
+      if (allocated(error)) return
+      call wl%destroy()
+      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%dust_acc) .and. .not. wl%dust .and. &
+                 wl%dust_factor == 1.0_wp, "destroy releases the fields and resets the knobs")
+   end subroutine test_dust_slot
+
+   function dust_nml(wl_extra, extra_groups, start_date) result(nml)
+      !! The closed island basin with the source step (dark) and no file input, for the dust tests: `wl_extra` goes
+      !! into `[ocean.wombatlite]`, `extra_groups` after everything else, `start_date` into `[time]` (blank: none).
+      character(len=*), intent(in) :: wl_extra, extra_groups, start_date
+      character(len=:), allocatable :: nml
+
+      nml = "[sim]"//NL// &
+            'sim_type = "ocean"'//NL// &
+            "[time]"//NL// &
+            "t_end = 86400.0"//NL// &
+            "dt_fixed = 600.0"//NL
+      if (len_trim(start_date) > 0) nml = nml//'start_date = "'//trim(start_date)//'"'//NL
+      nml = nml// &
+            "[nonhydrostatic]"//NL// &
+            "nz_layers = 4"//NL// &
+            "[tracer]"//NL// &
+            "initial_temperature = 12.0"//NL// &
+            "initial_salinity = 35.0"//NL// &
+            "T_init_surface = 20.0"//NL// &
+            "T_init_bottom = 4.0"//NL// &
+            "[ocean.bt]"//NL// &
+            "auto_n_inner = true"//NL// &
+            "[ocean.hvisc]"//NL// &
+            "nu_h = 200.0"//NL// &
+            'lateral_closure = "smagorinsky"'//NL// &
+            "smag_ah = true"//NL// &
+            "[ocean.thermo]"//NL// &
+            "enable_thermodynamics = true"//NL// &
+            'sw_source = "q_sw"'//NL// &
+            "[ocean.forcing]"//NL// &
+            "enable_components = true"//NL// &
+            "[ocean.wombatlite]"//NL// &
+            "enable = true"//NL// &
+            "sources = true"//NL// &
+            "do_nitrogen_fixation = false"//NL// &
+            'ic_source = "uniform"'//NL// &
+            "ic_uniform_no3 = 4.0e-6"//NL// &
+            "ic_uniform_phy = 3.0e-7"//NL// &
+            "ic_uniform_phyfe = 3.0e-12"//NL// &
+            "ic_uniform_o2 = 2.0e-4"//NL// &
+            "ic_uniform_zoo = 2.0e-7"//NL// &
+            "ic_uniform_zoofe = 2.0e-12"//NL// &
+            "ic_uniform_det = 2.0e-7"//NL// &
+            "ic_uniform_detfe = 2.0e-12"//NL// &
+            "ic_uniform_caco3 = 1.0e-8"//NL// &
+            "ic_uniform_dic = 2.0e-3"//NL// &
+            "ic_uniform_alk = 2.3e-3"//NL// &
+            "ic_uniform_fe = 5.0e-10"//NL// &
+            "ic_uniform_pchl = 3.0e-9"//NL// &
+            wl_extra// &
+            "[ocean.diag]"//NL// &
+            "enabled = false"//NL// &
+            "[grid]"//NL// &
+            "nx = 24"//NL// &
+            "ny = 16"//NL// &
+            "nghost = 3"//NL// &
+            "dx = 10000.0"//NL// &
+            "dy = 10000.0"//NL// &
+            "[physics]"//NL// &
+            "coriolis_f = 1.0e-4"//NL// &
+            "wind_stress_x = 0.08"//NL// &
+            "[vcoord]"//NL// &
+            'vcoord_type = "sigma"'//NL// &
+            "[ocean.topo]"//NL// &
+            'topo_config = "island"'//NL// &
+            "max_depth = 1000.0"//NL// &
+            "slope_scale = 0.15"//NL// &
+            "[ocean.bc]"//NL// &
+            'west = "wall"'//NL// &
+            'east = "wall"'//NL// &
+            'south = "wall"'//NL// &
+            'north = "wall"'//NL// &
+            "[output]"//NL// &
+            "output_to_file = false"//NL// &
+            extra_groups
+   end function dust_nml
+
+   subroutine test_dust_refusals(error)
+      !! `dust_file` without `sources`, with an unknown `dust_under_ice`, with `open_water` and no bulk forcing, with a
+      !! blank `dust_var`, and (NetCDF-off builds) at all; a plain `dust_file` is accepted in a NetCDF build.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
+
+      call read_config_from_toml_string(dust_nml('dust_file = "x.nc"'//NL, "", "2000-01-01"), cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the dust input must parse")
+      if (allocated(error)) return
+      call validate_config(cfg, ierr)
+#ifdef RDB_NO_NETCDF
+      call check(error, ierr /= OCEAN_STATUS_OK, "dust_file in a NetCDF-off build must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%dust_file = ""
+      call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "without dust_file the same input validates")
+#else
+      call check(error, ierr == OCEAN_STATUS_OK, "a plain dust_file validates")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%sources = .false.
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "dust_file without sources must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%sources = .true.
+      cfg%ocean%wombatlite%dust_under_ice = "bogus"
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "an unknown dust_under_ice must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%dust_under_ice = "open_water"
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "open_water without the bulk forcing must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%dust_under_ice = "full"
+      cfg%ocean%wombatlite%dust_var = ""
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "a blank dust_var must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%dust_var = "SFe"
+      call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the repaired config validates again")
+#endif
+   end subroutine test_dust_refusals
 
 #ifndef RDB_NO_NETCDF
    ! ------------------------------------------------------------------
@@ -1412,6 +1707,499 @@ contains
       end do
       call remove_input_files()
    end subroutine test_engine_zero_loads
+
+   ! ------------------------------------------------------------------
+   ! Dust iron: files, the reader module, the engine
+   ! ------------------------------------------------------------------
+
+   subroutine write_dust_file(path, nx, ny, nt, t_axis, v, nan_mask)
+      !! `SFe(x, y, time)` on a time axis in seconds. `nan_mask(x, y)` (when given) marks the cells that hold a NaN in
+      !! every record (land fill values).
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny, nt
+      real(wp), intent(in) :: t_axis(nt), v(nx, ny, nt)
+      logical, intent(in), optional :: nan_mask(nx, ny)
+      real(wp) :: w(nx, ny, nt)
+      integer :: ncid, dx_, dy_, dt_, v1, v2, ierr, k
+
+      w = v
+      if (present(nan_mask)) then
+         do k = 1, nt
+            where (nan_mask) w(:, :, k) = ieee_value(0.0_wp, ieee_quiet_nan)
+         end do
+      end if
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
+      call nc_def_dim(ncid, "time", nt, dt_)
+      call nc_def_var_3d(ncid, "SFe", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_put_att(ncid, v2, "units", "seconds since 0001-01-01 00:00:00")
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, w)
+      call rdb_put_var_1d(ncid, v2, t_axis)
+      call nc_close(ncid)
+   end subroutine write_dust_file
+
+   subroutine month_stamps(t_axis)
+      !! The middle of each month of a 365-day year, in seconds.
+      real(wp), intent(out) :: t_axis(12)
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      integer :: m
+
+      do m = 1, 12
+         t_axis(m) = (real(sum(MD(1:m - 1)), wp) + 0.5_wp*real(MD(m), wp))*86400.0_wp
+      end do
+   end subroutine month_stamps
+
+   subroutine test_dust_module(error)
+      !! The reading half on its own (`wombatlite_dust_configure` + `wombatlite_dust_apply`, a 6 x 5 block with a land
+      !! cell and a NaN fill value on it): a 12-record monthly file read in calendar-year mode on a clock starting
+      !! 1 January 2000 (leap): at the middle of January and of February the records 1 and 2, the window mean of the two
+      !! steps is their mean (times the factor), the land cell is exactly 0 although `dust_raw` holds the NaN there, ghost
+      !! cells are not written; with `dust_under_ice = "open_water"` the same times the open-water fraction;
+      !! a missing file or variable is refused by configure.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 6, NY = 5, NG = 2
+      character(len=*), parameter :: FN = "wl_dust_module.nc"
+      real(wp), parameter :: DAY = 86400.0_wp, KF = 2.5_wp
+      type(config_t) :: cfg, cfg2
+      type(hgrid_t) :: grid
+      type(ocean_data_input_t) :: reader
+      type(ocean_wombatlite_t) :: wl, wl2
+      real(wp) :: v(NX, NY, 12), t_axis(12), t1, t2, want, f1, f2
+      real(wp), allocatable :: wet(:, :), openw(:, :)
+      logical :: nanm(NX, NY)
+      integer :: i, j, m, ierr
+      logical :: ok
+
+      call month_stamps(t_axis)
+      do m = 1, 12
+         do j = 1, NY
+            do i = 1, NX
+               v(i, j, m) = 1.0e-9_wp*(real(m, wp) + 0.1_wp*real(i, wp) + 0.01_wp*real(j, wp))
+            end do
+         end do
+      end do
+      nanm = .false.
+      nanm(3, 2) = .true.
+      call write_dust_file(FN, NX, NY, 12, t_axis, v, nanm)
+      call read_config_from_toml_string(dust_nml('dust_file = "'//FN//'"'//NL//"dust_factor = 2.5"//NL, "", "2000-01-01"), &
+                                        cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the dust input must parse")
+      if (allocated(error)) return
+      cfg2 = cfg
+      cfg2%ocean%wombatlite%dust_under_ice = "open_water"
+
+      call grid%init(NX, NY, NG, 1.0_wp, 1.0_wp)
+      allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)
+      allocate (openw(grid%nx_total, grid%ny_total), source=1.0_wp)
+      wet(NG + 3, NG + 2) = 0.0_wp
+      do j = 1, grid%ny_total
+         do i = 1, grid%nx_total
+            openw(i, j) = 0.5_wp + 0.05_wp*real(i, wp)
+         end do
+      end do
+      call wl%init()
+      wl%sources = .true.
+      wl%dust = .true.
+      call wl%alloc(grid, 3)
+      call wl2%init()
+      wl2%sources = .true.
+      wl2%dust = .true.
+      call wl2%alloc(grid, 3)
+      call reader%init()
+      call wombatlite_dust_configure(cfg, reader, grid, wl, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. wl%dust_id > 0 .and. wl%dust_factor == KF .and. .not. wl%dust_open_water, &
+                 "configure registers the field and latches factor and mode")
+      if (allocated(error)) return
+      call wombatlite_dust_configure(cfg2, reader, grid, wl2, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. wl2%dust_id == wl%dust_id + 1 .and. wl2%dust_open_water, &
+                 "a second slot registers its own field")
+      if (allocated(error)) return
+
+      !$acc enter data copyin(reader)
+      call reader%enter_data()
+      call wl%enter_data()
+      call wl2%enter_data()
+      !$acc enter data copyin(wet, openw)
+      t1 = 15.5_wp*DAY                 ! the middle of January: record 1 exactly
+      t2 = (31.0_wp + 14.5_wp)*DAY     ! the middle of a 29-day February: record 2 (clim day 45)
+      call ocean_data_input_update_all(reader, t1)
+      call wombatlite_dust_apply(wl, reader, grid, wet, t=t1, dt=600.0_wp)
+      call wombatlite_dust_apply(wl2, reader, grid, wet, openw, t=t1, dt=600.0_wp)
+      call ocean_data_input_update_all(reader, t2)
+      call wombatlite_dust_apply(wl, reader, grid, wet, t=t2, dt=600.0_wp)
+      call wombatlite_dust_apply(wl2, reader, grid, wet, openw, t=t2, dt=600.0_wp)
+      !$acc update self(wl%dust_acc, wl%dust_raw, wl2%dust_acc)
+      ok = .true.
+      do j = 1, NY
+         do i = 1, NX
+            f1 = v(i, j, 1)
+            f2 = v(i, j, 2)
+            want = KF*0.5_wp*(f1 + f2)
+            if (nanm(i, j)) then
+               if (wl%dust_acc(i + NG, j + NG) /= 0.0_wp .or. wl2%dust_acc(i + NG, j + NG) /= 0.0_wp) ok = .false.
+            else
+               if (abs(wl%dust_acc(i + NG, j + NG) - want) > 1.0e-12_wp*want) ok = .false.
+               if (abs(wl2%dust_acc(i + NG, j + NG) - want*openw(i + NG, j + NG)) > 1.0e-12_wp*want) ok = .false.
+            end if
+         end do
+      end do
+      call check(error, ok, "the window mean is factor x the mean of the two month records (x open water), 0 on land")
+      if (allocated(error)) return
+      call check(error,.not. ieee_is_finite(wl%dust_raw(NG + 3, NG + 2)), "the NaN the file holds on land stays in the raw field")
+      if (allocated(error)) return
+      call check(error, all(wl%dust_acc(1:NG, :) == 0.0_wp) .and. all(wl%dust_acc(:, grid%ny_total - NG + 1:) == 0.0_wp), &
+                 "ghost cells are not written")
+      if (allocated(error)) return
+      call check(error, wl%dust_n_acc == 2.0_wp .and. wl%dust_t_acc == 1200.0_wp, "two steps folded into the window")
+      if (allocated(error)) return
+      !$acc exit data delete(wet, openw)
+      call wl2%exit_data()
+      call wl%exit_data()
+      call reader%exit_data()
+      !$acc exit data delete(reader)
+      call reader%destroy()
+
+      ! A missing file and a missing variable are refused by configure (ierr set, nothing registered).
+      call reader%init()
+      call wl%init()
+      wl%sources = .true.
+      wl%dust = .true.
+      call wl%alloc(grid, 3)
+      cfg%ocean%wombatlite%dust_file = "wl_dust_nonexistent.nc"
+      call wombatlite_dust_configure(cfg, reader, grid, wl, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. reader%nfields == 0, "a missing dust file is refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%dust_file = FN
+      cfg%ocean%wombatlite%dust_var = "nope"
+      call wombatlite_dust_configure(cfg, reader, grid, wl, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. reader%nfields == 0, "a missing dust variable is refused")
+      call reader%destroy()
+      call remove_file(FN)
+   end subroutine test_dust_module
+
+   subroutine test_dust_knobs(error)
+      !! Every dust knob reaches the slot through the production configure path; the dust fields exist.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: ierr
+
+      call read_config_from_toml_string(dust_nml('dust_file = "d.nc"'//NL//'dust_var = "Fe_dep"'//NL// &
+                                                 "dust_factor = -1.0"//NL//'dust_under_ice = "open_water"'//NL, "", ""), &
+                                        cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the dust input must parse")
+      if (allocated(error)) return
+      call check(error, trim(cfg%ocean%wombatlite%dust_var) == "Fe_dep" .and. cfg%ocean%wombatlite%dust_factor == -1.0_wp &
+                 .and. trim(cfg%ocean%wombatlite%dust_under_ice) == "open_water", "the knobs parse")
+      if (allocated(error)) return
+      call grid%init(24, 16, 3, 10000.0_wp, 10000.0_wp)
+      call state%init_from_config(cfg, grid)
+      associate (wl => state%wombatlite)
+         call check(error, wl%dust .and. wl%sources .and. wl%dust_open_water .and. wl%dust_factor == -1.0_wp, &
+                    "dust, the factor and the open-water mode reach the slot")
+         if (allocated(error)) return
+         call check(error, allocated(wl%dust_raw) .and. allocated(wl%dust_acc) .and. allocated(wl%ld_fe), &
+                    "the dust fields are allocated")
+         if (allocated(error)) return
+      end associate
+      call read_config_from_toml_string(dust_nml("", "", ""), cfg, ierr=ierr)
+      call check(error, cfg%ocean%wombatlite%dust_factor == 1.0_wp .and. trim(cfg%ocean%wombatlite%dust_var) == "SFe" &
+                 .and. trim(cfg%ocean%wombatlite%dust_under_ice) == "full" .and. len_trim(cfg%ocean%wombatlite%dust_file) == 0, &
+                 "defaults: factor +1, SFe, full, no file")
+   end subroutine test_dust_knobs
+
+   subroutine run_dust(nml, nsteps, fe0, fe1, flux, ncalls, ld_first, ld_last, fe_field, wet, ok)
+      !! Step the engine on the dust basin; return the iron inventory (`fe + phyfe + zoofe + detfe`, mol, owned cells,
+      !! `Rho_0` weighted) before and after, the time integral of the dust flux (`ld_fe` x area x thermo dt, summed
+      !! after every source call), the number of source calls, `ld_fe` of the first and the last call (owned cells,
+      !! 24 x 16), the final `fe` field of the owned cells (24 x 16 x 4) and the wet mask.
+      character(len=*), intent(in) :: nml
+      integer, intent(in) :: nsteps
+      real(wp), intent(out) :: fe0, fe1, flux
+      integer, intent(out) :: ncalls
+      real(wp), intent(out), optional :: ld_first(24, 16), ld_last(24, 16), fe_field(24, 16, 4), wet(24, 16)
+      logical, intent(out) :: ok
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      real(wp) :: t
+      integer :: ierr, n, nprev, ng, nx, ny, i, j, k
+      logical, save :: comm_inited = .false.
+
+      ok = .false.
+      fe0 = 0.0_wp
+      fe1 = 0.0_wp
+      flux = 0.0_wp
+      ncalls = -1
+      if (present(ld_first)) ld_first = -1.0_wp
+      if (present(ld_last)) ld_last = -1.0_wp
+      if (present(fe_field)) fe_field = 0.0_wp
+      if (present(wet)) wet = 0.0_wp
+      if (.not. comm_inited) then
+         call comm_env_init()
+         call comm_env_setup_roles(.false.)
+         comm_inited = .true.
+      end if
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call validate_config(cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_setup(e, cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_enter_data(e, cfg)
+      ng = e%grid%nghost
+      nx = e%grid%nx_total - 2*ng
+      ny = e%grid%ny_total - 2*ng
+      if (present(wet)) wet = e%state%multilayer%wet_mask(ng + 1:ng + nx, ng + 1:ng + ny)
+      call iron_total(e, fe0)
+      nprev = 0
+      t = 0.0_wp
+      do n = 1, nsteps
+         call engine_step(e, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         call engine_step_ice(e, cfg, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         call engine_step_finalize(e, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         t = t + 600.0_wp
+         if (e%state%wombatlite%n_source_calls > nprev) then
+            nprev = e%state%wombatlite%n_source_calls
+            associate (wl => e%state%wombatlite)
+               if (allocated(wl%ld_fe)) then
+                  !$acc update self(wl%ld_fe)
+                  do j = 1, ny
+                     do i = 1, nx
+                        flux = flux + e%state%metrics%areaT(i + ng, j + ng)*wl%ld_fe(i + ng, j + ng)* &
+                               e%state%dyn%therm_dt(600.0_wp)
+                     end do
+                  end do
+                  if (nprev == 1 .and. present(ld_first)) ld_first = wl%ld_fe(ng + 1:ng + nx, ng + 1:ng + ny)
+                  if (present(ld_last)) ld_last = wl%ld_fe(ng + 1:ng + nx, ng + 1:ng + ny)
+               end if
+            end associate
+         end if
+      end do
+      call iron_total(e, fe1)
+      if (present(fe_field)) then
+         associate (ms => e%state%multilayer, wl => e%state%wombatlite)
+            !$acc update self(ms%tracers(wl%idx(WL_FE))%c)
+            do k = 1, 4
+               fe_field(:, :, k) = ms%tracers(wl%idx(WL_FE))%c(ng + 1:ng + nx, ng + 1:ng + ny, k)
+            end do
+         end associate
+      end if
+      ncalls = e%state%wombatlite%n_source_calls
+      call engine_exit_data(e)
+      call engine_teardown(e)
+      ok = .true.
+   end subroutine run_dust
+
+   subroutine iron_total(e, fe_tot)
+      !! Iron inventory `fe + phyfe + zoofe + detfe` (mol) of the owned cells (`Rho_0` weighted).
+      type(ocean_engine_t), intent(inout) :: e
+      real(wp), intent(out) :: fe_tot
+      integer :: n, i, j, k, ng, nx, ny
+      real(wp) :: hh
+
+      associate (ms => e%state%multilayer, wl => e%state%wombatlite)
+         do n = 1, size(ms%tracers)
+            !$acc update self(ms%tracers(n)%c)
+         end do
+         !$acc update self(ms%h_layer)
+         ng = e%grid%nghost
+         nx = e%grid%nx_total - 2*ng
+         ny = e%grid%ny_total - 2*ng
+         fe_tot = 0.0_wp
+         do j = ng + 1, ng + ny
+            do i = ng + 1, ng + nx
+               do k = 1, ms%nz_ml
+                  hh = ms%h_layer(i, j, k)*RHO0*e%state%metrics%areaT(i, j)
+                  fe_tot = fe_tot + hh*(ms%tracers(wl%idx(WL_FE))%c(i, j, k) + ms%tracers(wl%idx(WL_PHYFE))%c(i, j, k) &
+                                        + ms%tracers(wl%idx(WL_ZOOFE))%c(i, j, k) + ms%tracers(wl%idx(WL_DETFE))%c(i, j, k))
+               end do
+            end do
+         end do
+      end associate
+   end subroutine iron_total
+
+   subroutine dust_wet_mask(wet)
+      !! The wet mask of the 24 x 16 island basin (from a run without dust).
+      real(wp), intent(out) :: wet(24, 16)
+      real(wp) :: a, b, c
+      integer :: nc
+      logical :: ok
+
+      call run_dust(dust_nml("", "", ""), 1, a, b, c, nc, wet=wet, ok=ok)
+   end subroutine dust_wet_mask
+
+   subroutine dust_spatial(f0, v)
+      !! A positive flux varying in both directions, `f0 (1 + 0.5 sin ... )`, on the 24 x 16 basin.
+      real(wp), intent(in) :: f0
+      real(wp), intent(out) :: v(24, 16)
+      integer :: i, j
+
+      do j = 1, 16
+         do i = 1, 24
+            v(i, j) = f0*(1.0_wp + 0.5_wp*real(mod(3*i + 5*j, 7), wp)/7.0_wp)
+         end do
+      end do
+   end subroutine dust_spatial
+
+   subroutine test_dust_engine(error)
+      !! Through the production engine (closed island basin, sigma, pred_corr): a constant-in-time dust file with NaN
+      !! on land raises the iron inventory by the integrated flux (the flux of the source call is `factor x SFe`
+      !! to round-off on wet cells and exactly 0 on land at every call), in-stage at ratio 1, deferred at ratio 4 and with the
+      !! plain 365-day cyclic read (no `start_date`); one source call per thermo interval. The ecosystem leaks iron in
+      !! the reference's own way (scavenging onto CaCO3), so the inventory closes to the leak (< 1e-4 of the flux).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FN = "wl_dust_const.nc"
+      real(wp) :: sfe(24, 16), v(24, 16, 12), t_axis(12), wet(24, 16), ld1(24, 16), ldl(24, 16), fe0, fe1, flux
+      real(wp) :: expect
+      logical :: nanm(24, 16), ok, wet_ok
+      integer :: nc, pass, m, i, j
+      character(len=:), allocatable :: nml
+
+      call dust_wet_mask(wet)
+      nanm = wet < 0.5_wp
+      call check(error, any(nanm) .and. any(.not. nanm), "the basin has land and water")
+      if (allocated(error)) return
+      call dust_spatial(2.0e-8_wp, sfe)
+      call month_stamps(t_axis)
+      do m = 1, 12
+         v(:, :, m) = sfe
+      end do
+      call write_dust_file(FN, 24, 16, 12, t_axis, v, nanm)
+      do pass = 1, 3
+         select case (pass)
+         case (1)
+            nml = dust_nml('dust_file = "'//FN//'"'//NL//"dust_factor = 2.5"//NL, &
+                           "[ocean.vmix]"//NL//"dt_therm_ratio = 1"//NL, "2000-01-01")
+         case (2)
+            nml = dust_nml('dust_file = "'//FN//'"'//NL//"dust_factor = 2.5"//NL, &
+                           "[ocean.vmix]"//NL//"dt_therm_ratio = 4"//NL//"diabatic_first = false"//NL, "2000-01-01")
+         case default
+            nml = dust_nml('dust_file = "'//FN//'"'//NL//"dust_factor = 2.5"//NL, &
+                           "[ocean.vmix]"//NL//"dt_therm_ratio = 4"//NL//"diabatic_first = false"//NL, "")
+         end select
+         call run_dust(nml, 12, fe0, fe1, flux, nc, ld1, ldl, wet=wet, ok=ok)
+         call check(error, ok, "engine run failed")
+         if (allocated(error)) exit
+         call check(error, nc == merge(12, 3, pass == 1), "one source call per thermo interval")
+         if (allocated(error)) exit
+         wet_ok = .true.
+         do j = 1, 16
+            do i = 1, 24
+               if (wet(i, j) > 0.5_wp) then
+                  ! the reader blends two equal records, `(1 - w) f + w f`: equal to the value to round-off
+                  if (abs(ld1(i, j) - 2.5_wp*sfe(i, j)) > 1.0e-14_wp*2.5_wp*sfe(i, j) .or. &
+                      abs(ldl(i, j) - 2.5_wp*sfe(i, j)) > 1.0e-14_wp*2.5_wp*sfe(i, j)) wet_ok = .false.
+               else
+                  if (ld1(i, j) /= 0.0_wp .or. ldl(i, j) /= 0.0_wp) wet_ok = .false.
+               end if
+            end do
+         end do
+         call check(error, wet_ok, "the dust flux is factor x SFe on wet cells (1e-14) and exactly 0 on land")
+         if (allocated(error)) exit
+         expect = 0.0_wp
+         do j = 1, 16
+            do i = 1, 24
+               if (wet(i, j) > 0.5_wp) expect = expect + 2.5_wp*sfe(i, j)
+            end do
+         end do
+         ! 12 steps of 600 s, every cell has the same area on the Cartesian basin
+         call check(error, flux > 0.0_wp .and. abs(flux - expect*1.0e8_wp*7200.0_wp) <= 1.0e-9_wp*flux, &
+                    "the integrated flux is factor x SFe x area x t")
+         if (allocated(error)) exit
+         call check(error, abs((fe1 - fe0) - flux) <= 1.0e-4_wp*flux, "the iron inventory gains the integrated dust flux")
+         if (allocated(error)) exit
+      end do
+      call remove_file(FN)
+   end subroutine test_dust_engine
+
+   subroutine test_dust_engine_varying(error)
+      !! A file that varies in time (records at 0 and 10 days, record 2 = 3 x record 1, `start_date` set so the first
+      !! days of January map onto themselves) at `dt_therm_ratio = 4`, deferred: the flux of the first source call is
+      !! the mean over the four steps of the flux read at the step START times (0, 600, 1200, 1800 s) -- the window
+      !! mean, not the closing sample -- and the time-varying flux closes the iron budget as the constant one.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FN = "wl_dust_ramp.nc"
+      real(wp) :: sfe(24, 16), v(24, 16, 2), wet(24, 16), ld1(24, 16), ldl(24, 16), fe0, fe1, flux, want, closing
+      logical :: ok, mean_ok
+      integer :: nc, i, j
+
+      call dust_wet_mask(wet)
+      call dust_spatial(2.0e-8_wp, sfe)
+      v(:, :, 1) = sfe
+      v(:, :, 2) = 3.0_wp*sfe
+      call write_dust_file(FN, 24, 16, 2, [0.0_wp, 10.0_wp*86400.0_wp], v, wet < 0.5_wp)
+      call run_dust(dust_nml('dust_file = "'//FN//'"'//NL, "[ocean.vmix]"//NL//"dt_therm_ratio = 4"//NL// &
+                             "diabatic_first = false"//NL, "2000-01-01"), 12, fe0, fe1, flux, nc, ld1, ldl, ok=ok)
+      call check(error, ok .and. nc == 3, "engine run failed")
+      if (allocated(error)) return
+      mean_ok = .true.
+      do j = 1, 16
+         do i = 1, 24
+            if (wet(i, j) > 0.5_wp) then
+               ! mean of the step-start times 0, 600, 1200, 1800 s = 900 s of 10 days; the closing sample (1800 s) differs
+               want = sfe(i, j)*(1.0_wp + 2.0_wp*900.0_wp/864000.0_wp)
+               closing = sfe(i, j)*(1.0_wp + 2.0_wp*1800.0_wp/864000.0_wp)
+               if (abs(ld1(i, j) - want) > 1.0e-12_wp*want .or. abs(want - closing) < 1.0e-4_wp*want) mean_ok = .false.
+            else
+               if (ld1(i, j) /= 0.0_wp) mean_ok = .false.
+            end if
+         end do
+      end do
+      call check(error, mean_ok, "the first source call deposits the mean of the four step flux samples")
+      if (allocated(error)) return
+      call check(error, abs((fe1 - fe0) - flux) <= 1.0e-4_wp*flux .and. flux > 0.0_wp, &
+                 "the iron inventory gains the integrated dust flux")
+      call remove_file(FN)
+   end subroutine test_dust_engine_varying
+
+   subroutine test_dust_engine_inert(error)
+      !! Dust that deposits nothing changes nothing: no `dust_file` (the other dust knobs set), and a file with
+      !! `dust_factor = 0`, both leave the `fe` field of the whole run bitwise equal to the run without any dust input,
+      !! in-stage at ratio 1 and deferred at ratio 4. A file with a NaN on a WET cell stops the run (the engine call fails
+      !! only by `error stop`, so that is not run here; the count is covered by `dust_land_nan_never_read_and_window_mean`).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FN = "wl_dust_zero.nc"
+      real(wp) :: sfe(24, 16), v(24, 16, 12), t_axis(12), wet(24, 16), a0, a1, af, f_a(24, 16, 4), f_b(24, 16, 4), f_c(24, 16, 4)
+      real(wp) :: b0, b1, bf, c0, c1, cf
+      integer :: nc, pass, m
+      logical :: ok
+      character(len=:), allocatable :: tail
+
+      call dust_wet_mask(wet)
+      call dust_spatial(2.0e-8_wp, sfe)
+      call month_stamps(t_axis)
+      do m = 1, 12
+         v(:, :, m) = sfe
+      end do
+      call write_dust_file(FN, 24, 16, 12, t_axis, v, wet < 0.5_wp)
+      do pass = 1, 2
+         tail = "[ocean.vmix]"//NL//"dt_therm_ratio = 1"//NL
+         if (pass == 2) tail = "[ocean.vmix]"//NL//"dt_therm_ratio = 4"//NL//"diabatic_first = false"//NL
+         call run_dust(dust_nml("", tail, "2000-01-01"), 12, a0, a1, af, nc, fe_field=f_a, ok=ok)
+         call check(error, ok, "the run without dust failed")
+         if (allocated(error)) exit
+         call run_dust(dust_nml('dust_var = "other"'//NL//"dust_factor = 3.0"//NL//'dust_under_ice = "full"'//NL, tail, &
+                                "2000-01-01"), 12, b0, b1, bf, nc, fe_field=f_b, ok=ok)
+         call check(error, ok, "the run with the dust knobs but no file failed")
+         if (allocated(error)) exit
+         call check(error, all(f_a == f_b) .and. a1 == b1, "no dust_file: bitwise the run without dust")
+         if (allocated(error)) exit
+         call run_dust(dust_nml('dust_file = "'//FN//'"'//NL//"dust_factor = 0.0"//NL, tail, "2000-01-01"), 12, c0, c1, cf, &
+                       nc, fe_field=f_c, ok=ok)
+         call check(error, ok, "the run with a zero factor failed")
+         if (allocated(error)) exit
+         call check(error, all(f_a == f_c) .and. a1 == c1, "dust_factor = 0: bitwise the run without dust")
+         if (allocated(error)) exit
+      end do
+      call remove_file(FN)
+   end subroutine test_dust_engine_inert
 
    function with_start_date(nml) result(r)
       !! `nml` with `start_date = "2000-01-01"` in `[time]`.

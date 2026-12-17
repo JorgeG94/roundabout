@@ -869,7 +869,7 @@ Prognostic-tracer registry switches.
 
 ### [ocean.wombatlite]
 
-WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the particle sinking with the sediment pools and burial, air-sea gas exchange, runoff loads, virtual fluxes and a CO2 series (no other external inputs yet).
+WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the particle sinking with the sediment pools and burial, air-sea gas exchange, runoff loads, virtual fluxes, a CO2 series and dust iron (no other external inputs yet).
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
@@ -896,6 +896,10 @@ WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the 
 | `co2_var` | `"co2"` |  | Variable name of the CO2 series in co2_file |
 | `co2_scale` | `1.0e-6` |  | Multiplier from the file values to mol mol-1 (1e-6 for ppm, 1 for mol mol-1); a scaled record outside [1e-5, 1e-2] mol mol-1 (10 to 10000 ppm) is refused |
 | `co2_oor` | `"refuse"` |  | Run span outside the CO2 table: refuse = fail at configure, hold = use the end values |
+| `dust_file` | `""` |  | NetCDF file of the dust iron flux on the model grid (mol Fe m-2 s-1, positive into the ocean; a monthly climatology on a 365-day year, Hamilton et al. 2020); blank = no dust. Needs sources and a NetCDF build; calendar-year cyclic with [time] start_date, else 365-day cyclic; the file axis is one year of records with CF time units (stamps in [0, 365 d) as they are, any other year mapped through the reference date) |
+| `dust_var` | `"SFe"` |  | Variable name of the dust iron flux in dust_file |
+| `dust_factor` | `1.0` |  | NET multiplier on the dust flux. +1: +SFe into the ocean. OM3's data table says -1.0, which cancels the reference framework's own -1.0, so the net is also +SFe |
+| `dust_under_ice` | `"full"` |  | Dust under sea ice: full = unweighted by the ice (OM3 parity), open_water = times the open-water fraction of the gas exchange (needs the bulk forcing) |
 | `do_burial` | `true` |  | Permanently bury part of what reaches the sediment (Dunne et al. 2007) |
 | `do_benthic_denitrification` | `true` |  | Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012) |
 | `bottom_thickness` | `0.1` | m | Thickness of the bottom water the sediment sees (mean of the lowest metres) |

@@ -4170,6 +4170,35 @@ contains
             call refuse("[ocean.wombatlite] co2_file is set but co2_var is blank")
          end if
       end if
+      if (len_trim(cfg%ocean%wombatlite%dust_file) > 0) then
+         if (.not. cfg%ocean%wombatlite%sources) then
+            call logger%error("[ocean.wombatlite] dust_file requires sources = true "// &
+                              "(the dust is deposited by the source step)")
+            has_error = .true.
+         end if
+#ifdef RDB_NO_NETCDF
+         call logger%error("[ocean.wombatlite] dust_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
+         has_error = .true.
+#endif
+         if (len_trim(cfg%ocean%wombatlite%dust_var) == 0) then
+            call logger%error("[ocean.wombatlite] dust_file is set but dust_var is blank")
+            has_error = .true.
+         end if
+         select case (trim(cfg%ocean%wombatlite%dust_under_ice))
+         case ("full")
+            continue
+         case ("open_water")
+            if (.not. cfg%ocean%bulk_flux%enable) then
+               call logger%error('[ocean.wombatlite] dust_under_ice = "open_water" needs the bulk forcing '// &
+                                 "([ocean.bulk_flux] enable): the open-water fraction comes from it")
+               has_error = .true.
+            end if
+         case default
+            call logger%error("[ocean.wombatlite] dust_under_ice must be 'full' or 'open_water', got '"// &
+                              trim(cfg%ocean%wombatlite%dust_under_ice)//"'")
+            has_error = .true.
+         end select
+      end if
       if (.not. cfg%ocean%wombatlite%sources) return
       if (.not. cfg%ocean%wombatlite%enable) then
          call refuse("[ocean.wombatlite] sources = true requires enable = true "// &

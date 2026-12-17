@@ -709,6 +709,9 @@ contains
       this%wombatlite%wind_const = cfg%ocean%wombatlite%wind_const
       this%wombatlite%runoff_loads = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%runoff_loads
       this%wombatlite%virtual_flux = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%virtual_flux
+      this%wombatlite%dust = cfg%ocean%wombatlite%sources .and. len_trim(cfg%ocean%wombatlite%dust_file) > 0
+      this%wombatlite%dust_factor = cfg%ocean%wombatlite%dust_factor
+      this%wombatlite%dust_open_water = trim(cfg%ocean%wombatlite%dust_under_ice) == "open_water"
       this%wombatlite%r_no3 = cfg%ocean%wombatlite%runoff_no3
       this%wombatlite%r_det = cfg%ocean%wombatlite%runoff_det
       this%wombatlite%r_dic = cfg%ocean%wombatlite%runoff_dic
