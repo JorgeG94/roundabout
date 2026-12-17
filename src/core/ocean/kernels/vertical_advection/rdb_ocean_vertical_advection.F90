@@ -141,7 +141,7 @@ contains
          end if
          do k = 1, nz
             w_interface(i, j, k + 1) = w_interface(i, j, k) - &
-                                          flux_h_layer(i, j, k)
+                                       flux_h_layer(i, j, k)
          end do
       end do
    end subroutine vadv_w_impl

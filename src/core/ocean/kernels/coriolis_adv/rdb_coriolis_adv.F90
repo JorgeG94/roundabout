@@ -424,10 +424,10 @@ contains
       ! reduces to the simple 0.25·(u²+u²+v²+v²) form bitwise.
       do concurrent(j=1:ny, i=1:nx)
          ke_centre(i, j, 1) = 0.25_wp*iareaT(i, j)*( &
-                                        areaCu(i, j)*u_face_x(i, j)**2 + &
-                                        areaCu(i + 1, j)*u_face_x(i + 1, j)**2 + &
-                                        areaCv(i, j)*v_face_y(i, j)**2 + &
-                                        areaCv(i, j + 1)*v_face_y(i, j + 1)**2)
+                              areaCu(i, j)*u_face_x(i, j)**2 + &
+                              areaCu(i + 1, j)*u_face_x(i + 1, j)**2 + &
+                              areaCv(i, j)*v_face_y(i, j)**2 + &
+                              areaCv(i, j + 1)*v_face_y(i, j + 1)**2)
       end do
 
       ! ---- Pass 3a: du/dt at interior east faces ----
@@ -639,10 +639,10 @@ contains
       ! ---- Pass 2: KE at cell centres, per layer (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                                        areaCu(i, j)*u(i, j, k)**2 + &
-                                        areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                                        areaCv(i, j)*v(i, j, k)**2 + &
-                                        areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              areaCu(i, j)*u(i, j, k)**2 + &
+                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
+                              areaCv(i, j)*v(i, j, k)**2 + &
+                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
       end do
 
       ! ---- Pass 3a: u-face Coriolis-advection term (zeta+f)·v_at_u ----
@@ -722,8 +722,8 @@ contains
                fv3 = av_a*v(i - 1, j, k)
                fv4 = av_a*v(i, j, k)
                pv_flux_x(i, j, k) = max(min(pv_flux_x(i, j, k), &
-                                                      max(max(fv1, fv2), max(fv3, fv4))), &
-                                                  min(min(fv1, fv2), min(fv3, fv4)))
+                                            max(max(fv1, fv2), max(fv3, fv4))), &
+                                        min(min(fv1, fv2), min(fv3, fv4)))
             end if
          end if
       end do
@@ -803,8 +803,8 @@ contains
                fv3 = -av_a*u(i, j, k)
                fv4 = -av_a*u(i, j - 1, k)
                pv_flux_y(i, j, k) = max(min(pv_flux_y(i, j, k), &
-                                                      max(max(fv1, fv2), max(fv3, fv4))), &
-                                                  min(min(fv1, fv2), min(fv3, fv4)))
+                                            max(max(fv1, fv2), max(fv3, fv4))), &
+                                        min(min(fv1, fv2), min(fv3, fv4)))
             end if
          end if
       end do
@@ -920,7 +920,6 @@ contains
          !! with `mass_flux ≈ 0` at the same column so the product
          !! decays cleanly toward zero rather than blowing up.
 
-
       ! ---- Pass 1: relative vorticity at corners (circulation/area) ----
       ! Inline twin of `rdb_rvc_zeta_corner` (shared_module_utilities/
       ! rdb_rel_vort_corner.inc, read by the `vorticity_z` diag): keep in step.
@@ -1009,10 +1008,10 @@ contains
       ! ---- Pass 4: KE at cell centres (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                                        areaCu(i, j)*u(i, j, k)**2 + &
-                                        areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                                        areaCv(i, j)*v(i, j, k)**2 + &
-                                        areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              areaCu(i, j)*u(i, j, k)**2 + &
+                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
+                              areaCv(i, j)*v(i, j, k)**2 + &
+                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
       end do
 
       if (pair_floor) then
@@ -1519,7 +1518,7 @@ contains
             ! MOM6 area form: q = abs_vort·Area_q/(hArea_q + vol_neglect).
             ! No thickness cap — vol_neglect is pure 1/0 armor.
             q_corner(i, j, k) = (f_corner(i, j) + zeta_corner)* &
-                                          hm_den/(hm_num + PV_VOL_NEGLECT)
+                                hm_den/(hm_num + PV_VOL_NEGLECT)
          else
             h_corner = hm_num/max(hm_den, H_DIV_EPS)
             h_corner = max(h_corner, H_MIN_PV)
@@ -1606,10 +1605,10 @@ contains
       ! ---- Pass 4: KE at cell centres (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
-                                        areaCu(i, j)*u(i, j, k)**2 + &
-                                        areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                                        areaCv(i, j)*v(i, j, k)**2 + &
-                                        areaCv(i, j + 1)*v(i, j + 1, k)**2)
+                              areaCu(i, j)*u(i, j, k)**2 + &
+                              areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
+                              areaCv(i, j)*v(i, j, k)**2 + &
+                              areaCv(i, j + 1)*v(i, j + 1, k)**2)
       end do
 
       ! ---- Pass 5: u-face energy tendency (2-corner Sadourny, q·vh) ----
@@ -1818,11 +1817,11 @@ contains
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
          u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + &
-                                      dt*pv_flux_x(i, j, k)
+                                   dt*pv_flux_x(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
          v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + &
-                                      dt*pv_flux_y(i, j, k)
+                                   dt*pv_flux_y(i, j, k)
       end do
       !$acc end kernels
    end subroutine ca_apply_ml_impl

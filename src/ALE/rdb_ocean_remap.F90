@@ -1407,7 +1407,7 @@ contains
          remap_total_h(i, j) = 0.0_wp
          do k = 1, nz
             remap_total_h(i, j) = remap_total_h(i, j) &
-                                         + h_layer(i, j, k)
+                                  + h_layer(i, j, k)
          end do
       end do
 
@@ -1439,7 +1439,7 @@ contains
          remap_total_h(i, j) = 0.0_wp
          do k = 1, nz
             remap_total_h(i, j) = remap_total_h(i, j) &
-                                         + h_layer(i, j, k)
+                                  + h_layer(i, j, k)
          end do
       end do
       do concurrent(j=1:ny, i=1:nx)
@@ -1465,7 +1465,7 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          target_h(i, j, k) = remap_h_old(i, j, k) &
-                                    + wtd*(target_h(i, j, k) - remap_h_old(i, j, k))
+                             + wtd*(target_h(i, j, k) - remap_h_old(i, j, k))
       end do
    end subroutine rmp_tfilter_impl
 
@@ -1482,7 +1482,7 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          mass_budget_remap(i, j, k) = mass_budget_remap(i, j, k) &
-                                         + (target_h(i, j, k) - remap_h_old(i, j, k))
+                                      + (target_h(i, j, k) - remap_h_old(i, j, k))
          h_layer(i, j, k) = target_h(i, j, k)
       end do
 

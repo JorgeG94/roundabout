@@ -213,19 +213,27 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM")
   if(RDB_PARALLEL_BACKEND STREQUAL "openmp" AND RDB_ENABLE_GPU)
     # -fopenmp-target-do-concurrent lowers `do concurrent` onto the OpenMP
     # target region — ifx's do-concurrent GPU-offload path. Without it the DC
-    # loops run on the host even with the target backend selected.
-    # Applied after include(dependencies) in CMakeLists.txt: ifx 2026.2 compiles
-    # every PURE procedure for the device under -fopenmp-target-do-concurrent,
-    # and the fetched libraries do internal-file I/O in PURE procedures.
+    # loops run on the host even with the target backend selected. Applied after
+    # include(dependencies) in CMakeLists.txt: ifx 2026.2 compiles every PURE
+    # procedure for the device under -fopenmp-target-do-concurrent, and the
+    # fetched libraries do internal-file I/O in PURE procedures.
     # RDB_IFX_OFFLOAD_TARGET: `spir64` JIT-compiles the device code at start-up
-    # (about 95 s for the test executables); AOT for PVC is
-    # `spir64_gen -Xopenmp-target-backend "-device pvc"`.
-    set(RDB_IFX_OFFLOAD_TARGET "spir64" CACHE STRING
-        "ifx -fopenmp-targets value (spir64, or spir64_gen + backend for AOT)")
+    # (about 95 s for the test executables); AOT for PVC is `spir64_gen
+    # -Xopenmp-target-backend "-device pvc"`.
+    set(RDB_IFX_OFFLOAD_TARGET
+        "spir64"
+        CACHE
+          STRING
+          "ifx -fopenmp-targets value (spir64, or spir64_gen + backend for AOT)"
+    )
     set(RDB_DEFERRED_OFFLOAD_FLAGS
-        "-fopenmp-targets=${RDB_IFX_OFFLOAD_TARGET} -fopenmp-target-do-concurrent")
-    message(STATUS "ifx OpenMP target offload enabled "
-                   "(-fopenmp-targets=${RDB_IFX_OFFLOAD_TARGET} -fopenmp-target-do-concurrent)")
+        "-fopenmp-targets=${RDB_IFX_OFFLOAD_TARGET} -fopenmp-target-do-concurrent"
+    )
+    message(
+      STATUS
+        "ifx OpenMP target offload enabled "
+        "(-fopenmp-targets=${RDB_IFX_OFFLOAD_TARGET} -fopenmp-target-do-concurrent)"
+    )
     # Offload build: the device copies are separate (WS_LANES, the GPU-aware-MPI
     # guard, and rdb_lazy_fill's device fill all key on this, as on the NVHPC
     # and LLVM Flang GPU branches).

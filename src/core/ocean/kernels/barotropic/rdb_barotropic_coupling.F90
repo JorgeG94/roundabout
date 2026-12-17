@@ -520,17 +520,17 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nu)
          F_slow_u(i, j, k) = dpdx_face(i, j, k) + &
-                                     pv_flux_x(i, j, k) + &
-                                     du_visc(i, j, k) + &
-                                     du_drag(i, j, k) + &
-                                     du_stress(i, j, k)
+                             pv_flux_x(i, j, k) + &
+                             du_visc(i, j, k) + &
+                             du_drag(i, j, k) + &
+                             du_stress(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:nv, i=1:nx)
          F_slow_v(i, j, k) = dpdy_face(i, j, k) + &
-                                     pv_flux_y(i, j, k) + &
-                                     dv_visc(i, j, k) + &
-                                     dv_drag(i, j, k) + &
-                                     dv_stress(i, j, k)
+                             pv_flux_y(i, j, k) + &
+                             dv_visc(i, j, k) + &
+                             dv_drag(i, j, k) + &
+                             dv_stress(i, j, k)
       end do
    end subroutine bc_sum_slow_impl
 
@@ -571,11 +571,11 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nu)
          F_slow_u(i, j, k) = F_slow_u(i, j, k) + &
-                                     du_drag(i, j, k)
+                             du_drag(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:nv, i=1:nx)
          F_slow_v(i, j, k) = F_slow_v(i, j, k) + &
-                                     dv_drag(i, j, k)
+                             dv_drag(i, j, k)
       end do
    end subroutine bc_add_top_drag_impl
 
@@ -675,10 +675,10 @@ contains
       ! ---- KE at centres (substep Pass-1 formula). ----
       do concurrent(j=1:ny, i=1:nx)
          bt_ke_centre(i, j) = 0.25_wp*iareaT(i, j)*( &
-                                      areaCu(i, j)*cor_ref_u(i, j)**2 + &
-                                      areaCu(i + 1, j)*cor_ref_u(i + 1, j)**2 + &
-                                      areaCv(i, j)*cor_ref_v(i, j)**2 + &
-                                      areaCv(i, j + 1)*cor_ref_v(i, j + 1)**2)
+                              areaCu(i, j)*cor_ref_u(i, j)**2 + &
+                              areaCu(i + 1, j)*cor_ref_u(i + 1, j)**2 + &
+                              areaCv(i, j)*cor_ref_v(i, j)**2 + &
+                              areaCv(i, j + 1)*cor_ref_v(i, j + 1)**2)
       end do
 
       ! ---- Subtract the u-face reference (substep Pass-2b operand). ----
@@ -695,7 +695,7 @@ contains
          end if
          ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idxCu(i, j)
          F_bt_u_fast(i, j) = F_bt_u_fast(i, j) - &
-                                     ((zeta_at_u + f_at_u)*v_at_u - ke_grad_x)
+                             ((zeta_at_u + f_at_u)*v_at_u - ke_grad_x)
       end do
 
       ! ---- Subtract the v-face reference (substep Pass-2c operand). ----
@@ -712,7 +712,7 @@ contains
          end if
          ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idyCv(i, j)
          F_bt_v_fast(i, j) = F_bt_v_fast(i, j) - &
-                                     (-(zeta_at_v + f_at_v)*u_at_v - ke_grad_y)
+                             (-(zeta_at_v + f_at_v)*u_at_v - ke_grad_y)
       end do
    end subroutine bc_sub_cor_ref_impl
 
@@ -2020,7 +2020,7 @@ contains
             g_prime_K = GRAVITY*(rho_layer(i, j, k + 1) - rho_layer(i, j, k))*inv_rho0
             e_above = e_face(i, j, k + 1)
             pbce(i, j, k) = pbce(i, j, k + 1) &
-                                    + g_prime_K*(e_above - e_bed)/h_col
+                            + g_prime_K*(e_above - e_bed)/h_col
          end do
       end do
    end subroutine bc_pbce_impl
@@ -2277,7 +2277,7 @@ contains
 
       do concurrent(j=1:ny, i=1:nx)
          e_anom(i, j) = 0.5_wp*(bt_eta_end(i, j) + bt_eta(i, j)) &
-                                - eta_PF(i, j)
+                        - eta_PF(i, j)
       end do
    end subroutine bc_e_anom_impl
 
@@ -2459,14 +2459,14 @@ contains
             bt_rem_u(i, j) = 0.0_wp
             if (av_rem_u(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_u(i, j))) then
                bt_rem_u(i, j) = (rn*av_rem_u(i, j))/ &
-                                        (1.0_wp + (rn - 1.0_wp)*av_rem_u(i, j))
+                                (1.0_wp + (rn - 1.0_wp)*av_rem_u(i, j))
             end if
          end do
          do concurrent(j=1:nv, i=1:nx_v)
             bt_rem_v(i, j) = 0.0_wp
             if (av_rem_v(i, j) > 0.0_wp .and. ieee_is_finite(av_rem_v(i, j))) then
                bt_rem_v(i, j) = (rn*av_rem_v(i, j))/ &
-                                        (1.0_wp + (rn - 1.0_wp)*av_rem_v(i, j))
+                                (1.0_wp + (rn - 1.0_wp)*av_rem_v(i, j))
             end if
          end do
       else
@@ -2595,7 +2595,7 @@ contains
          end do
          if (htot_face > 0.0_wp) then
             bt_rem_u(i, j) = bt_rem_u(i, j)* &
-                                     (htot_face/(htot_face + lwd_drag_u(i, j)*dt_inner))
+                             (htot_face/(htot_face + lwd_drag_u(i, j)*dt_inner))
          end if
       end do
 
@@ -2606,7 +2606,7 @@ contains
          end do
          if (htot_face > 0.0_wp) then
             bt_rem_v(i, j) = bt_rem_v(i, j)* &
-                                     (htot_face/(htot_face + lwd_drag_v(i, j)*dt_inner))
+                             (htot_face/(htot_face + lwd_drag_v(i, j)*dt_inner))
          end if
       end do
    end subroutine bc_wave_drag_impl

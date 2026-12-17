@@ -2009,7 +2009,7 @@ contains
          ! the cell holds; H_DIV_EPS is pure 1/0 armour (out_vol >
          ! avail_v >= 0 implies out_vol > 0 whenever the ratio is used).
          wd_theta(i, j) = merge(avail_v/max(out_vol, H_DIV_EPS), 1.0_wp, &
-                                        out_vol > avail_v)
+                                out_vol > avail_v)
       end do
       do concurrent(j=1:ny, i=1:nx + 1) local(th_face)
          th_face = min(wd_theta(max(i - 1, 1), j), &

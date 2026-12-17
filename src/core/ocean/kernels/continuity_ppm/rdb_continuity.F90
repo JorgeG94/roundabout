@@ -867,7 +867,7 @@ contains
    end subroutine continuity_compute_fluxes
 
    pure subroutine ccf_x_impl(nx, ny, nz, nghost, nx_phys, do_pos, h_min_pos, h_layer, wet_T, u_face_x_layer, dy_cu, &
-                         h_face_left_x, h_face_right_x, mass_flux_x_layer)
+                              h_face_left_x, h_face_right_x, mass_flux_x_layer)
       !! Flat explicit-shape impl of `continuity_compute_fluxes`: the zonal PPM edges,
       !! upwind flux and wall zeroing.  Indexing `this%`/`ms%`/`metrics%` in the loops
       !! made ifx re-map the parents every launch.
@@ -949,7 +949,7 @@ contains
    end subroutine ccf_x_impl
 
    pure subroutine ccf_y_impl(nx, ny, nz, nghost, ny_phys, do_pos, h_min_pos, h_layer, wet_T, v_face_y_layer, dx_cv, &
-                         h_face_left_y, h_face_right_y, mass_flux_y_layer)
+                              h_face_left_y, h_face_right_y, mass_flux_y_layer)
       !! Flat explicit-shape impl of `continuity_compute_fluxes`: the meridional PPM edges,
       !! upwind flux and wall zeroing.  Indexing `this%`/`ms%`/`metrics%` in the loops
       !! made ifx re-map the parents every launch.
@@ -2420,7 +2420,7 @@ contains
                      clamped_tr = bc%east%clamped_tracer(it)
                      call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
                                                   size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
-                                                  grid%nghost + grid%nx_phys + 1, grid%nx_total, 1, grid%ny_total, ms%nz_ml, clamped_tr)
+                                              grid%nghost + grid%nx_phys + 1, grid%nx_total, 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2518,7 +2518,7 @@ contains
                      clamped_tr = bc%north%clamped_tracer(it)
                      call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
                                                   size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
-                                                  1, grid%nx_total, grid%nghost + grid%ny_phys + 1, grid%ny_total, ms%nz_ml, clamped_tr)
+                                              1, grid%nx_total, grid%nghost + grid%ny_phys + 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -3199,7 +3199,7 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
          flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + &
-                                    (vhD(i, j + 1, k) - vhD(i, j, k))*iareaT(i, j)
+                                 (vhD(i, j + 1, k) - vhD(i, j, k))*iareaT(i, j)
       end do
    end subroutine cgm_fh_y_impl
 
