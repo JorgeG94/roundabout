@@ -794,7 +794,7 @@ contains
       type(barotropic_state_t), intent(inout) :: bs
       real(wp), intent(in) :: dt
 
-      integer :: i, j, nx, ny, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nx, ny, nx_face, ny_uface, nx_vface, ny_face
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -804,15 +804,8 @@ contains
       ny_face = size(bs%v_face_y, 2)
 
       ! ---- 1. Save u^n into h0 / u_face_x0 / v_face_y0 ----
-      do concurrent(j=1:ny, i=1:nx)
-         bs%h0(i, j) = bs%h(i, j)
-      end do
-      do concurrent(j=1:ny_uface, i=1:nx_face)
-         bs%u_face_x0(i, j) = bs%u_face_x(i, j)
-      end do
-      do concurrent(j=1:ny_face, i=1:nx_vface)
-         bs%v_face_y0(i, j) = bs%v_face_y(i, j)
-      end do
+      call dsb_save_impl(nx, ny, nx_face, ny_uface, nx_vface, ny_face, bs%h, bs%u_face_x, &
+                         bs%v_face_y, bs%h0, bs%u_face_x0, bs%v_face_y0)
 
       ! ---- 2. Stage 1: tendencies at u^n, FE step -> u^(1) ----
       call continuity_compute_fluxes_barotropic(grid, metrics, ct, bs)
@@ -827,18 +820,54 @@ contains
       call coriolis_adv_apply_tendencies_barotropic(cor, bs, dt)
 
       ! ---- 4. RK2 average: u^(n+1) = 1/2 * (u^n + (u^(1) + dt*L(u^(1)))) ----
-      do concurrent(j=1:ny, i=1:nx)
-         bs%h(i, j) = 0.5_wp*(bs%h0(i, j) + bs%h(i, j))
-      end do
-      do concurrent(j=1:ny_uface, i=1:nx_face)
-         bs%u_face_x(i, j) = 0.5_wp*(bs%u_face_x0(i, j) + bs%u_face_x(i, j))
-      end do
-      do concurrent(j=1:ny_face, i=1:nx_vface)
-         bs%v_face_y(i, j) = 0.5_wp*(bs%v_face_y0(i, j) + bs%v_face_y(i, j))
-      end do
+      call dsb_average_impl(nx, ny, nx_face, ny_uface, nx_vface, ny_face, bs%h0, bs%u_face_x0, &
+                            bs%v_face_y0, bs%h, bs%u_face_x, bs%v_face_y)
 
       dyn%outer_step_count = dyn%outer_step_count + 1
    end subroutine ocean_dyn_step_barotropic
+
+   pure subroutine dsb_save_impl(nx, ny, nx_face, ny_uface, nx_vface, ny_face, h, u_face_x, &
+                                 v_face_y, h0, u_face_x0, v_face_y0)
+      !! Step 1 of `ocean_dyn_step_barotropic`: save u^n into the `_0` buffers.
+      !! Flat explicit-shape impl: indexing `bs%` components in the loops makes
+      !! ifx re-map the parent object on every launch.
+      integer, intent(in) :: nx, ny, nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: h(nx, ny), u_face_x(nx_face, ny_uface), v_face_y(nx_vface, ny_face)
+      real(wp), intent(inout) :: h0(nx, ny), u_face_x0(nx_face, ny_uface)
+      real(wp), intent(inout) :: v_face_y0(nx_vface, ny_face)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         h0(i, j) = h(i, j)
+      end do
+      do concurrent(j=1:ny_uface, i=1:nx_face)
+         u_face_x0(i, j) = u_face_x(i, j)
+      end do
+      do concurrent(j=1:ny_face, i=1:nx_vface)
+         v_face_y0(i, j) = v_face_y(i, j)
+      end do
+   end subroutine dsb_save_impl
+
+   pure subroutine dsb_average_impl(nx, ny, nx_face, ny_uface, nx_vface, ny_face, h0, u_face_x0, &
+                                    v_face_y0, h, u_face_x, v_face_y)
+      !! Step 4 of `ocean_dyn_step_barotropic`: the RK2 average against the `_0` buffers.
+      !! Flat explicit-shape impl (see `dsb_save_impl`).
+      integer, intent(in) :: nx, ny, nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: h0(nx, ny), u_face_x0(nx_face, ny_uface)
+      real(wp), intent(in) :: v_face_y0(nx_vface, ny_face)
+      real(wp), intent(inout) :: h(nx, ny), u_face_x(nx_face, ny_uface), v_face_y(nx_vface, ny_face)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         h(i, j) = 0.5_wp*(h0(i, j) + h(i, j))
+      end do
+      do concurrent(j=1:ny_uface, i=1:nx_face)
+         u_face_x(i, j) = 0.5_wp*(u_face_x0(i, j) + u_face_x(i, j))
+      end do
+      do concurrent(j=1:ny_face, i=1:nx_vface)
+         v_face_y(i, j) = 0.5_wp*(v_face_y0(i, j) + v_face_y(i, j))
+      end do
+   end subroutine dsb_average_impl
 
    subroutine ocean_dyn_step(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, va, hd, vd, vmix, ms, dt, sf, geo, lateral_mix, epbl, kshear, slopes, vmix_tidal, bc, t, td, &
                              cav, &
@@ -1090,8 +1119,8 @@ contains
       logical :: publish_shelf
          !! `.true.` when the ice-shelf top-drag slot is live and its
          !! `stress_top` is therefore full-sized and freshly written.
-      integer :: i_ss, j_ss, nx_ss, ny_ss
-         !! Loop/extent locals for the inline `stress_shelf` publish.
+      integer :: nx_ss, ny_ss
+         !! Extents for the `stress_shelf` publish.
       real(wp) :: therm_dt
 
       therm_active = dyn%enable_thermodynamics .and. dyn%is_thermo_step()
@@ -1126,8 +1155,9 @@ contains
       ! schemes take `u_*` from (under a shelf the wind is masked out of `tau`, so
       ! the BL is driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! Written INLINE as a `do concurrent`: a host-gated call handing a state array
-      ! to an external subroutine makes nvfortran pessimise every kernel here.
+      ! A flat in-module impl, never a call into another module: a host-gated call
+      ! handing a state array to an external subroutine makes nvfortran pessimise
+      ! every kernel here.
       ! Gated on `td%enable`, not `present(td)`: a disabled slot holds a placeholder.
       ! Placed before `vmix_apply_in_stage` so KPP/EPBL read this stage's stress.
       publish_shelf = .false.
@@ -1135,9 +1165,7 @@ contains
       if (publish_shelf) then
          nx_ss = size(ss%stress_shelf, 1)
          ny_ss = size(ss%stress_shelf, 2)
-         do concurrent(j_ss=1:ny_ss, i_ss=1:nx_ss)
-            ss%stress_shelf(i_ss, j_ss) = td%stress_top(i_ss, j_ss)
-         end do
+         call dyn_copy_2d_impl(nx_ss, ny_ss, td%stress_top, ss%stress_shelf)
       end if
       call ocean_surface_stress_compute_tendencies(grid, ss, ms)
 
@@ -1912,7 +1940,7 @@ contains
       !! when active, conservation is already broken by whatever produced the runaway.
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: maxvel
-      integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
+      integer :: nx_face, ny_uface, nx_vface, ny_face, nz
 
       if (maxvel <= 0.0_wp) return
 
@@ -1922,6 +1950,20 @@ contains
       ny_face = size(ms%v_face_y_layer, 2)
       nz = ms%nz_ml
 
+      call mvc_clamp_impl(nx_face, ny_uface, nx_vface, ny_face, nz, maxvel, ms%u_face_x_layer, &
+                          ms%v_face_y_layer)
+   end subroutine apply_maxvel_clamp
+
+   pure subroutine mvc_clamp_impl(nx_face, ny_uface, nx_vface, ny_face, nz, maxvel, u_face_x_layer, &
+                                  v_face_y_layer)
+      !! Clip loops of `apply_maxvel_clamp`.  Flat explicit-shape impl: indexing
+      !! `ms%` components in the loops makes ifx re-map the parent object on every launch.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: maxvel
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
       ! NaN-safe (pdc 8c2fd674 + 8675b0d4): the ieee_is_finite guard both
       ! (a) leaves a non-finite value untouched (NEVER laundering NaN →
       ! ±maxvel) and (b) blocks nvfortran -fast from lowering the
@@ -1929,24 +1971,24 @@ contains
       ! Non-finite velocities are zeroed upstream by the truncation's
       ! NaN-catch; this is the second line of defence.
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         if (ieee_is_finite(ms%u_face_x_layer(i, j, k))) then
-            if (ms%u_face_x_layer(i, j, k) > maxvel) then
-               ms%u_face_x_layer(i, j, k) = maxvel
-            else if (ms%u_face_x_layer(i, j, k) < -maxvel) then
-               ms%u_face_x_layer(i, j, k) = -maxvel
+         if (ieee_is_finite(u_face_x_layer(i, j, k))) then
+            if (u_face_x_layer(i, j, k) > maxvel) then
+               u_face_x_layer(i, j, k) = maxvel
+            else if (u_face_x_layer(i, j, k) < -maxvel) then
+               u_face_x_layer(i, j, k) = -maxvel
             end if
          end if
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         if (ieee_is_finite(ms%v_face_y_layer(i, j, k))) then
-            if (ms%v_face_y_layer(i, j, k) > maxvel) then
-               ms%v_face_y_layer(i, j, k) = maxvel
-            else if (ms%v_face_y_layer(i, j, k) < -maxvel) then
-               ms%v_face_y_layer(i, j, k) = -maxvel
+         if (ieee_is_finite(v_face_y_layer(i, j, k))) then
+            if (v_face_y_layer(i, j, k) > maxvel) then
+               v_face_y_layer(i, j, k) = maxvel
+            else if (v_face_y_layer(i, j, k) < -maxvel) then
+               v_face_y_layer(i, j, k) = -maxvel
             end if
          end if
       end do
-   end subroutine apply_maxvel_clamp
+   end subroutine mvc_clamp_impl
 
    subroutine apply_velocity_truncation(ms, metrics, dt, cfl_trunc, maxvel, ntrunc_step, &
                                         vanish_tol, n_nanzero, clip_cell_metric, &
@@ -1971,9 +2013,6 @@ contains
          !! When present (> 0): zero both-sided-vanished faces before the
          !! CFL clip.  Absent / 0 ⇒ skip ⇒ bit-identical.
 
-      real(wp), parameter :: CFL_TRUNC_RELAX = 0.9_wp
-         !! MOM6 relaxation factor: clip to 90% of the threshold so the
-         !! clipped face stays sub-threshold and does not re-trip.
       integer :: nx_uface, ny_uface, nx_vface, ny_vface, nz
       integer :: nx_centre, ny_centre
       integer, intent(out), optional :: n_nanzero
@@ -2025,8 +2064,7 @@ contains
       real(wp), intent(in), optional :: nu_h
          !! Constant horizontal viscosity (m^2/s), for `nan_visc_cfl`
          !! only. Absent ⇒ `nan_visc_cfl` (if requested) is 0.
-      integer :: i, j, k, n_u, n_v, n_nan
-      real(wp) :: idx_use, idy_use
+      integer :: n_u, n_v, n_nan
       logical :: do_clip_cell
       real(wp) :: vt
       logical :: do_vanish_zero
@@ -2058,12 +2096,8 @@ contains
       ny_uface = size(ms%u_face_x_layer, 2)
       nx_vface = size(ms%v_face_y_layer, 1)
       ny_vface = size(ms%v_face_y_layer, 2)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) reduce(+:n_nan)
-         if (.not. ieee_is_finite(ms%u_face_x_layer(i, j, k))) n_nan = n_nan + 1
-      end do
-      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) reduce(+:n_nan)
-         if (.not. ieee_is_finite(ms%v_face_y_layer(i, j, k))) n_nan = n_nan + 1
-      end do
+      call avt_nan_count_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, ms%u_face_x_layer, &
+                              ms%v_face_y_layer, n_nan)
       ! Locate the FIRST non-finite face (min-reduction over an encoded
       ! linear index, k-major) — ONLY when n_nan>0 (something is already
       ! broken) AND the caller actually asked for a location (any of
@@ -2086,20 +2120,8 @@ contains
          nyu64 = int(ny_uface, int64)
          nxv64 = int(nx_vface, int64)
          nyv64 = int(ny_vface, int64)
-         lin_u_min = huge(1_int64)
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) reduce(min:lin_u_min)
-            if (.not. ieee_is_finite(ms%u_face_x_layer(i, j, k))) then
-               lin_u_min = min(lin_u_min, &
-                               (int(k - 1, int64)*nyu64 + int(j - 1, int64))*nxu64 + int(i - 1, int64))
-            end if
-         end do
-         lin_v_min = huge(1_int64)
-         do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) reduce(min:lin_v_min)
-            if (.not. ieee_is_finite(ms%v_face_y_layer(i, j, k))) then
-               lin_v_min = min(lin_v_min, &
-                               (int(k - 1, int64)*nyv64 + int(j - 1, int64))*nxv64 + int(i - 1, int64))
-            end if
-         end do
+         call avt_nan_locate_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, nxu64, nyu64, nxv64, &
+                                  nyv64, ms%u_face_x_layer, ms%v_face_y_layer, lin_u_min, lin_v_min)
 
          block
             integer :: fi, fj, fk
@@ -2159,12 +2181,8 @@ contains
       end if
 
       if (n_nan > 0) then
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface)
-            if (.not. ieee_is_finite(ms%u_face_x_layer(i, j, k))) ms%u_face_x_layer(i, j, k) = 0.0_wp
-         end do
-         do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface)
-            if (.not. ieee_is_finite(ms%v_face_y_layer(i, j, k))) ms%v_face_y_layer(i, j, k) = 0.0_wp
-         end do
+         call avt_nan_zero_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, ms%u_face_x_layer, &
+                                ms%v_face_y_layer)
       end if
       if (present(n_nanzero)) n_nanzero = n_nan
 
@@ -2182,20 +2200,11 @@ contains
          nx_centre = size(ms%h_layer, 1)
          ny_centre = size(ms%h_layer, 2)
          nz = ms%nz_ml
-         ! u-faces: i straddles centres i-1 and i; safe range i=2..nx_uface-1
-         ! (both-sided-vanished test as an inner `if`, not a DC mask — masked
-         ! headers fail tools/dc_audit.py --strict)
-         do concurrent(k=1:nz, j=1:ny_uface, i=2:nx_uface - 1)
-            if (max(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k)) <= vt) then
-               ms%u_face_x_layer(i, j, k) = 0.0_wp
-            end if
-         end do
-         ! v-faces: j straddles centres j-1 and j; safe range j=2..ny_vface-1
-         do concurrent(k=1:nz, j=2:ny_vface - 1, i=1:nx_vface)
-            if (max(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k)) <= vt) then
-               ms%v_face_y_layer(i, j, k) = 0.0_wp
-            end if
-         end do
+         ! u-faces: i straddles centres i-1 and i; safe range i=2..nx_uface-1;
+         ! v-faces: j straddles centres j-1 and j; safe range j=2..ny_vface-1.
+         ! The same loops as `reset_vanished_layer_velocities`, with tolerance `vt`.
+         call rvl_zero_impl(nx_centre, ny_centre, nx_uface, ny_uface, nx_vface, ny_vface, nz, vt, &
+                            ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
       end if
 
       if (cfl_trunc > 0.0_wp) then
@@ -2204,66 +2213,12 @@ contains
          nx_vface = size(ms%v_face_y_layer, 1)
          ny_vface = size(ms%v_face_y_layer, 2)
          nz = ms%nz_ml
-         n_u = 0
-         n_v = 0
-
-         ! u-faces (Cu): clip in TWO passes: a read-only COUNT reduction, then a
-         ! masked-write `do concurrent` CLIP.  A conditional write fused into an
-         ! `!$acc parallel loop reduction` silently fails to land on cc70.  Both
-         ! passes read the ORIGINAL u.  Clip metric: face idxCu, or the CELL metric
-         ! max(idxT(i-1), idxT(i)) under clip_cell_metric (identical on idxCu == idxT).
          nx_centre = size(ms%h_layer, 1)
          ny_centre = size(ms%h_layer, 2)
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) local(idx_use) reduce(+:n_u)
-            if (do_clip_cell) then
-               idx_use = max(metrics%idxT(max(i - 1, 1), j), &
-                             metrics%idxT(min(i, nx_centre), j))
-            else
-               idx_use = metrics%idxCu(i, j)
-            end if
-            if (abs(ms%u_face_x_layer(i, j, k))*dt*idx_use > cfl_trunc) then
-               n_u = n_u + 1
-            end if
-         end do
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) local(idx_use)
-            if (do_clip_cell) then
-               idx_use = max(metrics%idxT(max(i - 1, 1), j), &
-                             metrics%idxT(min(i, nx_centre), j))
-            else
-               idx_use = metrics%idxCu(i, j)
-            end if
-            if (abs(ms%u_face_x_layer(i, j, k))*dt*idx_use > cfl_trunc) then
-               ms%u_face_x_layer(i, j, k) = sign( &
-                                            CFL_TRUNC_RELAX*cfl_trunc/(dt*idx_use), &
-                                            ms%u_face_x_layer(i, j, k))
-            end if
-         end do
-
-         ! v-faces (Cv): same two-pass split as the u-faces above.
-         do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) local(idy_use) reduce(+:n_v)
-            if (do_clip_cell) then
-               idy_use = max(metrics%idyT(i, max(j - 1, 1)), &
-                             metrics%idyT(i, min(j, ny_centre)))
-            else
-               idy_use = metrics%idyCv(i, j)
-            end if
-            if (abs(ms%v_face_y_layer(i, j, k))*dt*idy_use > cfl_trunc) then
-               n_v = n_v + 1
-            end if
-         end do
-         do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) local(idy_use)
-            if (do_clip_cell) then
-               idy_use = max(metrics%idyT(i, max(j - 1, 1)), &
-                             metrics%idyT(i, min(j, ny_centre)))
-            else
-               idy_use = metrics%idyCv(i, j)
-            end if
-            if (abs(ms%v_face_y_layer(i, j, k))*dt*idy_use > cfl_trunc) then
-               ms%v_face_y_layer(i, j, k) = sign( &
-                                            CFL_TRUNC_RELAX*cfl_trunc/(dt*idy_use), &
-                                            ms%v_face_y_layer(i, j, k))
-            end if
-         end do
+         call avt_cfl_clip_impl(nx_centre, ny_centre, nx_uface, ny_uface, nx_vface, ny_vface, nz, &
+                                do_clip_cell, dt, cfl_trunc, metrics%idxT, metrics%idyT, &
+                                metrics%idxCu, metrics%idyCv, ms%u_face_x_layer, &
+                                ms%v_face_y_layer, n_u, n_v)
 
          ntrunc_step = n_u + n_v
       end if
@@ -2272,13 +2227,157 @@ contains
       call apply_maxvel_clamp(ms, maxvel)
    end subroutine apply_velocity_truncation
 
+   pure subroutine avt_nan_count_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, u_face_x_layer, &
+                                      v_face_y_layer, n_nan)
+      !! Step -1 count of `apply_velocity_truncation`: non-finite face velocities.
+      !! Flat explicit-shape impl: indexing `ms%`/`metrics%` components in the loops
+      !! makes ifx re-map the parent object on every launch.
+      integer, intent(in) :: nx_uface, ny_uface, nx_vface, ny_vface, nz
+      real(wp), intent(in) :: u_face_x_layer(nx_uface, ny_uface, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx_vface, ny_vface, nz)
+      integer, intent(out) :: n_nan
+      integer :: i, j, k
+
+      n_nan = 0
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) reduce(+:n_nan)
+         if (.not. ieee_is_finite(u_face_x_layer(i, j, k))) n_nan = n_nan + 1
+      end do
+      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) reduce(+:n_nan)
+         if (.not. ieee_is_finite(v_face_y_layer(i, j, k))) n_nan = n_nan + 1
+      end do
+   end subroutine avt_nan_count_impl
+
+   pure subroutine avt_nan_locate_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, nxu64, nyu64, &
+                                       nxv64, nyv64, u_face_x_layer, v_face_y_layer, lin_u_min, &
+                                       lin_v_min)
+      !! Step -1 locate of `apply_velocity_truncation`: min encoded linear index of
+      !! the first non-finite u- and v-face.  Flat explicit-shape impl.
+      integer, intent(in) :: nx_uface, ny_uface, nx_vface, ny_vface, nz
+      integer(int64), intent(in) :: nxu64, nyu64, nxv64, nyv64
+      real(wp), intent(in) :: u_face_x_layer(nx_uface, ny_uface, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx_vface, ny_vface, nz)
+      integer(int64), intent(out) :: lin_u_min, lin_v_min
+      integer :: i, j, k
+
+      lin_u_min = huge(1_int64)
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) reduce(min:lin_u_min)
+         if (.not. ieee_is_finite(u_face_x_layer(i, j, k))) then
+            lin_u_min = min(lin_u_min, &
+                            (int(k - 1, int64)*nyu64 + int(j - 1, int64))*nxu64 + int(i - 1, int64))
+         end if
+      end do
+      lin_v_min = huge(1_int64)
+      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) reduce(min:lin_v_min)
+         if (.not. ieee_is_finite(v_face_y_layer(i, j, k))) then
+            lin_v_min = min(lin_v_min, &
+                            (int(k - 1, int64)*nyv64 + int(j - 1, int64))*nxv64 + int(i - 1, int64))
+         end if
+      end do
+   end subroutine avt_nan_locate_impl
+
+   pure subroutine avt_nan_zero_impl(nx_uface, ny_uface, nx_vface, ny_vface, nz, u_face_x_layer, &
+                                     v_face_y_layer)
+      !! Step -1 zero of `apply_velocity_truncation`: non-finite faces -> 0.
+      !! Flat explicit-shape impl.
+      integer, intent(in) :: nx_uface, ny_uface, nx_vface, ny_vface, nz
+      real(wp), intent(inout) :: u_face_x_layer(nx_uface, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_vface, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface)
+         if (.not. ieee_is_finite(u_face_x_layer(i, j, k))) u_face_x_layer(i, j, k) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface)
+         if (.not. ieee_is_finite(v_face_y_layer(i, j, k))) v_face_y_layer(i, j, k) = 0.0_wp
+      end do
+   end subroutine avt_nan_zero_impl
+
+   pure subroutine avt_cfl_clip_impl(nx_centre, ny_centre, nx_uface, ny_uface, nx_vface, ny_vface, &
+                                     nz, do_clip_cell, dt, cfl_trunc, idxT, idyT, idxCu, idyCv, &
+                                     u_face_x_layer, v_face_y_layer, n_u, n_v)
+      !! Step 1 CFL count + clip of `apply_velocity_truncation`.  Flat explicit-shape
+      !! impl: indexing ``/`` components makes ifx re-map the parent per launch.
+      integer, intent(in) :: nx_centre, ny_centre, nx_uface, ny_uface, nx_vface, ny_vface, nz
+      logical, intent(in) :: do_clip_cell
+      real(wp), intent(in) :: dt, cfl_trunc
+      real(wp), intent(in) :: idxT(nx_centre, ny_centre), idyT(nx_centre, ny_centre)
+      real(wp), intent(in) :: idxCu(nx_uface, ny_uface), idyCv(nx_vface, ny_vface)
+      real(wp), intent(inout) :: u_face_x_layer(nx_uface, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_vface, nz)
+      integer, intent(out) :: n_u, n_v
+      real(wp), parameter :: CFL_TRUNC_RELAX = 0.9_wp
+         !! MOM6 relaxation factor: clip to 90% of the threshold so the
+         !! clipped face stays sub-threshold and does not re-trip.
+      integer :: i, j, k
+      real(wp) :: idx_use, idy_use
+
+      n_u = 0
+      n_v = 0
+
+      ! u-faces (Cu): clip in TWO passes: a read-only COUNT reduction, then a
+      ! masked-write `do concurrent` CLIP.  A conditional write fused into an
+      ! `!$acc parallel loop reduction` silently fails to land on cc70.  Both
+      ! passes read the ORIGINAL u.  Clip metric: face idxCu, or the CELL metric
+      ! max(idxT(i-1), idxT(i)) under clip_cell_metric (identical on idxCu == idxT).
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) local(idx_use) reduce(+:n_u)
+         if (do_clip_cell) then
+            idx_use = max(idxT(max(i - 1, 1), j), &
+                          idxT(min(i, nx_centre), j))
+         else
+            idx_use = idxCu(i, j)
+         end if
+         if (abs(u_face_x_layer(i, j, k))*dt*idx_use > cfl_trunc) then
+            n_u = n_u + 1
+         end if
+      end do
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_uface) local(idx_use)
+         if (do_clip_cell) then
+            idx_use = max(idxT(max(i - 1, 1), j), &
+                          idxT(min(i, nx_centre), j))
+         else
+            idx_use = idxCu(i, j)
+         end if
+         if (abs(u_face_x_layer(i, j, k))*dt*idx_use > cfl_trunc) then
+            u_face_x_layer(i, j, k) = sign( &
+                                      CFL_TRUNC_RELAX*cfl_trunc/(dt*idx_use), &
+                                      u_face_x_layer(i, j, k))
+         end if
+      end do
+
+      ! v-faces (Cv): same two-pass split as the u-faces above.
+      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) local(idy_use) reduce(+:n_v)
+         if (do_clip_cell) then
+            idy_use = max(idyT(i, max(j - 1, 1)), &
+                          idyT(i, min(j, ny_centre)))
+         else
+            idy_use = idyCv(i, j)
+         end if
+         if (abs(v_face_y_layer(i, j, k))*dt*idy_use > cfl_trunc) then
+            n_v = n_v + 1
+         end if
+      end do
+      do concurrent(k=1:nz, j=1:ny_vface, i=1:nx_vface) local(idy_use)
+         if (do_clip_cell) then
+            idy_use = max(idyT(i, max(j - 1, 1)), &
+                          idyT(i, min(j, ny_centre)))
+         else
+            idy_use = idyCv(i, j)
+         end if
+         if (abs(v_face_y_layer(i, j, k))*dt*idy_use > cfl_trunc) then
+            v_face_y_layer(i, j, k) = sign( &
+                                      CFL_TRUNC_RELAX*cfl_trunc/(dt*idy_use), &
+                                      v_face_y_layer(i, j, k))
+         end if
+      end do
+   end subroutine avt_cfl_clip_impl
+
    pure subroutine save_state(ms)
       !! Copy h_layer, u_face_x_layer, v_face_y_layer into the *_0
       !! save buffers on the multilayer state.  Per-tracer c is
       !! saved by the caller via copy_field_3d (the registry has to
       !! be walked on the host).
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: i, j, k, nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
 
       nx = size(ms%h_layer, 1)
       ny = size(ms%h_layer, 2)
@@ -2288,16 +2387,33 @@ contains
       nx_vface = size(ms%v_face_y_layer, 1)
       ny_face = size(ms%v_face_y_layer, 2)
 
+      call svs_save_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, ms%h_layer, &
+                         ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer0, ms%u_face_x_layer0, &
+                         ms%v_face_y_layer0)
+   end subroutine save_state
+
+   pure subroutine svs_save_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, h_layer, &
+                                 u_face_x_layer, v_face_y_layer, h_layer0, u_face_x_layer0, &
+                                 v_face_y_layer0)
+      !! Copy loops of `save_state`.  Flat explicit-shape impl: indexing `ms%`
+      !! components in the loops makes ifx re-map the parent object on every launch.
+      integer, intent(in) :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: h_layer0(nx, ny, nz), u_face_x_layer0(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer0(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%h_layer0(i, j, k) = ms%h_layer(i, j, k)
+         h_layer0(i, j, k) = h_layer(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer0(i, j, k) = ms%u_face_x_layer(i, j, k)
+         u_face_x_layer0(i, j, k) = u_face_x_layer(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer0(i, j, k) = ms%v_face_y_layer(i, j, k)
+         v_face_y_layer0(i, j, k) = v_face_y_layer(i, j, k)
       end do
-   end subroutine save_state
+   end subroutine svs_save_impl
 
    pure subroutine restore_state(ms)
       !! Copy the *_0 save buffers back into h_layer / u_face_x_layer /
@@ -2307,7 +2423,7 @@ contains
       !! Tracers are untouched by the predictor (TR_MODE_NONE + no
       !! thermodynamics), so no tracer restore is needed.
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: i, j, k, nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
 
       nx = size(ms%h_layer, 1)
       ny = size(ms%h_layer, 2)
@@ -2317,16 +2433,32 @@ contains
       nx_vface = size(ms%v_face_y_layer, 1)
       ny_face = size(ms%v_face_y_layer, 2)
 
+      call rst_restore_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, ms%h_layer0, &
+                            ms%u_face_x_layer0, ms%v_face_y_layer0, ms%h_layer, ms%u_face_x_layer, &
+                            ms%v_face_y_layer)
+   end subroutine restore_state
+
+   pure subroutine rst_restore_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, h_layer0, &
+                                    u_face_x_layer0, v_face_y_layer0, h_layer, u_face_x_layer, &
+                                    v_face_y_layer)
+      !! Copy loops of `restore_state`.  Flat explicit-shape impl (see `svs_save_impl`).
+      integer, intent(in) :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: h_layer0(nx, ny, nz), u_face_x_layer0(nx_face, ny_uface, nz)
+      real(wp), intent(in) :: v_face_y_layer0(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz), u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%h_layer(i, j, k) = ms%h_layer0(i, j, k)
+         h_layer(i, j, k) = h_layer0(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer0(i, j, k)
+         u_face_x_layer(i, j, k) = u_face_x_layer0(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer0(i, j, k)
+         v_face_y_layer(i, j, k) = v_face_y_layer0(i, j, k)
       end do
-   end subroutine restore_state
+   end subroutine rst_restore_impl
 
    subroutine ocean_accumulate_mass_out(ms, flux_h_layer, areaT, nghost, dt, weight)
       !! Accumulate the net mass (kg) that left the domain this RK stage into
@@ -2414,7 +2546,7 @@ contains
       !! State <- 0.5 * (state_0 + state) for h_layer, u_face_x_layer,
       !! v_face_y_layer.  Tracer averages are done by the caller.
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: i, j, k, nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
 
       nx = size(ms%h_layer, 1)
       ny = size(ms%h_layer, 2)
@@ -2424,18 +2556,34 @@ contains
       nx_vface = size(ms%v_face_y_layer, 1)
       ny_face = size(ms%v_face_y_layer, 2)
 
+      call rka_average_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, ms%h_layer0, &
+                            ms%u_face_x_layer0, ms%v_face_y_layer0, ms%h_layer, ms%u_face_x_layer, &
+                            ms%v_face_y_layer)
+   end subroutine rk2_average
+
+   pure subroutine rka_average_impl(nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face, h_layer0, &
+                                    u_face_x_layer0, v_face_y_layer0, h_layer, u_face_x_layer, &
+                                    v_face_y_layer)
+      !! Averaging loops of `rk2_average`.  Flat explicit-shape impl (see `svs_save_impl`).
+      integer, intent(in) :: nx, ny, nz, nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: h_layer0(nx, ny, nz), u_face_x_layer0(nx_face, ny_uface, nz)
+      real(wp), intent(in) :: v_face_y_layer0(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz), u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%h_layer(i, j, k) = 0.5_wp*(ms%h_layer0(i, j, k) + ms%h_layer(i, j, k))
+         h_layer(i, j, k) = 0.5_wp*(h_layer0(i, j, k) + h_layer(i, j, k))
       end do
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = 0.5_wp*(ms%u_face_x_layer0(i, j, k) + &
-                                              ms%u_face_x_layer(i, j, k))
+         u_face_x_layer(i, j, k) = 0.5_wp*(u_face_x_layer0(i, j, k) + &
+                                           u_face_x_layer(i, j, k))
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = 0.5_wp*(ms%v_face_y_layer0(i, j, k) + &
-                                              ms%v_face_y_layer(i, j, k))
+         v_face_y_layer(i, j, k) = 0.5_wp*(v_face_y_layer0(i, j, k) + &
+                                           v_face_y_layer(i, j, k))
       end do
-   end subroutine rk2_average
+   end subroutine rka_average_impl
 
    pure subroutine mask_layer_velocities(grid, metrics, ms, bt_work)
       !! Zero the per-layer face velocities at land faces (spec §14 C4, MOM6
@@ -2452,7 +2600,7 @@ contains
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
       type(barotropic_workstate_t), intent(in), optional :: bt_work
-      integer :: i, j, k, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nz, nx_face, ny_uface, nx_vface, ny_face
       logical :: wd_on
 
       nz = ms%nz_ml
@@ -2464,39 +2612,83 @@ contains
       if (present(bt_work)) wd_on = bt_work%wetdry_enable
 
       if (wd_on) then
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-            ms%u_face_x_layer(i, j, k) = metrics%wet_u(i, j)* &
-                                         bt_work%wd_open_u(i, j)* &
-                                         ms%u_face_x_layer(i, j, k)
-         end do
-         do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-            ms%v_face_y_layer(i, j, k) = metrics%wet_v(i, j)* &
-                                         bt_work%wd_open_v(i, j)* &
-                                         ms%v_face_y_layer(i, j, k)
-         end do
+         call mlv_wetdry_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, &
+                              metrics%wet_v, bt_work%wd_open_u, bt_work%wd_open_v, &
+                              ms%u_face_x_layer, ms%v_face_y_layer)
       else
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-            ms%u_face_x_layer(i, j, k) = metrics%wet_u(i, j)*ms%u_face_x_layer(i, j, k)
-         end do
-         do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-            ms%v_face_y_layer(i, j, k) = metrics%wet_v(i, j)*ms%v_face_y_layer(i, j, k)
-         end do
+         call mlv_wet_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, &
+                           metrics%wet_v, ms%u_face_x_layer, ms%v_face_y_layer)
       end if
 
       ! z-level closed faces: a SEPARATE host-gated pass, not folded into
       ! the branches above, so neither the all-wet nor the wet/dry loop
       ! changes textually when the knob is off.
       if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-            ms%u_face_x_layer(i, j, k) = metrics%open_u(i, j, k)* &
-                                         ms%u_face_x_layer(i, j, k)
-         end do
-         do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-            ms%v_face_y_layer(i, j, k) = metrics%open_v(i, j, k)* &
-                                         ms%v_face_y_layer(i, j, k)
-         end do
+         call mlv_closed_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%open_u, &
+                              metrics%open_v, ms%u_face_x_layer, ms%v_face_y_layer)
       end if
    end subroutine mask_layer_velocities
+
+   pure subroutine mlv_wetdry_impl(nx_face, ny_uface, nx_vface, ny_face, nz, wet_u, wet_v, &
+                                   wd_open_u, wd_open_v, u_face_x_layer, v_face_y_layer)
+      !! Wet/dry branch of `mask_layer_velocities`.  Flat explicit-shape impl: indexing
+      !! `ms%`/`metrics%`/`bt_work%` components makes ifx re-map the parent per launch.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: wet_u(nx_face, ny_uface), wet_v(nx_vface, ny_face)
+      real(wp), intent(in) :: wd_open_u(nx_face, ny_uface), wd_open_v(nx_vface, ny_face)
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face_x_layer(i, j, k) = wet_u(i, j)* &
+                                   wd_open_u(i, j)* &
+                                   u_face_x_layer(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face_y_layer(i, j, k) = wet_v(i, j)* &
+                                   wd_open_v(i, j)* &
+                                   v_face_y_layer(i, j, k)
+      end do
+   end subroutine mlv_wetdry_impl
+
+   pure subroutine mlv_wet_impl(nx_face, ny_uface, nx_vface, ny_face, nz, wet_u, wet_v, &
+                                u_face, v_face)
+      !! Static land mask `u *= wet_u`, `v *= wet_v` for `mask_layer_velocities`
+      !! (layer velocities) and `mask_time_mean_velocities` (`u_av`/`v_av`).
+      !! Flat explicit-shape impl (see `mlv_wetdry_impl`).
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: wet_u(nx_face, ny_uface), wet_v(nx_vface, ny_face)
+      real(wp), intent(inout) :: u_face(nx_face, ny_uface, nz), v_face(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face(i, j, k) = wet_u(i, j)*u_face(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face(i, j, k) = wet_v(i, j)*v_face(i, j, k)
+      end do
+   end subroutine mlv_wet_impl
+
+   pure subroutine mlv_closed_impl(nx_face, ny_uface, nx_vface, ny_face, nz, open_u, open_v, &
+                                   u_face, v_face)
+      !! z-level closed-face mask `u *= open_u`, `v *= open_v` for `mask_layer_velocities`
+      !! and `mask_time_mean_velocities`.  Call only under `use_closed_faces`
+      !! (otherwise `open_u/v` are `(1,1,1)` placeholders).  Flat explicit-shape impl.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: open_u(nx_face, ny_uface, nz), open_v(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: u_face(nx_face, ny_uface, nz), v_face(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face(i, j, k) = open_u(i, j, k)* &
+                           u_face(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face(i, j, k) = open_v(i, j, k)* &
+                           v_face(i, j, k)
+      end do
+   end subroutine mlv_closed_impl
 
    pure subroutine mask_time_mean_velocities(metrics, ms)
       !! Apply the land contract of `mask_layer_velocities` — static
@@ -2510,26 +2702,18 @@ contains
       !! with exactly 1, i.e. byte-identical.
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: i, j, k, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nz, nx_face, ny_uface, nx_vface, ny_face
 
       nz = ms%nz_ml
       nx_face = size(ms%u_av_layer, 1)
       ny_uface = size(ms%u_av_layer, 2)
       nx_vface = size(ms%v_av_layer, 1)
       ny_face = size(ms%v_av_layer, 2)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_av_layer(i, j, k) = metrics%wet_u(i, j)*ms%u_av_layer(i, j, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_av_layer(i, j, k) = metrics%wet_v(i, j)*ms%v_av_layer(i, j, k)
-      end do
+      call mlv_wet_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, metrics%wet_v, &
+                        ms%u_av_layer, ms%v_av_layer)
       if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-            ms%u_av_layer(i, j, k) = metrics%open_u(i, j, k)*ms%u_av_layer(i, j, k)
-         end do
-         do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-            ms%v_av_layer(i, j, k) = metrics%open_v(i, j, k)*ms%v_av_layer(i, j, k)
-         end do
+         call mlv_closed_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%open_u, &
+                              metrics%open_v, ms%u_av_layer, ms%v_av_layer)
       end if
    end subroutine mask_time_mean_velocities
 
@@ -2542,7 +2726,7 @@ contains
       !! explicit dims before arrays (mirrors `mask_layer_velocities`).
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: vanish_tol
-      integer :: i, j, k, nz, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nz, nx_face, ny_uface, nx_vface, ny_face
       integer :: nx_centre, ny_centre
 
       nz = ms%nz_ml
@@ -2553,6 +2737,22 @@ contains
       nx_vface = size(ms%v_face_y_layer, 1)
       ny_face = size(ms%v_face_y_layer, 2)
 
+      call rvl_zero_impl(nx_centre, ny_centre, nx_face, ny_uface, nx_vface, ny_face, nz, vanish_tol, &
+                         ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer)
+   end subroutine reset_vanished_layer_velocities
+
+   pure subroutine rvl_zero_impl(nx_centre, ny_centre, nx_face, ny_uface, nx_vface, ny_face, nz, &
+                                 vanish_tol, h_layer, u_face_x_layer, v_face_y_layer)
+      !! Both-sided-vanished face zero of `reset_vanished_layer_velocities`.  Flat
+      !! explicit-shape impl: indexing `ms%` components in the loops makes ifx
+      !! re-map the parent object on every launch.
+      integer, intent(in) :: nx_centre, ny_centre, nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: vanish_tol
+      real(wp), intent(in) :: h_layer(nx_centre, ny_centre, nz)
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
       ! u-face at (i,j,k) straddles centres (i-1,j,k) and (i,j,k).
       ! Skip outermost columns (i=1 and i=nx_face) which are ghost/wall
       ! faces — their adjacent interior index would be out of range.
@@ -2560,19 +2760,19 @@ contains
       ! Both-sided-vanished test as an inner `if`, not a DC mask — masked
       ! headers fail tools/dc_audit.py --strict.
       do concurrent(k=1:nz, j=1:ny_uface, i=2:nx_face - 1)
-         if (max(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k)) <= vanish_tol) then
-            ms%u_face_x_layer(i, j, k) = 0.0_wp
+         if (max(h_layer(i - 1, j, k), h_layer(i, j, k)) <= vanish_tol) then
+            u_face_x_layer(i, j, k) = 0.0_wp
          end if
       end do
 
       ! v-face at (i,j,k) straddles centres (i,j-1,k) and (i,j,k).
       ! Safe inner range: j=2..ny_face-1.
       do concurrent(k=1:nz, j=2:ny_face - 1, i=1:nx_vface)
-         if (max(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k)) <= vanish_tol) then
-            ms%v_face_y_layer(i, j, k) = 0.0_wp
+         if (max(h_layer(i, j - 1, k), h_layer(i, j, k)) <= vanish_tol) then
+            v_face_y_layer(i, j, k) = 0.0_wp
          end if
       end do
-   end subroutine reset_vanished_layer_velocities
+   end subroutine rvl_zero_impl
 
    pure subroutine copy_field_3d(src, dst, nx, ny, nz)
       !! src -> dst flat copy on the device.  Bare-array shim avoids
@@ -2586,6 +2786,32 @@ contains
          dst(i, j, k) = src(i, j, k)
       end do
    end subroutine copy_field_3d
+
+   pure subroutine dyn_copy_2d_impl(nx, ny, src, dst)
+      !! src -> dst flat 2-D copy for `run_stage`, `run_stage_split` and
+      !! `ocean_dyn_step_split` (shelf stress, `p_top`, barotropic snapshots):
+      !! explicit-shape, so ifx does not re-map the parent object per launch.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: src(nx, ny)
+      real(wp), intent(inout) :: dst(nx, ny)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         dst(i, j) = src(i, j)
+      end do
+   end subroutine dyn_copy_2d_impl
+
+   pure subroutine dss_p_top_ice_impl(nx, ny, p_ice_ref, p_surf, p_top)
+      !! Cavity branch of the `ocean_dyn_step_split` `p_top` refresh: ice load plus
+      !! surface pressure.  Flat explicit-shape impl; call only under `use_cavity`
+      !! (otherwise `p_ice_ref` is a `(1,1)` placeholder).
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: p_ice_ref(nx, ny), p_surf(nx, ny)
+      real(wp), intent(inout) :: p_top(nx, ny)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         p_top(i, j) = p_ice_ref(i, j) + p_surf(i, j)
+      end do
+   end subroutine dss_p_top_ice_impl
 
    pure subroutine rk2_average_conc_3d(h_saved, c_saved, h_cur, c_cur, nx, ny, nz)
       !! SSP-RK2 average of a tracer CONCENTRATION, mass-weighted:
@@ -2780,8 +3006,8 @@ contains
          !! Absent / disabled ⇒ bit-identical.
 
       integer :: it, stage
-      integer :: i, j, nx_ptop, ny_ptop
-         !! Loop indices + extents for the E3 `ms%p_top` refresh below.
+      integer :: nx_ptop, ny_ptop
+         !! Extents for the E3 `ms%p_top` refresh below.
       logical :: tide_on, psurf_on, p_top_live
       real(wp) :: t_now
          !! Model time (s) for `ocean_ideal_age_young_val`; `t` fallback (PR-7).
@@ -2856,8 +3082,8 @@ contains
       ! touch the potential density `ms%rho_layer`.  Refreshed once per outer step.
       ! `ms%p_top = metrics%p_ice_ref + sf%p_surf`: the static ice load plus the
       ! atmospheric load; dropping `p_ice_ref` would unload the column on step 1.
-      ! A cavity without the psurf seam needs no refresh.  Written INLINE as a
-      ! `do concurrent` (a host-gated external call pessimises every kernel here).
+      ! A cavity without the psurf seam needs no refresh.  A flat in-module impl,
+      ! never an external call (a host-gated one pessimises every kernel here).
       p_top_live = .false.
       if (psurf_on) then
          if (psurf%in_eos .or. pgf%p_top_in_bc) p_top_live = .true.
@@ -2870,13 +3096,9 @@ contains
          ! cavity spelling may not even be written in a form the compiler
          ! could speculate an index out of.
          if (metrics%use_cavity) then
-            do concurrent(j=1:ny_ptop, i=1:nx_ptop)
-               ms%p_top(i, j) = metrics%p_ice_ref(i, j) + sf%p_surf(i, j)
-            end do
+            call dss_p_top_ice_impl(nx_ptop, ny_ptop, metrics%p_ice_ref, sf%p_surf, ms%p_top)
          else
-            do concurrent(j=1:ny_ptop, i=1:nx_ptop)
-               ms%p_top(i, j) = sf%p_surf(i, j)
-            end do
+            call dyn_copy_2d_impl(nx_ptop, ny_ptop, sf%p_surf, ms%p_top)
          end if
       end if
 
@@ -3891,21 +4113,8 @@ contains
       ! degenerate branch (`total <= nz*h_floor`) spreads that negative total
       ! uniformly over every layer, poisoning the whole column silently.
       ! Catching the total here names the stage that evacuated the column.
-      col_min = huge(1.0_wp)
-      do concurrent(j=j0:j1, i=i0:i1) local(k, col_sum) reduce(min:col_min)
-         col_sum = 0.0_wp
-         do k = 1, ms%nz_ml
-            col_sum = col_sum + ms%h_layer(i, j, k)
-         end do
-         col_min = min(col_min, col_sum)
-      end do
-
-      h_min = huge(1.0_wp)
-      if (check_layers) then
-         do concurrent(k=1:ms%nz_ml, j=j0:j1, i=i0:i1) reduce(min:h_min)
-            h_min = min(h_min, ms%h_layer(i, j, k))
-         end do
-      end if
+      call chp_min_impl(size(ms%h_layer, 1), size(ms%h_layer, 2), ms%nz_ml, i0, i1, j0, j1, &
+                        check_layers, ms%h_layer, col_min, h_min)
       if (h_min >= 0.0_wp .and. col_min > 0.0_wp) return
 
       ! Abort path.  Pull the COMPONENT array, never the aggregate `ms` — an
@@ -3981,6 +4190,34 @@ contains
       flush (output_unit)
       error stop "h-guard: negative layer thickness (see [h-guard] block above)"
    end subroutine check_h_positive_or_die
+
+   pure subroutine chp_min_impl(nx, ny, nz, i0, i1, j0, j1, check_layers, h_layer, col_min, h_min)
+      !! Healthy-path reductions of `check_h_positive_or_die`: min column total and,
+      !! with `check_layers`, min single layer.  Flat explicit-shape impl: indexing
+      !! `ms%` components in the loops makes ifx re-map the parent object per launch.
+      integer, intent(in) :: nx, ny, nz, i0, i1, j0, j1
+      logical, intent(in) :: check_layers
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(out) :: col_min, h_min
+      integer :: i, j, k
+      real(wp) :: col_sum
+
+      col_min = huge(1.0_wp)
+      do concurrent(j=j0:j1, i=i0:i1) local(k, col_sum) reduce(min:col_min)
+         col_sum = 0.0_wp
+         do k = 1, nz
+            col_sum = col_sum + h_layer(i, j, k)
+         end do
+         col_min = min(col_min, col_sum)
+      end do
+
+      h_min = huge(1.0_wp)
+      if (check_layers) then
+         do concurrent(k=1:nz, j=j0:j1, i=i0:i1) reduce(min:h_min)
+            h_min = min(h_min, h_layer(i, j, k))
+         end do
+      end if
+   end subroutine chp_min_impl
 
    subroutine check_remap_preconditions_or_die(grid, vcoord, nz, outer_step)
       !! `[vcoord] remap_check_preconditions` guard (audit V5, V6).  The per-column
@@ -4227,7 +4464,7 @@ contains
          !! substep loop.  Forwarded to `barotropic_substep_nonlinear`'s
          !! PGF; absent ⇒ bit-identical.
 
-      integer :: i, j, nx_face, ny_uface, nx_vface, ny_face
+      integer :: nx_face, ny_uface, nx_vface, ny_face
       integer :: stage_id, step_id
       integer :: bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv
          !! Per-edge BC tags used for the slow-path transport wall-zeroing.
@@ -4260,9 +4497,9 @@ contains
       logical :: publish_shelf
          !! `.true.` when the ice-shelf top-drag slot is live and its
          !! `stress_top` is therefore full-sized and freshly written.
-      integer :: i_ss, j_ss, nx_ss, ny_ss
-      integer :: i_ts, j_ts, nx_ts, ny_ts
-         !! Loop/extent locals for the inline `stress_shelf` publish.
+      integer :: nx_ss, ny_ss
+      integer :: nx_ts, ny_ts
+         !! Extents for the `stress_shelf` publish and the tilt shift.
       real(wp) :: dt_inner, therm_dt
       real(wp) :: h_min_floor
       real(wp) :: chain_weight, dt_vel
@@ -4418,12 +4655,8 @@ contains
       ny_uface = size(dyn%bt_work%bt_ubt, 2)
       nx_vface = size(dyn%bt_work%bt_vbt, 1)
       ny_face = size(dyn%bt_work%bt_vbt, 2)
-      do concurrent(j=1:ny_uface, i=1:nx_face)
-         dyn%bt_work%ubt_at_n(i, j) = dyn%bt_work%bt_ubt(i, j)
-      end do
-      do concurrent(j=1:ny_face, i=1:nx_vface)
-         dyn%bt_work%vbt_at_n(i, j) = dyn%bt_work%bt_vbt(i, j)
-      end do
+      call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_work%bt_ubt, dyn%bt_work%ubt_at_n)
+      call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%bt_vbt, dyn%bt_work%vbt_at_n)
 
       ! Snapshot η before the slow PGF runs — used by the bc-PGF
       ! correction below to form `e_anom = (η_avg − eta_PF)`.
@@ -4534,7 +4767,7 @@ contains
       ! take `u_*` from (under a shelf the wind is masked out of `tau`, so the BL is
       ! driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! Written INLINE as a `do concurrent` (see the note above), gated on `td%enable`
+      ! A flat in-module impl (see the note in `run_stage`), gated on `td%enable`
       ! not `present(td)`.  Placed before `vmix_apply_in_stage` so KPP/EPBL read this
       ! stage's stress.
       publish_shelf = .false.
@@ -4542,9 +4775,7 @@ contains
       if (publish_shelf) then
          nx_ss = size(ss%stress_shelf, 1)
          ny_ss = size(ss%stress_shelf, 2)
-         do concurrent(j_ss=1:ny_ss, i_ss=1:nx_ss)
-            ss%stress_shelf(i_ss, j_ss) = td%stress_top(i_ss, j_ss)
-         end do
+         call dyn_copy_2d_impl(nx_ss, ny_ss, td%stress_top, ss%stress_shelf)
       end if
       call profiler_stop("ocean_bdrag")
       call profiler_start("ocean_surfstress")
@@ -4710,12 +4941,8 @@ contains
                                 dyn%bt_work%bt_H_ref, dyn%bt_work%frhat_scheme)
       end if
       if (.not. dyn%bt_work%bt_bc_pgf_forcing) then
-         do concurrent(j=1:ny_uface, i=1:nx_face)
-            dyn%bt_work%F_bt_u_fast(i, j) = dyn%bt_work%F_bt_u(i, j) - dyn%bt_work%F_bt_u_fast(i, j)
-         end do
-         do concurrent(j=1:ny_face, i=1:nx_vface)
-            dyn%bt_work%F_bt_v_fast(i, j) = dyn%bt_work%F_bt_v(i, j) - dyn%bt_work%F_bt_v_fast(i, j)
-         end do
+         call rss_f_bt_fast_impl(nx_face, ny_uface, nx_vface, ny_face, dyn%bt_work%F_bt_u, &
+                                 dyn%bt_work%F_bt_v, dyn%bt_work%F_bt_u_fast, dyn%bt_work%F_bt_v_fast)
       end if
       ! Subtract the fast-loop Coriolis + advection evaluated at the stage-entry bt
       ! state: the Coriolis analogue of the PGF projection subtraction above (MOM6
@@ -4751,12 +4978,8 @@ contains
       ! below renormalises its per-layer mass fluxes to vertically
       ! sum to those, so the layer h evolution is consistent with
       ! the barotropic-substep η evolution by construction (MOM6 split-RK2).
-      do concurrent(j=1:ny_uface, i=1:nx_face)
-         dyn%bt_work%bt_ubt(i, j) = dyn%bt_work%ubt_at_n(i, j)
-      end do
-      do concurrent(j=1:ny_face, i=1:nx_vface)
-         dyn%bt_work%bt_vbt(i, j) = dyn%bt_work%vbt_at_n(i, j)
-      end do
+      call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_work%ubt_at_n, dyn%bt_work%bt_ubt)
+      call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%vbt_at_n, dyn%bt_work%bt_vbt)
       ! bt_eta is fresh from derive_bt_from_layers — leave it.
 
       dt_inner = dt/real(n_inner, wp)
@@ -4846,16 +5069,15 @@ contains
       call profiler_stop("ocean_barotropic_solver")
       ! The ice tilt's time-mean surface height (`[ocean.ice_dyn] tilt_ssh = "bt_mean"`): `bt_eta` is
       ! the time mean of the fast loop here, `bt_eta_end` its end-of-loop value (the snapshot `sum h - b`
-      ! rebuilt later).  Written INLINE and gated on the allocation, never as a call that hands a state
+      ! rebuilt later).  A flat in-module impl gated on the allocation, never a call that hands a state
       ! array to an external routine (that pessimises every `do concurrent` in this routine).  Every
       ! stage writes it, the LAST stage's value is the one the ice reads: the mean of the step's final
       ! barotropic solve (exact for `pred_corr`, whose corrector spans the full step).
       if (allocated(dyn%bt_work%bt_tilt_shift)) then
          nx_ts = size(dyn%bt_work%bt_tilt_shift, 1)
          ny_ts = size(dyn%bt_work%bt_tilt_shift, 2)
-         do concurrent(j_ts=1:ny_ts, i_ts=1:nx_ts)
-            dyn%bt_work%bt_tilt_shift(i_ts, j_ts) = dyn%bt_work%bt_eta(i_ts, j_ts) - dyn%bt_work%bt_eta_end(i_ts, j_ts)
-         end do
+         call rss_tilt_shift_impl(nx_ts, ny_ts, dyn%bt_work%bt_eta, dyn%bt_work%bt_eta_end, &
+                                  dyn%bt_work%bt_tilt_shift)
       end if
       ! Dynamic wet/dry: owned-cell bit-identity does NOT come from this refresh.  With
       ! nghost >= 3 the fast loop keeps owned cells and the innermost ghost layer exact by
@@ -4886,14 +5108,9 @@ contains
       !
       ! Non-WALL (OBC) edges keep their physical transport (Flather, Chapman, clamped):
       ! the slow continuity honours the same `bc` tag.  Seam faces carry real transport.
-      do concurrent(j=1:ny_uface)
-         if (bc_w_drv == OBC_WALL .and. has_w_drv) dyn%bt_work%bt_uhbt(grid%nghost + 1, j) = 0.0_wp
-         if (bc_e_drv == OBC_WALL .and. has_e_drv) dyn%bt_work%bt_uhbt(grid%nghost + grid%nx_phys + 1, j) = 0.0_wp
-      end do
-      do concurrent(i=1:nx_vface)
-         if (bc_s_drv == OBC_WALL .and. has_s_drv) dyn%bt_work%bt_vhbt(i, grid%nghost + 1) = 0.0_wp
-         if (bc_n_drv == OBC_WALL .and. has_n_drv) dyn%bt_work%bt_vhbt(i, grid%nghost + grid%ny_phys + 1) = 0.0_wp
-      end do
+      call rss_wall_zero_impl(nx_face, ny_uface, nx_vface, ny_face, grid%nghost, grid%nx_phys, &
+                              grid%ny_phys, bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, has_w_drv, &
+                              has_e_drv, has_s_drv, has_n_drv, dyn%bt_work%bt_uhbt, dyn%bt_work%bt_vhbt)
 
       ! Continuity + tracer chain.  ssp_rk2: here (historical position,
       ! bit-identical).  pred_corr: deferred to AFTER the velocity update +
@@ -5224,6 +5441,58 @@ contains
          end if
       end if
    end subroutine run_stage_split
+
+   pure subroutine rss_f_bt_fast_impl(nx_face, ny_uface, nx_vface, ny_face, F_bt_u, F_bt_v, &
+                                      F_bt_u_fast, F_bt_v_fast)
+      !! `run_stage_split` slow-forcing assembly: `F_bt_*_fast = F_bt_* - F_bt_*_fast`.
+      !! Flat explicit-shape impl: indexing `dyn%bt_work%` components in the loops
+      !! makes ifx re-map the parent object on every launch.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face
+      real(wp), intent(in) :: F_bt_u(nx_face, ny_uface), F_bt_v(nx_vface, ny_face)
+      real(wp), intent(inout) :: F_bt_u_fast(nx_face, ny_uface), F_bt_v_fast(nx_vface, ny_face)
+      integer :: i, j
+
+      do concurrent(j=1:ny_uface, i=1:nx_face)
+         F_bt_u_fast(i, j) = F_bt_u(i, j) - F_bt_u_fast(i, j)
+      end do
+      do concurrent(j=1:ny_face, i=1:nx_vface)
+         F_bt_v_fast(i, j) = F_bt_v(i, j) - F_bt_v_fast(i, j)
+      end do
+   end subroutine rss_f_bt_fast_impl
+
+   pure subroutine rss_tilt_shift_impl(nx_ts, ny_ts, bt_eta, bt_eta_end, bt_tilt_shift)
+      !! `run_stage_split` ice-tilt shift `bt_tilt_shift = bt_eta - bt_eta_end`.
+      !! Flat explicit-shape impl (see `rss_f_bt_fast_impl`).
+      integer, intent(in) :: nx_ts, ny_ts
+      real(wp), intent(in) :: bt_eta(nx_ts, ny_ts), bt_eta_end(nx_ts, ny_ts)
+      real(wp), intent(inout) :: bt_tilt_shift(nx_ts, ny_ts)
+      integer :: i_ts, j_ts
+
+      do concurrent(j_ts=1:ny_ts, i_ts=1:nx_ts)
+         bt_tilt_shift(i_ts, j_ts) = bt_eta(i_ts, j_ts) - bt_eta_end(i_ts, j_ts)
+      end do
+   end subroutine rss_tilt_shift_impl
+
+   pure subroutine rss_wall_zero_impl(nx_face, ny_uface, nx_vface, ny_face, nghost, nx_phys, ny_phys, &
+                                      bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, has_w_drv, has_e_drv, &
+                                      has_s_drv, has_n_drv, bt_uhbt, bt_vhbt)
+      !! `run_stage_split` physical-wall reconciliation: zero the wall faces of
+      !! `bt_uhbt`/`bt_vhbt`.  Flat explicit-shape impl (see `rss_f_bt_fast_impl`).
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nghost, nx_phys, ny_phys
+      integer, intent(in) :: bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv
+      logical, intent(in) :: has_w_drv, has_e_drv, has_s_drv, has_n_drv
+      real(wp), intent(inout) :: bt_uhbt(nx_face, ny_uface), bt_vhbt(nx_vface, ny_face)
+      integer :: i, j
+
+      do concurrent(j=1:ny_uface)
+         if (bc_w_drv == OBC_WALL .and. has_w_drv) bt_uhbt(nghost + 1, j) = 0.0_wp
+         if (bc_e_drv == OBC_WALL .and. has_e_drv) bt_uhbt(nghost + nx_phys + 1, j) = 0.0_wp
+      end do
+      do concurrent(i=1:nx_vface)
+         if (bc_s_drv == OBC_WALL .and. has_s_drv) bt_vhbt(i, nghost + 1) = 0.0_wp
+         if (bc_n_drv == OBC_WALL .and. has_n_drv) bt_vhbt(i, nghost + ny_phys + 1) = 0.0_wp
+      end do
+   end subroutine rss_wall_zero_impl
 
    subroutine refresh_tracer_ghosts(grid, ms, bc)
       !! Re-fill every tracer's ghost band from its owners: the halo
