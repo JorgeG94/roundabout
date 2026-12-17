@@ -85,12 +85,13 @@ contains
       type(eos_t), intent(in) :: eos
 
       integer :: i, j, k_sfc, i_lo, i_hi, j_lo, j_hi
-      real(wp) :: h, t_sfc, s_sfc, t_f, d_htr
+      real(wp) :: h, t_sfc, s_sfc, t_f, d_htr, c_p
 
       i_lo = nghost + 1
       i_hi = nx - nghost
       j_lo = nghost + 1
       j_hi = ny - nghost
+      c_p = eos%c_p
 
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(k_sfc, h, t_sfc, s_sfc, t_f, d_htr)
          k_sfc = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, nz)
@@ -102,7 +103,7 @@ contains
             if (t_sfc < t_f) then
                d_htr = h*(t_f - t_sfc)
                frazil_heat(i, j) = frazil_heat(i, j) &
-                                   + RHO_WATER*eos%c_p*d_htr
+                                   + RHO_WATER*c_p*d_htr
                heat_budget_frazil(i, j, 1) = heat_budget_frazil(i, j, 1) + d_htr
                ! Exact clamp: T_after == T_f.
                c_T(i, j, k_sfc) = t_f
@@ -170,13 +171,14 @@ contains
       logical, intent(in) :: pressure_dependent, reclaim
 
       integer :: i, j, k, m, k_sfc, i_lo, i_hi, j_lo, j_hi
-      real(wp) :: h, t_k, s_k, t_f, p_k, hc, c, f_bank, dsum, gr, new_t
+      real(wp) :: h, t_k, s_k, t_f, p_k, hc, c, f_bank, dsum, gr, new_t, c_p
 
       i_lo = nghost + 1
       i_hi = nx - nghost
       j_lo = nghost + 1
       j_hi = ny - nghost
       gr = GRAVITY*eos%rho0
+      c_p = eos%c_p
 
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) &
          local(k, m, k_sfc, h, t_k, s_k, t_f, p_k, hc, c, f_bank, dsum, new_t)
@@ -195,7 +197,7 @@ contains
                if (pressure_dependent) p_k = 0.5_wp*gr*h
                t_f = eos_freezing_point(eos, s_k, p_k)
                if (t_k > t_f) then
-                  hc = RHO_WATER*eos%c_p*h
+                  hc = RHO_WATER*c_p*h
                   if (f_bank <= hc*(t_k - t_f)) then
                      new_t = t_k - f_bank/hc
                      f_bank = 0.0_wp
@@ -223,7 +225,7 @@ contains
                      end do
                   end if
                   t_f = eos_freezing_point(eos, s_k, p_k)
-                  hc = RHO_WATER*eos%c_p*h
+                  hc = RHO_WATER*c_p*h
                   if (.not. rdb_vl_is_live(h)) then
                      if (t_k < t_f) then
                         c = c + hc*(t_f - t_k)

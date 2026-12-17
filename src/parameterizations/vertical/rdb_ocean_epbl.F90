@@ -992,22 +992,158 @@ contains
       integer, intent(in) :: nx_arg, ny_arg
          !! Grid extents — used to bounds-check Q_* indexing.
 
-      integer :: i, j, nx, ny, nz
-      ! prep locals
+      integer :: nx, ny, nz
+
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+
+      call epbl_column_impl(nx, ny, nz, sw_nb, dt, inv_rho0_cp, inv_rho0, sw_ctke_active, sw_pen_frac, &
+                            sw_R, sw_zeta1, sw_zeta2, sw_chl, p_top_in_eos, river_active, hT, hS, &
+                            Q_heat_field, Q_salt_field, sw_src_field, sw_frac, sw_kappa, wet_mask_field, &
+                            runoff_field, ms%h_layer, ms%p_top, this%t0%data, this%s0%data, &
+                            this%dpe_t%data, this%dpe_s%data, this%dcolht_t%data, this%dcolht_s%data, &
+                            this%ctke_sw%data, ms%k_bot, this%b0, ss%stress_mag, ss%stress_shelf, &
+                            this%f_centre, ms%wet_mask, this%kd_int, this%mld, this%la, this%tke_wind, &
+                            this%tke_conv, this%tke_forcing, this%tke_mixing, this%tke_mech_decay, &
+                            this%tke_conv_decay, this%rho0, this%eos, this%rivermix_depth, &
+                            this%ustar_min, this%omega_frac, this%omega, this%tke_decay, this%use_lt, &
+                            this%mld_use_prev_guess, this%mld_iteration, this%mld_max_its, &
+                            this%mstar_scheme, this%mstar_const, this%mstar_cap, this%mstar_coef1, &
+                            this%c_ek, this%mstar_conv_adj, this%rh18_cn1, this%rh18_cn2, this%rh18_cn3, &
+                            this%rh18_cs1, this%rh18_cs2, this%la_frac_hbl, this%lt_scheme, &
+                            this%lt_enhance_coef, this%lt_enhance_exp, this%lt_max_enhance, &
+                            this%von_karman, this%lt_lac1, this%lt_lac2, this%lt_lac3, this%lt_lac4, &
+                            this%lt_lac5, this%nstar, this%wstar_ustar_coef, this%translay_scale, &
+                            this%mixlen_exponent, this%vstar_scheme, this%vstar_scale_fac, &
+                            this%vstar_surf_fac, this%min_mix_len, this%ekman_scale_coef, this%mld_tol, &
+                            this%mld_bisection, this%tke_diags)
+   end subroutine epbl_column_kernel
+
+   pure subroutine epbl_column_impl(nx, ny, nz, sw_nb, dt, inv_rho0_cp, inv_rho0, sw_ctke_active, &
+                                    sw_pen_frac, sw_R, sw_zeta1, sw_zeta2, sw_chl, p_top_in_eos, &
+                                    river_active, hT, hS, Q_heat_field, Q_salt_field, sw_src_field, &
+                                    sw_frac, sw_kappa, wet_mask_field, runoff_field, h_layer, p_top, t0, &
+                                    s0, dpe_t, dpe_s, dcolht_t, dcolht_s, ctke_sw, k_bot, b0_fld, &
+                                    stress_mag, stress_shelf, f_centre, wet_mask, kd_int, mld, la, &
+                                    tke_wind, tke_conv, tke_forcing, tke_mixing, tke_mech_decay, &
+                                    tke_conv_decay, rho0, eos, rivermix_depth, ustar_min, omega_frac, &
+                                    omega, tke_decay, use_lt, mld_use_prev_guess, mld_iteration, &
+                                    mld_max_its, mstar_scheme, mstar_const, mstar_cap, mstar_coef1, &
+                                    c_ek, mstar_conv_adj, rh18_cn1, rh18_cn2, rh18_cn3, rh18_cs1, &
+                                    rh18_cs2, la_frac_hbl, lt_scheme, lt_enhance_coef, lt_enhance_exp, &
+                                    lt_max_enhance, von_karman, lt_lac1, lt_lac2, lt_lac3, lt_lac4, &
+                                    lt_lac5, nstar, wstar_ustar_coef, translay_scale, mixlen_exponent, &
+                                    vstar_scheme, vstar_scale_fac, vstar_surf_fac, min_mix_len, &
+                                    ekman_scale_coef, mld_tol, mld_bisection, tke_diags)
+      !! Flat explicit-shape impl of `epbl_column_kernel` (ifx re-maps a parent object on every
+      !! launch of a loop indexing its components).  `eos` is a flat POD, passed whole.
+      integer, intent(in) :: nx
+      integer, intent(in) :: ny
+      integer, intent(in) :: nz
+      integer, intent(in) :: sw_nb
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: inv_rho0_cp
+      real(wp), intent(in) :: inv_rho0
+      logical, intent(in) :: sw_ctke_active
+      real(wp), intent(in) :: sw_pen_frac
+      real(wp), intent(in) :: sw_R
+      real(wp), intent(in) :: sw_zeta1
+      real(wp), intent(in) :: sw_zeta2
+      logical, intent(in) :: sw_chl
+      logical, intent(in) :: p_top_in_eos
+      logical, intent(in) :: river_active
+      real(wp), intent(in) :: hT(nx, ny, nz)
+      real(wp), intent(in) :: hS(nx, ny, nz)
+      real(wp), intent(in) :: Q_heat_field(nx, ny)
+      real(wp), intent(in) :: Q_salt_field(nx, ny)
+      real(wp), intent(in) :: sw_src_field(nx, ny)
+      real(wp), intent(in) :: sw_frac(sw_nb)
+      real(wp), intent(in) :: sw_kappa(nx, ny, sw_nb)
+      real(wp), intent(in) :: wet_mask_field(nx, ny)
+      real(wp), intent(in) :: runoff_field(nx, ny)
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: p_top(nx, ny)
+      real(wp), intent(inout) :: t0(nx, ny, nz)
+      real(wp), intent(inout) :: s0(nx, ny, nz)
+      real(wp), intent(inout) :: dpe_t(nx, ny, nz)
+      real(wp), intent(inout) :: dpe_s(nx, ny, nz)
+      real(wp), intent(inout) :: dcolht_t(nx, ny, nz)
+      real(wp), intent(inout) :: dcolht_s(nx, ny, nz)
+      real(wp), intent(inout) :: ctke_sw(nx, ny, nz)
+      integer, intent(in) :: k_bot(nx, ny)
+      real(wp), intent(inout) :: b0_fld(nx, ny)
+      real(wp), intent(in) :: stress_mag(nx, ny)
+      real(wp), intent(in) :: stress_shelf(nx, ny)
+      real(wp), intent(in) :: f_centre(nx, ny)
+      real(wp), intent(in) :: wet_mask(nx, ny)
+      real(wp), intent(inout) :: kd_int(nx, ny, nz + 1)
+      real(wp), intent(inout) :: mld(nx, ny)
+      real(wp), intent(inout) :: la(nx, ny)
+      real(wp), intent(inout) :: tke_wind(nx, ny)
+      real(wp), intent(inout) :: tke_conv(nx, ny)
+      real(wp), intent(inout) :: tke_forcing(nx, ny)
+      real(wp), intent(inout) :: tke_mixing(nx, ny)
+      real(wp), intent(inout) :: tke_mech_decay(nx, ny)
+      real(wp), intent(inout) :: tke_conv_decay(nx, ny)
+      real(wp), intent(in) :: rho0
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: rivermix_depth
+      real(wp), intent(in) :: ustar_min
+      real(wp), intent(in) :: omega_frac
+      real(wp), intent(in) :: omega
+      real(wp), intent(in) :: tke_decay
+      logical, intent(in) :: use_lt
+      logical, intent(in) :: mld_use_prev_guess
+      logical, intent(in) :: mld_iteration
+      integer, intent(in) :: mld_max_its
+      integer, intent(in) :: mstar_scheme
+      real(wp), intent(in) :: mstar_const
+      real(wp), intent(in) :: mstar_cap
+      real(wp), intent(in) :: mstar_coef1
+      real(wp), intent(in) :: c_ek
+      real(wp), intent(in) :: mstar_conv_adj
+      real(wp), intent(in) :: rh18_cn1
+      real(wp), intent(in) :: rh18_cn2
+      real(wp), intent(in) :: rh18_cn3
+      real(wp), intent(in) :: rh18_cs1
+      real(wp), intent(in) :: rh18_cs2
+      real(wp), intent(in) :: la_frac_hbl
+      integer, intent(in) :: lt_scheme
+      real(wp), intent(in) :: lt_enhance_coef
+      real(wp), intent(in) :: lt_enhance_exp
+      real(wp), intent(in) :: lt_max_enhance
+      real(wp), intent(in) :: von_karman
+      real(wp), intent(in) :: lt_lac1
+      real(wp), intent(in) :: lt_lac2
+      real(wp), intent(in) :: lt_lac3
+      real(wp), intent(in) :: lt_lac4
+      real(wp), intent(in) :: lt_lac5
+      real(wp), intent(in) :: nstar
+      real(wp), intent(in) :: wstar_ustar_coef
+      real(wp), intent(in) :: translay_scale
+      real(wp), intent(in) :: mixlen_exponent
+      integer, intent(in) :: vstar_scheme
+      real(wp), intent(in) :: vstar_scale_fac
+      real(wp), intent(in) :: vstar_surf_fac
+      real(wp), intent(in) :: min_mix_len
+      real(wp), intent(in) :: ekman_scale_coef
+      real(wp), intent(in) :: mld_tol
+      logical, intent(in) :: mld_bisection
+      logical, intent(in) :: tke_diags
+
+      integer :: i, j
       integer :: k
       real(wp) :: q_t_kin, q_s_kin
       real(wp) :: hk, t0k, s0k, dmass, dpres, p_mid, pres
       real(wp) :: dsv_dt_k, dsv_ds_k, dsv_dt_sfc, dsv_ds_sfc, h_sum
-      ! forcing / environment locals
       real(wp) :: ustar, absf, idecay, mech_in
       real(wp) :: b0, ctke_sfc
-      ! MLD iteration locals
       integer :: obl_it, n_its
       real(wp) :: min_mld, max_mld, mld_guess, mld_found
       real(wp) :: dmld_min, dmld_max
       logical :: have_min, have_max
       real(wp) :: mstar_val, mech_tke, conv_perel, forcing_clip
-      ! sweep carried scalars
       integer :: ki, ka, kb, k_sfc
       real(wp) :: htot, z_int, pres_int, mld_output
       logical :: sfc_connected, sfc_disconnect
@@ -1019,19 +1155,12 @@ contains
       real(wp) :: pec_core, colht_core, dkddt, pe_max
       real(wp) :: kd_val, tke_used, frac_bl, pe_g0, dpe_conv
       real(wp) :: b1, c1, r_reduc, te_new, se_new, surf_scale
-      ! Langmuir (LF17) wave state + Langmuir number
       real(wp) :: lt_u10, lt_ustokes, lt_kphil, la_val
-      ! TKE budget ledger (final iteration's values survive)
       real(wp) :: d_wind, d_conv, d_forcing, d_mixing, d_mdecay, d_cdecay
-      ! penetrating-SW TKE ledger locals
       real(wp) :: i0_col, d_top_sw, d_bot_sw, heat_sw1, heat_sw2, q_nonpen_kin
       real(wp) :: ctke_sw_kb, r_sw, heat_nb, phi_sum, ea, eb
       real(wp) :: e1_top, e2_top, e1_bot, e2_bot
       integer :: nb_i
-
-      nx = grid%nx_total
-      ny = grid%ny_total
-      nz = ms%nz_ml
 
       do concurrent(j=1:ny, i=1:nx) &
          local(k, k_sfc, hk, t0k, s0k, dmass, dpres, p_mid, pres, &
@@ -1058,14 +1187,14 @@ contains
                e1_top, e2_top, e1_bot, e2_bot)
 
          ! ---- Column prep: T0/S0 + PE/steric weights (downward) ----
-         ! Top of the column: 0 Pa at a free surface, or `ms%p_top(i,j)` (ice-shelf load +
+         ! Top of the column: 0 Pa at a free surface, or `p_top(i,j)` (ice-shelf load +
          ! surface pressure) under a lid when `[ocean.psurf] in_eos` is set. Everything below
          ! accumulates `g*rho_0*h` downward, so `p_mid` is a true per-layer hydrostatic pressure.
          ! The surface layer is the first LIVE layer at or below `nz` (a collapsed top layer,
          ! h <= H_VANISHED, holds no water); `k_sfc == nz` whenever the top layer is live.
-         k_sfc = rdb_vl_first_live(nx, ny, nz, ms%h_layer, i, j, nz)
+         k_sfc = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, nz)
          pres = 0.0_wp
-         if (p_top_in_eos) pres = ms%p_top(i, j)
+         if (p_top_in_eos) pres = p_top(i, j)
          h_sum = 0.0_wp
          dsv_dt_sfc = 0.0_wp
          dsv_ds_sfc = 0.0_wp
@@ -1081,7 +1210,7 @@ contains
          e1_top = 1.0_wp   ! exp(-0/zeta): transmission at the surface
          e2_top = 1.0_wp
          do k = nz, 1, -1
-            hk = ms%h_layer(i, j, k)
+            hk = h_layer(i, j, k)
             if (hk > 0.0_wp) then
                t0k = hT(i, j, k)
                s0k = hS(i, j, k)
@@ -1089,16 +1218,16 @@ contains
                t0k = 0.0_wp
                s0k = 0.0_wp
             end if
-            dmass = this%rho0*hk
+            dmass = rho0*hk
             dpres = GRAVITY*dmass
             p_mid = pres + 0.5_wp*dpres
-            call eos_specvol_derivs(this%eos, t0k, s0k, p_mid, dsv_dt_k, dsv_ds_k)
-            this%t0%data(i, j, k) = t0k
-            this%s0%data(i, j, k) = s0k
-            this%dpe_t%data(i, j, k) = dmass*p_mid*dsv_dt_k
-            this%dpe_s%data(i, j, k) = dmass*p_mid*dsv_ds_k
-            this%dcolht_t%data(i, j, k) = dmass*dsv_dt_k
-            this%dcolht_s%data(i, j, k) = dmass*dsv_ds_k
+            call eos_specvol_derivs(eos, t0k, s0k, p_mid, dsv_dt_k, dsv_ds_k)
+            t0(i, j, k) = t0k
+            s0(i, j, k) = s0k
+            dpe_t(i, j, k) = dmass*p_mid*dsv_dt_k
+            dpe_s(i, j, k) = dmass*p_mid*dsv_ds_k
+            dcolht_t(i, j, k) = dmass*dsv_dt_k
+            dcolht_s(i, j, k) = dmass*dsv_ds_k
             ! Per-layer penetrating-SW TKE cost.  Absorbed heat per band (degC·m) is the two-band
             ! difference form with an opaque bed at k = k_bot (the first LIVE layer counting up,
             ! `1` off z_fixed; the inert bed fillers below it absorb and cost nothing), identical
@@ -1109,7 +1238,7 @@ contains
             ! first live one hold no water: they carry no SW cost and do not advance the
             ! irradiance depth.
             if (k > k_sfc) then
-               if (sw_ctke_active) this%ctke_sw%data(i, j, k) = 0.0_wp
+               if (sw_ctke_active) ctke_sw(i, j, k) = 0.0_wp
             else
                if (sw_ctke_active .and. sw_chl) then
                   ! Chlorophyll N-band ledger: per-band absorbed heat (same difference form +
@@ -1119,7 +1248,7 @@ contains
                   phi_sum = 0.0_wp
                   do nb_i = 1, sw_nb
                      ea = rdb_sm_exp(-sw_kappa(i, j, nb_i)*d_top_sw)
-                     if (k > ms%k_bot(i, j)) then
+                     if (k > k_bot(i, j)) then
                         eb = rdb_sm_exp(-sw_kappa(i, j, nb_i)*d_bot_sw)
                      else
                         eb = 0.0_wp   ! opaque bed: absorb the remainder
@@ -1127,13 +1256,13 @@ contains
                      heat_nb = i0_col*sw_frac(nb_i)*inv_rho0_cp*dt*(ea - eb)
                      phi_sum = phi_sum + heat_nb*sw_pe_cost_shape(hk*sw_kappa(i, j, nb_i))
                   end do
-                  this%ctke_sw%data(i, j, k) = &
-                     -0.5_wp*GRAVITY*this%rho0*this%dcolht_t%data(i, j, k)*phi_sum
-                  if (k < ms%k_bot(i, j)) this%ctke_sw%data(i, j, k) = 0.0_wp
+                  ctke_sw(i, j, k) = &
+                     -0.5_wp*GRAVITY*rho0*dcolht_t(i, j, k)*phi_sum
+                  if (k < k_bot(i, j)) ctke_sw(i, j, k) = 0.0_wp
                   d_top_sw = d_bot_sw
                else if (sw_ctke_active) then
                   d_bot_sw = d_top_sw + hk
-                  if (k > ms%k_bot(i, j)) then
+                  if (k > k_bot(i, j)) then
                      ! The layer-top transmissions are the previous layer's bottom ones
                      ! (carried), so each interface is evaluated once.
                      e1_bot = rdb_sm_exp(-d_bot_sw/sw_zeta1)
@@ -1147,13 +1276,13 @@ contains
                      heat_sw1 = i0_col*sw_R*inv_rho0_cp*dt*e1_top
                      heat_sw2 = i0_col*(1.0_wp - sw_R)*inv_rho0_cp*dt*e2_top
                   end if
-                  this%ctke_sw%data(i, j, k) = &
-                     -0.5_wp*GRAVITY*this%rho0*this%dcolht_t%data(i, j, k)* &
+                  ctke_sw(i, j, k) = &
+                     -0.5_wp*GRAVITY*rho0*dcolht_t(i, j, k)* &
                      (heat_sw1*sw_pe_cost_shape(hk/sw_zeta1) + &
                       heat_sw2*sw_pe_cost_shape(hk/sw_zeta2))
                   ! Below the opaque bed row: nothing arrives.  `k_bot ≡ 1` off z_fixed, so this
                   ! never fires there (bit-identical).
-                  if (k < ms%k_bot(i, j)) this%ctke_sw%data(i, j, k) = 0.0_wp
+                  if (k < k_bot(i, j)) ctke_sw(i, j, k) = 0.0_wp
                   d_top_sw = d_bot_sw
                end if
             end if
@@ -1179,8 +1308,8 @@ contains
          ! B0 = g rho0 (dSV_dT q_T + dSV_dS q_S); > 0 stabilizing.  B0 drives mstar / Langmuir
          ! (surface-buoyancy scaling) and uses the FULL net heat flux (as MOM6): penetrating SW
          ! enters ONLY through the per-layer TKE ledger, not the mstar buoyancy scale.
-         b0 = GRAVITY*this%rho0*(dsv_dt_sfc*q_t_kin + dsv_ds_sfc*q_s_kin)
-         this%b0(i, j) = b0   ! persist for the Bodner MLE convective velocity scale
+         b0 = GRAVITY*rho0*(dsv_dt_sfc*q_t_kin + dsv_ds_sfc*q_s_kin)
+         b0_fld(i, j) = b0   ! persist for the Bodner MLE convective velocity scale
          ! cTKE_sfc: PE released (> 0) / required (< 0) to homogenize the freshly applied SKIN
          ! fluxes through the surface layer.  When penetrating SW is charged to the ledger, the
          ! skin carries only the NON-penetrating heat `q_nonpen = q_heat - I0`; the SW absorbed
@@ -1188,19 +1317,19 @@ contains
          ! <= the all-skin charge).  I0 = 0 gives q_nonpen = q_heat and ctke_sw(k_sfc) = 0.
          if (sw_ctke_active) then
             q_nonpen_kin = inv_rho0_cp*(Q_heat_field(i, j) - i0_col)
-            ctke_sfc = -0.5_wp*GRAVITY*this%rho0**2*ms%h_layer(i, j, k_sfc)* &
+            ctke_sfc = -0.5_wp*GRAVITY*rho0**2*h_layer(i, j, k_sfc)* &
                        (q_nonpen_kin*dt*dsv_dt_sfc + q_s_kin*dt*dsv_ds_sfc) &
-                       + this%ctke_sw%data(i, j, k_sfc)
+                       + ctke_sw(i, j, k_sfc)
          else
-            ctke_sfc = -0.5_wp*GRAVITY*this%rho0**2*ms%h_layer(i, j, k_sfc)* &
+            ctke_sfc = -0.5_wp*GRAVITY*rho0**2*h_layer(i, j, k_sfc)* &
                        (q_t_kin*dt*dsv_dt_sfc + q_s_kin*dt*dsv_ds_sfc)
          end if
          ! River mixing (`rivermix_depth > 0`): the energy to mix this step's runoff over D
          ! joins the SAME per-column forcing energy BEFORE the sign test below, so it can
          ! offset a stabilising surface term.  Off (`0`) the line is skipped entirely.
          if (river_active) then
-            ctke_sfc = ctke_sfc + epbl_rivermix_energy(this%rivermix_depth, dsv_ds_sfc, &
-                                                       this%s0%data(i, j, k_sfc), this%rho0, &
+            ctke_sfc = ctke_sfc + epbl_rivermix_energy(rivermix_depth, dsv_ds_sfc, &
+                                                       s0(i, j, k_sfc), rho0, &
                                                        runoff_field(i, j), dt)
          end if
 
@@ -1209,12 +1338,12 @@ contains
          ! the ICE-SHELF base stress, which is not in `tau` (the cover mask zeroes the wind
          ! there).  The supports are disjoint, the field is always allocated, and it is the zero
          ! array without a cavity (`x + 0.0` is `x`).  See `rdb_ocean_surface_stress`.
-         ustar = max(sqrt((ss%stress_mag(i, j) + ss%stress_shelf(i, j))/ &
-                          this%rho0), this%ustar_min)
-         absf = sqrt((1.0_wp - this%omega_frac)*this%f_centre(i, j)**2 + &
-                     this%omega_frac*4.0_wp*this%omega**2)
-         idecay = this%tke_decay*absf/ustar
-         mech_in = dt*this%rho0*ustar**3
+         ustar = max(sqrt((stress_mag(i, j) + stress_shelf(i, j))/ &
+                          rho0), ustar_min)
+         absf = sqrt((1.0_wp - omega_frac)*f_centre(i, j)**2 + &
+                     omega_frac*4.0_wp*omega**2)
+         idecay = tke_decay*absf/ustar
+         mech_in = dt*rho0*ustar**3
 
          ! LF17 wave state is BLD-independent: compute once per
          ! column; only the surface-layer average inside the MLD
@@ -1223,8 +1352,8 @@ contains
          lt_u10 = 0.0_wp
          lt_ustokes = 0.0_wp
          lt_kphil = 0.0_wp
-         if (this%use_lt) then
-            call epbl_lf17_wave_state(ustar, this%rho0, lt_u10, lt_ustokes, lt_kphil)
+         if (use_lt) then
+            call epbl_lf17_wave_state(ustar, rho0, lt_u10, lt_ustokes, lt_kphil)
          end if
 
          d_wind = 0.0_wp
@@ -1235,10 +1364,10 @@ contains
          d_cdecay = 0.0_wp
          mld_found = 0.0_wp
 
-         if (ms%wet_mask(i, j) <= 0.0_wp .or. h_sum <= 2.0_wp*H_NEGLECT) then
+         if (wet_mask(i, j) <= 0.0_wp .or. h_sum <= 2.0_wp*H_NEGLECT) then
             ! Dry / land column: no mixing.
             do k = 1, nz + 1
-               this%kd_int(i, j, k) = 0.0_wp
+               kd_int(i, j, k) = 0.0_wp
             end do
          else
 
@@ -1250,11 +1379,11 @@ contains
             have_min = .false.
             have_max = .false.
             mld_guess = 0.5_wp*(min_mld + max_mld)
-            if (this%mld_use_prev_guess .and. this%mld(i, j) > 0.0_wp) then
-               mld_guess = min(this%mld(i, j), max_mld)
+            if (mld_use_prev_guess .and. mld(i, j) > 0.0_wp) then
+               mld_guess = min(mld(i, j), max_mld)
             end if
             n_its = 1
-            if (this%mld_iteration) n_its = this%mld_max_its
+            if (mld_iteration) n_its = mld_max_its
 
             do obl_it = 1, n_its
                ! Budget ledger restarts each iteration; the last
@@ -1267,20 +1396,20 @@ contains
                d_cdecay = 0.0_wp
 
                ! (A) mstar at the current MLD guess.
-               call epbl_find_mstar(this%mstar_scheme, this%mstar_const, &
-                                    this%mstar_cap, this%mstar_coef1, &
-                                    this%c_ek, this%mstar_conv_adj, &
-                                    this%rh18_cn1, this%rh18_cn2, this%rh18_cn3, &
-                                    this%rh18_cs1, this%rh18_cs2, &
+               call epbl_find_mstar(mstar_scheme, mstar_const, &
+                                    mstar_cap, mstar_coef1, &
+                                    c_ek, mstar_conv_adj, &
+                                    rh18_cn1, rh18_cn2, rh18_cn3, &
+                                    rh18_cs1, rh18_cs2, &
                                     b0, ustar, mld_guess, absf, mstar_val)
-               if (this%use_lt) then
-                  la_val = epbl_lf17_la(ustar, this%la_frac_hbl*mld_guess, &
+               if (use_lt) then
+                  la_val = epbl_lf17_la(ustar, la_frac_hbl*mld_guess, &
                                         lt_ustokes, lt_kphil)
-                  call epbl_lt_enhance(this%lt_scheme, this%lt_enhance_coef, &
-                                       this%lt_enhance_exp, this%lt_max_enhance, &
-                                       this%von_karman, &
-                                       this%lt_lac1, this%lt_lac2, this%lt_lac3, &
-                                       this%lt_lac4, this%lt_lac5, &
+                  call epbl_lt_enhance(lt_scheme, lt_enhance_coef, &
+                                       lt_enhance_exp, lt_max_enhance, &
+                                       von_karman, &
+                                       lt_lac1, lt_lac2, lt_lac3, &
+                                       lt_lac4, lt_lac5, &
                                        la_val, b0, ustar, mld_guess, absf, mstar_val)
                end if
                mech_tke = mstar_val*mech_in
@@ -1294,30 +1423,30 @@ contains
                   d_forcing = forcing_clip
                else
                   conv_perel = ctke_sfc
-                  d_conv = this%nstar*ctke_sfc
+                  d_conv = nstar*ctke_sfc
                end if
 
                ! (C) sweep initialization at the surface layer.
-               h_ka = ms%h_layer(i, j, k_sfc) + H_NEGLECT
+               h_ka = h_layer(i, j, k_sfc) + H_NEGLECT
                hp_a = h_ka
-               dpe_t_a = this%dpe_t%data(i, j, k_sfc)
-               dpe_s_a = this%dpe_s%data(i, j, k_sfc)
-               dch_t_a = this%dcolht_t%data(i, j, k_sfc)
-               dch_s_a = this%dcolht_s%data(i, j, k_sfc)
-               th_a = h_ka*this%t0%data(i, j, k_sfc)
-               sh_a = h_ka*this%s0%data(i, j, k_sfc)
+               dpe_t_a = dpe_t(i, j, k_sfc)
+               dpe_s_a = dpe_s(i, j, k_sfc)
+               dch_t_a = dcolht_t(i, j, k_sfc)
+               dch_s_a = dcolht_s(i, j, k_sfc)
+               th_a = h_ka*t0(i, j, k_sfc)
+               sh_a = h_ka*s0(i, j, k_sfc)
                te_lag = 0.0_wp
                se_lag = 0.0_wp
                kddt_prev = 0.0_wp
-               htot = ms%h_layer(i, j, k_sfc)
-               z_int = ms%h_layer(i, j, k_sfc)
-               pres_int = GRAVITY*this%rho0*ms%h_layer(i, j, k_sfc)
-               mld_output = ms%h_layer(i, j, k_sfc)
+               htot = h_layer(i, j, k_sfc)
+               z_int = h_layer(i, j, k_sfc)
+               pres_int = GRAVITY*rho0*h_layer(i, j, k_sfc)
+               mld_output = h_layer(i, j, k_sfc)
                sfc_connected = .true.
                ! interfaces at and above the first live layer's top carry no
                ! mixing (closed surface; dead layers above hold no water).
                do ki = k_sfc + 1, nz + 1
-                  this%kd_int(i, j, ki) = 0.0_wp
+                  kd_int(i, j, ki) = 0.0_wp
                end do
 
                ! (D) downward sweep over interfaces Ki = k_sfc .. 2.
@@ -1325,8 +1454,8 @@ contains
                do ki = k_sfc, 2, -1
                   ka = ki
                   kb = ki - 1
-                  h_ka = ms%h_layer(i, j, ka) + H_NEGLECT
-                  h_kb = ms%h_layer(i, j, kb) + H_NEGLECT
+                  h_ka = h_layer(i, j, ka) + H_NEGLECT
+                  h_kb = h_layer(i, j, kb) + H_NEGLECT
                   sfc_disconnect = .false.
 
                   ! (1) mechanical TKE decays across the layer above
@@ -1343,21 +1472,21 @@ contains
                   !     ctke_sw(kb) (solar heating: the physical case) is a TKE SINK and drains
                   !     the reservoirs in (3b), after tot_tke is formed.
                   if (sw_ctke_active) then
-                     ctke_sw_kb = this%ctke_sw%data(i, j, kb)
+                     ctke_sw_kb = ctke_sw(i, j, kb)
                      if (ctke_sw_kb > 0.0_wp) then
                         conv_perel = conv_perel + ctke_sw_kb
-                        d_conv = d_conv + this%nstar*ctke_sw_kb
+                        d_conv = d_conv + nstar*ctke_sw_kb
                      end if
                   else
                      ctke_sw_kb = 0.0_wp
                   end if
 
                   ! (3) rotation-reduced convective efficiency.
-                  nstar_fc = this%nstar
+                  nstar_fc = nstar
                   if (conv_perel > 0.0_wp .and. absf > 0.0_wp) then
-                     nstar_fc = this%nstar*conv_perel/ &
+                     nstar_fc = nstar*conv_perel/ &
                                 (conv_perel + 0.2_wp* &
-                                 sqrt(0.5_wp*dt*this%rho0*(absf*htot)**3*conv_perel))
+                                 sqrt(0.5_wp*dt*rho0*(absf*htot)**3*conv_perel))
                   end if
                   tot_tke = mech_tke + nstar_fc*conv_perel
 
@@ -1376,7 +1505,7 @@ contains
                         if (ctke_sw_kb + tot_tke < 0.0_wp) then
                            ! SW cost exhausts all the TKE at this interface.
                            d_mixing = d_mixing + tot_tke
-                           d_cdecay = d_cdecay + (this%nstar - nstar_fc)*conv_perel
+                           d_cdecay = d_cdecay + (nstar - nstar_fc)*conv_perel
                            tot_tke = 0.0_wp
                            mech_tke = 0.0_wp
                            conv_perel = 0.0_wp
@@ -1384,7 +1513,7 @@ contains
                            r_sw = (tot_tke + ctke_sw_kb)/tot_tke
                            d_mixing = d_mixing - ctke_sw_kb
                            d_cdecay = d_cdecay + &
-                                      (1.0_wp - r_sw)*(this%nstar - nstar_fc)*conv_perel
+                                      (1.0_wp - r_sw)*(nstar - nstar_fc)*conv_perel
                            tot_tke = r_sw*tot_tke
                            mech_tke = r_sw*mech_tke
                            conv_perel = r_sw*conv_perel
@@ -1395,41 +1524,41 @@ contains
                   ! (5) static-stability short-circuit: no energy and
                   !     a stable interface => no mixing here.
                   if (tot_tke <= 0.0_wp .and. &
-                      0.0_wp <= (this%dcolht_t%data(i, j, kb) + this%dcolht_t%data(i, j, ka))* &
-                      (this%t0%data(i, j, ka) - this%t0%data(i, j, kb)) + &
-                      (this%dcolht_s%data(i, j, kb) + this%dcolht_s%data(i, j, ka))* &
-                      (this%s0%data(i, j, ka) - this%s0%data(i, j, kb))) then
+                      0.0_wp <= (dcolht_t(i, j, kb) + dcolht_t(i, j, ka))* &
+                      (t0(i, j, ka) - t0(i, j, kb)) + &
+                      (dcolht_s(i, j, kb) + dcolht_s(i, j, ka))* &
+                      (s0(i, j, ka) - s0(i, j, kb))) then
                      kd_val = 0.0_wp
                      sfc_disconnect = .true.
                   else
                      ! (6) velocity scale, mixing length, first-guess Kd.
                      dt_h = dt/max(0.5_wp*(h_ka + h_kb), 1.0e-15_wp*h_sum)
-                     tke_here = mech_tke + this%wstar_ustar_coef*conv_perel
+                     tke_here = mech_tke + wstar_ustar_coef*conv_perel
                      hb_hs = (h_sum - z_int)/h_sum
                      shape_fn = epbl_mixlen_shape(z_int, mld_guess, &
-                                                  this%translay_scale, &
-                                                  this%mixlen_exponent, &
-                                                  this%mld_iteration)
+                                                  translay_scale, &
+                                                  mixlen_exponent, &
+                                                  mld_iteration)
                      hbs = min(hb_hs, shape_fn)
                      if (tke_here > 0.0_wp) then
-                        if (this%vstar_scheme == EPBL_VSTAR_RH18) then
+                        if (vstar_scheme == EPBL_VSTAR_RH18) then
                            surf_scale = max(0.05_wp, 1.0_wp - htot/mld_guess)
-                           vstar = this%vstar_scale_fac*surf_scale* &
-                                   (this%vstar_surf_fac*ustar + &
-                                    rdb_sm_cbrt(this%wstar_ustar_coef*conv_perel/ &
-                                                (dt*this%rho0)))
+                           vstar = vstar_scale_fac*surf_scale* &
+                                   (vstar_surf_fac*ustar + &
+                                    rdb_sm_cbrt(wstar_ustar_coef*conv_perel/ &
+                                                (dt*rho0)))
                         else
-                           vstar = this%vstar_scale_fac* &
-                                   rdb_sm_cbrt(tke_here/(dt*this%rho0))
+                           vstar = vstar_scale_fac* &
+                                   rdb_sm_cbrt(tke_here/(dt*rho0))
                         end if
-                        if (this%mld_iteration) then
-                           mixlen = max(this%min_mix_len, &
+                        if (mld_iteration) then
+                           mixlen = max(min_mix_len, &
                                         (htot*hbs*vstar)/ &
-                                        (this%ekman_scale_coef*absf*htot*hbs + vstar))
-                           kd_g0 = vstar*this%von_karman*mixlen
+                                        (ekman_scale_coef*absf*htot*hbs + vstar))
+                           kd_g0 = vstar*von_karman*mixlen
                         else
-                           kd_g0 = vstar*this%von_karman*(htot*hbs*vstar)/ &
-                                   (this%ekman_scale_coef*absf*htot*hbs + vstar)
+                           kd_g0 = vstar*von_karman*(htot*hbs*vstar)/ &
+                                   (ekman_scale_coef*absf*htot*hbs + vstar)
                         end if
                      else
                         vstar = 0.0_wp
@@ -1438,8 +1567,8 @@ contains
 
                      ! (7) pivot quantities for the layer below.
                      hp_b = h_kb
-                     th_b = h_kb*this%t0%data(i, j, kb)
-                     sh_b = h_kb*this%s0%data(i, j, kb)
+                     th_b = h_kb*t0(i, j, kb)
+                     sh_b = h_kb*s0(i, j, kb)
 
                      ! (8) closed-form energy solve (direct path).
                      hps = hp_a + hp_b
@@ -1447,11 +1576,11 @@ contains
                      dt_c = hp_a*th_b - hp_b*th_a
                      ds_c = hp_a*sh_b - hp_b*sh_a
                      pec_core = hp_b*(dpe_t_a*dt_c + dpe_s_a*ds_c) - &
-                                hp_a*(this%dpe_t%data(i, j, kb)*dt_c + &
-                                      this%dpe_s%data(i, j, kb)*ds_c)
+                                hp_a*(dpe_t(i, j, kb)*dt_c + &
+                                      dpe_s(i, j, kb)*ds_c)
                      colht_core = hp_b*(dch_t_a*dt_c + dch_s_a*ds_c) - &
-                                  hp_a*(this%dcolht_t%data(i, j, kb)*dt_c + &
-                                        this%dcolht_s%data(i, j, kb)*ds_c)
+                                  hp_a*(dcolht_t(i, j, kb)*dt_c + &
+                                        dcolht_s(i, j, kb)*ds_c)
                      ! Gravity-wave radiation correction: a shrinking
                      ! column radiates energy that cannot drive mixing.
                      if (colht_core < 0.0_wp) then
@@ -1466,26 +1595,26 @@ contains
                         ! energy included; Kd from the mixing length
                         ! (not energy-limited); bank the release.
                         tke_here = mech_tke + &
-                                   this%wstar_ustar_coef*(conv_perel - pe_max)
+                                   wstar_ustar_coef*(conv_perel - pe_max)
                         if (tke_here > 0.0_wp) then
-                           if (this%vstar_scheme == EPBL_VSTAR_RH18) then
+                           if (vstar_scheme == EPBL_VSTAR_RH18) then
                               surf_scale = max(0.05_wp, 1.0_wp - htot/mld_guess)
-                              vstar = this%vstar_scale_fac*surf_scale* &
-                                      (this%vstar_surf_fac*ustar + &
-                                       rdb_sm_cbrt(this%wstar_ustar_coef*conv_perel/ &
-                                                   (dt*this%rho0)))
+                              vstar = vstar_scale_fac*surf_scale* &
+                                      (vstar_surf_fac*ustar + &
+                                       rdb_sm_cbrt(wstar_ustar_coef*conv_perel/ &
+                                                   (dt*rho0)))
                            else
-                              vstar = this%vstar_scale_fac* &
-                                      rdb_sm_cbrt(tke_here/(dt*this%rho0))
+                              vstar = vstar_scale_fac* &
+                                      rdb_sm_cbrt(tke_here/(dt*rho0))
                            end if
-                           if (this%mld_iteration) then
-                              mixlen = max(this%min_mix_len, &
+                           if (mld_iteration) then
+                              mixlen = max(min_mix_len, &
                                            (htot*hbs*vstar)/ &
-                                           (this%ekman_scale_coef*absf*htot*hbs + vstar))
-                              kd_val = vstar*this%von_karman*mixlen
+                                           (ekman_scale_coef*absf*htot*hbs + vstar))
+                              kd_val = vstar*von_karman*mixlen
                            else
-                              kd_val = vstar*this%von_karman*(htot*hbs*vstar)/ &
-                                       (this%ekman_scale_coef*absf*htot*hbs + vstar)
+                              kd_val = vstar*von_karman*(htot*hbs*vstar)/ &
+                                       (ekman_scale_coef*absf*htot*hbs + vstar)
                            end if
                         else
                            vstar = 0.0_wp
@@ -1502,9 +1631,9 @@ contains
                         ! reservoirs are NOT proportionally drained on
                         ! this branch.
                         conv_perel = conv_perel - dpe_conv
-                        d_conv = d_conv - this%nstar*dpe_conv
+                        d_conv = d_conv - nstar*dpe_conv
                         if (sfc_connected) then
-                           mld_output = mld_output + ms%h_layer(i, j, kb)
+                           mld_output = mld_output + h_layer(i, j, kb)
                         end if
                      else
                         ! (8b) stable: direct closed-form Kd from the
@@ -1523,7 +1652,7 @@ contains
                                      (pec_core*dkddt)
                         end if
                         if (sfc_connected) then
-                           mld_output = mld_output + frac_bl*ms%h_layer(i, j, kb)
+                           mld_output = mld_output + frac_bl*h_layer(i, j, kb)
                         end if
                         if (frac_bl < 1.0_wp) sfc_disconnect = .true.
                         r_reduc = 0.0_wp
@@ -1532,53 +1661,53 @@ contains
                         end if
                         d_mixing = d_mixing + tke_used
                         d_cdecay = d_cdecay + &
-                                   (1.0_wp - r_reduc)*(this%nstar - nstar_fc)*conv_perel
+                                   (1.0_wp - r_reduc)*(nstar - nstar_fc)*conv_perel
                         mech_tke = r_reduc*mech_tke
                         conv_perel = r_reduc*conv_perel
                      end if
                   end if
 
-                  this%kd_int(i, j, ki) = kd_val
+                  kd_int(i, j, ki) = kd_val
                   kddt_cur = kd_val*dt_h
 
                   ! (9) advance the embedded forward elimination.
                   b1 = 1.0_wp/(hp_a + kddt_cur)
                   c1 = kddt_cur*b1
                   if (ki == k_sfc) then
-                     te_lag = b1*(h_ka*this%t0%data(i, j, ka))
-                     se_lag = b1*(h_ka*this%s0%data(i, j, ka))
+                     te_lag = b1*(h_ka*t0(i, j, ka))
+                     se_lag = b1*(h_ka*s0(i, j, ka))
                   else
-                     te_new = b1*(h_ka*this%t0%data(i, j, ka) + kddt_prev*te_lag)
-                     se_new = b1*(h_ka*this%s0%data(i, j, ka) + kddt_prev*se_lag)
+                     te_new = b1*(h_ka*t0(i, j, ka) + kddt_prev*te_lag)
+                     se_new = b1*(h_ka*s0(i, j, ka) + kddt_prev*se_lag)
                      te_lag = te_new
                      se_lag = se_new
                   end if
                   hp_a = h_kb + (hp_a*b1)*kddt_cur
-                  dpe_t_a = this%dpe_t%data(i, j, kb) + c1*dpe_t_a
-                  dpe_s_a = this%dpe_s%data(i, j, kb) + c1*dpe_s_a
-                  dch_t_a = this%dcolht_t%data(i, j, kb) + c1*dch_t_a
-                  dch_s_a = this%dcolht_s%data(i, j, kb) + c1*dch_s_a
-                  th_a = h_kb*this%t0%data(i, j, kb) + kddt_cur*te_lag
-                  sh_a = h_kb*this%s0%data(i, j, kb) + kddt_cur*se_lag
+                  dpe_t_a = dpe_t(i, j, kb) + c1*dpe_t_a
+                  dpe_s_a = dpe_s(i, j, kb) + c1*dpe_s_a
+                  dch_t_a = dcolht_t(i, j, kb) + c1*dch_t_a
+                  dch_s_a = dcolht_s(i, j, kb) + c1*dch_s_a
+                  th_a = h_kb*t0(i, j, kb) + kddt_cur*te_lag
+                  sh_a = h_kb*s0(i, j, kb) + kddt_cur*se_lag
                   kddt_prev = kddt_cur
                   if (sfc_disconnect) then
-                     htot = ms%h_layer(i, j, kb)
+                     htot = h_layer(i, j, kb)
                      sfc_connected = .false.
                   else
-                     htot = htot + ms%h_layer(i, j, kb)
+                     htot = htot + h_layer(i, j, kb)
                   end if
-                  z_int = z_int + ms%h_layer(i, j, kb)
-                  pres_int = pres_int + GRAVITY*this%rho0*ms%h_layer(i, j, kb)
+                  z_int = z_int + h_layer(i, j, kb)
+                  pres_int = pres_int + GRAVITY*rho0*h_layer(i, j, kb)
                end do
-               this%kd_int(i, j, 1) = 0.0_wp
+               kd_int(i, j, 1) = 0.0_wp
 
                ! Leftover stocks at the bed count as dissipated.
                d_mdecay = d_mdecay + mech_tke
-               d_cdecay = d_cdecay + this%nstar*conv_perel
+               d_cdecay = d_cdecay + nstar*conv_perel
 
                mld_found = mld_output
-               if (.not. this%mld_iteration) exit
-               if (abs(mld_found - mld_guess) < this%mld_tol) exit
+               if (.not. mld_iteration) exit
+               if (abs(mld_found - mld_guess) < mld_tol) exit
                if (obl_it == n_its) exit
 
                ! Bracket update + next guess (false position with a
@@ -1592,7 +1721,7 @@ contains
                   dmld_max = mld_found - mld_guess
                   have_max = .true.
                end if
-               if (this%mld_bisection) then
+               if (mld_bisection) then
                   mld_guess = 0.5_wp*(min_mld + max_mld)
                else if (have_min .and. have_max .and. obl_it > 2 .and. &
                         mod(obl_it - 1, 4) > 0) then
@@ -1607,18 +1736,18 @@ contains
 
          end if
 
-         this%mld(i, j) = mld_found
-         this%la(i, j) = la_val
-         if (this%tke_diags) then
-            this%tke_wind(i, j) = d_wind/dt
-            this%tke_conv(i, j) = d_conv/dt
-            this%tke_forcing(i, j) = d_forcing/dt
-            this%tke_mixing(i, j) = d_mixing/dt
-            this%tke_mech_decay(i, j) = d_mdecay/dt
-            this%tke_conv_decay(i, j) = d_cdecay/dt
+         mld(i, j) = mld_found
+         la(i, j) = la_val
+         if (tke_diags) then
+            tke_wind(i, j) = d_wind/dt
+            tke_conv(i, j) = d_conv/dt
+            tke_forcing(i, j) = d_forcing/dt
+            tke_mixing(i, j) = d_mixing/dt
+            tke_mech_decay(i, j) = d_mdecay/dt
+            tke_conv_decay(i, j) = d_cdecay/dt
          end if
       end do
-   end subroutine epbl_column_kernel
+   end subroutine epbl_column_impl
 
    pure subroutine epbl_merge_into_kv_kt(this, nx, ny, nzp1, kv, kt)
       !! Fold the EPBL diffusivity into the vmix interface fields.  Called EVERY stage (the
@@ -1634,18 +1763,30 @@ contains
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets kd.
 
+      call epbl_merge_impl(nx, ny, nzp1, this%combine_mode, this%prandtl, this%kd_int, kv, kt)
+   end subroutine epbl_merge_into_kv_kt
+
+   pure subroutine epbl_merge_impl(nx, ny, nzp1, combine_mode, prandtl, kd_int, kv, kt)
+      !! Flat explicit-shape impl of `epbl_merge_into_kv_kt` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      integer, intent(in) :: combine_mode
+      real(wp), intent(in) :: prandtl
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kv(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
       integer :: i, j, k
 
       do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         if (this%combine_mode == EPBL_COMBINE_MAX) then
-            kt(i, j, k) = max(kt(i, j, k), this%kd_int(i, j, k))
-            kv(i, j, k) = max(kv(i, j, k), this%prandtl*this%kd_int(i, j, k))
+         if (combine_mode == EPBL_COMBINE_MAX) then
+            kt(i, j, k) = max(kt(i, j, k), kd_int(i, j, k))
+            kv(i, j, k) = max(kv(i, j, k), prandtl*kd_int(i, j, k))
          else
-            kt(i, j, k) = kt(i, j, k) + this%kd_int(i, j, k)
-            kv(i, j, k) = kv(i, j, k) + this%prandtl*this%kd_int(i, j, k)
+            kt(i, j, k) = kt(i, j, k) + kd_int(i, j, k)
+            kv(i, j, k) = kv(i, j, k) + prandtl*kd_int(i, j, k)
          end if
       end do
-   end subroutine epbl_merge_into_kv_kt
+   end subroutine epbl_merge_impl
 
    pure subroutine epbl_merge_max_shear(this, nx, ny, nzp1, kv, kt, kd_shear, kv_fac)
       !! `combine = "max_shear"` merge: `kv`/`kt` already hold background + kappa-shear
@@ -1664,14 +1805,27 @@ contains
       real(wp), intent(in) :: kd_shear(nx, ny, nzp1)
       real(wp), intent(in) :: kv_fac
 
+      call epbl_max_shear_impl(nx, ny, nzp1, this%prandtl, this%kd_int, kv, kt, kd_shear, kv_fac)
+   end subroutine epbl_merge_max_shear
+
+   pure subroutine epbl_max_shear_impl(nx, ny, nzp1, prandtl, kd_int, kv, kt, kd_shear, kv_fac)
+      !! Flat explicit-shape impl of `epbl_merge_max_shear` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      real(wp), intent(in) :: prandtl
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kv(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
+      real(wp), intent(in) :: kd_shear(nx, ny, nzp1)
+      real(wp), intent(in) :: kv_fac
       integer :: i, j, k
 
       do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         kt(i, j, k) = kt(i, j, k) + max(this%kd_int(i, j, k) - kd_shear(i, j, k), 0.0_wp)
+         kt(i, j, k) = kt(i, j, k) + max(kd_int(i, j, k) - kd_shear(i, j, k), 0.0_wp)
          kv(i, j, k) = kv(i, j, k) + &
-                       max(this%prandtl*this%kd_int(i, j, k) - kv_fac*kd_shear(i, j, k), 0.0_wp)
+                       max(prandtl*kd_int(i, j, k) - kv_fac*kd_shear(i, j, k), 0.0_wp)
       end do
-   end subroutine epbl_merge_max_shear
+   end subroutine epbl_max_shear_impl
 
    pure function ocean_epbl_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the EPBL slot (0 when unallocated).  One `arr_bytes`

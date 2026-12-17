@@ -810,34 +810,45 @@ contains
    end subroutine ocean_vmix_exit_data_impl
 
    pure subroutine vmix_compute_pp81(grid, this, ms)
-      !! Pacanowski-Philander (1981) Richardson-number closure.
-      !! Inlined kernel — keeps the `do concurrent` body adjacent to
-      !! its derived-type accesses.  We tried the outer-shim +
-      !! `_impl` pattern but NVHPC's stdpar codegen produced more
-      !! descriptor-marshalling memcpys at the shim boundary than the
-      !! direct-access form generates inside the kernel.  Direct
-      !! `ms%foo(i,j,k)` access is what other working hot-path
-      !! kernels (continuity, coriolis_adv, the barotropic substep) use; the
-      !! shim pattern was an experiment that didn't help here.
+      !! Pacanowski-Philander (1981) Richardson-number closure.  Shim over the flat
+      !! explicit-shape `vmx_pp81_impl` (an earlier assumed-shape `_impl` cost NVHPC
+      !! descriptor memcpys; explicit-shape dummies do not).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: u_km1, v_km1, u_k, v_k
-      real(wp) :: du_dz, dv_dz, shear2, dz_face
-      real(wp) :: n2, ri, denom, ri_factor
+      integer :: nx, ny, nz
 
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
 
+      call vmx_pp81_impl(nx, ny, nz, this%pp81_nu_bg, this%pp81_kappa_bg, this%shear2_floor, &
+                         this%rho0, this%pp81_alpha, this%pp81_nu0, ms%u_face_x_layer, &
+                         ms%v_face_y_layer, ms%h_layer, ms%rho_layer, this%kv, this%kt)
+   end subroutine vmix_compute_pp81
+
+   pure subroutine vmx_pp81_impl(nx, ny, nz, pp81_nu_bg, pp81_kappa_bg, shear2_floor, rho0, &
+                                 pp81_alpha, pp81_nu0, u_face_x_layer, v_face_y_layer, h_layer, &
+                                 rho_layer, kv, kt)
+      !! Flat explicit-shape impl of `vmix_compute_pp81` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: pp81_nu_bg, pp81_kappa_bg, shear2_floor, rho0, pp81_alpha, pp81_nu0
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz), v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: h_layer(nx, ny, nz), rho_layer(nx, ny, nz)
+      real(wp), intent(inout) :: kv(nx, ny, nz + 1), kt(nx, ny, nz + 1)
+      integer :: i, j, k
+      real(wp) :: u_km1, v_km1, u_k, v_k
+      real(wp) :: du_dz, dv_dz, shear2, dz_face
+      real(wp) :: n2, ri, denom, ri_factor
+
       ! Boundary interfaces: keep them at zero (closed top + bottom).
       do concurrent(j=1:ny, i=1:nx)
-         this%kv(i, j, 1) = 0.0_wp
-         this%kt(i, j, 1) = 0.0_wp
-         this%kv(i, j, nz + 1) = 0.0_wp
-         this%kt(i, j, nz + 1) = 0.0_wp
+         kv(i, j, 1) = 0.0_wp
+         kt(i, j, 1) = 0.0_wp
+         kv(i, j, nz + 1) = 0.0_wp
+         kt(i, j, nz + 1) = 0.0_wp
       end do
 
       ! Interior interfaces k = 2..nz.  Richardson stability factor
@@ -852,31 +863,31 @@ contains
       do concurrent(k=2:nz, j=1:ny, i=1:nx) &
          local(u_km1, v_km1, u_k, v_k, du_dz, dv_dz, &
                shear2, dz_face, n2, ri, denom, ri_factor)
-         u_km1 = 0.5_wp*(ms%u_face_x_layer(i, j, k - 1) + ms%u_face_x_layer(i + 1, j, k - 1))
-         v_km1 = 0.5_wp*(ms%v_face_y_layer(i, j, k - 1) + ms%v_face_y_layer(i, j + 1, k - 1))
-         u_k = 0.5_wp*(ms%u_face_x_layer(i, j, k) + ms%u_face_x_layer(i + 1, j, k))
-         v_k = 0.5_wp*(ms%v_face_y_layer(i, j, k) + ms%v_face_y_layer(i, j + 1, k))
+         u_km1 = 0.5_wp*(u_face_x_layer(i, j, k - 1) + u_face_x_layer(i + 1, j, k - 1))
+         v_km1 = 0.5_wp*(v_face_y_layer(i, j, k - 1) + v_face_y_layer(i, j + 1, k - 1))
+         u_k = 0.5_wp*(u_face_x_layer(i, j, k) + u_face_x_layer(i + 1, j, k))
+         v_k = 0.5_wp*(v_face_y_layer(i, j, k) + v_face_y_layer(i, j + 1, k))
 
-         dz_face = 0.5_wp*(ms%h_layer(i, j, k - 1) + ms%h_layer(i, j, k))
+         dz_face = 0.5_wp*(h_layer(i, j, k - 1) + h_layer(i, j, k))
          if (dz_face <= 0.0_wp) then
-            this%kv(i, j, k) = this%pp81_nu_bg
-            this%kt(i, j, k) = this%pp81_kappa_bg
+            kv(i, j, k) = pp81_nu_bg
+            kt(i, j, k) = pp81_kappa_bg
             cycle
          end if
 
          du_dz = (u_k - u_km1)/dz_face
          dv_dz = (v_k - v_km1)/dz_face
-         shear2 = max(du_dz*du_dz + dv_dz*dv_dz, this%shear2_floor)
+         shear2 = max(du_dz*du_dz + dv_dz*dv_dz, shear2_floor)
 
-         n2 = -GRAVITY*(ms%rho_layer(i, j, k) - ms%rho_layer(i, j, k - 1))/ &
-              (this%rho0*dz_face)
+         n2 = -GRAVITY*(rho_layer(i, j, k) - rho_layer(i, j, k - 1))/ &
+              (rho0*dz_face)
          ri = n2/shear2
-         denom = 1.0_wp + this%pp81_alpha*max(ri, 0.0_wp)
+         denom = 1.0_wp + pp81_alpha*max(ri, 0.0_wp)
          ri_factor = 1.0_wp/(denom*denom)
-         this%kv(i, j, k) = this%pp81_nu_bg + this%pp81_nu0*ri_factor
-         this%kt(i, j, k) = this%pp81_kappa_bg + this%pp81_nu0*ri_factor/denom
+         kv(i, j, k) = pp81_nu_bg + pp81_nu0*ri_factor
+         kt(i, j, k) = pp81_kappa_bg + pp81_nu0*ri_factor/denom
       end do
-   end subroutine vmix_compute_pp81
+   end subroutine vmx_pp81_impl
 
    pure subroutine vmix_apply_kpp_overlay(grid, this, ms, ss, sf)
       !! Host-side shim over `vmix_kpp_overlay_impl`, same signature.  Picks the SW
@@ -956,21 +967,8 @@ contains
       real(wp), intent(in) :: sw_frac(sw_nb)
       real(wp), intent(in) :: sw_kappa(nx_arg, ny_arg, sw_nb)
 
-      integer :: i, j, k, nx, ny, nz, k_sfc
-      real(wp) :: tau_mag, u_star
-      real(wp) :: B_0, wstar3, w_star, w_s
-      real(wp) :: u_ref, v_ref, b_ref, d_centre_ref
-      real(wp) :: u_k, v_k, b_k, d_centre_k, d_running
-      real(wp) :: shear2, ri_bulk, ri_prev, d_prev
-      real(wp) :: delta_d, frac, denom, h_b
-      real(wp) :: sigma, g_shape, kv_kpp, d_face_k
-      real(wp) :: q_T_kin, q_S_kin, gamma_factor
-      real(wp) :: h_b_lagged, wstar3_lagged, w_s_col
-      real(wp) :: delta_b, n_brunt, vt2
-      real(wp) :: q_bl
-      real(wp) :: a_buoy, b_buoy, t_sfc, s_sfc, h_sfc, p_buoy, p_buoy_ref
-      logical :: crossing_found
-      logical :: destabilizing
+      integer :: nx, ny, nz
+      real(wp) :: p_buoy_ref
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -989,10 +987,64 @@ contains
       ! per column to the old host scalar when the fields are constant
       ! (bitwise), spatially varying when data-override fills them.
 
+      call vmx_kpp_impl(nx, ny, nz, sw_nb, sw_src, temp_h, salt_h, sw_active, sw_pen_frac, sw_R, &
+                        sw_zeta1, sw_zeta2, sw_method, sw_chl, sw_frac, sw_kappa, p_buoy_ref, &
+                        this%eos, this%eos%alpha_T, this%eos%beta_S, sf%cp, this%rho0, &
+                        this%c_vt2, this%ri_crit, this%shear2_floor, this%buoyancy_coeffs, &
+                        this%p_top_in_eos, this%cs_nonlocal, ms%h_layer, ms%u_face_x_layer, &
+                        ms%v_face_y_layer, ms%rho_layer, ms%p_top, ss%stress_mag, ss%stress_shelf, &
+                        sf%Q_heat, sf%Q_salt, this%bl_depth, this%b0, this%kv, this%kt, &
+                        this%gamma_t, this%gamma_s)
+   end subroutine vmix_kpp_overlay_impl
+
+   pure subroutine vmx_kpp_impl(nx, ny, nz, sw_nb, sw_src, temp_h, salt_h, sw_active, sw_pen_frac, &
+                                sw_R, sw_zeta1, sw_zeta2, sw_method, sw_chl, sw_frac, sw_kappa, &
+                                p_buoy_ref, eos, alpha_T, beta_S, cp, rho0, c_vt2, ri_crit, &
+                                shear2_floor, buoyancy_coeffs, p_top_in_eos, cs_nonlocal, h_layer, &
+                                u_face_x_layer, v_face_y_layer, rho_layer, p_top, stress_mag, &
+                                stress_shelf, Q_heat, Q_salt, bl_depth, b0, kv, kt, gamma_t, gamma_s)
+      !! Flat explicit-shape impl of `vmix_kpp_overlay_impl` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): Passes 1-2.  `eos` is a flat POD
+      !! (no allocatable component), so it is passed whole.
+      integer, intent(in) :: nx, ny, nz, sw_nb
+      real(wp), intent(in) :: sw_src(nx, ny), temp_h(nx, ny, nz), salt_h(nx, ny, nz)
+      logical, intent(in) :: sw_active
+      real(wp), intent(in) :: sw_pen_frac, sw_R, sw_zeta1, sw_zeta2
+      integer, intent(in) :: sw_method
+      logical, intent(in) :: sw_chl
+      real(wp), intent(in) :: sw_frac(sw_nb), sw_kappa(nx, ny, sw_nb)
+      real(wp), intent(in) :: p_buoy_ref
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: alpha_T, beta_S, cp, rho0, c_vt2, ri_crit, shear2_floor
+      integer, intent(in) :: buoyancy_coeffs
+      logical, intent(in) :: p_top_in_eos
+      real(wp), intent(in) :: cs_nonlocal
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz), rho_layer(nx, ny, nz), p_top(nx, ny)
+      real(wp), intent(in) :: stress_mag(nx, ny), stress_shelf(nx, ny), Q_heat(nx, ny), Q_salt(nx, ny)
+      real(wp), intent(inout) :: bl_depth(nx, ny), b0(nx, ny)
+      real(wp), intent(inout) :: kv(nx, ny, nz + 1), kt(nx, ny, nz + 1)
+      real(wp), intent(inout) :: gamma_t(nx, ny, nz + 1), gamma_s(nx, ny, nz + 1)
+      integer :: i, j, k, k_sfc
+      real(wp) :: tau_mag, u_star
+      real(wp) :: B_0, wstar3, w_star, w_s
+      real(wp) :: u_ref, v_ref, b_ref, d_centre_ref
+      real(wp) :: u_k, v_k, b_k, d_centre_k, d_running
+      real(wp) :: shear2, ri_bulk, ri_prev, d_prev
+      real(wp) :: delta_d, frac, denom, h_b
+      real(wp) :: sigma, g_shape, kv_kpp, d_face_k
+      real(wp) :: q_T_kin, q_S_kin, gamma_factor
+      real(wp) :: h_b_lagged, wstar3_lagged, w_s_col
+      real(wp) :: delta_b, n_brunt, vt2
+      real(wp) :: q_bl
+      real(wp) :: a_buoy, b_buoy, t_sfc, s_sfc, h_sfc, p_buoy
+      logical :: crossing_found
+      logical :: destabilizing
+
       ! Zero γ before re-populating.
       do concurrent(k=1:nz + 1, j=1:ny, i=1:nx)
-         this%gamma_t(i, j, k) = 0.0_wp
-         this%gamma_s(i, j, k) = 0.0_wp
+         gamma_t(i, j, k) = 0.0_wp
+         gamma_s(i, j, k) = 0.0_wp
       end do
 
       ! ---- Pass 1: per-column BL depth ----
@@ -1009,33 +1061,33 @@ contains
          ! layer that has collapsed (h <= H_VANISHED) carries no water, a
          ! zero velocity and the reference density, so it is no surface
          ! reference.  `k_sfc == nz` whenever the top layer is live.
-         k_sfc = rdb_vl_first_live(nx, ny, nz, ms%h_layer, i, j, nz)
-         u_ref = 0.5_wp*(ms%u_face_x_layer(i, j, k_sfc) + ms%u_face_x_layer(i + 1, j, k_sfc))
-         v_ref = 0.5_wp*(ms%v_face_y_layer(i, j, k_sfc) + ms%v_face_y_layer(i, j + 1, k_sfc))
-         b_ref = -GRAVITY*ms%rho_layer(i, j, k_sfc)/this%rho0
-         d_centre_ref = 0.5_wp*ms%h_layer(i, j, k_sfc)
+         k_sfc = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, nz)
+         u_ref = 0.5_wp*(u_face_x_layer(i, j, k_sfc) + u_face_x_layer(i + 1, j, k_sfc))
+         v_ref = 0.5_wp*(v_face_y_layer(i, j, k_sfc) + v_face_y_layer(i, j + 1, k_sfc))
+         b_ref = -GRAVITY*rho_layer(i, j, k_sfc)/rho0
+         d_centre_ref = 0.5_wp*h_layer(i, j, k_sfc)
 
          ! |tau| is `stress_mag + stress_shelf`: under an ice shelf the wind is masked out of `tau`
          ! and the BL is driven by the ice-ocean stress in `stress_shelf`.  The supports are
          ! disjoint, so the sum is the total momentum flux (`stress_shelf` is zero without a
          ! cavity; `x + 0.0` is `x` bit-for-bit).  See `rdb_ocean_surface_stress`.
-         tau_mag = ss%stress_mag(i, j) + ss%stress_shelf(i, j)
-         u_star = sqrt(tau_mag/this%rho0)
-         h_b_lagged = this%bl_depth(i, j)
+         tau_mag = stress_mag(i, j) + stress_shelf(i, j)
+         u_star = sqrt(tau_mag/rho0)
+         h_b_lagged = bl_depth(i, j)
          ! B_0 charges only the SW absorbed inside the (lagged) BL depth:
          !   Q_bl = Q_heat - I0·T(h_b)  (MXL_SW).  Gated on sw_active so
          !   sw_pen_frac=0 keeps the unmodified legacy source line.
          if (sw_active) then
-            q_bl = sf%Q_heat(i, j)
+            q_bl = Q_heat(i, j)
             if (sw_chl) then
                ! Chlorophyll N-band scheme (Manizza et al. 2005): the same
                ! per-column band opacities the deposition kernel uses.
                if (sw_method == KPP_SW_MXL) then
                   q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                         sw_transmission_nb(h_b_lagged, i, j, nx_arg, ny_arg, sw_nb, sw_kappa, sw_frac)
+                         sw_transmission_nb(h_b_lagged, i, j, nx, ny, sw_nb, sw_kappa, sw_frac)
                else if (sw_method == KPP_SW_LV1) then
                   q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                         sw_transmission_nb(ms%h_layer(i, j, k_sfc), i, j, nx_arg, ny_arg, sw_nb, &
+                         sw_transmission_nb(h_layer(i, j, k_sfc), i, j, nx, ny, sw_nb, &
                                             sw_kappa, sw_frac)
                end if
             else if (sw_method == KPP_SW_MXL) then
@@ -1043,13 +1095,13 @@ contains
                       sw_transmission(h_b_lagged, sw_R, sw_zeta1, sw_zeta2)
             else if (sw_method == KPP_SW_LV1) then
                q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                      sw_transmission(ms%h_layer(i, j, k_sfc), sw_R, sw_zeta1, sw_zeta2)
+                      sw_transmission(h_layer(i, j, k_sfc), sw_R, sw_zeta1, sw_zeta2)
             end if
-            q_T_kin = q_bl/(this%rho0*sf%cp)
+            q_T_kin = q_bl/(rho0*cp)
          else
-            q_T_kin = sf%Q_heat(i, j)/(this%rho0*sf%cp)
+            q_T_kin = Q_heat(i, j)/(rho0*cp)
          end if
-         q_S_kin = sf%Q_salt(i, j)/this%rho0
+         q_S_kin = Q_salt(i, j)/rho0
          ! E4 — α/β for B_0.  CONSTANT reproduces the pre-knob line
          ! byte-for-byte (the multiply is on the same two handle members,
          ! via a local, which is an FP no-op); EOS evaluates the ACTIVE
@@ -1058,10 +1110,10 @@ contains
          ! meaningful (T, S), so it keeps the constants rather than
          ! dividing by ~0 — `H_VANISHED` (dynamic-vanish), not
          ! `H_DIV_EPS`, because that is a real skip, not 1/0 armour.
-         a_buoy = this%eos%alpha_T
-         b_buoy = this%eos%beta_S
-         if (this%buoyancy_coeffs == BUOY_COEFFS_EOS) then
-            h_sfc = ms%h_layer(i, j, k_sfc)
+         a_buoy = alpha_T
+         b_buoy = beta_S
+         if (buoyancy_coeffs == BUOY_COEFFS_EOS) then
+            h_sfc = h_layer(i, j, k_sfc)
             ! falls back to the CONSTANT `eos%alpha_T`/`beta_S`, not to a zero
             ! concentration: a vanished surface layer must not hand the
             ! buoyancy flux fresh / 0 degC coefficients.
@@ -1069,12 +1121,12 @@ contains
                t_sfc = temp_h(i, j, k_sfc)
                s_sfc = salt_h(i, j, k_sfc)
                p_buoy = p_buoy_ref
-               if (this%p_top_in_eos) p_buoy = ms%p_top(i, j)
-               call eos_buoyancy_coeffs(this%eos, t_sfc, s_sfc, p_buoy, &
+               if (p_top_in_eos) p_buoy = p_top(i, j)
+               call eos_buoyancy_coeffs(eos, t_sfc, s_sfc, p_buoy, &
                                         a_buoy, b_buoy)
             end if
          end if
-         B_0 = kpp_surface_buoyancy_flux(a_buoy, b_buoy, this%rho0, &
+         B_0 = kpp_surface_buoyancy_flux(a_buoy, b_buoy, rho0, &
                                          q_T_kin, q_S_kin)
          destabilizing = (B_0 < 0.0_wp)
          wstar3_lagged = max(0.0_wp, -B_0)*h_b_lagged
@@ -1088,25 +1140,25 @@ contains
          d_centre_k = d_centre_ref
          do k = k_sfc - 1, 1, -1
             if (.not. crossing_found) then
-               d_centre_k = d_centre_k + 0.5_wp*(ms%h_layer(i, j, k + 1) + ms%h_layer(i, j, k))
-               u_k = 0.5_wp*(ms%u_face_x_layer(i, j, k) + ms%u_face_x_layer(i + 1, j, k))
-               v_k = 0.5_wp*(ms%v_face_y_layer(i, j, k) + ms%v_face_y_layer(i, j + 1, k))
-               b_k = -GRAVITY*ms%rho_layer(i, j, k)/this%rho0
+               d_centre_k = d_centre_k + 0.5_wp*(h_layer(i, j, k + 1) + h_layer(i, j, k))
+               u_k = 0.5_wp*(u_face_x_layer(i, j, k) + u_face_x_layer(i + 1, j, k))
+               v_k = 0.5_wp*(v_face_y_layer(i, j, k) + v_face_y_layer(i, j + 1, k))
+               b_k = -GRAVITY*rho_layer(i, j, k)/rho0
 
                delta_d = d_centre_k - d_centre_ref
                delta_b = b_ref - b_k
 
                n_brunt = sqrt(max(0.0_wp, delta_b/delta_d))
-               vt2 = (this%c_vt2/this%ri_crit)*d_centre_k*n_brunt*w_s_col
+               vt2 = (c_vt2/ri_crit)*d_centre_k*n_brunt*w_s_col
 
                shear2 = max((u_k - u_ref)*(u_k - u_ref) + (v_k - v_ref)*(v_k - v_ref) + vt2, &
-                            this%shear2_floor)
+                            shear2_floor)
                ri_bulk = delta_b*delta_d/shear2
 
-               if (ri_bulk >= this%ri_crit) then
+               if (ri_bulk >= ri_crit) then
                   denom = ri_bulk - ri_prev
                   if (abs(denom) > 1.0e-12_wp) then
-                     frac = (this%ri_crit - ri_prev)/denom
+                     frac = (ri_crit - ri_prev)/denom
                   else
                      frac = 0.5_wp
                   end if
@@ -1122,11 +1174,11 @@ contains
          if (.not. crossing_found) then
             h_b = 0.0_wp
             do k = 1, k_sfc
-               h_b = h_b + ms%h_layer(i, j, k)
+               h_b = h_b + h_layer(i, j, k)
             end do
          end if
 
-         this%bl_depth(i, j) = h_b
+         bl_depth(i, j) = h_b
       end do
 
       ! ---- Pass 2: overlay kv_kpp inside the BL ----
@@ -1137,24 +1189,24 @@ contains
                q_T_kin, q_S_kin, q_bl, &
                a_buoy, b_buoy, t_sfc, s_sfc, h_sfc, p_buoy)
          ! PR-12 dedup + the ice-shelf stress — see Pass 1's comment.
-         k_sfc = rdb_vl_first_live(nx, ny, nz, ms%h_layer, i, j, nz)
-         tau_mag = ss%stress_mag(i, j) + ss%stress_shelf(i, j)
-         u_star = sqrt(tau_mag/this%rho0)
-         h_b = this%bl_depth(i, j)
+         k_sfc = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, nz)
+         tau_mag = stress_mag(i, j) + stress_shelf(i, j)
+         u_star = sqrt(tau_mag/rho0)
+         h_b = bl_depth(i, j)
          ! B_0 charges only the SW absorbed inside the (current) BL depth
          !   Q_bl = Q_heat - I0·T(h_b)  (MXL_SW).  See Pass 1.  Gated on
          !   sw_active so sw_pen_frac=0 keeps the legacy source line.
          if (sw_active) then
-            q_bl = sf%Q_heat(i, j)
+            q_bl = Q_heat(i, j)
             if (sw_chl) then
                ! Chlorophyll N-band scheme (Manizza et al. 2005): the same
                ! per-column band opacities the deposition kernel uses.
                if (sw_method == KPP_SW_MXL) then
                   q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                         sw_transmission_nb(h_b, i, j, nx_arg, ny_arg, sw_nb, sw_kappa, sw_frac)
+                         sw_transmission_nb(h_b, i, j, nx, ny, sw_nb, sw_kappa, sw_frac)
                else if (sw_method == KPP_SW_LV1) then
                   q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                         sw_transmission_nb(ms%h_layer(i, j, k_sfc), i, j, nx_arg, ny_arg, sw_nb, &
+                         sw_transmission_nb(h_layer(i, j, k_sfc), i, j, nx, ny, sw_nb, &
                                             sw_kappa, sw_frac)
                end if
             else if (sw_method == KPP_SW_MXL) then
@@ -1162,18 +1214,18 @@ contains
                       sw_transmission(h_b, sw_R, sw_zeta1, sw_zeta2)
             else if (sw_method == KPP_SW_LV1) then
                q_bl = q_bl - sw_pen_frac*sw_src(i, j)* &
-                      sw_transmission(ms%h_layer(i, j, k_sfc), sw_R, sw_zeta1, sw_zeta2)
+                      sw_transmission(h_layer(i, j, k_sfc), sw_R, sw_zeta1, sw_zeta2)
             end if
-            q_T_kin = q_bl/(this%rho0*sf%cp)
+            q_T_kin = q_bl/(rho0*cp)
          else
-            q_T_kin = sf%Q_heat(i, j)/(this%rho0*sf%cp)
+            q_T_kin = Q_heat(i, j)/(rho0*cp)
          end if
-         q_S_kin = sf%Q_salt(i, j)/this%rho0
+         q_S_kin = Q_salt(i, j)/rho0
          ! E4 — same α/β selection as pass 1; see its comment block.
-         a_buoy = this%eos%alpha_T
-         b_buoy = this%eos%beta_S
-         if (this%buoyancy_coeffs == BUOY_COEFFS_EOS) then
-            h_sfc = ms%h_layer(i, j, k_sfc)
+         a_buoy = alpha_T
+         b_buoy = beta_S
+         if (buoyancy_coeffs == BUOY_COEFFS_EOS) then
+            h_sfc = h_layer(i, j, k_sfc)
             ! falls back to the CONSTANT `eos%alpha_T`/`beta_S`, not to a zero
             ! concentration: a vanished surface layer must not hand the
             ! buoyancy flux fresh / 0 degC coefficients.
@@ -1181,14 +1233,14 @@ contains
                t_sfc = temp_h(i, j, k_sfc)
                s_sfc = salt_h(i, j, k_sfc)
                p_buoy = p_buoy_ref
-               if (this%p_top_in_eos) p_buoy = ms%p_top(i, j)
-               call eos_buoyancy_coeffs(this%eos, t_sfc, s_sfc, p_buoy, &
+               if (p_top_in_eos) p_buoy = p_top(i, j)
+               call eos_buoyancy_coeffs(eos, t_sfc, s_sfc, p_buoy, &
                                         a_buoy, b_buoy)
             end if
          end if
-         B_0 = kpp_surface_buoyancy_flux(a_buoy, b_buoy, this%rho0, &
+         B_0 = kpp_surface_buoyancy_flux(a_buoy, b_buoy, rho0, &
                                          q_T_kin, q_S_kin)
-         this%b0(i, j) = B_0
+         b0(i, j) = B_0
          destabilizing = (B_0 < 0.0_wp)
          wstar3 = max(0.0_wp, -B_0)*h_b
          w_star = rdb_sm_cbrt(wstar3)
@@ -1200,24 +1252,24 @@ contains
             ! interfaces above a collapsed top layer stay untouched, so the
             ! non-local flux closes at the live surface layer's top.
             do k = k_sfc, 1, -1
-               d_running = d_running + ms%h_layer(i, j, k)
+               d_running = d_running + h_layer(i, j, k)
                d_face_k = d_running
                if (k > 1 .and. d_face_k < h_b) then
                   sigma = d_face_k/h_b
                   g_shape = sigma*(1.0_wp - sigma)*(1.0_wp - sigma)
                   kv_kpp = h_b*w_s*g_shape
-                  this%kv(i, j, k) = max(this%kv(i, j, k), kv_kpp)
-                  this%kt(i, j, k) = max(this%kt(i, j, k), kv_kpp)
+                  kv(i, j, k) = max(kv(i, j, k), kv_kpp)
+                  kt(i, j, k) = max(kt(i, j, k), kv_kpp)
                   if (destabilizing) then
-                     gamma_factor = this%cs_nonlocal*g_shape
-                     this%gamma_t(i, j, k) = gamma_factor*q_T_kin
-                     this%gamma_s(i, j, k) = gamma_factor*q_S_kin
+                     gamma_factor = cs_nonlocal*g_shape
+                     gamma_t(i, j, k) = gamma_factor*q_T_kin
+                     gamma_s(i, j, k) = gamma_factor*q_S_kin
                   end if
                end if
             end do
          end if
       end do
-   end subroutine vmix_kpp_overlay_impl
+   end subroutine vmx_kpp_impl
 
    pure function kpp_surface_buoyancy_flux(alpha_T, beta_S, rho0, q_T_kin, q_S_kin) &
       result(b0)
@@ -1300,8 +1352,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
 
-      integer :: i, j, k, nx, ny, nz, it_T, it_S, it_ps
-      real(wp) :: f_up, f_dn
+      integer :: nx, ny, nz, it_T, it_S, it_ps
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -1311,46 +1362,42 @@ contains
       it_ps = ms%idx_pseudo_salt
 
       if (it_T > 0) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx) local(f_up, f_dn)
-            f_up = 0.0_wp
-            f_dn = 0.0_wp
-            if (k < nz) f_up = nonlocal_face_flux(this%gamma_t(i, j, k + 1), &
-                                                  ms%h_layer(i, j, k), ms%h_layer(i, j, k + 1))
-            if (k > 1) f_dn = nonlocal_face_flux(this%gamma_t(i, j, k), &
-                                                 ms%h_layer(i, j, k - 1), ms%h_layer(i, j, k))
-            ms%tracers(it_T)%c(i, j, k) = rdb_conc_add_source(ms%tracers(it_T)%c(i, j, k), ms%h_layer(i, j, k), &
-                                                              dt*(f_up - f_dn))
-         end do
+         call vmx_nonlocal_impl(nx, ny, nz, dt, this%gamma_t, ms%h_layer, ms%tracers(it_T)%c)
       end if
       if (it_S > 0) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx) local(f_up, f_dn)
-            f_up = 0.0_wp
-            f_dn = 0.0_wp
-            if (k < nz) f_up = nonlocal_face_flux(this%gamma_s(i, j, k + 1), &
-                                                  ms%h_layer(i, j, k), ms%h_layer(i, j, k + 1))
-            if (k > 1) f_dn = nonlocal_face_flux(this%gamma_s(i, j, k), &
-                                                 ms%h_layer(i, j, k - 1), ms%h_layer(i, j, k))
-            ms%tracers(it_S)%c(i, j, k) = rdb_conc_add_source(ms%tracers(it_S)%c(i, j, k), ms%h_layer(i, j, k), &
-                                                              dt*(f_up - f_dn))
-         end do
+         call vmx_nonlocal_impl(nx, ny, nz, dt, this%gamma_s, ms%h_layer, ms%tracers(it_S)%c)
       end if
       ! Pseudo-salt mirror: identical gamma_s expression, identical dt and
       ! identical face closure (§5.4.2) — `it_ps` is a HOST scalar hoisted
       ! above, exactly like `it_T`/`it_S`, so this is legal inside
       ! `do concurrent`.
       if (it_ps > 0) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx) local(f_up, f_dn)
-            f_up = 0.0_wp
-            f_dn = 0.0_wp
-            if (k < nz) f_up = nonlocal_face_flux(this%gamma_s(i, j, k + 1), &
-                                                  ms%h_layer(i, j, k), ms%h_layer(i, j, k + 1))
-            if (k > 1) f_dn = nonlocal_face_flux(this%gamma_s(i, j, k), &
-                                                 ms%h_layer(i, j, k - 1), ms%h_layer(i, j, k))
-            ms%tracers(it_ps)%c(i, j, k) = rdb_conc_add_source(ms%tracers(it_ps)%c(i, j, k), ms%h_layer(i, j, k), &
-                                                               dt*(f_up - f_dn))
-         end do
+         call vmx_nonlocal_impl(nx, ny, nz, dt, this%gamma_s, ms%h_layer, ms%tracers(it_ps)%c)
       end if
    end subroutine vmix_apply_nonlocal_tendencies
+
+   pure subroutine vmx_nonlocal_impl(nx, ny, nz, dt, gamma, h_layer, c)
+      !! Flat explicit-shape impl of `vmix_apply_nonlocal_tendencies` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): one tracer `c` with its
+      !! interface flux `gamma` (`gamma_t` for T, `gamma_s` for S and the pseudo-salt mirror).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: gamma(nx, ny, nz + 1), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: c(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: f_up, f_dn
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(f_up, f_dn)
+         f_up = 0.0_wp
+         f_dn = 0.0_wp
+         if (k < nz) f_up = nonlocal_face_flux(gamma(i, j, k + 1), &
+                                               h_layer(i, j, k), h_layer(i, j, k + 1))
+         if (k > 1) f_dn = nonlocal_face_flux(gamma(i, j, k), &
+                                              h_layer(i, j, k - 1), h_layer(i, j, k))
+         c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), &
+                                                           dt*(f_up - f_dn))
+      end do
+   end subroutine vmx_nonlocal_impl
 
    pure function nonlocal_face_flux(gamma, h_below, h_above) result(flux)
       !$acc routine seq
@@ -1383,8 +1430,8 @@ contains
       type(ocean_vmix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: kv_extra, hmix, z, dz_min_safe, hmix_sq
+      integer :: nx, ny, nz
+      real(wp) :: hmix, dz_min_safe, hmix_sq
 
       if (this%kv_ml_invz2 <= 0.0_wp) return
       if (this%hmix_fixed <= 0.0_wp) return
@@ -1403,16 +1450,30 @@ contains
       ! Interior interfaces: k = nz (surface-most) down to k = 2.
       ! The depth of interface k below the surface is the cumulative
       ! thickness of layers nz, nz-1, ..., k.
+      call vmx_kv_ml_invz2_impl(nx, ny, nz, this%kv_ml_invz2, hmix, hmix_sq, dz_min_safe, ms%h_layer, &
+                                this%kv)
+   end subroutine vmix_add_kv_ml_invz2
+
+   pure subroutine vmx_kv_ml_invz2_impl(nx, ny, nz, kv_ml_invz2, hmix, hmix_sq, dz_min_safe, h_layer, kv)
+      !! Flat explicit-shape impl of `vmix_add_kv_ml_invz2` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: kv_ml_invz2, hmix, hmix_sq, dz_min_safe
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: kv(nx, ny, nz + 1)
+      integer :: i, j, k
+      real(wp) :: kv_extra, z
+
       do concurrent(j=1:ny, i=1:nx) local(k, z, kv_extra)
          z = 0.0_wp
          do k = nz, 2, -1
-            z = z + ms%h_layer(i, j, k)
+            z = z + h_layer(i, j, k)
             if (z >= hmix) exit
-            kv_extra = this%kv_ml_invz2*hmix_sq/(max(z, dz_min_safe)**2)
-            this%kv(i, j, k) = this%kv(i, j, k) + kv_extra
+            kv_extra = kv_ml_invz2*hmix_sq/(max(z, dz_min_safe)**2)
+            kv(i, j, k) = kv(i, j, k) + kv_extra
          end do
       end do
-   end subroutine vmix_add_kv_ml_invz2
+   end subroutine vmx_kv_ml_invz2_impl
 
    pure subroutine vmix_apply_convection(grid, this, ms, bl_depth)
       !! Brunt-Vaisala-triggered convective adjustment -- a CONTRIBUTOR
