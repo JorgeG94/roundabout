@@ -1,34 +1,27 @@
 module rdb_lazy_fill
    !! Fill an array with a constant WITHOUT touching its host pages on the offload build.
    !!
-   !! Under `mem:separate` every device array has a host twin (OpenACC finds the device copy by the
-   !! host address).  `allocate(a, source=0)` followed by `enter data copyin(a)` WRITES every host
-   !! page, so the twin becomes resident host memory although the host never reads it again: that
-   !! is most of the ~1.7 KB per cell of host RSS the 0.25-degree case grew during setup.  Linux
-   !! commits an anonymous page only on its first write, so a twin that is allocated without
-   !! `source=` and mapped with `create` costs address space only.
+   !! Under `mem:separate` every device array has a host twin.  `allocate(a, source=0)` plus
+   !! `enter data copyin(a)` WRITES every host page, so the twin becomes resident host memory the
+   !! host never reads (most of the ~1.7 KB/cell of host RSS the 0.25-degree case grew in setup).
+   !! Linux commits an anonymous page only on its first write, so a twin allocated without
+   !! `source=` and mapped with `create` costs address space only.  The pair below gives exactly
+   !! the old contents on either build:
    !!
-   !! The pair below gives exactly the old contents on either build:
+   !!   * `alloc_fill(a, v)` after `allocate(a)`: fills the HOST array on a build that does not
+   !!     offload (the host copy IS the array); a no-op on the offload build.
+   !!   * `device_fill(a, v)` after `!$acc enter data create(a)`: fills the DEVICE copy on the
+   !!     offload build; a no-op otherwise.
    !!
-   !!   * `alloc_fill(a, v)`, right after `allocate(a)` (no `source=`): fills the HOST array on a
-   !!     build that does not offload, where the host copy IS the array; a no-op on the offload build.
-   !!   * `device_fill(a, v)`, right after `!$acc enter data create(a)`: fills the DEVICE copy on the
-   !!     offload build (a `do concurrent` over the present array); a no-op otherwise.
+   !! "Offload build" is `RDB_GPU_OFFLOAD`, NOT `_OPENACC`: the OpenMP-offload builds (NVHPC
+   !! `-mp=gpu`, Flang `--offload-arch`, ifx `spir64`) lack `_OPENACC` but map `create` as
+   !! `map(alloc:)`, and NVHPC `-acc=multicore` defines `_OPENACC` but shares one copy.
    !!
-   !! "Offload build" is `RDB_GPU_OFFLOAD` (cmake/compiler_flags.cmake), NOT `_OPENACC`: the OpenMP
-   !! offload builds (NVHPC `-stdpar=gpu -mp=gpu`, LLVM Flang `--offload-arch`, ifx `spir64`) do not
-   !! define `_OPENACC`, yet the `!$acc` -> `!$omp` translation turns `create` into `map(alloc:)`, so
-   !! they need the device fill; and NVHPC `-acc=multicore` defines `_OPENACC` but shares one copy,
-   !! so it needs the host fill (an array no `enter_data` ever maps is still initialised there).
-   !!
-   !! So the device starts from the values `source=` + `copyin` gave it, bit for bit, and the host
-   !! twin stays untouched.  Use it only for arrays the HOST never reads or writes between the
-   !! allocation and the device fill, and never reads afterwards except through `!$acc update self`
-   !! (which repopulates just those pages).  Arrays set on the host at setup (initial conditions,
-   !! metrics, file reads) keep `source=` + `copyin`.
-   !!
-   !! The fills take the array as a flat explicit-shape dummy (sequence association with a whole,
-   !! contiguous allocatable), so one routine serves every rank.
+   !! Use it only for arrays the HOST never reads or writes between allocation and device fill,
+   !! and reads afterwards only through `!$acc update self`.  Arrays set on the host at setup
+   !! (initial conditions, metrics, file reads) keep `source=` + `copyin`.  The fills take a flat
+   !! explicit-shape dummy (sequence association with a whole contiguous allocatable), so one
+   !! routine serves every rank.
    use rdb_constants, only: wp
    implicit none
    private
