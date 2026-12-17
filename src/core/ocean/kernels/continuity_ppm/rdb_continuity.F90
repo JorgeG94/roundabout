@@ -2136,9 +2136,9 @@ contains
                if (allocated(bc%west%clamped_tracer)) then
                   if (it <= size(bc%west%clamped_tracer)) then
                      clamped_tr = bc%west%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, i=1:grid%nghost)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  1, grid%nghost, 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2146,10 +2146,9 @@ contains
                if (allocated(bc%east%clamped_tracer)) then
                   if (it <= size(bc%east%clamped_tracer)) then
                      clamped_tr = bc%east%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, &
-                                   i=grid%nghost + grid%nx_phys + 1:grid%nx_total)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  grid%nghost + grid%nx_phys + 1, grid%nx_total, 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2235,9 +2234,9 @@ contains
                if (allocated(bc%south%clamped_tracer)) then
                   if (it <= size(bc%south%clamped_tracer)) then
                      clamped_tr = bc%south%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, j=1:grid%nghost)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  1, grid%nx_total, 1, grid%nghost, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2245,10 +2244,9 @@ contains
                if (allocated(bc%north%clamped_tracer)) then
                   if (it <= size(bc%north%clamped_tracer)) then
                      clamped_tr = bc%north%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, &
-                                   j=grid%nghost + grid%ny_phys + 1:grid%ny_total)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  1, grid%nx_total, grid%nghost + grid%ny_phys + 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -5656,5 +5654,19 @@ contains
    end function continuity_bytes
 
 #include "rdb_tracer_conc.inc"
+
+   pure subroutine clamp_tracer_block_impl(nxt, nyt, nzt, c, i0, i1, j0, j1, nz, v)
+      !! Set `c(i0:i1, j0:j1, 1:nz) = v`: the clamped-OBC ghost-strip fill.
+      !! Flat explicit-shape impl: written inline over `ms%tracers(it)%c`,
+      !! the `do concurrent` crashed ifx 2026.1's spir64 offload (ICE #5633).
+      integer, intent(in) :: nxt, nyt, nzt, i0, i1, j0, j1, nz
+      real(wp), intent(inout) :: c(nxt, nyt, nzt)
+      real(wp), intent(in) :: v
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=j0:j1, i=i0:i1)
+         c(i, j, k) = v
+      end do
+   end subroutine clamp_tracer_block_impl
 
 end module rdb_continuity
