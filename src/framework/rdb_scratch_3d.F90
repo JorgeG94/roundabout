@@ -122,28 +122,22 @@ contains
 
    subroutine scratch_3d_buffer_enter_data_impl(this)
       !! Attach the scratch payload to the device: zeroed there (`create` + `device_fill`) by
-      !! default, or the HOST payload (`copyin`) for a buffer that called `keep_host_payload`, i.e.
-      !! zero on a cold start or whatever a warm-restart read restored before the map.  The zero is a
-      !! contract: a consumer whose producer was SKIPPED this step must read zero on a cold start on
-      !! every toolchain.  `type(...)` (not `class`) dummy on purpose:
-      !! a by-reference non-polymorphic dummy aliases the heap object, so `copyin(this%data)`
-      !! attaches against a heap base (no polymorphic stack box for AMD to reject).
-      !!
-      !! No-op when the payload was never allocated: slots may GATE a buffer's `init` on a runtime
-      !! knob (see `ocean_pressure_force_t%scratch_gated`) and still call this unconditionally, and
-      !! mapping an unallocated allocatable is not defined.
+      !! default, or the HOST payload (`copyin`) for a buffer that called `keep_host_payload`
+      !! (zero on a cold start, or what a warm-restart read restored before the map).  The zero is
+      !! a contract: a consumer whose producer was SKIPPED this step must read zero.  `type(...)`
+      !! (not `class`) on purpose: a by-reference non-polymorphic dummy aliases the heap object,
+      !! so `copyin(this%data)` attaches against a heap base (no polymorphic stack box for AMD).
+      !! No-op when the payload was never allocated: a slot may GATE a buffer's `init` on a
+      !! runtime knob (`ocean_pressure_force_t%scratch_gated`) and still call this, and mapping an
+      !! unallocated allocatable is not defined.
       type(scratch_3d_buffer_t), intent(inout) :: this
       if (.not. allocated(this%data)) return
-      ! The device copy must start at ZERO: a producer may be SKIPPED for a step and leave its
-      ! buffer to be read as "what the previous step produced" (MOM6's predictor does this with
-      ! `diffu`; `split_scheme = "pred_corr"` skips the viscous recompute in stage 1), and on step 1
-      ! there is no previous producer; a bare `create` on `-gpu=...,mem:separate` returns allocator
-      ! leftovers.  Two ways to get it:
-      !   * restart state (`keep_host_payload`: `hvisc_du_visc`/`hvisc_dv_visc` in
-      !     `ocean_state_build_restart_registry`, restored on the host BEFORE the map): `copyin` of
-      !     the host payload -- zero on a cold start, the restored value on a warm one;
-      !   * every other buffer: `create` + a device-side zero fill (`rdb_lazy_fill`), so the host
-      !     twin is never touched and costs no resident host memory.
+      ! The device copy must start at ZERO: a producer may be SKIPPED for a step (MOM6's
+      ! predictor reuses `diffu`; `pred_corr` skips the viscous recompute in stage 1), and on step 1
+      ! there is no previous producer, while a bare `create` returns allocator leftovers.  Two ways:
+      !   * restart state (`keep_host_payload`: `hvisc_du_visc`/`dv_visc`, restored on the host
+      !     before the map): `copyin` of the host payload, zero cold or the restored value warm;
+      !   * every other buffer: `create` + a device zero fill (`rdb_lazy_fill`), host twin untouched.
       ! Both give the device the same values as the old `source = 0` + `copyin`.
       if (this%host_payload) then
          !$acc enter data copyin(this%data)
