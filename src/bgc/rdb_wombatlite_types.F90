@@ -1,4 +1,4 @@
-!! WOMBAT-lite slot type: the index handles of the 13 biogeochemical tracers.
+!! WOMBAT-lite slot type: the index handles of the 13 tracers, the parameter bundle, the source workspace.
 module rdb_wombatlite_types
    !! The `ocean_wombatlite_t` slot of `ocean_state_t`. WOMBAT-lite (Buchanan et al., 2025,
    !! WOMBAT-lite model description) carries 13 prognostic tracers in mol kg-1: nitrate, phytoplankton
@@ -10,21 +10,39 @@ module rdb_wombatlite_types
    !! holds only their registry positions, so a kernel indexes `tracers(wl%idx(WL_NO3))` and never
    !! looks a tracer up by name.
    !!
-   !! No device data: the slot is a handful of host integers, so there is no `enter_data` /
-   !! `exit_data` term and `bytes` is 0. The sediment pools (2-D, restart state) arrive with the
-   !! sinking kernel, which is their first writer; that change adds the arrays together with their
-   !! device mapping, restart registration and `bytes` terms (gated on `enable`, per the memory
-   !! gating contract in `docs/codebase/CONTRACTS.md`).
+   !! Device data exists only with `sources` on (`[ocean.wombatlite] sources`): the light and
+   !! carbonate work fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`,
+   !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`). They are
+   !! scratch recomputed at the start of every source call, not restart state. With `sources` off
+   !! the slot is a handful of host integers and `bytes` is 0. The sediment pools (2-D, restart
+   !! state) arrive with the sinking kernel, which is their first writer.
+   !!
+   !! `wl_params_t` is the biological parameter bundle (the OM3 values come from `wl_params_default`):
+   !! a flat POD with no allocatable component and no default initialisers, passed by value to the
+   !! kernels, never built in device code.
+   !!
+   !! Provenance: the parameter values are adapted from WOMBAT-lite (Buchanan et
+   !! al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 
    public :: ocean_wombatlite_t
+   public :: wl_params_t
+   public :: wl_params_default
    public :: WL_NTRACER
    public :: WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE
    public :: WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
    public :: WL_NAME, WL_LONG_NAME, WL_UNITS
+   public :: WL_NAN
 
+   real(wp), parameter :: WL_NAN = transfer(9221120237041090560_int64, 1.0_wp)
+      !! Quiet NaN (bits 7FF8...), built without `ieee_value` so it is legal in device code. The
+      !! kernels write it into a cell whose inputs are not finite, so a failure surfaces in the
+      !! model's own non-finite check instead of being laundered by a `max`/`min` under `-fast`.
    integer, parameter :: WL_NTRACER = 13
       !! Number of WOMBAT-lite prognostic tracers.
    integer, parameter :: WL_NO3 = 1
@@ -67,6 +85,116 @@ module rdb_wombatlite_types
    character(len=8), parameter :: WL_UNITS = "mol kg-1"
       !! Units of every tracer (molality; biomass in carbon units).
 
+   type :: wl_params_t
+      !! WOMBAT-lite biological parameters (rates in s-1, concentrations as noted) and process
+      !! switches: the values `wl_params_default` sets are the values the ACCESS-OM3 reference configuration runs
+      !! (Buchanan et al., 2025, model description, "Parameter set and default values"; the two
+      !! entries that table lacks, `Rho_0` and `dt_npzd`, are the reference configuration's).
+      !! Plain scalars only, NO default initialisers (safe `intent(in)` / by-value into device
+      !! code, as `ice_params_t`): the OM3 values are set by `wl_params_default`.
+      real(wp) :: Rho_0
+         !! Reference density (kg m-3) converting mol kg-1 to mmol m-3 inside the biology. OM3
+         !! parity (the description's table does not list it).
+      real(wp) :: dt_npzd
+         !! Ecosystem sub-step (s): `nint(dt/dt_npzd)` sub-steps per source call (>= 1).
+      real(wp) :: alphabio
+         !! Initial slope of the photosynthesis-irradiance curve.
+      real(wp) :: abioa
+         !! Autotrophic growth rate at 0 degC (s-1).
+      real(wp) :: bbioa
+         !! Eppley base of autotrophic growth.
+      real(wp) :: bbioh
+         !! Eppley base of heterotrophic rates.
+      real(wp) :: phykn
+         !! Phytoplankton nitrate half-saturation (mmol m-3), before the size factor.
+      real(wp) :: phykf
+         !! Phytoplankton dissolved-iron half-saturation (umol m-3), before the size factor.
+      real(wp) :: phyminqc
+         !! Minimum chlorophyll:carbon (mg mg-1).
+      real(wp) :: phymaxqc
+         !! Maximum chlorophyll:carbon (mg mg-1).
+      real(wp) :: phytauqc
+         !! Chlorophyll:carbon relaxation time (s).
+      real(wp) :: phyoptqf
+         !! Optimal Fe:C quota (mol mol-1).
+      real(wp) :: phymaxqf
+         !! Maximum Fe:C quota (mol mol-1).
+      real(wp) :: phylmor
+         !! Linear phytoplankton mortality (s-1).
+      real(wp) :: phyqmor
+         !! Quadratic phytoplankton mortality (m3 mmol-1 s-1).
+      real(wp) :: phybiot
+         !! Phytoplankton biomass above which the size factor grows (mmol m-3).
+      real(wp) :: alphabio_tri
+         !! Nitrogen-fixer initial slope.
+      real(wp) :: trikf
+         !! Nitrogen-fixer iron half-saturation (umol m-3).
+      real(wp) :: trichlc
+         !! Nitrogen-fixer chlorophyll:carbon.
+      real(wp) :: trin2c
+         !! Nitrogen-fixer N:C.
+      real(wp) :: zooCingest
+         !! Zooplankton carbon ingestion efficiency.
+      real(wp) :: zooCassim
+         !! Zooplankton carbon assimilation efficiency.
+      real(wp) :: zooFeingest
+         !! Zooplankton iron ingestion efficiency.
+      real(wp) :: zooFeassim
+         !! Zooplankton iron assimilation efficiency.
+      real(wp) :: fgutdiss
+         !! Fraction of gut CaCO3 that dissolves.
+      real(wp) :: zookz
+         !! Zooplankton mortality half-saturation (mmol m-3).
+      real(wp) :: zoogmax
+         !! Maximum grazing rate at 0 degC (s-1).
+      real(wp) :: zooepsphy
+         !! Phytoplankton prey capture coefficient (m3 mmol-1 s-1).
+      real(wp) :: zooepsdet
+         !! Detritus prey capture coefficient (m3 mmol-1 s-1).
+      real(wp) :: zoopreyswitch
+         !! Prey-switching exponent (Gentleman et al., 2003).
+      real(wp) :: zprefphy
+         !! Phytoplankton preference.
+      real(wp) :: zprefdet
+         !! Detritus preference.
+      real(wp) :: zoolmor
+         !! Linear zooplankton mortality (s-1).
+      real(wp) :: zooqmor
+         !! Quadratic zooplankton mortality (m3 mmol-1 s-1).
+      real(wp) :: detlrem
+         !! Detritus remineralisation rate at 0 degC (s-1).
+      real(wp) :: caco3lrem
+         !! Static-CaCO3 dissolution rate (s-1), used when `do_caco3_dynamics` is off.
+      real(wp) :: f_inorg
+         !! Base PIC:POC production ratio.
+      real(wp) :: disscal
+         !! Calcite dissolution rate (s-1).
+      real(wp) :: dissara
+         !! Aragonite dissolution rate (s-1).
+      real(wp) :: dissdet
+         !! Detritus-driven (microenvironment) dissolution coefficient.
+      real(wp) :: ligW
+         !! Weak-ligand concentration (umol m-3).
+      real(wp) :: ligS
+         !! Strong-ligand concentration (umol m-3).
+      real(wp) :: dfefloor
+         !! Dissolved-iron floor (umol m-3) in columns deeper than 200 m.
+      real(wp) :: kscav_dfe
+         !! Particle scavenging rate of iron (m3 mmol-1 s-1).
+      real(wp) :: kcoag_dfe
+         !! Colloid coagulation rate of iron.
+      real(wp) :: kagg_col
+         !! Colloid aggregation rate.
+      real(wp) :: kagg_kcol
+         !! Colloid aggregation half-saturation (umol m-3).
+      logical :: do_caco3_dynamics
+         !! `[ocean.wombatlite] do_caco3_dynamics`: dynamic CaCO3 production and dissolution.
+      logical :: do_colloidal_shunt
+         !! `[ocean.wombatlite] do_colloidal_shunt`: the iron colloid pool and coagulation.
+      logical :: do_nitrogen_fixation
+         !! `[ocean.wombatlite] do_nitrogen_fixation`: implicit N fixation.
+   end type wl_params_t
+
    type :: ocean_wombatlite_t
       !! Registry positions of the WOMBAT-lite tracers.
       logical :: enable = .false.
@@ -75,33 +203,191 @@ module rdb_wombatlite_types
       integer :: idx(WL_NTRACER) = 0
          !! `idx(WL_NO3)` ... `idx(WL_PCHL)`: position of each tracer in `multilayer%tracers(:)`.
          !! 0 = not registered.
+      logical :: sources = .false.
+         !! `[ocean.wombatlite] sources`: the light + ecosystem source step. Latched from the config
+         !! before `ocean_state_t%init`, which allocates the work fields only when it is set.
+      logical :: convert_ts = .false.
+         !! The carbonate chemistry gets T/S converted (TEOS-10 CT -> potential temperature, SA ->
+         !! practical salinity): `carbonate_ts = "convert"` AND `[ocean.eos] ts_convention =
+         !! "cons_abs"`. Otherwise (OM3 parity) the model's T/S go in as they are.
+      type(wl_params_t) :: p
+         !! Biological parameters and process switches (set by `wl_params_default`; latched from the config before `init`).
+      integer :: n_source_calls = 0
+         !! Diagnostic counter: source calls so far (one per thermo interval).
+      real(wp), allocatable :: zw(:, :, :)
+         !! Depth of the lower interface of each live layer (m, from the surface).
+      real(wp), allocatable :: radbio(:, :, :)
+         !! Layer-mean visible PAR (W m-2), from the start-of-call pools.
+      real(wp), allocatable :: radmld(:, :, :)
+         !! Mixed-layer-mean PAR (W m-2) (the layer's own PAR below the mixed layer).
+      real(wp), allocatable :: htotal(:, :, :)
+         !! Total-scale [H+] (mol kg-1) of the start-of-call carbonate solve.
+      real(wp), allocatable :: co3(:, :, :)
+         !! Carbonate ion (mol kg-1).
+      real(wp), allocatable :: co2s(:, :, :)
+         !! CO2* (mol kg-1).
+      real(wp), allocatable :: omega_c(:, :, :)
+         !! Calcite saturation state.
+      real(wp), allocatable :: omega_a(:, :, :)
+         !! Aragonite saturation state.
+      real(wp), allocatable :: par0(:, :)
+         !! Visible PAR entering the ocean (W m-2) of this call: `SW_VIS_FRAC * sw_net`, 0 when the
+         !! model has no shortwave component (dark).
+      real(wp), allocatable :: hbl(:, :)
+         !! Boundary-layer depth (m) of this call: the EPBL depth, else the KPP depth, else 0.
+      real(wp), allocatable :: zeuphot(:, :)
+         !! Euphotic depth (m): lower interface of the deepest layer whose mid-point PAR exceeds 1 % of
+         !! the surface PAR and 0.01 W m-2.
    contains
       procedure :: init => wombatlite_init
+      procedure :: alloc => wombatlite_alloc
+      procedure :: enter_data => wombatlite_enter_data
+      procedure :: exit_data => wombatlite_exit_data
       procedure :: destroy => wombatlite_destroy
       procedure :: bytes => wombatlite_bytes
    end type ocean_wombatlite_t
 
 contains
 
+   pure function wl_params_default() result(p)
+      !! The OM3 parameter set and process switches (the values documented at each component of
+      !! `wl_params_t`), all three process switches on. Host-side constructor: the bundle itself
+      !! carries no default initialisers.
+      type(wl_params_t) :: p
+
+      p%Rho_0 = 1035.0_wp
+      p%dt_npzd = 900.0_wp
+      p%alphabio = 3.0_wp
+      p%abioa = 1.0_wp/86400.0_wp
+      p%bbioa = 1.070_wp
+      p%bbioh = 1.072_wp
+      p%phykn = 2.0_wp
+      p%phykf = 1.0_wp
+      p%phyminqc = 0.004_wp
+      p%phymaxqc = 0.030_wp
+      p%phytauqc = 86400.0_wp
+      p%phyoptqf = 10.0e-6_wp
+      p%phymaxqf = 50.0e-6_wp
+      p%phylmor = 0.0035_wp/86400.0_wp
+      p%phyqmor = 0.05_wp/86400.0_wp
+      p%phybiot = 0.6_wp
+      p%alphabio_tri = 1.8_wp
+      p%trikf = 0.125_wp
+      p%trichlc = 0.01_wp
+      p%trin2c = 50.0_wp/300.0_wp
+      p%zooCingest = 0.86_wp
+      p%zooCassim = 0.40_wp
+      p%zooFeingest = 0.20_wp
+      p%zooFeassim = 0.86_wp
+      p%fgutdiss = 0.75_wp
+      p%zookz = 0.25_wp
+      p%zoogmax = 3.3_wp/86400.0_wp
+      p%zooepsphy = 0.30_wp/86400.0_wp
+      p%zooepsdet = 1.0_wp/86400.0_wp
+      p%zoopreyswitch = 1.8_wp
+      p%zprefphy = 1.0_wp
+      p%zprefdet = 1.0_wp
+      p%zoolmor = 0.001_wp/86400.0_wp
+      p%zooqmor = 0.8_wp/86400.0_wp
+      p%detlrem = 0.3_wp/86400.0_wp
+      p%caco3lrem = 0.01_wp/86400.0_wp
+      p%f_inorg = 0.045_wp
+      p%disscal = 0.10_wp/86400.0_wp
+      p%dissara = 0.10_wp/86400.0_wp
+      p%dissdet = 0.2_wp
+      p%ligW = 1.7_wp
+      p%ligS = 0.4_wp
+      p%dfefloor = 0.05_wp
+      p%kscav_dfe = 0.01_wp/86400.0_wp
+      p%kcoag_dfe = 1.0e-7_wp/86400.0_wp
+      p%kagg_col = 0.1_wp/86400.0_wp
+      p%kagg_kcol = 2.0_wp
+      p%do_caco3_dynamics = .true.
+      p%do_colloidal_shunt = .true.
+      p%do_nitrogen_fixation = .true.
+   end function wl_params_default
+
    pure subroutine wombatlite_init(this)
-      !! Reset the handles (no tracer registered). `enable` is left as latched.
+      !! Reset the handles (no tracer registered). `enable`, `sources` and the parameters are left
+      !! as latched.
       class(ocean_wombatlite_t), intent(inout) :: this
       this%idx = 0
+      this%n_source_calls = 0
    end subroutine wombatlite_init
 
+   subroutine wombatlite_alloc(this, grid, nz)
+      !! Allocate the source-step work fields `(nx_total, ny_total, nz)` (zero) when `sources` is
+      !! on; no-op otherwise or when already allocated. Host `allocate`, once, at setup.
+      class(ocean_wombatlite_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      integer, intent(in) :: nz
+      integer :: nx, ny
+
+      if (.not. this%sources) return
+      if (allocated(this%zw)) return
+      nx = grid%nx_total
+      ny = grid%ny_total
+      allocate (this%zw(nx, ny, nz), source=0.0_wp)
+      allocate (this%radbio(nx, ny, nz), source=0.0_wp)
+      allocate (this%radmld(nx, ny, nz), source=0.0_wp)
+      allocate (this%htotal(nx, ny, nz), source=1.0e-8_wp)
+      allocate (this%co3(nx, ny, nz), source=0.0_wp)
+      allocate (this%co2s(nx, ny, nz), source=0.0_wp)
+      allocate (this%omega_c(nx, ny, nz), source=0.0_wp)
+      allocate (this%omega_a(nx, ny, nz), source=0.0_wp)
+      allocate (this%zeuphot(nx, ny), source=0.0_wp)
+      allocate (this%par0(nx, ny), source=0.0_wp)
+      allocate (this%hbl(nx, ny), source=0.0_wp)
+   end subroutine wombatlite_alloc
+
+   subroutine wombatlite_enter_data(this)
+      !! Map the work fields onto the device (`copyin` of the host zeros / seeds). No-op without
+      !! `sources`. Component arrays are mapped one by one, never the aggregate.
+      class(ocean_wombatlite_t), intent(inout) :: this
+      if (.not. allocated(this%zw)) return
+      !$acc enter data copyin(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
+      !$acc&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+   end subroutine wombatlite_enter_data
+
+   subroutine wombatlite_exit_data(this)
+      !! Unmap the work fields. No-op without `sources`.
+      class(ocean_wombatlite_t), intent(inout) :: this
+      if (.not. allocated(this%zw)) return
+      !$acc exit data delete(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
+      !$acc&                 this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+   end subroutine wombatlite_exit_data
+
    pure subroutine wombatlite_destroy(this)
-      !! Back to the default (off, no handles).
+      !! Back to the default (off, no handles, no work fields).
       class(ocean_wombatlite_t), intent(inout) :: this
       this%enable = .false.
+      this%sources = .false.
+      this%convert_ts = .false.
       this%idx = 0
+      this%n_source_calls = 0
+      this%p = wl_params_default()
+      if (allocated(this%zw)) deallocate (this%zw)
+      if (allocated(this%radbio)) deallocate (this%radbio)
+      if (allocated(this%radmld)) deallocate (this%radmld)
+      if (allocated(this%htotal)) deallocate (this%htotal)
+      if (allocated(this%co3)) deallocate (this%co3)
+      if (allocated(this%co2s)) deallocate (this%co2s)
+      if (allocated(this%omega_c)) deallocate (this%omega_c)
+      if (allocated(this%omega_a)) deallocate (this%omega_a)
+      if (allocated(this%zeuphot)) deallocate (this%zeuphot)
+      if (allocated(this%par0)) deallocate (this%par0)
+      if (allocated(this%hbl)) deallocate (this%hbl)
    end subroutine wombatlite_destroy
 
    pure function wombatlite_bytes(this) result(nbytes)
-      !! Device bytes owned by the slot: none (host integers only; the tracers are counted by the
-      !! tracer registry).
+      !! Device bytes owned by the slot: the eight 3-D work fields and the three 2-D ones (euphotic depth, surface PAR, boundary-layer depth)
+      !! (0 without `sources`; the tracers are counted by the tracer registry).
       class(ocean_wombatlite_t), intent(in) :: this
       integer(int64) :: nbytes
-      nbytes = 0_int64*int(size(this%idx), int64)
+      nbytes = arr_bytes(this%zw) + arr_bytes(this%radbio) + arr_bytes(this%radmld) &
+               + arr_bytes(this%htotal) + arr_bytes(this%co3) + arr_bytes(this%co2s) &
+               + arr_bytes(this%omega_c) + arr_bytes(this%omega_a) + arr_bytes(this%zeuphot) &
+               + arr_bytes(this%par0) + arr_bytes(this%hbl)
    end function wombatlite_bytes
 
 end module rdb_wombatlite_types

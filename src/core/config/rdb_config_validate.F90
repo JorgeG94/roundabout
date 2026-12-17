@@ -3976,6 +3976,9 @@ contains
          has_error = .true.
       end if
 
+      ! ---- [ocean.wombatlite] sources: the closed-column light + ecosystem step ----
+      call wombatlite_validate(cfg, has_error)
+
       if (has_error) then
          ! NOTE: this is a terminal ROLLUP over many independent checks above
          ! (most of which log their own specific reason via `logger%error`
@@ -3991,6 +3994,60 @@ contains
       if (present(ierr)) ierr = OCEAN_STATUS_OK
 
    end subroutine validate_config
+
+   subroutine wombatlite_validate(cfg, has_error)
+      !! Configure-time envelope of `[ocean.wombatlite] sources`. Every refusal names its reason: a
+      !! silent composition here would be a wrong answer, not a crash.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+      character(len=512) :: msg
+
+      if (.not. cfg%ocean%wombatlite%sources) return
+      if (.not. cfg%ocean%wombatlite%enable) then
+         call logger%error("[ocean.wombatlite] sources = true requires enable = true "// &
+                           "(the source step acts on the 13 registered tracers)")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
+         call logger%error("[ocean.wombatlite] sources = true requires [ocean.bt] "// &
+                           "split_scheme = 'pred_corr': a non-linear source applied on the two "// &
+                           "identical stages of 'ssp_rk2' and averaged is not one application "// &
+                           "(v1 refuses it rather than approximate it)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
+         call logger%error("[ocean.wombatlite] sources = true requires the split-explicit solver "// &
+                           "([ocean.bt] n_inner >= 1 or auto_n_inner = true): the unsplit stepper "// &
+                           "is a two-stage average and has no single application point")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%thermo%enable_thermodynamics) then
+         call logger%error("[ocean.wombatlite] sources = true requires [ocean.thermo] "// &
+                           "enable_thermodynamics = true (the source rides the thermo cadence)")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%forcing%enable_components .or. &
+          trim(cfg%ocean%thermo%sw_source) /= "q_sw") then
+         call logger%error("[ocean.wombatlite] sources = true requires the shortwave component: "// &
+                           "[ocean.forcing] enable_components = true and [ocean.thermo] "// &
+                           "sw_source = 'q_sw' (the light model reads the net shortwave sw_net; "// &
+                           "without it every column would be dark)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_dyn%enable) then
+         msg = "[ocean.wombatlite] sources = true is refused with an ice-shelf cavity "// &
+               "([ocean.cavity_dyn] enable = true): the carbonate chemistry takes its pressure from "// &
+               "the depth below the top of the live column, which under a cavity is the ice base, "// &
+               "not the sea surface"
+         call logger%error(trim(msg))
+         call error_ring_push(trim(msg))
+         has_error = .true.
+      end if
+      if (cfg%ocean%wombatlite%dt_npzd < 1.0_wp) then
+         call logger%error("[ocean.wombatlite] dt_npzd must be >= 1 s")
+         has_error = .true.
+      end if
+   end subroutine wombatlite_validate
 
    subroutine fw_mass_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.forcing] freshwater = "mass"` (real Boussinesq

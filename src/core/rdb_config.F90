@@ -984,12 +984,32 @@ module rdb_config
 
    type :: ocean_wombatlite_config_t
       !! WOMBAT-lite ocean biogeochemistry (Buchanan et al., 2025): the 13 prognostic tracers
-      !! `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl` (mol kg-1). This stage
-      !! registers, seeds, transports, checkpoints and outputs the tracers only; no source or sink
-      !! term acts on them yet.
+      !! `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl` (mol kg-1). They are
+      !! registered, seeded, transported, checkpointed and output; with `sources` the light and
+      !! ecosystem source-minus-sink step acts on them in a closed column (no gas exchange, sinking,
+      !! sediment or external inputs yet).
       logical :: enable = .false.
          !! Register the 13 WOMBAT-lite tracers as passive tracers. Default off => nothing is
          !! registered or allocated => every existing input is bit-identical.
+      logical :: sources = .false.
+         !! Apply the light + ecosystem source step once per thermo interval. Requires `enable`,
+         !! `[ocean.bt] split_scheme = "pred_corr"` on the split solver, and the shortwave component
+         !! (`[ocean.forcing] enable_components` with `[ocean.thermo] sw_source = "q_sw"`). Default
+         !! off => bit-identical.
+      character(len=16) :: carbonate_ts = "as_is"
+         !! T/S the carbonate chemistry sees. `"as_is"` (default, OM3 parity): the model's T and S
+         !! unconverted. `"convert"`: under `[ocean.eos] ts_convention = "cons_abs"` turn
+         !! Conservative Temperature / Absolute Salinity into potential temperature / practical
+         !! salinity first (identical to `"as_is"` under `"pot_prac"`).
+      real(wp) :: dt_npzd = 900.0_wp
+         !! Ecosystem sub-step (s): a source call of `dt` runs `max(1, nint(dt/dt_npzd))` sub-steps.
+      logical :: do_caco3_dynamics = .true.
+         !! Dynamic CaCO3 production (PIC:POC, Lehmann & Bach 2025) and dissolution (calcite,
+         !! aragonite, detritus-driven, gut). Off: PIC:POC = `f_inorg + 0.025` and a static rate.
+      logical :: do_colloidal_shunt = .true.
+         !! The iron colloid pool and its coagulation/aggregation sink.
+      logical :: do_nitrogen_fixation = .true.
+         !! Implicit nitrogen fixation (a nitrate source in warm water).
       character(len=16) :: ic_source = "uniform"
          !! Initial condition of every WOMBAT-lite tracer. `"salinity"` / `"temperature"`: a copy of
          !! that tracer's field (a transport check: each tracer must keep tracking its source;

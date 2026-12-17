@@ -1,4 +1,4 @@
-!! WOMBAT-lite tracer registration and initial condition (transport only, no sources).
+!! WOMBAT-lite tracer registration, initial condition and the light + ecosystem source step.
 module rdb_wombatlite
    !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description)
    !! as passive tracers and seeds them. Same contract and call sites as the pseudo-salt and load
@@ -7,17 +7,39 @@ module rdb_wombatlite
    !! and Redi paths see them), seed after the last write to the salinity / temperature initial
    !! condition and before `enter_data`.
    !!
-   !! There is no source term here: with a copy of salinity as the initial condition each tracer
-   !! must stay bitwise equal to salinity through advection, the ALE remap, vertical and lateral
-   !! diffusion (`tests/test_ocean_wombatlite_registry.F90`). Because they ride the registry they
-   !! are checkpointed automatically; they are NOT in the budget ledger (`budget_id = NONE`) and
-   !! KPP's non-local transport is not applied to them (the biogeochemistry targets the EPBL
-   !! configuration).
+   !! With `[ocean.wombatlite] sources` off there is no source term: with a copy of salinity as the
+   !! initial condition each tracer must stay bitwise equal to salinity through advection, the ALE
+   !! remap, vertical and lateral diffusion (`tests/test_ocean_wombatlite_registry.F90`). Because
+   !! they ride the registry they are checkpointed automatically; they are NOT in the budget ledger
+   !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them (the
+   !! biogeochemistry targets the EPBL configuration). `ocean_wombatlite_source` is the closed-column source-minus-sink step (no gas exchange, sinking,
+   !! sediment or external inputs yet), called by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with
+   !! `dt = therm_dt`: from `apply_deferred_thermo` (after the ideal-age source) when the thermo applies
+   !! are deferred, else from the `pred_corr` corrector stage of `run_stage_split` (`ssp_rk2` and the
+   !! unsplit solver are refused at configure). In order: light sweep and carbonate system from the
+   !! START-of-step pools, `nint(dt/dt_npzd)` ecosystem sub-steps with both held fixed, dFe floor.
+   !!
+   !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the
+   !! source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
+   !! Manizza et al., 2005) of `sf%sw_net` where the reference sums its bands below 710 nm; the
+   !! boundary-layer depth is `epbl%mld`, else the KPP depth, else 0. The source step is adapted from
+   !! WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
+   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
+                                   WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
+                                   WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
+   use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
+   use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
+   use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
+   use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_ocean_vmix, only: ocean_vmix_t
+   use rdb_halo, only: halo_allreduce_max
+   use rdb_profiler, only: profiler_start, profiler_stop
    use pic_logger, only: global_logger
    use rdb_error_ring, only: error_ring_push
    implicit none
@@ -26,6 +48,11 @@ module rdb_wombatlite
    public :: ocean_wombatlite_register
    public :: ocean_wombatlite_seed
    public :: wombatlite_uniform_values
+   public :: ocean_wombatlite_source
+   public :: SIL_SURF
+
+   real(wp), parameter :: SIL_SURF = 35.0e-3_wp/1035.0_wp
+      !! Silicate of the carbonate chemistry (mol kg-1), the constant OM3 passes (35 mmol m-3 / 1035).
 
 contains
 
@@ -104,6 +131,100 @@ contains
          return
       end select
    end subroutine ocean_wombatlite_seed
+
+   subroutine ocean_wombatlite_source(grid, ms, wl, dt, sf, epbl, vmix)
+      !! One light + ecosystem source step of the closed column (see the module header), with
+      !! `dt` the thermo interval (`therm_dt`). No-op unless `wl%sources`. Host shim over flat
+      !! kernels (outer-shim + flat-impl); nothing is allocated here. Visible PAR is `SW_VIS_FRAC * sf%sw_net` when the shortwave component set is on and
+      !! `sw_source = "q_sw"`, else the column is dark. The boundary-layer depth is `epbl%mld` under
+      !! EPBL, the KPP depth under KPP, else 0. A failed carbonate solve stops EVERY rank (global
+      !! reduction of the owned-cell failure count). Boundary-layer depth timing: in-stage (`dt_therm_ratio = 1`) this call precedes the
+      !! step's mixing coefficients, so the depth is the PREVIOUS step's; on the deferred path the
+      !! coefficients come first and the depth is current.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      type(ocean_surface_flux_t), intent(in), optional :: sf
+      type(ocean_epbl_t), intent(in), optional :: epbl
+      type(ocean_vmix_t), intent(in), optional :: vmix
+      integer :: nx, ny, nz, nsub, nfail, it, itemp, isal, ng
+      real(wp) :: nfail_glob
+      logical :: have_sw, have_hbl_epbl, have_hbl_kpp
+      real(wp) :: dtsb
+      ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
+
+      if (.not. wl%sources) return
+      if (any(wl%idx <= 0) .or. .not. allocated(wl%zw)) then
+         call error_ring_push("ocean_wombatlite_source: sources on but the tracers or work fields are missing")
+         error stop "ocean_wombatlite_source: sources on but the tracers or work fields are missing"
+      end if
+      itemp = ms%idx_temperature
+      isal = ms%idx_salinity
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      nsub = wl_nsub(dt, wl%p%dt_npzd)
+      dtsb = dt/real(nsub, wp)
+      wl%n_source_calls = wl%n_source_calls + 1
+
+      have_sw = .false.
+      if (present(sf)) have_sw = sf%use_components .and. sf%sw_from_qsw .and. allocated(sf%sw_net)
+      have_hbl_epbl = .false.
+      have_hbl_kpp = .false.
+      if (present(epbl)) have_hbl_epbl = epbl%enable .and. allocated(epbl%mld)
+      if (present(vmix) .and. .not. have_hbl_epbl) have_hbl_kpp = vmix%use_kpp .and. allocated(vmix%bl_depth)
+
+      call profiler_start("ocean_wombatlite_source")
+      ! Surface PAR and boundary-layer depth of this call.
+      if (have_sw) then
+         call wl_par0_impl(nx, ny, SW_VIS_FRAC, sf%sw_net, wl%par0)
+      else
+         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%par0)
+      end if
+      if (have_hbl_epbl) then
+         call wl_copy2d_impl(nx, ny, epbl%mld, wl%hbl)
+      else if (have_hbl_kpp) then
+         call wl_copy2d_impl(nx, ny, vmix%bl_depth, wl%hbl)
+      else
+         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%hbl)
+      end if
+
+      ! Light and carbonate system from the START-of-step pools, held over the sub-steps.
+      call wl_light_impl(nx, ny, nz, wl%p%Rho_0, ms%h_layer, ms%tracers(wl%idx(WL_PCHL))%c, &
+                         ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_CACO3))%c, wl%par0, wl%hbl, &
+                         wl%zw, wl%radbio, wl%radmld, wl%zeuphot)
+      call wl_carbonate_eco_impl(nx, ny, nz, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
+                                 ms%tracers(wl%idx(WL_NO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                                 ms%tracers(wl%idx(WL_ALK))%c, SIL_SURF, wl%zw, wl%convert_ts, &
+                                 wl%htotal, wl%co2s, wl%co3, wl%omega_c, wl%omega_a)
+      ng = grid%nghost
+      call wl_carbonate_count_nonfinite(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, &
+                                        ms%h_layer, wl%htotal, nfail)
+      ! Rank-uniform verdict: the owned-cell count of this rank is reduced (an exact max of the
+      ! counts, which are small integers) so every rank takes the same branch and stops together.
+      call halo_allreduce_max(real(nfail, wp), nfail_glob)
+      if (nfail_glob > 0.0_wp) then
+         call error_ring_push("ocean_wombatlite_source: carbonate solve failed")
+         call global_logger%error("ocean_wombatlite_source: the carbonate-chemistry solve failed in "// &
+                                  "at least one cell (non-finite or non-convergent input)")
+         error stop "ocean_wombatlite_source: carbonate solve failed"
+      end if
+
+      ! Ecosystem sub-steps, then the dissolved-iron floor.
+      it = wl%idx(WL_NO3)
+      call wl_eco_impl(nx, ny, nz, wl%p, dtsb, nsub, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
+                       wl%hbl, wl%zw, wl%radbio, wl%radmld, wl%htotal, wl%co3, wl%co2s, wl%omega_c, &
+                       wl%omega_a, ms%tracers(it)%c, ms%tracers(wl%idx(WL_PHY))%c, &
+                       ms%tracers(wl%idx(WL_PHYFE))%c, ms%tracers(wl%idx(WL_O2))%c, &
+                       ms%tracers(wl%idx(WL_ZOO))%c, ms%tracers(wl%idx(WL_ZOOFE))%c, &
+                       ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_DETFE))%c, &
+                       ms%tracers(wl%idx(WL_CACO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                       ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
+                       ms%tracers(wl%idx(WL_PCHL))%c)
+      call wl_dfe_floor_impl(nx, ny, nz, wl%p, ms%h_layer, ms%tracers(wl%idx(WL_FE))%c)
+      call profiler_stop("ocean_wombatlite_source")
+   end subroutine ocean_wombatlite_source
 
 #include "rdb_vanished_layer.inc"
 

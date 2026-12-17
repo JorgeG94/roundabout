@@ -113,6 +113,8 @@ module rdb_ocean_dyn
    use rdb_ocean_surface_fw_mass, only: ocean_surface_fw_mass_step, fw_mass_rederive_bt_eta
    use rdb_ocean_ideal_age, only: ocean_ideal_age_apply, ocean_ideal_age_reset_surface, &
                                   ocean_ideal_age_young_val
+   use rdb_wombatlite_types, only: ocean_wombatlite_t
+   use rdb_wombatlite, only: ocean_wombatlite_source
    use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t, &
                                            compute_w_from_continuity, &
                                            tracer_advect_vertical
@@ -2628,7 +2630,7 @@ contains
                                    va, hd, vd, vmix, ms, dt, n_inner, sf, geo, vcoord, bc, sp, t, &
                                    lateral_mix, epbl, kshear, mle, slopes, gm, varmix, wavespeed, &
                                    redi, meke, vmix_tidal, tides, psurf, td, cav, &
-                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                                   ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl)
       !! Split-explicit SSP-RK2 outer step on the multilayer state (parallel to the
       !! unsplit `ocean_dyn_step`, which still ships for tests and reference).  Per
       !! stage: slow tendencies are depth-averaged into F_bt, momentum and continuity
@@ -2644,6 +2646,10 @@ contains
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
+         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
+         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
          !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
          !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
          !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
@@ -3059,7 +3065,7 @@ contains
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
                                  eta_forcing=psurf%eta_seam, td=td, cav=cav, &
                                  eta_pf_seam=psurf%eta_ib, &
-                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else if (psurf_on) then
             ! `eta_seam` already includes the tide when it is on (folded in
             ! p_surf_update_seam above), so this single branch subsumes the
@@ -3070,7 +3076,7 @@ contains
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
                                  eta_forcing=psurf%eta_seam, td=td, cav=cav, &
-                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else if (tide_on) then
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                                  va, hd, vd, vmix, ms, dt, n_inner, &
@@ -3078,7 +3084,7 @@ contains
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
                                  eta_forcing=tides%eta_forcing, td=td, cav=cav, &
-                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                                  va, hd, vd, vmix, ms, dt, n_inner, &
@@ -3086,7 +3092,7 @@ contains
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, td=td, &
                                  cav=cav, &
-                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
+                                 ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          end if
          ! pred_corr between-stage reset (SPEC §2): the predictor's
          ! provisional up/vp/hp are discarded — only u_av/v_av/h_av carry
@@ -3235,7 +3241,7 @@ contains
          call profiler_start("ocean_deferred_thermo")
          dyn%n_deferred_thermo = dyn%n_deferred_thermo + 1
          dyn%deferred_thermo_clock = ct%t_dyn_rel_adv
-         call apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal)
+         call apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl)
          call refresh_tracer_ghosts(grid, ms, bc)
          call profiler_stop("ocean_deferred_thermo")
          call probe_dS(grid, ms, "after deferred thermo", 3, dyn%outer_step_count + 1)
@@ -3350,7 +3356,7 @@ contains
       end if
    end subroutine apply_deferred_tracer_step
 
-   subroutine apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal)
+   subroutine apply_deferred_thermo(grid, metrics, dyn, vd, vmix, ss, ms, dt, sf, geo, epbl, kshear, vmix_tidal, wl)
       !! The tracer-changing thermo applies of one thermo interval, run once
       !! after the window drain (see `ocean_dyn_thermo_deferred`): surface
       !! heat/salt fluxes, shortwave + restoring, geothermal, ideal-age
@@ -3372,6 +3378,8 @@ contains
       type(ocean_epbl_t), intent(inout), optional :: epbl
       type(ocean_kappa_shear_t), intent(inout), optional :: kshear
       type(ocean_tidal_mixing_t), intent(inout), optional :: vmix_tidal
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot (source step once per interval, after the ideal-age source).
       real(wp) :: therm_dt
 
       therm_dt = dyn%therm_dt(dt)
@@ -3404,6 +3412,11 @@ contains
       call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, .true.)
       call ocean_geothermal_apply_tracers(grid, geo, ms, therm_dt, active=.true.)
       call ocean_ideal_age_apply(grid, ms, therm_dt, active=.true.)
+      ! WOMBAT-lite light + ecosystem source: ONCE per interval, with the interval's dt, on the state
+      ! the surface fluxes just deposited into (the pools see this interval's T, S and thicknesses).
+      if (present(wl)) then
+         call ocean_wombatlite_source(grid, ms, wl, therm_dt, sf=sf, epbl=epbl, vmix=vmix)
+      end if
       call profiler_stop("ocean_thermo_sources")
       call profiler_start("ocean_thermo_vdiff")
       if (vmix%use_closure) then
@@ -4120,7 +4133,7 @@ contains
                               va, hd, vd, vmix, ms, dt, n_inner, sf, geo, stage, vcoord, bc, sp, t, &
                               lateral_mix, epbl, kshear, mle, redi, varmix, vmix_tidal, meke, &
                               eta_forcing, td, cav, eta_pf_seam, &
-                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                              ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl)
       !! One FE stage of the split-explicit step.  See the
       !! `ocean_dyn_step_split` header for the design.
       type(hgrid_t), intent(in) :: grid
@@ -4128,6 +4141,10 @@ contains
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
+         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
+         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
          !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
          !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
          !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
@@ -5133,6 +5150,12 @@ contains
       call ocean_ideal_age_apply(grid, ms, therm_dt, &
                                  active=dyn%is_thermo_step() .and. .not. is_pred &
                                  .and. .not. dyn%thermo_deferred())
+      ! WOMBAT-lite light + ecosystem source, same gating as the ideal age (one application per
+      ! interval: corrector only, and not when the interval-end block applies it) plus the thermo
+      ! switch of the surface-flux apply (`flux_active`).
+      if (present(wl)) then
+         if (flux_active) call ocean_wombatlite_source(grid, ms, wl, therm_dt, sf=sf, epbl=epbl, vmix=vmix)
+      end if
 
       ! ---- 9. Vertical mixing (implicit, stable under any dt) ----
       ! `bt_work=dyn%bt_work` is the visc_rem PRODUCER call (when `bt_visc_rem_producer` is
