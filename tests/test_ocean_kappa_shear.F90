@@ -16,7 +16,8 @@ module test_ocean_kappa_shear
                                     kappa_shear_compute, &
                                     kappa_shear_merge_into_kv_kt, &
                                     kappa_shear_vertex_scatter, &
-                                    ks_gather_corner
+                                    ks_gather_corner, ks_greedy_plan
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_vdiff, only: ocean_vdiff_t, vdiff_apply_momentum
    use rdb_eos, only: EOS_VARIANT_LINEAR
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -38,6 +39,8 @@ module test_ocean_kappa_shear
    !! (rdb_constants GRAVITY) so the column construction and the kernel
    !! agree exactly — the prototype is run with G=GRAVITY to match.
    real(wp), parameter :: GRAVITY_KS = GRAVITY
+   logical :: comm_inited = .false.
+      !! `ensure_comm` latch; the shared per-test main finalises the comm env.
 
 contains
 
@@ -68,7 +71,11 @@ contains
                   new_unittest("kshear_vertex_kv_corner_vs_centre", &
                                test_vertex_kv_corner_vs_centre), &
                   new_unittest("kshear_vertex_kv_device_resident", &
-                               test_vertex_kv_device_resident) &
+                               test_vertex_kv_device_resident), &
+                  new_unittest("kshear_lb_selftest_bitwise", test_lb_selftest_bitwise), &
+                  new_unittest("kshear_longest_first_bitwise", test_longest_first_bitwise), &
+                  new_unittest("kshear_lb_single_rank_bitwise", test_lb_single_rank_bitwise), &
+                  new_unittest("kshear_lb_greedy_plan", test_lb_greedy_plan) &
                   ]
    end subroutine collect_ocean_kappa_shear_tests
 
@@ -1539,5 +1546,252 @@ contains
          end do
       end do
    end subroutine poison_2d
+
+   ! ------------------------------------------------------------------
+   ! Load balancing and column scheduling (single tile)
+   ! ------------------------------------------------------------------
+
+   subroutine ensure_comm()
+      !! One-shot: `ks_lb_plan` reads the compute communicator's size and rank.
+      if (.not. comm_inited) then
+         call comm_env_init()
+         call comm_env_setup_roles(.false.)
+         comm_inited = .true.
+      end if
+   end subroutine ensure_comm
+
+   subroutine setup_lb_domain(grid, ms, nz)
+      !! The `kshear_nwork_invariance` domain in centre form: a 6x5 tile with per-column shear
+      !! amplitude, a stripe of vanished bed layers (massless merge) and one dry OWNED column
+      !! (4,3) in the first owned row, so the self-test record list must skip it.
+      type(hgrid_t), intent(out) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      integer, intent(in) :: nz
+      integer :: i, j
+      call make_grid(grid, 6, 5)
+      ms%nz_ml = nz
+      call ms%init(grid)
+      call setup_shear_column(ms, nz, 5.0_wp, 0.5_wp, 60.0_wp, 15.0_wp, 3.0e-5_wp)
+      do j = 1, grid%ny_total
+         do i = 1, grid%nx_total + 1
+            ms%u_face_x_layer(i, j, :) = ms%u_face_x_layer(i, j, :)* &
+                                         (1.0_wp + 0.15_wp*real(i, wp) + 0.1_wp*real(j, wp))
+         end do
+      end do
+      do i = 1, grid%nx_total, 3
+         ms%h_layer(i, :, 1:3) = 1.0e-6_wp
+      end do
+      ms%wet_mask(4, 3) = 0.0_wp
+   end subroutine setup_lb_domain
+
+   subroutine solve_lb_reference(grid, ms, nz, dt, ks_ref)
+      !! The plain solve (no records, identity column order) every scheduling variant must match.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(in) :: ms
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dt
+      type(ocean_kappa_shear_t), intent(inout) :: ks_ref
+      call setup_ks(ks_ref, grid, nz)
+      ks_ref%massless_merge = .true.
+      call kappa_shear_compute(grid, ks_ref, ms, dt)
+   end subroutine solve_lb_reference
+
+   subroutine test_lb_selftest_bitwise(error)
+      !! `load_balance_selftest_rows` (DEV): the wet columns of the first N owned rows are packed
+      !! into records, solved in the record slots of the same launch and scattered back, the
+      !! same-rank round trip of the cross-rank balancer.  `kd_int`, `tke_int` and the per-column
+      !! cost must match the plain solve BITWISE on both the list-building call and the reuse
+      !! call; the pack must floor and centre exactly as the kernel's own gather does.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_ref, ks
+      integer, parameter :: NZ = 24, NROWS = 2
+      real(wp), parameter :: DT = 1800.0_wp
+      integer :: it
+      checks: block
+         call setup_lb_domain(grid, ms, NZ)
+         call solve_lb_reference(grid, ms, NZ, DT, ks_ref)
+         call check(error, maxval(ks_ref%kd_int) > 0.0_wp, &
+                    "lb selftest: the shear must activate somewhere")
+         if (allocated(error)) exit checks
+         ks%load_balance_selftest_rows = NROWS  ! latched before init: it sizes the records
+         call setup_ks(ks, grid, NZ)
+         ks%massless_merge = .true.
+         do it = 1, 2
+            ks%kd_int = -1.0_wp
+            ks%tke_int = -1.0_wp
+            call kappa_shear_compute(grid, ks, ms, DT)
+            call check(error, ks%ks_nrec == NROWS*grid%nx_phys - 1 .and. &
+                       count(ks%ks_export /= 0) == ks%ks_nrec, &
+                       "lb selftest: records must be the wet columns of the first owned rows")
+            if (allocated(error)) exit checks
+            call check(error, all(ks%kd_int == ks_ref%kd_int) .and. &
+                       all(ks%tke_int == ks_ref%tke_int), &
+                       "lb selftest: record round trip changed kd_int/tke_int")
+            if (allocated(error)) exit checks
+            call check(error, all(ks%ks_cost == ks_ref%ks_cost), &
+                       "lb selftest: record round trip changed the per-column cost")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call ks%destroy()
+      call ks_ref%destroy()
+      call ms%destroy()
+   end subroutine test_lb_selftest_bitwise
+
+   subroutine test_longest_first_bitwise(error)
+      !! `longest_first`: after each call the columns are re-ordered by log2 of that call's cost
+      !! (descending, stable).  The order must be a permutation whose buckets never increase and
+      !! whose indices rise within a bucket, and solving in it must leave `kd_int`/`tke_int`
+      !! BITWISE equal to the identity-order solve: a column reads only its own gather and lane.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_ref, ks
+      integer, parameter :: NZ = 24
+      real(wp), parameter :: DT = 1800.0_wp
+      integer, allocatable :: bucket(:)
+      logical, allocatable :: seen(:)
+      integer :: it, c, nx, ncol
+      logical :: ordered
+      checks: block
+         call setup_lb_domain(grid, ms, NZ)
+         call solve_lb_reference(grid, ms, NZ, DT, ks_ref)
+         call setup_ks(ks, grid, NZ)
+         ks%massless_merge = .true.
+         ks%longest_first = .true.
+         nx = grid%nx_total
+         ncol = nx*grid%ny_total
+         do it = 1, 2  ! call 1 runs the identity order, call 2 the cost order it built
+            ks%kd_int = -1.0_wp
+            ks%tke_int = -1.0_wp
+            call kappa_shear_compute(grid, ks, ms, DT)
+            call check(error, all(ks%kd_int == ks_ref%kd_int) .and. &
+                       all(ks%tke_int == ks_ref%tke_int), &
+                       "longest_first: the column order changed kd_int/tke_int")
+            if (allocated(error)) exit checks
+         end do
+         allocate (seen(ncol), source=.false.)
+         allocate (bucket(ncol))
+         do c = 1, ncol
+            seen(ks%ks_perm(c)) = .true.
+            bucket(c) = exponent(max(ks%ks_cost(mod(ks%ks_perm(c) - 1, nx) + 1, &
+                                                (ks%ks_perm(c) - 1)/nx + 1), 0.5_wp))
+         end do
+         call check(error, all(seen), "longest_first: ks_perm is not a permutation")
+         if (allocated(error)) exit checks
+         call check(error, maxval(bucket) > minval(bucket), &
+                    "longest_first: the domain must span more than one cost bucket")
+         if (allocated(error)) exit checks
+         ordered = .true.
+         do c = 2, ncol
+            if (bucket(c) > bucket(c - 1)) ordered = .false.
+            if (bucket(c) == bucket(c - 1) .and. ks%ks_perm(c) < ks%ks_perm(c - 1)) ordered = .false.
+         end do
+         call check(error, ordered, "longest_first: order is not descending-bucket, stable")
+      end block checks
+      call ks%destroy()
+      call ks_ref%destroy()
+      call ms%destroy()
+   end subroutine test_longest_first_bitwise
+
+   subroutine test_lb_single_rank_bitwise(error)
+      !! `load_balance` (+ `longest_first`, `load_balance_log`) on ONE rank: prepare, kernel,
+      !! finish and plan all run, but one rank is its own mean, so the plan forms no transfer,
+      !! nothing is exported or imported, and `kd_int`/`tke_int` must equal the plain solve
+      !! BITWISE on every call.  The multi-rank transfers are gated by
+      !! `test_ocean_decomp_bitid_mpi`.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_ref, ks
+      integer, parameter :: NZ = 24
+      real(wp), parameter :: DT = 1800.0_wp
+      integer :: it
+      checks: block
+         call ensure_comm()
+         call setup_lb_domain(grid, ms, NZ)
+         call solve_lb_reference(grid, ms, NZ, DT, ks_ref)
+         ks%load_balance = .true.  ! latched before init: it sizes the import records
+         ks%load_balance_log = .true.
+         ks%longest_first = .true.
+         call setup_ks(ks, grid, NZ)
+         ks%massless_merge = .true.
+         do it = 1, 3
+            ks%kd_int = -1.0_wp
+            ks%tke_int = -1.0_wp
+            call kappa_shear_compute(grid, ks, ms, DT)
+            call check(error, ks%ks_ntr == 0 .and. ks%ks_nrec == 0 .and. ks%ks_nsolve == 0 .and. &
+                       count(ks%ks_export /= 0) == 0, &
+                       "lb single rank: a single rank must plan no transfer")
+            if (allocated(error)) exit checks
+            call check(error, all(ks%kd_int == ks_ref%kd_int) .and. &
+                       all(ks%tke_int == ks_ref%tke_int), &
+                       "lb single rank: load balancing changed kd_int/tke_int")
+            if (allocated(error)) exit checks
+         end do
+         ! The plan calibrates cost into seconds with this time (`fcal`); a NaN would poison it.
+         call check(error, ieee_is_finite(ks%ks_t_kernel) .and. ks%ks_t_kernel >= 0.0_wp, &
+                    "lb single rank: kernel time must be finite and non-negative")
+      end block checks
+      call ks%destroy()
+      call ks_ref%destroy()
+      call ms%destroy()
+   end subroutine test_lb_single_rank_bitwise
+
+   subroutine check_greedy_plan(error, label, loads, from_exp, to_exp, amt_exp)
+      !! Run `ks_greedy_plan` on `loads` and require the expected transfers, in order, plus the
+      !! levelling property: every rank ends at the mean (loads are dyadic, so exactly).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: label
+      real(wp), intent(in) :: loads(:)
+      integer, intent(in) :: from_exp(:), to_exp(:)
+      real(wp), intent(in) :: amt_exp(:)
+      integer :: np, ntr, t
+      integer, allocatable :: tr_from(:), tr_to(:)
+      real(wp), allocatable :: tr_amt(:), after(:)
+      np = size(loads)
+      allocate (tr_from(2*np), tr_to(2*np), tr_amt(2*np))
+      call ks_greedy_plan(np, loads, ntr, tr_from, tr_to, tr_amt)
+      call check(error, ntr == size(from_exp), label//": wrong number of transfers")
+      if (allocated(error)) return
+      call check(error, all(tr_from(1:ntr) == from_exp) .and. all(tr_to(1:ntr) == to_exp) .and. &
+                 all(tr_amt(1:ntr) == amt_exp), label//": wrong donor -> receiver pairing")
+      if (allocated(error)) return
+      after = loads
+      do t = 1, ntr
+         after(tr_from(t)) = after(tr_from(t)) - tr_amt(t)
+         after(tr_to(t)) = after(tr_to(t)) + tr_amt(t)
+      end do
+      call check(error, all(after == sum(loads)/real(np, wp)), &
+                 label//": the plan must level every rank to the mean")
+   end subroutine check_greedy_plan
+
+   subroutine test_lb_greedy_plan(error)
+      !! `ks_greedy_plan`: donors (load > mean) and receivers (load < mean), both in rank order,
+      !! are paired with two pointers, each transfer moving min(excess, deficit).  A single rank
+      !! never reaches the pairing, so pin it on synthetic loads: balanced, one donor to many,
+      !! many donors to one, a donor between receivers, and non-integer amounts.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: no_rank(0)
+      real(wp) :: no_amt(0)
+      checks: block
+         call check_greedy_plan(error, "balanced", [2.0_wp, 2.0_wp, 2.0_wp, 2.0_wp], &
+                                no_rank, no_rank, no_amt)
+         if (allocated(error)) exit checks
+         call check_greedy_plan(error, "one donor", [4.0_wp, 1.0_wp, 1.0_wp, 2.0_wp], &
+                                [1, 1], [2, 3], [1.0_wp, 1.0_wp])
+         if (allocated(error)) exit checks
+         call check_greedy_plan(error, "two donors", [3.0_wp, 3.0_wp, 0.0_wp, 2.0_wp], &
+                                [1, 2], [3, 3], [1.0_wp, 1.0_wp])
+         if (allocated(error)) exit checks
+         call check_greedy_plan(error, "donor between receivers", [0.0_wp, 6.0_wp, 0.0_wp, 2.0_wp], &
+                                [2, 2], [1, 3], [2.0_wp, 2.0_wp])
+         if (allocated(error)) exit checks
+         call check_greedy_plan(error, "fractional", [7.5_wp, 0.25_wp, 3.0_wp, 1.25_wp], &
+                                [1, 1], [2, 4], [2.75_wp, 1.75_wp])
+      end block checks
+   end subroutine test_lb_greedy_plan
 
 end module test_ocean_kappa_shear
