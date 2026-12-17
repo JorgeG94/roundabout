@@ -1046,7 +1046,7 @@ contains
    end subroutine register_ocean_tracers
 
    module subroutine register_ocean_wombatlite(cfg, schema)
-      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package (transport only, no sources).
+      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package and its closed-column source step.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1055,10 +1055,31 @@ contains
       character(len=:), pointer :: ps
 
       g%name = "ocean_wombatlite"
-      g%doc = "WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet)."
+      g%doc = "WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step."
       pl => cfg%ocean%wombatlite%enable
       call g%add(nml_logical("enable", pl, &
-                             "Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet)"))
+                             "Register the 13 WOMBAT-lite tracers"))
+      pl => cfg%ocean%wombatlite%sources
+      call g%add(nml_logical("sources", pl, &
+                             "Apply the light + ecosystem source-minus-sink step once per thermo interval "// &
+                             "(closed column: no gas exchange, sinking, sediment or external inputs yet). "// &
+                             "Needs enable, split_scheme = pred_corr and the q_sw shortwave component"))
+      ps => cfg%ocean%wombatlite%carbonate_ts
+      call g%add(nml_enum("carbonate_ts", ps, &
+                          "T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted "// &
+                          "(OM3 parity); convert = CT -> potential T and SA -> practical S first "// &
+                          "(only differs under ts_convention = cons_abs)", &
+                          allowed=[character(len=16) :: "as_is", "convert"]))
+      pr => cfg%ocean%wombatlite%dt_npzd
+      call g%add(nml_real("dt_npzd", pr, "Ecosystem sub-step: a source call runs max(1, nint(dt/dt_npzd)) sub-steps", &
+                          units="s", min=1.0_wp))
+      pl => cfg%ocean%wombatlite%do_caco3_dynamics
+      call g%add(nml_logical("do_caco3_dynamics", pl, &
+                             "Dynamic CaCO3 production and dissolution (off: static PIC:POC and rate)"))
+      pl => cfg%ocean%wombatlite%do_colloidal_shunt
+      call g%add(nml_logical("do_colloidal_shunt", pl, "Iron colloid pool and its coagulation sink"))
+      pl => cfg%ocean%wombatlite%do_nitrogen_fixation
+      call g%add(nml_logical("do_nitrogen_fixation", pl, "Implicit nitrogen fixation"))
       ps => cfg%ocean%wombatlite%ic_source
       call g%add(nml_enum("ic_source", ps, &
                           "Initial condition: a copy of salinity or temperature, or the "// &

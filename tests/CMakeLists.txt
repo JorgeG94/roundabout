@@ -335,6 +335,7 @@ set(RDB_TESTS
     "test_ocean_ppm_h4_remap|test_ocean_ppm_h4_remap|collect_ocean_ppm_h4_remap_tests|ocean_ppm_h4_remap|ocean+core"
     "test_safe_math|test_safe_math|collect_safe_math_tests|safe_math|core"
     "test_wombatlite_carbonate|test_wombatlite_carbonate|collect_wombatlite_carbonate_tests|wombatlite_carbonate|ocean"
+    "test_wombatlite_eco|test_wombatlite_eco|collect_wombatlite_eco_tests|wombatlite_eco|ocean"
     "test_rdb_calendar|test_rdb_calendar|collect_rdb_calendar_tests|rdb_calendar|core"
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
@@ -518,6 +519,7 @@ set(NETCDF_TESTS
     test_ocean_restart
     test_ocean_restart_engine
     test_ocean_wombatlite_registry
+    test_wombatlite_eco
     test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp
@@ -785,6 +787,14 @@ foreach(row ${RDB_TESTS})
   if(${test_name} IN_LIST NETCDF_TESTS)
     set_tests_properties(rdb_${test_name} PROPERTIES ENVIRONMENT
                                                      "OMP_NUM_THREADS=1")
+  endif()
+  if(test_name STREQUAL "test_wombatlite_eco")
+    # oracle data under tests/data; the engine counter case reads/writes
+    # NetCDF-backed state
+    set_tests_properties(
+      rdb_${test_name}
+      PROPERTIES ENVIRONMENT
+                 "RDB_SOURCE_DIR=${PROJECT_SOURCE_DIR};OMP_NUM_THREADS=1")
   endif()
   if(${test_name} IN_LIST RDB_COLUMN_POOL_POISON_TESTS)
     if(RDB_ENABLE_MPI AND ${test_name} IN_LIST MPI_LAUNCH_TESTS)

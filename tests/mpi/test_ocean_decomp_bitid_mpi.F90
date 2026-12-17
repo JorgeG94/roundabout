@@ -252,7 +252,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(240) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(244) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -328,7 +328,9 @@ program test_ocean_decomp_bitid_mpi
                                                  "cavity_bulk_fold", "cavity_obc_open", "cavity_obc_orlanski", &
                                                  "cavity_obc_clamped", "cavity_obc_chapman", &
                                                  "cavity_obc_sponge", "cavity_obc_zfixed", &
-                                                 "wl_transport", "wl_transport_fold"]
+                                                 "wl_transport", "wl_transport_fold", &
+                                                 "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
+                                                 "wl_sources_instage"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -400,7 +402,9 @@ program test_ocean_decomp_bitid_mpi
           base == "cice_ice_fw_mass_bfold" .or. &
           base == "cice_ice_bulk_cz" .or. base == "cice_ice_bulk_cz_fold" .or. &
           base == "drain_ratio_fold_h3" .or. base == "wl_transport" .or. &
-          base == "wl_transport_fold") cycle
+          base == "wl_transport_fold" .or. base == "wl_sources" .or. &
+          base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
+          base == "wl_sources_instage") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -647,6 +651,48 @@ contains
       character(len=64) :: wl
       character(len=40) :: sal_s
       logical :: no_chain
+
+      if (label == "wl_sources" .or. label == "wl_sources_fold" .or. label == "wl_sources_epbl" .or. &
+          label == "wl_sources_instage") then
+         ! The WOMBAT-lite light + ecosystem SOURCE step (13 tracers, uniform realistic start), once per
+         ! thermo interval on the deferred (OM3 interval) path, over the bulk-forcing boundary-layer basin
+         ! (KPP; `_epbl`: EPBL, the OM3 scheme) with the q_sw shortwave component feeding the light, and
+         ! the same across the tripolar fold. The light and carbonate columns read the ghost columns of
+         ! `sw_net`, the boundary-layer depth, T, S and the pools, so a stale seam or fold ghost shows
+         ! up as a mismatch of an owned cell in the next interval. pred_corr only. `_instage`: the
+         ! default diabatic order at `dt_therm_ratio = 1`, so the source runs from the pred_corr
+         ! corrector stage (the in-stage call site) instead of the deferred block.
+         nml = case_nml(merge("bulk_flux_bl_fold", "bulk_flux_bl_epbl", label == "wl_sources_fold"), scheme, px, py)
+         if (label == "wl_sources" .or. label == "wl_sources_instage") nml = case_nml("bulk_flux_bl", scheme, px, py)
+         nml = splice_first(nml, "enable_thermodynamics = true"//NL, "enable_thermodynamics = true"//NL// &
+                            "sw_pen_frac = 0.6"//NL//'sw_source = "q_sw"'//NL)
+         if (label == "wl_sources_epbl") then
+            ! the EPBL base already opens [ocean.vmix] (use_kpp = false): its keys go there
+            nml = splice_first(nml, "use_kpp = false"//NL, "use_kpp = false"//NL//"dt_therm_ratio = 2"//NL// &
+                               "diabatic_first = false"//NL)
+         else if (label /= "wl_sources_instage") then
+            nml = nml//"[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL
+         end if
+         nml = nml// &
+               "[ocean.wombatlite]"//NL// &
+               "enable = true"//NL// &
+               "sources = true"//NL// &
+               'ic_source = "uniform"'//NL// &
+               "ic_uniform_no3 = 4.0e-6"//NL// &
+               "ic_uniform_phy = 3.0e-7"//NL// &
+               "ic_uniform_phyfe = 3.0e-12"//NL// &
+               "ic_uniform_o2 = 2.0e-4"//NL// &
+               "ic_uniform_zoo = 2.0e-7"//NL// &
+               "ic_uniform_zoofe = 2.0e-12"//NL// &
+               "ic_uniform_det = 2.0e-7"//NL// &
+               "ic_uniform_detfe = 2.0e-12"//NL// &
+               "ic_uniform_caco3 = 1.0e-8"//NL// &
+               "ic_uniform_dic = 2.0e-3"//NL// &
+               "ic_uniform_alk = 2.3e-3"//NL// &
+               "ic_uniform_fe = 5.0e-10"//NL// &
+               "ic_uniform_pchl = 3.0e-9"//NL
+         return
+      end if
 
       if (label == "wl_transport" .or. label == "wl_transport_fold") then
          ! The 13 WOMBAT-lite tracers (no sources), seeded as copies of the structured temperature,
@@ -5518,7 +5564,7 @@ contains
             ! wide context's reserve is `2*(nghost + W + 1)` slabs).
             if (is_ice_fold_case(label) .or. index(label, "drain_ratio_fold") == 1 .or. &
                 (index(label, "cavity_") == 1 .and. index(label, "_fold") > 0) .or. &
-                label == "wl_transport_fold" .or. &
+                label == "wl_transport_fold" .or. label == "wl_sources_fold" .or. &
                 (is_bth_case(label) .and. index(label, "_trip") > 0)) &
                nbad = nbad + dec%ngrow
             glob = [nbad, nfin, 0]

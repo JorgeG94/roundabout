@@ -1,0 +1,46 @@
+Attribution notice for WOMBAT-lite
+==================================
+
+Work adapted:   WOMBAT-lite (World Ocean Model of Biogeochemistry And Trophic-dynamics,
+                lite version), the light and ecosystem source terms.
+Authors:        Pearse Buchanan, Richard Matear and Matthew Chamberlain, CSIRO
+                (Commonwealth Scientific and Industrial Research Organisation).
+Source:         https://github.com/ACCESS-NRI/GFDL-generic-tracers
+                (generic_tracers/generic_WOMBATlite.F90), the ACCESS-NRI
+                GFDL-generic-tracers repository, at commit 4d926d1.
+Paper:          Buchanan et al. (2025), WOMBAT-lite model description.
+Licence:        Creative Commons Attribution 4.0 International (CC BY 4.0), as declared
+                in that repository's CITATION.cff.
+                https://creativecommons.org/licenses/by/4.0/legalcode
+
+Where it is used. src/bgc/rdb_wombatlite_eco.F90, rdb_wombatlite_light.F90,
+rdb_wombatlite_chl_table.F90 (the chlorophyll attenuation table, rounded as the reference
+rounds it), and the parameter values and source step in rdb_wombatlite_types.F90 and
+rdb_wombatlite.F90 are adapted from that work.
+
+Changes made (this is an adaptation, not the original):
+  - Translated into Roundabout's GPU kernel structure: explicit-shape `do concurrent`
+    kernels over (i, j) or (i, j, k) with column-local scalars, `!$acc routine seq` cell
+    routines, a parameter bundle passed by value, all transcendentals through
+    `rdb_safe_math` so a decomposed run equals the serial run bitwise.
+  - Layer storage is bottom-up (k = 1 is the bed, k = nz the surface); the light sweep
+    starts at the first live layer from the top. Dead layers (h <= H_VANISHED) are skipped
+    where the reference computes them.
+  - Only the options the ACCESS-OM3 configuration uses are kept; the process switches that
+    remain are do_caco3_dynamics, do_colloidal_shunt and do_nitrogen_fixation.
+  - Tracers are stored as concentrations in the tracer registry and advected, mixed and
+    remapped by the host model; the source step is called once per thermo interval with
+    dt = therm_dt. This port is a closed column (no gas exchange, sinking, sediment or
+    external inputs yet).
+  - Visible PAR is a fixed fraction of the model's net shortwave, and the boundary-layer
+    depth comes from the model's EPBL or KPP closure.
+  - Non-finite inputs are guarded: a cell with a non-finite input leaves with NaN pools,
+    never a silent zero.
+  - Where the published model description and the reference code disagree, the reference
+    code is followed (OM3 parity); each place is marked "Parity" in the source.
+
+The carbonate chemistry of the same model is a separate work (mocsy, MIT licence, see
+LICENSES/MIT-mocsy.txt and NOTICE).
+
+Roundabout's own modifications are offered under the MIT License (LICENSE). Neither CSIRO
+nor the WOMBAT-lite authors endorse Roundabout, and they are not responsible for it.

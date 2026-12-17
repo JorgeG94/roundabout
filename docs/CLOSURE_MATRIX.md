@@ -237,8 +237,9 @@ bitwise identical for any value, memory grows with it); the tracer list is
 frozen then, so a tracer registered later is never drained. The benchmark knob
 `[ocean.tracers] n_load_tracers` (`0`) registers that many passive copies of
 salinity to load every registry-driven operator; `0` registers none.
-`[ocean.wombatlite] enable` (`false`) registers the 13 WOMBAT-lite tracers the same way (transport only, no
-sources yet; `ic_source` picks their initial condition).
+`[ocean.wombatlite] enable` (`false`) registers the 13 WOMBAT-lite tracers the same way (`ic_source` picks their
+initial condition); `sources` (`false`) adds their closed-column light + ecosystem step (no gas exchange, sinking,
+sediment or external inputs yet).
 
 **Full notes in the archive:** [reconstruction primitives with file:line pointers, regime matrix, knob declarations, honesty notes](CLOSURE_MATRIX_ARCHIVE.md#a7)
 
