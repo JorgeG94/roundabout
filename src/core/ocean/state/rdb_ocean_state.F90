@@ -707,6 +707,18 @@ contains
       this%wombatlite%xo2 = cfg%ocean%wombatlite%xo2
       this%wombatlite%pa_per_atm = cfg%ocean%wombatlite%pa_per_atm
       this%wombatlite%wind_const = cfg%ocean%wombatlite%wind_const
+      this%wombatlite%runoff_loads = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%runoff_loads
+      this%wombatlite%virtual_flux = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%virtual_flux
+      this%wombatlite%r_no3 = cfg%ocean%wombatlite%runoff_no3
+      this%wombatlite%r_det = cfg%ocean%wombatlite%runoff_det
+      this%wombatlite%r_dic = cfg%ocean%wombatlite%runoff_dic
+      this%wombatlite%r_alk = cfg%ocean%wombatlite%runoff_alk
+      this%wombatlite%v_no3 = cfg%ocean%wombatlite%virtual_flux_scale* &
+                              (cfg%ocean%wombatlite%no3_global/cfg%ocean%wombatlite%sal_global)
+      this%wombatlite%v_dic = cfg%ocean%wombatlite%virtual_flux_scale* &
+                              (cfg%ocean%wombatlite%dic_global/cfg%ocean%wombatlite%sal_global)
+      this%wombatlite%v_alk = cfg%ocean%wombatlite%virtual_flux_scale* &
+                              (cfg%ocean%wombatlite%alk_global/cfg%ocean%wombatlite%sal_global)
       this%wombatlite%convert_ts = trim(cfg%ocean%wombatlite%carbonate_ts) == "convert" .and. &
                                    trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs"
       this%wombatlite%p = wl_params_default()

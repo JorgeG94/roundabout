@@ -18,7 +18,10 @@ module rdb_wombatlite_types
    !! `sources`) adds 2-D fields: the per-step inputs (wind speed squared, open-water fraction,
    !! sea-level pressure), the two interval-mean accumulators of the thermo window (restart state,
    !! with their window counters), and the CO2 / O2 fluxes, applied piston velocities and cap flag of
-   !! the last source call (scratch).
+   !! the last source call (scratch). `runoff_loads` and `virtual_flux` (need `sources`) add the four
+   !! load fluxes of the last source call (scratch), the runoff window mean (restart state, with its
+   !! window counters) and the exported restoring flux (scratch); the CO2 series (`co2_file`) is two
+   !! small host arrays (`co2_t`, `co2_v`).
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
@@ -258,6 +261,35 @@ module rdb_wombatlite_types
       integer(int64) :: n_capped = 0_int64
          !! Owned cells whose piston velocity the thin-layer cap limited, summed over every source call and rank
          !! since the start of the run (not restart state).
+      logical :: runoff_loads = .false.
+         !! `[ocean.wombatlite] runoff_loads`: liquid runoff carries `no3`, `det`, `dic`, `alk` (see
+         !! `rdb_wombatlite_inputs`). Needs `sources`. Latched before `ocean_state_t%init`.
+      logical :: virtual_flux = .false.
+         !! `[ocean.wombatlite] virtual_flux`: virtual `no3`, `dic`, `alk` fluxes from the salinity-restoring salt
+         !! flux. Needs `sources`. Latched before `ocean_state_t%init`.
+      real(wp) :: r_no3 = 0.0_wp, r_det = 0.0_wp, r_dic = 0.0_wp, r_alk = 0.0_wp
+         !! Runoff concentrations (mol kg-1) of `no3`, `det`, `dic`, `alk`.
+      real(wp) :: v_no3 = 0.0_wp, v_dic = 0.0_wp, v_alk = 0.0_wp
+         !! Virtual-flux multipliers `virtual_flux_scale * x_global / sal_global` (mol g-1) of `no3`, `dic`, `alk`.
+      real(wp) :: ld_t_acc = 0.0_wp
+         !! Seconds in the open runoff averaging window (steps folded since the last source call). Restart state.
+      real(wp) :: ld_n_acc = 0.0_wp
+         !! Steps in the open runoff averaging window. Restart state.
+      real(wp) :: t_step_end = 0.0_wp
+         !! Model time (s) at the end of the latest outer step, set by `ocean_wombatlite_step_inputs`: the CO2 series
+         !! is read at `t_step_end - gx_t_acc/2`, the middle of the forcing window the source call consumes (the same
+         !! window as the gas inputs, on both thermo paths). Not restart state.
+      real(wp) :: co2_t_read = 0.0_wp
+         !! The time (s since `start_date`) the CO2 series was last read at, and `xco2_applied` the value used (host
+         !! scalars, set only with `co2_file`; for tests and logs). Not restart state.
+      real(wp) :: xco2_applied = 0.0_wp
+         !! The CO2 mole fraction applied by the latest source call with `co2_file`. See `co2_t_read`.
+      logical :: co2_hold = .false.
+         !! `co2_oor = "hold"`: the CO2 series is held at its end values outside the table.
+      real(wp), allocatable :: co2_t(:)
+         !! CO2 series record times (s since `[time] start_date`), host only; unallocated without `co2_file`.
+      real(wp), allocatable :: co2_v(:)
+         !! CO2 series values (mol mol-1) at `co2_t`, host only.
       logical :: convert_ts = .false.
          !! The carbonate chemistry gets T/S converted (TEOS-10 CT -> potential temperature, SA ->
          !! practical salinity): `carbonate_ts = "convert"` AND `[ocean.eos] ts_convention =
@@ -346,6 +378,20 @@ module rdb_wombatlite_types
          !! `stf_dic` used). Gas exchange only.
       real(wp), allocatable :: kw_o2(:, :)
          !! O2 piston velocity applied in the last source call (m s-1), after the thin-layer cap. Gas exchange only.
+      real(wp), allocatable :: ld_acc_lr(:, :)
+         !! Window mean of the liquid runoff `sf%lrunoff` (kg m-2 s-1) over the steps since the last source call
+         !! (`acc <- acc + (x - acc) w`). Restart state (optional). Allocated with the loads; used by `runoff_loads`.
+      real(wp), allocatable :: vf_restore(:, :)
+         !! Salinity-restoring salt flux (g m-2 s-1, after the net-zero adjustment) of the latest restoring apply:
+         !! the ONE writer is `rdb_ocean_sss_restore :: ocean_sss_restore_apply`. Scratch. `virtual_flux` only.
+      real(wp), allocatable :: ld_no3(:, :)
+         !! Runoff + virtual `no3` flux of the last source call (mol m-2 s-1, positive into the ocean). Loads only.
+      real(wp), allocatable :: ld_det(:, :)
+         !! Runoff `det` flux of the last source call (mol m-2 s-1). Loads only.
+      real(wp), allocatable :: ld_dic(:, :)
+         !! Runoff + virtual `dic` flux of the last source call (mol m-2 s-1; the air-sea part is `stf_dic`).
+      real(wp), allocatable :: ld_alk(:, :)
+         !! Runoff + virtual `alk` flux of the last source call (mol m-2 s-1). Loads only.
       real(wp), allocatable :: zeuphot(:, :)
          !! Euphotic depth (m): lower interface of the deepest layer whose mid-point PAR exceeds 1 % of
          !! the surface PAR and 0.01 W m-2.
@@ -467,6 +513,15 @@ contains
          allocate (this%bury_caco3(nx, ny), source=0.0_wp)
          allocate (this%fe_sed_floor(nx, ny), source=0.0_wp)
       end if
+      if (this%runoff_loads .or. this%virtual_flux) then
+         allocate (this%ld_no3(nx, ny), source=0.0_wp)
+         allocate (this%ld_det(nx, ny), source=0.0_wp)
+         allocate (this%ld_dic(nx, ny), source=0.0_wp)
+         allocate (this%ld_alk(nx, ny), source=0.0_wp)
+         ! Both inputs of the flux kernel exist whichever switch is on (the unused one stays 0).
+         allocate (this%ld_acc_lr(nx, ny), source=0.0_wp)
+         allocate (this%vf_restore(nx, ny), source=0.0_wp)
+      end if
       if (this%gas_exchange) then
          allocate (this%gx_u10sq(nx, ny), source=max(this%wind_const, 0.0_wp)**2)
          allocate (this%gx_openw(nx, ny), source=1.0_wp)
@@ -499,6 +554,15 @@ contains
       if (.not. allocated(this%zw)) return
       !$acc enter data copyin(this%zw, this%radbio, this%radmld, this%htotal, this%co3, this%co2s, &
       !$acc&                  this%omega_c, this%omega_a, this%zeuphot, this%par0, this%hbl)
+      if (allocated(this%ld_no3)) then
+         !$acc enter data copyin(this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
+      end if
+      if (allocated(this%ld_acc_lr)) then
+         !$acc enter data copyin(this%ld_acc_lr)
+      end if
+      if (allocated(this%vf_restore)) then
+         !$acc enter data copyin(this%vf_restore)
+      end if
       if (allocated(this%gx_u10sq)) then
          !$acc enter data copyin(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
          !$acc&                  this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
@@ -515,6 +579,15 @@ contains
       !! Unmap the work fields. No-op without `sources`.
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
+      if (allocated(this%ld_no3)) then
+         !$acc exit data delete(this%ld_no3, this%ld_det, this%ld_dic, this%ld_alk)
+      end if
+      if (allocated(this%ld_acc_lr)) then
+         !$acc exit data delete(this%ld_acc_lr)
+      end if
+      if (allocated(this%vf_restore)) then
+         !$acc exit data delete(this%vf_restore)
+      end if
       if (allocated(this%gx_u10sq)) then
          !$acc exit data delete(this%gx_u10sq, this%gx_openw, this%gx_patm, this%gx_acc_wo, this%gx_acc_wop, &
          !$acc&                 this%gx_capped, this%stf_dic, this%stf_o2, this%kw_co2, this%kw_o2)
@@ -543,6 +616,21 @@ contains
       this%gx_t_acc = 0.0_wp
       this%gx_n_acc = 0.0_wp
       this%n_capped = 0_int64
+      this%runoff_loads = .false.
+      this%virtual_flux = .false.
+      this%r_no3 = 0.0_wp
+      this%r_det = 0.0_wp
+      this%r_dic = 0.0_wp
+      this%r_alk = 0.0_wp
+      this%v_no3 = 0.0_wp
+      this%v_dic = 0.0_wp
+      this%v_alk = 0.0_wp
+      this%ld_t_acc = 0.0_wp
+      this%ld_n_acc = 0.0_wp
+      this%t_step_end = 0.0_wp
+      this%co2_t_read = 0.0_wp
+      this%xco2_applied = 0.0_wp
+      this%co2_hold = .false.
       this%convert_ts = .false.
       this%idx = 0
       this%n_source_calls = 0
@@ -559,6 +647,14 @@ contains
       if (allocated(this%zeuphot)) deallocate (this%zeuphot)
       if (allocated(this%par0)) deallocate (this%par0)
       if (allocated(this%hbl)) deallocate (this%hbl)
+      if (allocated(this%co2_t)) deallocate (this%co2_t)
+      if (allocated(this%co2_v)) deallocate (this%co2_v)
+      if (allocated(this%ld_acc_lr)) deallocate (this%ld_acc_lr)
+      if (allocated(this%vf_restore)) deallocate (this%vf_restore)
+      if (allocated(this%ld_no3)) deallocate (this%ld_no3)
+      if (allocated(this%ld_det)) deallocate (this%ld_det)
+      if (allocated(this%ld_dic)) deallocate (this%ld_dic)
+      if (allocated(this%ld_alk)) deallocate (this%ld_alk)
       if (allocated(this%gx_u10sq)) deallocate (this%gx_u10sq)
       if (allocated(this%gx_openw)) deallocate (this%gx_openw)
       if (allocated(this%gx_patm)) deallocate (this%gx_patm)
@@ -601,7 +697,10 @@ contains
                + arr_bytes(this%bury_caco3) + arr_bytes(this%fe_sed_floor) &
                + arr_bytes(this%gx_u10sq) + arr_bytes(this%gx_openw) + arr_bytes(this%gx_patm) &
                + arr_bytes(this%gx_acc_wo) + arr_bytes(this%gx_acc_wop) + arr_bytes(this%gx_capped) &
-               + arr_bytes(this%stf_dic) + arr_bytes(this%stf_o2) + arr_bytes(this%kw_co2) + arr_bytes(this%kw_o2)
+               + arr_bytes(this%stf_dic) + arr_bytes(this%stf_o2) + arr_bytes(this%kw_co2) + arr_bytes(this%kw_o2) &
+               + arr_bytes(this%ld_acc_lr) + arr_bytes(this%vf_restore) + arr_bytes(this%ld_no3) &
+               + arr_bytes(this%ld_det) + arr_bytes(this%ld_dic) + arr_bytes(this%ld_alk) &
+               + arr_bytes(this%co2_t) + arr_bytes(this%co2_v)
    end function wombatlite_bytes
 
 end module rdb_wombatlite_types

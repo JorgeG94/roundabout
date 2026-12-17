@@ -116,6 +116,7 @@ _PATH_KNOBS = {
     ("ocean_restore", "sss_file"),
     ("ocean_thermo", "sw_chl_file"),
     ("ocean_cavity_dyn", "draft_file"),
+    ("ocean_wombatlite", "co2_file"),
     ("ocean_tidal_mixing", "h2_file"),
     ("ocean_tidal_mixing", "tideamp_file"),
     ("ocean_atm_forcing", "filelist_tas"),

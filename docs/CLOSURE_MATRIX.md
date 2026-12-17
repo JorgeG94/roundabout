@@ -241,7 +241,9 @@ salinity to load every registry-driven operator; `0` registers none.
 initial condition); `sources` (`false`) adds their light + ecosystem step; `sinking` (`false`, needs `sources`) sinks
 detritus, detrital iron and CaCO3 coupled into the implicit vertical diffusion and adds the sediment pools, bottom
 fluxes and burial; `gas_exchange` (`false`, needs `sources`) adds the air-sea exchange of CO2 into `dic` and O2 into `o2`
-(Wanninkhof piston velocity, constant `xco2` / `xo2`; no other external inputs yet).
+(Wanninkhof piston velocity, constant `xco2` / `xo2`, or the `co2_file` series); `runoff_loads` (`false`, needs `sources` and
+`freshwater = "mass"`) puts `no3` / `det` / `dic` / `alk` into liquid runoff; `virtual_flux` (`false`, needs `sources` and the file
+SSS restoring) adds virtual `no3` / `dic` / `alk` fluxes proportional to its salt flux; no dust or file IC yet.
 
 **Full notes in the archive:** [reconstruction primitives with file:line pointers, regime matrix, knob declarations, honesty notes](CLOSURE_MATRIX_ARCHIVE.md#a7)
 

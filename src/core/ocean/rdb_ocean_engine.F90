@@ -100,9 +100,11 @@ module rdb_ocean_engine
    use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
+   use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
+   use rdb_wombatlite, only: ocean_wombatlite_step_inputs
    use rdb_ice_evp, only: ice_evp_params_t, ice_evp_params_from_config, ice_evp_step
    use rdb_ice_init, only: ice_ic_params_t, ice_ic_params_from_config, ice_init_apply, &
                            ICE_IC_CONC_ZERO
@@ -1000,7 +1002,15 @@ contains
       ! `[ocean.bulk_flux] enable = false` (the default).
       call bulk_forcing_configure(cfg, engine%grid, engine%state%surface_flux, &
                                   engine%state%bulk_forcing)
+      ! WOMBAT-lite atmospheric CO2 series (host read + run-span check); no-op without `co2_file`.
+      call wombatlite_co2_configure(cfg, engine%state%wombatlite, ierr=ierr)
+      if (setup_failed(ierr)) return
 #else
+      if (len_trim(cfg%ocean%wombatlite%co2_file) > 0) then
+         call fail("engine_setup: [ocean.wombatlite] co2_file is set but this build has no NetCDF support "// &
+                   "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
       if (cfg%ocean%dataovr%enable) then
          call fail("engine_setup: [ocean.dataovr] enable = true but this build has no "// &
                    "NetCDF support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -2088,6 +2098,9 @@ contains
       ! Interval-mean treatment (`dt_therm_ratio > 1`): add this step's atmospheric components into
       ! the sums the assembling `engine_step_finalize` turns into means.  No-op otherwise.
       call ocean_surface_flux_accumulate(engine%state%surface_flux)
+      ! WOMBAT-lite: step end time (the CO2 series) and the runoff window mean of the thermo interval (the runoff loads);
+      ! no-op unless `[ocean.wombatlite] runoff_loads` (the time stamp is harmless).
+      call ocean_wombatlite_step_inputs(engine%grid, engine%state%surface_flux, engine%state%wombatlite, t, dt)
 
       ! `sw_source="q_sw"` consumers (penetration, KPP, EPBL) read the TOTAL
       ! shortwave: this step's open-water `q_sw` plus the ice-transmitted

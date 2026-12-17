@@ -506,6 +506,17 @@ contains
          call reg%register_scalar("wl_gx_t", state%wombatlite%gx_t_acc, optional=.true.)
       end if
 
+      ! --- WOMBAT-lite runoff loads (with `runoff_loads`): the running mean of the liquid runoff over the open thermo
+      !     window and its counters, so a checkpoint inside an interval resumes the same interval mean. Optional (a file
+      !     written without the loads starts an empty window). The exported restoring flux is rewritten by every
+      !     restoring apply before the source reads it, so it is not state. ---
+      if (state%wombatlite%runoff_loads .and. allocated(state%wombatlite%ld_acc_lr)) then
+         call reg%register_2d("wl_ld_acc_lr", state%wombatlite%ld_acc_lr, 0, &
+                              size(state%wombatlite%ld_acc_lr, 1), size(state%wombatlite%ld_acc_lr, 2), optional=.true.)
+         call reg%register_scalar("wl_ld_n", state%wombatlite%ld_n_acc, optional=.true.)
+         call reg%register_scalar("wl_ld_t", state%wombatlite%ld_t_acc, optional=.true.)
+      end if
+
       ! --- WOMBAT-lite sediment pools (with `sinking`): carried state, the sink of the particle flux.
       !     The burial and iron-floor ledgers are diagnostic continuity only, so they are optional. ---
       if (allocated(state%wombatlite%det_sediment)) then

@@ -869,7 +869,7 @@ Prognostic-tracer registry switches.
 
 ### [ocean.wombatlite]
 
-WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the particle sinking with the sediment pools and burial, and air-sea gas exchange (no other external inputs yet).
+WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the particle sinking with the sediment pools and burial, air-sea gas exchange, runoff loads, virtual fluxes and a CO2 series (no other external inputs yet).
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
@@ -881,6 +881,21 @@ WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the 
 | `xo2` | `0.21` | mol mol-1 | Atmospheric O2 mole fraction (constant; gas_exchange) |
 | `pa_per_atm` | `101325.0` | Pa atm-1 | Pa per atmosphere for the sea-level pressure (gas_exchange): 101325 = standard atmosphere; 102500 reproduces the WOMBAT-lite reference / OM3 factor 9.7561e-6 |
 | `wind_const` | `-1.0` | m s-1 | TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; negative = off (wind from the bulk forcing); refused with the bulk forcing or sea ice |
+| `runoff_loads` | `false` |  | Liquid river runoff carries no3, det, dic and alk (conc * the interval-mean lrunoff). Needs sources, freshwater = mass and an [ocean.dataovr] lrunoff file |
+| `runoff_no3` | `1.0e-5` | mol kg-1 | Nitrate of liquid runoff (runoff_loads) |
+| `runoff_det` | `1.0e-6` | mol kg-1 | Detritus of liquid runoff (runoff_loads) |
+| `runoff_dic` | `0.001` | mol kg-1 | DIC of liquid runoff (runoff_loads) |
+| `runoff_alk` | `0.0012` | mol kg-1 | Alkalinity of liquid runoff (runoff_loads) |
+| `virtual_flux` | `false` |  | Virtual no3, dic and alk fluxes proportional to the salinity-restoring salt flux (x_global / sal_global * F_restore, after the net-zero adjustment). Needs sources and [ocean.restore] sss_file |
+| `sal_global` | `34.6` | g kg-1 | Global-mean salinity of the virtual flux (virtual_flux) |
+| `dic_global` | `0.0019` | mol kg-1 | Global-mean dic of the virtual flux (virtual_flux) |
+| `alk_global` | `0.002225` | mol kg-1 | Global-mean alk of the virtual flux (virtual_flux) |
+| `no3_global` | `4.512e-6` | mol kg-1 | Global-mean no3 of the virtual flux (virtual_flux) |
+| `virtual_flux_scale` | `1.0` |  | Factor on the virtual fluxes (virtual_flux). 1 takes the restoring flux in g m-2 s-1; the unit OM3 passes (g or kg, a factor 1000) is unverified |
+| `co2_file` | `""` |  | NetCDF file of an atmospheric CO2 time series (gas_exchange); blank = the constant xco2. Needs [time] start_date; linear in absolute time, at the middle of the forcing window each source call consumes |
+| `co2_var` | `"co2"` |  | Variable name of the CO2 series in co2_file |
+| `co2_scale` | `1.0e-6` |  | Multiplier from the file values to mol mol-1 (1e-6 for ppm) |
+| `co2_oor` | `"refuse"` |  | Run span outside the CO2 table: refuse = fail at configure, hold = use the end values |
 | `do_burial` | `true` |  | Permanently bury part of what reaches the sediment (Dunne et al. 2007) |
 | `do_benthic_denitrification` | `true` |  | Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012) |
 | `bottom_thickness` | `0.1` | m | Thickness of the bottom water the sediment sees (mean of the lowest metres) |

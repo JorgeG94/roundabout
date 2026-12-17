@@ -988,8 +988,8 @@ module rdb_config
       !! registered, seeded, transported, checkpointed and output; with `sources` the light and
       !! ecosystem source-minus-sink step acts on them. `sinking` adds the sinking of detritus,
       !! detrital iron and CaCO3 into the sediment pools, which remineralise into the bottom water
-      !! and are partly buried; `gas_exchange` adds the air-sea CO2 / O2 exchange (no other external
-      !! inputs yet).
+      !! and are partly buried; `gas_exchange` adds the air-sea CO2 / O2 exchange; the inputs below
+      !! add runoff loads, virtual fluxes and an atmospheric CO2 series (no other external inputs yet).
       logical :: enable = .false.
          !! Register the 13 WOMBAT-lite tracers as passive tracers. Default off => nothing is
          !! registered or allocated => every existing input is bit-identical.
@@ -1018,6 +1018,44 @@ module rdb_config
       real(wp) :: wind_const = -1.0_wp
          !! TEST ONLY: a constant 10 m wind speed (m s-1) for the gas exchange when there is no bulk forcing; negative
          !! (default) = the wind, ice and pressure come from the bulk forcing. Refused together with the bulk forcing or sea ice.
+      logical :: runoff_loads = .false.
+         !! Liquid river runoff carries `runoff_no3`, `runoff_det`, `runoff_dic`, `runoff_alk` (mol kg-1): the surface
+         !! flux is `conc * lrunoff` (kg m-2 s-1, the interval mean). Requires `sources`, `[ocean.forcing] freshwater =
+         !! "mass"` and an `[ocean.dataovr] lrunoff` file. Default off => bit-identical.
+      real(wp) :: runoff_no3 = 1.0e-5_wp
+         !! Nitrate of liquid runoff (mol kg-1), with `runoff_loads` (OM3 value).
+      real(wp) :: runoff_det = 1.0e-6_wp
+         !! Detrital nitrogen-carbon of liquid runoff (mol kg-1), with `runoff_loads` (OM3 value).
+      real(wp) :: runoff_dic = 1.0e-3_wp
+         !! Dissolved inorganic carbon of liquid runoff (mol kg-1), with `runoff_loads` (OM3 value).
+      real(wp) :: runoff_alk = 1.2e-3_wp
+         !! Alkalinity of liquid runoff (mol kg-1), with `runoff_loads` (OM3 value).
+      logical :: virtual_flux = .false.
+         !! Virtual fluxes of `no3`, `dic` and `alk` tied to the salinity restoring: `F_x = virtual_flux_scale *
+         !! (x_global / sal_global) * F_restore`, with `F_restore` the file-restoring salt flux (g m-2 s-1) after the
+         !! net-zero adjustment. Requires `sources` and `[ocean.restore] sss_file`. Default off => bit-identical.
+      real(wp) :: sal_global = 34.6_wp
+         !! Global-mean salinity (g kg-1) the virtual fluxes are scaled by, with `virtual_flux` (OM3 value).
+      real(wp) :: dic_global = 1.90e-3_wp
+         !! Global-mean dic (mol kg-1) of the virtual flux, with `virtual_flux` (OM3 value).
+      real(wp) :: alk_global = 2.225e-3_wp
+         !! Global-mean alk (mol kg-1) of the virtual flux, with `virtual_flux` (OM3 value).
+      real(wp) :: no3_global = 4.512e-6_wp
+         !! Global-mean no3 (mol kg-1) of the virtual flux, with `virtual_flux` (OM3 value).
+      real(wp) :: virtual_flux_scale = 1.0_wp
+         !! Factor on the virtual fluxes, with `virtual_flux`. 1.0 takes `F_restore` in g m-2 s-1 as the unit of the
+         !! reference's `salt_flux_added`; whether OM3 passes g or kg (a factor 1000) is NOT verified.
+      character(len=256) :: co2_file = ""
+         !! NetCDF file of an atmospheric CO2 time series (1-D, CF time axis "<unit> since <date>"), with
+         !! `gas_exchange`; blank = the constant `xco2`. Needs `[time] start_date`. Interpolated linearly in absolute
+         !! time to the middle of each source interval.
+      character(len=64) :: co2_var = "co2"
+         !! Variable name of the CO2 series in `co2_file`.
+      real(wp) :: co2_scale = 1.0e-6_wp
+         !! Multiplier taking the file values to a mole fraction (mol mol-1): 1e-6 for ppm.
+      character(len=16) :: co2_oor = "refuse"
+         !! Run span (`[time] start_date` to `t_end`) outside the table: `"refuse"` (fail at configure) or `"hold"`
+         !! (use the end values).
       logical :: do_burial = .true.
          !! Permanently bury part of the particulate flux that reaches the sediment (with `sinking`).
       logical :: do_benthic_denitrification = .true.
