@@ -1306,23 +1306,10 @@ contains
          !! the renorm/wall-zero and the naive `u·h_face` recompute
          !! disagree.  Absent / `.false.` ⇒ bit-identical recompute path.
 
-      integer :: i, j, k, nx, ny, nz, nu, nv
-      real(wp) :: zeta_corner, h_corner, h_face
-      real(wp) :: aSW, aSE, aNW, aNE, hm_num, hm_den
-      integer :: iw, ie, js, jn
-      real(wp) :: q_S, q_N, q_W, q_E, ke_grad_x, ke_grad_y
+      integer :: nx, ny, nz, nu, nv
       real(wp) :: ns
       logical :: usf
-      real(wp) :: pv_part, av_a, av_b, fv1, fv2, fv3, fv4
       logical :: do_bound, use_mom6_ch
-      real(wp), parameter :: H_MIN_PV = CORIOLIS_H_MIN_PV
-         !! Floor for the corner-h divide; vanishing-layer columns get
-         !! q ≈ (f+ζ)/H_MIN_PV (large but finite) paired with mass_flux ≈ 0
-         !! at the same column so the product decays toward zero.  (MOM6
-         !! instead floors the denominator, Area_q/(hArea_q+vol_neglect),
-         !! so its q→0 as h→0; the forms differ only in the vanishing-layer
-         !! limit, immaterial for non-vanishing envelopes.)
-
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
@@ -1339,27 +1326,86 @@ contains
       ! pre-knob) when off.  Energy scheme only (config-guaranteed).
       use_mom6_ch = this%corner_h_variant == CORNER_H_MOM6_AREA
 
+      call se_pv_corner_impl(nx, ny, nz, ns, use_mom6_ch, u, v, h, metrics%wet_q, metrics%dyCv, &
+                             metrics%dxCu, metrics%iareaBu, metrics%wet_T, metrics%areaT, &
+                             this%f_corner, this%q_corner%data)
+
+      call se_transport_impl(nx, ny, nz, usf, u, v, h, ms%mass_flux_x_layer, ms%mass_flux_y_layer, &
+                             metrics%dy_cu, metrics%dx_cv, this%mass_flux_u%data, &
+                             this%mass_flux_v%data)
+      if (.not. usf) then
+         ! ---- Porous barriers (Adcroft 2013) ----
+         ! Only off `usf`: the `usf` path copies continuity's mass
+         ! fluxes, which are ALREADY narrowed, so applying the fraction
+         ! again would square it.
+         if (metrics%use_porous) then
+            call porous_narrow_3d(nu, ny, nz, metrics%por_face_area_u, &
+                                  this%mass_flux_u%data)
+            call porous_narrow_3d(nx, nv, nz, metrics%por_face_area_v, &
+                                  this%mass_flux_v%data)
+         end if
+
+         ! ---- z-level closed faces ----
+         ! Also only off `usf`, for the same reason: the `usf` path
+         ! copies continuity's fluxes, which the mask already closed.
+         if (metrics%use_closed_faces) then
+            call porous_narrow_3d(nu, ny, nz, metrics%open_u, &
+                                  this%mass_flux_u%data)
+            call porous_narrow_3d(nx, nv, nz, metrics%open_v, &
+                                  this%mass_flux_v%data)
+         end if
+      end if
+
+      call se_tendency_impl(nx, ny, nz, do_bound, use_mom6_ch, u, v, h, metrics%iareaT, &
+                            metrics%areaCu, metrics%areaCv, metrics%idxCu, metrics%idyCv, &
+                            metrics%wet_T, metrics%areaT, this%q_corner%data, &
+                            this%mass_flux_u%data, this%mass_flux_v%data, &
+                            this%ke_centre%data, this%pv_flux_x%data, this%pv_flux_y%data)
+   end subroutine coriolis_adv_compute_tendencies_sadourny_energy
+
+   pure subroutine se_pv_corner_impl(nx, ny, nz, ns, use_mom6_ch, u, v, h, wet_q, dyCv, dxCu, &
+                                     iareaBu, wet_T, areaT, f_corner, q_corner)
+      !! Passes 1-2 of `coriolis_adv_compute_tendencies_sadourny_energy`: corner relative vorticity, then PV.
+      !! Flat explicit-shape impl of `coriolis_adv_compute_tendencies_sadourny_energy`: with the loops indexing
+      !! `this%`/`metrics%` components, ifx re-maps the parent object
+      !! on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: ns
+      logical, intent(in) :: use_mom6_ch
+      real(wp), intent(in) :: u(nx + 1, ny, nz), v(nx, ny + 1, nz), h(nx, ny, nz)
+      real(wp), intent(in) :: wet_q(nx + 1, ny + 1), dyCv(nx, ny + 1), dxCu(nx + 1, ny)
+      real(wp), intent(in) :: iareaBu(nx + 1, ny + 1), wet_T(nx, ny), areaT(nx, ny)
+      real(wp), intent(in) :: f_corner(nx + 1, ny + 1)
+      real(wp), intent(inout) :: q_corner(nx + 1, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: zeta_corner, h_corner, h_face
+      real(wp) :: aSW, aSE, aNW, aNE, hm_num, hm_den
+      integer :: iw, ie, js, jn
+      real(wp) :: q_S, q_N, q_W, q_E, ke_grad_x, ke_grad_y
+      real(wp) :: pv_part, av_a, av_b, fv1, fv2, fv3, fv4
+      real(wp), parameter :: H_MIN_PV = CORIOLIS_H_MIN_PV
+
       ! ---- Pass 1: relative vorticity at corners (circulation/area) ----
       ! Inline twin of `rdb_rvc_zeta_corner` (shared_module_utilities/
       ! rdb_rel_vort_corner.inc, read by the `vorticity_z` diag): keep in step.
       ! Slip factor masks the rel-vort at land corners (C1); Pass 2 reads
       ! this back and adds the UNMASKED planetary f.
       do concurrent(k=1:nz, j=2:ny, i=2:nx)
-         this%q_corner%data(i, j, k) = &
-            ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-            ((v(i, j, k)*metrics%dyCv(i, j) - &
-              v(i - 1, j, k)*metrics%dyCv(i - 1, j)) - &
-             (u(i, j, k)*metrics%dxCu(i, j) - &
-              u(i, j - 1, k)*metrics%dxCu(i, j - 1)))* &
-            metrics%iareaBu(i, j)
+         q_corner(i, j, k) = &
+            ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+            ((v(i, j, k)*dyCv(i, j) - &
+              v(i - 1, j, k)*dyCv(i - 1, j)) - &
+             (u(i, j, k)*dxCu(i, j) - &
+              u(i, j - 1, k)*dxCu(i, j - 1)))* &
+            iareaBu(i, j)
       end do
       do concurrent(k=1:nz, j=1:ny + 1)
-         this%q_corner%data(1, j, k) = 0.0_wp
-         this%q_corner%data(nx + 1, j, k) = 0.0_wp
+         q_corner(1, j, k) = 0.0_wp
+         q_corner(nx + 1, j, k) = 0.0_wp
       end do
       do concurrent(k=1:nz, i=1:nx + 1)
-         this%q_corner%data(i, 1, k) = 0.0_wp
-         this%q_corner%data(i, ny + 1, k) = 0.0_wp
+         q_corner(i, 1, k) = 0.0_wp
+         q_corner(i, ny + 1, k) = 0.0_wp
       end do
 
       ! ---- Pass 2: PV q = (f + ζ) / h_at_corner ----
@@ -1373,45 +1419,54 @@ contains
       do concurrent(k=1:nz, j=1:ny + 1, i=1:nx + 1) &
          local(zeta_corner, h_corner, iw, ie, js, jn, &
                aSW, aSE, aNW, aNE, hm_num, hm_den)
-         zeta_corner = this%q_corner%data(i, j, k)
+         zeta_corner = q_corner(i, j, k)
          iw = max(1, i - 1)
          ie = min(nx, i)
          js = max(1, j - 1)
          jn = min(ny, j)
-         aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
-         aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
-         aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
-         aNE = metrics%wet_T(ie, jn)*metrics%areaT(ie, jn)
+         aSW = wet_T(iw, js)*areaT(iw, js)
+         aSE = wet_T(ie, js)*areaT(ie, js)
+         aNW = wet_T(iw, jn)*areaT(iw, jn)
+         aNE = wet_T(ie, jn)*areaT(ie, jn)
          hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
                   aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
          hm_den = aSW + aSE + aNW + aNE
          if (use_mom6_ch) then
             ! MOM6 area form: q = abs_vort·Area_q/(hArea_q + vol_neglect).
             ! No thickness cap — vol_neglect is pure 1/0 armor.
-            this%q_corner%data(i, j, k) = (this%f_corner(i, j) + zeta_corner)* &
+            q_corner(i, j, k) = (f_corner(i, j) + zeta_corner)* &
                                           hm_den/(hm_num + PV_VOL_NEGLECT)
          else
             h_corner = hm_num/max(hm_den, H_DIV_EPS)
             h_corner = max(h_corner, H_MIN_PV)
-            this%q_corner%data(i, j, k) = (this%f_corner(i, j) + zeta_corner)/h_corner
+            q_corner(i, j, k) = (f_corner(i, j) + zeta_corner)/h_corner
          end if
       end do
+   end subroutine se_pv_corner_impl
 
-      ! ---- Pass 3a/3b: face transports uh / vh ----
-      ! Two sources, same convention (u·h_face·dy_cu, m³/s):
-      !   recompute (default) — self-contained `u·h_face` from the u/h
-      !     source arrays; order-independent of continuity.
-      !   state fluxes (`use_state_fluxes`) — copy the continuity
-      !     solve's renormalised `ms%mass_flux_*_layer` (MOM6
-      !     mass-consistent CorAdCalc; pred_corr-corrector stage only,
-      !     where they still hold the predictor chain's fluxes — the
-      !     transport field that produced the `u_av` evaluation state).
+   pure subroutine se_transport_impl(nx, ny, nz, usf, u, v, h, mf_x_layer, mf_y_layer, &
+                                     dy_cu, dx_cv, mass_flux_u, mass_flux_v)
+      !! Pass 3 of `coriolis_adv_compute_tendencies_sadourny_energy`: face transports uh / vh.
+      !! Flat explicit-shape impl of `coriolis_adv_compute_tendencies_sadourny_energy`: with the loops indexing
+      !! `this%`/`metrics%` components, ifx re-maps the parent object
+      !! on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      logical, intent(in) :: usf
+      real(wp), intent(in) :: u(nx + 1, ny, nz), v(nx, ny + 1, nz), h(nx, ny, nz)
+      real(wp), intent(in) :: mf_x_layer(nx + 1, ny, nz), mf_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)
+      real(wp), intent(inout) :: mass_flux_u(nx + 1, ny, nz), mass_flux_v(nx, ny + 1, nz)
+      integer :: i, j, k, nu, nv
+      real(wp) :: h_face
+
+      nu = nx + 1
+      nv = ny + 1
       if (usf) then
          do concurrent(k=1:nz, j=1:ny, i=1:nu)
-            this%mass_flux_u%data(i, j, k) = ms%mass_flux_x_layer(i, j, k)
+            mass_flux_u(i, j, k) = mf_x_layer(i, j, k)
          end do
          do concurrent(k=1:nz, j=1:nv, i=1:nx)
-            this%mass_flux_v%data(i, j, k) = ms%mass_flux_y_layer(i, j, k)
+            mass_flux_v(i, j, k) = mf_y_layer(i, j, k)
          end do
       else
          ! Pass 3a: u-face transport uh = u·h·dy_cu
@@ -1423,7 +1478,7 @@ contains
             else
                h_face = 0.5_wp*(h(i - 1, j, k) + h(i, j, k))
             end if
-            this%mass_flux_u%data(i, j, k) = u(i, j, k)*h_face*metrics%dy_cu(i, j)
+            mass_flux_u(i, j, k) = u(i, j, k)*h_face*dy_cu(i, j)
          end do
 
          ! Pass 3b: v-face transport vh = v·h·dx_cv
@@ -1435,39 +1490,42 @@ contains
             else
                h_face = 0.5_wp*(h(i, j - 1, k) + h(i, j, k))
             end if
-            this%mass_flux_v%data(i, j, k) = v(i, j, k)*h_face*metrics%dx_cv(i, j)
+            mass_flux_v(i, j, k) = v(i, j, k)*h_face*dx_cv(i, j)
          end do
-
-         ! ---- Porous barriers (Adcroft 2013) ----
-         ! INSIDE the `else` only: the `usf` branch above copies
-         ! continuity's mass fluxes, which are ALREADY narrowed, so
-         ! applying the fraction again would square it.
-         if (metrics%use_porous) then
-            call porous_narrow_3d(nu, ny, nz, metrics%por_face_area_u, &
-                                  this%mass_flux_u%data)
-            call porous_narrow_3d(nx, nv, nz, metrics%por_face_area_v, &
-                                  this%mass_flux_v%data)
-         end if
-
-         ! ---- z-level closed faces ----
-         ! INSIDE the same `else` and for the same reason: the `usf`
-         ! branch copies continuity's fluxes, which the mask already
-         ! closed.
-         if (metrics%use_closed_faces) then
-            call porous_narrow_3d(nu, ny, nz, metrics%open_u, &
-                                  this%mass_flux_u%data)
-            call porous_narrow_3d(nx, nv, nz, metrics%open_v, &
-                                  this%mass_flux_v%data)
-         end if
       end if
+   end subroutine se_transport_impl
+
+   pure subroutine se_tendency_impl(nx, ny, nz, do_bound, use_mom6_ch, u, v, h, iareaT, areaCu, &
+                                    areaCv, idxCu, idyCv, wet_T, areaT, q_corner, mass_flux_u, &
+                                    mass_flux_v, ke_centre, pv_flux_x, pv_flux_y)
+      !! Passes 4-6 of `coriolis_adv_compute_tendencies_sadourny_energy`: centre KE, then the u- and v-face tendencies.
+      !! Flat explicit-shape impl of `coriolis_adv_compute_tendencies_sadourny_energy`: with the loops indexing
+      !! `this%`/`metrics%` components, ifx re-maps the parent object
+      !! on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      logical, intent(in) :: do_bound, use_mom6_ch
+      real(wp), intent(in) :: u(nx + 1, ny, nz), v(nx, ny + 1, nz), h(nx, ny, nz)
+      real(wp), intent(in) :: iareaT(nx, ny), areaCu(nx + 1, ny), areaCv(nx, ny + 1)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1), wet_T(nx, ny), areaT(nx, ny)
+      real(wp), intent(in) :: q_corner(nx + 1, ny + 1, nz)
+      real(wp), intent(in) :: mass_flux_u(nx + 1, ny, nz), mass_flux_v(nx, ny + 1, nz)
+      real(wp), intent(inout) :: ke_centre(nx, ny, nz)
+      real(wp), intent(inout) :: pv_flux_x(nx + 1, ny, nz), pv_flux_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: zeta_corner, h_corner, h_face
+      real(wp) :: aSW, aSE, aNW, aNE, hm_num, hm_den
+      integer :: iw, ie, js, jn
+      real(wp) :: q_S, q_N, q_W, q_E, ke_grad_x, ke_grad_y
+      real(wp) :: pv_part, av_a, av_b, fv1, fv2, fv3, fv4
+      real(wp), parameter :: H_MIN_PV = CORIOLIS_H_MIN_PV
 
       ! ---- Pass 4: KE at cell centres (area-weighted) ----
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         this%ke_centre%data(i, j, k) = 0.25_wp*metrics%iareaT(i, j)*( &
-                                        metrics%areaCu(i, j)*u(i, j, k)**2 + &
-                                        metrics%areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
-                                        metrics%areaCv(i, j)*v(i, j, k)**2 + &
-                                        metrics%areaCv(i, j + 1)*v(i, j + 1, k)**2)
+         ke_centre(i, j, k) = 0.25_wp*iareaT(i, j)*( &
+                                        areaCu(i, j)*u(i, j, k)**2 + &
+                                        areaCu(i + 1, j)*u(i + 1, j, k)**2 + &
+                                        areaCv(i, j)*v(i, j, k)**2 + &
+                                        areaCv(i, j + 1)*v(i, j + 1, k)**2)
       end do
 
       ! ---- Pass 5: u-face energy tendency (2-corner Sadourny, q·vh) ----
@@ -1476,16 +1534,16 @@ contains
       do concurrent(k=1:nz, j=1:ny, i=2:nx) &
          local(q_S, q_N, ke_grad_x, pv_part, av_a, av_b, fv1, fv2, fv3, fv4) &
          local(iw, ie, js, jn, aSW, aSE, aNW, aNE, hm_num, hm_den, h_corner)
-         q_S = this%q_corner%data(i, j, k)
-         q_N = this%q_corner%data(i, j + 1, k)
-         ke_grad_x = (this%ke_centre%data(i, j, k) - &
-                      this%ke_centre%data(i - 1, j, k))*metrics%idxCu(i, j)
+         q_S = q_corner(i, j, k)
+         q_N = q_corner(i, j + 1, k)
+         ke_grad_x = (ke_centre(i, j, k) - &
+                      ke_centre(i - 1, j, k))*idxCu(i, j)
          pv_part = 0.25_wp*( &
-                   q_N*(this%mass_flux_v%data(i - 1, j + 1, k) + &
-                        this%mass_flux_v%data(i, j + 1, k)) &
-                   + q_S*(this%mass_flux_v%data(i - 1, j, k) + &
-                          this%mass_flux_v%data(i, j, k)))* &
-                   metrics%idxCu(i, j)
+                   q_N*(mass_flux_v(i - 1, j + 1, k) + &
+                        mass_flux_v(i, j + 1, k)) &
+                   + q_S*(mass_flux_v(i - 1, j, k) + &
+                          mass_flux_v(i, j, k)))* &
+                   idxCu(i, j)
          if (do_bound) then
             ! BOUND_CORIOLIS (MOM6): clamp the PV flux into the range of the four neighbour
             ! (f+zeta)·v estimates (north corner x v(i-1/i,j+1); south corner x v(i-1/i,j)), before
@@ -1496,10 +1554,10 @@ contains
             ie = min(nx, i)
             js = max(1, j)
             jn = min(ny, j + 1)
-            aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
-            aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
-            aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
-            aNE = metrics%wet_T(ie, jn)*metrics%areaT(ie, jn)
+            aSW = wet_T(iw, js)*areaT(iw, js)
+            aSE = wet_T(ie, js)*areaT(ie, js)
+            aNW = wet_T(iw, jn)*areaT(iw, jn)
+            aNE = wet_T(ie, jn)*areaT(ie, jn)
             hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
                      aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
             hm_den = aSW + aSE + aNW + aNE
@@ -1514,10 +1572,10 @@ contains
             ie = min(nx, i)
             js = max(1, j - 1)
             jn = min(ny, j)
-            aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
-            aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
-            aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
-            aNE = metrics%wet_T(ie, jn)*metrics%areaT(ie, jn)
+            aSW = wet_T(iw, js)*areaT(iw, js)
+            aSE = wet_T(ie, js)*areaT(ie, js)
+            aNW = wet_T(iw, jn)*areaT(iw, jn)
+            aNE = wet_T(ie, jn)*areaT(ie, jn)
             hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
                      aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
             hm_den = aSW + aSE + aNW + aNE
@@ -1544,27 +1602,27 @@ contains
                pv_part = max(pv_part, min(min(fv1, fv2), min(fv3, fv4)))
             end if
          end if
-         this%pv_flux_x%data(i, j, k) = pv_part - ke_grad_x
+         pv_flux_x(i, j, k) = pv_part - ke_grad_x
       end do
       do concurrent(k=1:nz, j=1:ny)
-         this%pv_flux_x%data(1, j, k) = 0.0_wp
-         this%pv_flux_x%data(nx + 1, j, k) = 0.0_wp
+         pv_flux_x(1, j, k) = 0.0_wp
+         pv_flux_x(nx + 1, j, k) = 0.0_wp
       end do
 
       ! ---- Pass 6: v-face energy tendency (2-corner Sadourny, −q·uh) ----
       do concurrent(k=1:nz, j=2:ny, i=1:nx) &
          local(q_W, q_E, ke_grad_y, pv_part, av_a, av_b, fv1, fv2, fv3, fv4) &
          local(iw, ie, js, jn, aSW, aSE, aNW, aNE, hm_num, hm_den, h_corner)
-         q_W = this%q_corner%data(i, j, k)
-         q_E = this%q_corner%data(i + 1, j, k)
-         ke_grad_y = (this%ke_centre%data(i, j, k) - &
-                      this%ke_centre%data(i, j - 1, k))*metrics%idyCv(i, j)
+         q_W = q_corner(i, j, k)
+         q_E = q_corner(i + 1, j, k)
+         ke_grad_y = (ke_centre(i, j, k) - &
+                      ke_centre(i, j - 1, k))*idyCv(i, j)
          pv_part = -0.25_wp*( &
-                   q_E*(this%mass_flux_u%data(i + 1, j, k) + &
-                        this%mass_flux_u%data(i + 1, j - 1, k)) &
-                   + q_W*(this%mass_flux_u%data(i, j, k) + &
-                          this%mass_flux_u%data(i, j - 1, k)))* &
-                   metrics%idyCv(i, j)
+                   q_E*(mass_flux_u(i + 1, j, k) + &
+                        mass_flux_u(i + 1, j - 1, k)) &
+                   + q_W*(mass_flux_u(i, j, k) + &
+                          mass_flux_u(i, j - 1, k)))* &
+                   idyCv(i, j)
          if (do_bound) then
             ! BOUND_CORIOLIS (MOM6): clamp into the four neighbour
             ! −(f+ζ)·u estimates — east corner (i+1,j) × u(i+1,j/j-1); west
@@ -1574,10 +1632,10 @@ contains
             ie = min(nx, i + 1)
             js = max(1, j - 1)
             jn = min(ny, j)
-            aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
-            aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
-            aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
-            aNE = metrics%wet_T(ie, jn)*metrics%areaT(ie, jn)
+            aSW = wet_T(iw, js)*areaT(iw, js)
+            aSE = wet_T(ie, js)*areaT(ie, js)
+            aNW = wet_T(iw, jn)*areaT(iw, jn)
+            aNE = wet_T(ie, jn)*areaT(ie, jn)
             hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
                      aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
             hm_den = aSW + aSE + aNW + aNE
@@ -1592,10 +1650,10 @@ contains
             ie = min(nx, i)
             js = max(1, j - 1)
             jn = min(ny, j)
-            aSW = metrics%wet_T(iw, js)*metrics%areaT(iw, js)
-            aSE = metrics%wet_T(ie, js)*metrics%areaT(ie, js)
-            aNW = metrics%wet_T(iw, jn)*metrics%areaT(iw, jn)
-            aNE = metrics%wet_T(ie, jn)*metrics%areaT(ie, jn)
+            aSW = wet_T(iw, js)*areaT(iw, js)
+            aSE = wet_T(ie, js)*areaT(ie, js)
+            aNW = wet_T(iw, jn)*areaT(iw, jn)
+            aNE = wet_T(ie, jn)*areaT(ie, jn)
             hm_num = aSW*h(iw, js, k) + aSE*h(ie, js, k) + &
                      aNW*h(iw, jn, k) + aNE*h(ie, jn, k)
             hm_den = aSW + aSE + aNW + aNE
@@ -1622,13 +1680,13 @@ contains
                pv_part = max(pv_part, min(min(fv1, fv2), min(fv3, fv4)))
             end if
          end if
-         this%pv_flux_y%data(i, j, k) = pv_part - ke_grad_y
+         pv_flux_y(i, j, k) = pv_part - ke_grad_y
       end do
       do concurrent(k=1:nz, i=1:nx)
-         this%pv_flux_y%data(i, 1, k) = 0.0_wp
-         this%pv_flux_y%data(i, ny + 1, k) = 0.0_wp
+         pv_flux_y(i, 1, k) = 0.0_wp
+         pv_flux_y(i, ny + 1, k) = 0.0_wp
       end do
-   end subroutine coriolis_adv_compute_tendencies_sadourny_energy
+   end subroutine se_tendency_impl
 
    subroutine coriolis_adv_apply_tendencies(this, ms, dt, no_wait)
       !! Per-layer forward-Euler velocity update.
