@@ -334,6 +334,7 @@ set(RDB_TESTS
     "test_ocean_remap_e2e|test_ocean_remap_e2e|collect_ocean_remap_e2e_tests|ocean_remap_e2e|ocean"
     "test_ocean_ppm_h4_remap|test_ocean_ppm_h4_remap|collect_ocean_ppm_h4_remap_tests|ocean_ppm_h4_remap|ocean+core"
     "test_safe_math|test_safe_math|collect_safe_math_tests|safe_math|core"
+    "test_wombatlite_carbonate|test_wombatlite_carbonate|collect_wombatlite_carbonate_tests|wombatlite_carbonate|ocean"
     "test_rdb_calendar|test_rdb_calendar|collect_rdb_calendar_tests|rdb_calendar|core"
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
@@ -755,6 +756,12 @@ foreach(row ${RDB_TESTS})
   endif()
   set_tests_properties(rdb_${test_name} PROPERTIES LABELS
                                                    "${TEST_REGIME_LABELS}")
+  if(test_name STREQUAL "test_wombatlite_carbonate")
+    # reference dataset under tests/data
+    set_tests_properties(
+      rdb_${test_name} PROPERTIES ENVIRONMENT
+                                  "RDB_SOURCE_DIR=${PROJECT_SOURCE_DIR}")
+  endif()
   if(test_name STREQUAL "test_toml_config")
     # shipped inputs the doc-dump round-trip test reads
     set_tests_properties(
