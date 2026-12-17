@@ -823,10 +823,10 @@ contains
             ! the two layers, so the whole jump in M is the jump in
             ! rho_star.  Recovered from the layer-k centre.
             mont_M(i, j, k) = mont_M(i, j, k + 1) + &
-                                       g_over_rho0*(rho_layer(i, j, k) - &
-                                                    rho_layer(i, j, k + 1))* &
-                                       (z_centre(i, j, k) + &
-                                        0.5_wp*h_layer(i, j, k))
+                              g_over_rho0*(rho_layer(i, j, k) - &
+                                           rho_layer(i, j, k + 1))* &
+                              (z_centre(i, j, k) + &
+                               0.5_wp*h_layer(i, j, k))
          end do
       end do
 
@@ -886,7 +886,7 @@ contains
          p_edge(i, j, nz + 1) = 0.0_wp
          do k = nz, 1, -1
             p_edge(i, j, k) = p_edge(i, j, k + 1) + &
-                                       GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
+                              GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
             rho_insitu(i, j, k) = rho_layer(i, j, k)
          end do
       end do
@@ -904,7 +904,7 @@ contains
          p_edge(i, j, nz + 1) = 0.0_wp
          do k = nz, 1, -1
             p_edge(i, j, k) = p_edge(i, j, k + 1) + &
-                                       GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
+                              GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
          end do
       end do
    end subroutine pgf_p_edge_impl
@@ -933,7 +933,7 @@ contains
          z_correction = GRAVITY*rho_face* &
                         (z_centre(i, j, k) - z_centre(i - 1, j, k))*idxCu(i, j)
          dpdx_face(i, j, k) = -inv_rho0*( &
-                                       (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
+                              (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
       end do
       do concurrent(k=1:nz, j=1:ny)
          dpdx_face(1, j, k) = 0.0_wp
@@ -950,7 +950,7 @@ contains
          z_correction = GRAVITY*rho_face* &
                         (z_centre(i, j, k) - z_centre(i, j - 1, k))*idyCv(i, j)
          dpdy_face(i, j, k) = -inv_rho0*( &
-                                       (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
+                              (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
       end do
       do concurrent(k=1:nz, i=1:nx)
          dpdy_face(i, 1, k) = 0.0_wp
@@ -984,7 +984,7 @@ contains
          z_correction = GRAVITY*rho_face* &
                         (z_centre(i, j, k) - z_centre(i - 1, j, k))*idxCu(i, j)
          dpdx_face(i, j, k) = -inv_rho0*( &
-                                       (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
+                              (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
       end do
       do concurrent(k=1:nz, j=1:ny)
          dpdx_face(1, j, k) = 0.0_wp
@@ -1002,7 +1002,7 @@ contains
          z_correction = GRAVITY*rho_face* &
                         (z_centre(i, j, k) - z_centre(i, j - 1, k))*idyCv(i, j)
          dpdy_face(i, j, k) = -inv_rho0*( &
-                                       (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
+                              (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
       end do
       do concurrent(k=1:nz, i=1:nx)
          dpdy_face(i, 1, k) = 0.0_wp
@@ -1056,11 +1056,11 @@ contains
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
          u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + &
-                                      dt*dpdx_face(i, j, k)
+                                   dt*dpdx_face(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
          v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + &
-                                      dt*dpdy_face(i, j, k)
+                                   dt*dpdy_face(i, j, k)
       end do
       !$acc end kernels
    end subroutine pgf_apply_impl

@@ -343,7 +343,7 @@ contains
                h_face = max(0.5_wp*(h_layer(i - 1, j, kb_live) + h_layer(i, j, kb_live)), h_floor)
                speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
                lambda_bot_u(i, j) = min(wet_mask(i - 1, j), wet_mask(i, j))* &
-                                         c_d*speed_at_u/h_face
+                                    c_d*speed_at_u/h_face
             end do
             do concurrent(j=2:ny, i=1:nx) local(kb, kb_live, k, v_bot, u_at_v, h_face, speed_at_v)
                kb = k_bot_v(i, j)
@@ -361,7 +361,7 @@ contains
                h_face = max(0.5_wp*(h_layer(i, j - 1, kb_live) + h_layer(i, j, kb_live)), h_floor)
                speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
                lambda_bot_v(i, j) = min(wet_mask(i, j - 1), wet_mask(i, j))* &
-                                         c_d*speed_at_v/h_face
+                                    c_d*speed_at_v/h_face
             end do
          end if
       end if

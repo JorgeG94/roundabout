@@ -516,7 +516,7 @@ contains
                mld_filtered(i, j) = mld_inst
             else
                mld_filtered(i, j) = max(mld_inst, &
-                                             b_fac*mld_inst + a_fac*mld_filtered(i, j))
+                                        b_fac*mld_inst + a_fac*mld_filtered(i, j))
             end if
          end do
       end if

@@ -133,7 +133,8 @@ target_include_directories(rdb_core_objs PUBLIC ${CMAKE_BINARY_DIR}/modules
 target_link_libraries(rdb_core_objs PUBLIC pic::pic)
 # ifx GPU: device definitions of __isnand/__isinfd, which ifx 2026.1 calls from
 # device code for ieee_is_nan/ieee_is_finite without defining them.
-if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" AND RDB_DEFERRED_OFFLOAD_FLAGS)
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM"
+   AND RDB_DEFERRED_OFFLOAD_FLAGS)
   enable_language(C)
   set(_ieee_c ${CMAKE_CURRENT_SOURCE_DIR}/src/framework/rdb_ifx_device_ieee.c)
   target_sources(rdb_core_objs PRIVATE ${_ieee_c})
@@ -142,8 +143,8 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM" AND RDB_DEFERRED_OFFLOAD_FLAGS
   set_source_files_properties(
     ${_ieee_c} PROPERTIES COMPILE_OPTIONS
                           "-fiopenmp;${_ieee_target};-fp-model=precise")
-  # Only device code calls these, so a static link would not pull the object
-  # out of the archive: force it in for every executable and library.
+  # Only device code calls these, so a static link would not pull the object out
+  # of the archive: force it in for every executable and library.
   add_link_options("LINKER:-u,__isnand" "LINKER:-u,__isinfd")
 endif()
 

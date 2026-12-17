@@ -1395,7 +1395,7 @@ contains
          if (k > 1) f_dn = nonlocal_face_flux(gamma(i, j, k), &
                                               h_layer(i, j, k - 1), h_layer(i, j, k))
          c(i, j, k) = rdb_conc_add_source(c(i, j, k), h_layer(i, j, k), &
-                                                           dt*(f_up - f_dn))
+                                          dt*(f_up - f_dn))
       end do
    end subroutine vmx_nonlocal_impl
 

@@ -592,11 +592,11 @@ contains
       !$acc kernels async(1)
       do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
          u(i, j, k) = u(i, j, k) + &
-                                      dt*du_drag(i, j, k)
+                      dt*du_drag(i, j, k)
       end do
       do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
          v(i, j, k) = v(i, j, k) + &
-                                      dt*dv_drag(i, j, k)
+                      dt*dv_drag(i, j, k)
       end do
       !$acc end kernels
    end subroutine tdrag_apply_impl
