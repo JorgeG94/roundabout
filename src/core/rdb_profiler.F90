@@ -333,8 +333,9 @@ contains
 
       t = 0.0_dp
       do node = 1, state%num_nodes
-         if (trim(state%regions(state%nodes(node)%region)%name) == trim(name)) &
+         if (trim(state%regions(state%nodes(node)%region)%name) == trim(name)) then
             t = t + node_self_time(node, -1)
+         end if
       end do
    end function profiler_get_self_time
 
@@ -440,11 +441,12 @@ contains
 #endif
    end subroutine profiler_report
 
-   logical function node_is_shown(node, root_idx)
+   function node_is_shown(node, root_idx) result(shown)
       !! A node is printed unless it is the report root or an `nvtx_only` region.
       integer, intent(in) :: node, root_idx
-      node_is_shown = state%nodes(node)%region /= root_idx .and. &
-                      .not. state%regions(state%nodes(node)%region)%nvtx_only
+      logical :: shown
+      shown = state%nodes(node)%region /= root_idx .and. &
+              .not. state%regions(state%nodes(node)%region)%nvtx_only
    end function node_is_shown
 
    recursive subroutine collect_shown_children(parent, root_idx, list, n)
