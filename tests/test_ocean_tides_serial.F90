@@ -231,7 +231,6 @@ contains
       real(wp) :: t
 
       ok = .false.
-      snap = console_snapshot_t()
       call ensure_comm()
       call read_config_from_toml_string(nml, cfg, ierr=ierr)
       if (ierr /= OCEAN_STATUS_OK) return
