@@ -5039,10 +5039,74 @@ class OceanWombatlite(Group):
 
     sources = Bool(
         'sources',
-        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable)',
+        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable)',
         units='',
         required=False,
         default=False,
+    )
+
+    sinking = Bool(
+        'sinking',
+        doc='Sink detritus, detrital iron and CaCO3 (speeds from surface phytoplankton, CaCO3 ballast and depth), coupled into the implicit vertical diffusion, with the sediment pools, their bottom fluxes and burial. Needs sources',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    do_burial = Bool(
+        'do_burial',
+        doc='Permanently bury part of what reaches the sediment (Dunne et al. 2007)',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    do_benthic_denitrification = Bool(
+        'do_benthic_denitrification',
+        doc='Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012)',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    bottom_thickness = Real(
+        'bottom_thickness',
+        doc='Thickness of the bottom water the sediment sees (mean of the lowest metres)',
+        units='m',
+        required=False,
+        default=0.1,
+        has_min=True,
+        vmin=1e-06,
+    )
+
+    ic_uniform_det_sediment = Real(
+        'ic_uniform_det_sediment',
+        doc='Uniform initial sediment detritus carbon (ic_source = uniform)',
+        units='mol m-2',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_detfe_sediment = Real(
+        'ic_uniform_detfe_sediment',
+        doc='Uniform initial sediment detrital iron (ic_source = uniform)',
+        units='mol m-2',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_caco3_sediment = Real(
+        'ic_uniform_caco3_sediment',
+        doc='Uniform initial sediment CaCO3 (ic_source = uniform)',
+        units='mol m-2',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
     )
 
     carbonate_ts = Enum(
@@ -8698,4 +8762,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 952
+N_KNOBS = 959

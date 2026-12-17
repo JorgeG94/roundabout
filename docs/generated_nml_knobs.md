@@ -874,7 +874,14 @@ WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Register the 13 WOMBAT-lite tracers |
-| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable) |
+| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable) |
+| `sinking` | `false` |  | Sink detritus, detrital iron and CaCO3 (speeds from surface phytoplankton, CaCO3 ballast and depth), coupled into the implicit vertical diffusion, with the sediment pools, their bottom fluxes and burial. Needs sources |
+| `do_burial` | `true` |  | Permanently bury part of what reaches the sediment (Dunne et al. 2007) |
+| `do_benthic_denitrification` | `true` |  | Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012) |
+| `bottom_thickness` | `0.1` | m | Thickness of the bottom water the sediment sees (mean of the lowest metres) |
+| `ic_uniform_det_sediment` | `0.0` | mol m-2 | Uniform initial sediment detritus carbon (ic_source = uniform) |
+| `ic_uniform_detfe_sediment` | `0.0` | mol m-2 | Uniform initial sediment detrital iron (ic_source = uniform) |
+| `ic_uniform_caco3_sediment` | `0.0` | mol m-2 | Uniform initial sediment CaCO3 (ic_source = uniform) |
 | `carbonate_ts` | `"as_is"` |  | T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted (OM3 parity); convert = CT -> potential T and SA -> practical S first (only differs under ts_convention = cons_abs) |
 | `dt_npzd` | `900.0` | s | Ecosystem sub-step: a source call runs max(1, nint(dt/dt_npzd)) sub-steps |
 | `do_caco3_dynamics` | `true` |  | Dynamic CaCO3 production and dissolution (off: static PIC:POC and rate) |

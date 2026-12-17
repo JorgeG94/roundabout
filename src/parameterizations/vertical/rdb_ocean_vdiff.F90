@@ -1115,7 +1115,7 @@ contains
          alpha = 0.0_wp
          if (nz > 1) then
             hp = max(h_layer(i, j, 2), H_VANISHED)
-            dz_face = face_thick(hc, hp, use_harmonic)
+            dz_face = rdb_ft_face_thick(hc, hp, use_harmonic)
             alpha = dt*kv_centre(i, j, 2)/(hc*dz_face)
             if (h_layer(i, j, 1) <= H_VANISHED .or. h_layer(i, j, 2) <= H_VANISHED) alpha = 0.0_wp
          end if
@@ -1128,8 +1128,8 @@ contains
             hm = max(h_layer(i, j, k - 1), H_VANISHED)
             hc = max(h_layer(i, j, k), H_VANISHED)
             hp = max(h_layer(i, j, k + 1), H_VANISHED)
-            beta = dt*kv_centre(i, j, k)/(hc*face_thick(hm, hc, use_harmonic))
-            alpha = dt*kv_centre(i, j, k + 1)/(hc*face_thick(hc, hp, use_harmonic))
+            beta = dt*kv_centre(i, j, k)/(hc*rdb_ft_face_thick(hm, hc, use_harmonic))
+            alpha = dt*kv_centre(i, j, k + 1)/(hc*rdb_ft_face_thick(hc, hp, use_harmonic))
             if (h_layer(i, j, k) <= H_VANISHED .or. h_layer(i, j, k - 1) <= H_VANISHED) beta = 0.0_wp
             if (h_layer(i, j, k) <= H_VANISHED .or. h_layer(i, j, k + 1) <= H_VANISHED) alpha = 0.0_wp
             a_diag(i, j, k) = -beta
@@ -1143,7 +1143,7 @@ contains
          if (nz > 1) then
             hm = max(h_layer(i, j, nz - 1), H_VANISHED)
             hc = max(h_layer(i, j, nz), H_VANISHED)
-            dz_face = face_thick(hm, hc, use_harmonic)
+            dz_face = rdb_ft_face_thick(hm, hc, use_harmonic)
             beta = dt*kv_centre(i, j, nz)/(hc*dz_face)
             if (h_layer(i, j, nz) <= H_VANISHED .or. h_layer(i, j, nz - 1) <= H_VANISHED) beta = 0.0_wp
             a_diag(i, j, nz) = -beta
@@ -1686,26 +1686,14 @@ contains
 
    pure function face_thick(h_a, h_b, use_harmonic) result(dz)
       !! Public only for the unit-test suite; ignore it when developing production code.
-      !! Face thickness for the vdiff implicit operator. `use_harmonic = .false.` (default) gives
-      !! the arithmetic mean `0.5 (h_a + h_b)`. `.true.` gives the harmonic mean
-      !! `2 h_a h_b / max(h_a + h_b, eps)`, better conditioned when one neighbour is thin.
-      !! Marked `pure` and `!$acc routine seq` so NVHPC can inline it into `do concurrent` callers.
+      !! Thin wrapper of `rdb_ft_face_thick` (`rdb_face_thick.inc`, the one text shared with the
+      !! WOMBAT-lite sinking solve): arithmetic mean `0.5 (h_a + h_b)`, or with `use_harmonic` the
+      !! harmonic mean `2 h_a h_b / max(h_a + h_b, eps)`. The kernels here call the include directly.
       !$acc routine seq
       real(wp), intent(in) :: h_a, h_b
       logical, intent(in) :: use_harmonic
       real(wp) :: dz
-      real(wp), parameter :: EPS = 1.0e-30_wp
-      real(wp) :: sum_h
-      if (use_harmonic) then
-         sum_h = h_a + h_b
-         if (sum_h > EPS) then
-            dz = 2.0_wp*h_a*h_b/sum_h
-         else
-            dz = 0.5_wp*sum_h
-         end if
-      else
-         dz = 0.5_wp*(h_a + h_b)
-      end if
+      dz = rdb_ft_face_thick(h_a, h_b, use_harmonic)
    end function face_thick
 
    pure subroutine vdiff_face_layer(hl_c, hr_c, u_k, k, kb, hvel_mom6, hvel_harmonic, &
@@ -1824,7 +1812,7 @@ contains
       if (hvel_mom6) then
          dz = 0.5_wp*(hf_lo + hf_hi)   ! MOM6 h_shear: arithmetic of hvels
       else
-         dz = face_thick(hf_lo, hf_hi, use_harmonic)
+         dz = rdb_ft_face_thick(hf_lo, hf_hi, use_harmonic)
       end if
       nu_f = 0.5_wp*(kv_l + kv_r)
       if (do_corner) nu_f = nu_f + kv_cnr
@@ -1863,5 +1851,6 @@ contains
    end function ocean_vdiff_bytes
 
 #include "rdb_bed_live_face.inc"
+#include "rdb_face_thick.inc"
 
 end module rdb_ocean_vdiff

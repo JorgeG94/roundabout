@@ -1062,11 +1062,34 @@ contains
       pl => cfg%ocean%wombatlite%sources
       call g%add(nml_logical("sources", pl, &
                              "Apply the light + ecosystem source-minus-sink step once per thermo interval "// &
-                             "(closed column: no gas exchange, sinking, sediment or external inputs yet). "// &
+                             "(no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). "// &
                              "Needs enable, split_scheme = pred_corr on the split solver, "// &
                              "enable_thermodynamics, the q_sw shortwave component and a boundary-layer "// &
                              "depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf "// &
                              "cavity (cavity_dyn enable)"))
+      pl => cfg%ocean%wombatlite%sinking
+      call g%add(nml_logical("sinking", pl, &
+                             "Sink detritus, detrital iron and CaCO3 (speeds from surface phytoplankton, "// &
+                             "CaCO3 ballast and depth), coupled into the implicit vertical diffusion, with "// &
+                             "the sediment pools, their bottom fluxes and burial. Needs sources"))
+      pl => cfg%ocean%wombatlite%do_burial
+      call g%add(nml_logical("do_burial", pl, "Permanently bury part of what reaches the sediment (Dunne et al. 2007)"))
+      pl => cfg%ocean%wombatlite%do_benthic_denitrification
+      call g%add(nml_logical("do_benthic_denitrification", pl, &
+                             "Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012)"))
+      pr => cfg%ocean%wombatlite%bottom_thickness
+      call g%add(nml_real("bottom_thickness", pr, &
+                          "Thickness of the bottom water the sediment sees (mean of the lowest metres)", &
+                          units="m", min=1.0e-6_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_det_sediment
+      call g%add(nml_real("ic_uniform_det_sediment", pr, &
+                          "Uniform initial sediment detritus carbon (ic_source = uniform)", units="mol m-2", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_detfe_sediment
+      call g%add(nml_real("ic_uniform_detfe_sediment", pr, &
+                          "Uniform initial sediment detrital iron (ic_source = uniform)", units="mol m-2", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_caco3_sediment
+      call g%add(nml_real("ic_uniform_caco3_sediment", pr, &
+                          "Uniform initial sediment CaCO3 (ic_source = uniform)", units="mol m-2", min=0.0_wp))
       ps => cfg%ocean%wombatlite%carbonate_ts
       call g%add(nml_enum("carbonate_ts", ps, &
                           "T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted "// &

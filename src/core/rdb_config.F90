@@ -998,6 +998,22 @@ module rdb_config
          !! with `[ocean.thermo] sw_source = "q_sw"`) and a boundary-layer depth (`[ocean.epbl]
          !! enable`, or `[ocean.vmix] use_kpp` with `use_closure`). Refused with an ice-shelf cavity
          !! (`[ocean.cavity_dyn] enable`). Default off => bit-identical.
+      logical :: sinking = .false.
+         !! Sink detritus, detrital iron and CaCO3 coupled into the implicit vertical diffusion, with the
+         !! sediment pools, bottom fluxes and burial. Requires `sources`. Default off => bit-identical.
+      logical :: do_burial = .true.
+         !! Permanently bury part of the particulate flux that reaches the sediment (with `sinking`).
+      logical :: do_benthic_denitrification = .true.
+         !! Sedimentary denitrification (Bohlen et al., 2012) in the sediment remineralisation (with `sinking`).
+      real(wp) :: bottom_thickness = 0.1_wp
+         !! Thickness of the bottom water the sediment sees (m): the mean of the lowest `bottom_thickness`
+         !! metres of live water (with `sinking`).
+      real(wp) :: ic_uniform_det_sediment = 0.0_wp
+         !! Uniform initial sediment detritus carbon (mol m-2) for `ic_source = "uniform"` (with `sinking`).
+      real(wp) :: ic_uniform_detfe_sediment = 0.0_wp
+         !! Uniform initial sediment detrital iron (mol m-2) for `ic_source = "uniform"` (with `sinking`).
+      real(wp) :: ic_uniform_caco3_sediment = 0.0_wp
+         !! Uniform initial sediment CaCO3 (mol m-2) for `ic_source = "uniform"` (with `sinking`).
       character(len=16) :: carbonate_ts = "as_is"
          !! T/S the carbonate chemistry sees. `"as_is"` (default, OM3 parity): the model's T and S
          !! unconverted. `"convert"`: under `[ocean.eos] ts_convention = "cons_abs"` turn

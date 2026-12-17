@@ -252,7 +252,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(244) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(246) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -330,7 +330,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "cavity_obc_sponge", "cavity_obc_zfixed", &
                                                  "wl_transport", "wl_transport_fold", &
                                                  "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
-                                                 "wl_sources_instage"]
+                                                 "wl_sources_instage", &
+                                                 "wl_sink", "wl_sink_instage"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -404,7 +405,7 @@ program test_ocean_decomp_bitid_mpi
           base == "drain_ratio_fold_h3" .or. base == "wl_transport" .or. &
           base == "wl_transport_fold" .or. base == "wl_sources" .or. &
           base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
-          base == "wl_sources_instage") cycle
+          base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -653,7 +654,7 @@ contains
       logical :: no_chain
 
       if (label == "wl_sources" .or. label == "wl_sources_fold" .or. label == "wl_sources_epbl" .or. &
-          label == "wl_sources_instage") then
+          label == "wl_sources_instage" .or. label == "wl_sink" .or. label == "wl_sink_instage") then
          ! The WOMBAT-lite light + ecosystem SOURCE step (13 tracers, uniform realistic start), once per
          ! thermo interval on the deferred (OM3 interval) path, over the bulk-forcing boundary-layer basin
          ! (KPP; `_epbl`: EPBL, the OM3 scheme) with the q_sw shortwave component feeding the light, and
@@ -663,14 +664,16 @@ contains
          ! default diabatic order at `dt_therm_ratio = 1`, so the source runs from the pred_corr
          ! corrector stage (the in-stage call site) instead of the deferred block.
          nml = case_nml(merge("bulk_flux_bl_fold", "bulk_flux_bl_epbl", label == "wl_sources_fold"), scheme, px, py)
-         if (label == "wl_sources" .or. label == "wl_sources_instage") nml = case_nml("bulk_flux_bl", scheme, px, py)
+         if (label == "wl_sources" .or. label == "wl_sources_instage" .or. label == "wl_sink" .or. &
+             label == "wl_sink_instage") &
+            nml = case_nml("bulk_flux_bl", scheme, px, py)
          nml = splice_first(nml, "enable_thermodynamics = true"//NL, "enable_thermodynamics = true"//NL// &
                             "sw_pen_frac = 0.6"//NL//'sw_source = "q_sw"'//NL)
          if (label == "wl_sources_epbl") then
             ! the EPBL base already opens [ocean.vmix] (use_kpp = false): its keys go there
             nml = splice_first(nml, "use_kpp = false"//NL, "use_kpp = false"//NL//"dt_therm_ratio = 2"//NL// &
                                "diabatic_first = false"//NL)
-         else if (label /= "wl_sources_instage") then
+         else if (label /= "wl_sources_instage" .and. label /= "wl_sink_instage") then
             nml = nml//"[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL
          end if
          nml = nml// &
@@ -691,6 +694,16 @@ contains
                "ic_uniform_alk = 2.3e-3"//NL// &
                "ic_uniform_fe = 5.0e-10"//NL// &
                "ic_uniform_pchl = 3.0e-9"//NL
+         ! `wl_sink`: the sinking particles (coupled into the vertical diffusion) over the same basin,
+         ! with sediment pools and burial. Every restart-registry field is compared, the pools and the
+         ! burial ledgers included.
+         if (label == "wl_sink" .or. label == "wl_sink_instage") then
+            nml = nml// &
+                  "sinking = true"//NL// &
+                  "ic_uniform_det_sediment = 0.5"//NL// &
+                  "ic_uniform_detfe_sediment = 1.0e-5"//NL// &
+                  "ic_uniform_caco3_sediment = 0.3"//NL
+         end if
          return
       end if
 
