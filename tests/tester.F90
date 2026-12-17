@@ -213,6 +213,16 @@ program rdb_tests
    use test_ocean_redi_obc_budget, only: ocean_redi_obc_budget_collect => collect_ocean_redi_obc_budget_tests
    use test_ocean_budget_periodic_sponge_serial, only: ocean_budget_periodic_sponge_serial_collect => &
                                                        collect_ocean_budget_periodic_sponge_serial_tests
+   use test_ocean_ke_probe, only: ocean_ke_probe_collect => collect_ocean_ke_probe_tests
+   use test_ocean_ghost_poison, only: ocean_ghost_poison_collect => collect_ocean_ghost_poison_tests
+   use test_ocean_poison_btwide_serial, only: ocean_poison_btwide_serial_collect => &
+                                              collect_ocean_poison_btwide_serial_tests
+   use test_ocean_tides_serial, only: ocean_tides_serial_collect => collect_ocean_tides_serial_tests
+   use test_ocean_bt_march_serial, only: ocean_bt_march_serial_collect => collect_ocean_bt_march_serial_tests
+   use test_ocean_vmix_kitchen_sink_serial, only: ocean_vmix_kitchen_sink_serial_collect => &
+                                                  collect_ocean_vmix_kitchen_sink_serial_tests
+   use test_ocean_vmix_setup_refusals, only: ocean_vmix_setup_refusals_collect => &
+                                             collect_ocean_vmix_setup_refusals_tests
    use test_ocean_dyn_multilayer, only: ocean_dyn_multilayer_collect => collect_ocean_dyn_multilayer_tests
    use test_ocean_hvisc, only: ocean_hvisc_collect => collect_ocean_hvisc_tests
    use test_ocean_hvisc_biharm_zfixed, only: ocean_hvisc_biharm_zfixed_collect => collect_ocean_hvisc_biharm_zfixed_tests
@@ -452,6 +462,14 @@ program rdb_tests
                 new_testsuite("ocean_redi_obc_budget", ocean_redi_obc_budget_collect), &
                 new_testsuite("ocean_budget_periodic_sponge_serial", &
                               ocean_budget_periodic_sponge_serial_collect), &
+                new_testsuite("ocean_ke_probe", ocean_ke_probe_collect), &
+                new_testsuite("ocean_ghost_poison", ocean_ghost_poison_collect), &
+                new_testsuite("ocean_poison_btwide_serial", ocean_poison_btwide_serial_collect), &
+                new_testsuite("ocean_tides_serial", ocean_tides_serial_collect), &
+                new_testsuite("ocean_bt_march_serial", ocean_bt_march_serial_collect), &
+                new_testsuite("ocean_vmix_kitchen_sink_serial", &
+                              ocean_vmix_kitchen_sink_serial_collect), &
+                new_testsuite("ocean_vmix_setup_refusals", ocean_vmix_setup_refusals_collect), &
                 new_testsuite("ocean_dyn_multilayer", ocean_dyn_multilayer_collect), &
                 new_testsuite("ocean_hvisc", ocean_hvisc_collect), &
                 new_testsuite("ocean_hvisc_biharm_zfixed", ocean_hvisc_biharm_zfixed_collect), &
