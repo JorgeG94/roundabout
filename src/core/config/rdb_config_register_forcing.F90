@@ -1026,7 +1026,7 @@ contains
 
       g%name = "ocean_wombatlite"
       g%doc = "WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking, air-sea gas exchange, "// &
-              "runoff loads, virtual fluxes and a CO2 series."
+              "runoff loads, virtual fluxes, a CO2 series and dust iron."
       pl => cfg%ocean%wombatlite%enable
       call g%add(nml_logical("enable", pl, &
                              "Register the 13 WOMBAT-lite tracers"))
@@ -1107,6 +1107,24 @@ contains
       call g%add(nml_enum("co2_oor", ps, &
                           "Run span outside the CO2 table: refuse = fail at configure, hold = use the end values", &
                           allowed=[character(len=16) :: "refuse", "hold"]))
+      ps => cfg%ocean%wombatlite%dust_file
+      call g%add(nml_string("dust_file", ps, &
+                            "NetCDF file of the dust iron flux on the model grid (mol Fe m-2 s-1, positive into the "// &
+                            "ocean; a monthly climatology on a 365-day year, Hamilton et al. 2020); blank = no dust. "// &
+                            "Needs sources and a NetCDF build; calendar-year cyclic with [time] start_date, else "// &
+                            "365-day cyclic; the file axis is one year of records with CF time units (stamps in "// &
+                            "[0, 365 d) as they are, any other year mapped through the reference date)"))
+      ps => cfg%ocean%wombatlite%dust_var
+      call g%add(nml_string("dust_var", ps, "Variable name of the dust iron flux in dust_file"))
+      pr => cfg%ocean%wombatlite%dust_factor
+      call g%add(nml_real("dust_factor", pr, &
+                          "NET multiplier on the dust flux. +1: +SFe into the ocean. OM3's data table says -1.0, "// &
+                          "which cancels the reference framework's own -1.0, so the net is also +SFe"))
+      ps => cfg%ocean%wombatlite%dust_under_ice
+      call g%add(nml_enum("dust_under_ice", ps, &
+                          "Dust under sea ice: full = unweighted by the ice (OM3 parity), open_water = times the "// &
+                          "open-water fraction of the gas exchange (needs the bulk forcing)", &
+                          allowed=[character(len=16) :: "full", "open_water"]))
       pl => cfg%ocean%wombatlite%do_burial
       call g%add(nml_logical("do_burial", pl, "Permanently bury part of what reaches the sediment (Dunne et al. 2007)"))
       pl => cfg%ocean%wombatlite%do_benthic_denitrification

@@ -15,13 +15,19 @@
 !!   * `calendar_ryf_wrap` — `calendar_ryf_wrap_time`: an in-window query is
 !!     unchanged; one full period later wraps back to the same value; several
 !!     periods and a negative offset land in `[ryf_start_t, ryf_start_t + period)`.
+!!   * `calendar_clim365_map` -- `calendar_clim365_time`, the month-anchored map of a model time onto a 365-day
+!!     climatological year: 1 March is day 59.0 in leap and non-leap years alike (also 1900 and 2100, which are not
+!!     leap years, and 2000, which is), 29 February lies inside the February-March bracket, the 31 December ->
+!!     1 January seam, a mid-month value exact, a non-leap year is the identity bitwise, and over a whole leap
+!!     year the map is monotone inside [0, 365 d).
 module test_rdb_calendar
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
    use rdb_calendar, only: date_t, gregorian_day_number, day_number_to_date, &
                            date_to_seconds_since, seconds_to_date, &
                            parse_date, parse_time_units, &
-                           calendar_name_is_implemented, calendar_ryf_wrap_time
+                           calendar_name_is_implemented, calendar_ryf_wrap_time, &
+                           calendar_clim365_time, CLIM365_YEAR_SECONDS
    implicit none
    private
 
@@ -38,7 +44,8 @@ contains
                   new_unittest("calendar_parse_time_units", test_parse_time_units), &
                   new_unittest("calendar_seconds_date_roundtrip", test_seconds_date_roundtrip), &
                   new_unittest("calendar_name_implemented", test_name_implemented), &
-                  new_unittest("calendar_ryf_wrap", test_ryf_wrap) &
+                  new_unittest("calendar_ryf_wrap", test_ryf_wrap), &
+                  new_unittest("calendar_clim365_map", test_clim365_map) &
                   ]
    end subroutine collect_rdb_calendar_tests
 
@@ -251,5 +258,105 @@ contains
                  "ryf_wrap: negative multiple-of-period offset must wrap identically")
       if (allocated(error)) return
    end subroutine test_ryf_wrap
+
+   function mk_date(y, m, d, h, mi, s) result(dt)
+      !! A `date_t` by component assignment (no structure constructor: the derived type carries default initialisers).
+      integer, intent(in) :: y, m, d, h, mi
+      real(wp), intent(in) :: s
+      type(date_t) :: dt
+
+      dt%y = y
+      dt%m = m
+      dt%d = d
+      dt%h = h
+      dt%mi = mi
+      dt%s = s
+   end function mk_date
+
+   function clim_at(y0, y, m, d, h, mi) result(tc)
+      !! The 365-day climatology time of the date `y-m-d h:mi` for a model clock that starts on 1 January `y0`.
+      integer, intent(in) :: y0, y, m, d, h, mi
+      real(wp) :: tc
+      type(date_t) :: epoch, dt
+      real(wp) :: t
+
+      epoch = mk_date(y0, 1, 1, 0, 0, 0.0_wp)
+      dt = mk_date(y, m, d, h, mi, 0.0_wp)
+      t = date_to_seconds_since(dt, epoch)
+      call calendar_clim365_time(t, epoch, tc)
+   end function clim_at
+
+   subroutine test_clim365_map(error)
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: DAY = 86400.0_wp
+      real(wp) :: tc, prev, t, t_hi
+      type(date_t) :: epoch
+      integer :: k, ys(5), n
+      logical :: mono, in_range, ident
+
+      ! 1 March 00:00 is day 59.0 in EVERY year: 2000 (leap), 2001, 1900 and 2100 (centuries, not leap), 2024 (leap).
+      ys = [2000, 2001, 1900, 2100, 2024]
+      do k = 1, 5
+         call check(error, clim_at(ys(k), ys(k), 3, 1, 0, 0) == 59.0_wp*DAY, "1 March is day 59.0 of the climatology")
+         if (allocated(error)) return
+      end do
+      ! The same date from two different clock starts (a restart-style epoch a year earlier): identical.
+      call check(error, clim_at(1999, 2000, 3, 1, 0, 0) == clim_at(2000, 2000, 3, 1, 0, 0), &
+                 "1 March maps the same whatever the clock start")
+      if (allocated(error)) return
+      ! 1 February 00:00 is day 31.0, the last minute of February (leap) is just under 59 d.
+      call check(error, clim_at(2000, 2000, 2, 1, 0, 0) == 31.0_wp*DAY, "1 February is day 31.0")
+      if (allocated(error)) return
+      tc = clim_at(2000, 2000, 2, 29, 23, 59)
+      call check(error, tc > 58.9_wp*DAY .and. tc < 59.0_wp*DAY, "the last minute of 29 February stays in February")
+      if (allocated(error)) return
+      ! 29 February 12:00: 28.5 days into a 29-day month, stretched onto 28 days.
+      tc = clim_at(2000, 2000, 2, 29, 12, 0)
+      call check(error, abs(tc - (31.0_wp + 28.5_wp*28.0_wp/29.0_wp)*DAY) <= 1.0e-6_wp, &
+                 "29 February 12:00 sits 28.5 * 28/29 days into February")
+      if (allocated(error)) return
+      ! mid-month: 16 June 00:00 -> 151 + 15 days; 15 June 12:00 -> 151 + 14.5; the middle of a leap February
+      ! (14.5 of 29 days) is the middle of the 28-day one: day 31 + 14.
+      call check(error, clim_at(2001, 2001, 6, 16, 0, 0) == 166.0_wp*DAY, "16 June is day 166.0")
+      if (allocated(error)) return
+      call check(error, clim_at(2001, 2001, 6, 15, 12, 0) == 165.5_wp*DAY, "15 June 12:00 is day 165.5")
+      if (allocated(error)) return
+      call check(error, abs(clim_at(2000, 2000, 2, 15, 12, 0) - 45.0_wp*DAY) <= 1.0e-6_wp, &
+                 "the middle of a leap February is the middle of the 28-day one (day 45)")
+      if (allocated(error)) return
+      ! The year seam: the last minute of 31 December is just under 365 d, 1 January of the next year is 0.
+      tc = clim_at(2000, 2000, 12, 31, 23, 59)
+      call check(error, tc > 364.99_wp*DAY .and. tc < CLIM365_YEAR_SECONDS, "31 December 23:59 is just under 365 d")
+      if (allocated(error)) return
+      call check(error, clim_at(2000, 2001, 1, 1, 0, 0) == 0.0_wp, "1 January of the next year is 0")
+      if (allocated(error)) return
+      ! A non-leap year is the identity (every month maps with the ratio 1), bitwise.
+      epoch = mk_date(2001, 1, 1, 0, 0, 0.0_wp)
+      ident = .true.
+      do k = 0, 365*24 - 1
+         t = real(k, wp)*3600.0_wp
+         call calendar_clim365_time(t, epoch, tc)
+         if (tc /= t) ident = .false.
+      end do
+      call check(error, ident, "a non-leap year maps onto itself bitwise")
+      if (allocated(error)) return
+      ! Over a leap year (hourly): in [0, 365 d), non-decreasing, the last hour is at the end of the 365-day year.
+      epoch = mk_date(2000, 1, 1, 0, 0, 0.0_wp)
+      prev = -1.0_wp
+      mono = .true.
+      in_range = .true.
+      n = 366*24
+      do k = 0, n - 1
+         t = real(k, wp)*3600.0_wp
+         call calendar_clim365_time(t, epoch, tc)
+         if (tc < prev) mono = .false.
+         if (tc < 0.0_wp .or. tc >= CLIM365_YEAR_SECONDS) in_range = .false.
+         prev = tc
+      end do
+      t_hi = prev
+      call check(error, mono .and. in_range, "a leap year maps monotonically inside [0, 365 d)")
+      if (allocated(error)) return
+      call check(error, t_hi > 364.9_wp*DAY, "the last hour of the leap year is at the end of the 365-day year")
+   end subroutine test_clim365_map
 
 end module test_rdb_calendar
