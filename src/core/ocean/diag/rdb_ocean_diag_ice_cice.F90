@@ -151,9 +151,14 @@ contains
    pure subroutine cice_zero_impl(buf)
       !! Device-side zero of the whole buffer (a host array assignment would miss the device copy).
       real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
-      integer :: i, j, k
+      integer :: i, j, k, n1, n2, n3
 
-      do concurrent(k=1:size(buf, 3), j=1:size(buf, 2), i=1:size(buf, 1))
+      ! Bounds hoisted: `size()` of the assumed-shape dummy in the loop header
+      ! crashes ifx 2026.1's spir64 do-concurrent offload (ICE #5633).
+      n1 = size(buf, 1)
+      n2 = size(buf, 2)
+      n3 = size(buf, 3)
+      do concurrent(k=1:n3, j=1:n2, i=1:n1)
          buf(i, j, k) = 0.0_wp
       end do
    end subroutine cice_zero_impl
