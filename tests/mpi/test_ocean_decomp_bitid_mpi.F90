@@ -245,7 +245,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(218) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(220) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -313,7 +313,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
                                                  "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
-                                                 "bulk_flux_ice+w4", "uneven_x"]
+                                                 "bulk_flux_ice+w4", "uneven_x", "wl_transport", &
+                                                 "wl_transport_fold"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -382,7 +383,8 @@ program test_ocean_decomp_bitid_mpi
           base == "fw_mass_deferred_nowin" .or. &
           base == "cice_ice_fw_mass_bfold" .or. &
           base == "cice_ice_bulk_cz" .or. base == "cice_ice_bulk_cz_fold" .or. &
-          base == "drain_ratio_fold_h3") cycle
+          base == "drain_ratio_fold_h3" .or. base == "wl_transport" .or. &
+          base == "wl_transport_fold") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -615,6 +617,20 @@ contains
       character(len=64) :: wl
       character(len=40) :: sal_s
       logical :: no_chain
+
+      if (label == "wl_transport" .or. label == "wl_transport_fold") then
+         ! The 13 WOMBAT-lite tracers (no sources), seeded as copies of the structured temperature,
+         ! through the windowed ppm_h3 drain (ratio 4, OM3 interval order) on the re-entrant
+         ! seamount channel, and the same across the tripolar fold. Every restart-registry tracer is
+         ! compared, so a batched drain / halo / fold path that mishandles the 14th..15th slot
+         ! shows up as a mismatch. pred_corr only (the interval order is refused under ssp_rk2).
+         nml = case_nml(merge("drain_ratio_fold_h3", "drain_ratio_h3     ", label == "wl_transport_fold"), &
+                        scheme, px, py)// &
+               "[ocean.wombatlite]"//NL// &
+               "enable = true"//NL// &
+               'ic_source = "temperature"'//NL
+         return
+      end if
 
       if (label == "uneven_x") then
          ! `island_basin` on an UNEVEN x split (`[mpi] x_widths`, NX_G = 26 columns): the owner of
@@ -5296,6 +5312,7 @@ contains
             ! The wide-band fold groups of the `bth*_trip*` cases too (the
             ! wide context's reserve is `2*(nghost + W + 1)` slabs).
             if (is_ice_fold_case(label) .or. index(label, "drain_ratio_fold") == 1 .or. &
+                label == "wl_transport_fold" .or. &
                 (is_bth_case(label) .and. index(label, "_trip") > 0)) &
                nbad = nbad + dec%ngrow
             glob = [nbad, nfin, 0]

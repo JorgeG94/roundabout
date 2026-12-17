@@ -19,6 +19,8 @@ module rdb_ocean_state
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
+   use rdb_wombatlite_types, only: ocean_wombatlite_t
+   use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
    use rdb_coriolis_adv, only: coriolis_adv_t
@@ -339,6 +341,9 @@ module rdb_ocean_state
 #endif
       type(ocean_restart_t) :: restart
          !! Restart / checkpoint manager.
+      type(ocean_wombatlite_t) :: wombatlite
+         !! WOMBAT-lite tracer handles (`[ocean.wombatlite] enable`). Host integers only: no
+         !! `enter_data` / `exit_data` term. `wombatlite%enable` is latched from cfg BEFORE `init`.
 
       ! ---- Top-level scalars ----
       logical :: use_multilayer = .true.
@@ -574,6 +579,8 @@ contains
          if (this%n_load_tracers > 0) then
             call ocean_load_tracers_register(this%multilayer, grid, this%n_load_tracers)
          end if
+         call this%wombatlite%init()
+         if (this%wombatlite%enable) call ocean_wombatlite_register(this%multilayer, grid, this%wombatlite)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)
@@ -681,6 +688,7 @@ contains
       this%enable_ideal_age = cfg%ocean%tracers%enable_ideal_age
       this%enable_pseudo_salt = cfg%ocean%tracers%enable_pseudo_salt
       this%n_load_tracers = cfg%ocean%tracers%n_load_tracers
+      this%wombatlite%enable = cfg%ocean%wombatlite%enable
 
       ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
       ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full
@@ -950,7 +958,8 @@ contains
                + this%p_surf%bytes() &
                + this%obc%bytes() &
                + this%bc%bytes() &
-               + this%sponge%bytes()
+               + this%sponge%bytes() &
+               + this%wombatlite%bytes()
 #ifndef RDB_NO_NETCDF
       nbytes = nbytes + this%data_input%bytes() + this%atm%bytes() + this%bulk_forcing%bytes()
 #endif
@@ -1214,6 +1223,7 @@ contains
    subroutine ocean_state_destroy(this)
       class(ocean_state_t), intent(inout) :: this
       this%is_init = .false.
+      call this%wombatlite%destroy()
       call this%restart%destroy()
 #ifndef RDB_NO_NETCDF
       call this%bulk_forcing%destroy()
