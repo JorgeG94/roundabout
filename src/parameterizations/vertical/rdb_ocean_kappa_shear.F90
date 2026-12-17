@@ -108,6 +108,11 @@ module rdb_ocean_kappa_shear
    public :: kappa_shear_merge_into_kv_kt
    public :: kappa_shear_vertex_scatter
    public :: ks_gather_corner
+#ifdef RDB_ENABLE_TESTING
+   public :: ks_greedy_plan
+      !! Public only for the unit-test suite (`test_ocean_kappa_shear`), which pins the
+      !! load-balance pairing on synthetic loads; a single rank never forms a transfer.
+#endif
 
    ! Column workspace slots. Every per-column array lives in
    ! `ws(KS_WL, KS_NSLOT, nz_ws + 1, nblk)`, a view of `rdb_column_pool`, one slot per
