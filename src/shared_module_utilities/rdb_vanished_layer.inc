@@ -54,6 +54,34 @@
       end do
    end function rdb_vl_first_live
 
+   pure integer function rdb_vl_first_live_up(nx, ny, nz, h_layer, i, j, kstart)
+      !$acc routine seq
+      !! The first LIVE layer counting UP from `kstart` in column `(i,j)`: the bed-side twin of
+      !! `rdb_vl_first_live`. `kstart` is `1` (the bed row), or `ms%k_bot` where that is filled (it is
+      !! only under `z_fixed`); a column whose layer `kstart` is live returns `kstart` after one test.
+      !! Bed fillers (`h <= H_VANISHED`) are skipped, so a bottom flux lands in a layer that exists. A
+      !! column with NO live layer returns `kstart`.
+      integer, intent(in) :: nx, ny, nz
+         !! Array extents; `k = 1` is the bed.
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+         !! Layer thicknesses (m).
+      integer, value :: i, j
+         !! Column (by value: a `do concurrent` index must not be passed by reference to a device helper).
+      integer, value :: kstart
+         !! Layer to start the upward scan from.
+      integer :: k_fl
+
+      rdb_vl_first_live_up = kstart
+      do k_fl = kstart, nz
+         ! The live test is written out (the strict `>` of `rdb_vl_is_live`), not called: see the
+         ! note in `rdb_vl_first_live`.
+         if (h_layer(i, j, k_fl) > H_VANISHED) then
+            rdb_vl_first_live_up = k_fl
+            exit
+         end if
+      end do
+   end function rdb_vl_first_live_up
+
    pure subroutine rdb_vl_column_conc(nz, h_col, c_in, c_col)
       !$acc routine seq
       !! 1-D entry point of `rdb_vl_column_conc_l` (`ld_vl = 1`): the donor

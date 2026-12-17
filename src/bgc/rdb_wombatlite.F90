@@ -12,19 +12,19 @@ module rdb_wombatlite
    !! remap, vertical and lateral diffusion (`tests/test_ocean_wombatlite_registry.F90`). Because
    !! they ride the registry they are checkpointed automatically; they are NOT in the budget ledger
    !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them (the
-   !! biogeochemistry targets the EPBL configuration). `ocean_wombatlite_source` is the closed-column source-minus-sink step (no gas exchange, sinking,
-   !! sediment or external inputs yet), called by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with
-   !! `dt = therm_dt`: from `apply_deferred_thermo` (after the ideal-age source) when the thermo applies
-   !! are deferred, else from the `pred_corr` corrector stage of `run_stage_split` (`ssp_rk2` and the
-   !! unsplit solver are refused at configure). In order: light sweep and carbonate system from the
-   !! START-of-step pools, `nint(dt/dt_npzd)` ecosystem sub-steps with both held fixed, dFe floor.
+   !! biogeochemistry targets the EPBL configuration).
    !!
+   !! `ocean_wombatlite_source` is the source-minus-sink step (no gas exchange or external inputs yet),
+   !! called by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with `dt = therm_dt`:
+   !! from `apply_deferred_thermo` (after the ideal-age source) when the thermo applies are deferred, else
+   !! from the `pred_corr` corrector stage (`ssp_rk2` and the unsplit solver are refused at configure). In
+   !! order: light sweep and carbonate system from the START-of-step pools, `nint(dt/dt_npzd)` ecosystem
+   !! sub-steps with both held fixed, dFe floor. `sinking`: see `rdb_wombatlite_sink`.
    !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the
    !! source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
    !! Manizza et al., 2005) of `sf%sw_net` where the reference sums its bands below 710 nm; the
-   !! boundary-layer depth is `epbl%mld`, else the KPP depth, else 0. The source step is adapted from
-   !! WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
-   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! boundary-layer depth is `epbl%mld`, else the KPP depth, else 0. Adapted from WOMBAT-lite (Buchanan et al.,
+   !! CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
@@ -37,8 +37,11 @@ module rdb_wombatlite
    use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
    use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_wombatlite_sink, only: wl_sink_speed_impl, wl_sink_solve_impl, wl_sed_remin_impl, wl_bury_impl, &
+                                  wl_sink_kd_fill_impl, wl_sed_count_failed
    use rdb_ocean_vmix, only: ocean_vmix_t
    use rdb_halo, only: halo_allreduce_max
+   use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_profiler, only: profiler_start, profiler_stop
    use pic_logger, only: global_logger
    use rdb_error_ring, only: error_ring_push
@@ -49,6 +52,7 @@ module rdb_wombatlite
    public :: ocean_wombatlite_seed
    public :: wombatlite_uniform_values
    public :: ocean_wombatlite_source
+   public :: ocean_wombatlite_sink
    public :: SIL_SURF
 
    real(wp), parameter :: SIL_SURF = 35.0e-3_wp/1035.0_wp
@@ -76,6 +80,11 @@ contains
             error stop "ocean_wombatlite_register: registration refused"
          end if
          wl%idx(n) = idx
+         ! With sinking, det, detfe and caco3 are diffused by their own coupled solve
+         ! (`ocean_wombatlite_sink`), not by `vdiff_apply_tracers`.
+         if (wl%sinking .and. (n == WL_DET .or. n == WL_DETFE .or. n == WL_CACO3)) then
+            ms%tracers(idx)%do_vertical_diffusion = .false.
+         end if
       end do
       call global_logger%info("WOMBATlite:       registered 13 passive tracers (transport only, no sources)")
    end subroutine ocean_wombatlite_register
@@ -98,10 +107,10 @@ contains
       !! registered (knob off). Run after the last write to the salinity / temperature initial
       !! condition and before `enter_data`.
       type(multilayer_state_t), intent(inout) :: ms
-      type(ocean_wombatlite_t), intent(in) :: wl
+      type(ocean_wombatlite_t), intent(inout) :: wl
       type(ocean_wombatlite_config_t), intent(in) :: cfg
       real(wp) :: v(WL_NTRACER)
-      integer :: n, it, i, j, k, src
+      integer :: n, it, i, j, k, src, kb
 
       if (all(wl%idx <= 0)) return
       select case (trim(cfg%ic_source))
@@ -126,6 +135,23 @@ contains
                end do
             end do
          end do
+         if (allocated(wl%det_sediment)) then
+            ! Sediment pools: the uniform value on every column that has live water.
+            wl%det_sediment = 0.0_wp
+            wl%detfe_sediment = 0.0_wp
+            wl%caco3_sediment = 0.0_wp
+            do j = 1, size(ms%h_layer, 2)
+               do i = 1, size(ms%h_layer, 1)
+                  kb = rdb_vl_first_live_up(size(ms%h_layer, 1), size(ms%h_layer, 2), size(ms%h_layer, 3), &
+                                            ms%h_layer, i, j, 1)
+                  if (rdb_vl_is_live(ms%h_layer(i, j, kb))) then
+                     wl%det_sediment(i, j) = cfg%ic_uniform_det_sediment
+                     wl%detfe_sediment(i, j) = cfg%ic_uniform_detfe_sediment
+                     wl%caco3_sediment(i, j) = cfg%ic_uniform_caco3_sediment
+                  end if
+               end do
+            end do
+         end if
       case default
          ! Unreachable: `ic_source` is a schema enum; leave the tracers as allocated (0).
          return
@@ -223,8 +249,94 @@ contains
                        ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
                        ms%tracers(wl%idx(WL_PCHL))%c)
       call wl_dfe_floor_impl(nx, ny, nz, wl%p, ms%h_layer, ms%tracers(wl%idx(WL_FE))%c)
+
+      ! Sinking: the speeds of the end-of-step pools (used by the coupled solve after the vertical
+      ! diffusion), then the sediment remineralisation, deposited into the bed layer before the diffusion
+      ! solve so that it enters that solve's right-hand side.
+      if (wl%sinking) then
+         call wl_sink_speed_impl(nx, ny, nz, wl%p, ms%h_layer, ms%tracers(wl%idx(WL_PHY))%c, &
+                                 ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_CACO3))%c, wl%zw, wl%wsink)
+         call wl_sed_remin_impl(nx, ny, nz, wl%p, dt, wl%convert_ts, SIL_SURF, ms%h_layer, wl%zw, &
+                                ms%tracers(itemp)%c, ms%tracers(isal)%c, ms%tracers(wl%idx(WL_NO3))%c, &
+                                ms%tracers(wl%idx(WL_O2))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                                ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
+                                wl%det_sediment, wl%detfe_sediment, wl%caco3_sediment, wl%fe_sed_floor, &
+                                wl%dep_caco3)
+         ! `dep_caco3` is scratch here (the sinking solve rewrites it): the per-cell failure flag of the
+         ! pore-water carbonate solve. Same rank-uniform verdict as the water-column solve above.
+         call wl_sed_count_failed(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%dep_caco3, &
+                                  nfail)
+         call halo_allreduce_max(real(nfail, wp), nfail_glob)
+         if (nfail_glob > 0.0_wp) then
+            call error_ring_push("ocean_wombatlite_source: sediment pore-water carbonate solve failed")
+            call global_logger%error("ocean_wombatlite_source: the sediment pore-water carbonate-chemistry "// &
+                                     "solve failed in at least one column (non-finite or non-convergent input)")
+            error stop "ocean_wombatlite_source: sediment carbonate solve failed"
+         end if
+      end if
       call profiler_stop("ocean_wombatlite_source")
    end subroutine ocean_wombatlite_source
+
+   subroutine ocean_wombatlite_sink(grid, ms, wl, dt, vd, vmix)
+      !! The coupled sinking solve and the burial step of one thermo interval, called right after
+      !! `vdiff_apply_tracers` with the same `dt` (see `rdb_wombatlite_sink`). Detritus, detrital iron and
+      !! CaCO3 are not diffused by `vdiff_apply_tracers` (`do_vertical_diffusion = .false.`); here each is
+      !! solved with the diffusion matrix of the other passive tracers (`vmix%ks` with a mixing closure,
+      !! else the scalar `K_v_tracer`) plus the upwind sinking, and what leaves the bed layer goes to the
+      !! sediment and the burial ledgers. No-op unless `wl%sinking`. Host shim over explicit-shape kernels.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      type(ocean_vdiff_t), intent(in) :: vd
+      type(ocean_vmix_t), intent(in) :: vmix
+      integer :: nx, ny, nz
+      real(wp) :: kscalar
+      ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
+
+      if (.not. wl%sinking) return
+      if (any(wl%idx <= 0) .or. .not. allocated(wl%wsink)) then
+         call error_ring_push("ocean_wombatlite_sink: sinking on but the tracers or work fields are missing")
+         error stop "ocean_wombatlite_sink: sinking on but the tracers or work fields are missing"
+      end if
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      call profiler_start("ocean_wombatlite_sink")
+      if (vmix%use_closure .and. allocated(vmix%ks)) then
+         call sink_three(nx, ny, nz, vd%use_harmonic, dt, ms, wl, vmix%ks)
+      else
+         kscalar = max(vd%K_v_tracer, 0.0_wp)
+         call wl_sink_kd_fill_impl(nx, ny, nz, kscalar, wl%kd)
+         call sink_three(nx, ny, nz, vd%use_harmonic, dt, ms, wl, wl%kd)
+      end if
+      wl%n_sink_calls = wl%n_sink_calls + 1
+      call wl_bury_impl(nx, ny, nz, wl%p, dt, ms%h_layer, ms%tracers(wl%idx(WL_O2))%c, wl%dep_det, &
+                        wl%dep_detfe, wl%dep_caco3, wl%det_sediment, wl%detfe_sediment, wl%caco3_sediment, &
+                        wl%bury_c, wl%bury_fe, wl%bury_caco3)
+      call profiler_stop("ocean_wombatlite_sink")
+   end subroutine ocean_wombatlite_sink
+
+   subroutine sink_three(nx, ny, nz, use_harmonic, dt, ms, wl, kappa)
+      !! The three coupled solves (detritus, detrital iron, CaCO3) with one diffusivity field.
+      integer, intent(in) :: nx, ny, nz
+      logical, intent(in) :: use_harmonic
+      real(wp), intent(in) :: dt
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: kappa(nx, ny, nz + 1)
+      integer :: it
+
+      it = wl%idx(WL_DET)
+      call wl_sink_solve_impl(nx, ny, nz, use_harmonic, dt, wl%p%Rho_0, 1.0_wp, kappa, ms%h_layer, wl%wsink, &
+                              ms%tracers(it)%c, wl%sk_cp, wl%sk_rhs, wl%dep_det)
+      it = wl%idx(WL_DETFE)
+      call wl_sink_solve_impl(nx, ny, nz, use_harmonic, dt, wl%p%Rho_0, 1.0_wp, kappa, ms%h_layer, wl%wsink, &
+                              ms%tracers(it)%c, wl%sk_cp, wl%sk_rhs, wl%dep_detfe)
+      it = wl%idx(WL_CACO3)
+      call wl_sink_solve_impl(nx, ny, nz, use_harmonic, dt, wl%p%Rho_0, wl%p%wcaco3/wl%p%wdetbio, kappa, &
+                              ms%h_layer, wl%wsink, ms%tracers(it)%c, wl%sk_cp, wl%sk_rhs, wl%dep_caco3)
+   end subroutine sink_three
 
 #include "rdb_vanished_layer.inc"
 

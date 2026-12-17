@@ -477,6 +477,27 @@ contains
          end do
       end if
 
+      ! --- WOMBAT-lite sediment pools (with `sinking`): carried state, the sink of the particle flux.
+      !     The burial and iron-floor ledgers are diagnostic continuity only, so they are optional. ---
+      if (allocated(state%wombatlite%det_sediment)) then
+         call reg%register_2d("wl_det_sediment", state%wombatlite%det_sediment, 0, &
+                              size(state%wombatlite%det_sediment, 1), size(state%wombatlite%det_sediment, 2))
+         call reg%register_2d("wl_detfe_sediment", state%wombatlite%detfe_sediment, 0, &
+                              size(state%wombatlite%detfe_sediment, 1), size(state%wombatlite%detfe_sediment, 2))
+         call reg%register_2d("wl_caco3_sediment", state%wombatlite%caco3_sediment, 0, &
+                              size(state%wombatlite%caco3_sediment, 1), size(state%wombatlite%caco3_sediment, 2))
+         call reg%register_2d("wl_bury_c", state%wombatlite%bury_c, 0, &
+                              size(state%wombatlite%bury_c, 1), size(state%wombatlite%bury_c, 2), optional=.true.)
+         call reg%register_2d("wl_bury_fe", state%wombatlite%bury_fe, 0, &
+                              size(state%wombatlite%bury_fe, 1), size(state%wombatlite%bury_fe, 2), optional=.true.)
+         call reg%register_2d("wl_bury_caco3", state%wombatlite%bury_caco3, 0, &
+                              size(state%wombatlite%bury_caco3, 1), size(state%wombatlite%bury_caco3, 2), &
+                              optional=.true.)
+         call reg%register_2d("wl_fe_sed_floor", state%wombatlite%fe_sed_floor, 0, &
+                              size(state%wombatlite%fe_sed_floor, 1), size(state%wombatlite%fe_sed_floor, 2), &
+                              optional=.true.)
+      end if
+
       ! --- CICE-port ice state (v2 tags, `ice_state_version`): only when the
       !     slot is live, i.e. `scheme = "cice"`; never under "sis2". ---
       if (state%ice%cice%is_init) call ice_cice_register_restart(state%ice%cice, reg)

@@ -336,6 +336,7 @@ set(RDB_TESTS
     "test_safe_math|test_safe_math|collect_safe_math_tests|safe_math|core"
     "test_wombatlite_carbonate|test_wombatlite_carbonate|collect_wombatlite_carbonate_tests|wombatlite_carbonate|ocean"
     "test_wombatlite_eco|test_wombatlite_eco|collect_wombatlite_eco_tests|wombatlite_eco|ocean"
+    "test_wombatlite_sink|test_wombatlite_sink|collect_wombatlite_sink_tests|wombatlite_sink|ocean"
     "test_rdb_calendar|test_rdb_calendar|collect_rdb_calendar_tests|rdb_calendar|core"
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
@@ -513,6 +514,7 @@ set(NETCDF_TESTS
     test_ocean_restart_engine
     test_ocean_wombatlite_registry
     test_wombatlite_eco
+    test_wombatlite_sink
     test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp
@@ -780,7 +782,8 @@ foreach(row ${RDB_TESTS})
     set_tests_properties(rdb_${test_name} PROPERTIES ENVIRONMENT
                                                      "OMP_NUM_THREADS=1")
   endif()
-  if(test_name STREQUAL "test_wombatlite_eco")
+  if(test_name STREQUAL "test_wombatlite_eco" OR test_name STREQUAL
+                                                 "test_wombatlite_sink")
     # oracle data under tests/data; the engine counter case reads/writes
     # NetCDF-backed state
     set_tests_properties(

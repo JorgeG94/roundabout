@@ -692,6 +692,7 @@ contains
       this%n_load_tracers = cfg%ocean%tracers%n_load_tracers
       this%wombatlite%enable = cfg%ocean%wombatlite%enable
       this%wombatlite%sources = cfg%ocean%wombatlite%sources
+      this%wombatlite%sinking = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%sinking
       this%wombatlite%convert_ts = trim(cfg%ocean%wombatlite%carbonate_ts) == "convert" .and. &
                                    trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs"
       this%wombatlite%p = wl_params_default()
@@ -699,6 +700,9 @@ contains
       this%wombatlite%p%do_caco3_dynamics = cfg%ocean%wombatlite%do_caco3_dynamics
       this%wombatlite%p%do_colloidal_shunt = cfg%ocean%wombatlite%do_colloidal_shunt
       this%wombatlite%p%do_nitrogen_fixation = cfg%ocean%wombatlite%do_nitrogen_fixation
+      this%wombatlite%p%bottom_thickness = cfg%ocean%wombatlite%bottom_thickness
+      this%wombatlite%p%do_burial = cfg%ocean%wombatlite%do_burial
+      this%wombatlite%p%do_benthic_denitrification = cfg%ocean%wombatlite%do_benthic_denitrification
 
       ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
       ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full
