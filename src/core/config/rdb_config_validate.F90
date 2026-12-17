@@ -3090,16 +3090,15 @@ contains
       ! folded across the seam through the same px-aware fold dispatcher
       ! as the ocean state (A7, #143), so a folded grid runs on any px.
       if (cfg%ocean%ice%enable) then
-         ! Sea ice is tuned for global, ice-covered basins — not for
-         ! regional/coastal runs.  It runs every outer step and is NOT
-         ! performance-tuned; expect a large throughput hit.  Warn loudly
-         ! so it is never mistaken for a free rider on a coastal run.
+         ! Sea ice is performance-tuned for global, ice-covered basins, not
+         ! for regional/coastal runs: it runs every outer step over the whole
+         ! grid, ice-free cells included.  Warn loudly so it is never mistaken
+         ! for a free rider on a coastal run.
          call logger%warning("=====================================================")
          call logger%warning("[ocean.ice] enable=true: SEA ICE IS ON.")
-         call logger%warning("Sea ice is tuned for GLOBAL, ice-covered simulations "// &
-                             "and is NOT performance-tuned. Expect it to be VERY "// &
-                             "SLOW on regional/coastal domains where most of the "// &
-                             "grid is ice-free.")
+         call logger%warning("Sea ice is performance-tuned for GLOBAL, ice-covered "// &
+                             "simulations. Expect it to be SLOW on regional/coastal "// &
+                             "domains where most of the grid is ice-free.")
          call logger%warning("=====================================================")
       end if
       if (cfg%ocean%ice%pressure_dependent_frazil .and. .not. cfg%ocean%ice%frazil_column) then
