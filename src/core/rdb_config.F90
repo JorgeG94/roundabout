@@ -1053,6 +1053,21 @@ module rdb_config
       character(len=16) :: co2_oor = "refuse"
          !! Run span (`[time] start_date` to `t_end`) outside the table: `"refuse"` (fail at configure) or `"hold"`
          !! (use the end values).
+      character(len=256) :: dust_file = ""
+         !! NetCDF file of the dust iron flux on the model grid, `dust_var(x, y, t)` in mol Fe m-2 s-1 (positive into
+         !! the ocean), a monthly climatology on a 365-day year (Hamilton et al., 2020); blank = no dust. Needs
+         !! `sources` and a NetCDF build. Read in calendar-year cyclic mode with `[time] start_date`, else plain
+         !! 365-day cyclic. The file axis is one year of records with CF time units: stamps inside [0, 365 d) are used
+         !! as they are, any other year is mapped onto the 365-day year through the reference date.
+      character(len=64) :: dust_var = "SFe"
+         !! Variable name of the dust iron flux in `dust_file`.
+      real(wp) :: dust_factor = 1.0_wp
+         !! NET multiplier on the file's flux (+1: `+SFe` into the ocean). OM3's data table says -1.0, which cancels
+         !! the reference framework's own -1.0 sign: the net effect is +SFe into the ocean, hence +1 here.
+      character(len=16) :: dust_under_ice = "full"
+         !! Dust under sea ice. `"full"` (default, OM3 parity): the flux reaches the ocean unweighted by the ice.
+         !! `"open_water"`: multiplied by the open-water fraction of the step (the one the gas exchange uses; needs
+         !! the bulk forcing).
       logical :: do_burial = .true.
          !! Permanently bury part of the particulate flux that reaches the sediment (with `sinking`).
       logical :: do_benthic_denitrification = .true.

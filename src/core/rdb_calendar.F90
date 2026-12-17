@@ -27,6 +27,14 @@ module rdb_calendar
    public :: parse_date, parse_time_units
    public :: calendar_name_is_implemented
    public :: calendar_ryf_wrap_time
+   public :: calendar_clim365_time, calendar_noleap_clim365_time, CLIM365_YEAR_SECONDS
+
+   real(wp), parameter :: CLIM365_YEAR_SECONDS = 365.0_wp*86400.0_wp
+      !! Length of the climatological year `calendar_clim365_time` maps onto (a 365-day, no-leap year).
+
+   integer, parameter :: N_MONTHS = 12
+   integer, parameter :: MDAYS_365(N_MONTHS) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      !! Month lengths of the 365-day (no-leap) year; the one table `days_in_month` and the climatology maps share.
 
    type :: date_t
       !! Proleptic-Gregorian calendar timestamp. `s` carries fractional
@@ -168,9 +176,7 @@ contains
       !! `parse_date` refuses impossible dates such as 2023-02-29 or
       !! 2024-04-31 instead of rolling them into the next month.
       integer, intent(in) :: y, m
-      integer, parameter :: n_months = 12
-      integer, parameter :: mdays(n_months) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-      nd = mdays(m)
+      nd = MDAYS_365(m)
       if (m == 2) then
          if ((mod(y, 4) == 0 .and. mod(y, 100) /= 0) .or. mod(y, 400) == 0) nd = 29
       end if
@@ -281,5 +287,45 @@ contains
       real(wp), intent(out) :: t_wrapped
       t_wrapped = ryf_start_t + modulo(t_query - ryf_start_t, period_seconds)
    end subroutine calendar_ryf_wrap_time
+
+   pure subroutine calendar_clim365_time(t, epoch, t_clim)
+      !! Map a model time `t` (seconds since `epoch`, a proleptic-Gregorian date) onto the axis of a climatological
+      !! 365-day year, month by month: `t_clim = start365(m) + secs_into_month * len365(m) / len_model(m)`, with `m`
+      !! the calendar month `t` falls in, `start365(m)` the seconds from 1 January to the start of month `m` in a
+      !! 365-day year, `len365(m)` the length of month `m` in it, and `len_model(m)` its length in the model's year.
+      !! The two lengths agree in every month but February of a leap year, so only that month is stretched (29 days
+      !! onto 28): 1 March 00:00 is day 59.0 of the climatology in EVERY year, and a monthly climatology stamped at
+      !! mid-month keeps its months aligned with the calendar across leap years. The result lies in
+      !! `[0, CLIM365_YEAR_SECONDS)`, and the cyclic bracket search of the data-input reader (period
+      !! `CLIM365_YEAR_SECONDS`) takes it from there. Months other than a leap February map exactly (the ratio is 1).
+      real(wp), intent(in) :: t
+      type(date_t), intent(in) :: epoch
+      real(wp), intent(out) :: t_clim
+      type(date_t) :: dt
+      integer :: m, start_days
+      real(wp) :: into, len_model, len365
+
+      call seconds_to_date(t, epoch, dt)
+      m = dt%m
+      start_days = sum(MDAYS_365(1:m - 1))
+      into = real(dt%d - 1, wp)*86400.0_wp + real(dt%h, wp)*3600.0_wp + real(dt%mi, wp)*60.0_wp + dt%s
+      len_model = real(days_in_month(dt%y, m), wp)*86400.0_wp
+      len365 = real(MDAYS_365(m), wp)*86400.0_wp
+      t_clim = real(start_days, wp)*86400.0_wp + into*(len365/len_model)
+   end subroutine calendar_clim365_time
+
+   pure subroutine calendar_noleap_clim365_time(t, epoch, t_clim)
+      !! The `noleap` / `365_day` twin of `calendar_clim365_time`: a file stamped in a calendar with no leap years
+      !! needs no month stretching, only the day of the 365-day year `epoch` falls on added to `t` and the result
+      !! folded into `[0, CLIM365_YEAR_SECONDS)` (`modulo`, so a stamp before `epoch` lands in the previous year).
+      real(wp), intent(in) :: t
+      type(date_t), intent(in) :: epoch
+      real(wp), intent(out) :: t_clim
+      real(wp) :: start
+
+      start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, wp)*86400.0_wp &
+              + real(epoch%h, wp)*3600.0_wp + real(epoch%mi, wp)*60.0_wp + epoch%s
+      t_clim = modulo(start + t, CLIM365_YEAR_SECONDS)
+   end subroutine calendar_noleap_clim365_time
 
 end module rdb_calendar

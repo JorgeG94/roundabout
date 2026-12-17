@@ -109,6 +109,8 @@ program test_ocean_decomp_bitid_mpi
       !! 1e-6 of its thickness (3e-5 m over the 300 m rim), so every evaporating column of the rim passes the rest
       !! down, while the whole stack (>= 3e-4 m) still covers the largest withdrawal (~1.3e-4 m): no column runs dry.
    character(len=*), parameter :: RUNOFF_BASIN = "bitid_runoff_isle.nc"
+   character(len=*), parameter :: DUST_FILE = "bitid_dust.nc"
+      !! The dust-iron climatology of the `wl_dust` case: 12 monthly records on the basin grid, strongly non-uniform.
    character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
       !! The same point sources with record 2 = 3 x record 1 over the whole run (linear in time): the `wl_loads` cases,
       !! whose runoff window mean differs from the closing step's sample.
@@ -248,7 +250,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(231) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(232) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -320,7 +322,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_transport_fold", "wl_sources", "wl_sources_fold", &
                                                  "wl_sources_epbl", "wl_sources_instage", "wl_sink", "wl_sink_instage", &
                                                  "wl_gasex", "wl_gasex_instage", "wl_gasex_ice", "wl_loads", &
-                                                 "wl_loads_instage"]
+                                                 "wl_loads_instage", "wl_dust"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -374,7 +376,7 @@ program test_ocean_decomp_bitid_mpi
           base == "manizza" .or. &
           base == "wetdry_tidal_flat" .or. &
           base == "wetdry_open_flat" .or. &
-          index(base, "wl_loads") == 1 .or. &
+          index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. &
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
@@ -395,7 +397,7 @@ program test_ocean_decomp_bitid_mpi
           base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
           base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage" .or. &
           base == "wl_gasex" .or. base == "wl_gasex_instage" .or. base == "wl_gasex_ice" .or. &
-          base == "wl_loads" .or. base == "wl_loads_instage") cycle
+          base == "wl_loads" .or. base == "wl_loads_instage" .or. base == "wl_dust") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -744,6 +746,46 @@ contains
                "ic_uniform_pchl = 3.0e-9"//NL// &
                "runoff_loads = true"//NL// &
                "virtual_flux = true"//NL
+         return
+      end if
+
+      if (label == "wl_dust") then
+         ! WOMBAT-lite dust iron over the island basin: a 12-record monthly climatology (`bitid_dust.nc`, strongly
+         ! non-uniform, so a tile that read the wrong window cannot match) read in calendar-year mode from the
+         ! model date 2000-02-14 (a leap year, between the January and February records, so the flux varies in
+         ! time), deposited into `fe` of the first live layer as the interval mean of the deferred order at ratio 2
+         ! (the checkpoint leg writes the window mean mid-window). The reader's per-rank windows and the owned-cell
+         ! deposit must give every tracer of an owned cell independent of the tile. pred_corr only.
+         nml = case_nml("island_basin", scheme, px, py)
+         nml = splice_first(nml, "[time]"//NL, "[time]"//NL//'start_date = "2000-02-14"'//NL)
+         nml = nml// &
+               "[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               'sw_source = "q_sw"'//NL// &
+               "[ocean.forcing]"//NL// &
+               "enable_components = true"//NL// &
+               "[ocean.vmix]"//NL// &
+               "dt_therm_ratio = 2"//NL// &
+               "diabatic_first = false"//NL// &
+               "[ocean.wombatlite]"//NL// &
+               "enable = true"//NL// &
+               "sources = true"//NL// &
+               'ic_source = "uniform"'//NL// &
+               "ic_uniform_no3 = 4.0e-6"//NL// &
+               "ic_uniform_phy = 3.0e-7"//NL// &
+               "ic_uniform_phyfe = 3.0e-12"//NL// &
+               "ic_uniform_o2 = 2.0e-4"//NL// &
+               "ic_uniform_zoo = 2.0e-7"//NL// &
+               "ic_uniform_zoofe = 2.0e-12"//NL// &
+               "ic_uniform_det = 2.0e-7"//NL// &
+               "ic_uniform_detfe = 2.0e-12"//NL// &
+               "ic_uniform_caco3 = 1.0e-8"//NL// &
+               "ic_uniform_dic = 2.0e-3"//NL// &
+               "ic_uniform_alk = 2.3e-3"//NL// &
+               "ic_uniform_fe = 5.0e-10"//NL// &
+               "ic_uniform_pchl = 3.0e-9"//NL// &
+               'dust_file = "'//DUST_FILE//'"'//NL// &
+               "dust_factor = 2.0"//NL
          return
       end if
 
@@ -5461,7 +5503,7 @@ contains
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
                  label == "cavity_mass_comp" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
                  label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. label == "wl_loads" .or. &
-                 label == "wl_loads_instage" .or. &
+                 label == "wl_loads_instage" .or. label == "wl_dust" .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
                  (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &
@@ -6737,6 +6779,7 @@ contains
       call rdb_put_var_1d(ncid, v2, [0.0_wp, 172800.0_wp])
       call nc_close(ncid)
       call write_runoff_files()
+      call write_dust_climatology()
       call write_atm_file(ATM_WARM, ATM_WARM_LIST, 288.0_wp, 4.0e-3_wp, 72, 36)
       call write_atm_file(ATM_COLD, ATM_COLD_LIST, 255.0_wp, 6.0e-4_wp, 72, 36)
       ! 30 x 10 degree source for the tripolar cap (see the bulk_flux_fold case).
@@ -6748,6 +6791,38 @@ contains
       call write_atm_file(ATM_CRSE_COLD_B, ATM_CRSE_COLD_B_LIST, 255.0_wp, 6.0e-4_wp, 12, 18, rsds_time=.true., &
                           bucket_s=4800.0_wp)
    end subroutine write_input_files
+
+   subroutine write_dust_climatology()
+      !! `DUST_FILE`: `SFe(x, y, time)`, 12 records stamped at mid-month of a 365-day year, each record 1.5 x the previous
+      !! (the flux grows with time) and strongly non-uniform in both directions.
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      real(wp), allocatable :: v(:, :, :)
+      real(wp) :: t_axis(12), x, y
+      integer :: ncid, dx_, dy_, dt_, v1, v2, ierr, i, j, m
+
+      allocate (v(NX_G, NY_G, 12))
+      do m = 1, 12
+         t_axis(m) = (real(sum(MD(1:m - 1)), wp) + 0.5_wp*real(MD(m), wp))*86400.0_wp
+         do j = 1, NY_G
+            do i = 1, NX_G
+               x = real(i, wp)/real(NX_G, wp)
+               y = real(j, wp)/real(NY_G, wp)
+               v(i, j, m) = 1.0e-8_wp*1.5_wp**m*(0.2_wp + x**2*(1.0_wp - 0.6_wp*y) + 0.4_wp*abs(sin(7.0_wp*x + 3.0_wp*y)))
+            end do
+         end do
+      end do
+      call nc_create_file(DUST_FILE, ncid)
+      call nc_def_dim(ncid, "x", NX_G, dx_)
+      call nc_def_dim(ncid, "y", NY_G, dy_)
+      call nc_def_dim(ncid, "time", 12, dt_)
+      call nc_def_var_3d(ncid, "SFe", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_put_att(ncid, v2, "units", "seconds since 0001-01-01 00:00:00")
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, v)
+      call rdb_put_var_1d(ncid, v2, t_axis)
+      call nc_close(ncid)
+   end subroutine write_dust_climatology
 
    subroutine write_runoff_file(path, nx, ny, pts, nfrozen, ramp)
       !! One static (two identical records) model-grid runoff file with `lrunoff` and `frunoff`

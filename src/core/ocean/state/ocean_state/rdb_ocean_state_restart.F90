@@ -500,6 +500,17 @@ contains
          call reg%register_scalar("wl_ld_t", state%wombatlite%ld_t_acc, optional=.true.)
       end if
 
+      ! --- WOMBAT-lite dust iron (with `dust_file`): the running mean of the dust flux over the open thermo window
+      !     and its counters, so a checkpoint inside an interval resumes the same interval mean. Optional (a file
+      !     written without dust starts an empty window). The blended field and `ld_fe` are rewritten before they
+      !     are read, so they are not state. ---
+      if (state%wombatlite%dust .and. allocated(state%wombatlite%dust_acc)) then
+         call reg%register_2d("wl_dust_acc", state%wombatlite%dust_acc, 0, &
+                              size(state%wombatlite%dust_acc, 1), size(state%wombatlite%dust_acc, 2), optional=.true.)
+         call reg%register_scalar("wl_dust_n", state%wombatlite%dust_n_acc, optional=.true.)
+         call reg%register_scalar("wl_dust_t", state%wombatlite%dust_t_acc, optional=.true.)
+      end if
+
       ! --- WOMBAT-lite sediment pools (with `sinking`): carried state, the sink of the particle flux.
       !     The burial and iron-floor ledgers are diagnostic continuity only, so they are optional. ---
       if (allocated(state%wombatlite%det_sediment)) then

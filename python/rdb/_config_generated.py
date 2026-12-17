@@ -4908,7 +4908,7 @@ class OceanTracers(Group):
 
 
 class OceanWombatlite(Group):
-    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking, air-sea gas exchange, runoff loads, virtual fluxes and a CO2 series."""
+    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking, air-sea gas exchange, runoff loads, virtual fluxes, a CO2 series and dust iron."""
 
     _group = 'ocean_wombatlite'
     _table = 'ocean.wombatlite'
@@ -5128,6 +5128,41 @@ class OceanWombatlite(Group):
         required=False,
         default='refuse',
         allowed=('refuse', 'hold'),
+    )
+
+    dust_file = Str(
+        'dust_file',
+        doc='NetCDF file of the dust iron flux on the model grid (mol Fe m-2 s-1, positive into the ocean; a monthly climatology on a 365-day year, Hamilton et al. 2020); blank = no dust. Needs sources and a NetCDF build; calendar-year cyclic with [time] start_date, else 365-day cyclic; the file axis is one year of records with CF time units (stamps in [0, 365 d) as they are, any other year mapped through the reference date)',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    dust_var = Str(
+        'dust_var',
+        doc='Variable name of the dust iron flux in dust_file',
+        units='',
+        required=False,
+        default='SFe',
+        max_len=64,
+    )
+
+    dust_factor = Real(
+        'dust_factor',
+        doc="NET multiplier on the dust flux. +1: +SFe into the ocean. OM3's data table says -1.0, which cancels the reference framework's own -1.0, so the net is also +SFe",
+        units='',
+        required=False,
+        default=1.0,
+    )
+
+    dust_under_ice = Enum(
+        'dust_under_ice',
+        doc='Dust under sea ice: full = unweighted by the ice (OM3 parity), open_water = times the open-water fraction of the gas exchange (needs the bulk forcing)',
+        units='',
+        required=False,
+        default='full',
+        allowed=('full', 'open_water'),
     )
 
     do_burial = Bool(
@@ -8823,4 +8858,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 963
+N_KNOBS = 967

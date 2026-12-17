@@ -47,6 +47,7 @@ module test_ocean_restart_engine
    character(len=*), parameter :: FN = "test_ocean_restart_engine_rt.nc"
    character(len=*), parameter :: LOADS_RUNOFF = "rsw_loads_runoff.nc"
    character(len=*), parameter :: LOADS_SSS = "rsw_loads_sss.nc"
+   character(len=*), parameter :: DUST_FILE = "rsw_dust.nc"
    character(len=*), parameter :: ATM_FILE = "rsw_atm.nc"
    character(len=*), parameter :: ATM_LIST = "rsw_atm.list"
    character(len=*), parameter :: ATM_SW0_FILE = "rsw_atm_sw0.nc"
@@ -97,6 +98,7 @@ contains
                   new_unittest("restart_engine_bit_exact_wombatlite_gasex", test_engine_bit_exact_wl_gasex), &
                   new_unittest("restart_engine_bit_exact_wombatlite_gasex_deferred", test_engine_bit_exact_wl_gasex_def), &
                   new_unittest("restart_engine_bit_exact_wombatlite_loads_deferred", test_engine_bit_exact_wl_loads_def), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_dust_deferred", test_engine_bit_exact_wl_dust_def), &
                   new_unittest("restart_engine_bit_exact_bulk_boundary_layer", &
                                test_engine_bit_exact_bulk_bl), &
                   new_unittest("restart_engine_old_checkpoint_stale_flux_ghosts_repaired", &
@@ -178,6 +180,10 @@ contains
       end if
       if (label == "wl_loads_def") then
          nml = wl_loads_nml(4, .false.)
+         return
+      end if
+      if (label == "wl_dust_def") then
+         nml = wl_dust_nml(4, .false.)
          return
       end if
       select case (label)
@@ -946,6 +952,51 @@ contains
                  "gas_exchange = true"//NL//"wind_const = 9.0"//NL//"xco2 = 1.2e-3"//NL)
    end function wl_gasex_nml
 
+   function wl_dust_nml(therm, dfirst) result(nml)
+      !! The `wl_sink` basin (z*, sinking on) with the dust iron of a monthly file read in calendar-year mode from
+      !! `start_date = 2000-02-14`, which lies between the January and February records, so the flux varies in time and
+      !! the window mean differs from the closing step's sample. What is carried is the running mean of the dust flux over
+      !! the thermo window (`wl_dust_acc`, `wl_dust_n`, `wl_dust_t`, registered optional); the blended field is rewritten by
+      !! every step before it is read, and the reader is a pure function of the time.
+      integer, intent(in) :: therm
+      logical, intent(in) :: dfirst
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = swap(wl_sink_nml(therm, dfirst), "sinking = true"//NL, &
+                 "sinking = true"//NL//'dust_file = "'//DUST_FILE//'"'//NL//"dust_factor = 2.0"//NL)
+      nml = swap(nml, "[time]"//NL, "[time]"//NL//'start_date = "2000-02-14"'//NL)
+   end function wl_dust_nml
+
+   subroutine write_dust_file_rt()
+      !! `SFe` (12 monthly records stamped at mid-month of a 365-day year, each cell different, each record 1.5 x the
+      !! previous so the flux grows between them) for the 24 x 16 basin of `wl_dust_nml`.
+      integer, parameter :: NX = 24, NY = 16
+      integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      real(wp) :: v(NX, NY, 12), t_axis(12)
+      integer :: ncid, dx_, dy_, dt_, v1, v2, i, j, m, ierr
+
+      do m = 1, 12
+         t_axis(m) = (real(sum(MD(1:m - 1)), wp) + 0.5_wp*real(MD(m), wp))*86400.0_wp
+         do j = 1, NY
+            do i = 1, NX
+               v(i, j, m) = 1.0e-8_wp*1.5_wp**m*(1.0_wp + 0.5_wp*real(mod(3*i + 5*j, 7), wp)/7.0_wp)
+            end do
+         end do
+      end do
+      call nc_create_file(DUST_FILE, ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 12, dt_)
+      call nc_def_var_3d(ncid, "SFe", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_put_att(ncid, v2, "units", "seconds since 0001-01-01 00:00:00")
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, v)
+      call rdb_put_var_1d(ncid, v2, t_axis)
+      call nc_close(ncid)
+   end subroutine write_dust_file_rt
+
    function wl_loads_nml(therm, dfirst) result(nml)
       !! The `wl_sink` basin (sigma here) with real fresh-water mass, a time-varying liquid-runoff file (record 2 is 3 x record 1 over the run, so the
       !! window mean differs from the closing step's sample) and file SSS
@@ -1519,6 +1570,24 @@ contains
       call run_round_trip(error, "wl_loads_def", 6, 4, n_ice)
       call remove_loads_files()
    end subroutine test_engine_bit_exact_wl_loads_def
+
+   subroutine test_engine_bit_exact_wl_dust_def(error)
+      !! The deferred order at `dt_therm_ratio = 4` with dust iron from a monthly file (calendar-year mode), checkpoint
+      !! two steps into an interval: the dust window mean, its step count and length are non-zero in the checkpoint and
+      !! the resumed run must finish the same interval.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call write_dust_file_rt()
+      call run_round_trip(error, "wl_dust_def", 6, 4, n_ice)
+      call remove_dust_file_rt()
+   end subroutine test_engine_bit_exact_wl_dust_def
+
+   subroutine remove_dust_file_rt()
+      integer :: u, ios
+
+      open (newunit=u, file=DUST_FILE, status="old", iostat=ios)
+      if (ios == 0) close (u, status="delete")
+   end subroutine remove_dust_file_rt
 
    subroutine test_engine_bit_exact_wl_gasex(error)
       !! WOMBAT-lite with the air-sea gas exchange, every step a thermo step: the window means are re-opened at each
