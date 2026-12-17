@@ -554,39 +554,71 @@ contains
       real(wp), intent(in) :: dx_cv_bt(grid%nx_total, grid%ny_total + 1)
          !! BT v-face width (normal-width); re-copied only under porous barriers.
 
-      integer :: i, j, nx, ny, off
+      integer :: nx, ny, off
       logical :: refresh_widths
-      integer :: i_src, j_src
       off = this%bt_halo
       nx = grid%nx_total
       ny = grid%ny_total
       refresh_widths = this%refresh_widths
+
+      call bw_copy_in_flat_impl(nx, ny, off, this%h_ref_ready, refresh_widths, bt_eta, bt_H_ref, &
+                                bt_ubt, bt_vbt, bt_ubt_prev, bt_vbt_prev, bt_rem_u, bt_rem_v, &
+                                force_u, force_v, dy_cu_bt, dx_cv_bt, this%w_eta, this%w_H_ref, &
+                                this%w_ubt, this%w_ubt_prev, this%w_rem_u, this%w_force_u, &
+                                this%w_dy_cu, this%w_vbt, this%w_vbt_prev, this%w_rem_v, &
+                                this%w_force_v, this%w_dx_cv)
+      if (this%ring_poison > 0) call bt_wide_poison_dynamic_ring(this)
+   end subroutine bt_wide_copy_in_impl
+
+   pure subroutine bw_copy_in_flat_impl(nx, ny, off, h_ref_ready, refresh_widths, bt_eta, bt_H_ref, &
+                                        bt_ubt, bt_vbt, bt_ubt_prev, bt_vbt_prev, bt_rem_u, bt_rem_v, &
+                                        force_u, force_v, dy_cu_bt, dx_cv_bt, w_eta, w_H_ref, w_ubt, &
+                                        w_ubt_prev, w_rem_u, w_force_u, w_dy_cu, w_vbt, w_vbt_prev, &
+                                        w_rem_v, w_force_v, w_dx_cv)
+      !! Flat explicit-shape body of `bt_wide_copy_in_impl`: with the loops indexing
+      !! `this%` components, ifx re-maps the parent object on every launch.
+      integer, intent(in) :: nx, ny, off
+      logical, intent(in) :: h_ref_ready, refresh_widths
+      real(wp), intent(in) :: bt_eta(nx, ny), bt_H_ref(nx, ny)
+      real(wp), intent(in) :: bt_ubt(nx + 1, ny), bt_vbt(nx, ny + 1)
+      real(wp), intent(in) :: bt_ubt_prev(nx + 1, ny), bt_vbt_prev(nx, ny + 1)
+      real(wp), intent(in) :: bt_rem_u(nx + 1, ny), bt_rem_v(nx, ny + 1)
+      real(wp), intent(in) :: force_u(nx + 1, ny), force_v(nx, ny + 1)
+      real(wp), intent(in) :: dy_cu_bt(nx + 1, ny), dx_cv_bt(nx, ny + 1)
+      real(wp), intent(inout) :: w_eta(nx + 2*off, ny + 2*off), w_H_ref(nx + 2*off, ny + 2*off)
+      real(wp), intent(inout) :: w_ubt(nx + 2*off + 1, ny + 2*off), w_ubt_prev(nx + 2*off + 1, ny + 2*off)
+      real(wp), intent(inout) :: w_rem_u(nx + 2*off + 1, ny + 2*off), w_force_u(nx + 2*off + 1, ny + 2*off)
+      real(wp), intent(inout) :: w_dy_cu(nx + 2*off + 1, ny + 2*off)
+      real(wp), intent(inout) :: w_vbt(nx + 2*off, ny + 2*off + 1), w_vbt_prev(nx + 2*off, ny + 2*off + 1)
+      real(wp), intent(inout) :: w_rem_v(nx + 2*off, ny + 2*off + 1), w_force_v(nx + 2*off, ny + 2*off + 1)
+      real(wp), intent(inout) :: w_dx_cv(nx + 2*off, ny + 2*off + 1)
+      integer :: i, j, i_src, j_src
 
       ! Centre arrays: full wide extent (nx + 2*off, ny + 2*off), clamped
       ! source indices (constant extrapolation into the outer ring).
       do concurrent(j=1:ny + 2*off, i=1:nx + 2*off) local(i_src, j_src)
          i_src = min(max(i - off, 1), nx)
          j_src = min(max(j - off, 1), ny)
-         this%w_eta(i, j) = bt_eta(i_src, j_src)
+         w_eta(i, j) = bt_eta(i_src, j_src)
       end do
       ! `H_ref` is static (the datum `b`, set at configure; the cavity, which
       ! would move it, is refused with bt_halo > 0): copied and exchanged ONCE,
       ! by the first `entry_exchange`, and left alone afterwards.
-      if (.not. this%h_ref_ready) then
+      if (.not. h_ref_ready) then
          do concurrent(j=1:ny + 2*off, i=1:nx + 2*off) local(i_src, j_src)
             i_src = min(max(i - off, 1), nx)
             j_src = min(max(j - off, 1), ny)
-            this%w_H_ref(i, j) = bt_H_ref(i_src, j_src)
+            w_H_ref(i, j) = bt_H_ref(i_src, j_src)
          end do
       end if
       ! East-face arrays: wide extent (nx + 2*off + 1, ny + 2*off).
       do concurrent(j=1:ny + 2*off, i=1:nx + 2*off + 1) local(i_src, j_src)
          i_src = min(max(i - off, 1), nx + 1)
          j_src = min(max(j - off, 1), ny)
-         this%w_ubt(i, j) = bt_ubt(i_src, j_src)
-         this%w_ubt_prev(i, j) = bt_ubt_prev(i_src, j_src)
-         this%w_rem_u(i, j) = bt_rem_u(i_src, j_src)
-         this%w_force_u(i, j) = force_u(i_src, j_src)
+         w_ubt(i, j) = bt_ubt(i_src, j_src)
+         w_ubt_prev(i, j) = bt_ubt_prev(i_src, j_src)
+         w_rem_u(i, j) = bt_rem_u(i_src, j_src)
+         w_force_u(i, j) = force_u(i_src, j_src)
       end do
       ! Porous barriers: the BT widths are recomputed once per outer step on
       ! the device; this wide copy is re-exchanged in `entry_exchange`.
@@ -594,27 +626,26 @@ contains
          do concurrent(j=1:ny + 2*off, i=1:nx + 2*off + 1) local(i_src, j_src)
             i_src = min(max(i - off, 1), nx + 1)
             j_src = min(max(j - off, 1), ny)
-            this%w_dy_cu(i, j) = dy_cu_bt(i_src, j_src)
+            w_dy_cu(i, j) = dy_cu_bt(i_src, j_src)
          end do
       end if
       ! North-face arrays: wide extent (nx + 2*off, ny + 2*off + 1).
       do concurrent(j=1:ny + 2*off + 1, i=1:nx + 2*off) local(i_src, j_src)
          i_src = min(max(i - off, 1), nx)
          j_src = min(max(j - off, 1), ny + 1)
-         this%w_vbt(i, j) = bt_vbt(i_src, j_src)
-         this%w_vbt_prev(i, j) = bt_vbt_prev(i_src, j_src)
-         this%w_rem_v(i, j) = bt_rem_v(i_src, j_src)
-         this%w_force_v(i, j) = force_v(i_src, j_src)
+         w_vbt(i, j) = bt_vbt(i_src, j_src)
+         w_vbt_prev(i, j) = bt_vbt_prev(i_src, j_src)
+         w_rem_v(i, j) = bt_rem_v(i_src, j_src)
+         w_force_v(i, j) = force_v(i_src, j_src)
       end do
       if (refresh_widths) then
          do concurrent(j=1:ny + 2*off + 1, i=1:nx + 2*off) local(i_src, j_src)
             i_src = min(max(i - off, 1), nx)
             j_src = min(max(j - off, 1), ny + 1)
-            this%w_dx_cv(i, j) = dx_cv_bt(i_src, j_src)
+            w_dx_cv(i, j) = dx_cv_bt(i_src, j_src)
          end do
       end if
-      if (this%ring_poison > 0) call bt_wide_poison_dynamic_ring(this)
-   end subroutine bt_wide_copy_in_impl
+   end subroutine bw_copy_in_flat_impl
 
    subroutine bt_wide_poison_dynamic_ring(this)
       !! Ring-poison hook: garbage into the outer ring of every per-solve wide
@@ -704,18 +735,14 @@ contains
       type(bt_wide_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       real(wp), intent(in) :: eta_forcing(grid%nx_total, grid%ny_total)
-      integer :: i, j, nx, ny, off, i_src, j_src
+      integer :: nx, ny, off
       off = this%bt_halo
       nx = grid%nx_total
       ny = grid%ny_total
       if (size(this%w_eta_forcing, 1) /= nx + 2*off .or. size(this%w_eta_forcing, 2) /= ny + 2*off) then
          error stop "bt_wide_set_eta_forcing: wide eta_forcing not allocated (init without eta_forcing_on)"
       end if
-      do concurrent(j=1:ny + 2*off, i=1:nx + 2*off) local(i_src, j_src)
-         i_src = min(max(i - off, 1), nx)
-         j_src = min(max(j - off, 1), ny)
-         this%w_eta_forcing(i, j) = eta_forcing(i_src, j_src)
-      end do
+      call bw_eta_forcing_flat_impl(nx, ny, off, eta_forcing, this%w_eta_forcing)
       if (this%ring_poison > 0) then
          call poison_ring_dev(this%w_eta_forcing, size(this%w_eta_forcing, 1), &
                               size(this%w_eta_forcing, 2), off + mod(this%ring_poison/10, 10), &
@@ -725,6 +752,21 @@ contains
       call ocean_halo_centre_2d_wide(this%w_eta_forcing, this%ng_wide)
       call profiler_stop("ocean_comms_bt")
    end subroutine bt_wide_set_eta_forcing_impl
+
+   pure subroutine bw_eta_forcing_flat_impl(nx, ny, off, eta_forcing, w_eta_forcing)
+      !! Flat explicit-shape body of `bt_wide_set_eta_forcing_impl` (the clamped wide copy);
+      !! the caller has checked that `w_eta_forcing` has the full wide shape.
+      integer, intent(in) :: nx, ny, off
+      real(wp), intent(in) :: eta_forcing(nx, ny)
+      real(wp), intent(inout) :: w_eta_forcing(nx + 2*off, ny + 2*off)
+      integer :: i, j, i_src, j_src
+
+      do concurrent(j=1:ny + 2*off, i=1:nx + 2*off) local(i_src, j_src)
+         i_src = min(max(i - off, 1), nx)
+         j_src = min(max(j - off, 1), ny)
+         w_eta_forcing(i, j) = eta_forcing(i_src, j_src)
+      end do
+   end subroutine bw_eta_forcing_flat_impl
 
    subroutine bt_wide_copy_out(this, grid, &
                                bt_eta, bt_ubt, bt_vbt, &
@@ -778,26 +820,47 @@ contains
       real(wp), intent(out) :: bt_vbt_end(grid%nx_total, grid%ny_total + 1)
          !! End-of-loop v snapshot (output).
 
-      integer :: i, j, nx, ny, off
+      integer :: nx, ny, off
       off = this%bt_halo
       nx = grid%nx_total
       ny = grid%ny_total
 
+      call bw_copy_out_flat_impl(nx, ny, off, this%w_eta, this%w_eta_end, this%w_ubt, this%w_uhbt, &
+                                 this%w_ubt_end, this%w_vbt, this%w_vhbt, this%w_vbt_end, bt_eta, &
+                                 bt_ubt, bt_vbt, bt_uhbt, bt_vhbt, bt_eta_end, bt_ubt_end, bt_vbt_end)
+   end subroutine bt_wide_copy_out_impl
+
+   pure subroutine bw_copy_out_flat_impl(nx, ny, off, w_eta, w_eta_end, w_ubt, w_uhbt, w_ubt_end, &
+                                         w_vbt, w_vhbt, w_vbt_end, bt_eta, bt_ubt, bt_vbt, bt_uhbt, &
+                                         bt_vhbt, bt_eta_end, bt_ubt_end, bt_vbt_end)
+      !! Flat explicit-shape body of `bt_wide_copy_out_impl`: with the loops indexing
+      !! `this%` components, ifx re-maps the parent object on every launch.
+      integer, intent(in) :: nx, ny, off
+      real(wp), intent(in) :: w_eta(nx + 2*off, ny + 2*off), w_eta_end(nx + 2*off, ny + 2*off)
+      real(wp), intent(in) :: w_ubt(nx + 2*off + 1, ny + 2*off), w_uhbt(nx + 2*off + 1, ny + 2*off)
+      real(wp), intent(in) :: w_ubt_end(nx + 2*off + 1, ny + 2*off)
+      real(wp), intent(in) :: w_vbt(nx + 2*off, ny + 2*off + 1), w_vhbt(nx + 2*off, ny + 2*off + 1)
+      real(wp), intent(in) :: w_vbt_end(nx + 2*off, ny + 2*off + 1)
+      real(wp), intent(out) :: bt_eta(nx, ny), bt_ubt(nx + 1, ny), bt_vbt(nx, ny + 1)
+      real(wp), intent(out) :: bt_uhbt(nx + 1, ny), bt_vhbt(nx, ny + 1)
+      real(wp), intent(out) :: bt_eta_end(nx, ny), bt_ubt_end(nx + 1, ny), bt_vbt_end(nx, ny + 1)
+      integer :: i, j
+
       do concurrent(j=1:ny, i=1:nx)
-         bt_eta(i, j) = this%w_eta(i + off, j + off)
-         bt_eta_end(i, j) = this%w_eta_end(i + off, j + off)
+         bt_eta(i, j) = w_eta(i + off, j + off)
+         bt_eta_end(i, j) = w_eta_end(i + off, j + off)
       end do
       do concurrent(j=1:ny, i=1:nx + 1)
-         bt_ubt(i, j) = this%w_ubt(i + off, j + off)
-         bt_uhbt(i, j) = this%w_uhbt(i + off, j + off)
-         bt_ubt_end(i, j) = this%w_ubt_end(i + off, j + off)
+         bt_ubt(i, j) = w_ubt(i + off, j + off)
+         bt_uhbt(i, j) = w_uhbt(i + off, j + off)
+         bt_ubt_end(i, j) = w_ubt_end(i + off, j + off)
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
-         bt_vbt(i, j) = this%w_vbt(i + off, j + off)
-         bt_vhbt(i, j) = this%w_vhbt(i + off, j + off)
-         bt_vbt_end(i, j) = this%w_vbt_end(i + off, j + off)
+         bt_vbt(i, j) = w_vbt(i + off, j + off)
+         bt_vhbt(i, j) = w_vhbt(i + off, j + off)
+         bt_vbt_end(i, j) = w_vbt_end(i + off, j + off)
       end do
-   end subroutine bt_wide_copy_out_impl
+   end subroutine bw_copy_out_flat_impl
 
    subroutine bt_wide_destroy(this)
       !! Deallocate all wide state.
