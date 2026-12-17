@@ -206,6 +206,7 @@ program rdb_tests
    use test_ocean_ppm_h4_remap, only: ocean_ppm_h4_remap_collect => collect_ocean_ppm_h4_remap_tests
    use test_safe_math, only: safe_math_collect => collect_safe_math_tests
    use test_wombatlite_carbonate, only: wombatlite_carbonate_collect => collect_wombatlite_carbonate_tests
+   use test_wombatlite_eco, only: wombatlite_eco_collect => collect_wombatlite_eco_tests
    use test_rdb_calendar, only: rdb_calendar_collect => collect_rdb_calendar_tests
    use test_regrid_latlon, only: regrid_latlon_collect => collect_regrid_latlon_tests
    use test_ocean_tracer_adv, only: ocean_tracer_adv_collect => collect_ocean_tracer_adv_tests
@@ -449,6 +450,7 @@ program rdb_tests
                 new_testsuite("ocean_ppm_h4_remap", ocean_ppm_h4_remap_collect), &
                 new_testsuite("safe_math", safe_math_collect), &
                 new_testsuite("wombatlite_carbonate", wombatlite_carbonate_collect), &
+                new_testsuite("wombatlite_eco", wombatlite_eco_collect), &
                 new_testsuite("rdb_calendar", rdb_calendar_collect), &
                 new_testsuite("regrid_latlon", regrid_latlon_collect), &
                 new_testsuite("ocean_tracer_adv", ocean_tracer_adv_collect), &

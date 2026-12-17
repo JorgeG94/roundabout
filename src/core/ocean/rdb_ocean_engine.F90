@@ -2153,7 +2153,8 @@ contains
                                    td=engine%state%tdrag, &
                                    cav=engine%state%cavity_flux, &
                                    ice_lam_u=engine%state%ice%dync%lam_u, ice_uref_u=engine%state%ice%dync%uref_u, &
-                                   ice_lam_v=engine%state%ice%dync%lam_v, ice_uref_v=engine%state%ice%dync%uref_v)
+                                   ice_lam_v=engine%state%ice%dync%lam_v, ice_uref_v=engine%state%ice%dync%uref_v, &
+                                   wl=engine%state%wombatlite)
       else
          call profiler_start("ocean_dyn_step")
          call ocean_dyn_step(engine%grid, engine%state%metrics, engine%state%dyn, engine%state%eos, &
