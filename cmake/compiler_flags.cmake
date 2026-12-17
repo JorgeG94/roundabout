@@ -214,9 +214,11 @@ elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "IntelLLVM")
     # -fopenmp-target-do-concurrent lowers `do concurrent` onto the OpenMP
     # target region — ifx's do-concurrent GPU-offload path. Without it the DC
     # loops run on the host even with the target backend selected.
-    set(CMAKE_Fortran_FLAGS
-        "${CMAKE_Fortran_FLAGS} -fopenmp-targets=spir64 -fopenmp-target-do-concurrent"
-    )
+    # Applied after include(dependencies) in CMakeLists.txt: ifx 2026.2 compiles
+    # every PURE procedure for the device under -fopenmp-target-do-concurrent,
+    # and the fetched libraries do internal-file I/O in PURE procedures.
+    set(RDB_DEFERRED_OFFLOAD_FLAGS
+        "-fopenmp-targets=spir64 -fopenmp-target-do-concurrent")
     message(STATUS "ifx OpenMP target offload enabled "
                    "(-fopenmp-targets=spir64 -fopenmp-target-do-concurrent)")
     # Offload build: the device copies are separate (WS_LANES, the GPU-aware-MPI
