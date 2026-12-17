@@ -252,7 +252,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(246) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(249) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -331,7 +331,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_transport", "wl_transport_fold", &
                                                  "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
                                                  "wl_sources_instage", &
-                                                 "wl_sink", "wl_sink_instage"]
+                                                 "wl_sink", "wl_sink_instage", &
+                                                 "wl_gasex", "wl_gasex_instage", "wl_gasex_ice"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -405,7 +406,8 @@ program test_ocean_decomp_bitid_mpi
           base == "drain_ratio_fold_h3" .or. base == "wl_transport" .or. &
           base == "wl_transport_fold" .or. base == "wl_sources" .or. &
           base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
-          base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage") cycle
+          base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage" .or. &
+          base == "wl_gasex" .or. base == "wl_gasex_instage" .or. base == "wl_gasex_ice") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -654,7 +656,8 @@ contains
       logical :: no_chain
 
       if (label == "wl_sources" .or. label == "wl_sources_fold" .or. label == "wl_sources_epbl" .or. &
-          label == "wl_sources_instage" .or. label == "wl_sink" .or. label == "wl_sink_instage") then
+          label == "wl_sources_instage" .or. label == "wl_sink" .or. label == "wl_sink_instage" .or. &
+          label == "wl_gasex" .or. label == "wl_gasex_instage" .or. label == "wl_gasex_ice") then
          ! The WOMBAT-lite light + ecosystem SOURCE step (13 tracers, uniform realistic start), once per
          ! thermo interval on the deferred (OM3 interval) path, over the bulk-forcing boundary-layer basin
          ! (KPP; `_epbl`: EPBL, the OM3 scheme) with the q_sw shortwave component feeding the light, and
@@ -665,15 +668,22 @@ contains
          ! corrector stage (the in-stage call site) instead of the deferred block.
          nml = case_nml(merge("bulk_flux_bl_fold", "bulk_flux_bl_epbl", label == "wl_sources_fold"), scheme, px, py)
          if (label == "wl_sources" .or. label == "wl_sources_instage" .or. label == "wl_sink" .or. &
-             label == "wl_sink_instage") &
+             label == "wl_sink_instage" .or. label == "wl_gasex" .or. label == "wl_gasex_instage") &
             nml = case_nml("bulk_flux_bl", scheme, px, py)
+         ! `wl_gasex_ice`: the cold sea-ice channel (SIS2-derived ice, prescribed atmosphere) so the open-water fraction
+         ! that weights the piston velocity is below 1 and differs from cell to cell
+         if (label == "wl_gasex_ice") nml = case_nml("bulk_flux_ice", scheme, px, py)
          nml = splice_first(nml, "enable_thermodynamics = true"//NL, "enable_thermodynamics = true"//NL// &
                             "sw_pen_frac = 0.6"//NL//'sw_source = "q_sw"'//NL)
          if (label == "wl_sources_epbl") then
             ! the EPBL base already opens [ocean.vmix] (use_kpp = false): its keys go there
             nml = splice_first(nml, "use_kpp = false"//NL, "use_kpp = false"//NL//"dt_therm_ratio = 2"//NL// &
                                "diabatic_first = false"//NL)
-         else if (label /= "wl_sources_instage" .and. label /= "wl_sink_instage") then
+         else if (label == "wl_gasex_ice") then
+            ! the ice base already opens [ocean.vmix] at ratio 2
+            call replace_once(nml, "dt_therm_ratio = 2"//NL, "dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL)
+         else if (label /= "wl_sources_instage" .and. label /= "wl_sink_instage" .and. &
+                  label /= "wl_gasex_instage") then
             nml = nml//"[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL
          end if
          nml = nml// &
@@ -703,6 +713,16 @@ contains
                   "ic_uniform_det_sediment = 0.5"//NL// &
                   "ic_uniform_detfe_sediment = 1.0e-5"//NL// &
                   "ic_uniform_caco3_sediment = 0.3"//NL
+         end if
+         ! `wl_gasex`: the air-sea CO2 / O2 exchange on the prescribed-atmosphere wind and sea-level pressure of the
+         ! bulk forcing (open-water fraction 1: no ice). The flux is evaluated on owned cells only and deposited into
+         ! the first live layer, so dic / o2 of an owned cell must not depend on the tile; the wind and pressure are
+         ! folded every step into the running means of the thermo window (restart state; the checkpoint leg of `wl_gasex`
+         ! writes it mid-window at ratio 2). An air CO2 of 800 ppm makes it a real uptake.
+         if (label == "wl_gasex" .or. label == "wl_gasex_instage" .or. label == "wl_gasex_ice") then
+            nml = nml// &
+                  "gas_exchange = true"//NL// &
+                  "xco2 = 8.0e-4"//NL
          end if
          return
       end if
@@ -5591,7 +5611,7 @@ contains
                  label == "cavity_mass_comp" .or. label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
                  label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. &
                  is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
-                 label == "bthx_tripsea_w4" .or. &
+                 label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
                  (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &

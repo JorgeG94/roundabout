@@ -92,6 +92,8 @@ contains
                   new_unittest("restart_engine_bit_exact_fw_mass_deferred", test_engine_bit_exact_fw_mass_def), &
                   new_unittest("restart_engine_bit_exact_wombatlite_sink", test_engine_bit_exact_wl_sink), &
                   new_unittest("restart_engine_bit_exact_wombatlite_sink_deferred", test_engine_bit_exact_wl_sink_def), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_gasex", test_engine_bit_exact_wl_gasex), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_gasex_deferred", test_engine_bit_exact_wl_gasex_def), &
                   new_unittest("restart_engine_bit_exact_bulk_boundary_layer", &
                                test_engine_bit_exact_bulk_bl), &
                   new_unittest("restart_engine_old_checkpoint_stale_flux_ghosts_repaired", &
@@ -161,6 +163,14 @@ contains
       end if
       if (label == "wl_sink_def") then
          nml = wl_sink_nml(4, .false.)
+         return
+      end if
+      if (label == "wl_gasex") then
+         nml = wl_gasex_nml(1, .true.)
+         return
+      end if
+      if (label == "wl_gasex_def") then
+         nml = wl_gasex_nml(4, .false.)
          return
       end if
       select case (label)
@@ -915,6 +925,20 @@ contains
       r = s(1:p - 1)//b//s(p + len(a):)
    end function swap
 
+   function wl_gasex_nml(therm, dfirst) result(nml)
+      !! The `wl_sink` basin with the air-sea gas exchange in place of the sinking: a constant 9 m s-1 wind and an air
+      !! CO2 of 1200 ppm so the flux is a strong uptake. The surface `alpha` / `csurf` are re-derived at every source call;
+      !! what is carried is the running mean of the thermo window (`wl_gx_acc_*`, `wl_gx_n`, `wl_gx_t`, registered
+      !! optional), so a checkpoint inside an interval must resume the same window and the same run.
+      integer, intent(in) :: therm
+      logical, intent(in) :: dfirst
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = swap(wl_sink_nml(therm, dfirst), "sinking = true"//NL, &
+                 "gas_exchange = true"//NL//"wind_const = 9.0"//NL//"xco2 = 1.2e-3"//NL)
+   end function wl_gasex_nml
+
    function wl_sink_nml(therm, dfirst) result(nml)
       !! A closed island basin (z*, with beds shallower than the nominal stack), WOMBAT-lite sources and
       !! sinking on, dark, realistic uniform pools, `ic_uniform_*_sediment`, no nitrogen fixation.
@@ -1396,6 +1420,22 @@ contains
       integer :: n_ice
       call run_round_trip(error, "wl_sink_def", 6, 4, n_ice)
    end subroutine test_engine_bit_exact_wl_sink_def
+
+   subroutine test_engine_bit_exact_wl_gasex(error)
+      !! WOMBAT-lite with the air-sea gas exchange, every step a thermo step: the window means are re-opened at each
+      !! source call, so the resumed run is the straight one bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call run_round_trip(error, "wl_gasex", 5, 3, n_ice)
+   end subroutine test_engine_bit_exact_wl_gasex
+
+   subroutine test_engine_bit_exact_wl_gasex_def(error)
+      !! The deferred order at `dt_therm_ratio = 4`, checkpoint two steps into an interval: the window means, their
+      !! step count and length are non-zero in the checkpoint and the resumed run must finish the same interval.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call run_round_trip(error, "wl_gasex_def", 6, 4, n_ice)
+   end subroutine test_engine_bit_exact_wl_gasex_def
 
    subroutine test_engine_bit_exact_visc_rem(error)
       !! `visc_rem_chain` live, so the visc_rem fields are non-trivial at checkpoint. Checkpointing
