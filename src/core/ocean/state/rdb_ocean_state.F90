@@ -19,7 +19,7 @@ module rdb_ocean_state
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
-   use rdb_wombatlite_types, only: ocean_wombatlite_t
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
@@ -343,8 +343,9 @@ module rdb_ocean_state
       type(ocean_restart_t) :: restart
          !! Restart / checkpoint manager.
       type(ocean_wombatlite_t) :: wombatlite
-         !! WOMBAT-lite tracer handles (`[ocean.wombatlite] enable`). Host integers only: no
-         !! `enter_data` / `exit_data` term. `wombatlite%enable` is latched from cfg BEFORE `init`.
+         !! WOMBAT-lite slot (`[ocean.wombatlite]`): the tracer handles and, with `sources`, the
+         !! parameter bundle and the light/carbonate work fields (device-mapped by `enter_data` only
+         !! then; `bytes` is 0 otherwise). `enable` and `sources` are latched from cfg BEFORE `init`.
 
       ! ---- Top-level scalars ----
       logical :: use_multilayer = .true.
@@ -590,6 +591,7 @@ contains
          end if
          call this%wombatlite%init()
          if (this%wombatlite%enable) call ocean_wombatlite_register(this%multilayer, grid, this%wombatlite)
+         call this%wombatlite%alloc(grid, this%multilayer%nz_ml)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)
@@ -698,6 +700,14 @@ contains
       this%enable_pseudo_salt = cfg%ocean%tracers%enable_pseudo_salt
       this%n_load_tracers = cfg%ocean%tracers%n_load_tracers
       this%wombatlite%enable = cfg%ocean%wombatlite%enable
+      this%wombatlite%sources = cfg%ocean%wombatlite%sources
+      this%wombatlite%convert_ts = trim(cfg%ocean%wombatlite%carbonate_ts) == "convert" .and. &
+                                   trim(adjustl(cfg%ocean%eos%ts_convention)) == "cons_abs"
+      this%wombatlite%p = wl_params_default()
+      this%wombatlite%p%dt_npzd = cfg%ocean%wombatlite%dt_npzd
+      this%wombatlite%p%do_caco3_dynamics = cfg%ocean%wombatlite%do_caco3_dynamics
+      this%wombatlite%p%do_colloidal_shunt = cfg%ocean%wombatlite%do_colloidal_shunt
+      this%wombatlite%p%do_nitrogen_fixation = cfg%ocean%wombatlite%do_nitrogen_fixation
 
       ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
       ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full
@@ -998,6 +1008,7 @@ contains
       end if
       call profiler_start("ed_dyn", nvtx_only=.true.)
       call state%dyn%enter_data()
+      call state%wombatlite%enter_data()
       call profiler_stop("ed_dyn")
       call profiler_start("ed_continuity", nvtx_only=.true.)
       call state%continuity%enter_data()
@@ -1217,6 +1228,7 @@ contains
       call state%continuity%exit_data()
       call profiler_stop("xd_continuity")
       call profiler_start("xd_dyn", nvtx_only=.true.)
+      call state%wombatlite%exit_data()
       call state%dyn%exit_data()
       call profiler_stop("xd_dyn")
       if (state%use_multilayer) then

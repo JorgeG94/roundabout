@@ -53,6 +53,7 @@ module rdb_wombatlite_carbonate
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp, H_VANISHED
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    implicit none
    private
 
@@ -62,6 +63,8 @@ module rdb_wombatlite_carbonate
    public :: wl_solve_h
    public :: wl_carbonate_field_impl
    public :: wl_carbonate_count_failed
+   public :: wl_carbonate_eco_impl
+   public :: wl_carbonate_count_nonfinite
    public :: WL_MAX_ITER
 
    logical, parameter :: WL_HSO4_TOTAL_H = .true.
@@ -749,5 +752,78 @@ contains
          end do
       end do
    end subroutine wl_carbonate_count_failed
+
+   subroutine wl_carbonate_eco_impl(nx, ny, nz, h_layer, temp, salt, no3, dic, alk, sil, zw, convert, &
+                                    htotal, co2star, co3, omega_c, omega_a)
+      !! The carbonate field of the WOMBAT-lite source step: for every live cell of
+      !! `(1:nx, 1:ny, 1:nz)` solve at the lower-interface depth `zw` with phosphate `no3/16` (floored
+      !! at 0) and the constant silicate `sil`, and write `htotal`, `co2star`, `co3`, `omega_c`,
+      !! `omega_a` (the five fields the ecosystem reads; HCO3 follows from DIC, CO3 and CO2*). Dead
+      !! cells keep their values. A failed solve writes NaN (counted by
+      !! `wl_carbonate_count_nonfinite`). With `convert` the model's T/S are TEOS-10 CT/SA
+      !! (`[ocean.eos] ts_convention = "cons_abs"`) and are turned into potential temperature and
+      !! practical salinity per cell first; otherwise they go in as they are (OM3 parity: the
+      !! reference treats the model's T/S as potential/practical whatever they are).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz), temp(nx, ny, nz), salt(nx, ny, nz)
+      real(wp), intent(in) :: no3(nx, ny, nz), dic(nx, ny, nz), alk(nx, ny, nz), zw(nx, ny, nz)
+      real(wp), intent(in) :: sil
+      logical, intent(in) :: convert
+      real(wp), intent(inout) :: htotal(nx, ny, nz), co2star(nx, ny, nz), co3(nx, ny, nz)
+      real(wp), intent(inout) :: omega_c(nx, ny, nz), omega_a(nx, ny, nz)
+      integer :: i, j, k, nit
+      real(wp) :: r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, tt, ss, phos
+      logical :: good
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, &
+                                                  tt, ss, phos, nit, good)
+         if (h_layer(i, j, k) > H_VANISHED) then
+            tt = temp(i, j, k)
+            ss = salt(i, j, k)
+            if (convert) then
+               tt = pt_from_ct(ss, tt)
+               ss = sp_from_sr(ss)
+            end if
+            phos = no3(i, j, k)/16.0_wp
+            ! Floor at 0, but a non-finite value must stay non-finite: an `if`/`else` clamp would turn
+            ! a NaN into 0 under `-fast`. The solve then fails and the caller stops.
+            if (.not. ieee_is_finite(phos)) then
+               phos = SM_NAN
+            else if (phos < 0.0_wp) then
+               phos = 0.0_wp
+            end if
+            call wl_carbonate_cell(tt, ss, dic(i, j, k), alk(i, j, k), phos, sil, zw(i, j, k), r_h, r_co2, &
+                                   r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, nit, good)
+            htotal(i, j, k) = r_h
+            co2star(i, j, k) = r_co2
+            co3(i, j, k) = r_co3
+            omega_c(i, j, k) = r_oc
+            omega_a(i, j, k) = r_oa
+         end if
+      end do
+   end subroutine wl_carbonate_eco_impl
+
+   subroutine wl_carbonate_count_nonfinite(nx, ny, nz, is, ie, js, je, h_layer, htotal, nfail)
+      !! Number of live cells of the OWNED range `is:ie, js:je` whose `htotal` is not finite (a
+      !! failed `wl_carbonate_eco_impl` solve). Ghost cells are not counted: a neighbour's cell is
+      !! that rank's to report, and the caller reduces over ranks. One accumulator, as
+      !! `wl_carbonate_count_failed`.
+      integer, intent(in) :: nx, ny, nz, is, ie, js, je
+      real(wp), intent(in) :: h_layer(nx, ny, nz), htotal(nx, ny, nz)
+      integer, intent(out) :: nfail
+      integer :: i, j, k
+
+      nfail = 0
+      !$acc parallel loop collapse(3) reduction(+:nfail)
+      do k = 1, nz
+         do j = js, je
+            do i = is, ie
+               if (h_layer(i, j, k) > H_VANISHED) then
+                  if (.not. ieee_is_finite(htotal(i, j, k))) nfail = nfail + 1
+               end if
+            end do
+         end do
+      end do
+   end subroutine wl_carbonate_count_nonfinite
 
 end module rdb_wombatlite_carbonate

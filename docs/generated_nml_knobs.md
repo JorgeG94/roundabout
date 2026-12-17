@@ -869,11 +869,17 @@ Prognostic-tracer registry switches.
 
 ### [ocean.wombatlite]
 
-WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet).
+WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step.
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `enable` | `false` |  | Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet) |
+| `enable` | `false` |  | Register the 13 WOMBAT-lite tracers |
+| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr and the q_sw shortwave component |
+| `carbonate_ts` | `"as_is"` |  | T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted (OM3 parity); convert = CT -> potential T and SA -> practical S first (only differs under ts_convention = cons_abs) |
+| `dt_npzd` | `900.0` | s | Ecosystem sub-step: a source call runs max(1, nint(dt/dt_npzd)) sub-steps |
+| `do_caco3_dynamics` | `true` |  | Dynamic CaCO3 production and dissolution (off: static PIC:POC and rate) |
+| `do_colloidal_shunt` | `true` |  | Iron colloid pool and its coagulation sink |
+| `do_nitrogen_fixation` | `true` |  | Implicit nitrogen fixation |
 | `ic_source` | `"uniform"` |  | Initial condition: a copy of salinity or temperature, or the ic_uniform_<tracer> values |
 | `ic_uniform_no3` | `0.0` | mol kg-1 | Uniform initial nitrate (ic_source = uniform) |
 | `ic_uniform_phy` | `0.0` | mol kg-1 | Uniform initial phytoplankton carbon (ic_source = uniform) |

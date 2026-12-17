@@ -5024,17 +5024,68 @@ class OceanTracers(Group):
 
 
 class OceanWombatlite(Group):
-    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet)."""
+    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step."""
 
     _group = 'ocean_wombatlite'
     _table = 'ocean.wombatlite'
 
     enable = Bool(
         'enable',
-        doc='Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet)',
+        doc='Register the 13 WOMBAT-lite tracers',
         units='',
         required=False,
         default=False,
+    )
+
+    sources = Bool(
+        'sources',
+        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr and the q_sw shortwave component',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    carbonate_ts = Enum(
+        'carbonate_ts',
+        doc="T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted (OM3 parity); convert = CT -> potential T and SA -> practical S first (only differs under ts_convention = cons_abs)",
+        units='',
+        required=False,
+        default='as_is',
+        allowed=('as_is', 'convert'),
+    )
+
+    dt_npzd = Real(
+        'dt_npzd',
+        doc='Ecosystem sub-step: a source call runs max(1, nint(dt/dt_npzd)) sub-steps',
+        units='s',
+        required=False,
+        default=900.0,
+        has_min=True,
+        vmin=1.0,
+    )
+
+    do_caco3_dynamics = Bool(
+        'do_caco3_dynamics',
+        doc='Dynamic CaCO3 production and dissolution (off: static PIC:POC and rate)',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    do_colloidal_shunt = Bool(
+        'do_colloidal_shunt',
+        doc='Iron colloid pool and its coagulation sink',
+        units='',
+        required=False,
+        default=True,
+    )
+
+    do_nitrogen_fixation = Bool(
+        'do_nitrogen_fixation',
+        doc='Implicit nitrogen fixation',
+        units='',
+        required=False,
+        default=True,
     )
 
     ic_source = Enum(
@@ -8647,4 +8698,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 946
+N_KNOBS = 952
