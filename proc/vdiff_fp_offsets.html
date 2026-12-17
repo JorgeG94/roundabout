@@ -1,0 +1,934 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>vdiff_fp_offsets &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>vdiff_fp_offsets
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">35 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_vdiff.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_vdiff.f90.html'>rdb_ocean_vdiff.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_vdiff.html'>rdb_ocean_vdiff</a></li>
+            <li class="breadcrumb-item active" aria-current="page">vdiff_fp_offsets</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-f~10">f</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-n~28">n</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nc">nc</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nk~6">nk</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nu~3">nu</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nv~3">nv</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nx~116">nx</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-ny~116">ny</a>
+            <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#variable-nz~74">nz</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/vdiff_fp_offsets.html#src">vdiff_fp_offsets</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private pure subroutine vdiff_fp_offsets(this, layout, o, ntot)  
+</h2>
+    
+
+    <p>First element in <code>fld_pool</code> of each field of one call&rsquo;s layout, back to back.
+  <code>VDIFF_FP_MOMENTUM</code>: <code>a/b/c_diag_u</code>, <code>rhs_u</code> <code>(nx+1,ny,nz)</code>, then <code>a/b/c_diag_v</code>, <code>rhs_v</code>
+    <code>(nx,ny+1,nz)</code>, then <code>kv_scalar_buf(nx,ny,nz+1)</code> -&gt; <code>o(1:9)</code>.
+  <code>VDIFF_FP_TRACERS</code>: <code>a/b/c_diag_t</code>, <code>rhs_t</code> <code>(nx,ny,nz)</code>, then <code>kv_scalar_buf</code> -&gt; <code>o(1:5)</code>.
+  <code>VDIFF_FP_BBL</code>: <code>conc_t</code>, <code>conc_s</code> <code>(nx,ny,nz)</code> -&gt; <code>o(1:2)</code>.
+Unused entries are 1. One array, not one dummy per field: a caller that needs fewer
+fields must not pass the same variable twice (aliased <code>intent(out)</code> dummies are illegal).</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~147"></span>
+              type(<a href='../type/ocean_vdiff_t.html'>ocean_vdiff_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-layout"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>layout</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o~6"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o</strong>(VDIFF_POOL_NFIELDS)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ntot"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(out),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ntot</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~vdiff_fp_offsets~~CalledByGraph Pages: 1 -->
+<svg id="procvdiff_fp_offsetsCalledByGraph" width="641pt" height="89pt"
+ viewBox="0.00 0.00 641.00 89.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph" class="graph" transform="scale(0.443921 0.443921) rotate(0) translate(4 196.27)">
+<title>proc~~vdiff_fp_offsets~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-196.27 1439.95,-196.27 1439.95,4 -4,4"/>
+<!-- proc~vdiff_fp_offsets -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node1" class="node">
+<title>proc~vdiff_fp_offsets</title>
+<polygon fill="none" stroke="black" points="1435.95,-124.27 1344.93,-124.27 1344.93,-100 1435.95,-100 1435.95,-124.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1390.44" y="-108.53" font-family="Helvetica,sans-Serif" font-size="10.50">vdiff_fp_offsets</text>
+</g>
+<!-- proc~vdiff_apply_momentum -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node2" class="node">
+<title>proc~vdiff_apply_momentum</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node2"><a xlink:href="../proc/vdiff_apply_momentum.html" xlink:title="vdiff_apply_momentum">
+<polygon fill="#d9534f" stroke="#d9534f" points="1177.78,-24.27 1041.01,-24.27 1041.01,0 1177.78,0 1177.78,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1109.4" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vdiff_apply_momentum</text>
+</a>
+</g>
+</g>
+<!-- proc~vdiff_apply_momentum&#45;&gt;proc~vdiff_fp_offsets -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge1" class="edge">
+<title>proc~vdiff_apply_momentum&#45;&gt;proc~vdiff_fp_offsets</title>
+<path fill="none" stroke="#ff0000" d="M1161.86,-24.67C1202.46,-35.21 1260.18,-51.67 1308.93,-71.13 1325.34,-77.69 1342.9,-86.41 1357.42,-94.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1355.6,-97.13 1366.06,-98.81 1358.93,-90.97 1355.6,-97.13"/>
+</g>
+<!-- proc~vdiff_fp_real -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node4" class="node">
+<title>proc~vdiff_fp_real</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node4"><a xlink:href="../proc/vdiff_fp_real.html" xlink:title="vdiff_fp_real">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1308.93,-104.27 1232.91,-104.27 1232.91,-80 1308.93,-80 1308.93,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1270.92" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vdiff_fp_real</text>
+</a>
+</g>
+</g>
+<!-- proc~vdiff_apply_momentum&#45;&gt;proc~vdiff_fp_real -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge10" class="edge">
+<title>proc~vdiff_apply_momentum&#45;&gt;proc~vdiff_fp_real</title>
+<path fill="none" stroke="#00ffff" d="M1162.76,-24.7C1174.3,-28.34 1186.25,-32.8 1196.91,-38.13 1215.12,-47.26 1233.54,-60.92 1247.33,-72.23"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1245.01,-74.85 1254.91,-78.61 1249.52,-69.49 1245.01,-74.85"/>
+</g>
+<!-- proc~vdiff_apply_tracers -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node3" class="node">
+<title>proc~vdiff_apply_tracers</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node3"><a xlink:href="../proc/vdiff_apply_tracers.html" xlink:title="vdiff_apply_tracers">
+<polygon fill="#d9534f" stroke="#d9534f" points="978.01,-105.27 865.99,-105.27 865.99,-81 978.01,-81 978.01,-105.27"/>
+<text xml:space="preserve" text-anchor="middle" x="922" y="-89.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vdiff_apply_tracers</text>
+</a>
+</g>
+</g>
+<!-- proc~vdiff_apply_tracers&#45;&gt;proc~vdiff_fp_offsets -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge2" class="edge">
+<title>proc~vdiff_apply_tracers&#45;&gt;proc~vdiff_fp_offsets</title>
+<path fill="none" stroke="#ff0000" d="M975.31,-105.74C990.26,-108.79 1006.64,-111.61 1021.89,-113.13 1131.88,-124.15 1261.32,-119.8 1333.52,-115.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1333.3,-119.35 1343.09,-115.29 1332.91,-112.36 1333.3,-119.35"/>
+</g>
+<!-- proc~vdiff_apply_tracers&#45;&gt;proc~vdiff_fp_real -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge11" class="edge">
+<title>proc~vdiff_apply_tracers&#45;&gt;proc~vdiff_fp_real</title>
+<path fill="none" stroke="#00ffff" d="M969.43,-80.61C985.87,-76.76 1004.58,-73.04 1021.89,-71.13 1099.21,-62.64 1119.88,-60.28 1196.91,-71.13 1205.36,-72.33 1214.19,-74.25 1222.68,-76.47"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1221.56,-79.79 1232.13,-79.11 1223.44,-73.05 1221.56,-79.79"/>
+</g>
+<!-- proc~vdiff_fp_real&#45;&gt;proc~vdiff_fp_offsets -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge3" class="edge">
+<title>proc~vdiff_fp_real&#45;&gt;proc~vdiff_fp_offsets</title>
+<path fill="none" stroke="#ff0000" d="M1309.43,-98.52C1317.01,-99.81 1325.13,-101.19 1333.19,-102.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1332.55,-106 1342.99,-104.23 1333.72,-99.1 1332.55,-106"/>
+</g>
+<!-- proc~vdiff_set_viscous_bbl -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node5" class="node">
+<title>proc~vdiff_set_viscous_bbl</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node5"><a xlink:href="../proc/vdiff_set_viscous_bbl.html" xlink:title="vdiff_set_viscous_bbl">
+<polygon fill="#d9534f" stroke="#d9534f" points="814.99,-192.27 693.22,-192.27 693.22,-168 814.99,-168 814.99,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="754.11" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vdiff_set_viscous_bbl</text>
+</a>
+</g>
+</g>
+<!-- proc~vdiff_set_viscous_bbl&#45;&gt;proc~vdiff_fp_offsets -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge4" class="edge">
+<title>proc~vdiff_set_viscous_bbl&#45;&gt;proc~vdiff_fp_offsets</title>
+<path fill="none" stroke="#ff0000" d="M815.45,-180.27C862.06,-179.96 928.15,-178.63 985.89,-174.13 1130.24,-162.91 1166.66,-158.96 1308.93,-132.13 1316.91,-130.63 1325.28,-128.82 1333.48,-126.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1334.13,-130.35 1343.03,-124.61 1332.49,-123.55 1334.13,-130.35"/>
+</g>
+<!-- proc~vdiff_set_viscous_bbl&#45;&gt;proc~vdiff_fp_real -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge12" class="edge">
+<title>proc~vdiff_set_viscous_bbl&#45;&gt;proc~vdiff_fp_real</title>
+<path fill="none" stroke="#00ffff" d="M815.23,-173.52C900.66,-163.56 1061.82,-142.68 1196.91,-113.13 1204.97,-111.37 1213.45,-109.22 1221.67,-106.97"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1222.51,-110.36 1231.18,-104.28 1220.61,-103.63 1222.51,-110.36"/>
+</g>
+<!-- proc~apply_deferred_thermo -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node6" class="node">
+<title>proc~apply_deferred_thermo</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node6"><a xlink:href="../proc/apply_deferred_thermo.html" xlink:title="apply_deferred_thermo">
+<polygon fill="#d9534f" stroke="#d9534f" points="822.12,-106.27 686.1,-106.27 686.1,-82 822.12,-82 822.12,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="754.11" y="-90.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">apply_deferred_thermo</text>
+</a>
+</g>
+</g>
+<!-- proc~apply_deferred_thermo&#45;&gt;proc~vdiff_apply_tracers -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge7" class="edge">
+<title>proc~apply_deferred_thermo&#45;&gt;proc~vdiff_apply_tracers</title>
+<path fill="none" stroke="#7fff00" d="M822.59,-93.73C832.95,-93.67 843.65,-93.6 854,-93.54"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="854.01,-97.04 863.99,-93.48 853.97,-90.04 854.01,-97.04"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node7" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node7"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="509.58,-162.27 412.56,-162.27 412.56,-138 509.58,-138 509.58,-162.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-146.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~vdiff_set_viscous_bbl -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge13" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~vdiff_set_viscous_bbl</title>
+<path fill="none" stroke="#7f00ff" d="M509.66,-162.09C525.3,-165.58 542.85,-169.02 559.08,-171.13 599.54,-176.41 645.09,-178.71 681.89,-179.67"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="681.42,-183.16 691.5,-179.89 681.58,-176.16 681.42,-183.16"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node13" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node13"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="636.6,-162.27 572.58,-162.27 572.58,-138 636.6,-138 636.6,-162.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.59" y="-146.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge24" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#00ff00" d="M509.98,-150.13C526.5,-150.13 544.88,-150.13 560.95,-150.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="560.67,-153.64 570.67,-150.14 560.67,-146.64 560.67,-153.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node8" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node8"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="523.08,-102.27 399.06,-102.27 399.06,-78 523.08,-78 523.08,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="461.07" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~vdiff_set_viscous_bbl -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge14" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~vdiff_set_viscous_bbl</title>
+<path fill="none" stroke="#7f00ff" d="M523.25,-98.76C560.54,-105.02 608.81,-114.9 650.1,-129.13 675.05,-137.74 701.71,-151.06 721.65,-161.93"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="719.94,-164.99 730.38,-166.78 723.34,-158.87 719.94,-164.99"/>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge15" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~apply_deferred_thermo</title>
+<path fill="none" stroke="#ff0000" d="M523.44,-90.98C567.35,-91.58 626.83,-92.4 674.26,-93.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="674.17,-96.55 684.22,-93.19 674.27,-89.55 674.17,-96.55"/>
+</g>
+<!-- proc~run_stage_split -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node14" class="node">
+<title>proc~run_stage_split</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node14"><a xlink:href="../proc/run_stage_split.html" xlink:title="run_stage_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="650.1,-44.27 559.08,-44.27 559.08,-20 650.1,-20 650.1,-44.27"/>
+<text xml:space="preserve" text-anchor="middle" x="604.59" y="-28.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge25" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~run_stage_split</title>
+<path fill="none" stroke="#0000ff" d="M492.78,-77.55C513.18,-69.19 540.2,-58.11 562.45,-49"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="563.62,-52.3 571.54,-45.27 560.96,-45.82 563.62,-52.3"/>
+</g>
+<!-- proc~ocean_vdiff_init -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node9" class="node">
+<title>proc~ocean_vdiff_init</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node9"><a xlink:href="../proc/ocean_vdiff_init.html" xlink:title="ocean_vdiff_t%ocean_vdiff_init">
+<polygon fill="#d9534f" stroke="#d9534f" points="1196.91,-104.27 1021.89,-104.27 1021.89,-80 1196.91,-80 1196.91,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1109.4" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_vdiff_t%ocean_vdiff_init</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_vdiff_init&#45;&gt;proc~vdiff_fp_real -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge9" class="edge">
+<title>proc~ocean_vdiff_init&#45;&gt;proc~vdiff_fp_real</title>
+<path fill="none" stroke="#00ffff" d="M1197.16,-92.13C1205.41,-92.13 1213.56,-92.13 1221.25,-92.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1221.01,-95.64 1231.01,-92.14 1221.01,-88.64 1221.01,-95.64"/>
+</g>
+<!-- proc~visc_rem_precompute -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node10" class="node">
+<title>proc~visc_rem_precompute</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node10"><a xlink:href="../proc/visc_rem_precompute.html" xlink:title="visc_rem_precompute">
+<polygon fill="#d9534f" stroke="#d9534f" points="985.89,-24.27 858.12,-24.27 858.12,0 985.89,0 985.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="922" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">visc_rem_precompute</text>
+</a>
+</g>
+</g>
+<!-- proc~visc_rem_precompute&#45;&gt;proc~vdiff_apply_momentum -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge5" class="edge">
+<title>proc~visc_rem_precompute&#45;&gt;proc~vdiff_apply_momentum</title>
+<path fill="none" stroke="#ff0000" d="M986.29,-12.13C1000.11,-12.13 1014.91,-12.13 1029.26,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1029.14,-15.64 1039.14,-12.14 1029.14,-8.64 1029.14,-15.64"/>
+</g>
+<!-- proc~vmix_apply_in_stage -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node11" class="node">
+<title>proc~vmix_apply_in_stage</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node11"><a xlink:href="../proc/vmix_apply_in_stage.html" xlink:title="vmix_apply_in_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="814.62,-64.27 693.6,-64.27 693.6,-40 814.62,-40 814.62,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="754.11" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vmix_apply_in_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~vdiff_apply_momentum -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge6" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~vdiff_apply_momentum</title>
+<path fill="none" stroke="#ff0000" d="M815.03,-48.65C861.7,-45.58 928.06,-40.46 985.89,-33.13 1000.22,-31.32 1015.43,-29.02 1030.09,-26.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1030.38,-30.11 1039.67,-25 1029.22,-23.21 1030.38,-30.11"/>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~vdiff_apply_tracers -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge8" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~vdiff_apply_tracers</title>
+<path fill="none" stroke="#7fff00" d="M805.79,-64.66C822.67,-68.83 841.67,-73.53 859.3,-77.89"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="858.05,-81.18 868.6,-80.18 859.73,-74.39 858.05,-81.18"/>
+</g>
+<!-- proc~vmix_apply_in_stage&#45;&gt;proc~visc_rem_precompute -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge19" class="edge">
+<title>proc~vmix_apply_in_stage&#45;&gt;proc~visc_rem_precompute</title>
+<path fill="none" stroke="#0000ff" d="M807.15,-39.59C823.28,-35.7 841.24,-31.37 858.03,-27.32"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="858.5,-30.81 867.4,-25.06 856.86,-24 858.5,-30.81"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node12" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node12"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-123.27 287.04,-123.27 287.04,-99 363.06,-99 363.06,-123.27"/>
+<text xml:space="preserve" text-anchor="middle" x="325.05" y="-107.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge16" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#ffff00" d="M363.38,-122C376.59,-125.84 391.73,-130.25 406.04,-134.41"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="404.75,-137.68 415.33,-137.11 406.7,-130.96 404.75,-137.68"/>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge17" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#00ff00" d="M363.38,-105.29C370.94,-104.1 379.14,-102.82 387.45,-101.51"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="387.97,-104.98 397.3,-99.97 386.88,-98.06 387.97,-104.98"/>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge20" class="edge">
+<title>proc~run_stage&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#ff00ff" d="M615.44,-137.64C629.42,-120.69 656.62,-90.54 686.1,-73.13 688.4,-71.78 690.8,-70.49 693.27,-69.29"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="694.52,-72.56 702.28,-65.35 691.72,-66.15 694.52,-72.56"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~visc_rem_precompute -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge18" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~visc_rem_precompute</title>
+<path fill="none" stroke="#0000ff" d="M650.45,-29.29C701.42,-26.06 785.41,-20.73 846.31,-16.87"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="846.51,-20.37 856.27,-16.24 846.07,-13.38 846.51,-20.37"/>
+</g>
+<!-- proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge21" class="edge">
+<title>proc~run_stage_split&#45;&gt;proc~vmix_apply_in_stage</title>
+<path fill="none" stroke="#ff00ff" d="M650.25,-38.19C660.32,-39.56 671.25,-41.04 682.11,-42.51"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="681.47,-45.95 691.85,-43.83 682.41,-39.02 681.47,-45.95"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node15" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node15"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-144.27 140.52,-144.27 140.52,-120 251.04,-120 251.04,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge22" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M251.49,-123.11C259.46,-121.79 267.62,-120.45 275.45,-119.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.85,-122.64 285.15,-117.55 274.71,-115.73 275.85,-122.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node16" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node16"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-102.27 148.02,-102.27 148.02,-78 243.54,-78 243.54,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-86.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge23" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M243.81,-97.89C254.21,-99.61 265.25,-101.43 275.7,-103.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="274.82,-106.56 285.26,-104.73 275.96,-99.65 274.82,-106.56"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_node17" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~vdiff_fp_offsets~~CalledByGraph_node17"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-144.27 0,-144.27 0,-120 104.52,-120 104.52,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~vdiff_fp_offsets~~CalledByGraph_edge26" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-132.13C112.59,-132.13 120.78,-132.13 128.88,-132.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-135.64 138.71,-132.14 128.71,-128.64 128.71,-135.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocvdiff_fp_offsetsCalledByGraph = svgPanZoom('#procvdiff_fp_offsetsCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f~10"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>f</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-n~28"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nc"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nk~6"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nk</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nu~3"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nv~3"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nv</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~116"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~116"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~74"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure subroutine </span><span class="n">vdiff_fp_offsets</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">layout</span><span class="p">,</span><span class="w"> </span><span class="n">o</span><span class="p">,</span><span class="w"> </span><span class="n">ntot</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! First element in `fld_pool` of each field of one call's layout, back to back.</span>
+<span class="w">      </span><span class="c">!!   `VDIFF_FP_MOMENTUM`: `a/b/c_diag_u`, `rhs_u` `(nx+1,ny,nz)`, then `a/b/c_diag_v`, `rhs_v`</span>
+<span class="w">      </span><span class="c">!!     `(nx,ny+1,nz)`, then `kv_scalar_buf(nx,ny,nz+1)` -&gt; `o(1:9)`.</span>
+<span class="w">      </span><span class="c">!!   `VDIFF_FP_TRACERS`: `a/b/c_diag_t`, `rhs_t` `(nx,ny,nz)`, then `kv_scalar_buf` -&gt; `o(1:5)`.</span>
+<span class="w">      </span><span class="c">!!   `VDIFF_FP_BBL`: `conc_t`, `conc_s` `(nx,ny,nz)` -&gt; `o(1:2)`.</span>
+<span class="w">      </span><span class="c">!! Unused entries are 1. One array, not one dummy per field: a caller that needs fewer</span>
+<span class="w">      </span><span class="c">!! fields must not pass the same variable twice (aliased `intent(out)` dummies are illegal).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_vdiff_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">layout</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="n">VDIFF_POOL_NFIELDS</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ntot</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="p">,</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">nc</span><span class="p">,</span><span class="w"> </span><span class="n">nk</span><span class="p">,</span><span class="w"> </span><span class="n">n</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">f</span>
+<span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">fp_nx</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">fp_ny</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">fp_nz</span>
+<span class="w">      </span><span class="n">nu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">nx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">ny</span><span class="o">*</span><span class="n">nz</span>
+<span class="w">      </span><span class="n">nv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span><span class="o">*</span><span class="p">(</span><span class="n">ny</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">nz</span>
+<span class="w">      </span><span class="n">nc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span><span class="o">*</span><span class="n">ny</span><span class="o">*</span><span class="n">nz</span>
+<span class="w">      </span><span class="n">nk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span><span class="o">*</span><span class="n">ny</span><span class="o">*</span><span class="p">(</span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="n">o</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">select case</span><span class="w"> </span><span class="p">(</span><span class="n">layout</span><span class="p">)</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VDIFF_FP_MOMENTUM</span><span class="p">)</span>
+<span class="w">         </span><span class="k">do </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">            </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nu</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">         do </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="mi">9</span>
+<span class="w">            </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">         </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="mi">9</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nk</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">case</span><span class="w"> </span><span class="p">(</span><span class="n">VDIFF_FP_TRACERS</span><span class="p">)</span>
+<span class="w">         </span><span class="k">do </span><span class="n">f</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">            </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="n">f</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nc</span>
+<span class="w">         </span><span class="k">end do</span>
+<span class="k">         </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nk</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">case </span><span class="n">default</span>
+<span class="w">         </span><span class="n">o</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nc</span>
+<span class="w">         </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">o</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nc</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">end select</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">ntot</span><span class="p">))</span><span class="w"> </span><span class="n">ntot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">vdiff_fp_offsets</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

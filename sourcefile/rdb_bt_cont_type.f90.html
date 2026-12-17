@@ -1,0 +1,1259 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_bt_cont_type.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_bt_cont_type.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for source files.">209 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_bt_cont_type.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_bt_cont_type.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_bt_cont_type.html">rdb_bt_cont_type</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_bt_cont_type.f90.html#src">rdb_bt_cont_type.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Flux-bounded barotropic continuity helpers: piecewise-cubic mass-transport
+closures that bound face transport as velocity grows, plus their derivatives
+and inverses. Operate on the per-face coefficient packs on
+<code>barotropic_workstate_t</code>. Hallberg &amp; Adcroft (2009).</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_bt_cont_typef90EfferentGraph" width="640pt" height="118pt"
+ viewBox="0.00 0.00 640.00 118.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 114.3)">
+<title>sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-114.3 635.83,-114.3 635.83,4 -4,4"/>
+<!-- sourcefile~rdb_bt_cont_type.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_bt_cont_type.f90</title>
+<polygon fill="none" stroke="black" points="631.83,-31.36 507.06,-31.36 507.06,-7.09 631.83,-7.09 631.83,-31.36"/>
+<text xml:space="preserve" text-anchor="middle" x="569.44" y="-15.63" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_bt_cont_type.F90</text>
+</g>
+<!-- sourcefile~rdb_barotropic_workstate.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_barotropic_workstate.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_barotropic_workstate.f90.html" xlink:title="rdb_barotropic_workstate.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="471.06,-72.36 302.79,-72.36 302.79,-48.09 471.06,-48.09 471.06,-72.36"/>
+<text xml:space="preserve" text-anchor="middle" x="386.92" y="-56.63" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_barotropic_workstate.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_bt_cont_type.f90&#45;&gt;sourcefile~rdb_barotropic_workstate.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_bt_cont_type.f90&#45;&gt;sourcefile~rdb_barotropic_workstate.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M513.3,-31.75C494.75,-35.97 473.86,-40.71 454.53,-45.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="453.8,-41.68 444.83,-47.31 455.36,-48.5 453.8,-41.68"/>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-72.36 0,-72.36 0,-48.09 108.27,-48.09 108.27,-72.36"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-56.63" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_bt_cont_type.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_bt_cont_type.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M506.76,-10.66C423.37,-0.98 270.57,10.04 144.27,-18.23 123.4,-22.9 101.65,-33.03 84.86,-42.17"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="83.41,-38.97 76.42,-46.93 86.85,-45.07 83.41,-38.97"/>
+</g>
+<!-- sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M358.71,-72.81C335.01,-83.04 299.43,-96.64 266.79,-102.23 213.12,-111.41 197.41,-114.12 144.27,-102.23 123.4,-97.56 101.65,-87.43 84.86,-78.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="86.85,-75.39 76.42,-73.53 83.41,-81.49 86.85,-75.39"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="244.66,-93.36 166.39,-93.36 166.39,-69.09 244.66,-69.09 244.66,-93.36"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-77.63" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M302.53,-69.99C286.65,-71.85 270.5,-73.74 256.09,-75.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="255.97,-71.92 246.45,-76.56 256.79,-78.87 255.97,-71.92"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="266.79,-51.36 144.27,-51.36 144.27,-27.09 266.79,-27.09 266.79,-51.36"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-35.63" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_barotropic_workstate.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M302.53,-50.47C294.54,-49.53 286.48,-48.59 278.61,-47.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="279.08,-44.2 268.74,-46.51 278.27,-51.15 279.08,-44.2"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M166.06,-75.82C152,-73.85 135.69,-71.55 119.98,-69.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="120.57,-65.89 110.18,-67.97 119.59,-72.82 120.57,-65.89"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M144.2,-47.71C136.16,-48.84 127.89,-50 119.79,-51.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="119.39,-47.66 109.97,-52.52 120.36,-54.6 119.39,-47.66"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_bt_cont_typef90AfferentGraph" width="641pt" height="243pt"
+ viewBox="0.00 0.00 641.00 243.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph" class="graph" transform="scale(0.332603 0.332603) rotate(0) translate(4 728)">
+<title>sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-728 1923.22,-728 1923.22,4 -4,4"/>
+<!-- sourcefile~rdb_bt_cont_type.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_bt_cont_type.f90</title>
+<polygon fill="none" stroke="black" points="124.77,-450.13 0,-450.13 0,-425.87 124.77,-425.87 124.77,-450.13"/>
+<text xml:space="preserve" text-anchor="middle" x="62.38" y="-434.4" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_bt_cont_type.F90</text>
+</g>
+<!-- sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_barotropic_substep.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_barotropic_substep.f90.html" xlink:title="rdb_barotropic_substep.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="318.54,-450.13 160.77,-450.13 160.77,-425.87 318.54,-425.87 318.54,-450.13"/>
+<text xml:space="preserve" text-anchor="middle" x="239.66" y="-434.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_barotropic_substep.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_bt_cont_type.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_barotropic_substep.f90&#45;&gt;sourcefile~rdb_bt_cont_type.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M160.5,-438C152.53,-438 144.45,-438 136.53,-438"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="136.59,-434.5 126.59,-438 136.59,-441.5 136.59,-434.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_bt_wide.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ocean_bt_wide.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ocean_bt_wide.f90.html" xlink:title="rdb_ocean_bt_wide.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="490.56,-450.13 354.54,-450.13 354.54,-425.87 490.56,-425.87 490.56,-450.13"/>
+<text xml:space="preserve" text-anchor="middle" x="422.55" y="-434.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bt_wide.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_bt_wide.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M354.19,-438C346.34,-438 338.24,-438 330.15,-438"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="330.26,-434.5 320.26,-438 330.26,-441.5 330.26,-434.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="641.58,-410.13 526.56,-410.13 526.56,-385.87 641.58,-385.87 641.58,-410.13"/>
+<text xml:space="preserve" text-anchor="middle" x="584.07" y="-394.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M526.08,-401.16C479.75,-404.11 412.75,-409.23 354.54,-417 341.38,-418.76 327.44,-421 313.99,-423.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="313.55,-419.89 304.32,-425.11 314.79,-426.78 313.55,-419.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_wide.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_bt_wide.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M533.03,-410.55C517.67,-414.4 500.58,-418.68 484.57,-422.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="484,-419.23 475.15,-425.06 485.7,-426.02 484,-419.23"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1590.18,-294.13 1457.91,-294.13 1457.91,-269.87 1590.18,-269.87 1590.18,-294.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1524.05" y="-278.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_barotropic_substep.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1518.14,-294.53C1490.56,-362.72 1347.87,-686 1121.38,-686 1121.38,-686 1121.38,-686 583.07,-686 429.38,-686 298.03,-520.09 255.29,-459.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="258.22,-457.76 249.64,-451.54 252.47,-461.75 258.22,-457.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1508.17,-294.6C1489.47,-309.54 1455.69,-333.6 1421.91,-343 1343.44,-364.83 1319.71,-350.88 1238.64,-343 1185.78,-337.86 1174.49,-320.17 1121.38,-320"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1119.38,-320C990.68,-323.51 961.36,-350.56 835.35,-377 792.65,-385.96 783.06,-396.47 739.47,-398"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M737.47,-398C709.92,-398.06 679.58,-398.08 653.27,-398.07"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="653.4,-394.57 643.39,-398.06 653.39,-401.57 653.4,-394.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="981.12,-410.13 856.35,-410.13 856.35,-385.87 981.12,-385.87 981.12,-410.13"/>
+<text xml:space="preserve" text-anchor="middle" x="918.74" y="-394.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1119.38,-320C1054.41,-319.79 985.2,-356.14 947.76,-379.29"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="945.92,-376.31 939.34,-384.61 949.67,-382.22 945.92,-376.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="799.35,-234.13 677.58,-234.13 677.58,-209.87 799.35,-209.87 799.35,-234.13"/>
+<text xml:space="preserve" text-anchor="middle" x="738.47" y="-218.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1329.28,-282C1237.1,-275.55 1213.76,-283.97 1121.38,-282"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1398.66,-334.13 1261.89,-334.13 1261.89,-309.87 1398.66,-309.87 1398.66,-334.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.28" y="-318.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1462.63,-294.6C1443.64,-298.56 1422.48,-302.98 1402.79,-307.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1402.27,-303.62 1393.2,-309.08 1403.7,-310.47 1402.27,-303.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1412.54,-254.13 1248.02,-254.13 1248.02,-229.87 1412.54,-229.87 1412.54,-254.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.28" y="-238.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1462.63,-269.4C1443.64,-265.44 1422.48,-261.02 1402.79,-256.92"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1403.7,-253.53 1393.2,-254.92 1402.27,-260.38 1403.7,-253.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1191.39,-235.13 1049.37,-235.13 1049.37,-210.87 1191.39,-210.87 1191.39,-235.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-219.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1457.73,-284.26C1420.61,-284.97 1373.29,-284.94 1331.28,-282"/>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1329.28,-282C1269.28,-277.8 1202.9,-255.73 1161.66,-239.81"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1162.97,-236.57 1152.39,-236.16 1160.41,-243.08 1162.97,-236.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1399.79,-136.13 1260.77,-136.13 1260.77,-111.86 1399.79,-111.86 1399.79,-136.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.28" y="-120.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1483.79,-269.47C1474.91,-265.79 1465.79,-261.31 1457.91,-256 1451.63,-251.77 1384.43,-180.59 1350.56,-144.55"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1353.54,-142.61 1344.14,-137.72 1348.44,-147.4 1353.54,-142.61"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1906.85,-334.13 1819.58,-334.13 1819.58,-309.87 1906.85,-309.87 1906.85,-334.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1863.21" y="-318.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1819.41,-310.73C1804.27,-307.12 1787.07,-303.43 1771.2,-301 1714.91,-292.38 1650.76,-287.59 1602.05,-284.98"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1602.33,-281.49 1592.16,-284.47 1601.97,-288.48 1602.33,-281.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1767.08,-334.13 1630.31,-334.13 1630.31,-309.87 1767.08,-309.87 1767.08,-334.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1698.69" y="-318.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M1819.08,-322C1806.62,-322 1792.6,-322 1778.68,-322"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="1779.07,-318.5 1769.07,-322 1779.07,-325.5 1779.07,-318.5"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1771.2,-376.13 1626.18,-376.13 1626.18,-351.87 1771.2,-351.87 1771.2,-376.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1698.69" y="-360.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1819.08,-333.14C1800.84,-337.86 1779.28,-343.43 1759.54,-348.53"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1758.75,-345.12 1749.94,-351.01 1760.5,-351.9 1758.75,-345.12"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1745.7,-195.13 1651.68,-195.13 1651.68,-170.87 1745.7,-170.87 1745.7,-195.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1698.69" y="-179.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1676.68,-195.46C1662.24,-204.21 1642.76,-216.38 1626.18,-228 1609.58,-239.63 1607.77,-245.92 1590.18,-256 1584.5,-259.26 1578.32,-262.3 1572.12,-265.06"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1570.97,-261.74 1563.12,-268.86 1573.69,-268.19 1570.97,-261.74"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1651.21,-174.6C1552.55,-158.27 1315.33,-126.94 1121.38,-164"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1919.22,-195.13 1807.2,-195.13 1807.2,-170.87 1919.22,-170.87 1919.22,-195.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1863.21" y="-179.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1841.5,-170.38C1811.41,-152.65 1753.31,-120.67 1699.69,-104"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1697.69,-104C1648.86,-88.82 1639.58,-76.23 1590.18,-63 1387.11,-8.61 1331.61,0 1121.38,0 1121.38,0 1121.38,0 917.74,0 720.97,0 617.75,-289.91 591.73,-374.87"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="588.45,-373.62 588.94,-384.2 595.16,-375.62 588.45,-373.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1697.69,-242C1662.31,-250.25 1622.84,-259.4 1590.58,-266.87"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1589.91,-263.43 1580.96,-269.09 1591.49,-270.25 1589.91,-263.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1806.73,-183C1790.83,-183 1773.45,-183 1757.41,-183"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1757.52,-179.5 1747.52,-183 1757.52,-186.5 1757.52,-179.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1421.91,-94.14 1238.64,-94.14 1238.64,-69.86 1421.91,-69.86 1421.91,-94.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.28" y="-78.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1697.69,-104C1623.93,-81.07 1602.29,-123.77 1525.05,-124"/>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1523.05,-124C1516.56,-124.02 1450.02,-109.18 1397.12,-97.13"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="1398.07,-93.76 1387.54,-94.95 1396.51,-100.58 1398.07,-93.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M1523.05,-242C1490.92,-240.35 1455.72,-239.94 1424.35,-240.08"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="1424.46,-236.58 1414.49,-240.14 1424.51,-243.58 1424.46,-236.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1834.07,-195.55C1802.14,-209.23 1748.22,-230.68 1699.69,-242"/>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1697.69,-242C1622.97,-259.43 1601.67,-245.94 1525.05,-242"/>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1523.05,-242C1477.2,-239.64 1467.58,-225.69 1421.91,-221 1340.88,-212.68 1320.09,-220.31 1238.64,-221 1227.15,-221.1 1215.02,-221.25 1203.1,-221.43"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1203.21,-217.93 1193.27,-221.58 1203.32,-224.92 1203.21,-217.93"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1523.05,-124C1486.4,-124.11 1445.82,-124.13 1411.46,-124.11"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1411.58,-120.61 1401.58,-124.1 1411.57,-127.61 1411.58,-120.61"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1585.31,-96.14 1462.79,-96.14 1462.79,-71.86 1585.31,-71.86 1585.31,-96.14"/>
+<text xml:space="preserve" text-anchor="middle" x="1524.05" y="-80.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1697.69,-104C1665.48,-93.99 1628.49,-88.9 1597.03,-86.36"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="1597.44,-82.88 1587.22,-85.64 1596.93,-89.86 1597.44,-82.88"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1523.05,-610C1311.37,-651.43 1242.23,-698.72 1038.12,-629 879.32,-574.75 907.27,-397.61 739.47,-398"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1643.54,-309.45C1626.59,-305.53 1607.7,-301.15 1590.08,-297.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1591.31,-293.76 1580.78,-294.91 1589.73,-300.58 1591.31,-293.76"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1638.29,-334.48C1633.9,-336.85 1629.79,-339.66 1626.18,-343 1533.09,-429.23 1649.58,-585.63 1525.05,-610"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1523.05,-610C1397.38,-634.6 1348.03,-418.54 1335.03,-345.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1338.51,-345.16 1333.39,-335.89 1331.61,-346.34 1338.51,-345.16"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M856.25,-396.94C821.88,-396.61 778.28,-396.64 739.47,-398"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M859.79,-385.41C851.09,-381.95 842.61,-377.56 835.35,-372 791.24,-338.2 761.79,-277.88 748.17,-244.97"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="751.53,-243.96 744.57,-235.97 745.03,-246.55 751.53,-243.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M726.75,-234.38C701.02,-264.09 635.5,-339.76 603.38,-376.85"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="600.87,-374.41 596.97,-384.26 606.16,-378.99 600.87,-374.41"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1523.05,-686C1465.42,-710.98 1295.38,-724 1121.38,-724 1121.38,-724 1121.38,-724 917.74,-724 744.27,-724 627.92,-495.08 594.78,-420.9"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="598,-419.53 590.78,-411.77 591.58,-422.33 598,-419.53"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1648.62,-351.41C1640.99,-348.94 1633.29,-346.12 1626.18,-343 1599.68,-331.35 1571.66,-314 1551.85,-300.78"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1554.05,-298.05 1543.81,-295.33 1550.12,-303.84 1554.05,-298.05"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1695.65,-376.39C1686.65,-426.42 1645.5,-614.3 1525.05,-686"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1523.05,-686C1353.05,-787.19 1375.82,-472.65 1202.64,-377 1165.86,-356.69 873.75,-304.06 835.35,-287 808.74,-275.18 781.57,-255.94 762.97,-241.46"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="765.27,-238.81 755.26,-235.32 760.91,-244.29 765.27,-238.81"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1286.73,-309.45C1245.02,-298.18 1179.44,-283.24 1121.38,-282"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1265.78,-94.56C1256.56,-97 1247.28,-99.81 1238.64,-103 1183.53,-123.35 1179.08,-152.97 1121.38,-164"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1119.38,-164C1030.66,-180.95 1009.8,-195.11 919.74,-202"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M917.74,-202C882.46,-204.7 843.38,-208.94 810.83,-212.82"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="810.61,-209.32 801.11,-214 811.45,-216.27 810.61,-209.32"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1288.69,-254.55C1247.11,-266.28 1180.37,-282 1121.38,-282"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1119.38,-282C992.86,-282 958.38,-292.51 835.35,-263 813.82,-257.83 790.97,-248.25 772.99,-239.64"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="774.61,-236.54 764.09,-235.26 771.52,-242.82 774.61,-236.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1247.71,-234.55C1232.93,-233.19 1217.52,-231.79 1202.75,-230.44"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="1203.39,-226.98 1193.11,-229.56 1202.75,-233.95 1203.39,-226.98"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1055.63,-210.38C1016.47,-204.1 965.26,-198.52 919.74,-202"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1002.12,-254.13 835.35,-254.13 835.35,-229.87 1002.12,-229.87 1002.12,-254.13"/>
+<text xml:space="preserve" text-anchor="middle" x="918.74" y="-238.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1048.99,-229.7C1037.59,-230.78 1025.63,-231.92 1013.78,-233.05"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1013.6,-229.55 1003.97,-233.98 1014.26,-236.52 1013.6,-229.55"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M834.86,-232.7C826.92,-231.81 818.91,-230.91 811.09,-230.04"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="811.63,-226.57 801.3,-228.94 810.85,-233.53 811.63,-226.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1264.2,-136.56C1223.23,-144.46 1169.21,-154.86 1121.38,-164"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1477.34,-71.42C1460.11,-67.26 1440.24,-63.15 1421.91,-61 1292.44,-45.84 948.33,8.02 835.35,-57 781.97,-87.72 755.56,-160.82 745.09,-198.56"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="741.76,-197.45 742.62,-208.01 748.54,-199.22 741.76,-197.45"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1462.37,-83.37C1453.22,-83.27 1443.57,-83.17 1433.84,-83.07"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="1433.94,-79.57 1423.9,-82.97 1433.86,-86.57 1433.94,-79.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1462.63,-96.6C1443.64,-100.56 1422.48,-104.98 1402.79,-109.08"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="1402.27,-105.62 1393.2,-111.08 1403.7,-112.47 1402.27,-105.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1191.77,-452.13 1049,-452.13 1049,-427.87 1191.77,-427.87 1191.77,-452.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-436.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1059.48,-427.4C1037.86,-422.85 1013.26,-417.67 990.78,-412.95"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="991.58,-409.54 981.07,-410.9 990.14,-416.39 991.58,-409.54"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1190.64,-410.13 1050.12,-410.13 1050.12,-385.87 1190.64,-385.87 1190.64,-410.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-394.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1049.83,-398C1031.38,-398 1011.41,-398 992.77,-398"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="992.89,-394.5 982.89,-398 992.89,-401.5 992.89,-394.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1200.39,-620.13 1040.37,-620.13 1040.37,-595.87 1200.39,-595.87 1200.39,-620.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-604.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1048.68,-595.38C1044.83,-593.02 1041.26,-590.25 1038.12,-587 986.6,-533.62 1052.21,-478.73 1002.12,-424 998.87,-420.45 995.15,-417.39 991.11,-414.74"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="992.99,-411.78 982.55,-410.01 989.61,-417.9 992.99,-411.78"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1195.89,-578.13 1044.87,-578.13 1044.87,-553.87 1195.89,-553.87 1195.89,-578.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-562.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1049.7,-553.56C1045.5,-551.16 1041.58,-548.34 1038.12,-545 997.73,-506.05 1041.46,-464 1002.12,-424 998.81,-420.63 995.06,-417.7 991.04,-415.15"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="993.03,-412.24 982.57,-410.57 989.7,-418.4 993.03,-412.24"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1202.64,-536.13 1038.12,-536.13 1038.12,-511.87 1202.64,-511.87 1202.64,-536.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-520.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1051,-511.4C1046.38,-509.05 1042.03,-506.28 1038.12,-503 1008.56,-478.2 1031.01,-449.57 1002.12,-424 998.58,-420.87 994.67,-418.11 990.52,-415.69"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="992.35,-412.7 981.85,-411.3 989.19,-418.94 992.35,-412.7"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1198.14,-494.13 1042.62,-494.13 1042.62,-469.87 1198.14,-469.87 1198.14,-494.13"/>
+<text xml:space="preserve" text-anchor="middle" x="1120.38" y="-478.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1056.33,-469.43C1049.98,-467.08 1043.79,-464.29 1038.12,-461 1018.28,-449.48 1021.65,-436.04 1002.12,-424 996.25,-420.38 989.84,-417.23 983.27,-414.49"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="984.86,-411.35 974.27,-411.05 982.36,-417.89 984.86,-411.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="999.5,-174.13 837.98,-174.13 837.98,-149.87 999.5,-149.87 999.5,-174.13"/>
+<text xml:space="preserve" text-anchor="middle" x="918.74" y="-158.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M877,-174.55C863.69,-178.73 848.86,-183.47 835.35,-188 818.75,-193.56 800.63,-199.91 784.65,-205.61"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="783.64,-202.25 775.41,-208.92 786,-208.84 783.64,-202.25"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="995,-132.13 842.48,-132.13 842.48,-107.86 995,-107.86 995,-132.13"/>
+<text xml:space="preserve" text-anchor="middle" x="918.74" y="-116.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M855.86,-132.49C848.77,-134.88 841.78,-137.69 835.35,-141 805.24,-156.5 776.36,-183.03 758.3,-201.48"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="756,-198.83 751.62,-208.48 761.06,-203.66 756,-198.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node28" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_node28"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="993.87,-90.14 843.6,-90.14 843.6,-65.86 993.87,-65.86 993.87,-90.14"/>
+<text xml:space="preserve" text-anchor="middle" x="918.74" y="-74.4" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_bt_cont_type.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M851.73,-90.55C845.97,-92.9 840.41,-95.69 835.35,-99 796.14,-124.64 766.13,-171.81 750.8,-199.69"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="747.8,-197.88 746.19,-208.35 753.98,-201.17 747.8,-197.88"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_bt_cont_typef90AfferentGraph = svgPanZoom('#sourcefilerdb_bt_cont_typef90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Flux-bounded barotropic continuity helpers: piecewise-cubic mass-transport</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!! closures that bound face transport as velocity grows, plus their derivatives</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="c">!! and inverses. Operate on the per-face coefficient packs on</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="c">!! `barotropic_workstate_t`. Hallberg &amp; Adcroft (2009).</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="k">module </span><span class="n">rdb_bt_cont_type</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!! `find_uhbt`/`find_duhbt_du` are `pure` + `!$acc routine seq` (callable from</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!! the BT substep `do concurrent`); `uhbt_to_ubt` keeps a Newton iteration and</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! is host/single-thread only (OBC setup).</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_barotropic_workstate</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">local_BT_cont_u_type</span><span class="p">,</span><span class="w"> </span><span class="n">local_BT_cont_v_type</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="k">   private</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">find_uhbt</span><span class="p">,</span><span class="w"> </span><span class="n">find_duhbt_du</span><span class="p">,</span><span class="w"> </span><span class="n">uhbt_to_ubt</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">find_vhbt</span><span class="p">,</span><span class="w"> </span><span class="n">find_dvhbt_dv</span><span class="p">,</span><span class="w"> </span><span class="n">vhbt_to_vbt</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="k">contains</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="k">   pure function </span><span class="n">find_uhbt</span><span class="p">(</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">uhbt</span><span class="p">)</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">      </span><span class="c">!! Zonal mass transport through a u-face given face velocity `u`.</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">      </span><span class="c">!! C¹ continuous in `u` (cubic near zero, linear saturation beyond).</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_u_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="k">         </span><span class="n">uhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="k">         </span><span class="n">uhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span><span class="p">)</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_EE</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_EE</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="k">         </span><span class="n">uhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">u</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_E0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvE</span><span class="o">*</span><span class="n">u</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="k">         </span><span class="n">uhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">u</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_W0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvW</span><span class="o">*</span><span class="n">u</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="k">         </span><span class="n">uhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span><span class="p">)</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_WW</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_WW</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="k">   end function </span><span class="n">find_uhbt</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">   </span><span class="k">pure function </span><span class="n">find_duhbt_du</span><span class="p">(</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">duhbt_du</span><span class="p">)</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">      </span><span class="c">!! Marginal zonal face area `d(uhbt)/du`. At `u = 0` returns the average</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">      </span><span class="c">!! of the two cubic-branch slopes (discontinuity harmless — only consumed</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">      </span><span class="c">!! via `max(…, h_neglect)`).</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_u_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">duhbt_du</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="k">         </span><span class="n">duhbt_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5_wp</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_E0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_W0</span><span class="p">)</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="k">         </span><span class="n">duhbt_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_EE</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="k">         </span><span class="n">duhbt_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_E0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvE</span><span class="o">*</span><span class="n">u</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">u</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="k">         </span><span class="n">duhbt_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_W0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvW</span><span class="o">*</span><span class="n">u</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="k">         </span><span class="n">duhbt_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_WW</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="k">   end function </span><span class="n">find_duhbt_du</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">   </span><span class="k">pure function </span><span class="n">uhbt_to_ubt</span><span class="p">(</span><span class="n">uhbt</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">ubt</span><span class="p">)</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">      </span><span class="c">!! Invert `find_uhbt`: recover `u` from a target transport `uhbt`.</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">      </span><span class="c">!! Saturated branches close in one line; cubic branches use Newton +</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">      </span><span class="c">!! bisection fallback to tol·|uhbt|. Hallberg &amp; Adcroft (2009).</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_u_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ubt</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ubt_min</span><span class="p">,</span><span class="w"> </span><span class="n">ubt_max</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">uhbt_err</span><span class="p">,</span><span class="w"> </span><span class="n">derr_du</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">uherr_min</span><span class="p">,</span><span class="w"> </span><span class="n">uherr_max</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0e-10_wp</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">max_itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">itt</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="k">         </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_EE</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="k">         </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_EE</span><span class="p">)</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_EE</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="k">         </span><span class="n">ubt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">         </span><span class="n">uherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_EE</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">         </span><span class="n">ubt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">         </span><span class="n">uherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">uhbt</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">         </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_EE</span><span class="o">*</span><span class="p">(</span><span class="n">uhbt</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_EE</span><span class="p">)</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">         </span><span class="k">do </span><span class="n">itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">max_itt</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">            </span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_E0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvE</span><span class="o">*</span><span class="n">ubt</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">tol</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="k">               </span><span class="n">ubt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">               </span><span class="n">uherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">uhbt_err</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="k">               </span><span class="n">ubt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">               </span><span class="n">uherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">uhbt_err</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="k">            </span><span class="n">derr_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_E0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvE</span><span class="o">*</span><span class="n">ubt</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_du</span><span class="o">*</span><span class="p">(</span><span class="n">ubt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt_min</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">                </span><span class="p">(</span><span class="o">-</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_du</span><span class="o">*</span><span class="p">(</span><span class="n">ubt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">derr_du</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="k">               </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt_max</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">ubt_min</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt_max</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">uherr_max</span><span class="o">/</span><span class="p">(</span><span class="n">uherr_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uherr_min</span><span class="p">))</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">            </span><span class="k">else</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="k">               </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt_err</span><span class="o">/</span><span class="n">derr_du</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="p">(</span><span class="mf">0.01_wp</span><span class="o">*</span><span class="n">tol</span><span class="p">)</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">ubt_min</span><span class="o">*</span><span class="n">derr_du</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="k">            end if</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="k">         end do</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="k">      else if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_WW</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="k">         </span><span class="n">ubt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">         </span><span class="n">uherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">uhbt</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">         </span><span class="n">ubt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">         </span><span class="n">uherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_WW</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">         </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span><span class="o">*</span><span class="p">(</span><span class="n">uhbt</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_WW</span><span class="p">)</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">         </span><span class="k">do </span><span class="n">itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">max_itt</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">            </span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_W0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvW</span><span class="o">*</span><span class="n">ubt</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">tol</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="k">               </span><span class="n">ubt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">               </span><span class="n">uherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">uhbt_err</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="k">               </span><span class="n">ubt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">               </span><span class="n">uherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">uhbt_err</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="k">            </span><span class="n">derr_du</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_W0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_crvW</span><span class="o">*</span><span class="n">ubt</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_du</span><span class="o">*</span><span class="p">(</span><span class="n">ubt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt_min</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="w">                </span><span class="p">(</span><span class="o">-</span><span class="n">uhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_du</span><span class="o">*</span><span class="p">(</span><span class="n">ubt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">derr_du</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="k">               </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt_min</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">ubt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">ubt_min</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="o">-</span><span class="n">uherr_min</span><span class="o">/</span><span class="p">(</span><span class="n">uherr_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uherr_min</span><span class="p">))</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">            </span><span class="k">else</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="k">               </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ubt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">uhbt_err</span><span class="o">/</span><span class="n">derr_du</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">uhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="p">(</span><span class="mf">0.01_wp</span><span class="o">*</span><span class="n">tol</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">ubt_max</span><span class="o">*</span><span class="n">derr_du</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="k">            end if</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="k">         end do</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="k">      else</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a><span class="k">         </span><span class="n">ubt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uBT_WW</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">uhbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">uh_WW</span><span class="p">)</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_u_WW</span>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="k">   end function </span><span class="n">uhbt_to_ubt</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">   </span><span class="k">pure function </span><span class="n">find_vhbt</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">vhbt</span><span class="p">)</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="w">      </span><span class="c">!! Meridional mirror of `find_uhbt`.</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_v_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a>
+<a id="ln-145" name="ln-145" href="#ln-145"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="k">         </span><span class="n">vhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="k">         </span><span class="n">vhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span><span class="p">)</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_NN</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_NN</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a><span class="k">         </span><span class="n">vhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">v</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_N0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvN</span><span class="o">*</span><span class="n">v</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a><span class="k">         </span><span class="n">vhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">v</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_S0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvS</span><span class="o">*</span><span class="n">v</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a><span class="k">         </span><span class="n">vhbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span><span class="p">)</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_SS</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_SS</span>
+<a id="ln-155" name="ln-155" href="#ln-155"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="k">   end function </span><span class="n">find_vhbt</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="w">   </span><span class="k">pure function </span><span class="n">find_dvhbt_dv</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">dvhbt_dv</span><span class="p">)</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a><span class="w">      </span><span class="c">!! Meridional mirror of `find_duhbt_du`.</span>
+<a id="ln-160" name="ln-160" href="#ln-160"></a><span class="w">      </span><span class="c">!$acc routine seq</span>
+<a id="ln-161" name="ln-161" href="#ln-161"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_v_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dvhbt_dv</span>
+<a id="ln-164" name="ln-164" href="#ln-164"></a>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a><span class="k">         </span><span class="n">dvhbt_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5_wp</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_N0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_S0</span><span class="p">)</span>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="k">         </span><span class="n">dvhbt_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_NN</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="k">         </span><span class="n">dvhbt_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_N0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvN</span><span class="o">*</span><span class="n">v</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">v</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="k">         </span><span class="n">dvhbt_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_S0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvS</span><span class="o">*</span><span class="n">v</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-174" name="ln-174" href="#ln-174"></a><span class="k">         </span><span class="n">dvhbt_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_SS</span>
+<a id="ln-175" name="ln-175" href="#ln-175"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-176" name="ln-176" href="#ln-176"></a><span class="k">   end function </span><span class="n">find_dvhbt_dv</span>
+<a id="ln-177" name="ln-177" href="#ln-177"></a>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="w">   </span><span class="k">pure function </span><span class="n">vhbt_to_vbt</span><span class="p">(</span><span class="n">vhbt</span><span class="p">,</span><span class="w"> </span><span class="n">BTC</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">vbt</span><span class="p">)</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a><span class="w">      </span><span class="c">!! Meridional mirror of `uhbt_to_ubt`.</span>
+<a id="ln-180" name="ln-180" href="#ln-180"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">local_BT_cont_v_type</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">BTC</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vbt</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vbt_min</span><span class="p">,</span><span class="w"> </span><span class="n">vbt_max</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vhbt_err</span><span class="p">,</span><span class="w"> </span><span class="n">derr_dv</span>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vherr_min</span><span class="p">,</span><span class="w"> </span><span class="n">vherr_max</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0e-10_wp</span>
+<a id="ln-188" name="ln-188" href="#ln-188"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">max_itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">20</span>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">itt</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="k">         </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_NN</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a><span class="k">         </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_NN</span><span class="p">)</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_NN</span>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">      </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="k">         </span><span class="n">vbt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="w">         </span><span class="n">vherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_NN</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a><span class="w">         </span><span class="n">vbt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">         </span><span class="n">vherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">vhbt</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="w">         </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_NN</span><span class="o">*</span><span class="p">(</span><span class="n">vhbt</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_NN</span><span class="p">)</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a><span class="w">         </span><span class="k">do </span><span class="n">itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">max_itt</span>
+<a id="ln-202" name="ln-202" href="#ln-202"></a><span class="w">            </span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_N0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvN</span><span class="o">*</span><span class="n">vbt</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-203" name="ln-203" href="#ln-203"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">tol</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a><span class="k">               </span><span class="n">vbt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="w">               </span><span class="n">vherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vhbt_err</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-208" name="ln-208" href="#ln-208"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="k">               </span><span class="n">vbt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">               </span><span class="n">vherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vhbt_err</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="k">            </span><span class="n">derr_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_N0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvN</span><span class="o">*</span><span class="n">vbt</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_dv</span><span class="o">*</span><span class="p">(</span><span class="n">vbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt_min</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">                </span><span class="p">(</span><span class="o">-</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_dv</span><span class="o">*</span><span class="p">(</span><span class="n">vbt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">derr_dv</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="k">               </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt_max</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">vbt_min</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt_max</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">vherr_max</span><span class="o">/</span><span class="p">(</span><span class="n">vherr_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vherr_min</span><span class="p">))</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a><span class="w">            </span><span class="k">else</span>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="k">               </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt_err</span><span class="o">/</span><span class="n">derr_dv</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="p">(</span><span class="mf">0.01_wp</span><span class="o">*</span><span class="n">tol</span><span class="p">)</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">vbt_min</span><span class="o">*</span><span class="n">derr_dv</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a><span class="k">            end if</span>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="k">         end do</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a><span class="k">      else if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_SS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-222" name="ln-222" href="#ln-222"></a><span class="k">         </span><span class="n">vbt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="w">         </span><span class="n">vherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">vhbt</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">         </span><span class="n">vbt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a><span class="w">         </span><span class="n">vherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_SS</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-226" name="ln-226" href="#ln-226"></a><span class="w">         </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span><span class="o">*</span><span class="p">(</span><span class="n">vhbt</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_SS</span><span class="p">)</span>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="w">         </span><span class="k">do </span><span class="n">itt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">max_itt</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a><span class="w">            </span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span><span class="o">*</span><span class="p">(</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_S0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvS</span><span class="o">*</span><span class="n">vbt</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt</span>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">tol</span><span class="o">*</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-230" name="ln-230" href="#ln-230"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-231" name="ln-231" href="#ln-231"></a><span class="k">               </span><span class="n">vbt_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span>
+<a id="ln-232" name="ln-232" href="#ln-232"></a><span class="w">               </span><span class="n">vherr_max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vhbt_err</span>
+<a id="ln-233" name="ln-233" href="#ln-233"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-234" name="ln-234" href="#ln-234"></a><span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-235" name="ln-235" href="#ln-235"></a><span class="k">               </span><span class="n">vbt_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span>
+<a id="ln-236" name="ln-236" href="#ln-236"></a><span class="w">               </span><span class="n">vherr_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vhbt_err</span>
+<a id="ln-237" name="ln-237" href="#ln-237"></a><span class="w">            </span><span class="k">end if</span>
+<a id="ln-238" name="ln-238" href="#ln-238"></a><span class="k">            </span><span class="n">derr_dv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_S0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">3.0_wp</span><span class="o">*</span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_crvS</span><span class="o">*</span><span class="n">vbt</span><span class="o">**</span><span class="mi">2</span>
+<a id="ln-239" name="ln-239" href="#ln-239"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_dv</span><span class="o">*</span><span class="p">(</span><span class="n">vbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt_min</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-240" name="ln-240" href="#ln-240"></a><span class="w">                </span><span class="p">(</span><span class="o">-</span><span class="n">vhbt_err</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">derr_dv</span><span class="o">*</span><span class="p">(</span><span class="n">vbt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt</span><span class="p">))</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">derr_dv</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-241" name="ln-241" href="#ln-241"></a><span class="k">               </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt_min</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">vbt_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vbt_min</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="o">-</span><span class="n">vherr_min</span><span class="o">/</span><span class="p">(</span><span class="n">vherr_max</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vherr_min</span><span class="p">))</span>
+<a id="ln-242" name="ln-242" href="#ln-242"></a><span class="w">            </span><span class="k">else</span>
+<a id="ln-243" name="ln-243" href="#ln-243"></a><span class="k">               </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">vhbt_err</span><span class="o">/</span><span class="n">derr_dv</span>
+<a id="ln-244" name="ln-244" href="#ln-244"></a><span class="w">               </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">vhbt_err</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="p">(</span><span class="mf">0.01_wp</span><span class="o">*</span><span class="n">tol</span><span class="p">)</span><span class="o">*</span><span class="p">(</span><span class="n">vbt_max</span><span class="o">*</span><span class="n">derr_dv</span><span class="p">))</span><span class="w"> </span><span class="k">exit</span>
+<a id="ln-245" name="ln-245" href="#ln-245"></a><span class="k">            end if</span>
+<a id="ln-246" name="ln-246" href="#ln-246"></a><span class="k">         end do</span>
+<a id="ln-247" name="ln-247" href="#ln-247"></a><span class="k">      else</span>
+<a id="ln-248" name="ln-248" href="#ln-248"></a><span class="k">         </span><span class="n">vbt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vBT_SS</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="n">vhbt</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">BTC</span><span class="p">%</span><span class="n">vh_SS</span><span class="p">)</span><span class="o">/</span><span class="n">BTC</span><span class="p">%</span><span class="n">FA_v_SS</span>
+<a id="ln-249" name="ln-249" href="#ln-249"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-250" name="ln-250" href="#ln-250"></a><span class="k">   end function </span><span class="n">vhbt_to_vbt</span>
+<a id="ln-251" name="ln-251" href="#ln-251"></a>
+<a id="ln-252" name="ln-252" href="#ln-252"></a><span class="k">end module </span><span class="n">rdb_bt_cont_type</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

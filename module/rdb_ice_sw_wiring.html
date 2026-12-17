@@ -1,0 +1,2611 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ice_sw_wiring &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ice_sw_wiring
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for modules and submodules.">67 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_sw_wiring.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_sw_wiring.f90.html'>rdb_ice_sw_wiring.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ice_sw_wiring</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#variable-sswabs_zero">sswabs_zero</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#proc-ice_sw_wiring_zero_snow_ok">ice_sw_wiring_zero_snow_ok</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#proc-ice_step_sw_therm1">ice_step_sw_therm1</a>
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#proc-ice_sw_thru_merge_impl">ice_sw_thru_merge_impl</a>
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#proc-ice_sw_wiring_cleanup">ice_sw_wiring_cleanup</a>
+            <a class="list-group-item" href="../module/rdb_ice_sw_wiring.html#proc-ice_sw_wiring_workspace_ensure">ice_sw_wiring_workspace_ensure</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      <p>One ice step&rsquo;s shortwave sequence, in the order the radiation driver documents:
+1. <code>ice_step_radiation</code> (after the forcing import and <code>ice_save_init</code>, so <code>aicen == aicen_init</code>)
+   fills the slot <code>rad</code> (<code>fswsfcn, fswintn, fswthrun, Iswabsn</code>).
+2. <code>ice_step_therm1</code> with a snow absorption array that is ZERO: under CCSM3 (Briegleb et al. 2004)
+   snow absorbs no shortwave itself, so <code>Sswabs = 0</code>. The array is owned once
+   (<code>ice_sw_wiring_workspace_ensure</code>).
+3. <code>ice_sw_thru_merge_impl</code>: <code>fswthru += sum_n aicen_init(n)*fswthrun(n)</code>, and <code>fswthru_vis</code> likewise.
+<code>fswthrun</code> is not changed by the thermodynamics (upstream too), so the producer reads the radiation
+value and its order against therm1 does not matter; it runs after therm1 only to see which
+categories therm1 committed.
+A category contributes iff therm1 committed it (<code>fswabsn &gt; 0</code>). A skipped category has
+<code>fswabsn = 0</code> and adds nothing, so the heat ledger (<code>fswabs - fswthru</code>) closes. A committed
+column with <code>fswabsn = 0</code> has <code>fswthrun = 0</code>.
+Under this scheme all transmitted light is visible, so <code>fswthru_vis == fswthru</code> bitwise; the second
+accumulator is kept so a band-resolved scheme replaces one line.
+Errors: <code>ierr</code> is the radiation code (<code>ICE_RAD_*</code>; nothing ran, <code>istat = -1</code>); a corrupt cell is
+flagged in <code>ice_err</code> and therm1 skips it. Neither may be read as &ldquo;no shortwave&rdquo;.</p>
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_ice_radiation.html'>rdb_ice_radiation</a></li>
+                  <li class="list-inline-item"><a href='rdb_ice_rad_state.html'>rdb_ice_rad_state</a></li>
+                  <li class="list-inline-item"><a href='rdb_ice_therm1.html'>rdb_ice_therm1</a></li>
+                  <li class="list-inline-item"><a href='rdb_ice_step_work.html'>rdb_ice_step_work</a></li>
+                  <li class="list-inline-item"><a href='rdb_ice_cice_state.html'>rdb_ice_cice_state</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+                  <li class="list-inline-item"><a href='rdb_ice_flux_state.html'>rdb_ice_flux_state</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ice_sw_wiring~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ice_sw_wiringUsesGraph" width="641pt" height="751pt"
+ viewBox="0.00 0.00 641.00 751.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph" class="graph" transform="scale(0.419442 0.419442) rotate(0) translate(4 1786.82)">
+<title>module~~rdb_ice_sw_wiring~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1786.82 1524.22,-1786.82 1524.22,4 -4,4"/>
+<!-- module~rdb_ice_sw_wiring -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node1" class="node">
+<title>module~rdb_ice_sw_wiring</title>
+<polygon fill="none" stroke="black" points="1520.22,-1281.78 1413.45,-1281.78 1413.45,-1257.51 1520.22,-1257.51 1520.22,-1281.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1466.83" y="-1266.05" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_sw_wiring</text>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node2" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node2"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-1316.78 101.52,-1316.78 101.52,-1292.51 187.29,-1292.51 187.29,-1316.78"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-1301.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M741.11,-1762.65C672.22,-1752.96 650.5,-1784.89 584.59,-1762.65"/>
+</g>
+<!-- module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node3" class="node">
+<title>module~rdb_ice_cice_state</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node3"><a xlink:href="../module/rdb_ice_cice_state.html" xlink:title="rdb_ice_cice_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="796.62,-1164.78 687.6,-1164.78 687.6,-1140.51 796.62,-1140.51 796.62,-1164.78"/>
+<text xml:space="preserve" text-anchor="middle" x="742.11" y="-1149.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1329.06,-1326.65C1223.59,-1377.25 1325.68,-1490.36 1246.68,-1576.65 1228.46,-1596.55 1213.48,-1585.84 1190.92,-1600.65"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1188.92,-1600.65C1137.64,-1634.29 835.87,-1267.43 760.27,-1173.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="763.07,-1171.89 754.07,-1166.3 757.63,-1176.28 763.07,-1171.89"/>
+</g>
+<!-- module~rdb_ice_flux_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node4" class="node">
+<title>module~rdb_ice_flux_state</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node4"><a xlink:href="../module/rdb_ice_flux_state.html" xlink:title="rdb_ice_flux_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="940.51,-1204.78 833.74,-1204.78 833.74,-1180.51 940.51,-1180.51 940.51,-1204.78"/>
+<text xml:space="preserve" text-anchor="middle" x="887.13" y="-1189.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_flux_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_flux_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_flux_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1329.06,-1326.65C1176.75,-1394.21 980.45,-1263.16 912.52,-1211.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="914.72,-1209.21 904.66,-1205.91 910.47,-1214.77 914.72,-1209.21"/>
+</g>
+<!-- module~rdb_ice_rad_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node5" class="node">
+<title>module~rdb_ice_rad_state</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node5"><a xlink:href="../module/rdb_ice_rad_state.html" xlink:title="rdb_ice_rad_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="479.58,-1548.78 374.31,-1548.78 374.31,-1524.51 479.58,-1524.51 479.58,-1548.78"/>
+<text xml:space="preserve" text-anchor="middle" x="426.94" y="-1533.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_rad_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_rad_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_rad_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1188.92,-1600.65C1129.12,-1641.71 1159.94,-1699.29 1097.16,-1735.65 960.6,-1814.74 900.64,-1772.05 743.11,-1762.65"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M741.11,-1762.65C632.12,-1750.66 596.22,-1736.93 515.58,-1662.65 491,-1640.01 498.58,-1624.13 479.58,-1596.65 469.96,-1582.73 457.65,-1568.33 447.47,-1557.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="450.24,-1554.96 440.87,-1550 445.1,-1559.71 450.24,-1554.96"/>
+</g>
+<!-- module~rdb_ice_radiation -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node6" class="node">
+<title>module~rdb_ice_radiation</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node6"><a xlink:href="../module/rdb_ice_radiation.html" xlink:title="rdb_ice_radiation">
+<polygon fill="#337ab7" stroke="#337ab7" points="1089.28,-1612.78 985.51,-1612.78 985.51,-1588.51 1089.28,-1588.51 1089.28,-1612.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1037.4" y="-1597.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_radiation</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_radiation -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_radiation</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1188.92,-1600.65C1162.18,-1618.19 1126.62,-1618.96 1096.77,-1614.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1097.55,-1611.57 1087.14,-1613.49 1096.48,-1618.48 1097.55,-1611.57"/>
+</g>
+<!-- module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node7" class="node">
+<title>module~rdb_ice_step_work</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node7"><a xlink:href="../module/rdb_ice_step_work.html" xlink:title="rdb_ice_step_work">
+<polygon fill="#337ab7" stroke="#337ab7" points="941.64,-1162.78 832.62,-1162.78 832.62,-1138.51 941.64,-1138.51 941.64,-1162.78"/>
+<text xml:space="preserve" text-anchor="middle" x="887.13" y="-1147.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_work</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_step_work</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1434.84,-1282.18C1407.39,-1293.41 1366.31,-1310.56 1331.06,-1326.65"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1329.06,-1326.65C1262.75,-1356.9 1108.88,-1193.24 1038.4,-1174.65"/>
+</g>
+<!-- module~rdb_ice_therm1 -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node8" class="node">
+<title>module~rdb_ice_therm1</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node8"><a xlink:href="../module/rdb_ice_therm1.html" xlink:title="rdb_ice_therm1">
+<polygon fill="#337ab7" stroke="#337ab7" points="1377.45,-1261.78 1282.68,-1261.78 1282.68,-1237.51 1377.45,-1237.51 1377.45,-1261.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1330.06" y="-1246.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_therm1</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_therm1 -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge7" class="edge">
+<title>module~rdb_ice_sw_wiring&#45;&gt;module~rdb_ice_therm1</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1412.96,-1261.8C1405.04,-1260.62 1396.84,-1259.41 1388.82,-1258.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1389.57,-1254.79 1379.16,-1256.78 1388.54,-1261.71 1389.57,-1254.79"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node25" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-1316.78 0,-1316.78 0,-1292.51 61.02,-1292.51 61.02,-1316.78"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-1301.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge8" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M101.1,-1304.65C91.79,-1304.65 81.94,-1304.65 72.67,-1304.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="72.85,-1301.15 62.85,-1304.65 72.85,-1308.15 72.85,-1301.15"/>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge10" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M729.04,-1164.84C717.15,-1177.42 699.13,-1198.05 687.6,-1218.65 664.12,-1260.6 678.16,-1280.58 651.6,-1320.65 606.4,-1388.83 559.72,-1375.78 515.58,-1444.65 470.56,-1514.88 510.58,-1599.18 427.94,-1610.65"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M425.94,-1610.65C272.43,-1629 179.2,-1401.72 153.02,-1327.59"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="156.46,-1326.81 149.89,-1318.5 149.84,-1329.09 156.46,-1326.81"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node10" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node10"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-764.78 97.77,-764.78 97.77,-740.51 191.04,-740.51 191.04,-764.78"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-749.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge9" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M724.45,-1164.99C653.64,-1216.06 377,-1401.08 284.05,-1246.65"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M282.05,-1246.65C180.56,-1086.89 153.39,-851.59 147.1,-776.56"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="150.6,-776.39 146.33,-766.7 143.62,-776.94 150.6,-776.39"/>
+</g>
+<!-- module~rdb_ice_aggregate -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node11" class="node">
+<title>module~rdb_ice_aggregate</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node11"><a xlink:href="../module/rdb_ice_aggregate.html" xlink:title="rdb_ice_aggregate">
+<polygon fill="#337ab7" stroke="#337ab7" points="638.85,-966.78 528.33,-966.78 528.33,-942.51 638.85,-942.51 638.85,-966.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-951.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_aggregate</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_aggregate -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge11" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_aggregate</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M731.32,-1140.26C705.3,-1107.34 634.17,-1017.37 601.46,-975.99"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="604.26,-973.89 595.32,-968.21 598.77,-978.23 604.26,-973.89"/>
+</g>
+<!-- module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node15" class="node">
+<title>module~rdb_ice_dims</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node15"><a xlink:href="../module/rdb_ice_dims.html" xlink:title="rdb_ice_dims">
+<polygon fill="#337ab7" stroke="#337ab7" points="323.68,-1036.78 242.41,-1036.78 242.41,-1012.51 323.68,-1012.51 323.68,-1036.78"/>
+<text xml:space="preserve" text-anchor="middle" x="283.05" y="-1021.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_dims</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge12" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M710.52,-1165.2C679.39,-1176.83 629.46,-1192.4 584.59,-1192.65"/>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M582.59,-1192.65C488.16,-1193.17 453.6,-1201.93 374.31,-1150.65 335.01,-1125.23 307.45,-1076.2 293.82,-1047.36"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="297.08,-1046.08 289.76,-1038.43 290.71,-1048.98 297.08,-1046.08"/>
+</g>
+<!-- module~rdb_ice_itd_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node18" class="node">
+<title>module~rdb_ice_itd_params</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node18"><a xlink:href="../module/rdb_ice_itd_params.html" xlink:title="rdb_ice_itd_params">
+<polygon fill="#337ab7" stroke="#337ab7" points="641.1,-1084.78 526.08,-1084.78 526.08,-1060.51 641.1,-1060.51 641.1,-1084.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-1069.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_itd_params</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_itd_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge13" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_itd_params</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M716.65,-1140.15C690.43,-1126.74 648.58,-1105.35 619.03,-1090.25"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="620.98,-1087.31 610.48,-1085.88 617.79,-1093.55 620.98,-1087.31"/>
+</g>
+<!-- module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node19" class="node">
+<title>module~rdb_ice_params</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node19"><a xlink:href="../module/rdb_ice_params.html" xlink:title="rdb_ice_params">
+<polygon fill="#337ab7" stroke="#337ab7" points="475.08,-804.78 378.81,-804.78 378.81,-780.51 475.08,-780.51 475.08,-804.78"/>
+<text xml:space="preserve" text-anchor="middle" x="426.94" y="-789.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_params</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge14" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M738.8,-1140.12C731.64,-1104.26 706.91,-999.56 651.6,-933.65 601.57,-874.03 519.7,-831.53 470.11,-809.62"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="471.7,-806.5 461.13,-805.74 468.92,-812.92 471.7,-806.5"/>
+</g>
+<!-- module~rdb_ice_seed -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node20" class="node">
+<title>module~rdb_ice_seed</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node20"><a xlink:href="../module/rdb_ice_seed.html" xlink:title="rdb_ice_seed">
+<polygon fill="#337ab7" stroke="#337ab7" points="624.22,-1164.78 542.95,-1164.78 542.95,-1140.51 624.22,-1140.51 624.22,-1164.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-1149.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_seed -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge15" class="edge">
+<title>module~rdb_ice_cice_state&#45;&gt;module~rdb_ice_seed</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M687.24,-1152.65C670.58,-1152.65 652.27,-1152.65 635.78,-1152.65"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="636.22,-1149.15 626.22,-1152.65 636.22,-1156.15 636.22,-1149.15"/>
+</g>
+<!-- module~rdb_ice_flux_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge17" class="edge">
+<title>module~rdb_ice_flux_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M877.94,-1205.03C850.05,-1246.58 754.71,-1383.45 651.6,-1472.65 607.43,-1510.85 485.97,-1617.24 427.94,-1610.65"/>
+</g>
+<!-- module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge18" class="edge">
+<title>module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M841.27,-1180.1C827.82,-1176.34 812.91,-1172.17 798.86,-1168.24"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="799.84,-1164.88 789.27,-1165.56 797.96,-1171.62 799.84,-1164.88"/>
+</g>
+<!-- module~rdb_ice_flux_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge16" class="edge">
+<title>module~rdb_ice_flux_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M846.79,-1180.12C841.79,-1177.71 836.92,-1174.9 832.62,-1171.65 779.61,-1131.58 709.4,-966.43 651.6,-933.65 564.6,-884.3 527.97,-909.08 427.94,-908.65"/>
+</g>
+<!-- module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge19" class="edge">
+<title>module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M833.29,-1192.82C773.09,-1192.99 671.75,-1193.13 584.59,-1192.65"/>
+</g>
+<!-- module~rdb_ice_flux -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node17" class="node">
+<title>module~rdb_ice_flux</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node17"><a xlink:href="../module/rdb_ice_flux.html" xlink:title="rdb_ice_flux">
+<polygon fill="#337ab7" stroke="#337ab7" points="621.22,-696.78 545.95,-696.78 545.95,-672.51 621.22,-672.51 621.22,-696.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-681.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_flux</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_flux -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge20" class="edge">
+<title>module~rdb_ice_flux_state&#45;&gt;module~rdb_ice_flux</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M841.89,-1180.07C838.38,-1177.73 835.2,-1174.95 832.62,-1171.65 757.7,-1075.99 849.14,-1010.21 796.62,-900.65 754,-811.73 659.93,-737.11 612.75,-703.6"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="614.87,-700.81 604.66,-697.95 610.85,-706.55 614.87,-700.81"/>
+</g>
+<!-- module~rdb_ice_rad_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge22" class="edge">
+<title>module~rdb_ice_rad_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M282.05,-1402.65C267.42,-1380.7 249.93,-1392.97 227.79,-1378.65 204.23,-1363.4 180.75,-1341.48 164.92,-1325.46"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="167.49,-1323.08 158.02,-1318.33 162.46,-1327.95 167.49,-1323.08"/>
+</g>
+<!-- module~rdb_ice_rad_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge21" class="edge">
+<title>module~rdb_ice_rad_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M395.75,-1524.03C388.37,-1520.27 380.76,-1515.76 374.31,-1510.65 325.3,-1471.77 318.75,-1454.7 284.05,-1402.65"/>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M282.05,-1402.65C262.65,-1373.54 242.98,-1377.15 227.79,-1345.65 177.77,-1241.94 152.62,-873.59 146.76,-776.33"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="150.26,-776.21 146.18,-766.43 143.27,-776.62 150.26,-776.21"/>
+</g>
+<!-- module~rdb_ice_rad_state&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge23" class="edge">
+<title>module~rdb_ice_rad_state&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M419.44,-1524.02C408.61,-1502.52 386.83,-1457.17 374.31,-1416.65 349.7,-1337.03 356.84,-1313.89 338.31,-1232.65 322.96,-1165.34 301.46,-1086.7 290.72,-1048.25"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="294.11,-1047.38 288.04,-1038.7 287.37,-1049.27 294.11,-1047.38"/>
+</g>
+<!-- module~rdb_ice_shortwave -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node21" class="node">
+<title>module~rdb_ice_shortwave</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node21"><a xlink:href="../module/rdb_ice_shortwave.html" xlink:title="rdb_ice_shortwave">
+<polygon fill="#337ab7" stroke="#337ab7" points="338.31,-1336.78 227.79,-1336.78 227.79,-1312.51 338.31,-1312.51 338.31,-1336.78"/>
+<text xml:space="preserve" text-anchor="middle" x="283.05" y="-1321.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_shortwave</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_rad_state&#45;&gt;module~rdb_ice_shortwave -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge24" class="edge">
+<title>module~rdb_ice_rad_state&#45;&gt;module~rdb_ice_shortwave</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M390.36,-1524.03C384.29,-1520.51 378.57,-1516.1 374.31,-1510.65 329.46,-1453.19 383.72,-1407.66 338.31,-1350.65 336.24,-1348.04 333.84,-1345.68 331.23,-1343.55"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="333.2,-1340.66 322.95,-1337.97 329.29,-1346.46 333.2,-1340.66"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge27" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M741.11,-1648.65C700.92,-1651.05 691.74,-1659.53 651.6,-1662.65 591.33,-1667.33 573.88,-1678.64 515.58,-1662.65 471.9,-1650.66 473.05,-1614.7 427.94,-1610.65"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge28" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1023.13,-1588.29C996.98,-1563.86 937.06,-1507.5 888.13,-1458.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M886.13,-1458.65C867.69,-1440.23 849.97,-1454.1 832.62,-1434.65 764.26,-1357.99 748.08,-1229.02 744.27,-1176.24"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="747.79,-1176.36 743.67,-1166.59 740.8,-1176.79 747.79,-1176.36"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_rad_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge31" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_rad_state</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M886.13,-1648.65C822.8,-1643.14 806.56,-1644.86 743.11,-1648.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M741.11,-1648.65C671.67,-1652.79 649.45,-1673.8 584.59,-1648.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M582.59,-1648.65C528.49,-1627.66 476.07,-1583 448.32,-1556.86"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="450.94,-1554.53 441.3,-1550.13 446.1,-1559.58 450.94,-1554.53"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge33" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_step_work</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1035.23,-1588.33C1029.03,-1525.13 998,-1237.61 941.64,-1171.65 941.19,-1171.12 940.73,-1170.62 940.26,-1170.12"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="942.74,-1167.62 932.75,-1164.08 938.35,-1173.07 942.74,-1167.62"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node9" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node9"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-574.78 97.02,-574.78 97.02,-550.51 191.79,-550.51 191.79,-574.78"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-559.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge25" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1034.66,-1588.16C1027.08,-1533.46 996.47,-1309.37 977.64,-1124.65 967.53,-1025.5 979.62,-769.78 941.64,-677.65 913.03,-608.25 861.66,-617.87 832.62,-548.65 799.21,-469 852.29,-227.68 796.62,-161.65 733.72,-87.04 682.13,-101.91 584.59,-104.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M582.59,-104.65C502.25,-103.7 392.56,-172.8 284.05,-256.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M282.05,-256.65C257.72,-275.03 245.19,-273.6 227.79,-298.65 173.98,-376.08 154.24,-490.09 147.97,-538.97"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="144.52,-538.34 146.81,-548.69 151.47,-539.18 144.52,-538.34"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge26" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1015.43,-1613.25C987.27,-1628.81 935.3,-1652.75 888.13,-1648.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M886.13,-1648.65C839.93,-1644.63 782.74,-1520.75 743.11,-1496.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M741.11,-1496.65C705.14,-1474.77 692.35,-1476.23 651.6,-1465.65 591.04,-1449.91 421.41,-1457.84 374.31,-1416.65 334.64,-1381.94 365.17,-1349 338.31,-1303.65 320.49,-1273.55 302.81,-1276.17 284.05,-1246.65"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge29" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M886.13,-1458.65C810.58,-1383.21 757.62,-1419.22 651.6,-1406.65 645.43,-1405.91 432.15,-1407.22 427.94,-1402.65"/>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M425.94,-1402.65C376.91,-1346.08 310.91,-1120.73 290.4,-1047.65"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="293.87,-1047.07 287.81,-1038.38 287.13,-1048.95 293.87,-1047.07"/>
+</g>
+<!-- module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node16" class="node">
+<title>module~rdb_ice_errors</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node16"><a xlink:href="../module/rdb_ice_errors.html" xlink:title="rdb_ice_errors">
+<polygon fill="#337ab7" stroke="#337ab7" points="470.58,-420.78 383.31,-420.78 383.31,-396.51 470.58,-396.51 470.58,-420.78"/>
+<text xml:space="preserve" text-anchor="middle" x="426.94" y="-405.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_errors</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge30" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M1034.09,-1588.24C1023.94,-1533.85 981.98,-1311.22 941.64,-1129.65 897.2,-929.6 874.34,-882.27 832.62,-681.65 813.52,-589.79 862.86,-540.09 796.62,-473.65 713.31,-390.07 562.71,-392.35 482.19,-400.74"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="481.88,-397.25 472.34,-401.84 482.66,-404.21 481.88,-397.25"/>
+</g>
+<!-- module~rdb_ice_radiation&#45;&gt;module~rdb_ice_shortwave -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge32" class="edge">
+<title>module~rdb_ice_radiation&#45;&gt;module~rdb_ice_shortwave</title>
+<path fill="none" stroke="#0091ff" stroke-dasharray="5,2" d="M741.11,-1496.65C598.88,-1414.82 502.33,-1557.28 374.31,-1454.65 336.15,-1424.05 370.88,-1387.14 338.31,-1350.65 335.88,-1347.92 333.09,-1345.45 330.1,-1343.22"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="332.25,-1340.44 321.93,-1338.05 328.5,-1346.35 332.25,-1340.44"/>
+</g>
+<!-- module~rdb_ice_step_work&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge35" class="edge">
+<title>module~rdb_ice_step_work&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M848.34,-1163.26C842.88,-1165.7 837.48,-1168.5 832.62,-1171.65 756.89,-1220.66 738.73,-1239.33 687.6,-1313.65 664.81,-1346.77 678.57,-1366.82 651.6,-1396.65 605.15,-1448.01 561.81,-1421.09 515.58,-1472.65 467.08,-1526.74 500.18,-1618.47 427.94,-1610.65"/>
+</g>
+<!-- module~rdb_ice_step_work&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge36" class="edge">
+<title>module~rdb_ice_step_work&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M832.47,-1151.4C824.6,-1151.51 816.43,-1151.62 808.36,-1151.73"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="808.54,-1148.23 798.59,-1151.87 808.63,-1155.23 808.54,-1148.23"/>
+</g>
+<!-- module~rdb_ice_step_work&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge34" class="edge">
+<title>module~rdb_ice_step_work&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M741.11,-838.65C685.91,-793.5 499.24,-907.28 427.94,-908.65"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M425.94,-908.65C362.88,-908.37 344.43,-926.86 284.05,-908.65"/>
+</g>
+<!-- module~rdb_ice_step_work&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge37" class="edge">
+<title>module~rdb_ice_step_work&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M884.36,-1138.15C876.98,-1090.85 844.13,-921.26 743.11,-838.65"/>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M741.11,-838.65C681.25,-789.69 661.9,-764.43 584.59,-762.65"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge40" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-1724.65C822.99,-1717.3 805.86,-1714.5 743.11,-1724.65"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge44" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1282.28,-1254.15C1192.3,-1261.12 990.11,-1268.52 832.62,-1213.65 807.15,-1204.77 782.12,-1186.69 765.03,-1172.51"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="767.43,-1169.95 757.56,-1166.1 762.87,-1175.26 767.43,-1169.95"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_flux_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge48" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_flux_state</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1188.92,-1212.65C1108.3,-1197.06 1013.53,-1193.06 952.23,-1192.31"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="952.35,-1188.81 942.32,-1192.21 952.28,-1195.81 952.35,-1188.81"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_rad_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge50" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_rad_state</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1319.31,-1261.85C1309.55,-1274.29 1294.35,-1294.32 1282.68,-1312.65 1208.16,-1429.66 1187.53,-1459.01 1133.16,-1586.65 1112.34,-1635.53 1138.15,-1666.84 1097.16,-1700.65 1025.02,-1760.14 979.67,-1743.76 888.13,-1724.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-1724.65C750.54,-1697.85 713.45,-1698.62 584.59,-1648.65"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge51" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_step_work</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1286.06,-1237.08C1258.92,-1229.41 1223.04,-1219.75 1190.92,-1212.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1188.92,-1212.65C1147.76,-1203.54 1138.06,-1198.86 1097.16,-1188.65 1071.11,-1182.14 1064.36,-1181.5 1038.4,-1174.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1036.4,-1174.65C1009.5,-1167.55 979.26,-1162.19 953.14,-1158.37"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="953.73,-1154.92 943.34,-1156.98 952.75,-1161.85 953.73,-1154.92"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge38" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1329.07,-1237.09C1328.59,-1164.74 1319.73,-795.34 1190.92,-534.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1188.92,-534.65C1088.75,-331.92 1237.63,-155.6 1038.4,-48.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1036.4,-48.65C978.34,-17.48 945,-81.94 888.13,-48.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-48.65C710.25,54.31 629.27,-35.04 427.94,-66.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M425.94,-66.65C327.98,-76.36 287.84,-87.63 227.79,-165.65 181.83,-225.35 155.12,-462.83 147.61,-539"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="144.16,-538.37 146.68,-548.66 151.12,-539.04 144.16,-538.37"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge39" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1036.4,-48.65C998.46,-29.34 983.97,-58.13 941.64,-62.65 752.94,-82.75 694.12,-26.34 515.58,-90.65 367.1,-144.13 308.29,-162.91 227.79,-298.65 162.66,-408.46 216.75,-458.44 191.79,-583.65 181.25,-636.53 163.07,-697.19 152.88,-729.51"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="149.68,-728.04 149.98,-738.63 156.35,-730.16 149.68,-728.04"/>
+</g>
+<!-- module~rdb_ice_atmo -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node12" class="node">
+<title>module~rdb_ice_atmo</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node12"><a xlink:href="../module/rdb_ice_atmo.html" xlink:title="rdb_ice_atmo">
+<polygon fill="#337ab7" stroke="#337ab7" points="783.87,-194.78 700.35,-194.78 700.35,-170.51 783.87,-170.51 783.87,-194.78"/>
+<text xml:space="preserve" text-anchor="middle" x="742.11" y="-179.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_atmo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_atmo -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge41" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_atmo</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-162.65C857.02,-172.44 823.02,-177.44 795.48,-179.99"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="795.28,-176.49 785.61,-180.82 795.87,-183.47 795.28,-176.49"/>
+</g>
+<!-- module~rdb_ice_basal_heat -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node13" class="node">
+<title>module~rdb_ice_basal_heat</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node13"><a xlink:href="../module/rdb_ice_basal_heat.html" xlink:title="rdb_ice_basal_heat">
+<polygon fill="#337ab7" stroke="#337ab7" points="1246.68,-1102.78 1133.16,-1102.78 1133.16,-1078.51 1246.68,-1078.51 1246.68,-1102.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1189.92" y="-1087.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_basal_heat</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_basal_heat -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge42" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_basal_heat</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1318.22,-1237.17C1294.62,-1210 1238.35,-1145.24 1209.17,-1111.65"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1211.9,-1109.46 1202.7,-1104.21 1206.62,-1114.05 1211.9,-1109.46"/>
+</g>
+<!-- module~rdb_ice_bl99 -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node14" class="node">
+<title>module~rdb_ice_bl99</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node14"><a xlink:href="../module/rdb_ice_bl99.html" xlink:title="rdb_ice_bl99">
+<polygon fill="#337ab7" stroke="#337ab7" points="781.62,-506.78 702.6,-506.78 702.6,-482.51 781.62,-482.51 781.62,-506.78"/>
+<text xml:space="preserve" text-anchor="middle" x="742.11" y="-491.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_bl99</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_bl99 -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge43" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_bl99</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1188.92,-534.65C1122.86,-418.42 1021.37,-523.7 888.13,-534.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-534.65C866.96,-538.56 820.24,-523.77 785.38,-511.08"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="787,-507.95 776.4,-507.76 784.57,-514.51 787,-507.95"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge45" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-1724.65C824.98,-1713.14 468.7,-1449.66 427.94,-1402.65"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge46" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1036.4,-48.65C962.32,-10.94 966.92,-136.14 888.13,-162.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-162.65C848.42,-175.33 836.4,-161.87 796.62,-161.65 671.7,-160.95 616.8,-93.43 515.58,-166.65 443.99,-218.43 430.71,-334.6 428.37,-384.8"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="424.88,-384.43 428.04,-394.54 431.88,-384.67 424.88,-384.43"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_flux -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge47" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_flux</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M741.11,-630.65C704.46,-643.46 662.91,-657.79 631.83,-668.46"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="631.06,-665.03 622.74,-671.58 633.33,-671.65 631.06,-665.03"/>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge49" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1188.92,-534.65C1120.67,-408.38 728.09,-765.95 584.59,-762.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M582.59,-762.65C550.43,-764.8 515.11,-771.33 486.35,-777.75"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="485.7,-774.3 476.74,-779.95 487.27,-781.13 485.7,-774.3"/>
+</g>
+<!-- module~rdb_ice_thermo_shared -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node22" class="node">
+<title>module~rdb_ice_thermo_shared</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node22"><a xlink:href="../module/rdb_ice_thermo_shared.html" xlink:title="rdb_ice_thermo_shared">
+<polygon fill="#337ab7" stroke="#337ab7" points="651.6,-536.78 515.58,-536.78 515.58,-512.51 651.6,-512.51 651.6,-536.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-521.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_thermo_shared</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_thermo_shared -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge52" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_thermo_shared</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-534.65C811.49,-549.89 724.32,-544.58 662.96,-537.16"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="663.68,-533.72 653.32,-535.94 662.8,-540.66 663.68,-533.72"/>
+</g>
+<!-- module~rdb_ice_thickness -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node23" class="node">
+<title>module~rdb_ice_thickness</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node23"><a xlink:href="../module/rdb_ice_thickness.html" xlink:title="rdb_ice_thickness">
+<polygon fill="#337ab7" stroke="#337ab7" points="794.74,-586.78 689.47,-586.78 689.47,-562.51 794.74,-562.51 794.74,-586.78"/>
+<text xml:space="preserve" text-anchor="middle" x="742.11" y="-571.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_thickness</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_thickness -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge53" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_thickness</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-534.65C851.31,-537.51 813.28,-548.55 785.19,-558.31"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="784.23,-554.93 775.99,-561.59 786.58,-561.53 784.23,-554.93"/>
+</g>
+<!-- module~rdb_ice_vprofile -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node24" class="node">
+<title>module~rdb_ice_vprofile</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node24"><a xlink:href="../module/rdb_ice_vprofile.html" xlink:title="rdb_ice_vprofile">
+<polygon fill="#337ab7" stroke="#337ab7" points="631.35,-616.78 535.83,-616.78 535.83,-592.51 631.35,-592.51 631.35,-616.78"/>
+<text xml:space="preserve" text-anchor="middle" x="583.59" y="-601.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_vprofile</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_therm1&#45;&gt;module~rdb_ice_vprofile -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge54" class="edge">
+<title>module~rdb_ice_therm1&#45;&gt;module~rdb_ice_vprofile</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M886.13,-534.65C811.12,-549.96 815.37,-605.37 743.11,-630.65"/>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M741.11,-630.65C701.98,-644.33 654.77,-632.94 622.5,-621.23"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="624.16,-618.12 613.57,-617.82 621.67,-624.66 624.16,-618.12"/>
+</g>
+<!-- module~rdb_ice_aggregate&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge57" class="edge">
+<title>module~rdb_ice_aggregate&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M538.02,-967.21C507.35,-974.88 465.53,-983.45 427.94,-984.65"/>
+</g>
+<!-- module~rdb_ice_aggregate&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge55" class="edge">
+<title>module~rdb_ice_aggregate&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M562.14,-942.11C497.73,-902.45 302.23,-780.67 284.05,-752.65"/>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M282.05,-752.65C240.66,-689.63 187.48,-618.15 161.35,-583.57"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="164.47,-581.9 155.64,-576.05 158.89,-586.13 164.47,-581.9"/>
+</g>
+<!-- module~rdb_ice_aggregate&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge56" class="edge">
+<title>module~rdb_ice_aggregate&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M549.01,-942.04C511.07,-928.27 451.54,-908.19 427.94,-908.65"/>
+</g>
+<!-- module~rdb_ice_aggregate&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge58" class="edge">
+<title>module~rdb_ice_aggregate&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#ffb300" stroke-dasharray="5,2" d="M578.58,-942.09C567.14,-905.81 533.98,-797.61 515.58,-705.65 503.66,-646.08 514.79,-484.15 479.58,-434.65 477.87,-432.25 475.88,-430.06 473.69,-428.06"/>
+<polygon fill="#ffb300" stroke="#ffb300" points="475.8,-425.27 465.67,-422.17 471.66,-430.91 475.8,-425.27"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge61" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M738.32,-195.05C729.42,-235.12 701.46,-364.85 687.6,-473.65 680.53,-529.12 691.76,-936.73 651.6,-975.65 580.16,-1044.88 527.38,-981.47 427.94,-984.65"/>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M425.94,-984.65C362.92,-986.93 336.77,-950.03 284.05,-984.65"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge59" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M727.58,-170.15C701.77,-147.7 642.86,-103.01 584.59,-104.65"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge60" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M699.99,-174.58C667.68,-170.02 622.03,-167.52 584.59,-180.65"/>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M582.59,-180.65C514.14,-204.64 335.24,-261.25 284.05,-312.65"/>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M282.05,-312.65C188.55,-398.52 220.08,-459.89 191.79,-583.65 179.82,-635.98 162.32,-696.46 152.59,-729"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="149.24,-727.99 149.71,-738.57 155.94,-730 149.24,-727.99"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge62" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M582.59,-180.65C552.74,-191.11 538.63,-182.98 515.58,-204.65 462.27,-254.76 439.84,-342.71 431.8,-384.84"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="428.36,-384.17 430.05,-394.63 435.25,-385.4 428.36,-384.17"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge63" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M729.22,-195.18C691.3,-235.94 572.38,-369.79 515.58,-503.65 482.52,-581.56 506.96,-610.56 479.58,-690.65 469.73,-719.46 453.14,-750.37 441.43,-770.52"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="438.51,-768.57 436.42,-778.96 444.53,-772.14 438.51,-768.57"/>
+</g>
+<!-- module~rdb_ice_atmo&#45;&gt;module~rdb_ice_thermo_shared -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge64" class="edge">
+<title>module~rdb_ice_atmo&#45;&gt;module~rdb_ice_thermo_shared</title>
+<path fill="none" stroke="#f0ff00" stroke-dasharray="5,2" d="M741.31,-195.07C741.37,-241.45 735.46,-406.5 651.6,-498.65 648.96,-501.55 645.95,-504.13 642.72,-506.43"/>
+<polygon fill="#f0ff00" stroke="#f0ff00" points="641.18,-503.27 634.38,-511.4 644.76,-509.28 641.18,-503.27"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge67" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1180.3,-1103.25C1167.49,-1122.73 1143.8,-1161.74 1133.16,-1198.65 1107.02,-1289.29 1156.94,-1548.66 1097.16,-1621.65 1045.24,-1685.03 823.68,-1709.75 743.11,-1724.65"/>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M741.11,-1724.65C670.44,-1736.07 652.42,-1785.54 584.59,-1762.65"/>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M582.59,-1762.65C552.62,-1752.53 540.63,-1757.97 515.58,-1738.65 461,-1696.53 496.67,-1616.15 427.94,-1610.65"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge68" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1132.81,-1098.12C1104.5,-1101.89 1069.63,-1106.52 1038.4,-1110.65"/>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1036.4,-1110.65C946.22,-1122.56 922.24,-1114.06 832.62,-1129.65 821.12,-1131.65 808.93,-1134.37 797.36,-1137.24"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="796.8,-1133.77 787.98,-1139.64 798.54,-1140.55 796.8,-1133.77"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge72" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_step_work</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1036.4,-1110.65C1001.71,-1115.23 963.62,-1125.62 934.74,-1134.67"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="934.05,-1131.22 925.59,-1137.59 936.18,-1137.88 934.05,-1131.22"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge65" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1188,-1078.22C1179.23,-964.33 1105.97,-104.99 888.13,-48.65"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge66" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1185.52,-1078.05C1167.34,-1013.69 1075.24,-724.65 888.13,-724.65 888.13,-724.65 888.13,-724.65 741.11,-724.65 543.27,-724.65 308.87,-740.25 202.72,-748.16"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="202.55,-744.66 192.85,-748.9 203.08,-751.64 202.55,-744.66"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge69" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1181.35,-1103.02C1167.53,-1124.4 1136.05,-1167.96 1097.16,-1188.65 868.84,-1310.08 773.18,-1229.45 515.58,-1206.65 452.28,-1201.04 426.54,-1220.83 374.31,-1184.65 326.26,-1151.36 300.75,-1083.72 290.13,-1047.98"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="293.58,-1047.32 287.5,-1038.64 286.84,-1049.21 293.58,-1047.32"/>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge70" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1188.76,-1078.03C1187.54,-1027.56 1177.58,-836.85 1097.16,-710.65 1049.66,-636.09 1019.04,-629.36 941.64,-586.65 896.71,-561.85 866.29,-587.36 832.62,-548.65 778.79,-486.76 859.3,-420.55 796.62,-367.65 701.16,-287.07 637,-334.29 515.58,-363.65 494.24,-368.8 472.27,-380.1 455.66,-390.09"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="453.99,-387.01 447.36,-395.27 457.69,-392.95 453.99,-387.01"/>
+</g>
+<!-- module~rdb_ice_lateral_melt -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node26" class="node">
+<title>module~rdb_ice_lateral_melt</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node26"><a xlink:href="../module/rdb_ice_lateral_melt.html" xlink:title="rdb_ice_lateral_melt">
+<polygon fill="#337ab7" stroke="#337ab7" points="1097.16,-1082.78 977.64,-1082.78 977.64,-1058.51 1097.16,-1058.51 1097.16,-1082.78"/>
+<text xml:space="preserve" text-anchor="middle" x="1037.4" y="-1067.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_lateral_melt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_lateral_melt -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge71" class="edge">
+<title>module~rdb_ice_basal_heat&#45;&gt;module~rdb_ice_lateral_melt</title>
+<path fill="none" stroke="#96ff00" stroke-dasharray="5,2" d="M1132.87,-1083.2C1125.03,-1082.16 1116.89,-1081.08 1108.83,-1080"/>
+<polygon fill="#96ff00" stroke="#96ff00" points="1109.39,-1076.55 1099.02,-1078.7 1108.47,-1083.49 1109.39,-1076.55"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge75" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M724.91,-507.26C712.33,-518.07 695.72,-534.86 687.6,-553.65 647.38,-646.76 723.91,-937.52 651.6,-1008.65 580.6,-1078.49 527.1,-1032 427.94,-1022.65"/>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M425.94,-1022.65C360.86,-1017.57 338.63,-948.81 284.05,-984.65"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge73" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M736.45,-482.35C725.67,-455.56 696.48,-391.5 651.6,-356.65 517.89,-252.81 421.63,-158 284.05,-256.65"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge74" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M722.28,-482.08C644.56,-430.95 349.71,-244.41 284.05,-312.65"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge76" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M425.94,-1022.65C395.9,-1019.81 362.12,-1020.15 335.05,-1021.27"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="335.24,-1017.76 325.41,-1021.72 335.56,-1024.75 335.24,-1017.76"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge77" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M702.35,-498.69C669.75,-500.58 622.54,-499.74 584.59,-484.65"/>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M582.59,-484.65C553.2,-472.95 543.57,-475.39 515.58,-460.65 498.12,-451.45 496.45,-444.89 479.58,-434.65 474.95,-431.83 469.97,-429.04 465,-426.4"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="466.76,-423.37 456.26,-421.91 463.55,-429.6 466.76,-423.37"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge78" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M728.12,-506.91C716.55,-518.29 699.63,-536.07 687.6,-553.65 667.39,-583.17 679.15,-602.82 651.6,-625.65 627.76,-645.39 608.63,-625.14 584.59,-644.65"/>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M582.59,-644.65C558.55,-664.15 540.68,-645.53 515.58,-663.65 477.4,-691.2 450.65,-740.85 437.42,-769.86"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="434.3,-768.27 433.48,-778.84 440.71,-771.09 434.3,-768.27"/>
+</g>
+<!-- module~rdb_ice_bl99&#45;&gt;module~rdb_ice_thermo_shared -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge79" class="edge">
+<title>module~rdb_ice_bl99&#45;&gt;module~rdb_ice_thermo_shared</title>
+<path fill="none" stroke="#3cff00" stroke-dasharray="5,2" d="M702.42,-502.06C689.87,-504.47 675.47,-507.23 661.15,-509.97"/>
+<polygon fill="#3cff00" stroke="#3cff00" points="660.9,-506.46 651.74,-511.78 662.22,-513.33 660.9,-506.46"/>
+</g>
+<!-- module~rdb_ice_errors&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge80" class="edge">
+<title>module~rdb_ice_errors&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff78" stroke-dasharray="5,2" d="M398.47,-421.13C355.98,-441.77 274.36,-486.96 227.79,-548.65 184.62,-605.83 160.48,-688.75 150.66,-728.98"/>
+<polygon fill="#00ff78" stroke="#00ff78" points="147.29,-728.01 148.41,-738.55 154.11,-729.61 147.29,-728.01"/>
+</g>
+<!-- pic_logger -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node28" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="316.56,-420.78 249.54,-420.78 249.54,-396.51 316.56,-396.51 316.56,-420.78"/>
+<text xml:space="preserve" text-anchor="middle" x="283.05" y="-405.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_ice_errors&#45;&gt;pic_logger -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge81" class="edge">
+<title>module~rdb_ice_errors&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff78" stroke-dasharray="5,2" d="M382.99,-408.65C365.59,-408.65 345.52,-408.65 328.02,-408.65"/>
+<polygon fill="#00ff78" stroke="#00ff78" points="328.46,-405.15 318.46,-408.65 328.46,-412.15 328.46,-405.15"/>
+</g>
+<!-- module~rdb_ice_flux&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge84" class="edge">
+<title>module~rdb_ice_flux&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M580.41,-697.26C573.11,-735.92 546.17,-854.26 479.58,-922.65 461.93,-940.78 447.18,-930.2 427.94,-946.65"/>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M425.94,-946.65C376.33,-989.08 338.63,-948.81 284.05,-984.65"/>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M282.05,-984.65C260.69,-998.67 245.22,-984.96 227.79,-1003.65 153.23,-1083.59 145.02,-1224.51 144.89,-1280.62"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="141.39,-1280.63 144.97,-1290.6 148.39,-1280.58 141.39,-1280.63"/>
+</g>
+<!-- module~rdb_ice_flux&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge82" class="edge">
+<title>module~rdb_ice_flux&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M545.48,-678.02C487.73,-666.89 373.7,-641.53 284.05,-600.65"/>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M282.05,-600.65C257.65,-587.87 228.48,-579.01 203.37,-573.07"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="204.15,-569.66 193.63,-570.88 202.61,-576.49 204.15,-569.66"/>
+</g>
+<!-- module~rdb_ice_flux&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge83" class="edge">
+<title>module~rdb_ice_flux&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M545.89,-686.95C526.23,-688.14 501.59,-689.57 479.58,-690.65 451.61,-692.02 254.53,-692.33 227.79,-700.65 206.12,-707.38 184.54,-721.34 168.9,-733.1"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="166.91,-730.21 161.18,-739.12 171.22,-735.73 166.91,-730.21"/>
+</g>
+<!-- module~rdb_ice_flux&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge85" class="edge">
+<title>module~rdb_ice_flux&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M425.94,-946.65C395.56,-972.63 355.14,-993.82 325.21,-1007.52"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="324.17,-1004.15 316.48,-1011.43 327.04,-1010.54 324.17,-1004.15"/>
+</g>
+<!-- module~rdb_ice_flux&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge86" class="edge">
+<title>module~rdb_ice_flux&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#00ffd1" stroke-dasharray="5,2" d="M562.31,-672.22C547,-661.74 526.78,-645.31 515.58,-625.65 472.84,-550.58 531.54,-503.66 479.58,-434.65 477.63,-432.05 475.34,-429.7 472.84,-427.57"/>
+<polygon fill="#00ffd1" stroke="#00ffd1" points="475.12,-424.89 464.92,-422.01 471.1,-430.62 475.12,-424.89"/>
+</g>
+<!-- module~rdb_ice_itd_params&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge87" class="edge">
+<title>module~rdb_ice_itd_params&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00d1ff" stroke-dasharray="5,2" d="M567.97,-1085.26C523.48,-1123.41 389.63,-1236.48 338.31,-1260.65 293.9,-1281.56 238.97,-1292.83 199.09,-1298.71"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="198.67,-1295.24 189.25,-1300.09 199.64,-1302.17 198.67,-1295.24"/>
+</g>
+<!-- module~rdb_ice_itd_params&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge88" class="edge">
+<title>module~rdb_ice_itd_params&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#00d1ff" stroke-dasharray="5,2" d="M425.94,-1060.65C396.97,-1048.01 362.66,-1039.15 335.04,-1033.39"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="336.01,-1030.01 325.52,-1031.48 334.63,-1036.88 336.01,-1030.01"/>
+</g>
+<!-- module~rdb_ice_itd_params&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge89" class="edge">
+<title>module~rdb_ice_itd_params&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#00d1ff" stroke-dasharray="5,2" d="M572.92,-1060.27C559.13,-1042.29 533.51,-1007.6 515.58,-975.65 496.3,-941.29 496.48,-930.23 479.58,-894.65 466.44,-866.99 450.39,-835.62 439.7,-815.06"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="442.94,-813.7 435.21,-806.45 436.73,-816.93 442.94,-813.7"/>
+</g>
+<!-- module~rdb_safe_math -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_node27" class="node">
+<title>module~rdb_safe_math</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsesGraph_node27"><a xlink:href="../module/rdb_safe_math.html" xlink:title="rdb_safe_math">
+<polygon fill="#337ab7" stroke="#337ab7" points="328.18,-842.78 237.91,-842.78 237.91,-818.51 328.18,-818.51 328.18,-842.78"/>
+<text xml:space="preserve" text-anchor="middle" x="283.05" y="-827.05" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_safe_math</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_itd_params&#45;&gt;module~rdb_safe_math -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge90" class="edge">
+<title>module~rdb_ice_itd_params&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#00d1ff" stroke-dasharray="5,2" d="M525.69,-1077.01C495.49,-1077.2 458.43,-1073.94 427.94,-1060.65"/>
+<path fill="none" stroke="#00d1ff" stroke-dasharray="5,2" d="M425.94,-1060.65C402.75,-1050.53 389.96,-1056.54 374.31,-1036.65 323.87,-972.52 388.37,-921.06 338.31,-856.65 336.3,-854.06 333.96,-851.71 331.41,-849.59"/>
+<polygon fill="#00d1ff" stroke="#00d1ff" points="333.56,-846.82 323.33,-844.05 329.61,-852.59 333.56,-846.82"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge93" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0078ff" stroke-dasharray="5,2" d="M410.23,-805.04C393.26,-817.99 365.04,-838.25 338.31,-851.65 315.47,-863.1 297.65,-849.02 284.05,-870.65"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge91" class="edge">
+<title>module~rdb_ice_params&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#0078ff" stroke-dasharray="5,2" d="M418.84,-780.05C396.11,-740.28 324.31,-619.01 284.05,-600.65"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge92" class="edge">
+<title>module~rdb_ice_params&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0078ff" stroke-dasharray="5,2" d="M378.63,-786.95C338.44,-781.99 279.26,-774.39 227.79,-766.65 219.51,-765.4 210.78,-764 202.22,-762.59"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="203.04,-759.18 192.6,-760.98 201.89,-766.08 203.04,-759.18"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge94" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#0078ff" stroke-dasharray="5,2" d="M421.26,-805.05C405.23,-847.25 352.82,-983.48 338.31,-998.65 335.63,-1001.45 332.59,-1003.98 329.34,-1006.27"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="327.81,-1003.11 321.09,-1011.3 331.45,-1009.09 327.81,-1003.11"/>
+</g>
+<!-- module~rdb_ice_params&#45;&gt;module~rdb_safe_math -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge95" class="edge">
+<title>module~rdb_ice_params&#45;&gt;module~rdb_safe_math</title>
+<path fill="none" stroke="#0078ff" stroke-dasharray="5,2" d="M379.09,-805.19C366.35,-808.61 352.44,-812.33 339.28,-815.85"/>
+<polygon fill="#0078ff" stroke="#0078ff" points="338.67,-812.4 329.91,-818.36 340.48,-819.16 338.67,-812.4"/>
+</g>
+<!-- module~rdb_ice_seed&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge97" class="edge">
+<title>module~rdb_ice_seed&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M574.6,-1164.98C543.2,-1211.78 423.19,-1375.12 284.05,-1364.65"/>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M282.05,-1364.65C242.3,-1359.9 200.77,-1339.03 174.07,-1323.23"/>
+<polygon fill="#001dff" stroke="#001dff" points="175.92,-1320.25 165.56,-1318.04 172.28,-1326.23 175.92,-1320.25"/>
+</g>
+<!-- module~rdb_ice_seed&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge96" class="edge">
+<title>module~rdb_ice_seed&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M542.78,-1152.56C503.36,-1151.76 446.31,-1148.51 427.94,-1136.65"/>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M425.94,-1136.65C299.55,-1055.02 403.47,-945.27 338.31,-809.65 323.16,-778.12 303.25,-781.88 284.05,-752.65"/>
+</g>
+<!-- module~rdb_ice_seed&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge98" class="edge">
+<title>module~rdb_ice_seed&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M425.94,-1136.65C404.69,-1122.92 395.14,-1127.02 374.31,-1112.65 346.29,-1093.31 319,-1064.99 301.89,-1045.73"/>
+<polygon fill="#001dff" stroke="#001dff" points="304.56,-1043.47 295.35,-1038.23 299.28,-1048.07 304.56,-1043.47"/>
+</g>
+<!-- module~rdb_ice_seed&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge99" class="edge">
+<title>module~rdb_ice_seed&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#001dff" stroke-dasharray="5,2" d="M561.95,-1140.03C546.66,-1129.55 526.63,-1113.22 515.58,-1093.65 471.4,-1015.38 508.18,-979.86 479.58,-894.65 469.89,-865.78 453.27,-834.87 441.5,-814.74"/>
+<polygon fill="#001dff" stroke="#001dff" points="444.6,-813.11 436.48,-806.31 438.59,-816.69 444.6,-813.11"/>
+</g>
+<!-- module~rdb_ice_shortwave&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge102" class="edge">
+<title>module~rdb_ice_shortwave&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#3c00ff" stroke-dasharray="5,2" d="M227.65,-1316.68C218.13,-1315.29 208.23,-1313.84 198.73,-1312.45"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="199.3,-1309 188.9,-1311.01 198.29,-1315.92 199.3,-1309"/>
+</g>
+<!-- module~rdb_ice_shortwave&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge100" class="edge">
+<title>module~rdb_ice_shortwave&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#3c00ff" stroke-dasharray="5,2" d="M279.27,-1312.19C270.61,-1273.1 243.78,-1149.28 227.79,-1045.65 206.37,-906.82 218.46,-869.56 191.79,-731.65 181.55,-678.7 163.26,-618.06 152.97,-585.76"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="156.43,-585.09 150.03,-576.65 149.77,-587.24 156.43,-585.09"/>
+</g>
+<!-- module~rdb_ice_shortwave&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge101" class="edge">
+<title>module~rdb_ice_shortwave&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#3c00ff" stroke-dasharray="5,2" d="M268.04,-1312.42C255.37,-1300.53 237.3,-1281.28 227.79,-1260.65 148.22,-1088.07 144,-851.59 144.85,-776.52"/>
+<polygon fill="#3c00ff" stroke="#3c00ff" points="148.35,-776.73 145.01,-766.67 141.35,-776.61 148.35,-776.73"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge105" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M515.26,-517.28C471.58,-515.93 415.36,-520.98 374.31,-548.65 346.6,-567.32 354.55,-585.44 338.31,-614.65 289.9,-701.71 261.04,-715.74 227.79,-809.65 166.21,-983.57 150.13,-1208.5 146.42,-1281.01"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="142.93,-1280.71 145.95,-1290.87 149.92,-1281.05 142.93,-1280.71"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge103" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M545.31,-512.12C535.42,-508.28 524.9,-503.71 515.58,-498.65 476.18,-477.23 472.76,-450.32 427.94,-448.65"/>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M425.94,-448.65C325.64,-444.9 218.91,-510.15 171.13,-543.56"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="169.2,-540.64 163.09,-549.3 173.26,-546.34 169.2,-540.64"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge104" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M425.94,-448.65C400.64,-448.99 394.39,-457.24 374.31,-472.65 354.54,-487.82 355.79,-497.87 338.31,-515.65 315.94,-538.39 308.91,-542.65 284.05,-562.65"/>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M282.05,-562.65C222.28,-610.73 176.35,-691.24 156.35,-730.19"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="153.35,-728.36 151.98,-738.87 159.6,-731.51 153.35,-728.36"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge106" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M546.72,-537.22C498.49,-556.18 414.19,-597.04 374.31,-662.65 296.3,-790.98 425,-876.01 338.31,-998.65 336.47,-1001.24 334.3,-1003.59 331.91,-1005.71"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="330.36,-1002.52 324.28,-1011.2 334.44,-1008.21 330.36,-1002.52"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge107" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M537.28,-512.01C529.5,-508.51 521.9,-504.12 515.58,-498.65 490.92,-477.27 503.18,-457.19 479.58,-434.65 476.7,-431.89 473.47,-429.37 470.07,-427.07"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="471.86,-424.06 461.48,-421.95 468.28,-430.08 471.86,-424.06"/>
+</g>
+<!-- module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge108" class="edge">
+<title>module~rdb_ice_thermo_shared&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#9500ff" stroke-dasharray="5,2" d="M563.66,-537.09C548.69,-547.81 528.28,-564.54 515.58,-583.65 487.8,-625.43 498.96,-644.36 479.58,-690.65 467.82,-718.73 451.61,-749.79 440.51,-770.17"/>
+<polygon fill="#9500ff" stroke="#9500ff" points="437.56,-768.27 435.8,-778.72 443.69,-771.65 437.56,-768.27"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge111" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M717.15,-587.16C706.15,-594.25 694.13,-604.2 687.6,-616.65 626.58,-732.97 715.43,-1091.84 651.6,-1206.65 606.05,-1288.56 565.93,-1292.19 479.58,-1328.65 398.17,-1363.01 371.79,-1375.12 284.05,-1364.65"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge109" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M729.4,-562.19C718.4,-550.38 701.59,-532.07 687.6,-515.65 670.99,-496.15 671,-487.37 651.6,-470.65 615.81,-439.78 323.47,-230.58 284.05,-256.65"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge110" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M689.16,-566.13C618.07,-555.58 486.5,-540 374.31,-548.65 333.83,-551.77 315.68,-537.2 284.05,-562.65"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge112" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M717.22,-587.2C706.25,-594.3 694.22,-604.25 687.6,-616.65 637.54,-710.42 729.54,-1021.36 651.6,-1093.65 554.7,-1183.51 379.52,-1086.85 311.81,-1043.46"/>
+<polygon fill="#f000ff" stroke="#f000ff" points="313.81,-1040.59 303.52,-1038.06 309.99,-1046.46 313.81,-1040.59"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge113" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M728.61,-562.03C712.28,-546.22 682.14,-519.29 651.6,-503.65 624.05,-489.53 613.35,-496.09 584.59,-484.65"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge114" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M722.24,-587.19C704.59,-598.49 677.17,-614.92 651.6,-625.65 623.05,-637.62 608.63,-625.14 584.59,-644.65"/>
+</g>
+<!-- module~rdb_ice_thickness&#45;&gt;module~rdb_ice_thermo_shared -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge115" class="edge">
+<title>module~rdb_ice_thickness&#45;&gt;module~rdb_ice_thermo_shared</title>
+<path fill="none" stroke="#f000ff" stroke-dasharray="5,2" d="M701.61,-562.03C681.41,-555.57 656.59,-547.65 635.02,-540.75"/>
+<polygon fill="#f000ff" stroke="#f000ff" points="636.11,-537.43 625.52,-537.72 633.98,-544.1 636.11,-537.43"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge118" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M537.15,-617.23C503.69,-628.38 458.84,-647.47 427.94,-676.65"/>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M425.94,-676.65C391.01,-709.64 395.66,-728.59 374.31,-771.65 356.99,-806.58 367.04,-825.29 338.31,-851.65 319.48,-868.92 297.65,-849.02 284.05,-870.65"/>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M282.05,-870.65C255.13,-913.45 246.05,-923.49 227.79,-970.65 184.28,-1083 158.18,-1225.7 149.07,-1281.14"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="145.67,-1280.24 147.54,-1290.67 152.58,-1281.36 145.67,-1280.24"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge116" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M542.25,-592.06C511.25,-582.78 467.23,-570.47 427.94,-562.65"/>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M425.94,-562.65C339.36,-545.4 315.77,-541.22 227.79,-548.65 219.93,-549.31 211.69,-550.32 203.59,-551.51"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="203.12,-548.04 193.78,-553.04 204.2,-554.95 203.12,-548.04"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge117" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M425.94,-562.65C394.81,-557.67 308.62,-542.88 284.05,-562.65"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_dims -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge119" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_dims</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M425.94,-676.65C391.01,-709.64 389.77,-726.14 374.31,-771.65 341.44,-868.36 399.36,-916.75 338.31,-998.65 336.38,-1001.24 334.12,-1003.58 331.65,-1005.7"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="329.97,-1002.6 323.78,-1011.21 333.98,-1008.34 329.97,-1002.6"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge120" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M563.29,-592.02C548.33,-581.32 528.09,-564.69 515.58,-545.65 487.1,-502.3 513.35,-474.01 479.58,-434.65 477.3,-431.99 474.68,-429.57 471.87,-427.38"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="473.88,-424.52 463.6,-421.96 470.04,-430.37 473.88,-424.52"/>
+</g>
+<!-- module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_params -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge121" class="edge">
+<title>module~rdb_ice_vprofile&#45;&gt;module~rdb_ice_params</title>
+<path fill="none" stroke="#ff00b4" stroke-dasharray="5,2" d="M537.2,-617.19C529.43,-620.7 521.85,-625.12 515.58,-630.65 503.99,-640.86 459.97,-727.95 439.08,-770.05"/>
+<polygon fill="#ff00b4" stroke="#ff00b4" points="436.04,-768.3 434.74,-778.81 442.31,-771.4 436.04,-768.3"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge124" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M995.42,-1083.26C988.8,-1086.75 982.53,-1091.14 977.64,-1096.65 941.51,-1137.32 967.23,-1165.63 941.64,-1213.65 805.92,-1468.28 715.16,-1638.3 427.94,-1610.65"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_cice_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge125" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_cice_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M886.13,-800.65C815.2,-794.2 762.17,-1049.1 747.31,-1129.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="743.88,-1128.32 745.53,-1138.79 750.76,-1129.58 743.88,-1128.32"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_flux_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge127" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_flux_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M997.3,-1083.27C990.18,-1086.8 983.25,-1091.21 977.64,-1096.65 951.09,-1122.38 968.73,-1146.48 941.64,-1171.65 940.87,-1172.36 940.08,-1173.05 939.26,-1173.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="937.4,-1170.75 931.01,-1179.2 941.28,-1176.58 937.4,-1170.75"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_step_work -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge128" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_step_work</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1006.16,-1083.15C996.89,-1087.22 986.74,-1091.91 977.64,-1096.65 956.78,-1107.5 934.1,-1121.2 916.8,-1132.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="915.13,-1129 908.56,-1137.31 918.88,-1134.91 915.13,-1129"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge122" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1035.36,-1058.08C1026.4,-952.99 958.57,-221.17 796.62,-90.65 668.77,12.39 590.99,-47.15 427.94,-66.65"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge123" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1035.51,-1058.19C1031.04,-1006.54 1006.36,-811.39 888.13,-800.65"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M886.13,-800.65C721.51,-785.68 677.53,-799.54 515.58,-832.65 462.53,-843.49 335.89,-924.29 284.05,-908.65"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M282.05,-908.65C218.68,-885.39 174.84,-812.52 155.91,-775.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="159.25,-774.05 151.7,-766.61 152.96,-777.13 159.25,-774.05"/>
+</g>
+<!-- module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_errors -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge126" class="edge">
+<title>module~rdb_ice_lateral_melt&#45;&gt;module~rdb_ice_errors</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1034.16,-1058.17C1025.97,-1014.18 995.29,-862.83 941.64,-748.65 904.73,-670.1 866.7,-666.46 832.62,-586.65 803.14,-517.62 850.5,-473.9 796.62,-421.65 710.73,-338.35 553.87,-369.7 475.35,-392.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="474.37,-389.37 465.81,-395.61 476.39,-396.07 474.37,-389.37"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge131" class="edge">
+<title>module~rdb_safe_math&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M243.95,-843.14C237.78,-846.66 232.04,-851.09 227.79,-856.65 175.75,-924.69 152.79,-1198.41 146.96,-1280.96"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="143.48,-1280.58 146.28,-1290.8 150.46,-1281.06 143.48,-1280.58"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge129" class="edge">
+<title>module~rdb_safe_math&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M269.52,-818.35C257.57,-806.11 239.69,-786.34 227.79,-766.65 190.99,-705.75 164.12,-625.46 152.22,-586.24"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="155.59,-585.28 149.38,-576.7 148.88,-587.28 155.59,-585.28"/>
+</g>
+<!-- module~rdb_safe_math&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ice_sw_wiring~~UsesGraph_edge130" class="edge">
+<title>module~rdb_safe_math&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M254.13,-818.03C245.57,-813.96 236.2,-809.29 227.79,-804.65 209.16,-794.35 188.93,-781.6 173.18,-771.31"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="175.55,-768.68 165.27,-766.09 171.69,-774.52 175.55,-768.68"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ice_sw_wiringUsesGraph = svgPanZoom('#modulerdb_ice_sw_wiringUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ice_sw_wiring~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ice_sw_wiringUsedByGraph" width="641pt" height="283pt"
+ viewBox="0.00 0.00 641.00 283.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph" class="graph" transform="scale(0.420548 0.420548) rotate(0) translate(4 668.27)">
+<title>module~~rdb_ice_sw_wiring~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-668.27 1520.2,-668.27 1520.2,4 -4,4"/>
+<!-- module~rdb_ice_sw_wiring -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node1" class="node">
+<title>module~rdb_ice_sw_wiring</title>
+<polygon fill="none" stroke="black" points="106.77,-398.27 0,-398.27 0,-374 106.77,-374 106.77,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="53.38" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_sw_wiring</text>
+</g>
+<!-- module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node2" class="node">
+<title>module~rdb_ice_step_cice</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node2"><a xlink:href="../module/rdb_ice_step_cice.html" xlink:title="rdb_ice_step_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="248.04,-378.27 142.77,-378.27 142.77,-354 248.04,-354 248.04,-378.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.4" y="-362.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_sw_wiring -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ice_step_cice&#45;&gt;module~rdb_ice_sw_wiring</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M142.66,-373.53C134.63,-374.67 126.25,-375.87 117.99,-377.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="117.75,-373.55 108.35,-378.43 118.74,-380.48 117.75,-373.55"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1216.03,-279.27 1106.26,-279.27 1106.26,-255 1216.03,-255 1216.03,-279.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-263.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_sw_wiring -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_sw_wiring</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1132.62,-279.72C1055.13,-313.93 827.88,-406.13 629.21,-406.13 629.21,-406.13 629.21,-406.13 333.42,-406.13 259.47,-406.13 174.78,-399.06 118.28,-393.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="118.83,-389.86 108.53,-392.32 118.11,-396.83 118.83,-389.86"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node6" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node6"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="853.24,-340.27 738.97,-340.27 738.97,-316 853.24,-316 853.24,-340.27"/>
+<text xml:space="preserve" text-anchor="middle" x="796.11" y="-324.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M972,-288.13C930.67,-292.78 884.86,-303.46 850.5,-312.62"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="849.97,-309.14 841.23,-315.14 851.8,-315.9 849.97,-309.14"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="520.08,-206.27 420.81,-206.27 420.81,-182 520.08,-182 520.08,-206.27"/>
+<text xml:space="preserve" text-anchor="middle" x="470.44" y="-190.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1105.98,-273.26C1068.85,-277.46 1018.44,-283.14 974,-288.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M972,-288.13C894.76,-296.81 874.84,-287.99 797.11,-288.13"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="1044.01,-260.27 901.99,-260.27 901.99,-236 1044.01,-236 1044.01,-260.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973" y="-244.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1105.81,-261.59C1090.05,-259.98 1072.49,-258.19 1055.46,-256.45"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1056.18,-253 1045.87,-255.47 1055.47,-259.97 1056.18,-253"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="855.87,-222.27 736.35,-222.27 736.35,-198 855.87,-198 855.87,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="796.11" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1133.36,-254.5C1112.32,-245.21 1082.02,-233.18 1054.14,-227.13 992.07,-213.68 919.77,-209.92 867.69,-209.24"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="867.78,-205.74 857.75,-209.15 867.72,-212.74 867.78,-205.74"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="1031.26,-104.27 914.74,-104.27 914.74,-80 1031.26,-80 1031.26,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1146.76,-254.55C1114.83,-224.53 1033.99,-148.53 995.29,-112.14"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="998.06,-109.94 988.37,-105.64 993.26,-115.04 998.06,-109.94"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="1024.14,-517.27 921.87,-517.27 921.87,-493 1024.14,-493 1024.14,-517.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973" y="-501.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1150.4,-279.6C1120.38,-317.98 1029.03,-434.78 990.95,-483.47"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="988.22,-481.29 984.81,-491.32 993.73,-485.6 988.22,-481.29"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node4" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node4"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1504.57,-279.27 1438.3,-279.27 1438.3,-255 1504.57,-255 1504.57,-279.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1471.44" y="-263.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1437.91,-257.24C1409.53,-249.87 1367.25,-241.9 1330.42,-247.13"/>
+</g>
+<!-- module~rdb_ocean_console -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_console</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_console.html" xlink:title="rdb_ocean_console">
+<polygon fill="#337ab7" stroke="#337ab7" points="1386.55,-341.27 1272.28,-341.27 1272.28,-317 1386.55,-317 1386.55,-341.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1329.42" y="-325.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_console -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_console</title>
+<path fill="none" stroke="#4800ff" stroke-dasharray="5,2" d="M1448.15,-279.65C1432.38,-288.25 1410.57,-299.61 1390.68,-308.13 1387.11,-309.67 1383.39,-311.17 1379.62,-312.63"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="1378.55,-309.29 1370.4,-316.07 1380.99,-315.85 1378.55,-309.29"/>
+</g>
+<!-- module~rdb_restart_schedule -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node10" class="node">
+<title>module~rdb_restart_schedule</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node10"><a xlink:href="../module/rdb_restart_schedule.html" xlink:title="rdb_restart_schedule">
+<polygon fill="#337ab7" stroke="#337ab7" points="1390.68,-299.27 1268.16,-299.27 1268.16,-275 1390.68,-275 1390.68,-299.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1329.42" y="-283.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_restart_schedule -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_restart_schedule</title>
+<path fill="none" stroke="#ff00da" stroke-dasharray="5,2" d="M1437.96,-271.77C1427.15,-273.32 1414.65,-275.1 1402.07,-276.9"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="1401.95,-273.38 1392.54,-278.26 1402.94,-280.31 1401.95,-273.38"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node5" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node5"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1365.18,-192.27 1293.66,-192.27 1293.66,-168 1365.18,-168 1365.18,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1329.42" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1304.6,-192.6C1276.16,-207.48 1228.39,-232.47 1196.1,-249.37"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1194.78,-246.11 1187.54,-253.85 1198.02,-252.32 1194.78,-246.11"/>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1293.44,-176.13C1208.18,-167.11 983.04,-147.64 797.11,-170.13"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ice_step_cice</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M746.72,-340.66C731.93,-344 715.56,-347.21 700.35,-349.13 542.83,-369.07 355.55,-369.29 259.75,-367.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="260.1,-364.23 250.04,-367.55 259.98,-371.23 260.1,-364.23"/>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M739.51,-315.59C695.43,-305.5 639.58,-292.34 629.21,-288.13"/>
+</g>
+<!-- module~rdb_ice_cice_run -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node7" class="node">
+<title>module~rdb_ice_cice_run</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node7"><a xlink:href="../module/rdb_ice_cice_run.html" xlink:title="rdb_ice_cice_run">
+<polygon fill="#337ab7" stroke="#337ab7" points="384.81,-263.27 284.04,-263.27 284.04,-239 384.81,-239 384.81,-263.27"/>
+<text xml:space="preserve" text-anchor="middle" x="334.42" y="-247.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_step_cice -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ice_cice_run&#45;&gt;module~rdb_ice_step_cice</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M318.5,-263.66C294.72,-283.62 248.03,-322.81 219.78,-346.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="217.88,-343.54 212.47,-352.65 222.38,-348.9 217.88,-343.54"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1516.2,-192.27 1426.68,-192.27 1426.68,-168 1516.2,-168 1516.2,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1471.44" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1453.44,-192.54C1428.16,-209.96 1378.45,-240.31 1330.42,-247.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1328.42,-247.13C1295.37,-251.83 1258.51,-256.34 1227.92,-259.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1227.56,-256.4 1218.02,-261.02 1228.36,-263.35 1227.56,-256.4"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ffda00" stroke-dasharray="5,2" d="M1426.52,-180.13C1410.64,-180.13 1392.68,-180.13 1376.61,-180.13"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="1376.82,-176.64 1366.82,-180.14 1376.82,-183.64 1376.82,-176.64"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_balance_velocity</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_balance_velocity.html" xlink:title="rdb_ocean_balance_velocity">
+<polygon fill="#337ab7" stroke="#337ab7" points="1054.14,-24.27 891.87,-24.27 891.87,0 1054.14,0 1054.14,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="973" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1445.79,-167.66C1418.31,-154.26 1372.22,-133.26 1330.42,-121.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1328.42,-121.13C1282.12,-107.71 1277.42,-87.75 1232.16,-71.13 1177.69,-51.14 1114.19,-36.52 1063.79,-26.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1064.56,-23.42 1054.08,-25 1063.26,-30.29 1064.56,-23.42"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1160.15,-132.13C1090.19,-139.12 1024.31,-196.37 993.02,-227.75"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="990.66,-225.16 986.2,-234.76 995.68,-230.04 990.66,-225.16"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1160.15,-132.13C1048.87,-143.25 921.71,-175.12 851.28,-194.51"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="850.63,-191.05 841.93,-197.1 852.51,-197.8 850.63,-191.05"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1328.42,-121.13C1257.29,-100.51 1235.84,-124.77 1162.15,-132.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1160.15,-132.13C1135.08,-134.64 1073.87,-119.98 1028.44,-107.71"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1029.59,-104.39 1019.02,-105.13 1027.74,-111.14 1029.59,-104.39"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1211.16,-104.27 1111.14,-104.27 1111.14,-80 1211.16,-80 1211.16,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1328.42,-121.13C1294.08,-111.18 1254.7,-104.13 1222.89,-99.47"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1223.43,-96.01 1213.04,-98.07 1222.45,-102.94 1223.43,-96.01"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1291.7,-316.56C1283.91,-313.83 1275.75,-310.92 1268.16,-308.13 1247,-300.36 1223.62,-291.36 1204.22,-283.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1205.58,-280.56 1195,-280.17 1203.03,-287.07 1205.58,-280.56"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#48ff00" stroke-dasharray="5,2" d="M1272.01,-336.67C1258.95,-338.11 1245.09,-339.4 1232.16,-340.13 1081.16,-348.73 1042.81,-349.65 891.87,-340.13 883.14,-339.58 873.99,-338.75 864.96,-337.78"/>
+<polygon fill="#48ff00" stroke="#48ff00" points="865.46,-334.31 855.12,-336.65 864.66,-341.27 865.46,-334.31"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1267.92,-279.86C1254.72,-278.27 1240.69,-276.58 1227.32,-274.97"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1228.12,-271.54 1217.77,-273.83 1227.28,-278.49 1228.12,-271.54"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1267.96,-293.32C1183.63,-301 1025.93,-311.98 891.87,-302.13 849.41,-299.02 839.68,-288.05 797.11,-288.13"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ice_cice_run -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ice_cice_run</title>
+<path fill="none" stroke="#00ff91" stroke-dasharray="5,2" d="M440.03,-206.64C421.01,-214.74 396,-225.37 375.2,-234.22"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="373.99,-230.93 366.16,-238.06 376.73,-237.37 373.99,-230.93"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M933.99,-24.74C898.91,-35.42 845.16,-49.43 797.11,-52.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M795.11,-52.13C688.71,-58.13 648.37,-17.84 556.08,-71.13 517.04,-93.68 491.98,-142.36 479.93,-171.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="476.81,-169.62 476.37,-180.21 483.32,-172.21 476.81,-169.62"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M927.58,-260.66C884.51,-272.38 822.11,-288.09 797.11,-288.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M795.11,-288.13C721.38,-288.27 697.53,-315.87 629.21,-288.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M627.21,-288.13C578.57,-268.39 527.43,-234.66 497.54,-213.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="499.64,-210.63 489.48,-207.63 495.55,-216.31 499.64,-210.63"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M914.25,-235.59C898.81,-232.23 881.97,-228.57 865.99,-225.1"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="867.09,-221.76 856.58,-223.06 865.61,-228.6 867.09,-221.76"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M759.67,-197.52C726.4,-186.86 675.04,-173.42 629.21,-174.13"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="700.35,-226.27 556.08,-226.27 556.08,-202 700.35,-202 700.35,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="628.21" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M736.15,-211.56C728.37,-211.74 720.27,-211.94 712.18,-212.13"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="712.19,-208.63 702.28,-212.37 712.36,-215.63 712.19,-208.63"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M555.71,-204.95C547.65,-203.92 539.5,-202.87 531.6,-201.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="532.13,-198.4 521.76,-200.6 531.23,-205.34 532.13,-198.4"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M928.2,-104.7C916.25,-108.58 903.42,-113.15 891.87,-118.13 847.77,-137.19 844.8,-164.36 797.11,-170.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M795.11,-170.13C721.89,-178.99 702.96,-172.99 629.21,-174.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M627.21,-174.13C595.45,-174.63 560.32,-178.82 531.48,-183.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="531.18,-179.74 521.85,-184.76 532.27,-186.65 531.18,-179.74"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1110.64,-80.96C1040.86,-66.52 909.53,-44.12 797.11,-52.13"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1119.96,-79.6C1109.95,-75.84 1099.43,-71.31 1090.14,-66.13 1072.43,-56.27 1072.05,-47.63 1054.14,-38.13 1047.45,-34.59 1040.2,-31.42 1032.88,-28.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1034.18,-25.36 1023.58,-25.27 1031.81,-31.95 1034.18,-25.36"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1110.76,-92.13C1089.93,-92.13 1065.34,-92.13 1042.78,-92.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1043.07,-88.64 1033.07,-92.14 1043.07,-95.64 1043.07,-88.64"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M948.77,-492.64C904.72,-468.36 807.14,-411.66 736.35,-349.13 717.92,-332.86 721.16,-320.23 700.35,-307.13 672.65,-289.71 659.54,-300.44 629.21,-288.13"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node19" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node19"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="697.72,-146.27 558.7,-146.27 558.7,-122 697.72,-122 697.72,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="628.21" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" d="M592.04,-146.74C580.55,-150.93 567.74,-155.66 556.08,-160.13 541.85,-165.59 526.35,-171.75 512.55,-177.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="511.27,-174.06 503.31,-181.06 513.9,-180.55 511.27,-174.06"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node20" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node20"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="693.22,-104.27 563.2,-104.27 563.2,-80 693.22,-80 693.22,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="628.21" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" d="M574.36,-104.63C568,-107.03 561.76,-109.84 556.08,-113.13 529.26,-128.68 504.37,-154.43 488.62,-172.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="485.97,-170.44 482.23,-180.35 491.34,-174.93 485.97,-170.44"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="692.47,-340.27 563.95,-340.27 563.95,-316 692.47,-316 692.47,-340.27"/>
+<text xml:space="preserve" text-anchor="middle" x="628.21" y="-324.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#ff0000" d="M581.29,-315.62C572.47,-312.07 563.63,-307.62 556.08,-302.13 524.18,-278.96 498.15,-240.61 483.74,-216.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="486.91,-214.88 478.88,-207.98 480.85,-218.39 486.91,-214.88"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1221.28,-538.27 1101.01,-538.27 1101.01,-514 1221.28,-514 1221.28,-538.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-522.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1100.74,-519.43C1080,-517.09 1056.69,-514.46 1035.76,-512.1"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1036.25,-508.63 1025.92,-510.99 1035.46,-515.59 1036.25,-508.63"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1220.16,-496.27 1102.14,-496.27 1102.14,-472 1220.16,-472 1220.16,-496.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-480.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1101.76,-490.72C1080.71,-493.1 1056.88,-495.79 1035.56,-498.19"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1035.39,-494.69 1025.84,-499.29 1036.17,-501.64 1035.39,-494.69"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1230.66,-454.27 1091.64,-454.27 1091.64,-430 1230.66,-430 1230.66,-454.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-438.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1116.71,-454.76C1107.89,-457.43 1098.69,-460.31 1090.14,-463.13 1066.11,-471.08 1039.54,-480.63 1017.89,-488.61"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1016.96,-485.23 1008.79,-491.98 1019.39,-491.79 1016.96,-485.23"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1225.41,-664.27 1096.89,-664.27 1096.89,-640 1225.41,-640 1225.41,-664.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-648.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1107.19,-639.61C1101.23,-637.24 1095.41,-634.43 1090.14,-631.13 1046.11,-603.6 1008.13,-555.03 988.42,-526.92"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="991.4,-525.08 982.86,-518.81 985.63,-529.04 991.4,-525.08"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1232.16,-622.27 1090.14,-622.27 1090.14,-598 1232.16,-598 1232.16,-622.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-606.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1110.76,-597.6C1103.69,-595.16 1096.63,-592.34 1090.14,-589.13 1055,-571.78 1019.14,-543.98 996.75,-525.16"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="999.04,-522.52 989.17,-518.69 994.5,-527.84 999.04,-522.52"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_node27" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ice_sw_wiring~~UsedByGraph_node27"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="1227.66,-580.27 1094.64,-580.27 1094.64,-556 1227.66,-556 1227.66,-580.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1161.15" y="-564.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ice_sw_wiring~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#0066ff" d="M1116.71,-555.51C1107.89,-552.84 1098.69,-549.96 1090.14,-547.13 1066.11,-539.19 1039.54,-529.64 1017.89,-521.66"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1019.39,-518.48 1008.79,-518.29 1016.96,-525.04 1019.39,-518.48"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ice_sw_wiringUsedByGraph = svgPanZoom('#modulerdb_ice_sw_wiringUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sswabs_zero"></span>
+              real(kind=wp),
+            </td>
+              <td>private,</td>
+            <td>
+              allocatable, save
+            </td>
+            <td>::</td>
+            <td><strong>sswabs_zero</strong>(:,:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                <p>The persistent zero snow absorption <code>(nx, ny, ncat, nslyr)</code>, device-mapped.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ice_sw_wiring_zero_snow_ok"></span> <h3>public  function <a href='../proc/ice_sw_wiring_zero_snow_ok.html'>ice_sw_wiring_zero_snow_ok</a>() result(ok)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Host check (test hook): the DEVICE copy of the snow absorption is still exactly zero.</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+    <h4>
+    Return Value
+    <small>logical</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ice_step_sw_therm1"></span> <h3>public  subroutine <a href='../proc/ice_step_sw_therm1.html'>ice_step_sw_therm1</a>(rad, cice, flux, work, is, ie, js, je, dt, ierr, istat)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Radiation -&gt; therm1 -&gt; transmitted-shortwave producer for the cells <code>is:ie, js:je</code> (module
+header), on the owning objects: <code>cice</code> (category state, parameters <code>cice%p</code>, error word),
+<code>flux</code> (cell accumulators and per-category outputs, including the two ADDED-to
+<code>fswthru, fswthru_vis</code>, zeroed once per step by <code>ice_flux_zero</code>), <code>work</code> (forcing, the
+stress and basal-heat outputs, <code>zlvl, zlvs</code>, the broadband <code>sw_down</code> [W/m2]) and the
+radiation slot <code>rad</code>.  The shortwave knobs and <code>sw_redist</code> are <code>cice%p%sw</code>.  The objects
+are unpacked into the explicit-shape kernels by the two shims it calls and by the
+producer call below.  Every object must be device-mapped; nothing is gathered to the host.
+<code>ierr /= ICE_RAD_OK</code> (radiation refused; therm1 NOT run, <code>istat = -1</code>) or <code>istat /= 0</code>
+(therm1 refused its configuration) is fatal for the step.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad~6"></span>
+              type(<a href='../type/ice_rad_state_t.html'>ice_rad_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cice~17"></span>
+              type(<a href='../type/ice_cice_state_t.html'>ice_cice_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cice</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-flux~12"></span>
+              type(<a href='../type/ice_flux_t.html'>ice_flux_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>flux</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-work~11"></span>
+              type(<a href='../type/ice_step_work_t.html'>ice_step_work_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>work</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~97"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~95"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~89"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~87"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~166"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~173"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-istat~3"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>istat</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ice_sw_thru_merge_impl"></span> <h3>public pure subroutine <a href='../proc/ice_sw_thru_merge_impl.html'>ice_sw_thru_merge_impl</a>(nx, ny, ncat, is, ie, js, je, puny, aicen_init, fswthrun, fswabsn, fswthru, fswthru_vis)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>ONE per-cell launch over <code>is:ie, js:je</code>: <code>fswthru += sum_n aicen_init*fswthrun</code> over the
+categories with <code>aicen_init &gt; puny</code> that therm1 committed (<code>fswabsn &gt; 0</code>, module header),
+in the fixed order <code>n = 1..ncat</code>; <code>fswthru_vis</code> the same sum (all transmitted light is
+visible).  ADDITIVE; each work item writes only its own cell.  Arrays device-present.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~615"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~612"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~139"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is~96"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ie~94"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ie</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-js~88"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>js</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-je~86"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>je</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-puny~61"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>puny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-aicen_init~11"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>aicen_init</strong>(nx,ny,ncat)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fswthrun~4"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fswthrun</strong>(nx,ny,ncat)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fswabsn~6"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fswabsn</strong>(nx,ny,ncat)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fswthru~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fswthru</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-fswthru_vis~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>fswthru_vis</strong>(nx,ny)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ice_sw_wiring_cleanup"></span> <h3>public  subroutine <a href='../proc/ice_sw_wiring_cleanup.html'>ice_sw_wiring_cleanup</a>()  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Release the device copy and the array.</p>
+
+  <h4>Arguments</h4>
+    <em>None</em>
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ice_sw_wiring_workspace_ensure"></span> <h3>public  subroutine <a href='../proc/ice_sw_wiring_workspace_ensure.html'>ice_sw_wiring_workspace_ensure</a>(nx, ny, ncat, nslyr)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Allocate (zero) and device-map the snow-absorption array for these extents; a no-op
+when it already has them.  Host-side; call at setup or lazily from the shim.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~614"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~611"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~138"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nslyr~52"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nslyr</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

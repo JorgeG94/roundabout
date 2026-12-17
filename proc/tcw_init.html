@@ -1,0 +1,1128 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>tcw_init &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>tcw_init
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">74 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_transport_cice.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ice_transport_cice.f90.html'>rdb_ice_transport_cice.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ice_transport_cice.html'>rdb_ice_transport_cice</a></li>
+            <li class="breadcrumb-item active" aria-current="page">tcw_init</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/tcw_init.html#variable-bmax">bmax</a>
+            <a class="list-group-item" href="../proc/tcw_init.html#variable-ierr2">ierr2</a>
+            <a class="list-group-item" href="../proc/tcw_init.html#variable-nbatch~7">nbatch</a>
+            <a class="list-group-item" href="../proc/tcw_init.html#variable-pool~4">pool</a>
+            <a class="list-group-item" href="../proc/tcw_init.html#variable-tmp~28">tmp</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/tcw_init.html#src">tcw_init</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine tcw_init(this, nx, ny, ncat, nilyr, nslyr, want_bounds, ierr, remap, remap_nbatch, remap_flux_bytes_max, ledger, pooled)  
+</h2>
+    
+
+    <p>Build the table for <code>nilyr</code>/<code>nslyr</code>, allocate both packed workspaces
+and the check scratch.  <code>ierr /= 0</code> (a <code>TT_ERR_*</code> or
+<code>TRANSPORT_CFG_*</code>): nothing is left allocated.  <code>remap = .true.</code>
+also allocates the incremental-remapping buffers (geometry,
+reconstruction, flux); the flux buffers hold <code>remap_nbatch</code> category
+indices (<code>1..ncat+1</code>), by default the largest batch within
+<code>remap_flux_bytes_max</code> (default <code>TRANSPORT_REMAP_FLUX_BYTES_MAX</code>).</p>
+
+    <h3>Type Bound</h3>
+    <p><a href='../type/transport_cice_ws_t.html'>transport_cice_ws_t</a></p>
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~381"></span>
+              class(<a href='../type/transport_cice_ws_t.html'>transport_cice_ws_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~464"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~463"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ncat~111"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ncat</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nilyr~39"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nilyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nslyr~37"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nslyr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-want_bounds~3"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>want_bounds</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~116"></span>
+              integer,
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-remap~7"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>remap</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-remap_nbatch"></span>
+              integer,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>remap_nbatch</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-remap_flux_bytes_max"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>remap_flux_bytes_max</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ledger~6"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ledger</strong></td>
+            <td>
+                <p>Also the remap&rsquo;s per-cell clip record (<code>fw%clip</code>) for the conservation ledger (default off).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pooled~8"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pooled</strong></td>
+            <td>
+                <p>The real buffers are field-pool views taken per call (default <code>.false.</code>: allocated here); reserves
+the pool.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~tcw_init~~CallsGraph Pages: 1 -->
+<svg id="proctcw_initCallsGraph" width="641pt" height="315pt"
+ viewBox="0.00 0.00 641.00 315.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~tcw_init~~CallsGraph" class="graph" transform="scale(0.630701 0.630701) rotate(0) translate(4 495.98)">
+<title>proc~~tcw_init~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-495.98 1012.33,-495.98 1012.33,4 -4,4"/>
+<!-- proc~tcw_init -->
+<g id="proc~~tcw_init~~CallsGraph_node1" class="node">
+<title>proc~tcw_init</title>
+<polygon fill="none" stroke="black" points="164.52,-264.98 0,-264.98 0,-240.71 164.52,-240.71 164.52,-264.98"/>
+<text xml:space="preserve" text-anchor="middle" x="82.26" y="-249.25" font-family="Helvetica,sans-Serif" font-size="10.50">transport_cice_ws_t%tcw_init</text>
+</g>
+<!-- info -->
+<g id="proc~~tcw_init~~CallsGraph_node2" class="node">
+<title>info</title>
+<polygon fill="#777777" stroke="#777777" points="337.53,-491.98 283.53,-491.98 283.53,-467.71 337.53,-467.71 337.53,-491.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-476.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">info</text>
+</g>
+<!-- proc~tcw_init&#45;&gt;info -->
+<g id="proc~~tcw_init~~CallsGraph_edge1" class="edge">
+<title>proc~tcw_init&#45;&gt;info</title>
+<path fill="none" stroke="#ff0000" d="M86.38,-265.28C96.21,-301.63 130.11,-408.39 200.52,-458.85 221.2,-473.67 249.53,-478.79 272.13,-480.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="271.7,-483.76 281.84,-480.68 272,-476.76 271.7,-483.76"/>
+</g>
+<!-- proc~field_pool_reserve -->
+<g id="proc~~tcw_init~~CallsGraph_node3" class="node">
+<title>proc~field_pool_reserve</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node3"><a xlink:href="../proc/field_pool_reserve.html" xlink:title="field_pool_reserve">
+<polygon fill="#d9534f" stroke="#d9534f" points="364.66,-449.98 256.39,-449.98 256.39,-425.71 364.66,-425.71 364.66,-449.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-434.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_reserve</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~field_pool_reserve -->
+<g id="proc~~tcw_init~~CallsGraph_edge2" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~field_pool_reserve</title>
+<path fill="none" stroke="#ff0000" d="M88.18,-265.17C101.26,-296.25 140.12,-378.12 200.52,-416.85 213.71,-425.3 229.51,-430.51 244.93,-433.67"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="244.11,-437.08 254.57,-435.37 245.33,-430.19 244.11,-437.08"/>
+</g>
+<!-- proc~remap_default_nbatch -->
+<g id="proc~~tcw_init~~CallsGraph_node4" class="node">
+<title>proc~remap_default_nbatch</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node4"><a xlink:href="../proc/remap_default_nbatch.html" xlink:title="remap_default_nbatch">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="375.91,-407.98 245.14,-407.98 245.14,-383.71 375.91,-383.71 375.91,-407.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-392.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_default_nbatch</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~remap_default_nbatch -->
+<g id="proc~~tcw_init~~CallsGraph_edge3" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~remap_default_nbatch</title>
+<path fill="none" stroke="#ff0000" d="M91.99,-265.33C109.58,-289.48 151.81,-342.65 200.52,-369.85 210.75,-375.56 222.21,-380.03 233.74,-383.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="232.76,-386.87 243.33,-386.16 234.62,-380.13 232.76,-386.87"/>
+</g>
+<!-- proc~remap_flux_bytes_per_index -->
+<g id="proc~~tcw_init~~CallsGraph_node5" class="node">
+<title>proc~remap_flux_bytes_per_index</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node5"><a xlink:href="../proc/remap_flux_bytes_per_index.html" xlink:title="remap_flux_bytes_per_index">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="669.43,-388.98 507.91,-388.98 507.91,-364.71 669.43,-364.71 669.43,-388.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-373.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_bytes_per_index</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~remap_flux_bytes_per_index -->
+<g id="proc~~tcw_init~~CallsGraph_edge4" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~remap_flux_bytes_per_index</title>
+<path fill="none" stroke="#ff0000" d="M95.97,-265.48C116.16,-284.66 157.67,-320.61 200.52,-336.85 252.79,-356.66 399.21,-367.57 496.25,-372.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="495.85,-376.3 506.02,-373.33 496.22,-369.3 495.85,-376.3"/>
+</g>
+<!-- proc~tcw_bytes -->
+<g id="proc~~tcw_init~~CallsGraph_node6" class="node">
+<title>proc~tcw_bytes</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node6"><a xlink:href="../proc/tcw_bytes.html" xlink:title="transport_cice_ws_t%tcw_bytes">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="398.79,-327.98 222.27,-327.98 222.27,-303.71 398.79,-303.71 398.79,-327.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-312.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_cice_ws_t%tcw_bytes</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~tcw_bytes -->
+<g id="proc~~tcw_init~~CallsGraph_edge5" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~tcw_bytes</title>
+<path fill="none" stroke="#ff0000" d="M114.2,-265.4C137.6,-274.54 170.69,-286.69 200.52,-294.85 208.32,-296.98 216.48,-298.98 224.69,-300.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="223.88,-304.24 234.4,-302.94 225.37,-297.4 223.88,-304.24"/>
+</g>
+<!-- proc~tcw_destroy -->
+<g id="proc~~tcw_init~~CallsGraph_node7" class="node">
+<title>proc~tcw_destroy</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node7"><a xlink:href="../proc/tcw_destroy.html" xlink:title="transport_cice_ws_t%tcw_destroy">
+<polygon fill="#d9534f" stroke="#d9534f" points="404.04,-243.98 217.02,-243.98 217.02,-219.71 404.04,-219.71 404.04,-243.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-228.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_cice_ws_t%tcw_destroy</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~tcw_destroy -->
+<g id="proc~~tcw_init~~CallsGraph_edge6" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~tcw_destroy</title>
+<path fill="none" stroke="#ff0000" d="M164.95,-245.27C178.1,-244.05 191.87,-242.77 205.46,-241.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.68,-245 215.32,-240.59 205.04,-238.03 205.68,-245"/>
+</g>
+<!-- proc~tcw_pool_elems -->
+<g id="proc~~tcw_init~~CallsGraph_node8" class="node">
+<title>proc~tcw_pool_elems</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node8"><a xlink:href="../proc/tcw_pool_elems.html" xlink:title="transport_cice_ws_t%tcw_pool_elems">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="414.91,-285.98 206.14,-285.98 206.14,-261.71 414.91,-261.71 414.91,-285.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-270.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_cice_ws_t%tcw_pool_elems</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~tcw_pool_elems -->
+<g id="proc~~tcw_init~~CallsGraph_edge7" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~tcw_pool_elems</title>
+<path fill="none" stroke="#ff0000" d="M164.95,-260.43C174.61,-261.33 184.6,-262.25 194.6,-263.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.11,-266.65 204.39,-264.09 194.75,-259.68 194.11,-266.65"/>
+</g>
+<!-- proc~transport_nquantities -->
+<g id="proc~~tcw_init~~CallsGraph_node9" class="node">
+<title>proc~transport_nquantities</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node9"><a xlink:href="../proc/transport_nquantities.html" xlink:title="transport_nquantities">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="372.91,-201.98 248.14,-201.98 248.14,-177.71 372.91,-177.71 372.91,-201.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-186.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_nquantities</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~transport_nquantities -->
+<g id="proc~~tcw_init~~CallsGraph_edge8" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~transport_nquantities</title>
+<path fill="none" stroke="#ff0000" d="M114.2,-240.29C137.6,-231.16 170.69,-219.01 200.52,-210.85 212.12,-207.67 224.54,-204.8 236.69,-202.27"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="237.15,-205.74 246.27,-200.34 235.77,-198.88 237.15,-205.74"/>
+</g>
+<!-- proc~transport_tracer_table_build -->
+<g id="proc~~tcw_init~~CallsGraph_node10" class="node">
+<title>proc~transport_tracer_table_build</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node10"><a xlink:href="../proc/transport_tracer_table_build.html" xlink:title="transport_tracer_table_build">
+<polygon fill="#d9534f" stroke="#d9534f" points="391.29,-117.98 229.77,-117.98 229.77,-93.71 391.29,-93.71 391.29,-117.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-102.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_tracer_table_build</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~transport_tracer_table_build -->
+<g id="proc~~tcw_init~~CallsGraph_edge9" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~transport_tracer_table_build</title>
+<path fill="none" stroke="#ff0000" d="M90.87,-240.4C107.34,-214.61 149.02,-155.37 200.52,-126.85 206.24,-123.68 212.37,-120.98 218.68,-118.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.59,-122.07 228.02,-115.65 217.43,-115.41 219.59,-122.07"/>
+</g>
+<!-- proc~workspace_init -->
+<g id="proc~~tcw_init~~CallsGraph_node11" class="node">
+<title>proc~workspace_init</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node11"><a xlink:href="../proc/workspace_init.html" xlink:title="transport_workspace_t%workspace_init">
+<polygon fill="#d9534f" stroke="#d9534f" points="420.54,-159.98 200.52,-159.98 200.52,-135.71 420.54,-135.71 420.54,-159.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-144.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_workspace_t%workspace_init</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_init&#45;&gt;proc~workspace_init -->
+<g id="proc~~tcw_init~~CallsGraph_edge10" class="edge">
+<title>proc~tcw_init&#45;&gt;proc~workspace_init</title>
+<path fill="none" stroke="#ff0000" d="M96.49,-240.36C117.05,-221.71 158.65,-186.85 200.52,-168.85 204.8,-167.01 209.25,-165.33 213.79,-163.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="214.56,-167.22 223.08,-160.92 212.49,-160.53 214.56,-167.22"/>
+</g>
+<!-- to_string -->
+<g id="proc~~tcw_init~~CallsGraph_node12" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="339.16,-75.98 281.89,-75.98 281.89,-51.71 339.16,-51.71 339.16,-75.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-60.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~tcw_init&#45;&gt;to_string -->
+<g id="proc~~tcw_init~~CallsGraph_edge11" class="edge">
+<title>proc~tcw_init&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M88.09,-240.23C100.96,-208.4 139.36,-124.56 200.52,-84.85 221.07,-71.5 248.1,-66.23 270.1,-64.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="270.15,-67.82 279.9,-63.67 269.69,-60.83 270.15,-67.82"/>
+</g>
+<!-- warning -->
+<g id="proc~~tcw_init~~CallsGraph_node13" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="337.66,-33.98 283.39,-33.98 283.39,-9.71 337.66,-9.71 337.66,-33.98"/>
+<text xml:space="preserve" text-anchor="middle" x="310.53" y="-18.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~tcw_init&#45;&gt;warning -->
+<g id="proc~~tcw_init~~CallsGraph_edge12" class="edge">
+<title>proc~tcw_init&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M86.24,-240.45C95.76,-203.66 129.12,-94.47 200.52,-42.85 221.14,-27.94 249.47,-22.83 272.09,-21.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="271.96,-24.87 281.81,-20.97 271.67,-17.88 271.96,-24.87"/>
+</g>
+<!-- proc~remap_default_nbatch&#45;&gt;proc~remap_flux_bytes_per_index -->
+<g id="proc~~tcw_init~~CallsGraph_edge13" class="edge">
+<title>proc~remap_default_nbatch&#45;&gt;proc~remap_flux_bytes_per_index</title>
+<path fill="none" stroke="#ffff00" d="M376.27,-391.39C411.97,-388.94 456.87,-385.85 496.1,-383.15"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="496.29,-386.64 506.03,-382.47 495.81,-379.66 496.29,-386.64"/>
+</g>
+<!-- proc~workspace_bytes -->
+<g id="proc~~tcw_init~~CallsGraph_node19" class="node">
+<title>proc~workspace_bytes</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node19"><a xlink:href="../proc/workspace_bytes.html" xlink:title="transport_workspace_t%workspace_bytes">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="704.68,-327.98 472.66,-327.98 472.66,-303.71 704.68,-303.71 704.68,-327.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-312.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_workspace_t%workspace_bytes</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_bytes&#45;&gt;proc~workspace_bytes -->
+<g id="proc~~tcw_init~~CallsGraph_edge14" class="edge">
+<title>proc~tcw_bytes&#45;&gt;proc~workspace_bytes</title>
+<path fill="none" stroke="#00ff00" d="M399.28,-315.85C418.96,-315.85 440.22,-315.85 461.12,-315.85"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="460.84,-319.35 470.84,-315.85 460.84,-312.35 460.84,-319.35"/>
+</g>
+<!-- proc~tcw_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_node17" class="node">
+<title>proc~tcw_exit_data</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node17"><a xlink:href="../proc/tcw_exit_data.html" xlink:title="transport_cice_ws_t%tcw_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="686.68,-243.98 490.66,-243.98 490.66,-219.71 686.68,-219.71 686.68,-243.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-228.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_cice_ws_t%tcw_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_destroy&#45;&gt;proc~tcw_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_edge15" class="edge">
+<title>proc~tcw_destroy&#45;&gt;proc~tcw_exit_data</title>
+<path fill="none" stroke="#00ff7f" d="M404.25,-231.85C428.3,-231.85 454.42,-231.85 479.2,-231.85"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="478.96,-235.35 488.96,-231.85 478.96,-228.35 478.96,-235.35"/>
+</g>
+<!-- proc~workspace_destroy -->
+<g id="proc~~tcw_init~~CallsGraph_node20" class="node">
+<title>proc~workspace_destroy</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node20"><a xlink:href="../proc/workspace_destroy.html" xlink:title="transport_workspace_t%workspace_destroy">
+<polygon fill="#d9534f" stroke="#d9534f" points="709.93,-201.98 467.41,-201.98 467.41,-177.71 709.93,-177.71 709.93,-201.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-186.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_workspace_t%workspace_destroy</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_destroy&#45;&gt;proc~workspace_destroy -->
+<g id="proc~~tcw_init~~CallsGraph_edge16" class="edge">
+<title>proc~tcw_destroy&#45;&gt;proc~workspace_destroy</title>
+<path fill="none" stroke="#00ff7f" d="M394.38,-219.25C425.65,-214.49 461.43,-209.05 493.65,-204.15"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="494.02,-207.63 503.38,-202.67 492.97,-200.71 494.02,-207.63"/>
+</g>
+<!-- proc~workspace_pool_elems -->
+<g id="proc~~tcw_init~~CallsGraph_node21" class="node">
+<title>proc~workspace_pool_elems</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node21"><a xlink:href="../proc/workspace_pool_elems.html" xlink:title="transport_workspace_t%workspace_pool_elems">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="720.81,-285.98 456.54,-285.98 456.54,-261.71 720.81,-261.71 720.81,-285.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-270.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_workspace_t%workspace_pool_elems</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_pool_elems&#45;&gt;proc~workspace_pool_elems -->
+<g id="proc~~tcw_init~~CallsGraph_edge17" class="edge">
+<title>proc~tcw_pool_elems&#45;&gt;proc~workspace_pool_elems</title>
+<path fill="none" stroke="#00ffff" d="M415.14,-273.85C424.93,-273.85 434.96,-273.85 445.02,-273.85"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="444.87,-277.35 454.87,-273.85 444.87,-270.35 444.87,-277.35"/>
+</g>
+<!-- proc~ice_nt_qsno -->
+<g id="proc~~tcw_init~~CallsGraph_node14" class="node">
+<title>proc~ice_nt_qsno</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node14"><a xlink:href="../proc/ice_nt_qsno.html" xlink:title="ice_nt_qsno">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="919.45,-117.98 845.68,-117.98 845.68,-93.71 919.45,-93.71 919.45,-117.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-102.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_qsno</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_tracer_table_build&#45;&gt;proc~ice_nt_qsno -->
+<g id="proc~~tcw_init~~CallsGraph_edge18" class="edge">
+<title>proc~transport_tracer_table_build&#45;&gt;proc~ice_nt_qsno</title>
+<path fill="none" stroke="#0000ff" d="M391.69,-105.85C512.22,-105.85 736.36,-105.85 834.03,-105.85"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="833.78,-109.35 843.78,-105.85 833.78,-102.35 833.78,-109.35"/>
+</g>
+<!-- proc~ice_ntrcr -->
+<g id="proc~~tcw_init~~CallsGraph_node15" class="node">
+<title>proc~ice_ntrcr</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node15"><a xlink:href="../proc/ice_ntrcr.html" xlink:title="ice_ntrcr">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="911.2,-33.98 853.93,-33.98 853.93,-9.71 911.2,-9.71 911.2,-33.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-18.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_ntrcr</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_tracer_table_build&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~tcw_init~~CallsGraph_edge19" class="edge">
+<title>proc~transport_tracer_table_build&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#0000ff" d="M391.74,-96.76C401.81,-93.8 411.68,-89.93 420.54,-84.85 441.58,-72.79 434.71,-54.42 456.54,-43.85 586.05,18.87 764.49,-1.11 842.47,-14.25"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="841.71,-17.68 852.17,-15.95 842.92,-10.78 841.71,-17.68"/>
+</g>
+<!-- proc~ice_trcr_depend -->
+<g id="proc~~tcw_init~~CallsGraph_node16" class="node">
+<title>proc~ice_trcr_depend</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node16"><a xlink:href="../proc/ice_trcr_depend.html" xlink:title="ice_trcr_depend">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="636.81,-76.98 540.54,-76.98 540.54,-52.71 636.81,-52.71 636.81,-76.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-61.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_trcr_depend</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_tracer_table_build&#45;&gt;proc~ice_trcr_depend -->
+<g id="proc~~tcw_init~~CallsGraph_edge20" class="edge">
+<title>proc~transport_tracer_table_build&#45;&gt;proc~ice_trcr_depend</title>
+<path fill="none" stroke="#0000ff" d="M391.77,-93.93C435.64,-87.42 489.01,-79.5 528.96,-73.57"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="529.24,-77.06 538.61,-72.13 528.21,-70.14 529.24,-77.06"/>
+</g>
+<!-- proc~transport_tracer_table_from_depend -->
+<g id="proc~~tcw_init~~CallsGraph_node18" class="node">
+<title>proc~transport_tracer_table_from_depend</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node18"><a xlink:href="../proc/transport_tracer_table_from_depend.html" xlink:title="transport_tracer_table_from_depend">
+<polygon fill="#d9534f" stroke="#d9534f" points="691.56,-158.98 485.79,-158.98 485.79,-134.71 691.56,-134.71 691.56,-158.98"/>
+<text xml:space="preserve" text-anchor="middle" x="588.67" y="-143.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_tracer_table_from_depend</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_tracer_table_build&#45;&gt;proc~transport_tracer_table_from_depend -->
+<g id="proc~~tcw_init~~CallsGraph_edge21" class="edge">
+<title>proc~transport_tracer_table_build&#45;&gt;proc~transport_tracer_table_from_depend</title>
+<path fill="none" stroke="#0000ff" d="M391.77,-117.76C422.97,-122.39 458.97,-127.74 491.54,-132.57"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="491,-136.03 501.4,-134.04 492.02,-129.11 491,-136.03"/>
+</g>
+<!-- proc~workspace_init&#45;&gt;proc~workspace_destroy -->
+<g id="proc~~tcw_init~~CallsGraph_edge22" class="edge">
+<title>proc~workspace_init&#45;&gt;proc~workspace_destroy</title>
+<path fill="none" stroke="#7f00ff" d="M394.38,-160.45C425.65,-165.21 461.43,-170.65 493.65,-175.55"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="492.97,-178.98 503.38,-177.03 494.02,-172.06 492.97,-178.98"/>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_nt_qsno -->
+<g id="proc~~tcw_init~~CallsGraph_edge23" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_nt_qsno</title>
+<path fill="none" stroke="#7fff00" d="M637.22,-71.53C691.55,-79.16 779.94,-91.57 834.2,-99.19"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="833.68,-102.66 844.07,-100.58 834.65,-95.72 833.68,-102.66"/>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_ntrcr -->
+<g id="proc~~tcw_init~~CallsGraph_edge25" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_ntrcr</title>
+<path fill="none" stroke="#7fff00" d="M637.22,-57.84C694.29,-49.44 788.94,-35.49 842.14,-27.66"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="842.58,-31.13 851.96,-26.21 841.56,-24.2 842.58,-31.13"/>
+</g>
+<!-- proc~ice_nt_sice -->
+<g id="proc~~tcw_init~~CallsGraph_node24" class="node">
+<title>proc~ice_nt_sice</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node24"><a xlink:href="../proc/ice_nt_sice.html" xlink:title="ice_nt_sice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="917.2,-75.98 847.93,-75.98 847.93,-51.71 917.2,-51.71 917.2,-75.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-60.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_nt_sice</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_trcr_depend&#45;&gt;proc~ice_nt_sice -->
+<g id="proc~~tcw_init~~CallsGraph_edge24" class="edge">
+<title>proc~ice_trcr_depend&#45;&gt;proc~ice_nt_sice</title>
+<path fill="none" stroke="#7fff00" d="M637.22,-64.69C692.31,-64.5 782.4,-64.19 836.43,-64"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="836.22,-67.5 846.2,-63.97 836.19,-60.5 836.22,-67.5"/>
+</g>
+<!-- proc~flux_ws_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_node23" class="node">
+<title>proc~flux_ws_exit_data</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node23"><a xlink:href="../proc/flux_ws_exit_data.html" xlink:title="remap_flux_workspace_t%flux_ws_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="1004.2,-243.98 760.93,-243.98 760.93,-219.71 1004.2,-219.71 1004.2,-243.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-228.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_flux_workspace_t%flux_ws_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~tcw_exit_data&#45;&gt;proc~flux_ws_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_edge26" class="edge">
+<title>proc~tcw_exit_data&#45;&gt;proc~flux_ws_exit_data</title>
+<path fill="none" stroke="#00ff3f" d="M686.87,-231.85C706.9,-231.85 728.32,-231.85 749.35,-231.85"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="749.13,-235.35 759.13,-231.85 749.13,-228.35 749.13,-235.35"/>
+</g>
+<!-- none~fail -->
+<g id="proc~~tcw_init~~CallsGraph_node22" class="node">
+<title>none~fail</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node22"><a xlink:href="../proc/transport_tracer_table_from_depend.html#proc-fail" xlink:title="fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="909.57,-159.98 855.57,-159.98 855.57,-135.71 909.57,-135.71 909.57,-159.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-144.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fail</text>
+</a>
+</g>
+</g>
+<!-- proc~transport_tracer_table_from_depend&#45;&gt;none~fail -->
+<g id="proc~~tcw_init~~CallsGraph_edge27" class="edge">
+<title>proc~transport_tracer_table_from_depend&#45;&gt;none~fail</title>
+<path fill="none" stroke="#00ffff" d="M691.77,-147.2C744.51,-147.38 805.67,-147.59 844,-147.72"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="843.6,-151.22 853.61,-147.75 843.63,-144.22 843.6,-151.22"/>
+</g>
+<!-- proc~workspace_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_node25" class="node">
+<title>proc~workspace_exit_data</title>
+<g id="a_proc~~tcw_init~~CallsGraph_node25"><a xlink:href="../proc/workspace_exit_data.html" xlink:title="transport_workspace_t%workspace_exit_data">
+<polygon fill="#d9534f" stroke="#d9534f" points="1008.33,-201.98 756.81,-201.98 756.81,-177.71 1008.33,-177.71 1008.33,-201.98"/>
+<text xml:space="preserve" text-anchor="middle" x="882.57" y="-186.25" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">transport_workspace_t%workspace_exit_data</text>
+</a>
+</g>
+</g>
+<!-- proc~workspace_destroy&#45;&gt;proc~workspace_exit_data -->
+<g id="proc~~tcw_init~~CallsGraph_edge28" class="edge">
+<title>proc~workspace_destroy&#45;&gt;proc~workspace_exit_data</title>
+<path fill="none" stroke="#7f00ff" d="M710.09,-189.85C721.75,-189.85 733.64,-189.85 745.44,-189.85"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="745.2,-193.35 755.2,-189.85 745.2,-186.35 745.2,-193.35"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panproctcw_initCallsGraph = svgPanZoom('#proctcw_initCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bmax"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bmax</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr2</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nbatch~7"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nbatch</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-pool~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>pool</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-tmp~28"></span>
+              type(<a href='../type/transport_workspace_t.html'>transport_workspace_t</a>),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>tmp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">tcw_init</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">want_bounds</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">remap</span><span class="p">,</span><span class="w"> </span><span class="n">remap_nbatch</span><span class="p">,</span><span class="w"> </span><span class="n">remap_flux_bytes_max</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                       </span><span class="n">pooled</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Build the table for `nilyr`/`nslyr`, allocate both packed workspaces</span>
+<span class="w">      </span><span class="c">!! and the check scratch.  `ierr /= 0` (a `TT_ERR_*` or</span>
+<span class="w">      </span><span class="c">!! `TRANSPORT_CFG_*`): nothing is left allocated.  `remap = .true.`</span>
+<span class="w">      </span><span class="c">!! also allocates the incremental-remapping buffers (geometry,</span>
+<span class="w">      </span><span class="c">!! reconstruction, flux); the flux buffers hold `remap_nbatch` category</span>
+<span class="w">      </span><span class="c">!! indices (`1..ncat+1`), by default the largest batch within</span>
+<span class="w">      </span><span class="c">!! `remap_flux_bytes_max` (default `TRANSPORT_REMAP_FLUX_BYTES_MAX`).</span>
+<span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">transport_cice_ws_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">want_bounds</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">remap</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">remap_nbatch</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">remap_flux_bytes_max</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ledger</span>
+<span class="w">         </span><span class="c">!! Also the remap's per-cell clip record (`fw%clip`) for the conservation ledger (default off).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pooled</span>
+<span class="w">         </span><span class="c">!! The real buffers are field-pool views taken per call (default `.false.`: allocated here); reserves</span>
+<span class="w">         </span><span class="c">!! the pool.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_workspace_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tmp</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pool</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr2</span><span class="p">,</span><span class="w"> </span><span class="n">nbatch</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bmax</span>
+
+<span class="w">      </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">destroy</span><span class="p">()</span>
+<span class="w">      </span><span class="c">! a fresh decomposition seam: a workspace re-initialised for a new run must not carry the previous run's binding (a</span>
+<span class="w">      </span><span class="c">! stale `nbatch` skips the bind and with it the fold-buffer reserve)</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">seam</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">transport_seam_t</span><span class="p">()</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nslyr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TRANSPORT_CFG_PARAMS</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">transport_tracer_table_build</span><span class="p">(</span><span class="n">nilyr</span><span class="p">,</span><span class="w"> </span><span class="n">nslyr</span><span class="p">,</span><span class="w"> </span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">ierr</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">TT_OK</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">ierr</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">pooled</span><span class="p">))</span><span class="w"> </span><span class="n">pool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pooled</span>
+<span class="w">      </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">a</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">,</span><span class="w"> </span><span class="n">ierr2</span><span class="p">,</span><span class="w"> </span><span class="n">pooled</span><span class="o">=</span><span class="n">pool</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr2</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ierr2</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      call </span><span class="n">this</span><span class="p">%</span><span class="n">b</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">,</span><span class="w"> </span><span class="n">ierr2</span><span class="p">,</span><span class="w"> </span><span class="n">pooled</span><span class="o">=</span><span class="n">pool</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr2</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">this</span><span class="p">%</span><span class="n">destroy</span><span class="p">()</span>
+<span class="w">         </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ierr2</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ny</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ncat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ncat</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nilyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nilyr</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nslyr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nslyr</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tmp</span><span class="p">%</span><span class="n">tab</span><span class="p">%</span><span class="n">ntrace</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">nq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">transport_nquantities</span><span class="p">(</span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">chk</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">want_bounds</span><span class="p">)</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">before</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nq</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">after</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">nq</span><span class="p">))</span>
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">uE</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">),</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">vN</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">))</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">uE</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">vN</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">remap</span><span class="p">))</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">remap</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">remap</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">remap</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">bmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TRANSPORT_REMAP_FLUX_BYTES_MAX</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">remap_flux_bytes_max</span><span class="p">))</span><span class="w"> </span><span class="n">bmax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">remap_flux_bytes_max</span>
+<span class="w">         </span><span class="n">nbatch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">remap_default_nbatch</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">bmax</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">remap_nbatch</span><span class="p">))</span><span class="w"> </span><span class="n">nbatch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">remap_nbatch</span>
+<span class="w">         </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">gw</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">pooled</span><span class="o">=</span><span class="n">pool</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">rb</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="n">ierr2</span><span class="p">,</span><span class="w"> </span><span class="n">pooled</span><span class="o">=</span><span class="n">pool</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">this</span><span class="p">%</span><span class="n">fw</span><span class="p">%</span><span class="n">init</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ncat</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">nbatch</span><span class="p">,</span><span class="w"> </span><span class="n">ierr2</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="o">=</span><span class="n">ledger</span><span class="p">,</span><span class="w"> </span><span class="n">pooled</span><span class="o">=</span><span class="n">pool</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ierr2</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">this</span><span class="p">%</span><span class="n">destroy</span><span class="p">()</span>
+<span class="w">            </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TRANSPORT_CFG_REMAP</span>
+<span class="w">            </span><span class="k">return</span>
+<span class="k">         end if</span>
+<span class="k">         call </span><span class="n">logger</span><span class="p">%</span><span class="n">info</span><span class="p">(</span><span class="s2">"ice remap transport workspace: "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">nbatch</span><span class="p">)</span><span class="o">//</span><span class="s2">" category index(es) per batch of "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">ncat</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">//</span><span class="s2">", "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">bytes</span><span class="p">())</span><span class="o">//</span><span class="s2">" bytes in all ("</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">remap_flux_bytes_per_index</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">))</span><span class="o">//</span><span class="s2">" per category index, budget "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                          </span><span class="n">to_string</span><span class="p">(</span><span class="n">bmax</span><span class="p">)</span><span class="o">//</span><span class="s2">")"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">remap_flux_bytes_per_index</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">bmax</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"ice remap transport: ONE category index ("</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">to_string</span><span class="p">(</span><span class="n">remap_flux_bytes_per_index</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">ntrace</span><span class="p">))</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">" bytes of flux and reconstruction buffers) exceeds the buffer budget ("</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="n">to_string</span><span class="p">(</span><span class="n">bmax</span><span class="p">)</span><span class="o">//</span><span class="s2">" bytes): the batch is one index, the least the scheme can run "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                </span><span class="s2">"([ocean.ice_dyn] transport_buffer_mib)"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      end if</span>
+<span class="k">      </span><span class="n">this</span><span class="p">%</span><span class="n">pooled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pool</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">pool</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">field_pool_reserve</span><span class="p">(</span><span class="n">this</span><span class="p">%</span><span class="n">pool_elems</span><span class="p">())</span>
+<span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">tcw_init</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

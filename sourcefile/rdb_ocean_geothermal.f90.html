@@ -1,0 +1,1227 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_geothermal.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_geothermal.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">81 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_geothermal.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_geothermal.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_geothermal.html">rdb_ocean_geothermal</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ocean_geothermal.f90.html#src">rdb_ocean_geothermal.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Geothermal bottom heat flux for the ocean core, the bed-side analogue of
+<code>rdb_ocean_surface_flux</code>.  Stamps a constant <code>Q_geo</code> (W/m^2, positive into the ocean from
+below) into the lowest massive layer (bottom-up stack: <code>k=1</code> bed).  Heat only.</p>
+<p>The increment to the content <code>h*T</code> (K*m) is thickness-independent,
+<code>d(h*T) = Q_geo*dt/(rho0*cp)</code>, deposited through <code>rdb_conc_add_source</code>.  Under
+<code>VCOORD_ZSTAR_FULL</code> the bed layer can pinch off, so the increment lands in the first layer
+with <code>h_layer &gt; h_min</code>, scanning up from <code>ms%k_bot(i,j)</code> (the first LIVE layer from the bed;
+<code>k_bot == 1</code> off <code>z_fixed</code>).</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_geothermalf90EfferentGraph" width="641pt" height="215pt"
+ viewBox="0.00 0.00 641.00 215.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph" class="graph" transform="scale(0.648051 0.648051) rotate(0) translate(4 327.23)">
+<title>sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-327.23 985.12,-327.23 985.12,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_geothermal.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_geothermal.f90</title>
+<polygon fill="none" stroke="black" points="981.12,-58.28 823.35,-58.28 823.35,-34.01 981.12,-34.01 981.12,-58.28"/>
+<text xml:space="preserve" text-anchor="middle" x="902.23" y="-42.54" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_geothermal.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-118.28 0,-118.28 0,-94.01 108.27,-94.01 108.27,-118.28"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M706.34,-304.14C530.53,-343.25 475.91,-316.81 302.79,-267.14 226.93,-245.38 209.29,-231.86 144.27,-187.14 118.06,-169.12 91.53,-143.91 74.31,-126.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="77.18,-124.36 67.7,-119.62 72.15,-129.23 77.18,-124.36"/>
+</g>
+<!-- sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_grid.f90.html" xlink:title="rdb_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="244.66,-78.28 166.39,-78.28 166.39,-54.01 244.66,-54.01 244.66,-78.28"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-62.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M844.17,-33.51C826.09,-30.08 805.97,-26.84 787.35,-25.14 669.44,-14.36 639.35,-26.14 520.94,-26.14"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M518.94,-26.14C447.73,-24.55 429.9,-25.59 358.67,-26.14"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M356.67,-26.14C318.36,-26.44 276.33,-38.72 246.51,-49.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="245.65,-46.18 237.53,-52.98 248.12,-52.73 245.65,-46.18"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node4" class="node">
+<title>sourcefile~rdb_multilayer_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node4"><a xlink:href="../sourcefile/rdb_multilayer_state.f90.html" xlink:title="rdb_multilayer_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="591.33,-118.28 448.56,-118.28 448.56,-94.01 591.33,-94.01 591.33,-118.28"/>
+<text xml:space="preserve" text-anchor="middle" x="519.94" y="-102.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M897.9,-58.75C884.32,-106.86 828.17,-277.48 708.34,-304.14"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M706.34,-304.14C612.36,-325.05 550.24,-186.26 529.04,-129.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="532.35,-128.39 525.65,-120.18 525.76,-130.77 532.35,-128.39"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ocean_surface_flux.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ocean_surface_flux.f90.html" xlink:title="rdb_ocean_surface_flux.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="787.35,-58.28 627.33,-58.28 627.33,-34.01 787.35,-34.01 787.35,-58.28"/>
+<text xml:space="preserve" text-anchor="middle" x="707.34" y="-42.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_surface_flux.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_ocean_surface_flux.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_geothermal.f90&#45;&gt;sourcefile~rdb_ocean_surface_flux.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M823.06,-46.14C815.11,-46.14 806.98,-46.14 798.92,-46.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="799.09,-42.64 789.09,-46.14 799.09,-49.64 799.09,-42.64"/>
+</g>
+<!-- sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_grid.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M166.06,-76.44C150.02,-80.73 131.05,-85.81 113.38,-90.55"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="112.5,-87.16 103.75,-93.13 114.31,-93.92 112.5,-87.16"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M448.13,-108.77C384.76,-110.5 289.34,-111.56 206.53,-106.14"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M204.53,-106.14C176.81,-104.16 146.13,-103.83 119.81,-104.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="119.9,-100.63 109.95,-104.27 120,-107.63 119.9,-100.63"/>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M505.1,-93.55C478.68,-70.91 418.38,-25.68 358.67,-26.14"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node6" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node6"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="394.93,-78.28 320.41,-78.28 320.41,-54.01 394.93,-54.01 394.93,-78.28"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-62.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M468.67,-93.59C448.8,-88.63 426.06,-82.96 406.44,-78.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="407.31,-74.67 396.76,-75.65 405.61,-81.46 407.31,-74.67"/>
+</g>
+<!-- sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node7" class="node">
+<title>sourcefile~rdb_error_ring.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node7"><a xlink:href="../sourcefile/rdb_error_ring.f90.html" xlink:title="rdb_error_ring.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="412.56,-238.28 302.79,-238.28 302.79,-214.01 412.56,-214.01 412.56,-238.28"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-222.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_error_ring.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M507.09,-118.62C488.35,-137.87 450.12,-175.17 412.56,-200.14 408.14,-203.08 403.34,-205.88 398.49,-208.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="397.25,-205.18 389.91,-212.83 400.41,-211.43 397.25,-205.18"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node8" class="node">
+<title>sourcefile~rdb_mem_report.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node8"><a xlink:href="../sourcefile/rdb_mem_report.f90.html" xlink:title="rdb_mem_report.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="266.79,-178.28 144.27,-178.28 144.27,-154.01 266.79,-154.01 266.79,-178.28"/>
+<text xml:space="preserve" text-anchor="middle" x="205.53" y="-162.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M503.18,-118.75C483.39,-133.7 447.74,-157.77 412.56,-167.14 369.05,-178.73 318.52,-178.68 278.39,-175.64"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="278.86,-172.16 268.6,-174.81 278.27,-179.14 278.86,-172.16"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node9" class="node">
+<title>sourcefile~rdb_tracer.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_node9"><a xlink:href="../sourcefile/rdb_tracer.f90.html" xlink:title="rdb_tracer.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="401.68,-158.28 313.66,-158.28 313.66,-134.01 401.68,-134.01 401.68,-158.28"/>
+<text xml:space="preserve" text-anchor="middle" x="357.67" y="-142.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_multilayer_state.f90&#45;&gt;sourcefile~rdb_tracer.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M468.67,-118.69C450.96,-123.11 430.98,-128.1 412.95,-132.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="412.34,-129.14 403.48,-134.96 414.03,-135.93 412.34,-129.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M673.19,-33.58C650.51,-25.68 619.56,-16.23 591.33,-12.14 464.41,6.23 430.36,1 302.79,-12.14 231.2,-19.51 210.48,-16.94 144.27,-45.14 119.96,-55.5 95.41,-72.93 78.24,-86.52"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="76.25,-83.63 70.69,-92.65 80.66,-89.06 76.25,-83.63"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M627.15,-33.82C594.37,-29.7 555.91,-26.14 520.94,-26.14"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_multilayer_state.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M667.48,-58.72C639.29,-67.84 600.96,-80.25 570.56,-90.08"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="569.64,-86.7 561.2,-93.11 571.79,-93.36 569.64,-86.7"/>
+</g>
+<!-- sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ocean_surface_flux.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M694.39,-58.53C657.11,-96.18 537.89,-208.98 412.56,-247.14 365.89,-261.35 348.62,-263.86 302.79,-247.14 270.2,-235.25 240.99,-206.93 223.52,-187.15"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="226.27,-184.98 217.11,-179.64 220.94,-189.52 226.27,-184.98"/>
+</g>
+<!-- sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_mem_report.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M173.21,-153.56C151.1,-144.68 121.23,-132.69 97.06,-122.98"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="98.4,-119.75 87.82,-119.27 95.79,-126.24 98.4,-119.75"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M324.2,-133.55C294.2,-122.87 248.12,-108.86 206.53,-106.14"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_grid.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M337.46,-133.57C319.55,-122.1 291.89,-105.02 266.79,-92.14 260.88,-89.11 254.54,-86.11 248.26,-83.28"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="249.81,-80.14 239.25,-79.33 247,-86.55 249.81,-80.14"/>
+</g>
+<!-- sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~EfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_tracer.f90&#45;&gt;sourcefile~rdb_mem_report.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M313.25,-151.93C302.35,-153.38 290.37,-154.97 278.49,-156.56"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="278.12,-153.07 268.67,-157.86 279.05,-160.01 278.12,-153.07"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_geothermalf90EfferentGraph = svgPanZoom('#sourcefilerdb_ocean_geothermalf90EfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ocean_geothermalf90AfferentGraph" width="641pt" height="327pt"
+ viewBox="0.00 0.00 641.00 327.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph" class="graph" transform="scale(0.402025 0.402025) rotate(0) translate(4 809.3)">
+<title>sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-809.3 1590.43,-809.3 1590.43,4 -4,4"/>
+<!-- sourcefile~rdb_ocean_geothermal.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ocean_geothermal.f90</title>
+<polygon fill="none" stroke="black" points="157.77,-580.49 0,-580.49 0,-556.22 157.77,-556.22 157.77,-580.49"/>
+<text xml:space="preserve" text-anchor="middle" x="78.89" y="-564.75" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_geothermal.F90</text>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ocean_dyn.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ocean_dyn.f90.html" xlink:title="rdb_ocean_dyn.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="308.79,-477.49 193.77,-477.49 193.77,-453.22 308.79,-453.22 308.79,-477.49"/>
+<text xml:space="preserve" text-anchor="middle" x="251.28" y="-461.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ocean_dyn.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M229.39,-477.98C199.54,-496.02 144.52,-529.28 110.2,-550.03"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="108.73,-546.83 101.98,-555 112.35,-552.82 108.73,-546.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1257.39,-334.49 1125.12,-334.49 1125.12,-310.22 1257.39,-310.22 1257.39,-334.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1191.26" y="-318.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1182.62,-334.95C1160.84,-370.86 1099.33,-472.06 1089.12,-486.35 999.89,-611.32 1007.3,-684.89 869.85,-753.35 685.43,-845.21 611.41,-749.26 406.68,-772.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M786.59,-368.35C691.7,-371.64 673.37,-405.06 586.95,-444.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M584.95,-444.35C492.73,-486.28 505.09,-610.35 406.68,-586.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M404.68,-586.35C345.19,-571.85 293.54,-517.23 268.46,-486.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="271.46,-484.71 262.49,-479.08 265.98,-489.08 271.46,-484.71"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="648.33,-598.49 523.56,-598.49 523.56,-574.22 648.33,-574.22 648.33,-598.49"/>
+<text xml:space="preserve" text-anchor="middle" x="585.95" y="-582.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1177.58,-334.78C1136.92,-373.79 1004.59,-494.38 869.85,-547.35 801.94,-574.05 718.6,-582.94 660.02,-585.68"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="660.01,-582.17 650.16,-586.08 660.29,-589.17 660.01,-582.17"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="466.56,-316.49 344.79,-316.49 344.79,-292.22 466.56,-292.22 466.56,-316.49"/>
+<text xml:space="preserve" text-anchor="middle" x="405.68" y="-300.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1135.62,-334.96C1120.61,-338.08 1104.29,-341.15 1089.12,-343.35 956.47,-362.57 922.61,-369.68 788.59,-368.35"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M786.59,-368.35C747.78,-369.23 738.25,-356.92 705.33,-336.35 686.92,-324.85 689.56,-311.22 669.33,-303.35 608.03,-279.51 532.42,-282.85 478.09,-290.31"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="477.72,-286.83 468.33,-291.74 478.74,-293.76 477.72,-286.83"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1065.87,-334.49 929.1,-334.49 929.1,-310.22 1065.87,-310.22 1065.87,-334.49"/>
+<text xml:space="preserve" text-anchor="middle" x="997.49" y="-318.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1124.8,-322.35C1109.6,-322.35 1093.27,-322.35 1077.57,-322.35"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1077.78,-318.85 1067.78,-322.35 1077.78,-325.85 1077.78,-318.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1079.75,-254.49 915.23,-254.49 915.23,-230.22 1079.75,-230.22 1079.75,-254.49"/>
+<text xml:space="preserve" text-anchor="middle" x="997.49" y="-238.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1169.95,-309.86C1149.96,-297.96 1118.27,-280.16 1089.12,-268.35 1079.97,-264.65 1070.1,-261.24 1060.36,-258.21"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1061.5,-254.89 1050.91,-255.37 1059.49,-261.6 1061.5,-254.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="858.6,-176.49 716.58,-176.49 716.58,-152.22 858.6,-152.22 858.6,-176.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-160.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M1129.56,-309.75C1116.23,-306.98 1102.2,-304.07 1089.12,-301.35 1007.67,-284.45 980.65,-299.74 905.85,-263.35 866.09,-244.01 828.6,-208.13 807.14,-185.3"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="809.85,-183.07 800.51,-178.07 804.7,-187.8 809.85,-183.07"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1067,-136.49 927.98,-136.49 927.98,-112.22 1067,-112.22 1067,-136.49"/>
+<text xml:space="preserve" text-anchor="middle" x="997.49" y="-120.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1178.26,-309.97C1146.17,-276.84 1058.13,-185.94 1018.4,-144.91"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1021,-142.57 1011.53,-137.82 1015.97,-147.44 1021,-142.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_geothermal.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M579.12,-598.96C560.61,-637.11 498.82,-749.98 406.68,-772.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M404.68,-772.35C269.49,-805.17 138.65,-648.57 95.09,-589.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="98.03,-587.94 89.31,-581.92 92.37,-592.06 98.03,-587.94"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M523.44,-593.47C488.69,-595.73 444.71,-595.63 406.68,-586.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M577.05,-573.87C549.33,-530.01 456.12,-382.57 420.59,-326.37"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="423.58,-324.55 415.28,-317.97 417.67,-328.29 423.58,-324.55"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1574.06,-334.49 1486.79,-334.49 1486.79,-310.22 1574.06,-310.22 1574.06,-334.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1530.42" y="-318.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1486.57,-310.8C1453.76,-303.48 1407.4,-296.41 1366.9,-302.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1434.29,-354.49 1297.52,-354.49 1297.52,-330.22 1434.29,-330.22 1434.29,-354.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1365.9" y="-338.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1486.29,-327.66C1473.83,-329.19 1459.81,-330.92 1445.89,-332.63"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1445.77,-329.12 1436.27,-333.81 1446.63,-336.07 1445.77,-329.12"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1438.41,-396.49 1293.39,-396.49 1293.39,-372.22 1438.41,-372.22 1438.41,-396.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1365.9" y="-380.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#ff007f" stroke-dasharray="5,2" d="M1503.92,-334.98C1485.89,-343.62 1461,-354.99 1438.41,-363.35 1433.78,-365.07 1428.94,-366.73 1424.06,-368.33"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="1423.29,-364.91 1414.81,-371.26 1425.4,-371.58 1423.29,-364.91"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1412.91,-235.49 1318.89,-235.49 1318.89,-211.22 1412.91,-211.22 1412.91,-235.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1365.9" y="-219.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1343.03,-235.89C1312.89,-253.18 1258.39,-284.43 1223.82,-304.25"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1222.46,-301 1215.53,-309.01 1225.94,-307.07 1222.46,-301"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1318.61,-215.63C1235.79,-201.77 1056.76,-171.69 905.85,-145.35 853.69,-136.25 841.53,-123.54 788.59,-124.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1586.43,-235.49 1474.41,-235.49 1474.41,-211.22 1586.43,-211.22 1586.43,-235.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1530.42" y="-219.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1499.66,-210.82C1467.43,-197.65 1414.28,-177.13 1366.9,-164.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1364.9,-164.35C1274.68,-140.02 1279.96,-76.61 1192.26,-44.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1190.26,-44.35C1021.88,17.57 967.99,-4.35 788.59,-4.35 788.59,-4.35 788.59,-4.35 584.95,-4.35 366.75,-4.35 277.32,-348.15 256.98,-441.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="253.6,-441.03 254.97,-451.54 260.45,-442.47 253.6,-441.03"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1512.56,-235.94C1484.27,-256.01 1424.63,-293.88 1366.9,-302.35"/>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1364.9,-302.35C1333.53,-306.96 1298.83,-311.15 1268.81,-314.49"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1268.61,-311 1259.06,-315.57 1269.38,-317.95 1268.61,-311"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#ff7f00" stroke-dasharray="5,2" d="M1473.94,-223.35C1458.04,-223.35 1440.66,-223.35 1424.62,-223.35"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="1424.73,-219.85 1414.73,-223.35 1424.73,-226.85 1424.73,-219.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1089.12,-56.49 905.85,-56.49 905.85,-32.22 1089.12,-32.22 1089.12,-56.49"/>
+<text xml:space="preserve" text-anchor="middle" x="997.49" y="-40.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1190.26,-44.35C1161.17,-33.66 1127.89,-30.74 1097.3,-31.35"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1097.56,-27.84 1087.68,-31.68 1097.8,-34.84 1097.56,-27.84"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1364.9,-164.35C1335.29,-157.36 1153.26,-202.25 1057.4,-226.92"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1056.71,-223.48 1047.9,-229.37 1058.46,-230.26 1056.71,-223.48"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M1190.26,-164.35C1079.51,-158.65 951.36,-160.03 870.17,-161.9"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="870.45,-158.39 860.54,-162.13 870.62,-165.39 870.45,-158.39"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1364.9,-164.35C1290.82,-144.37 1268.88,-168.3 1192.26,-164.35"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1190.26,-164.35C1142.49,-161.89 1089.34,-150.07 1051.13,-139.91"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1052.3,-136.6 1041.73,-137.35 1050.46,-143.35 1052.3,-136.6"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1252.52,-136.49 1130,-136.49 1130,-112.22 1252.52,-112.22 1252.52,-136.49"/>
+<text xml:space="preserve" text-anchor="middle" x="1191.26" y="-120.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1364.9,-164.35C1329.68,-156.03 1290.37,-146.91 1258.17,-139.48"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1259.11,-136.11 1248.57,-137.27 1257.53,-142.93 1259.11,-136.11"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1190.26,-444.35C923.79,-474.27 831.04,-333.37 586.95,-444.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1297.16,-334.5C1287.96,-333.44 1278.46,-332.34 1269.12,-331.26"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1269.66,-327.8 1259.32,-330.12 1268.85,-334.75 1269.66,-327.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1313.17,-354.91C1306.35,-357.32 1299.59,-360.12 1293.39,-363.35 1242.32,-389.97 1249.48,-437.93 1192.26,-444.35"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1190.26,-444.35C1115.06,-452.79 1044.92,-380.14 1014.45,-343.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1017.51,-341.37 1008.53,-335.76 1012.05,-345.75 1017.51,-341.37"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="858.98,-538.49 716.21,-538.49 716.21,-514.22 858.98,-514.22 858.98,-538.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-522.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M744.74,-538.93C714.12,-548.13 672.38,-560.68 639.52,-570.55"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="638.76,-567.12 630.19,-573.35 640.78,-573.83 638.76,-567.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="857.85,-496.49 717.33,-496.49 717.33,-472.22 857.85,-472.22 857.85,-496.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-480.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M728.03,-496.86C720.25,-499.28 712.49,-502.1 705.33,-505.35 669.66,-521.56 633.12,-548.44 610.25,-566.75"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="608.34,-563.8 602.79,-572.83 612.76,-569.23 608.34,-563.8"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="867.6,-744.49 707.58,-744.49 707.58,-720.22 867.6,-720.22 867.6,-744.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-728.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M717.52,-719.88C713.12,-717.5 709,-714.68 705.33,-711.35 670.68,-679.87 703.14,-644.74 669.33,-612.35 666.07,-609.23 662.44,-606.49 658.57,-604.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="660.34,-601.05 649.87,-599.43 657.05,-607.22 660.34,-601.05"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="863.1,-702.49 712.08,-702.49 712.08,-678.22 863.1,-678.22 863.1,-702.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-686.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M720.31,-677.88C715,-675.52 709.92,-672.7 705.33,-669.35 681.12,-651.69 693.06,-630.64 669.33,-612.35 665.03,-609.04 660.29,-606.14 655.34,-603.61"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="656.85,-600.45 646.29,-599.53 653.97,-606.83 656.85,-600.45"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="869.85,-660.49 705.33,-660.49 705.33,-636.22 869.85,-636.22 869.85,-660.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-644.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M733.38,-635.76C723.97,-633.2 714.31,-630.37 705.33,-627.35 688.9,-621.84 685.61,-618.3 669.33,-612.35 659.91,-608.91 649.8,-605.5 639.99,-602.33"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="641.13,-599.02 630.54,-599.32 639.01,-605.69 641.13,-599.02"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="865.35,-618.49 709.83,-618.49 709.83,-594.22 865.35,-594.22 865.35,-618.49"/>
+<text xml:space="preserve" text-anchor="middle" x="787.59" y="-602.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M709.4,-598.62C693.09,-596.99 675.92,-595.27 659.77,-593.65"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="660.58,-590.21 650.29,-592.7 659.89,-597.18 660.58,-590.21"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M392.72,-316.99C366.57,-344.61 304.07,-410.63 272,-444.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="269.56,-442.01 265.22,-451.68 274.64,-446.82 269.56,-442.01"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_dyn.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1190.26,-739.35C999.89,-840.6 913.97,-807.72 705.33,-753.35 558.17,-715 554.42,-622.38 406.68,-586.35"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M1319.67,-371.81C1310.9,-369.17 1301.82,-366.29 1293.39,-363.35 1272.75,-356.16 1250.18,-347.12 1231.6,-339.37"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1233.14,-336.22 1222.57,-335.56 1230.42,-342.67 1233.14,-336.22"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1363.45,-396.85C1356.53,-450.05 1321.61,-658.6 1192.26,-739.35"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1190.26,-739.35C1030.82,-838.88 1038.47,-546.38 869.85,-463.35 720.3,-389.71 652.02,-461.17 502.56,-387.35 471.54,-372.03 442.48,-344.25 424.66,-325.08"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="427.39,-322.89 418.09,-317.82 422.21,-327.58 427.39,-322.89"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M929.05,-328.12C888.12,-330.19 835.01,-330.35 788.59,-322.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M947.59,-56.9C933.95,-60.81 919.2,-65.4 905.85,-70.35 852.06,-90.32 845.95,-122.92 788.59,-124.35"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M786.59,-124.35C697.89,-126.57 670.51,-94.52 586.95,-124.35"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M584.95,-124.35C549.56,-136.99 532.92,-121.21 502.56,-143.35 454.39,-178.49 426.04,-245.84 413.83,-281.26"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="410.58,-279.93 410.77,-290.53 417.23,-282.13 410.58,-279.93"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M980.93,-254.81C947.15,-280.39 864.05,-335.35 788.59,-322.35"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M786.59,-322.35C719.37,-310.77 733.39,-246.78 669.33,-223.35 599.72,-197.9 572.17,-197.89 502.56,-223.35 470.05,-235.24 440.97,-263.56 423.58,-283.35"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="421.01,-280.96 417.21,-290.85 426.35,-285.49 421.01,-280.96"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M948.11,-229.81C934.33,-225.88 919.39,-221.27 905.85,-216.35 878.02,-206.25 847.47,-192.61 824.53,-181.84"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="826.15,-178.73 815.62,-177.61 823.15,-185.06 826.15,-178.73"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M748.03,-151.75C698.67,-136.46 616.08,-113.95 586.95,-124.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="669.33,-176.49 502.56,-176.49 502.56,-152.22 669.33,-152.22 669.33,-176.49"/>
+<text xml:space="preserve" text-anchor="middle" x="585.95" y="-160.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M716.2,-164.35C704.8,-164.35 692.84,-164.35 680.99,-164.35"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="681.19,-160.85 671.19,-164.35 681.19,-167.85 681.19,-160.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M529.77,-176.98C520.26,-180.47 510.79,-184.86 502.56,-190.35 466.07,-214.71 435.84,-256.84 419.59,-282.5"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="416.75,-280.43 414.49,-290.78 422.71,-284.1 416.75,-280.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M927.65,-123.49C887.15,-123.2 834.95,-123.19 788.59,-124.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1139.64,-111.73C1123.59,-108.29 1105.71,-105.06 1089.12,-103.35 1008.09,-95.03 986.98,-96.14 905.85,-103.35 853.11,-108.04 841.52,-123.03 788.59,-124.35"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1169.95,-111.86C1149.96,-99.96 1118.27,-82.16 1089.12,-70.35 1079.97,-66.65 1070.1,-63.24 1060.36,-60.21"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1061.5,-56.89 1050.91,-57.37 1059.49,-63.6 1061.5,-56.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1129.58,-124.35C1113.38,-124.35 1095.62,-124.35 1078.54,-124.35"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1078.96,-120.85 1068.96,-124.35 1078.96,-127.85 1078.96,-120.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="666.71,-378.49 505.19,-378.49 505.19,-354.22 666.71,-354.22 666.71,-378.49"/>
+<text xml:space="preserve" text-anchor="middle" x="585.95" y="-362.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M530.53,-353.75C521.13,-351.21 511.51,-348.38 502.56,-345.35 482.68,-338.61 461.14,-329.57 443.52,-321.69"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="445.04,-318.53 434.49,-317.59 442.15,-324.91 445.04,-318.53"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="662.21,-336.49 509.69,-336.49 509.69,-312.22 662.21,-312.22 662.21,-336.49"/>
+<text xml:space="preserve" text-anchor="middle" x="585.95" y="-320.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M509.34,-315.87C499.07,-314.72 488.55,-313.54 478.35,-312.39"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="478.83,-308.92 468.5,-311.29 478.05,-315.88 478.83,-308.92"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="661.08,-256.49 510.81,-256.49 510.81,-232.22 661.08,-232.22 661.08,-256.49"/>
+<text xml:space="preserve" text-anchor="middle" x="585.95" y="-240.75" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ocean_geothermal.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M544.21,-256.9C530.9,-261.08 516.07,-265.83 502.56,-270.35 485.96,-275.91 467.84,-282.27 451.86,-287.96"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="450.85,-284.61 442.62,-291.27 453.21,-291.2 450.85,-284.61"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ocean_geothermalf90AfferentGraph = svgPanZoom('#sourcefilerdb_ocean_geothermalf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Geothermal bottom heat flux for the ocean core, the bed-side analogue of</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!! `rdb_ocean_surface_flux`.  Stamps a constant `Q_geo` (W/m^2, positive into the ocean from</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="c">!! below) into the lowest massive layer (bottom-up stack: `k=1` bed).  Heat only.</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="c">!!</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="c">!! The increment to the content `h*T` (K*m) is thickness-independent,</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="c">!! `d(h*T) = Q_geo*dt/(rho0*cp)`, deposited through `rdb_conc_add_source`.  Under</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="c">!! `VCOORD_ZSTAR_FULL` the bed layer can pinch off, so the increment lands in the first layer</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="c">!! with `h_layer &gt; h_min`, scanning up from `ms%k_bot(i,j)` (the first LIVE layer from the bed;</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="c">!! `k_bot == 1` off `z_fixed`).</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="k">module </span><span class="n">rdb_ocean_geothermal</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">H_DIV_EPS</span><span class="p">,</span><span class="w"> </span><span class="n">H_VANISHED</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_grid</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">hgrid_t</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_multilayer_state</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">multilayer_state_t</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_ocean_surface_flux</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">SEAWATER_CP</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="k">   private</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_geothermal_t</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_geothermal_apply_tracers</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="k">type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ocean_geothermal_t</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">         </span><span class="c">!! True between `init` and `destroy`.</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">enable</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="w">         </span><span class="c">!! Master switch.  Default `.false.`: the kernel is a no-op.</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rho0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">103</span><span class="mf">5.0_wp</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">         </span><span class="c">!! Boussinesq reference density (kg/m^3), the `dt*Q_geo/(rho0*cp)` divisor.  Assigned by</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">         </span><span class="c">!! `configure_ocean_reference_density` from the single rho0 of record (`[ocean.ic] rho_0`</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">         </span><span class="c">!! -&gt; `eos%rho0`) through its optional `geo` argument; the literal is only the</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">         </span><span class="c">!! pre-configure default.  Host scalar folded into `src_T`, so no device update.</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SEAWATER_CP</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">         </span><span class="c">!! Specific heat capacity (J/kg/K).</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">1.0e-3_wp</span>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">         </span><span class="c">!! Thickness floor for the lowest-massive-layer scan.</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">q_geo_const</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">         </span><span class="c">!! Scalar constant bottom heat flux (W/m^2, positive into the</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">         </span><span class="c">!! ocean from below).  Typical geothermal ~0.05-0.1 W/m^2.</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">   </span><span class="k">contains</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="k">      procedure</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">init</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ocean_geothermal_init</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">      </span><span class="k">procedure</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">destroy</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ocean_geothermal_destroy</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">   </span><span class="k">end type </span><span class="n">ocean_geothermal_t</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="k">contains</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="k">   subroutine </span><span class="n">ocean_geothermal_init</span><span class="p">(</span><span class="n">this</span><span class="p">,</span><span class="w"> </span><span class="n">grid</span><span class="p">)</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">      </span><span class="c">!! No-op shell mirroring the surface-flux init; sets `is_init`.</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ocean_geothermal_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="n">false</span><span class="p">.)</span><span class="w"> </span><span class="n">this</span><span class="p">%</span><span class="n">rho0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">real</span><span class="p">(</span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">)</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_geothermal_init</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_geothermal_destroy</span><span class="p">(</span><span class="n">this</span><span class="p">)</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">      </span><span class="c">!! No-op shell mirroring the surface-flux destroy.</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="n">ocean_geothermal_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">this</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">      </span><span class="n">this</span><span class="p">%</span><span class="n">is_init</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_geothermal_destroy</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_geothermal_apply_tracers</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">geo</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">)</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">      </span><span class="c">!! Add the geothermal bottom heat flux to the lowest massive layer, in content space:</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">      </span><span class="c">!! `d(h*T)/dt = Q_geo/(rho0*cp)` (K*m/s).  No-op when `geo` is absent, `.not. enable`,</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">      </span><span class="c">!! `q_geo_const == 0`, or no temperature tracer is registered.</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_geothermal_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">geo</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">         </span><span class="c">!! Absent: no geothermal forcing configured, no-op.</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">         </span><span class="c">!! Thermo-cadence gate.  Absent: runs; present and false: returns.</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">idx_T</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">src_T</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="k">      end if</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">present</span><span class="p">(</span><span class="n">geo</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">geo</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">geo</span><span class="p">%</span><span class="n">q_geo_const</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="k">      </span><span class="n">idx_T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">idx_T</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a><span class="w">      </span><span class="n">src_T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dt</span><span class="o">*</span><span class="n">geo</span><span class="p">%</span><span class="n">q_geo_const</span><span class="o">/</span><span class="p">(</span><span class="n">geo</span><span class="p">%</span><span class="n">rho0</span><span class="o">*</span><span class="n">geo</span><span class="p">%</span><span class="n">cp</span><span class="p">)</span>
+<a id="ln-89" name="ln-89" href="#ln-89"></a>
+<a id="ln-90" name="ln-90" href="#ln-90"></a><span class="w">      </span><span class="c">! Outer shim: `tracers(idx)%c` is dereferenced on the host (array-of-DT registry</span>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="w">      </span><span class="c">! indirection blocks NVHPC device codegen).</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">      </span><span class="k">call </span><span class="n">apply_geothermal_src_impl</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">idx_T</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">                                     </span><span class="n">ms</span><span class="p">%</span><span class="n">heat_budget_geothermal</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">                                     </span><span class="n">ms</span><span class="p">%</span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">k_bot</span><span class="p">,</span><span class="w"> </span><span class="n">src_T</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">                                     </span><span class="n">geo</span><span class="p">%</span><span class="n">h_min</span><span class="p">)</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_geothermal_apply_tracers</span>
+<a id="ln-97" name="ln-97" href="#ln-97"></a>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="w">   </span><span class="k">pure subroutine </span><span class="n">apply_geothermal_src_impl</span><span class="p">(</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">budget</span><span class="p">,</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">k_bot</span><span class="p">,</span><span class="w"> </span><span class="n">src</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h_min</span><span class="p">)</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="c">!! Stamp `src*wet_mask(i,j)` onto the lowest massive layer of a tracer's `c` (first `k` with</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">      </span><span class="c">!! `h_layer &gt; h_min`, scanning `k = k_bot(i,j)..nz`) and mirror it into the budget</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a><span class="w">      </span><span class="c">!! contributor.  Flat impl over plain arrays.</span>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">      </span><span class="c">! assumed-shape-ok: tracer registry outer-shim — caller host-dereferences</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="c">! ms%tracers(idx)%c before passing; size varies per tracer slot;</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="c">! called once per tracer per thermo step (per CLAUDE.md outer-shim pattern).</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">c</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">budget</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">! assumed-shape-ok: tracer registry outer-shim; thermo cadence</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">wet_mask</span><span class="p">(:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">! assumed-shape-ok: tracer registry outer-shim; thermo cadence</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">! assumed-shape-ok: tracer registry outer-shim; thermo cadence</span>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">     </span><span class="kd">::</span><span class="w"> </span><span class="n">k_bot</span><span class="p">(:,</span><span class="w"> </span><span class="p">:)</span><span class="w">  </span><span class="c">! assumed-shape-ok: shaped like wet_mask (same caller); thermo cadence</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">src</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">h_min</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cell</span>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">size</span><span class="p">(</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">j</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nx</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">)</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">         </span><span class="c">! Scan up from the first live layer `k_bot`; falls back to `nz` if every layer is</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">         </span><span class="c">! below the floor (deposits at the surface rather than dropping the energy).</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a><span class="w">         </span><span class="n">k_dep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">         </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">k_bot</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">),</span><span class="w"> </span><span class="n">nz</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">h_layer</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">h_min</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="k">               </span><span class="n">k_dep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">k</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">               </span><span class="k">exit</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="k">            end if</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a><span class="k">         end do</span>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="k">         </span><span class="n">cell</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">src</span><span class="o">*</span><span class="n">wet_mask</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">)</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">         </span><span class="n">c</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">rdb_conc_add_source</span><span class="p">(</span><span class="n">c</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">),</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">),</span><span class="w"> </span><span class="n">cell</span><span class="p">)</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">         </span><span class="n">budget</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">budget</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">rdb_conc_accepted_source</span><span class="p">(</span><span class="n">h_layer</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k_dep</span><span class="p">),</span><span class="w"> </span><span class="n">cell</span><span class="p">)</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="k">   end subroutine </span><span class="n">apply_geothermal_src_impl</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="cp">#include "rdb_tracer_conc.inc"</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="k">end module </span><span class="n">rdb_ocean_geothermal</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

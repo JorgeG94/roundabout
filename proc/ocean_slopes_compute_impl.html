@@ -1,0 +1,1163 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_slopes_compute_impl &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_slopes_compute_impl
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">28 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_isopycnal_slopes.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_isopycnal_slopes.f90.html'>rdb_ocean_isopycnal_slopes.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_isopycnal_slopes.html'>rdb_ocean_isopycnal_slopes</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_slopes_compute_impl</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#variable-nx~2">nx</a>
+            <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#variable-ny~2">ny</a>
+            <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#variable-nz~2">nz</a>
+            <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#variable-o_c1">o_c1</a>
+            <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#variable-o_e">o_e</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_slopes_compute_impl.html#src">ocean_slopes_compute_impl</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine ocean_slopes_compute_impl(grid, metrics, eos, slopes, ms, h_layer, t_htr, s_htr, dt)  
+</h2>
+    
+
+    <p>NVHPC doesn&rsquo;t descriptor-walk per launch.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~3"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~2"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~2"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-slopes~2"></span>
+              type(<a href='../type/ocean_slopes_t.html'>ocean_slopes_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>slopes</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~2"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(slopes%nx_total,slopes%ny_total,slopes%nz_ml)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-t_htr"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>t_htr</strong>(slopes%nx_total,slopes%ny_total,slopes%nz_ml)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-s_htr"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>s_htr</strong>(slopes%nx_total,slopes%ny_total,slopes%nz_ml)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_slopes_compute_impl~~CallsGraph Pages: 1 -->
+<svg id="prococean_slopes_compute_implCallsGraph" width="641pt" height="208pt"
+ viewBox="0.00 0.00 641.00 208.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph" class="graph" transform="scale(0.730193 0.730193) rotate(0) translate(4 280.27)">
+<title>proc~~ocean_slopes_compute_impl~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-280.27 873.85,-280.27 873.85,4 -4,4"/>
+<!-- proc~ocean_slopes_compute_impl -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node1" class="node">
+<title>proc~ocean_slopes_compute_impl</title>
+<polygon fill="none" stroke="black" points="164.52,-150.27 0,-150.27 0,-126 164.52,-126 164.52,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="82.26" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_slopes_compute_impl</text>
+</g>
+<!-- proc~field_pool_acquire -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node2" class="node">
+<title>proc~field_pool_acquire</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node2"><a xlink:href="../proc/field_pool_acquire.html" xlink:title="field_pool_acquire">
+<polygon fill="#d9534f" stroke="#d9534f" points="351.91,-234.27 243.64,-234.27 243.64,-210 351.91,-210 351.91,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_acquire</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~field_pool_acquire -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~field_pool_acquire</title>
+<path fill="none" stroke="#ff0000" d="M102.39,-150.58C124.98,-164.75 164.1,-187.68 200.52,-201.13 210.58,-204.85 221.49,-208.01 232.23,-210.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.31,-214.04 241.84,-212.89 232.89,-207.22 231.31,-214.04"/>
+</g>
+<!-- proc~field_pool_release -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node3" class="node">
+<title>proc~field_pool_release</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node3"><a xlink:href="../proc/field_pool_release.html" xlink:title="field_pool_release">
+<polygon fill="#d9534f" stroke="#d9534f" points="351.54,-276.27 244.02,-276.27 244.02,-252 351.54,-252 351.54,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">field_pool_release</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~field_pool_release -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~field_pool_release</title>
+<path fill="none" stroke="#ff0000" d="M93.4,-150.76C112.09,-173.11 154.29,-219.5 200.52,-243.13 210.46,-248.21 221.58,-252.07 232.65,-254.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="231.63,-258.35 242.17,-257.27 233.25,-251.54 231.63,-258.35"/>
+</g>
+<!-- proc~ocean_slopes_build_e -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node4" class="node">
+<title>proc~ocean_slopes_build_e</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node4"><a xlink:href="../proc/ocean_slopes_build_e.html" xlink:title="ocean_slopes_build_e">
+<polygon fill="#d9534f" stroke="#d9534f" points="361.29,-192.27 234.27,-192.27 234.27,-168 361.29,-168 361.29,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_build_e</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_build_e -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_build_e</title>
+<path fill="none" stroke="#ff0000" d="M147.32,-150.74C171.08,-155.41 198.21,-160.75 222.78,-165.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="221.89,-168.97 232.38,-167.47 223.24,-162.1 221.89,-168.97"/>
+</g>
+<!-- proc~ocean_slopes_mask_open_column -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node5" class="node">
+<title>proc~ocean_slopes_mask_open_column</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node5"><a xlink:href="../proc/ocean_slopes_mask_open_column.html" xlink:title="ocean_slopes_mask_open_column">
+<polygon fill="#d9534f" stroke="#d9534f" points="395.04,-150.27 200.52,-150.27 200.52,-126 395.04,-126 395.04,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_mask_open_column</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_mask_open_column -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_mask_open_column</title>
+<path fill="none" stroke="#ff0000" d="M164.9,-138.13C172.74,-138.13 180.77,-138.13 188.81,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="188.66,-141.64 198.66,-138.14 188.66,-134.64 188.66,-141.64"/>
+</g>
+<!-- proc~ocean_slopes_pass_x -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node6" class="node">
+<title>proc~ocean_slopes_pass_x</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node6"><a xlink:href="../proc/ocean_slopes_pass_x.html" xlink:title="ocean_slopes_pass_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="359.79,-24.27 235.77,-24.27 235.77,0 359.79,0 359.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_pass_x</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_pass_x -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_pass_x</title>
+<path fill="none" stroke="#ff0000" d="M93.4,-125.51C112.09,-103.16 154.29,-56.77 200.52,-33.13 207.99,-29.32 216.12,-26.19 224.4,-23.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="225.17,-27.06 233.86,-21 223.28,-20.31 225.17,-27.06"/>
+</g>
+<!-- proc~ocean_slopes_pass_y -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node7" class="node">
+<title>proc~ocean_slopes_pass_y</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node7"><a xlink:href="../proc/ocean_slopes_pass_y.html" xlink:title="ocean_slopes_pass_y">
+<polygon fill="#d9534f" stroke="#d9534f" points="359.79,-66.27 235.77,-66.27 235.77,-42 359.79,-42 359.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_pass_y</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_pass_y -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_pass_y</title>
+<path fill="none" stroke="#ff0000" d="M102.39,-125.69C124.98,-111.52 164.1,-88.59 200.52,-75.14 208.13,-72.32 216.23,-69.83 224.37,-67.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="225.15,-71.05 233.98,-65.2 223.43,-64.27 225.15,-71.05"/>
+</g>
+<!-- proc~ocean_slopes_vert_fill_ts -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node8" class="node">
+<title>proc~ocean_slopes_vert_fill_ts</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node8"><a xlink:href="../proc/ocean_slopes_vert_fill_ts.html" xlink:title="ocean_slopes_vert_fill_ts">
+<polygon fill="#d9534f" stroke="#d9534f" points="368.79,-108.27 226.77,-108.27 226.77,-84 368.79,-84 368.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="297.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_vert_fill_ts</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_vert_fill_ts -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_slopes_compute_impl&#45;&gt;proc~ocean_slopes_vert_fill_ts</title>
+<path fill="none" stroke="#ff0000" d="M147.32,-125.53C170.76,-120.92 197.48,-115.67 221.79,-110.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="222.14,-114.38 231.28,-109.02 220.79,-107.52 222.14,-114.38"/>
+</g>
+<!-- error -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node9" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="536.55,-275.27 482.55,-275.27 482.55,-251 536.55,-251 536.55,-275.27"/>
+<text xml:space="preserve" text-anchor="middle" x="509.55" y="-259.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;error -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge8" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;error</title>
+<path fill="none" stroke="#ff0000" d="M352.26,-232.59C389.5,-239.87 438.23,-249.39 471.31,-255.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="470.34,-259.23 480.83,-257.72 471.69,-252.36 470.34,-259.23"/>
+</g>
+<!-- proc~poison_from_environment -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node12" class="node">
+<title>proc~poison_from_environment</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node12"><a xlink:href="../proc/poison_from_environment.html" xlink:title="poison_from_environment">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="584.31,-195.27 434.79,-195.27 434.79,-171 584.31,-171 584.31,-195.27"/>
+<text xml:space="preserve" text-anchor="middle" x="509.55" y="-179.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">poison_from_environment</text>
+</a>
+</g>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;proc~poison_from_environment -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge9" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;proc~poison_from_environment</title>
+<path fill="none" stroke="#ff0000" d="M352.26,-212.19C375.73,-207.83 403.77,-202.62 429.57,-197.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="430.18,-201.26 439.37,-196 428.9,-194.38 430.18,-201.26"/>
+</g>
+<!-- warning -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node14" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="701.96,-215.27 647.69,-215.27 647.69,-191 701.96,-191 701.96,-215.27"/>
+<text xml:space="preserve" text-anchor="middle" x="674.82" y="-199.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~field_pool_acquire&#45;&gt;warning -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge10" class="edge">
+<title>proc~field_pool_acquire&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M352.12,-219.43C429,-215.54 569.08,-208.44 636.11,-205.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="636.05,-208.55 645.86,-204.55 635.69,-201.56 636.05,-208.55"/>
+</g>
+<!-- proc~field_pool_release&#45;&gt;error -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge11" class="edge">
+<title>proc~field_pool_release&#45;&gt;error</title>
+<path fill="none" stroke="#ffda00" d="M351.99,-263.88C389.06,-263.7 437.63,-263.47 470.78,-263.32"/>
+<polygon fill="#ffda00" stroke="#ffda00" points="470.75,-266.82 480.73,-263.27 470.71,-259.82 470.75,-266.82"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node10" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="536.55,-108.27 482.55,-108.27 482.55,-84 536.55,-84 536.55,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="509.55" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~ocean_slopes_pass_x&#45;&gt;local -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge12" class="edge">
+<title>proc~ocean_slopes_pass_x&#45;&gt;local</title>
+<path fill="none" stroke="#0091ff" d="M360.09,-19.3C372.23,-22.39 384.47,-26.82 395.04,-33.13 416.15,-45.74 410.25,-62.01 431.04,-75.14 442.98,-82.68 457.61,-87.54 470.93,-90.66"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="470.22,-94.09 480.72,-92.68 471.63,-87.23 470.22,-94.09"/>
+</g>
+<!-- proc~eos_density_specvol_derivs -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node11" class="node">
+<title>proc~eos_density_specvol_derivs</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node11"><a xlink:href="../proc/eos_density_specvol_derivs.html" xlink:title="eos_density_specvol_derivs">
+<polygon fill="#d9534f" stroke="#d9534f" points="588.06,-66.27 431.04,-66.27 431.04,-42 588.06,-42 588.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="509.55" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_density_specvol_derivs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_pass_x&#45;&gt;proc~eos_density_specvol_derivs -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge13" class="edge">
+<title>proc~ocean_slopes_pass_x&#45;&gt;proc~eos_density_specvol_derivs</title>
+<path fill="none" stroke="#0091ff" d="M360.02,-24.4C383.4,-29.08 410.31,-34.47 434.75,-39.36"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="433.8,-42.74 444.3,-41.27 435.18,-35.87 433.8,-42.74"/>
+</g>
+<!-- proc~pressure_above_x -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node13" class="node">
+<title>proc~pressure_above_x</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node13"><a xlink:href="../proc/pressure_above_x.html" xlink:title="pressure_above_x">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="562.56,-24.27 456.54,-24.27 456.54,0 562.56,0 562.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="509.55" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pressure_above_x</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_pass_x&#45;&gt;proc~pressure_above_x -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_slopes_pass_x&#45;&gt;proc~pressure_above_x</title>
+<path fill="none" stroke="#0091ff" d="M360.02,-12.13C386.68,-12.13 417.93,-12.13 444.87,-12.13"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="444.61,-15.64 454.61,-12.14 444.61,-8.64 444.61,-15.64"/>
+</g>
+<!-- proc~ocean_slopes_pass_y&#45;&gt;local -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge15" class="edge">
+<title>proc~ocean_slopes_pass_y&#45;&gt;local</title>
+<path fill="none" stroke="#4800ff" d="M360.02,-66.4C395.94,-73.59 440.18,-82.45 470.99,-88.61"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="470.12,-92.01 480.61,-90.54 471.49,-85.15 470.12,-92.01"/>
+</g>
+<!-- proc~ocean_slopes_pass_y&#45;&gt;proc~eos_density_specvol_derivs -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge16" class="edge">
+<title>proc~ocean_slopes_pass_y&#45;&gt;proc~eos_density_specvol_derivs</title>
+<path fill="none" stroke="#4800ff" d="M360.02,-54.13C378.6,-54.13 399.42,-54.13 419.44,-54.13"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="419.28,-57.64 429.28,-54.14 419.28,-50.64 419.28,-57.64"/>
+</g>
+<!-- proc~ocean_slopes_pass_y&#45;&gt;proc~pressure_above_x -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge17" class="edge">
+<title>proc~ocean_slopes_pass_y&#45;&gt;proc~pressure_above_x</title>
+<path fill="none" stroke="#4800ff" d="M360.02,-41.87C386.68,-36.54 417.93,-30.28 444.87,-24.89"/>
+<polygon fill="#4800ff" stroke="#4800ff" points="445.52,-28.32 454.64,-22.93 444.14,-21.46 445.52,-28.32"/>
+</g>
+<!-- proc~ocean_slopes_vert_fill_ts&#45;&gt;local -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge18" class="edge">
+<title>proc~ocean_slopes_vert_fill_ts&#45;&gt;local</title>
+<path fill="none" stroke="#ff00da" d="M369.21,-96.14C403.17,-96.14 442.54,-96.14 470.75,-96.14"/>
+<polygon fill="#ff00da" stroke="#ff00da" points="470.59,-99.64 480.59,-96.14 470.59,-92.64 470.59,-99.64"/>
+</g>
+<!-- proc~roquet_rho_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node15" class="node">
+<title>proc~roquet_rho_point</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node15"><a xlink:href="../proc/roquet_rho_point.html" xlink:title="roquet_rho_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="725.58,-45.27 624.06,-45.27 624.06,-21 725.58,-21 725.58,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="674.82" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_rho_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_rho_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge19" class="edge">
+<title>proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_rho_point</title>
+<path fill="none" stroke="#00ff00" d="M588.36,-44.13C596.42,-43.09 604.52,-42.05 612.36,-41.04"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="612.65,-44.53 622.13,-39.78 611.76,-37.59 612.65,-44.53"/>
+</g>
+<!-- proc~roquet_spv_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node16" class="node">
+<title>proc~roquet_spv_point</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CallsGraph_node16"><a xlink:href="../proc/roquet_spv_point.html" xlink:title="roquet_spv_point">
+<polygon fill="#d9534f" stroke="#d9534f" points="725.58,-87.27 624.06,-87.27 624.06,-63 725.58,-63 725.58,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="674.82" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">roquet_spv_point</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_spv_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge20" class="edge">
+<title>proc~eos_density_specvol_derivs&#45;&gt;proc~roquet_spv_point</title>
+<path fill="none" stroke="#00ff00" d="M588.36,-64.14C596.42,-65.18 604.52,-66.22 612.36,-67.23"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="611.76,-70.68 622.13,-68.49 612.65,-63.74 611.76,-70.68"/>
+</g>
+<!-- proc~poison_from_environment&#45;&gt;warning -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge21" class="edge">
+<title>proc~poison_from_environment&#45;&gt;warning</title>
+<path fill="none" stroke="#00ffff" d="M584.54,-192.2C602.43,-194.39 620.8,-196.64 636.2,-198.53"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="635.48,-201.97 645.84,-199.71 636.34,-195.02 635.48,-201.97"/>
+</g>
+<!-- rdb_svd_rho_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node17" class="node">
+<title>rdb_svd_rho_point</title>
+<polygon fill="#777777" stroke="#777777" points="869.85,-45.27 761.58,-45.27 761.58,-21 869.85,-21 869.85,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_rho_point</text>
+</g>
+<!-- proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge22" class="edge">
+<title>proc~roquet_rho_point&#45;&gt;rdb_svd_rho_point</title>
+<path fill="none" stroke="#ff0000" d="M725.96,-33.13C733.78,-33.13 741.95,-33.13 750.04,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="749.85,-36.64 759.85,-33.14 749.85,-29.64 749.85,-36.64"/>
+</g>
+<!-- rdb_svd_spv_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_node18" class="node">
+<title>rdb_svd_spv_point</title>
+<polygon fill="#777777" stroke="#777777" points="869.85,-87.27 761.58,-87.27 761.58,-63 869.85,-63 869.85,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="815.72" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_svd_spv_point</text>
+</g>
+<!-- proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point -->
+<g id="proc~~ocean_slopes_compute_impl~~CallsGraph_edge23" class="edge">
+<title>proc~roquet_spv_point&#45;&gt;rdb_svd_spv_point</title>
+<path fill="none" stroke="#00ffff" d="M725.96,-75.14C733.78,-75.14 741.95,-75.14 750.04,-75.14"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="749.85,-78.64 759.85,-75.14 749.85,-71.64 749.85,-78.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_slopes_compute_implCallsGraph = svgPanZoom('#prococean_slopes_compute_implCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_slopes_compute_impl~~CalledByGraph Pages: 1 -->
+<svg id="prococean_slopes_compute_implCalledByGraph" width="641pt" height="46pt"
+ viewBox="0.00 0.00 641.00 46.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph" class="graph" transform="scale(0.618344 0.618344) rotate(0) translate(4 70.27)">
+<title>proc~~ocean_slopes_compute_impl~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 1032.64,-70.27 1032.64,4 -4,4"/>
+<!-- proc~ocean_slopes_compute_impl -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node1" class="node">
+<title>proc~ocean_slopes_compute_impl</title>
+<polygon fill="none" stroke="black" points="1028.64,-45.27 864.12,-45.27 864.12,-21 1028.64,-21 1028.64,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="946.38" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_slopes_compute_impl</text>
+</g>
+<!-- proc~ocean_slopes_compute -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node2" class="node">
+<title>proc~ocean_slopes_compute</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node2"><a xlink:href="../proc/ocean_slopes_compute.html" xlink:title="ocean_slopes_compute">
+<polygon fill="#d9534f" stroke="#d9534f" points="828.12,-45.27 692.1,-45.27 692.1,-21 828.12,-21 828.12,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="760.11" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_slopes_compute</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_slopes_compute&#45;&gt;proc~ocean_slopes_compute_impl -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge1" class="edge">
+<title>proc~ocean_slopes_compute&#45;&gt;proc~ocean_slopes_compute_impl</title>
+<path fill="none" stroke="#ff0000" d="M828.42,-33.13C836.24,-33.13 844.33,-33.13 852.42,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="852.33,-36.64 862.33,-33.14 852.33,-29.64 852.33,-36.64"/>
+</g>
+<!-- proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node3" class="node">
+<title>proc~ocean_dyn_step_split</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node3"><a xlink:href="../proc/ocean_dyn_step_split.html" xlink:title="ocean_dyn_step_split">
+<polygon fill="#d9534f" stroke="#d9534f" points="656.1,-66.27 532.08,-66.27 532.08,-42 656.1,-42 656.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="594.09" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step_split</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_dyn_step_split&#45;&gt;proc~ocean_slopes_compute -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge2" class="edge">
+<title>proc~ocean_dyn_step_split&#45;&gt;proc~ocean_slopes_compute</title>
+<path fill="none" stroke="#ff0000" d="M656.16,-46.32C664.03,-45.31 672.16,-44.27 680.26,-43.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="680.67,-46.71 690.14,-41.96 679.78,-39.76 680.67,-46.71"/>
+</g>
+<!-- proc~run_stage -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node4" class="node">
+<title>proc~run_stage</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node4"><a xlink:href="../proc/run_stage.html" xlink:title="run_stage">
+<polygon fill="#d9534f" stroke="#d9534f" points="626.1,-24.27 562.08,-24.27 562.08,0 626.1,0 626.1,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="594.09" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">run_stage</text>
+</a>
+</g>
+</g>
+<!-- proc~run_stage&#45;&gt;proc~ocean_slopes_compute -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge3" class="edge">
+<title>proc~run_stage&#45;&gt;proc~ocean_slopes_compute</title>
+<path fill="none" stroke="#ff0000" d="M626.33,-16.13C641.79,-18.11 661.22,-20.6 680.41,-23.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="679.78,-26.51 690.15,-24.31 680.67,-19.56 679.78,-26.51"/>
+</g>
+<!-- proc~engine_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node5" class="node">
+<title>proc~engine_step</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node5"><a xlink:href="../proc/engine_step.html" xlink:title="engine_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="363.06,-45.27 287.04,-45.27 287.04,-21 363.06,-21 363.06,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="325.05" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step_split -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge4" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step_split</title>
+<path fill="none" stroke="#ff0000" d="M363.46,-36.08C404.03,-39.27 469.78,-44.44 520.55,-48.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="520.04,-51.9 530.29,-49.2 520.59,-44.92 520.04,-51.9"/>
+</g>
+<!-- proc~ocean_dyn_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node6" class="node">
+<title>proc~ocean_dyn_step</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node6"><a xlink:href="../proc/ocean_dyn_step.html" xlink:title="ocean_dyn_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="496.08,-25.27 399.06,-25.27 399.06,-1 496.08,-1 496.08,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="447.57" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_dyn_step</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step&#45;&gt;proc~ocean_dyn_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge8" class="edge">
+<title>proc~engine_step&#45;&gt;proc~ocean_dyn_step</title>
+<path fill="none" stroke="#00ffff" d="M363.52,-26.92C371.22,-25.64 379.5,-24.27 387.74,-22.9"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="388.11,-26.38 397.4,-21.29 386.97,-19.48 388.11,-26.38"/>
+</g>
+<!-- proc~ocean_dyn_step&#45;&gt;proc~run_stage -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge5" class="edge">
+<title>proc~ocean_dyn_step&#45;&gt;proc~run_stage</title>
+<path fill="none" stroke="#00ffff" d="M496.29,-12.8C513.79,-12.68 533.48,-12.55 550.5,-12.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="550.31,-15.93 560.29,-12.36 550.26,-8.93 550.31,-15.93"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node7" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node7"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-66.27 140.52,-66.27 140.52,-42 251.04,-42 251.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge6" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M251.49,-45.11C259.46,-43.79 267.62,-42.45 275.45,-41.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.85,-44.64 285.15,-39.55 274.71,-37.73 275.85,-44.64"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node8" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node8"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-24.27 148.02,-24.27 148.02,0 243.54,0 243.54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge7" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step</title>
+<path fill="none" stroke="#ff0000" d="M243.81,-19.89C254.21,-21.61 265.25,-23.43 275.7,-25.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="274.82,-28.56 285.26,-26.73 275.96,-21.65 274.82,-28.56"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_node9" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_slopes_compute_impl~~CalledByGraph_node9"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-66.27 0,-66.27 0,-42 104.52,-42 104.52,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~ocean_slopes_compute_impl~~CalledByGraph_edge9" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-54.13C112.59,-54.13 120.78,-54.13 128.88,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-57.64 138.71,-54.14 128.71,-50.64 128.71,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_slopes_compute_implCalledByGraph = svgPanZoom('#prococean_slopes_compute_implCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o_c1"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o_c1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o_e"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o_e</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_slopes_compute_impl</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                        </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">t_htr</span><span class="p">,</span><span class="w"> </span><span class="n">s_htr</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Flat-impl: explicit-shape dummies for the prognostic arrays so</span>
+<span class="w">      </span><span class="c">!! NVHPC doesn't descriptor-walk per launch.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_slopes_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">slopes</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">o_e</span><span class="p">,</span><span class="w"> </span><span class="n">o_c1</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">h_layer</span><span class="p">(</span><span class="n">slopes</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">t_htr</span><span class="p">(</span><span class="n">slopes</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">s_htr</span><span class="p">(</span><span class="n">slopes</span><span class="p">%</span><span class="n">nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">ny_total</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">nz_ml</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dt</span>
+
+<span class="w">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">nz_ml</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span><span class="w"> </span><span class="o">/=</span><span class="w"> </span><span class="n">nz</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="w">      </span><span class="c">! Call scratch: `e_int (nx,ny,nz+1)` then `fill_c1 (nx,ny,nz)` in the field pool.</span>
+<span class="w">      </span><span class="n">o_e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">o_c1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span><span class="o">*</span><span class="n">ny</span><span class="o">*</span><span class="p">(</span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">field_pool_acquire</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span><span class="o">*</span><span class="n">ny</span><span class="o">*</span><span class="p">(</span><span class="mi">2</span><span class="o">*</span><span class="n">nz</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">,</span><span class="w"> </span><span class="s2">"slopes"</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! (1) Vert-fill T/S into the scratch (massless layers diffused).</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_slopes_vert_fill_ts</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">t_htr</span><span class="p">,</span><span class="w"> </span><span class="n">s_htr</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">slopes</span><span class="p">%</span><span class="n">kd_smooth</span><span class="p">,</span><span class="w"> </span><span class="n">dt</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">slopes</span><span class="p">%</span><span class="n">t_fill</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">s_fill</span><span class="p">,</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">o_c1</span><span class="p">))</span>
+
+<span class="w">      </span><span class="c">! (2) Geopotential interface heights: bed at -D, then Σ h_layer.</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_slopes_build_e</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">bathy</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">o_e</span><span class="p">))</span>
+
+<span class="w">      </span><span class="c">! (3) u-face slopes + N².</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_slopes_pass_x</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">min_dz_for_n2</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">t_fill</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">s_fill</span><span class="p">,</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">o_e</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">metrics</span><span class="p">%</span><span class="n">idxCu</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">wet_u</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">slope_x</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">n2_u</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! (4) v-face slopes + N².</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_slopes_pass_y</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">rho0</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">min_dz_for_n2</span><span class="p">,</span><span class="w"> </span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">t_fill</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">s_fill</span><span class="p">,</span><span class="w"> </span><span class="n">fld_pool</span><span class="p">(</span><span class="n">o_e</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">metrics</span><span class="p">%</span><span class="n">idyCv</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">wet_v</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                               </span><span class="n">slopes</span><span class="p">%</span><span class="n">slope_y</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">n2_v</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! (5) z-level closed faces: a slope / N² exists only at an interface STRICTLY INSIDE the</span>
+<span class="w">      </span><span class="c">! face's open column (layers `ka = K` above and `kb = K-1` below both open there).</span>
+<span class="w">      </span><span class="c">! Elsewhere the stencil pairs a live cell with a filler (whose T/S is vert-fill's invention),</span>
+<span class="w">      </span><span class="c">! so the value is meaningless; zeroing it lets GM's open-column recurrence, its `gm_src` and</span>
+<span class="w">      </span><span class="c">! VarMix's SN read only real water.  Assigned, not multiplied, so no non-finite value survives</span>
+<span class="w">      </span><span class="c">! behind a 0 mask.  Host-gated: knob off =&gt; not taken, byte-identical.  (This routine</span>
+<span class="w">      </span><span class="c">! launches no `do concurrent`, so the escaping-array cost of a gated call has nothing to</span>
+<span class="w">      </span><span class="c">! pessimise.)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">metrics</span><span class="p">%</span><span class="n">use_closed_faces</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">ocean_slopes_mask_open_column</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">%</span><span class="n">open_u</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">metrics</span><span class="p">%</span><span class="n">open_v</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">slope_x</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">slopes</span><span class="p">%</span><span class="n">slope_y</span><span class="p">,</span><span class="w"> </span><span class="n">slopes</span><span class="p">%</span><span class="n">n2_u</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                            </span><span class="n">slopes</span><span class="p">%</span><span class="n">n2_v</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      call </span><span class="n">field_pool_release</span><span class="p">(</span><span class="s2">"slopes"</span><span class="p">)</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_slopes_compute_impl</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

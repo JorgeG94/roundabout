@@ -1,0 +1,1260 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ice_transport_seam.F90 &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ice_transport_seam.F90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for source files.">163 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ice_transport_seam.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">rdb_ice_transport_seam.F90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ice_transport_seam.html">rdb_ice_transport_seam</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/rdb_ice_transport_seam.f90.html#src">rdb_ice_transport_seam.F90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      <p>Seam hooks of the CICE-port sea-ice transport: the rank-uniform reductions and the
+paired fluxes of the tripolar fold (roundabout-original, no upstream ancestry).</p>
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">This file depends on</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_transport_seamf90EfferentGraph" width="314pt" height="74pt"
+ viewBox="0.00 0.00 314.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 70.27)">
+<title>sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 309.79,-70.27 309.79,4 -4,4"/>
+<!-- sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_transport_seam.f90</title>
+<polygon fill="none" stroke="black" points="305.79,-45.27 144.27,-45.27 144.27,-21 305.79,-21 305.79,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="225.03" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_transport_seam.F90</text>
+</g>
+<!-- sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_node2" class="node">
+<title>sourcefile~rdb_constants.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_node2"><a xlink:href="../sourcefile/rdb_constants.f90.html" xlink:title="rdb_constants.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="108.27,-66.27 0,-66.27 0,-42 108.27,-42 108.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam.f90&#45;&gt;sourcefile~rdb_constants.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_transport_seam.f90&#45;&gt;sourcefile~rdb_constants.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M144.03,-43.08C135.9,-44.09 127.71,-45.11 119.77,-46.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="119.34,-42.63 109.85,-47.33 120.2,-49.57 119.34,-42.63"/>
+</g>
+<!-- sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_node3" class="node">
+<title>sourcefile~rdb_efp.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_node3"><a xlink:href="../sourcefile/rdb_efp.f90.html" xlink:title="rdb_efp.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="91.39,-24.27 16.88,-24.27 16.88,0 91.39,0 91.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.13" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam.f90&#45;&gt;sourcefile~rdb_efp.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~EfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_transport_seam.f90&#45;&gt;sourcefile~rdb_efp.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M144.03,-23.19C130.06,-21.45 115.93,-19.69 103.17,-18.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="103.74,-14.65 93.38,-16.89 102.88,-21.6 103.74,-14.65"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#EfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="EfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilerdb_ice_transport_seamf90AfferentGraph" width="641pt" height="186pt"
+ viewBox="0.00 0.00 641.00 186.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph" class="graph" transform="scale(0.288448 0.288448) rotate(0) translate(4 641.96)">
+<title>sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-641.96 2218.24,-641.96 2218.24,4 -4,4"/>
+<!-- sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~rdb_ice_transport_seam.f90</title>
+<polygon fill="none" stroke="black" points="161.52,-349.96 0,-349.96 0,-325.69 161.52,-325.69 161.52,-349.96"/>
+<text xml:space="preserve" text-anchor="middle" x="80.76" y="-334.23" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ice_transport_seam.F90</text>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~rdb_ice_cice_hooks.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/rdb_ice_cice_hooks.f90.html" xlink:title="rdb_ice_cice_hooks.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1272.39,-389.96 1135.62,-389.96 1135.62,-365.69 1272.39,-365.69 1272.39,-389.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.01" y="-374.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M623.95,-377.83C434.54,-367.15 386.04,-380.03 197.52,-358.83 183.21,-357.22 167.99,-354.9 153.46,-352.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="154.46,-349.01 144,-350.71 153.23,-355.9 154.46,-349.01"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~rdb_ice_step_cice.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/rdb_ice_step_cice.f90.html" xlink:title="rdb_ice_step_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="688.83,-309.96 561.06,-309.96 561.06,-285.69 688.83,-285.69 688.83,-309.96"/>
+<text xml:space="preserve" text-anchor="middle" x="624.95" y="-294.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_step_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1135.41,-382.83C1052.92,-387.79 909.38,-392.7 787.47,-377.83"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M785.47,-377.83C733.95,-370.38 681.34,-338.25 651.27,-317.05"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="653.35,-314.23 643.19,-311.21 649.25,-319.9 653.35,-314.23"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~rdb_ice_transport_cice.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/rdb_ice_transport_cice.f90.html" xlink:title="rdb_ice_transport_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="525.06,-349.96 371.04,-349.96 371.04,-325.69 525.06,-325.69 525.06,-349.96"/>
+<text xml:space="preserve" text-anchor="middle" x="448.05" y="-334.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M785.47,-377.83C715.3,-367.68 696.73,-381.82 625.95,-377.83"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M623.95,-377.83C580.59,-375.39 532.59,-363.74 497.86,-353.64"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="499.1,-350.36 488.52,-350.86 497.11,-357.07 499.1,-350.36"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/rdb_ice_transport_seam_comm.f90.html" xlink:title="rdb_ice_transport_seam_comm.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1084.62,-311.96 884.1,-311.96 884.1,-287.69 1084.62,-287.69 1084.62,-311.96"/>
+<text xml:space="preserve" text-anchor="middle" x="984.36" y="-296.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_transport_seam_comm.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1161.35,-365.23C1148.26,-361.12 1133.79,-356.43 1120.62,-351.83 1089,-340.77 1053.68,-327.15 1027.06,-316.62"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="1028.58,-313.46 1018,-313.02 1026,-319.96 1028.58,-313.46"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~rdb_ocean_state.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/rdb_ocean_state.f90.html" xlink:title="rdb_ocean_state.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1045.25,-233.96 923.48,-233.96 923.48,-209.69 1045.25,-209.69 1045.25,-233.96"/>
+<text xml:space="preserve" text-anchor="middle" x="984.36" y="-218.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~rdb_ice_cice_hooks.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1142.82,-365.21C1134.79,-361.77 1127.11,-357.4 1120.62,-351.83 1093.17,-328.27 1109.38,-305.2 1084.62,-278.83 1068.9,-262.08 1047.14,-248.84 1027.99,-239.35"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1029.59,-236.23 1019.05,-235.11 1026.59,-242.55 1029.59,-236.23"/>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~rdb_ice_ledger_terms.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/rdb_ice_ledger_terms.f90.html" xlink:title="rdb_ice_ledger_terms.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="522.44,-269.96 373.67,-269.96 373.67,-245.69 522.44,-245.69 522.44,-269.96"/>
+<text xml:space="preserve" text-anchor="middle" x="448.05" y="-254.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_ledger_terms.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~rdb_ice_ledger_terms.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M397.75,-270.42C361.8,-279.2 311.78,-290.6 267.28,-297.83"/>
+</g>
+<!-- sourcefile~rdb_ice_remap_flux.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~rdb_ice_remap_flux.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/rdb_ice_remap_flux.f90.html" xlink:title="rdb_ice_remap_flux.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="335.04,-349.96 197.52,-349.96 197.52,-325.69 335.04,-325.69 335.04,-349.96"/>
+<text xml:space="preserve" text-anchor="middle" x="266.28" y="-334.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_remap_flux.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_remap_flux.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~rdb_ice_remap_flux.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M197.2,-337.83C189.37,-337.83 181.29,-337.83 173.21,-337.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="173.33,-334.33 163.33,-337.83 173.33,-341.33 173.33,-334.33"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M560.64,-291.74C488.95,-286.26 368.89,-281.33 267.28,-297.83"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M569.09,-285.28C552,-281.37 532.97,-277.02 515.19,-272.95"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="516.02,-269.55 505.49,-270.74 514.46,-276.38 516.02,-269.55"/>
+</g>
+<!-- sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~rdb_ice_step_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M569.09,-310.37C552,-314.28 532.97,-318.64 515.19,-322.7"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="514.46,-319.28 505.49,-324.92 516.02,-326.1 514.46,-319.28"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~rdb_ice_transport_cice.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M406.93,-325.25C362.52,-311.98 293.71,-293.54 267.28,-297.83"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_cice.f90&#45;&gt;sourcefile~rdb_ice_remap_flux.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~rdb_ice_transport_cice.f90&#45;&gt;sourcefile~rdb_ice_remap_flux.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M370.55,-337.83C362.72,-337.83 354.75,-337.83 346.88,-337.83"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="346.97,-334.33 336.97,-337.83 346.97,-341.33 346.97,-334.33"/>
+</g>
+<!-- sourcefile~rdb_ice_transport_seam_comm.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~rdb_ice_transport_seam_comm.f90&#45;&gt;sourcefile~rdb_ice_transport_seam.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M951.41,-287.21C924.36,-277.13 884.31,-263.6 848.1,-256.83 639.5,-217.83 575.8,-181.1 371.04,-236.83 319.42,-250.88 320.02,-288.9 267.28,-297.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M265.28,-297.83C224.64,-304.56 179.42,-314.39 144.04,-322.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="143.32,-319.19 134.39,-324.88 144.92,-326.01 143.32,-319.19"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~rdb_ice_cice_run.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/rdb_ice_cice_run.f90.html" xlink:title="rdb_ice_cice_run.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="848.1,-289.96 724.83,-289.96 724.83,-265.69 848.1,-265.69 848.1,-289.96"/>
+<text xml:space="preserve" text-anchor="middle" x="786.47" y="-274.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_run.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_ledger_terms.f90</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M724.54,-274.21C671.27,-271.04 593.35,-266.41 533.96,-262.88"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="534.42,-259.4 524.23,-262.3 534,-266.39 534.42,-259.4"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_step_cice.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M724.7,-285.45C716.8,-286.44 708.64,-287.46 700.55,-288.47"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="700.18,-284.99 690.69,-289.71 701.05,-291.94 700.18,-284.99"/>
+</g>
+<!-- sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~rdb_ice_cice_run.f90&#45;&gt;sourcefile~rdb_ice_transport_cice.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M761.98,-290.33C742.85,-299.88 714.85,-312.46 688.83,-318.83 639.38,-330.94 582.65,-335.82 536.78,-337.62"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="536.75,-334.12 526.88,-337.96 536.99,-341.11 536.75,-334.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~rdb_ocean_console.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/rdb_ocean_console.f90.html" xlink:title="rdb_ocean_console.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2062.1,-389.96 1925.33,-389.96 1925.33,-365.69 2062.1,-365.69 2062.1,-389.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1993.71" y="-374.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1924.86,-373.07C1813.83,-366.3 1586.55,-356.7 1395.4,-375.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~rdb_ocean_engine.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/rdb_ocean_engine.f90.html" xlink:title="rdb_ocean_engine.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1869.08,-309.96 1736.81,-309.96 1736.81,-285.69 1869.08,-285.69 1869.08,-309.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-294.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~rdb_ocean_console.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1945.37,-365.24C1937.22,-362.7 1928.9,-359.87 1921.2,-356.83 1891.42,-345.07 1859.01,-328.45 1835.83,-315.85"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1837.64,-312.85 1827.19,-311.1 1834.27,-318.98 1837.64,-312.85"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_cice_hooks.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1592.05,-299.83C1498.4,-303.1 1488.63,-366.5 1395.4,-375.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1393.4,-375.83C1357.58,-379.41 1317.74,-380.29 1283.95,-380.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1284.29,-376.62 1274.26,-380.03 1284.23,-383.62 1284.29,-376.62"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ice_transport_seam_comm.f90</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M1203.01,-299.83C1168.43,-296.78 1130.64,-295.92 1096.4,-296.07"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="1096.42,-292.57 1086.44,-296.15 1096.47,-299.57 1096.42,-292.57"/>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1592.05,-299.83C1420.13,-305.84 1376.36,-314.92 1205.01,-299.83"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1203.01,-299.83C1134.71,-292.57 1060.48,-260.17 1018.76,-239.48"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1020.48,-236.43 1009.98,-235.05 1017.33,-242.68 1020.48,-236.43"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node17" class="node">
+<title>sourcefile~rdb_ocean_diag_derived.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node17"><a xlink:href="../sourcefile/rdb_ocean_diag_derived.f90.html" xlink:title="rdb_ocean_diag_derived.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1675.31,-233.96 1510.79,-233.96 1510.79,-209.69 1675.31,-209.69 1675.31,-233.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1593.05" y="-218.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge45" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1767.61,-285.28C1732.4,-272.41 1677.47,-252.33 1638.85,-238.21"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1640.44,-235.06 1629.85,-234.92 1638.04,-241.64 1640.44,-235.06"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node18" class="node">
+<title>sourcefile~rdb_ocean_diag_fills.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node18"><a xlink:href="../sourcefile/rdb_ocean_diag_fills.f90.html" xlink:title="rdb_ocean_diag_fills.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1465.41,-271.96 1323.39,-271.96 1323.39,-247.69 1465.41,-247.69 1465.41,-271.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1394.4" y="-256.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge48" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1736.38,-297.61C1695.45,-297.68 1641.66,-298.16 1594.05,-299.83"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1592.05,-299.83C1539.96,-301.65 1481.61,-287.68 1442.09,-275.76"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1443.25,-272.46 1432.66,-272.83 1441.17,-279.14 1443.25,-272.46"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node20" class="node">
+<title>sourcefile~rdb_ocean_ic_inject.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node20"><a xlink:href="../sourcefile/rdb_ocean_ic_inject.f90.html" xlink:title="rdb_ocean_ic_inject.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1662.56,-153.96 1523.54,-153.96 1523.54,-129.69 1662.56,-129.69 1662.56,-153.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1593.05" y="-138.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge51" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1787.92,-285.34C1766.34,-266.32 1723.42,-229.32 1684.68,-200.83 1665.12,-186.44 1642.19,-171.53 1624.29,-160.3"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1626.28,-157.42 1615.94,-155.1 1622.58,-163.36 1626.28,-157.42"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node22" class="node">
+<title>sourcefile~rdb_ocean_setup.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node22"><a xlink:href="../sourcefile/rdb_ocean_setup.f90.html" xlink:title="rdb_ocean_setup.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1655.43,-490.96 1530.66,-490.96 1530.66,-466.69 1655.43,-466.69 1655.43,-490.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1593.05" y="-475.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge54" class="edge">
+<title>sourcefile~rdb_ocean_engine.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1787.65,-310.27C1752.27,-341.07 1660.32,-421.12 1617.12,-458.74"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1614.82,-456.1 1609.58,-465.31 1619.42,-461.38 1614.82,-456.1"/>
+</g>
+<!-- sourcefile~rdb_driver.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~rdb_driver.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/rdb_driver.f90.html" xlink:title="rdb_driver.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2201.87,-347.96 2114.59,-347.96 2114.59,-323.69 2201.87,-323.69 2201.87,-347.96"/>
+<text xml:space="preserve" text-anchor="middle" x="2158.23" y="-332.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_console.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M2114.1,-346.97C2095.86,-351.69 2074.3,-357.26 2054.56,-362.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="2053.77,-358.95 2044.96,-364.84 2055.52,-365.73 2053.77,-358.95"/>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M2114.45,-324.45C2099.31,-320.83 2082.1,-317.16 2066.22,-314.83 2004.18,-305.72 1933.17,-301.49 1880.7,-299.53"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1881.09,-296.04 1870.97,-299.19 1880.84,-303.04 1881.09,-296.04"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node15" class="node">
+<title>sourcefile~rdb_restart_schedule.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node15"><a xlink:href="../sourcefile/rdb_restart_schedule.f90.html" xlink:title="rdb_restart_schedule.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2066.22,-347.96 1921.2,-347.96 1921.2,-323.69 2066.22,-323.69 2066.22,-347.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1993.71" y="-332.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge41" class="edge">
+<title>sourcefile~rdb_driver.f90&#45;&gt;sourcefile~rdb_restart_schedule.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M2114.1,-335.83C2102.94,-335.83 2090.54,-335.83 2078.08,-335.83"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="2078.16,-332.33 2068.16,-335.83 2078.16,-339.33 2078.16,-332.33"/>
+</g>
+<!-- sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~rdb_handle.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/rdb_handle.f90.html" xlink:title="rdb_handle.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2040.72,-229.96 1946.7,-229.96 1946.7,-205.69 2040.72,-205.69 2040.72,-229.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1993.71" y="-214.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1956.47,-230.34C1945.11,-234.45 1932.56,-239.16 1921.2,-243.83 1893.64,-255.16 1863.08,-269.29 1840.07,-280.25"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1838.62,-277.06 1831.11,-284.54 1841.64,-283.37 1838.62,-277.06"/>
+</g>
+<!-- sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~rdb_handle.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1946.35,-213.44C1825.42,-202.23 1502.38,-174.02 1395.4,-181.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~rdb_ocean_api.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/rdb_ocean_api.f90.html" xlink:title="rdb_ocean_api.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="2214.24,-229.96 2102.22,-229.96 2102.22,-205.69 2214.24,-205.69 2214.24,-229.96"/>
+<text xml:space="preserve" text-anchor="middle" x="2158.23" y="-214.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1992.71,-257.83C1951.43,-264.98 1905.43,-274.69 1869.17,-282.75"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1868.72,-279.27 1859.73,-284.86 1870.25,-286.1 1868.72,-279.27"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_handle.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M2101.75,-217.83C2085.85,-217.83 2068.47,-217.83 2052.43,-217.83"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="2052.54,-214.33 2042.54,-217.83 2052.54,-221.33 2052.54,-214.33"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node16" class="node">
+<title>sourcefile~rdb_ocean_balance_velocity.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node16"><a xlink:href="../sourcefile/rdb_ocean_balance_velocity.f90.html" xlink:title="rdb_ocean_balance_velocity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1684.68,-73.96 1501.41,-73.96 1501.41,-49.69 1684.68,-49.69 1684.68,-73.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1593.05" y="-58.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge42" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M2129.4,-205.27C2097.55,-191.47 2043.46,-169.82 1994.71,-158.83"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1992.71,-158.83C1942.98,-147.61 1934.27,-132.66 1885.2,-118.83 1820.48,-100.58 1746.05,-86.13 1688.65,-76.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1689.34,-72.9 1678.9,-74.69 1688.18,-79.8 1689.34,-72.9"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge44" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_derived.f90</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M1801.94,-179.83C1749.25,-182.97 1690.38,-195.77 1648.77,-206.41"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="1648.04,-202.99 1639.24,-208.9 1649.8,-209.76 1648.04,-202.99"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge46" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M2113.44,-230.37C2080.92,-239.25 2035.37,-250.79 1994.71,-257.83"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1992.71,-257.83C1896.24,-274.53 1617.14,-267.68 1477.29,-262.94"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1477.46,-259.44 1467.35,-262.6 1477.22,-266.44 1477.46,-259.44"/>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge50" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1992.71,-158.83C1910.36,-140.26 1888.21,-174.8 1803.94,-179.83"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1801.94,-179.83C1774.53,-181.46 1708.1,-168.2 1657.65,-156.89"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1658.51,-153.5 1647.98,-154.7 1656.96,-160.33 1658.51,-153.5"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node21" class="node">
+<title>sourcefile~rdb_ocean_reinit.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node21"><a xlink:href="../sourcefile/rdb_ocean_reinit.f90.html" xlink:title="rdb_ocean_reinit.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1864.2,-151.96 1741.68,-151.96 1741.68,-127.69 1864.2,-127.69 1864.2,-151.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-136.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge53" class="edge">
+<title>sourcefile~rdb_ocean_api.f90&#45;&gt;sourcefile~rdb_ocean_reinit.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1992.71,-158.83C1954.58,-150.23 1911.25,-145.52 1875.72,-142.94"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1876.2,-139.47 1865.98,-142.28 1875.72,-146.45 1876.2,-139.47"/>
+</g>
+<!-- sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~rdb_ocean_state.f90&#45;&gt;sourcefile~rdb_ice_cice_run.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M939.4,-234.4C910.76,-242.58 873.18,-253.33 842.56,-262.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="841.73,-258.68 833.07,-264.79 843.65,-265.41 841.73,-258.68"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_engine.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M1930.11,-323.23C1913.39,-319.86 1895.15,-316.19 1877.88,-312.71"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="1878.67,-309.3 1868.17,-310.76 1877.28,-316.16 1878.67,-309.3"/>
+</g>
+<!-- sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge40" class="edge">
+<title>sourcefile~rdb_restart_schedule.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1920.96,-338.59C1739.48,-345.22 1271.76,-359.89 1205.01,-337.83"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1203.01,-337.83C1166.97,-325.35 1153.58,-333.02 1120.62,-313.83 1101.34,-302.6 1102.43,-292.27 1084.62,-278.83 1064.85,-263.92 1040.81,-250.02 1021.34,-239.68"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1023.16,-236.68 1012.68,-235.16 1019.93,-242.89 1023.16,-236.68"/>
+</g>
+<!-- sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~rdb_ocean_balance_velocity.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1558.57,-49.27C1477.96,-21.22 1268.79,38.39 1120.62,-36.83 1052.99,-71.16 1011.08,-156.95 994.08,-198.52"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="990.83,-197.22 990.42,-207.81 997.35,-199.79 990.83,-197.22"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1544.27,-209.26C1495.73,-197.01 1423.76,-180.4 1395.4,-181.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge47" class="edge">
+<title>sourcefile~rdb_ocean_diag_derived.f90&#45;&gt;sourcefile~rdb_ocean_diag_fills.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M1526.84,-234.43C1509.25,-237.83 1490.05,-241.54 1471.91,-245.04"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="1471.41,-241.58 1462.25,-246.91 1472.73,-248.45 1471.41,-241.58"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1323.17,-257.23C1267.99,-254.75 1189.26,-250.28 1120.62,-242.83 1099.79,-240.57 1077.26,-237.37 1056.68,-234.16"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1057.39,-230.72 1046.96,-232.61 1056.29,-237.64 1057.39,-230.72"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node19" class="node">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node19"><a xlink:href="../sourcefile/rdb_ocean_diag_ice_cice.f90.html" xlink:title="rdb_ocean_diag_ice_cice.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1287.39,-233.96 1120.62,-233.96 1120.62,-209.69 1287.39,-209.69 1287.39,-233.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.01" y="-218.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge49" class="edge">
+<title>sourcefile~rdb_ocean_diag_fills.f90&#45;&gt;sourcefile~rdb_ocean_diag_ice_cice.f90</title>
+<path fill="none" stroke="#33ff00" stroke-dasharray="5,2" d="M1330.93,-247.23C1314.23,-243.86 1296.04,-240.19 1278.79,-236.71"/>
+<polygon fill="#33ff00" stroke="#33ff00" points="1279.61,-233.31 1269.11,-234.76 1278.22,-240.17 1279.61,-233.31"/>
+</g>
+<!-- sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~rdb_ocean_diag_ice_cice.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1120.41,-221.83C1099.51,-221.83 1077.23,-221.83 1056.92,-221.83"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1057.05,-218.33 1047.05,-221.83 1057.05,-225.33 1057.05,-218.33"/>
+</g>
+<!-- sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~rdb_ocean_ic_inject.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1549.17,-154.43C1509.65,-165.12 1449.16,-179.13 1395.4,-181.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1741.31,-128.1C1723.17,-125.11 1703.18,-122.32 1684.68,-120.83 1603.49,-114.29 1580.1,-99.8 1501.41,-120.83 1448.89,-134.86 1449.69,-179.1 1395.4,-181.83"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1393.4,-181.83C1271.98,-186.9 1241.39,-187.27 1120.62,-200.83 1099.8,-203.17 1077.27,-206.38 1056.69,-209.6"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1056.3,-206.12 1046.97,-211.14 1057.4,-213.03 1056.3,-206.12"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge43" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_balance_velocity.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1754.1,-127.29C1742.86,-123.6 1731.13,-119.1 1720.68,-113.83 1703.06,-104.93 1702.43,-96.46 1684.68,-87.83 1676.92,-84.05 1668.5,-80.73 1660.04,-77.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1661.37,-74.59 1650.78,-74.86 1659.23,-81.25 1661.37,-74.59"/>
+</g>
+<!-- sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge52" class="edge">
+<title>sourcefile~rdb_ocean_reinit.f90&#45;&gt;sourcefile~rdb_ocean_ic_inject.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M1741.25,-140.41C1720.33,-140.61 1696.56,-140.84 1674.32,-141.06"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="1674.33,-137.56 1664.36,-141.15 1674.4,-144.56 1674.33,-137.56"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~rdb_ocean_setup.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1564.84,-466.28C1512.19,-442.36 1392.32,-389.72 1287.39,-356.83 1251.53,-345.59 1240.41,-350.41 1205.01,-337.83"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node23" class="node">
+<title>sourcefile~rdb_ocean_state_restart.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node23"><a xlink:href="../sourcefile/rdb_ocean_state_restart.f90.html" xlink:title="rdb_ocean_state_restart.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1284.77,-153.96 1123.25,-153.96 1123.25,-129.69 1284.77,-129.69 1284.77,-153.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.01" y="-138.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge37" class="edge">
+<title>sourcefile~rdb_ocean_state_restart.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1160.89,-154.46C1147.91,-158.53 1133.62,-163.19 1120.62,-167.83 1088.28,-179.37 1052.19,-193.86 1025.43,-204.92"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1024.23,-201.63 1016.33,-208.7 1026.91,-208.1 1024.23,-201.63"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node24" class="node">
+<title>sourcefile~rdb_ocean_state_seed.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node24"><a xlink:href="../sourcefile/rdb_ocean_state_seed.f90.html" xlink:title="rdb_ocean_state_seed.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1280.27,-111.96 1127.75,-111.96 1127.75,-87.69 1280.27,-87.69 1280.27,-111.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.01" y="-96.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge38" class="edge">
+<title>sourcefile~rdb_ocean_state_seed.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1142.19,-112.42C1134.77,-114.8 1127.41,-117.58 1120.62,-120.83 1076.34,-141.97 1032.12,-178.66 1006.82,-201.52"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1004.51,-198.89 999.51,-208.24 1009.24,-204.05 1004.51,-198.89"/>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node25" class="node">
+<title>sourcefile~rdb_ocean_state_topo.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node25"><a xlink:href="../sourcefile/rdb_ocean_state_topo.f90.html" xlink:title="rdb_ocean_state_topo.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1279.14,-69.96 1128.87,-69.96 1128.87,-45.69 1279.14,-45.69 1279.14,-69.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1204.01" y="-54.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge39" class="edge">
+<title>sourcefile~rdb_ocean_state_topo.f90&#45;&gt;sourcefile~rdb_ocean_state.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1138.6,-70.41C1132.33,-72.76 1126.22,-75.54 1120.62,-78.83 1067.45,-110.08 1022.03,-168.33 999.85,-199.99"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="997.11,-197.79 994.34,-208.02 1002.89,-201.75 997.11,-197.79"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node26" class="node">
+<title>sourcefile~rdb_ocean_setup_bc.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node26"><a xlink:href="../sourcefile/rdb_ocean_setup_bc.f90.html" xlink:title="rdb_ocean_setup_bc.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1874.33,-511.96 1731.56,-511.96 1731.56,-487.69 1874.33,-487.69 1874.33,-511.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-496.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge55" class="edge">
+<title>sourcefile~rdb_ocean_setup_bc.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1731.27,-492.69C1710.61,-490.6 1687.99,-488.32 1667.18,-486.22"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1667.64,-482.74 1657.34,-485.22 1666.93,-489.71 1667.64,-482.74"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node27" class="node">
+<title>sourcefile~rdb_ocean_setup_bt.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node27"><a xlink:href="../sourcefile/rdb_ocean_setup_bt.f90.html" xlink:title="rdb_ocean_setup_bt.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1873.2,-469.96 1732.68,-469.96 1732.68,-445.69 1873.2,-445.69 1873.2,-469.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-454.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge56" class="edge">
+<title>sourcefile~rdb_ocean_setup_bt.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1732.42,-464.85C1711.41,-466.97 1688.28,-469.31 1667.05,-471.45"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1666.91,-467.95 1657.32,-472.44 1667.62,-474.91 1666.91,-467.95"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node28" class="node">
+<title>sourcefile~rdb_ocean_setup_cavity.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node28"><a xlink:href="../sourcefile/rdb_ocean_setup_cavity.f90.html" xlink:title="rdb_ocean_setup_cavity.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1882.95,-427.96 1722.93,-427.96 1722.93,-403.69 1882.95,-403.69 1882.95,-427.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-412.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge57" class="edge">
+<title>sourcefile~rdb_ocean_setup_cavity.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1751.08,-428.41C1740.97,-431.07 1730.46,-433.95 1720.68,-436.83 1694.02,-444.68 1664.53,-454.4 1640.72,-462.51"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1639.63,-459.19 1631.3,-465.74 1641.89,-465.81 1639.63,-459.19"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node29" class="node">
+<title>sourcefile~rdb_ocean_setup_grid.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node29"><a xlink:href="../sourcefile/rdb_ocean_setup_grid.f90.html" xlink:title="rdb_ocean_setup_grid.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1878.45,-637.96 1727.43,-637.96 1727.43,-613.69 1878.45,-613.69 1878.45,-637.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-622.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge58" class="edge">
+<title>sourcefile~rdb_ocean_setup_grid.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1739.36,-613.32C1732.86,-610.95 1726.5,-608.15 1720.68,-604.83 1673.43,-577.91 1631.5,-528.76 1609.77,-500.46"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1612.67,-498.49 1603.86,-492.6 1607.07,-502.69 1612.67,-498.49"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node30" class="node">
+<title>sourcefile~rdb_ocean_setup_lateral.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node30"><a xlink:href="../sourcefile/rdb_ocean_setup_lateral.f90.html" xlink:title="rdb_ocean_setup_lateral.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1885.2,-595.96 1720.68,-595.96 1720.68,-571.69 1885.2,-571.69 1885.2,-595.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-580.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge59" class="edge">
+<title>sourcefile~rdb_ocean_setup_lateral.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1743.43,-571.22C1735.64,-568.82 1727.87,-566.03 1720.68,-562.83 1682.18,-545.67 1642.4,-517.2 1617.94,-498.23"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1620.26,-495.6 1610.24,-492.16 1615.93,-501.1 1620.26,-495.6"/>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node31" class="node">
+<title>sourcefile~rdb_ocean_setup_vmix.f90</title>
+<g id="a_sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_node31"><a xlink:href="../sourcefile/rdb_ocean_setup_vmix.f90.html" xlink:title="rdb_ocean_setup_vmix.F90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1880.7,-553.96 1725.18,-553.96 1725.18,-529.69 1880.7,-529.69 1880.7,-553.96"/>
+<text xml:space="preserve" text-anchor="middle" x="1802.94" y="-538.23" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix.F90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90 -->
+<g id="sourcefile~~rdb_ice_transport_seam.f90~~AfferentGraph_edge60" class="edge">
+<title>sourcefile~rdb_ocean_setup_vmix.f90&#45;&gt;sourcefile~rdb_ocean_setup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M1751.08,-529.25C1740.97,-526.59 1730.46,-523.71 1720.68,-520.83 1694.02,-512.97 1664.53,-503.25 1640.72,-495.14"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="1641.89,-491.85 1631.3,-491.92 1639.63,-498.47 1641.89,-491.85"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilerdb_ice_transport_seamf90AfferentGraph = svgPanZoom('#sourcefilerdb_ice_transport_seamf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!! Seam hooks of the CICE-port sea-ice transport: the rank-uniform reductions and the</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!! paired fluxes of the tripolar fold (roundabout-original, no upstream ancestry).</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="k">module </span><span class="n">rdb_ice_transport_seam</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="w">   </span><span class="c">!! Everything the incremental-remapping transport needs from the domain decomposition and the north fold</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="w">   </span><span class="c">!! that is NOT a halo of its input. The transport lives in the standalone ice library, which may not use MPI,</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="w">   </span><span class="c">!! so the collectives and the distributed fold exchange are PROCEDURE POINTERS bound by the main library</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">   </span><span class="c">!! (`rdb_ice_transport_seam_comm`).</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="w">   </span><span class="c">!! **Rank-uniform decisions.** A step that stops (CFL, non-finite value, negative area, geometry or</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">   </span><span class="c">!! reconstruction input error, conservation failure) must stop on EVERY rank. Each decision point therefore</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">   </span><span class="c">!! sums its local counts over the ranks first (`seam_sum`), so `res%n_*` and `res%ierr` are GLOBAL and identical</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">   </span><span class="c">!! on every rank; the cell error word `ice_err` stays per cell. The remap clip record `res%ledger` is a plain</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">   </span><span class="c">!! sum over this rank's owned cells (a diagnostic). Configuration refusals (`TRANSPORT_CFG_*`) depend on the tile</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">   </span><span class="c">!! shape, so decompositions whose tiles differ must be refused at configure; the land mask is checked and reduced.</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">   </span><span class="c">!! **The fold seam.** On a tripolar grid the north face of row `je` at column `i` and at its mirror column</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">   </span><span class="c">!! `i' = ni + 1 - i` are ONE face seen from two sides. Each side computes its flux from its own rotated</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">   </span><span class="c">!! neighbourhood, so they agree to round-off, not bitwise. After the flux integrals and before the update the</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">   </span><span class="c">!! fold-row fluxes are PAIRED as the ocean pairs its duplicated v-face: the east half is authoritative, the west</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">   </span><span class="c">!! half takes its negated mirror, and a self-conjugate column (odd `ni`) carries no flux. Content then leaves one</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">   </span><span class="c">!! cell and enters the other in the same bits, whatever the decomposition (`px &gt; 1` uses `pair_fold_dist`).</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">   </span><span class="k">use</span><span class="p">,</span><span class="w"> </span><span class="k">intrinsic</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iso_fortran_env</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">int32</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_constants</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">   </span><span class="k">use </span><span class="n">rdb_efp</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">efp_t</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">   </span><span class="k">implicit none</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="k">   private</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a>
+<a id="ln-26" name="ln-26" href="#ln-26"></a><span class="k">   public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">transport_seam_t</span>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam_sum</span><span class="p">,</span><span class="w"> </span><span class="n">seam_sum_efp</span><span class="p">,</span><span class="w"> </span><span class="n">seam_pair_fold_flux</span><span class="p">,</span><span class="w"> </span><span class="n">seam_sum_int</span><span class="p">,</span><span class="w"> </span><span class="n">seam_sum_one</span><span class="p">,</span><span class="w"> </span><span class="n">seam_or_bits</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam_sum_iface</span><span class="p">,</span><span class="w"> </span><span class="n">seam_sum_efp_iface</span><span class="p">,</span><span class="w"> </span><span class="n">seam_pair_fold_iface</span><span class="p">,</span><span class="w"> </span><span class="n">seam_min_iface</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">   </span><span class="k">public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam_min_one</span><span class="p">,</span><span class="w"> </span><span class="n">seam_all_true</span><span class="p">,</span><span class="w"> </span><span class="n">seam_max_one</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a>
+<a id="ln-31" name="ln-31" href="#ln-31"></a><span class="w">   </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ERR_WORD_BITS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">32</span>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="w">      </span><span class="c">!! Bits of the 32-bit error word.</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">   </span><span class="k">abstract interface</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="k">      subroutine </span><span class="n">seam_sum_iface</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">         </span><span class="c">!! In-place sum of `n` integers over the ranks (collective).</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">         </span><span class="k">import</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">int64</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">         </span><span class="k">implicit none</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="k">         </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">         </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">seam_sum_iface</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">      </span><span class="k">subroutine </span><span class="n">seam_min_iface</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">         </span><span class="c">!! In-place minimum of one integer over the ranks (collective).</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">         </span><span class="k">implicit none</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="k">         </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">seam_min_iface</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">      </span><span class="k">subroutine </span><span class="n">seam_sum_efp_iface</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">)</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">         </span><span class="c">!! In-place, order-invariant sum of `n` EFP values over the ranks (collective).</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">         </span><span class="k">import</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">efp_t</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a><span class="w">         </span><span class="k">implicit none</span>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="k">         </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">         </span><span class="k">type</span><span class="p">(</span><span class="n">efp_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">list</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">seam_sum_efp_iface</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">      </span><span class="k">subroutine </span><span class="n">seam_pair_fold_iface</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">with_tracers</span><span class="p">,</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">)</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">         </span><span class="c">!! Pair the fold-row north fluxes across a split north rank row (collective over it).</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">         </span><span class="k">import</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wp</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">         </span><span class="k">implicit none</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="k">         </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">         </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">with_tracers</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">         </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">),</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">)</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">      </span><span class="k">end subroutine </span><span class="n">seam_pair_fold_iface</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">   </span><span class="k">end interface</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a>
+<a id="ln-67" name="ln-67" href="#ln-67"></a><span class="k">   type</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">transport_seam_t</span>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">      </span><span class="c">!! What the transport's caller tells it about the decomposition (default: one rank, no fold).</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">multirank</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a><span class="w">         </span><span class="c">!! More than one rank: the decisions are reduced through `sum_i8` / `sum_efp`.</span>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">         </span><span class="c">!! This rank holds the tripolar fold row (`bc%north_fold`, rank-local).</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">fold_dist</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">         </span><span class="c">!! The fold row is split east-west (`px &gt; 1`): `pair_fold_dist` does the pairing.</span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pair_fold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-76" name="ln-76" href="#ln-76"></a><span class="w">         </span><span class="c">!! `.false.` leaves the fold-row fluxes UNPAIRED.  A diagnostic switch for the tests'</span>
+<a id="ln-77" name="ln-77" href="#ln-77"></a><span class="w">         </span><span class="c">!! negative control; the model never clears it.</span>
+<a id="ln-78" name="ln-78" href="#ln-78"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pair_tracers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<a id="ln-79" name="ln-79" href="#ln-79"></a><span class="w">         </span><span class="c">!! `.false.` pairs the area flux only (diagnostic switch of the tests' negative control).</span>
+<a id="ln-80" name="ln-80" href="#ln-80"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nbatch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<a id="ln-81" name="ln-81" href="#ln-81"></a><span class="w">         </span><span class="c">!! Category indices per flux batch, the MINIMUM over the ranks (0: not bound, use the local one).  The</span>
+<a id="ln-82" name="ln-82" href="#ln-82"></a><span class="w">         </span><span class="c">!! batch loop and the fold pairing are collective per batch, so every rank must run the same batches.</span>
+<a id="ln-83" name="ln-83" href="#ln-83"></a><span class="w">      </span><span class="k">procedure</span><span class="p">(</span><span class="n">seam_sum_iface</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">nopass</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sum_i8</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-84" name="ln-84" href="#ln-84"></a><span class="w">      </span><span class="k">procedure</span><span class="p">(</span><span class="n">seam_min_iface</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">nopass</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">min_i</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-85" name="ln-85" href="#ln-85"></a><span class="w">      </span><span class="k">procedure</span><span class="p">(</span><span class="n">seam_sum_efp_iface</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">nopass</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sum_efp</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-86" name="ln-86" href="#ln-86"></a><span class="w">      </span><span class="k">procedure</span><span class="p">(</span><span class="n">seam_pair_fold_iface</span><span class="p">),</span><span class="w"> </span><span class="k">pointer</span><span class="p">,</span><span class="w"> </span><span class="k">nopass</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">pair_fold_dist</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="nb">null</span><span class="p">()</span>
+<a id="ln-87" name="ln-87" href="#ln-87"></a><span class="w">   </span><span class="k">end type </span><span class="n">transport_seam_t</span>
+<a id="ln-88" name="ln-88" href="#ln-88"></a>
+<a id="ln-89" name="ln-89" href="#ln-89"></a><span class="k">contains</span>
+<a id="ln-90" name="ln-90" href="#ln-90"></a>
+<a id="ln-91" name="ln-91" href="#ln-91"></a><span class="k">   subroutine </span><span class="n">seam_sum</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-92" name="ln-92" href="#ln-92"></a><span class="w">      </span><span class="c">!! Global sum of `n` integers (no-op on one rank).  Collective on `multirank`.</span>
+<a id="ln-93" name="ln-93" href="#ln-93"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-94" name="ln-94" href="#ln-94"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-95" name="ln-95" href="#ln-95"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-96" name="ln-96" href="#ln-96"></a>
+<a id="ln-97" name="ln-97" href="#ln-97"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-98" name="ln-98" href="#ln-98"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">associated</span><span class="p">(</span><span class="n">seam</span><span class="p">%</span><span class="n">sum_i8</span><span class="p">))</span><span class="w"> </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"transport seam: multirank without a sum_i8 binding"</span>
+<a id="ln-99" name="ln-99" href="#ln-99"></a><span class="w">      </span><span class="k">call </span><span class="n">seam</span><span class="p">%</span><span class="n">sum_i8</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-100" name="ln-100" href="#ln-100"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_sum</span>
+<a id="ln-101" name="ln-101" href="#ln-101"></a>
+<a id="ln-102" name="ln-102" href="#ln-102"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_sum_int</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-103" name="ln-103" href="#ln-103"></a><span class="w">      </span><span class="c">!! Global sum of `n` default integers (counts), in place.  No-op on one rank.</span>
+<a id="ln-104" name="ln-104" href="#ln-104"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-105" name="ln-105" href="#ln-105"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-106" name="ln-106" href="#ln-106"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-107" name="ln-107" href="#ln-107"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-108" name="ln-108" href="#ln-108"></a>
+<a id="ln-109" name="ln-109" href="#ln-109"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-110" name="ln-110" href="#ln-110"></a><span class="k">      </span><span class="n">w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+<a id="ln-111" name="ln-111" href="#ln-111"></a><span class="w">      </span><span class="k">call </span><span class="n">seam_sum</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">)</span>
+<a id="ln-112" name="ln-112" href="#ln-112"></a><span class="w">      </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+<a id="ln-113" name="ln-113" href="#ln-113"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_sum_int</span>
+<a id="ln-114" name="ln-114" href="#ln-114"></a>
+<a id="ln-115" name="ln-115" href="#ln-115"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_sum_one</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-116" name="ln-116" href="#ln-116"></a><span class="w">      </span><span class="c">!! Global sum of one default integer (a count), in place.  No-op on one rank.</span>
+<a id="ln-117" name="ln-117" href="#ln-117"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-118" name="ln-118" href="#ln-118"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-119" name="ln-119" href="#ln-119"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-120" name="ln-120" href="#ln-120"></a>
+<a id="ln-121" name="ln-121" href="#ln-121"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-122" name="ln-122" href="#ln-122"></a><span class="k">      </span><span class="n">w</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-123" name="ln-123" href="#ln-123"></a><span class="w">      </span><span class="k">call </span><span class="n">seam_sum_int</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">w</span><span class="p">)</span>
+<a id="ln-124" name="ln-124" href="#ln-124"></a><span class="w">      </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">w</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-125" name="ln-125" href="#ln-125"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_sum_one</span>
+<a id="ln-126" name="ln-126" href="#ln-126"></a>
+<a id="ln-127" name="ln-127" href="#ln-127"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_or_bits</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">word</span><span class="p">)</span>
+<a id="ln-128" name="ln-128" href="#ln-128"></a><span class="w">      </span><span class="c">!! Global bitwise OR of an error word (each of its 32 bits summed over the ranks, set where</span>
+<a id="ln-129" name="ln-129" href="#ln-129"></a><span class="w">      </span><span class="c">!! any rank has it), in place.  No-op on one rank.</span>
+<a id="ln-130" name="ln-130" href="#ln-130"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-131" name="ln-131" href="#ln-131"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int32</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">word</span>
+<a id="ln-132" name="ln-132" href="#ln-132"></a><span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cnt</span><span class="p">(</span><span class="mi">0</span><span class="p">:</span><span class="n">ERR_WORD_BITS</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<a id="ln-133" name="ln-133" href="#ln-133"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">b</span>
+<a id="ln-134" name="ln-134" href="#ln-134"></a>
+<a id="ln-135" name="ln-135" href="#ln-135"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-136" name="ln-136" href="#ln-136"></a><span class="k">      do </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">ERR_WORD_BITS</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-137" name="ln-137" href="#ln-137"></a><span class="w">         </span><span class="n">cnt</span><span class="p">(</span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">merge</span><span class="p">(</span><span class="mi">1_int64</span><span class="p">,</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">,</span><span class="w"> </span><span class="nb">btest</span><span class="p">(</span><span class="n">word</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">))</span>
+<a id="ln-138" name="ln-138" href="#ln-138"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-139" name="ln-139" href="#ln-139"></a><span class="k">      call </span><span class="n">seam_sum</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">ERR_WORD_BITS</span><span class="p">,</span><span class="w"> </span><span class="n">cnt</span><span class="p">)</span>
+<a id="ln-140" name="ln-140" href="#ln-140"></a><span class="w">      </span><span class="n">word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0_int32</span>
+<a id="ln-141" name="ln-141" href="#ln-141"></a><span class="w">      </span><span class="k">do </span><span class="n">b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">ERR_WORD_BITS</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-142" name="ln-142" href="#ln-142"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cnt</span><span class="p">(</span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0_int64</span><span class="p">)</span><span class="w"> </span><span class="n">word</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">ibset</span><span class="p">(</span><span class="n">word</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<a id="ln-143" name="ln-143" href="#ln-143"></a><span class="w">      </span><span class="k">end do</span>
+<a id="ln-144" name="ln-144" href="#ln-144"></a><span class="k">   end subroutine </span><span class="n">seam_or_bits</span>
+<a id="ln-145" name="ln-145" href="#ln-145"></a>
+<a id="ln-146" name="ln-146" href="#ln-146"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_min_one</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-147" name="ln-147" href="#ln-147"></a><span class="w">      </span><span class="c">!! Global minimum of one integer, in place.  No-op on one rank.</span>
+<a id="ln-148" name="ln-148" href="#ln-148"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-149" name="ln-149" href="#ln-149"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-150" name="ln-150" href="#ln-150"></a>
+<a id="ln-151" name="ln-151" href="#ln-151"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-152" name="ln-152" href="#ln-152"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">associated</span><span class="p">(</span><span class="n">seam</span><span class="p">%</span><span class="n">min_i</span><span class="p">))</span><span class="w"> </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"transport seam: multirank without a min_i binding"</span>
+<a id="ln-153" name="ln-153" href="#ln-153"></a><span class="w">      </span><span class="k">call </span><span class="n">seam</span><span class="p">%</span><span class="n">min_i</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+<a id="ln-154" name="ln-154" href="#ln-154"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_min_one</span>
+<a id="ln-155" name="ln-155" href="#ln-155"></a>
+<a id="ln-156" name="ln-156" href="#ln-156"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_max_one</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-157" name="ln-157" href="#ln-157"></a><span class="w">      </span><span class="c">!! Global maximum of one integer, in place.  No-op on one rank.</span>
+<a id="ln-158" name="ln-158" href="#ln-158"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-159" name="ln-159" href="#ln-159"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-160" name="ln-160" href="#ln-160"></a>
+<a id="ln-161" name="ln-161" href="#ln-161"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-162" name="ln-162" href="#ln-162"></a><span class="k">      </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">v</span>
+<a id="ln-163" name="ln-163" href="#ln-163"></a><span class="w">      </span><span class="k">call </span><span class="n">seam_min_one</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-164" name="ln-164" href="#ln-164"></a><span class="w">      </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">v</span>
+<a id="ln-165" name="ln-165" href="#ln-165"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_max_one</span>
+<a id="ln-166" name="ln-166" href="#ln-166"></a>
+<a id="ln-167" name="ln-167" href="#ln-167"></a><span class="w">   </span><span class="k">function </span><span class="n">seam_all_true</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">flag</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">all_ok</span><span class="p">)</span>
+<a id="ln-168" name="ln-168" href="#ln-168"></a><span class="w">      </span><span class="c">!! `flag` on EVERY rank (collective on `multirank`): the way a rank-local condition that gates a later</span>
+<a id="ln-169" name="ln-169" href="#ln-169"></a><span class="w">      </span><span class="c">!! collective is made rank-uniform.</span>
+<a id="ln-170" name="ln-170" href="#ln-170"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-171" name="ln-171" href="#ln-171"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">flag</span>
+<a id="ln-172" name="ln-172" href="#ln-172"></a><span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">all_ok</span>
+<a id="ln-173" name="ln-173" href="#ln-173"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span>
+<a id="ln-174" name="ln-174" href="#ln-174"></a>
+<a id="ln-175" name="ln-175" href="#ln-175"></a><span class="w">      </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">merge</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">flag</span><span class="p">)</span>
+<a id="ln-176" name="ln-176" href="#ln-176"></a><span class="w">      </span><span class="k">call </span><span class="n">seam_min_one</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">)</span>
+<a id="ln-177" name="ln-177" href="#ln-177"></a><span class="w">      </span><span class="n">all_ok</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-178" name="ln-178" href="#ln-178"></a><span class="w">   </span><span class="k">end function </span><span class="n">seam_all_true</span>
+<a id="ln-179" name="ln-179" href="#ln-179"></a>
+<a id="ln-180" name="ln-180" href="#ln-180"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_sum_efp</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">)</span>
+<a id="ln-181" name="ln-181" href="#ln-181"></a><span class="w">      </span><span class="c">!! Global EFP sum of `n` values (no-op on one rank).  Collective on `multirank`.</span>
+<a id="ln-182" name="ln-182" href="#ln-182"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-183" name="ln-183" href="#ln-183"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">n</span>
+<a id="ln-184" name="ln-184" href="#ln-184"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">efp_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">list</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+<a id="ln-185" name="ln-185" href="#ln-185"></a>
+<a id="ln-186" name="ln-186" href="#ln-186"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">multirank</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-187" name="ln-187" href="#ln-187"></a><span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">associated</span><span class="p">(</span><span class="n">seam</span><span class="p">%</span><span class="n">sum_efp</span><span class="p">))</span><span class="w"> </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"transport seam: multirank without a sum_efp binding"</span>
+<a id="ln-188" name="ln-188" href="#ln-188"></a><span class="w">      </span><span class="k">call </span><span class="n">seam</span><span class="p">%</span><span class="n">sum_efp</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">list</span><span class="p">)</span>
+<a id="ln-189" name="ln-189" href="#ln-189"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">seam_sum_efp</span>
+<a id="ln-190" name="ln-190" href="#ln-190"></a>
+<a id="ln-191" name="ln-191" href="#ln-191"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">seam_pair_fold_flux</span><span class="p">(</span><span class="n">seam</span><span class="p">,</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">)</span>
+<a id="ln-192" name="ln-192" href="#ln-192"></a><span class="w">      </span><span class="c">!! Pair the fold-row north fluxes of one category batch (module docstring).  A no-op</span>
+<a id="ln-193" name="ln-193" href="#ln-193"></a><span class="w">      </span><span class="c">!! on a rank that does not hold the fold row.  `is:ie` is the owned column range, `je`</span>
+<a id="ln-194" name="ln-194" href="#ln-194"></a><span class="w">      </span><span class="c">!! the last owned row; `mflx_n(:, je, :)` is the fold-line row.</span>
+<a id="ln-195" name="ln-195" href="#ln-195"></a><span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">transport_seam_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">seam</span>
+<a id="ln-196" name="ln-196" href="#ln-196"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span>
+<a id="ln-197" name="ln-197" href="#ln-197"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">),</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">)</span>
+<a id="ln-198" name="ln-198" href="#ln-198"></a>
+<a id="ln-199" name="ln-199" href="#ln-199"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">fold</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">pair_fold</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<a id="ln-200" name="ln-200" href="#ln-200"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">seam</span><span class="p">%</span><span class="n">fold_dist</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-201" name="ln-201" href="#ln-201"></a><span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">associated</span><span class="p">(</span><span class="n">seam</span><span class="p">%</span><span class="n">pair_fold_dist</span><span class="p">))</span><span class="w"> </span><span class="k">error stop</span><span class="w"> </span><span class="s2">"transport seam: split fold without a binding"</span>
+<a id="ln-202" name="ln-202" href="#ln-202"></a><span class="w">         </span><span class="k">call </span><span class="n">seam</span><span class="p">%</span><span class="n">pair_fold_dist</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">pair_tracers</span><span class="p">,</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">)</span>
+<a id="ln-203" name="ln-203" href="#ln-203"></a><span class="w">      </span><span class="k">else</span>
+<a id="ln-204" name="ln-204" href="#ln-204"></a><span class="k">         call </span><span class="n">pair_fold_local</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">seam</span><span class="p">%</span><span class="n">pair_tracers</span><span class="p">,</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">)</span>
+<a id="ln-205" name="ln-205" href="#ln-205"></a><span class="w">      </span><span class="k">end if</span>
+<a id="ln-206" name="ln-206" href="#ln-206"></a><span class="k">   end subroutine </span><span class="n">seam_pair_fold_flux</span>
+<a id="ln-207" name="ln-207" href="#ln-207"></a>
+<a id="ln-208" name="ln-208" href="#ln-208"></a><span class="w">   </span><span class="k">subroutine </span><span class="n">pair_fold_local</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">with_tracers</span><span class="p">,</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">,</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">)</span>
+<a id="ln-209" name="ln-209" href="#ln-209"></a><span class="w">      </span><span class="c">!! `px = 1`: the whole fold row is local.  Owned column `p` (1-based) is in the west half</span>
+<a id="ln-210" name="ln-210" href="#ln-210"></a><span class="w">      </span><span class="c">!! when `p &lt; ni + 1 - p`: it takes the negated flux of its mirror, the east half is read</span>
+<a id="ln-211" name="ln-211" href="#ln-211"></a><span class="w">      </span><span class="c">!! only; the self-conjugate column carries nothing.  Two launches (area, tracers).</span>
+<a id="ln-212" name="ln-212" href="#ln-212"></a><span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="k">is</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span>
+<a id="ln-213" name="ln-213" href="#ln-213"></a><span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">with_tracers</span>
+<a id="ln-214" name="ln-214" href="#ln-214"></a><span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">mflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">),</span><span class="w"> </span><span class="n">mtflx_n</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">nb</span><span class="p">)</span>
+<a id="ln-215" name="ln-215" href="#ln-215"></a><span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">pm</span><span class="p">,</span><span class="w"> </span><span class="n">ni</span>
+<a id="ln-216" name="ln-216" href="#ln-216"></a>
+<a id="ln-217" name="ln-217" href="#ln-217"></a><span class="w">      </span><span class="n">ni</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ie</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-218" name="ln-218" href="#ln-218"></a><span class="w">      </span><span class="c">!$acc data present(mflx_n, mtflx_n)</span>
+<a id="ln-219" name="ln-219" href="#ln-219"></a><span class="w">      </span><span class="k">do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">b</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="k">is</span><span class="p">:</span><span class="n">ie</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span>
+<a id="ln-220" name="ln-220" href="#ln-220"></a><span class="w">         </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-221" name="ln-221" href="#ln-221"></a><span class="w">         </span><span class="n">pm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ni</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">p</span>
+<a id="ln-222" name="ln-222" href="#ln-222"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-223" name="ln-223" href="#ln-223"></a><span class="k">            </span><span class="n">mflx_n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">mflx_n</span><span class="p">(</span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">pm</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<a id="ln-224" name="ln-224" href="#ln-224"></a><span class="w">         </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-225" name="ln-225" href="#ln-225"></a><span class="k">            </span><span class="n">mflx_n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-226" name="ln-226" href="#ln-226"></a><span class="w">         </span><span class="k">end if</span>
+<a id="ln-227" name="ln-227" href="#ln-227"></a><span class="k">      end do</span>
+<a id="ln-228" name="ln-228" href="#ln-228"></a><span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">with_tracers</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-229" name="ln-229" href="#ln-229"></a><span class="k">      do</span><span class="w"> </span><span class="k">concurrent</span><span class="p">(</span><span class="n">b</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">nb</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="o">=</span><span class="mi">1</span><span class="p">:</span><span class="n">ntrace</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="o">=</span><span class="k">is</span><span class="p">:</span><span class="n">ie</span><span class="p">)</span><span class="w"> </span><span class="n">local</span><span class="p">(</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span>
+<a id="ln-230" name="ln-230" href="#ln-230"></a><span class="w">         </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<a id="ln-231" name="ln-231" href="#ln-231"></a><span class="w">         </span><span class="n">pm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ni</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">p</span>
+<a id="ln-232" name="ln-232" href="#ln-232"></a><span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-233" name="ln-233" href="#ln-233"></a><span class="k">            </span><span class="n">mtflx_n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">mtflx_n</span><span class="p">(</span><span class="k">is</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">pm</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span>
+<a id="ln-234" name="ln-234" href="#ln-234"></a><span class="w">         </span><span class="k">else if</span><span class="w"> </span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">pm</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<a id="ln-235" name="ln-235" href="#ln-235"></a><span class="k">            </span><span class="n">mtflx_n</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">b</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0_wp</span>
+<a id="ln-236" name="ln-236" href="#ln-236"></a><span class="w">         </span><span class="k">end if</span>
+<a id="ln-237" name="ln-237" href="#ln-237"></a><span class="k">      end do</span>
+<a id="ln-238" name="ln-238" href="#ln-238"></a><span class="k">      end if</span>
+<a id="ln-239" name="ln-239" href="#ln-239"></a><span class="w">      </span><span class="c">!$acc end data</span>
+<a id="ln-240" name="ln-240" href="#ln-240"></a><span class="w">   </span><span class="k">end subroutine </span><span class="n">pair_fold_local</span>
+<a id="ln-241" name="ln-241" href="#ln-241"></a>
+<a id="ln-242" name="ln-242" href="#ln-242"></a><span class="k">end module </span><span class="n">rdb_ice_transport_seam</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

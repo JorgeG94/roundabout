@@ -1,0 +1,639 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>decomp_split_min_width &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>decomp_split_min_width
+      <small>Function</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">12 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_decomp_split.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_decomp_split.f90.html'>rdb_decomp_split.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_decomp_split.html'>rdb_decomp_split</a></li>
+            <li class="breadcrumb-item active" aria-current="page">decomp_split_min_width</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/decomp_split_min_width.html#variable-nw~4">nw</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/decomp_split_min_width.html#src">decomp_split_min_width</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public pure function decomp_split_min_width(nx, px, x_widths) result(w)  
+</h2>
+    
+
+    <p>Narrowest tile-column width: the smallest explicit width when <code>[mpi] x_widths</code> is
+well formed for <code>px</code> tiles, else the even split&rsquo;s <code>nx/px</code> (its narrowest tile).
+Pure in its arguments (reads no installed table), so a configure-time check built on it
+is rank-invariant and also valid before <code>decomp_init</code> has run.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~756"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-px~19"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>px</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-x_widths~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>x_widths</strong>(:)</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-w~75"></span>
+          integer
+        </small>
+      </h3>
+      
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~decomp_split_min_width~~CalledByGraph Pages: 1 -->
+<svg id="procdecomp_split_min_widthCalledByGraph" width="641pt" height="129pt"
+ viewBox="0.00 0.00 641.00 129.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~decomp_split_min_width~~CalledByGraph" class="graph" transform="scale(0.812061 0.812061) rotate(0) translate(4 154.27)">
+<title>proc~~decomp_split_min_width~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-154.27 785.35,-154.27 785.35,4 -4,4"/>
+<!-- proc~decomp_split_min_width -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node1" class="node">
+<title>proc~decomp_split_min_width</title>
+<polygon fill="none" stroke="black" points="781.35,-68.27 640.08,-68.27 640.08,-44 781.35,-44 781.35,-68.27"/>
+<text xml:space="preserve" text-anchor="middle" x="710.72" y="-52.53" font-family="Helvetica,sans-Serif" font-size="10.50">decomp_split_min_width</text>
+</g>
+<!-- proc~engine_setup -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node2" class="node">
+<title>proc~engine_setup</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node2"><a xlink:href="../proc/engine_setup.html" xlink:title="engine_setup">
+<polygon fill="#d9534f" stroke="#d9534f" points="599.2,-99.27 516.43,-99.27 516.43,-75 599.2,-75 599.2,-99.27"/>
+<text xml:space="preserve" text-anchor="middle" x="557.82" y="-83.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_setup</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_setup&#45;&gt;proc~decomp_split_min_width -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_setup&#45;&gt;proc~decomp_split_min_width</title>
+<path fill="none" stroke="#ff0000" d="M599.65,-78.75C611.27,-76.36 624.27,-73.69 637.17,-71.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="637.86,-74.47 646.95,-69.03 636.45,-67.61 637.86,-74.47"/>
+</g>
+<!-- proc~validate_config -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node3" class="node">
+<title>proc~validate_config</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node3"><a xlink:href="../proc/validate_config.html" xlink:title="validate_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="604.08,-47.27 511.56,-47.27 511.56,-23 604.08,-23 604.08,-47.27"/>
+<text xml:space="preserve" text-anchor="middle" x="557.82" y="-31.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- proc~validate_config&#45;&gt;proc~decomp_split_min_width -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge2" class="edge">
+<title>proc~validate_config&#45;&gt;proc~decomp_split_min_width</title>
+<path fill="none" stroke="#ff0000" d="M604.5,-41.49C612.14,-42.56 620.25,-43.68 628.46,-44.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="627.79,-48.27 638.18,-46.18 628.76,-41.33 627.79,-48.27"/>
+</g>
+<!-- interface~validate_config -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node4" class="node">
+<title>interface~validate_config</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node4"><a xlink:href="../interface/validate_config.html" xlink:title="validate_config">
+<polygon fill="#a7506f" stroke="#a7506f" points="475.56,-27.27 383.04,-27.27 383.04,-3 475.56,-3 475.56,-27.27"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-11.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">validate_config</text>
+</a>
+</g>
+</g>
+<!-- interface~validate_config&#45;&gt;proc~validate_config -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge6" class="edge">
+<title>interface~validate_config&#45;&gt;proc~validate_config</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M475.98,-22.36C483.77,-23.59 491.95,-24.88 499.99,-26.15"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="499.29,-29.58 509.72,-27.69 500.38,-22.67 499.29,-29.58"/>
+</g>
+<!-- proc~complete_ocean_create -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node5" class="node">
+<title>proc~complete_ocean_create</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node5"><a xlink:href="../proc/complete_ocean_create.html" xlink:title="complete_ocean_create">
+<polygon fill="#d9534f" stroke="#d9534f" points="347.04,-108.27 208.02,-108.27 208.02,-84 347.04,-84 347.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">complete_ocean_create</text>
+</a>
+</g>
+</g>
+<!-- proc~complete_ocean_create&#45;&gt;proc~engine_setup -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge3" class="edge">
+<title>proc~complete_ocean_create&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M347.32,-93.91C395.93,-92.34 460.09,-90.26 504.54,-88.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="504.56,-92.33 514.44,-88.51 504.34,-85.33 504.56,-92.33"/>
+</g>
+<!-- proc~driver_validate -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node6" class="node">
+<title>proc~driver_validate</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node6"><a xlink:href="../proc/driver_validate.html" xlink:title="driver_validate">
+<polygon fill="#d9534f" stroke="#d9534f" points="474.81,-69.27 383.79,-69.27 383.79,-45 474.81,-45 474.81,-69.27"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-53.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_validate</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_validate&#45;&gt;proc~engine_setup -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge4" class="edge">
+<title>proc~driver_validate&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M475.26,-67.8C484.96,-70.1 495.29,-72.55 505.23,-74.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="504.21,-78.26 514.74,-77.16 505.82,-71.45 504.21,-78.26"/>
+</g>
+<!-- proc~setup_engine -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node7" class="node">
+<title>proc~setup_engine</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node7"><a xlink:href="../proc/setup_engine.html" xlink:title="setup_engine">
+<polygon fill="#d9534f" stroke="#d9534f" points="470.69,-150.27 387.92,-150.27 387.92,-126 470.69,-126 470.69,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="429.3" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">setup_engine</text>
+</a>
+</g>
+</g>
+<!-- proc~setup_engine&#45;&gt;proc~engine_setup -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge5" class="edge">
+<title>proc~setup_engine&#45;&gt;proc~engine_setup</title>
+<path fill="none" stroke="#ff0000" d="M461.57,-125.53C477.82,-118.98 497.87,-110.9 515.39,-103.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="516.54,-107.15 524.5,-100.16 513.92,-100.66 516.54,-107.15"/>
+</g>
+<!-- proc~build_pending_handle -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node8" class="node">
+<title>proc~build_pending_handle</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node8"><a xlink:href="../proc/build_pending_handle.html" xlink:title="build_pending_handle">
+<polygon fill="#d9534f" stroke="#d9534f" points="341.79,-27.27 213.27,-27.27 213.27,-3 341.79,-3 341.79,-27.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-11.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">build_pending_handle</text>
+</a>
+</g>
+</g>
+<!-- proc~build_pending_handle&#45;&gt;interface~validate_config -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge7" class="edge">
+<title>proc~build_pending_handle&#45;&gt;interface~validate_config</title>
+<path fill="none" stroke="#ff0000" d="M342.05,-15.13C351.79,-15.13 361.81,-15.13 371.4,-15.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="371.34,-18.64 381.34,-15.14 371.34,-11.64 371.34,-18.64"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node9" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node9"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="329.79,-150.27 225.27,-150.27 225.27,-126 329.79,-126 329.79,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="277.53" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~setup_engine -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge10" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~setup_engine</title>
+<path fill="none" stroke="#7f00ff" d="M330.07,-138.13C345.04,-138.13 361.39,-138.13 376.38,-138.13"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="376.03,-141.64 386.02,-138.14 376.02,-134.64 376.03,-141.64"/>
+</g>
+<!-- proc~rdb_ocean_create_finalize -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node10" class="node">
+<title>proc~rdb_ocean_create_finalize</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node10"><a xlink:href="../proc/rdb_ocean_create_finalize.html" xlink:title="rdb_ocean_create_finalize">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="161.14,-108.27 10.87,-108.27 10.87,-84 161.14,-84 161.14,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge8" class="edge">
+<title>proc~rdb_ocean_create_finalize&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M161.64,-96.13C172.98,-96.13 184.73,-96.13 196.19,-96.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="196.01,-99.64 206.01,-96.14 196.01,-92.64 196.01,-99.64"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node11" class="node">
+<title>proc~rdb_ocean_create_from_string</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node11"><a xlink:href="../proc/rdb_ocean_create_from_string.html" xlink:title="rdb_ocean_create_from_string">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="172.02,-66.27 0,-66.27 0,-42 172.02,-42 172.02,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_from_string</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge9" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~complete_ocean_create</title>
+<path fill="none" stroke="#7fff00" d="M143.87,-66.74C164.2,-71.24 187.32,-76.37 208.5,-81.06"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="207.71,-84.47 218.23,-83.22 209.22,-77.63 207.71,-84.47"/>
+</g>
+<!-- proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge11" class="edge">
+<title>proc~rdb_ocean_create_from_string&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M148.28,-41.53C166.01,-37.88 185.54,-33.86 203.9,-30.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.57,-33.52 213.66,-28.07 203.16,-26.66 204.57,-33.52"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node12" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node12"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="119.14,-150.27 52.87,-150.27 52.87,-126 119.14,-126 119.14,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge13" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#7fff00" d="M119.59,-138.13C145.42,-138.13 182.28,-138.13 213.78,-138.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="213.61,-141.64 223.61,-138.14 213.61,-134.64 213.61,-141.64"/>
+</g>
+<!-- proc~rdb_ocean_create_pending -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_node13" class="node">
+<title>proc~rdb_ocean_create_pending</title>
+<g id="a_proc~~decomp_split_min_width~~CalledByGraph_node13"><a xlink:href="../proc/rdb_ocean_create_pending.html" xlink:title="rdb_ocean_create_pending">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="163.77,-24.27 8.25,-24.27 8.25,0 163.77,0 163.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="86.01" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_create_pending</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle -->
+<g id="proc~~decomp_split_min_width~~CalledByGraph_edge12" class="edge">
+<title>proc~rdb_ocean_create_pending&#45;&gt;proc~build_pending_handle</title>
+<path fill="none" stroke="#ff0000" d="M164.1,-13.36C176.49,-13.55 189.31,-13.75 201.65,-13.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="201.26,-17.44 211.32,-14.1 201.37,-10.44 201.26,-17.44"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocdecomp_split_min_widthCalledByGraph = svgPanZoom('#procdecomp_split_min_widthCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nw~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nw</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">pure function </span><span class="n">decomp_split_min_width</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">px</span><span class="p">,</span><span class="w"> </span><span class="n">x_widths</span><span class="p">)</span><span class="w"> </span><span class="k">result</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Narrowest tile-column width: the smallest explicit width when `[mpi] x_widths` is</span>
+<span class="w">      </span><span class="c">!! well formed for `px` tiles, else the even split's `nx/px` (its narrowest tile).</span>
+<span class="w">      </span><span class="c">!! Pure in its arguments (reads no installed table), so a configure-time check built on it</span>
+<span class="w">      </span><span class="c">!! is rank-invariant and also valid before `decomp_init` has run.</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">px</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">x_widths</span><span class="p">(:)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nw</span>
+<span class="w">      </span><span class="n">nw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">count</span><span class="p">(</span><span class="n">x_widths</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mf">0.0_wp</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nw</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">nw</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">px</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         </span><span class="n">w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">minval</span><span class="p">(</span><span class="nb">nint</span><span class="p">(</span><span class="n">x_widths</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nw</span><span class="p">)))</span>
+<span class="w">      </span><span class="k">else</span>
+<span class="k">         </span><span class="n">w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nx</span><span class="o">/</span><span class="nb">max</span><span class="p">(</span><span class="n">px</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end function </span><span class="n">decomp_split_min_width</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

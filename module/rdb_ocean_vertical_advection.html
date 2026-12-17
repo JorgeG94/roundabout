@@ -1,0 +1,2395 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>rdb_ocean_vertical_advection &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>rdb_ocean_vertical_advection
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for modules and submodules.">185 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_vertical_advection.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_vertical_advection.f90.html'>rdb_ocean_vertical_advection.F90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">rdb_ocean_vertical_advection</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#types-0"
+         aria-expanded="false" aria-controls="types-0">
+         <h4 class="card-header bg-primary text-white">Derived Types</h4>
+      </a>
+      <div id="types-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#type-ocean_vertical_advection_t">ocean_vertical_advection_t</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#funcs-0"
+         aria-expanded="false" aria-controls="funcs-0">
+         <h4 class="card-header bg-primary text-white">Functions</h4>
+      </a>
+      <div id="funcs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vertical_advection_bytes">ocean_vertical_advection_bytes</a>
+        </div>
+      </div>
+    </div>
+
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#subs-0"
+         aria-expanded="false" aria-controls="subs-0">
+         <h4 class="card-header bg-primary text-white">Subroutines</h4>
+      </a>
+      <div id="subs-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-compute_w_from_continuity">compute_w_from_continuity</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-tracer_advect_vertical">tracer_advect_vertical</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-apply_w_to_h_layer">apply_w_to_h_layer</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-copy_h_before">copy_h_before</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_destroy">ocean_vert_adv_destroy</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_enter_data">ocean_vert_adv_enter_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_enter_data_impl">ocean_vert_adv_enter_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_exit_data">ocean_vert_adv_exit_data</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_exit_data_impl">ocean_vert_adv_exit_data_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-ocean_vert_adv_init">ocean_vert_adv_init</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-tracer_advect_vertical_one_impl">tracer_advect_vertical_one_impl</a>
+            <a class="list-group-item" href="../module/rdb_ocean_vertical_advection.html#proc-vert_adv_fp_offsets">vert_adv_fp_offsets</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      
+<br>          <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='rdb_grid.html'>rdb_grid</a></li>
+                  <li class="list-inline-item"><a href='rdb_constants.html'>rdb_constants</a></li>
+                  <li class="list-inline-item"><a href='rdb_multilayer_state.html'>rdb_multilayer_state</a></li>
+                  <li class="list-inline-item"><a href='rdb_tracer.html'>rdb_tracer</a></li>
+                  <li class="list-inline-item"><a href='rdb_field_pool.html'>rdb_field_pool</a></li>
+                  <li class="list-inline-item"><a href='http://fortranwiki.org/fortran/show/iso_fortran_env'>iso_fortran_env</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_vertical_advection~~UsesGraph Pages: 1 -->
+<svg id="modulerdb_ocean_vertical_advectionUsesGraph" width="641pt" height="231pt"
+ viewBox="0.00 0.00 641.00 231.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph" class="graph" transform="scale(0.779929 0.779929) rotate(0) translate(4 291.69)">
+<title>module~~rdb_ocean_vertical_advection~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-291.69 817.87,-291.69 817.87,4 -4,4"/>
+<!-- module~rdb_ocean_vertical_advection -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node1" class="node">
+<title>module~rdb_ocean_vertical_advection</title>
+<polygon fill="none" stroke="black" points="813.87,-135.52 643.35,-135.52 643.35,-111.25 813.87,-111.25 813.87,-135.52"/>
+<text xml:space="preserve" text-anchor="middle" x="728.61" y="-119.78" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_vertical_advection</text>
+</g>
+<!-- iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node2" class="node">
+<title>iso_fortran_env</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node2"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.04,-260.52 97.77,-260.52 97.77,-236.25 191.04,-236.25 191.04,-260.52"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-244.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge1" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M406.44,-285.38C349.77,-282.84 334.97,-277.4 278.8,-285.38"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node3" class="node">
+<title>module~rdb_constants</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node3"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="187.29,-92.52 101.52,-92.52 101.52,-68.25 187.29,-68.25 187.29,-92.52"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-76.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge2" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M716.58,-110.96C690.63,-83.01 622.28,-16.75 548.21,-5.38"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M546.21,-5.38C485.69,3.91 469.53,-1.16 408.44,-5.38"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M406.44,-5.38C326.87,-10.88 302.6,5.28 227.79,-22.38 204.89,-30.85 182.46,-47.33 166.81,-60.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.78,-57.69 159.56,-66.9 169.39,-62.96 164.78,-57.69"/>
+</g>
+<!-- module~rdb_field_pool -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node4" class="node">
+<title>module~rdb_field_pool</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node4"><a xlink:href="../module/rdb_field_pool.html" xlink:title="rdb_field_pool">
+<polygon fill="#337ab7" stroke="#337ab7" points="321.06,-215.52 234.54,-215.52 234.54,-191.25 321.06,-191.25 321.06,-215.52"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-199.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_field_pool</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_field_pool -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge3" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_field_pool</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M716.11,-135.8C676.49,-177.05 540.79,-305.81 408.44,-285.38"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M406.44,-285.38C362.26,-283.4 364.27,-249.43 327.81,-224.38 326.24,-223.3 324.6,-222.26 322.92,-221.25"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="324.75,-218.27 314.28,-216.65 321.45,-224.44 324.75,-218.27"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node5" class="node">
+<title>module~rdb_grid</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node5"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="305.68,-55.52 249.91,-55.52 249.91,-31.25 305.68,-31.25 305.68,-55.52"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-39.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge4" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M406.44,-5.38C375.3,-7.54 341.5,-17.99 316.51,-27.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="315.5,-24.03 307.44,-30.91 318.03,-30.55 315.5,-24.03"/>
+</g>
+<!-- module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node6" class="node">
+<title>module~rdb_multilayer_state</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node6"><a xlink:href="../module/rdb_multilayer_state.html" xlink:title="rdb_multilayer_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="607.35,-135.52 487.08,-135.52 487.08,-111.25 607.35,-111.25 607.35,-135.52"/>
+<text xml:space="preserve" text-anchor="middle" x="547.21" y="-119.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_multilayer_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_multilayer_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge5" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_multilayer_state</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M642.9,-123.38C634.92,-123.38 626.88,-123.38 619.04,-123.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="619.25,-119.88 609.25,-123.38 619.25,-126.88 619.25,-119.88"/>
+</g>
+<!-- module~rdb_tracer -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node7" class="node">
+<title>module~rdb_tracer</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node7"><a xlink:href="../module/rdb_tracer.html" xlink:title="rdb_tracer">
+<polygon fill="#337ab7" stroke="#337ab7" points="440.95,-95.52 373.93,-95.52 373.93,-71.25 440.95,-71.25 440.95,-95.52"/>
+<text xml:space="preserve" text-anchor="middle" x="407.44" y="-79.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_tracer</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_tracer -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge6" class="edge">
+<title>module~rdb_ocean_vertical_advection&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M546.21,-5.38C498.83,1.89 452.05,-36.96 427.06,-62.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="424.52,-60.05 420.2,-69.72 429.61,-64.85 424.52,-60.05"/>
+</g>
+<!-- pic_types -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node13" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="61.02,-92.52 0,-92.52 0,-68.25 61.02,-68.25 61.02,-92.52"/>
+<text xml:space="preserve" text-anchor="middle" x="30.51" y="-76.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge7" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M101.1,-80.38C91.79,-80.38 81.94,-80.38 72.67,-80.38"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="72.85,-76.88 62.85,-80.38 72.85,-83.88 72.85,-76.88"/>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge9" class="edge">
+<title>module~rdb_field_pool&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M240.2,-215.92C225.52,-220.95 208.4,-226.81 192.79,-232.16"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="192.02,-228.72 183.7,-235.27 194.29,-235.34 192.02,-228.72"/>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge10" class="edge">
+<title>module~rdb_field_pool&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M266.46,-190.94C243.93,-163.83 192.36,-101.82 191.79,-101.38 190.47,-100.38 189.1,-99.41 187.68,-98.48"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="189.63,-95.56 179.23,-93.57 186.12,-101.62 189.63,-95.56"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node8" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node8"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="191.79,-218.52 97.02,-218.52 97.02,-194.25 191.79,-194.25 191.79,-218.52"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-202.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge8" class="edge">
+<title>module~rdb_field_pool&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M234.14,-204.36C224.34,-204.58 213.76,-204.82 203.43,-205.06"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="203.37,-201.56 193.45,-205.29 203.53,-208.56 203.37,-201.56"/>
+</g>
+<!-- pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node12" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="177.91,-176.52 110.9,-176.52 110.9,-152.25 177.91,-152.25 177.91,-176.52"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-160.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- module~rdb_field_pool&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge11" class="edge">
+<title>module~rdb_field_pool&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M234.5,-190.83C219.92,-186.5 203.56,-181.64 188.88,-177.29"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="190.07,-173.99 179.49,-174.5 188.08,-180.7 190.07,-173.99"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge12" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M249.57,-51.05C234.76,-55.22 215.91,-60.53 198.34,-65.48"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="197.74,-62.01 189.06,-68.09 199.63,-68.75 197.74,-62.01"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge13" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M406.44,-247.38C352.69,-272.16 337.4,-277.06 278.8,-285.38"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge14" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M486.88,-123.38C462.57,-123.38 434.16,-123.38 408.44,-123.38"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M406.44,-123.38C346.99,-123.38 338.02,-88.59 278.8,-83.38"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge17" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M531.55,-110.87C513.79,-96.48 482.34,-73.44 451.08,-62.38 406.99,-46.79 352.93,-43.12 317.26,-42.65"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="317.44,-39.16 307.42,-42.61 317.41,-46.16 317.44,-39.16"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_tracer -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge19" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_tracer</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M503,-110.84C486.84,-106.15 468.49,-100.82 452.28,-96.11"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="453.48,-92.81 442.9,-93.39 451.53,-99.54 453.48,-92.81"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node9" class="node">
+<title>module~rdb_efp</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node9"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="304.8,-257.52 250.8,-257.52 250.8,-233.25 304.8,-233.25 304.8,-257.52"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-241.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_efp -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge15" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M536.81,-135.88C516.57,-161.72 466.02,-220.85 408.44,-247.38"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M406.44,-247.38C378.22,-260.39 342.61,-258.55 316.18,-254.22"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="317.06,-250.82 306.59,-252.45 315.79,-257.71 317.06,-250.82"/>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node10" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node10"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="451.08,-175.52 363.81,-175.52 363.81,-151.25 451.08,-151.25 451.08,-175.52"/>
+<text xml:space="preserve" text-anchor="middle" x="407.44" y="-159.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge16" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M503,-135.93C490.18,-139.65 475.97,-143.78 462.55,-147.68"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="461.59,-144.31 452.96,-150.46 463.54,-151.03 461.59,-144.31"/>
+</g>
+<!-- module~rdb_mem_report -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node11" class="node">
+<title>module~rdb_mem_report</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsesGraph_node11"><a xlink:href="../module/rdb_mem_report.html" xlink:title="rdb_mem_report">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.81,-135.52 227.79,-135.52 227.79,-111.25 327.81,-111.25 327.81,-135.52"/>
+<text xml:space="preserve" text-anchor="middle" x="277.8" y="-119.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_mem_report</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge18" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M406.44,-123.38C384.66,-123.38 360.79,-123.38 339.64,-123.38"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="339.72,-119.88 329.72,-123.38 339.72,-126.88 339.72,-119.88"/>
+</g>
+<!-- module~rdb_multilayer_state&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge20" class="edge">
+<title>module~rdb_multilayer_state&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M406.44,-123.38C346.99,-123.38 338.06,-158.62 278.8,-163.38"/>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M276.8,-163.38C247.81,-165.72 215.11,-165.97 189.59,-165.64"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="189.97,-162.15 179.92,-165.48 189.86,-169.15 189.97,-162.15"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge21" class="edge">
+<title>module~rdb_tracer&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M378.56,-95.94C372.98,-99.57 367.66,-104.04 363.81,-109.38 321.96,-167.47 374.65,-212.24 327.81,-266.38 312.53,-284.05 301.93,-282.1 278.8,-285.38"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M276.8,-285.38C242.57,-290.25 204.68,-277.55 178.42,-265.73"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="180.17,-262.69 169.63,-261.58 177.18,-269.02 180.17,-262.69"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge22" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M373.58,-84.96C347.76,-85.82 310.92,-86.21 278.8,-83.38"/>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M276.8,-83.38C251.21,-81.13 222.72,-80.28 198.82,-80.03"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="199.03,-76.53 189.01,-79.97 198.99,-83.53 199.03,-76.53"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_grid -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge23" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M373.57,-73.08C356.2,-67.64 334.79,-60.93 316.72,-55.27"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="318,-52 307.41,-52.35 315.9,-58.68 318,-52"/>
+</g>
+<!-- module~rdb_tracer&#45;&gt;module~rdb_mem_report -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge24" class="edge">
+<title>module~rdb_tracer&#45;&gt;module~rdb_mem_report</title>
+<path fill="none" stroke="#ff00ff" stroke-dasharray="5,2" d="M373.57,-93.68C360.14,-97.89 344.29,-102.86 329.44,-107.51"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="328.79,-104.05 320.3,-110.38 330.88,-110.73 328.79,-104.05"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge26" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M250.53,-245.98C236.77,-246.3 219.37,-246.69 202.69,-247.08"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="202.75,-243.57 192.83,-247.3 202.91,-250.57 202.75,-243.57"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge25" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M250.53,-237.58C235.7,-233.19 216.63,-227.52 198.81,-222.24"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="199.96,-218.93 189.38,-219.44 197.97,-225.64 199.96,-218.93"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge27" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ffff00" stroke-dasharray="5,2" d="M250.54,-236.52C242.85,-233.3 234.67,-229.24 227.79,-224.38 208.52,-210.77 210.92,-199.19 191.79,-185.38 190.45,-184.41 189.05,-183.47 187.62,-182.56"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="189.52,-179.62 179.1,-177.75 186.08,-185.71 189.52,-179.62"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge28" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M363.54,-161.67C338.74,-161.11 306.96,-161.12 278.8,-163.38"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;iso_fortran_env -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge29" class="edge">
+<title>module~rdb_mem_report&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M266.22,-135.99C256.24,-147.9 240.92,-166.28 227.79,-182.38 211.61,-202.24 212.01,-211.67 191.79,-227.38 190.65,-228.27 189.47,-229.13 188.25,-229.96"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="186.57,-226.88 179.76,-235 190.15,-232.9 186.57,-226.88"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;module~rdb_constants -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge30" class="edge">
+<title>module~rdb_mem_report&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M238.44,-110.83C224.68,-106.33 208.97,-101.19 194.43,-96.43"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="195.61,-93.13 185.02,-93.35 193.44,-99.79 195.61,-93.13"/>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_logger -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge31" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M236.66,-135.91C221.6,-140.61 204.42,-145.97 189.05,-150.76"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="188.19,-147.37 179.69,-153.69 190.28,-154.05 188.19,-147.37"/>
+</g>
+<!-- pic_strings -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_node14" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="178.29,-134.52 110.52,-134.52 110.52,-110.25 178.29,-110.25 178.29,-134.52"/>
+<text xml:space="preserve" text-anchor="middle" x="144.41" y="-118.78" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- module~rdb_mem_report&#45;&gt;pic_strings -->
+<g id="module~~rdb_ocean_vertical_advection~~UsesGraph_edge32" class="edge">
+<title>module~rdb_mem_report&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M227.5,-123.01C215.14,-122.91 201.95,-122.81 189.84,-122.72"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="190.17,-119.22 180.14,-122.65 190.11,-126.22 190.17,-119.22"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_vertical_advectionUsesGraph = svgPanZoom('#modulerdb_ocean_vertical_advectionUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: module~~rdb_ocean_vertical_advection~~UsedByGraph Pages: 1 -->
+<svg id="modulerdb_ocean_vertical_advectionUsedByGraph" width="641pt" height="339pt"
+ viewBox="0.00 0.00 641.00 339.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph" class="graph" transform="scale(0.448666 0.448666) rotate(0) translate(4 751.86)">
+<title>module~~rdb_ocean_vertical_advection~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-751.86 1424.68,-751.86 1424.68,4 -4,4"/>
+<!-- module~rdb_ocean_vertical_advection -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node1" class="node">
+<title>module~rdb_ocean_vertical_advection</title>
+<polygon fill="none" stroke="black" points="170.52,-266.27 0,-266.27 0,-242 170.52,-242 170.52,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="85.26" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50">rdb_ocean_vertical_advection</text>
+</g>
+<!-- module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node2" class="node">
+<title>module~rdb_ocean_dyn</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node2"><a xlink:href="../module/rdb_ocean_dyn.html" xlink:title="rdb_ocean_dyn">
+<polygon fill="#337ab7" stroke="#337ab7" points="299.04,-286.27 206.52,-286.27 206.52,-262 299.04,-262 299.04,-286.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-270.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_dyn</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vertical_advection -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge1" class="edge">
+<title>module~rdb_ocean_dyn&#45;&gt;module~rdb_ocean_vertical_advection</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M206.11,-268.62C198.55,-267.7 190.46,-266.73 182.19,-265.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.69,-262.26 172.34,-264.54 181.85,-269.21 182.69,-262.26"/>
+</g>
+<!-- module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node3" class="node">
+<title>module~rdb_ocean_state</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node3"><a xlink:href="../module/rdb_ocean_state.html" xlink:title="rdb_ocean_state">
+<polygon fill="#337ab7" stroke="#337ab7" points="434.31,-246.27 335.04,-246.27 335.04,-222 434.31,-222 434.31,-246.27"/>
+<text xml:space="preserve" text-anchor="middle" x="384.68" y="-230.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vertical_advection -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge2" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_vertical_advection</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M334.56,-237.44C293.3,-240.21 233.11,-244.26 182.32,-247.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.22,-244.17 172.48,-248.34 182.69,-251.16 182.22,-244.17"/>
+</g>
+<!-- module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge7" class="edge">
+<title>module~rdb_ocean_state&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M342.93,-246.68C330.96,-250.37 317.71,-254.45 305.17,-258.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="304.35,-254.9 295.83,-261.19 306.41,-261.59 304.35,-254.9"/>
+</g>
+<!-- module~rdb_handle -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node4" class="node">
+<title>module~rdb_handle</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node4"><a xlink:href="../module/rdb_handle.html" xlink:title="rdb_handle">
+<polygon fill="#337ab7" stroke="#337ab7" points="1269.66,-306.27 1198.14,-306.27 1198.14,-282 1269.66,-282 1269.66,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1233.9" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_handle</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge9" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1197.99,-284.63C1179.85,-280.17 1157.22,-275.35 1136.64,-273.13 1036.39,-262.33 1010.24,-277.81 910.74,-294.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M908.74,-294.13C824.92,-305.76 807.09,-329.66 722.59,-334.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M720.59,-334.13C641.97,-338.3 617.38,-361.2 543.45,-334.13"/>
+</g>
+<!-- module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node12" class="node">
+<title>module~rdb_ocean_engine</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node12"><a xlink:href="../module/rdb_ocean_engine.html" xlink:title="rdb_ocean_engine">
+<polygon fill="#337ab7" stroke="#337ab7" points="1136.64,-306.27 1026.87,-306.27 1026.87,-282 1136.64,-282 1136.64,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1081.76" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_engine</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_handle&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge36" class="edge">
+<title>module~rdb_handle&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1197.7,-294.13C1182.91,-294.13 1165.21,-294.13 1148.19,-294.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1148.65,-290.64 1138.65,-294.14 1148.65,-297.64 1148.65,-290.64"/>
+</g>
+<!-- module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node5" class="node">
+<title>module~rdb_ice_cice_hooks</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node5"><a xlink:href="../module/rdb_ice_cice_hooks.html" xlink:title="rdb_ice_cice_hooks">
+<polygon fill="#337ab7" stroke="#337ab7" points="966.87,-346.27 852.6,-346.27 852.6,-322 966.87,-322 966.87,-346.27"/>
+<text xml:space="preserve" text-anchor="middle" x="909.74" y="-330.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_cice_hooks</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge10" class="edge">
+<title>module~rdb_ice_cice_hooks&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M852.49,-332.59C815.54,-331.95 766.16,-331.83 722.59,-334.13"/>
+</g>
+<!-- module~rdb_ocean_api -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node6" class="node">
+<title>module~rdb_ocean_api</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node6"><a xlink:href="../module/rdb_ocean_api.html" xlink:title="rdb_ocean_api">
+<polygon fill="#337ab7" stroke="#337ab7" points="1420.68,-335.27 1331.16,-335.27 1331.16,-311 1420.68,-311 1420.68,-335.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1375.92" y="-319.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_api</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge3" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1357.12,-335.67C1341.52,-346.04 1317.85,-360.29 1295.16,-368.13 1021.25,-462.89 935.17,-412.21 650.58,-467.13 569.8,-482.72 550.29,-489.9 470.31,-509.13 432.63,-518.2 417.69,-551.98 385.68,-530.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M383.68,-530.13C304.2,-470.73 269.78,-348.9 258.4,-297.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="261.85,-297.04 256.36,-287.98 255,-298.49 261.85,-297.04"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_handle -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge23" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_handle</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1331,-314.04C1314.97,-310.72 1296.81,-306.96 1280.63,-303.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="1281.77,-300.27 1271.27,-301.67 1280.35,-307.12 1281.77,-300.27"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node7" class="node">
+<title>module~rdb_ocean_balance_velocity</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node7"><a xlink:href="../module/rdb_ocean_balance_velocity.html" xlink:title="rdb_ocean_balance_velocity">
+<polygon fill="#337ab7" stroke="#337ab7" points="990.87,-24.27 828.6,-24.27 828.6,0 990.87,0 990.87,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="909.74" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_balance_velocity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge26" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1365.71,-310.7C1345.42,-284.39 1293.96,-223.23 1234.9,-196.13"/>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1232.9,-196.13C1116.14,-142.56 1106.76,-93.55 990.87,-38.14 983.43,-34.58 975.38,-31.33 967.35,-28.42"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="968.5,-25.11 957.91,-25.16 966.22,-31.73 968.5,-25.11"/>
+</g>
+<!-- module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node9" class="node">
+<title>module~rdb_ocean_diag_derived</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node9"><a xlink:href="../module/rdb_ocean_diag_derived.html" xlink:title="rdb_ocean_diag_derived">
+<polygon fill="#337ab7" stroke="#337ab7" points="980.75,-228.27 838.73,-228.27 838.73,-204 980.75,-204 980.75,-228.27"/>
+<text xml:space="preserve" text-anchor="middle" x="909.74" y="-212.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_derived</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge29" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1080.76,-216.13C1052.02,-217.96 1020.49,-218.39 992.47,-218.23"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="992.65,-214.73 982.62,-218.15 992.59,-221.73 992.65,-214.73"/>
+</g>
+<!-- module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node10" class="node">
+<title>module~rdb_ocean_diag_fills</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node10"><a xlink:href="../module/rdb_ocean_diag_fills.html" xlink:title="rdb_ocean_diag_fills">
+<polygon fill="#337ab7" stroke="#337ab7" points="781.35,-306.27 661.83,-306.27 661.83,-282 781.35,-282 781.35,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_fills</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge31" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1080.76,-216.13C1071.07,-216.75 920.39,-255.14 910.74,-256.13"/>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M908.74,-256.13C865.77,-260.56 818.05,-270.4 781.69,-278.96"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="781.17,-275.48 772.26,-281.21 782.8,-282.29 781.17,-275.48"/>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge37" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1347.92,-335.73C1319.8,-347.29 1274.42,-361.57 1234.9,-354.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1232.9,-354.13C1190.89,-346.23 1145.72,-326.49 1116.03,-311.8"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1117.67,-308.71 1107.17,-307.33 1114.52,-314.96 1117.67,-308.71"/>
+</g>
+<!-- module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node13" class="node">
+<title>module~rdb_ocean_ic_inject</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node13"><a xlink:href="../module/rdb_ocean_ic_inject.html" xlink:title="rdb_ocean_ic_inject">
+<polygon fill="#337ab7" stroke="#337ab7" points="968,-186.27 851.48,-186.27 851.48,-162 968,-162 968,-186.27"/>
+<text xml:space="preserve" text-anchor="middle" x="909.74" y="-170.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_ic_inject</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge40" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1232.9,-196.13C1171.71,-168.06 1149.94,-211.87 1082.76,-216.13"/>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1080.76,-216.13C1075,-216.5 1016.27,-201.66 969.42,-189.52"/>
+<polygon fill="#009fff" stroke="#009fff" points="970.44,-186.17 959.88,-187.04 968.68,-192.94 970.44,-186.17"/>
+</g>
+<!-- module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node14" class="node">
+<title>module~rdb_ocean_reinit</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node14"><a xlink:href="../module/rdb_ocean_reinit.html" xlink:title="rdb_ocean_reinit">
+<polygon fill="#337ab7" stroke="#337ab7" points="1131.77,-188.27 1031.75,-188.27 1031.75,-164 1131.77,-164 1131.77,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1081.76" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_reinit</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge43" class="edge">
+<title>module~rdb_ocean_api&#45;&gt;module~rdb_ocean_reinit</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M1232.9,-196.13C1205.17,-183.41 1171.74,-178.11 1143.47,-176.12"/>
+<polygon fill="#003fff" stroke="#003fff" points="1143.8,-172.64 1133.61,-175.56 1143.4,-179.62 1143.8,-172.64"/>
+</g>
+<!-- module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge11" class="edge">
+<title>module~rdb_ocean_balance_velocity&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M868.2,-24.74C830.83,-35.42 773.59,-49.43 722.59,-52.14"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M720.59,-52.14C609.19,-58.04 563.39,-9.64 470.31,-71.14 421.31,-103.51 399.01,-173.67 390.35,-210.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="386.96,-209.6 388.24,-220.12 393.8,-211.1 386.96,-209.6"/>
+</g>
+<!-- module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node8" class="node">
+<title>module~rdb_ocean_console</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node8"><a xlink:href="../module/rdb_ocean_console.html" xlink:title="rdb_ocean_console">
+<polygon fill="#337ab7" stroke="#337ab7" points="1291.04,-464.27 1176.77,-464.27 1176.77,-440 1291.04,-440 1291.04,-464.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1233.9" y="-448.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_console</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge4" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1080.76,-700.13C1003.97,-710.13 988.05,-733.88 910.74,-738.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M908.74,-738.13C826.13,-742.68 804.04,-723.64 722.59,-738.13"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge24" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1184.31,-464.71C1180.06,-467.06 1176.08,-469.84 1172.64,-473.13 1094.33,-548.25 1190.36,-686.12 1082.76,-700.13"/>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1080.76,-700.13C1043.05,-705.05 947.03,-438.43 918.71,-357.27"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="922.05,-356.23 915.47,-347.93 915.44,-358.52 922.05,-356.23"/>
+</g>
+<!-- module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge38" class="edge">
+<title>module~rdb_ocean_console&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1221.12,-439.74C1195.35,-412.62 1133.78,-347.83 1102.19,-314.58"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1104.95,-312.41 1095.52,-307.57 1099.88,-317.23 1104.95,-312.41"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge12" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M838.37,-221.96C778.81,-226.58 691.17,-232.66 614.58,-235.13 550.49,-237.2 534.43,-235.51 470.31,-235.13 462.42,-235.09 454.12,-235.02 445.92,-234.93"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="446.01,-231.43 435.97,-234.83 445.93,-238.43 446.01,-231.43"/>
+</g>
+<!-- module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge32" class="edge">
+<title>module~rdb_ocean_diag_derived&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M861.56,-228.74C850.48,-232.43 838.9,-236.91 828.6,-242.13 811,-251.07 810.01,-258.84 792.6,-268.13 786.37,-271.46 779.62,-274.55 772.86,-277.35"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="771.72,-274.04 763.7,-280.95 774.28,-280.55 771.72,-274.04"/>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge13" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M685.64,-306.72C641.78,-321.7 569.2,-343.56 543.45,-334.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M541.45,-334.13C510.71,-322.89 498.83,-331.17 470.31,-315.13 443.14,-299.86 418.16,-273.83 402.49,-255.41"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="405.22,-253.22 396.15,-247.74 399.82,-257.67 405.22,-253.22"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node11" class="node">
+<title>module~rdb_ocean_diag_ice_cice</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node11"><a xlink:href="../module/rdb_ocean_diag_ice_cice.html" xlink:title="rdb_ocean_diag_ice_cice">
+<polygon fill="#337ab7" stroke="#337ab7" points="614.58,-306.27 470.31,-306.27 470.31,-282 614.58,-282 614.58,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="542.45" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_diag_ice_cice</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge34" class="edge">
+<title>module~rdb_ocean_diag_fills&#45;&gt;module~rdb_ocean_diag_ice_cice</title>
+<path fill="none" stroke="#00ff9f" stroke-dasharray="5,2" d="M661.6,-294.13C650.24,-294.13 638.14,-294.13 626.18,-294.13"/>
+<polygon fill="#00ff9f" stroke="#00ff9f" points="626.31,-290.64 616.31,-294.14 626.31,-297.64 626.31,-290.64"/>
+</g>
+<!-- module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge14" class="edge">
+<title>module~rdb_ocean_diag_ice_cice&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M506.27,-281.53C494.78,-277.34 481.97,-272.61 470.31,-268.13 456.08,-262.68 440.58,-256.52 426.78,-250.95"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="428.13,-247.72 417.54,-247.21 425.5,-254.21 428.13,-247.72"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge5" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M908.74,-374.13C779.65,-471.66 910.36,-608.2 792.6,-719.13 769.13,-741.24 754.83,-737.89 722.59,-738.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M720.59,-738.13C579.4,-739.23 417.76,-547.89 385.68,-530.13"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge15" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1026.41,-289.68C992.85,-288.02 949.04,-287.85 910.74,-294.13"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge25" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ice_cice_hooks</title>
+<path fill="none" stroke="#ff5f00" stroke-dasharray="5,2" d="M1027.43,-306.68C1010.89,-310.57 992.49,-314.9 975.27,-318.95"/>
+<polygon fill="#ff5f00" stroke="#ff5f00" points="974.57,-315.52 965.64,-321.22 976.18,-322.33 974.57,-315.52"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge30" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_derived</title>
+<path fill="none" stroke="#1fff00" stroke-dasharray="5,2" d="M1061.74,-281.55C1043.96,-270.17 1016.4,-253.51 990.87,-242.13 982.89,-238.58 974.26,-235.26 965.73,-232.27"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="967.06,-229.03 956.47,-229.15 964.82,-235.66 967.06,-229.03"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge33" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_diag_fills</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M1051.31,-281.56C1017.68,-268.6 960.83,-250.98 910.74,-256.13"/>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge41" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1070.19,-281.73C1048.6,-256.49 1000.65,-201.06 990.87,-195.13 987.1,-192.85 983.09,-190.81 978.95,-189"/>
+<polygon fill="#009fff" stroke="#009fff" points="980.43,-185.82 969.84,-185.46 977.9,-192.34 980.43,-185.82"/>
+</g>
+<!-- module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node15" class="node">
+<title>module~rdb_ocean_setup</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node15"><a xlink:href="../module/rdb_ocean_setup.html" xlink:title="rdb_ocean_setup">
+<polygon fill="#337ab7" stroke="#337ab7" points="593.58,-542.27 491.31,-542.27 491.31,-518 593.58,-518 593.58,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="542.45" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge44" class="edge">
+<title>module~rdb_ocean_engine&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" stroke-dasharray="5,2" d="M1066.17,-306.53C1049.16,-320.36 1019.7,-342.45 990.87,-355.13 957.37,-369.88 940.93,-353.45 910.74,-374.13"/>
+<path fill="none" stroke="#1f00ff" stroke-dasharray="5,2" d="M908.74,-374.13C808.13,-443.06 760.99,-415.34 650.58,-467.13 622.88,-480.13 593,-498.06 571.85,-511.47"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="570.02,-508.48 563.49,-516.83 573.8,-514.38 570.02,-508.48"/>
+</g>
+<!-- module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge16" class="edge">
+<title>module~rdb_ocean_ic_inject&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M851.27,-169.31C766.46,-163.83 603.46,-159.53 470.31,-193.13 451.09,-197.99 431.07,-207.46 415.32,-216.07"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="413.94,-212.84 406.96,-220.81 417.39,-218.93 413.94,-212.84"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge17" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1061.73,-163.56C1009.54,-130.4 858.87,-43.68 722.59,-52.14"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge27" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_balance_velocity</title>
+<path fill="none" stroke="#dfff00" stroke-dasharray="5,2" d="M1044.31,-163.59C1037.83,-160.05 1031.64,-155.62 1026.87,-150.13 992.55,-110.69 1027.79,-75.16 990.87,-38.14 987.91,-35.16 984.6,-32.53 981.07,-30.2"/>
+<polygon fill="#dfff00" stroke="#dfff00" points="983.02,-27.28 972.58,-25.45 979.59,-33.39 983.02,-27.28"/>
+</g>
+<!-- module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge42" class="edge">
+<title>module~rdb_ocean_reinit&#45;&gt;module~rdb_ocean_ic_inject</title>
+<path fill="none" stroke="#009fff" stroke-dasharray="5,2" d="M1031.58,-175.56C1015.33,-175.37 996.94,-175.15 979.5,-174.94"/>
+<polygon fill="#009fff" stroke="#009fff" points="979.76,-171.45 969.72,-174.83 979.67,-178.45 979.76,-171.45"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge6" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M490.99,-542.03C458.88,-546.85 417.5,-547.74 385.68,-530.13"/>
+</g>
+<!-- module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge18" class="edge">
+<title>module~rdb_ocean_setup&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M534.95,-517.79C511.15,-472.57 428.48,-315.48 397.51,-256.63"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="400.66,-255.09 392.9,-247.87 394.46,-258.35 400.66,-255.09"/>
+</g>
+<!-- module~rdb_ocean_state_restart -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node16" class="node">
+<title>module~rdb_ocean_state_restart</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node16"><a xlink:href="../module/rdb_ocean_state_restart.html" xlink:title="rdb_ocean_state_restart">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="611.96,-226.27 472.94,-226.27 472.94,-202 611.96,-202 611.96,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="542.45" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_restart</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge20" class="edge">
+<title>module~rdb_ocean_state_restart&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M472.67,-222.97C463.71,-224.12 454.6,-225.29 445.8,-226.42"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="445.43,-222.93 435.96,-227.68 446.33,-229.88 445.43,-222.93"/>
+</g>
+<!-- module~rdb_ocean_state_seed -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node17" class="node">
+<title>module~rdb_ocean_state_seed</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node17"><a xlink:href="../module/rdb_ocean_state_seed.html" xlink:title="rdb_ocean_state_seed">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="607.46,-146.27 477.44,-146.27 477.44,-122 607.46,-122 607.46,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="542.45" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_seed</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge21" class="edge">
+<title>module~rdb_ocean_state_seed&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M499.27,-146.65C489.45,-150.34 479.25,-154.84 470.31,-160.13 445.42,-174.87 420.99,-197.33 404.83,-213.65"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="402.67,-210.84 398.22,-220.46 407.7,-215.72 402.67,-210.84"/>
+</g>
+<!-- module~rdb_ocean_state_topo -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node18" class="node">
+<title>module~rdb_ocean_state_topo</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node18"><a xlink:href="../module/rdb_ocean_state_topo.html" xlink:title="rdb_ocean_state_topo">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="606.71,-104.27 478.19,-104.27 478.19,-80 606.71,-80 606.71,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="542.45" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_state_topo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge22" class="edge">
+<title>module~rdb_ocean_state_topo&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" d="M485.35,-104.68C480.03,-107.03 474.91,-109.83 470.31,-113.14 434.65,-138.8 408.8,-184.33 395.61,-211.63"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="392.58,-209.86 391.53,-220.4 398.92,-212.81 392.58,-209.86"/>
+</g>
+<!-- module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node19" class="node">
+<title>module~rdb_restart_schedule</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node19"><a xlink:href="../module/rdb_restart_schedule.html" xlink:title="rdb_restart_schedule">
+<polygon fill="#337ab7" stroke="#337ab7" points="1295.16,-506.27 1172.64,-506.27 1172.64,-482 1295.16,-482 1295.16,-506.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1233.9" y="-490.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_restart_schedule</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge8" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_dyn</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M1080.76,-738.13C1008.68,-760.82 986.19,-733.98 910.74,-738.13"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge19" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_state</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1230.72,-506.61C1223.71,-543.26 1198.49,-651.88 1136.64,-714.13 1118.16,-732.73 1107.91,-730.75 1082.76,-738.13"/>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1080.76,-738.13C1055.6,-745.52 1048.28,-729.27 1026.87,-714.13 903.33,-626.79 912.95,-558.83 792.6,-467.13 692.75,-391.06 661.32,-377.28 543.45,-334.13"/>
+</g>
+<!-- module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge39" class="edge">
+<title>module~rdb_restart_schedule&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1185.21,-481.56C1180.68,-479.21 1176.39,-476.42 1172.64,-473.13 1124.06,-430.49 1098.64,-355.4 1088.36,-317.47"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="1091.8,-316.82 1085.92,-308.01 1085.03,-318.57 1091.8,-316.82"/>
+</g>
+<!-- module~rdb_driver -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node20" class="node">
+<title>module~rdb_driver</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node20"><a xlink:href="../module/rdb_driver.html" xlink:title="rdb_driver">
+<polygon fill="#337ab7" stroke="#337ab7" points="1409.06,-396.27 1342.79,-396.27 1342.79,-372 1409.06,-372 1409.06,-396.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1375.92" y="-380.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_driver</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_console -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge28" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_console</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M1352.12,-396.74C1336.3,-405.34 1314.64,-416.82 1295.16,-426.13 1288.82,-429.17 1282.03,-432.25 1275.39,-435.18"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="1274.31,-431.83 1266.53,-439.02 1277.1,-438.25 1274.31,-431.83"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_ocean_engine -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge35" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_ocean_engine</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M1342.48,-376.7C1314.16,-370.33 1271.91,-361.1 1234.9,-354.13"/>
+</g>
+<!-- module~rdb_driver&#45;&gt;module~rdb_restart_schedule -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge51" class="edge">
+<title>module~rdb_driver&#45;&gt;module~rdb_restart_schedule</title>
+<path fill="none" stroke="#ff005f" stroke-dasharray="5,2" d="M1366.87,-396.58C1353.94,-415.65 1326.76,-452.08 1295.16,-473.13 1293.33,-474.36 1291.42,-475.51 1289.45,-476.61"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="1288.06,-473.39 1280.62,-480.94 1291.14,-479.68 1288.06,-473.39"/>
+</g>
+<!-- module~rdb_ocean_setup_bc -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node21" class="node">
+<title>module~rdb_ocean_setup_bc</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node21"><a xlink:href="../module/rdb_ocean_setup_bc.html" xlink:title="rdb_ocean_setup_bc">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="781.73,-500.27 661.46,-500.27 661.46,-476 781.73,-476 781.73,-500.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-484.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bc</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge45" class="edge">
+<title>module~rdb_ocean_setup_bc&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M667.44,-500.74C647.75,-505.41 625.26,-510.74 604.89,-515.57"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="604.22,-512.13 595.3,-517.84 605.83,-518.94 604.22,-512.13"/>
+</g>
+<!-- module~rdb_ocean_setup_bt -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node22" class="node">
+<title>module~rdb_ocean_setup_bt</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node22"><a xlink:href="../module/rdb_ocean_setup_bt.html" xlink:title="rdb_ocean_setup_bt">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="780.6,-710.27 662.58,-710.27 662.58,-686 780.6,-686 780.6,-710.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-694.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_bt</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge46" class="edge">
+<title>module~rdb_ocean_setup_bt&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M662.16,-685.81C657.92,-683.41 653.99,-680.55 650.58,-677.13 610.95,-637.42 653.02,-597 614.58,-556.13 611.34,-552.69 607.6,-549.69 603.57,-547.1"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="605.52,-544.17 595.06,-542.45 602.16,-550.32 605.52,-544.17"/>
+</g>
+<!-- module~rdb_ocean_setup_cavity -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node23" class="node">
+<title>module~rdb_ocean_setup_cavity</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node23"><a xlink:href="../module/rdb_ocean_setup_cavity.html" xlink:title="rdb_ocean_setup_cavity">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="791.1,-668.27 652.08,-668.27 652.08,-644 791.1,-644 791.1,-668.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-652.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_cavity</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge47" class="edge">
+<title>module~rdb_ocean_setup_cavity&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M663.34,-643.64C658.74,-641.28 654.4,-638.47 650.58,-635.13 621.5,-609.77 642.9,-582.35 614.58,-556.13 611.31,-553.11 607.66,-550.42 603.78,-548.05"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="605.59,-545.05 595.11,-543.47 602.32,-551.24 605.59,-545.05"/>
+</g>
+<!-- module~rdb_ocean_setup_grid -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node24" class="node">
+<title>module~rdb_ocean_setup_grid</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node24"><a xlink:href="../module/rdb_ocean_setup_grid.html" xlink:title="rdb_ocean_setup_grid">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="785.85,-626.27 657.33,-626.27 657.33,-602 785.85,-602 785.85,-626.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-610.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge48" class="edge">
+<title>module~rdb_ocean_setup_grid&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M668.09,-601.62C661.98,-599.23 656,-596.43 650.58,-593.13 630.96,-581.24 633.84,-568.61 614.58,-556.13 609.41,-552.78 603.74,-549.79 597.94,-547.13"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="599.4,-543.95 588.82,-543.29 596.68,-550.4 599.4,-543.95"/>
+</g>
+<!-- module~rdb_ocean_setup_lateral -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node25" class="node">
+<title>module~rdb_ocean_setup_lateral</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node25"><a xlink:href="../module/rdb_ocean_setup_lateral.html" xlink:title="rdb_ocean_setup_lateral">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="792.6,-584.27 650.58,-584.27 650.58,-560 792.6,-560 792.6,-584.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-568.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_lateral</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge49" class="edge">
+<title>module~rdb_ocean_setup_lateral&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M667.44,-559.53C647.75,-554.86 625.26,-549.53 604.89,-544.7"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="605.83,-541.33 595.3,-542.43 604.22,-548.14 605.83,-541.33"/>
+</g>
+<!-- module~rdb_ocean_setup_vmix -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_node26" class="node">
+<title>module~rdb_ocean_setup_vmix</title>
+<g id="a_module~~rdb_ocean_vertical_advection~~UsedByGraph_node26"><a xlink:href="../module/rdb_ocean_setup_vmix.html" xlink:title="rdb_ocean_setup_vmix">
+<polygon fill="#5bc0de" stroke="#5bc0de" points="788.1,-542.27 655.08,-542.27 655.08,-518 788.1,-518 788.1,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="721.59" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_setup_vmix</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup -->
+<g id="module~~rdb_ocean_vertical_advection~~UsedByGraph_edge50" class="edge">
+<title>module~rdb_ocean_setup_vmix&#45;&gt;module~rdb_ocean_setup</title>
+<path fill="none" stroke="#1f00ff" d="M654.63,-530.13C638.48,-530.13 621.26,-530.13 605.31,-530.13"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="605.47,-526.64 595.47,-530.14 605.47,-533.64 605.47,-526.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulerdb_ocean_vertical_advectionUsedByGraph = svgPanZoom('#modulerdb_ocean_vertical_advectionUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+
+
+
+
+        <section>
+          <h2>Derived Types</h2>
+              <div class="card">
+    <div class="card-header codesum">
+      <span class="anchor" id="type-ocean_vertical_advection_t"></span>
+      <h3>
+        type, public&nbsp;::&nbsp;
+        <a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>
+        
+      </h3>
+    </div>
+    <div class="card-body">
+      
+
+        <h4>Components</h4>
+          <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-enforce_bed_bc"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>enforce_bed_bc</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+<p>When true the bed interface w is forced to zero before integration regardless of what
+<code>compute_w_from_continuity</code> is handed.  Disable only to inject a sub-bed flow source
+(test instrumentation).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is_init~24"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is_init</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+<p>True between <code>init</code> and <code>destroy</code>.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+
+
+        <h4>Type-Bound Procedures</h4>
+        <table class="table table-striped varlist">
+          <tbody>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_vertical_advection_t.html#boundprocedure-bytes~36'>bytes</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_vertical_advection_bytes.html'>ocean_vertical_advection_bytes</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_vertical_advection_t.html#boundprocedure-destroy~28'>destroy</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_vert_adv_destroy.html'>ocean_vert_adv_destroy</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_vertical_advection_t.html#boundprocedure-enter_data~26'>enter_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_vert_adv_enter_data.html'>ocean_vert_adv_enter_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_vertical_advection_t.html#boundprocedure-exit_data~26'>exit_data</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_vert_adv_exit_data.html'>ocean_vert_adv_exit_data</a></td>
+                  <td></td>
+              </tr>
+              <tr>
+                <td>  procedure, public, non_overridable ::
+  <strong><a href='../type/ocean_vertical_advection_t.html#boundprocedure-init~29'>init</a></strong> => <a href='/home/runner/work/roundabout/roundabout/docs/fpm-ford/proc/ocean_vert_adv_init.html'>ocean_vert_adv_init</a></td>
+                  <td></td>
+              </tr>
+          </tbody>
+        </table>
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Functions</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vertical_advection_bytes"></span> <h3>private pure function <a href='../proc/ocean_vertical_advection_bytes.html'>ocean_vertical_advection_bytes</a>(this) result(nbytes)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Counted allocatable footprint of the vertical advection slot (0 when
+unallocated).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~276"></span>
+              class(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <h4>
+    Return Value
+    <small>integer(kind=int64)</small>
+    </h4>
+    
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+        <section>
+          <h2>Subroutines</h2>
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-compute_w_from_continuity"></span> <h3>public pure subroutine <a href='../proc/compute_w_from_continuity.html'>compute_w_from_continuity</a>(grid, this, ms)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Fill <code>ms%w_interface</code> by integrating the horizontal-continuity residual upward from the
+bed.  Eulerian z:</p><a href="../proc/compute_w_from_continuity.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~156"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~274"></span>
+              type(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~95"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tracer_advect_vertical"></span> <h3>public  subroutine <a href='../proc/tracer_advect_vertical.html'>tracer_advect_vertical</a>(grid, this, ms, dt, active)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>First-order upwind-in-z vertical advection of every registered tracer, then <code>h_layer</code> is
+updated by the same vertical mass-flux divergence, so a uniform <code>c</code> stays uniform however
+divergent <code>w</code> is.</p><a href="../proc/tracer_advect_vertical.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~157"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~275"></span>
+              type(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~96"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~88"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-active~21"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>active</strong></td>
+            <td>
+<p>Optional gate (thermo cadence).  Absent =&gt; kernel runs; present-and-false =&gt; early return.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-apply_w_to_h_layer"></span> <h3>private pure subroutine <a href='../proc/apply_w_to_h_layer.html'>apply_w_to_h_layer</a>(nx, ny, nz, dt, w_interface, h_layer)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>h_layer(k) += dt * (w(k) - w(k+1))</code> per cell.  Bed and surface interfaces feed through
+whatever w the caller set (zero at the bed after <code>compute_w_from_continuity</code> with
+<code>enforce_bed_bc = true</code>).  No h-floor: plain accumulation, so the caller must guard
+against negative thickness if the prescribed w + dt is large.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~323"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~323"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~252"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~89"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w_interface~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w_interface</strong>(nx,ny,nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer~77"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-copy_h_before"></span> <h3>private pure subroutine <a href='../proc/copy_h_before.html'>copy_h_before</a>(nx, ny, nz, h_layer, h_prev)  
+</h3></div>
+    <div class="card-body">
+          
+  <p><code>h_prev = h_layer</code> (explicit-shape device copy): the <code>h⁻</code> snapshot.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~322"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~322"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~251"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_layer~76"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_layer</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_prev"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_prev</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_destroy"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_destroy.html'>ocean_vert_adv_destroy</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~269"></span>
+              class(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_enter_data"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_enter_data.html'>ocean_vert_adv_enter_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Type-bound wrapper; delegates to the non-polymorphic impl so the device-attach map base is
+the heap object, not a polymorphic stack box (AMD libomptarget cross-slot-overlap fix).</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~270"></span>
+              class(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_enter_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_enter_data_impl.html'>ocean_vert_adv_enter_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~271"></span>
+              type(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_exit_data"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_exit_data.html'>ocean_vert_adv_exit_data</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~272"></span>
+              class(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_exit_data_impl"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_exit_data_impl.html'>ocean_vert_adv_exit_data_impl</a>(this)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~273"></span>
+              type(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-ocean_vert_adv_init"></span> <h3>private  subroutine <a href='../proc/ocean_vert_adv_init.html'>ocean_vert_adv_init</a>(this, grid, nz_ml)  
+</h3></div>
+    <div class="card-body">
+          
+  
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-this~268"></span>
+              class(<a href='../type/ocean_vertical_advection_t.html'>ocean_vertical_advection_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>this</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~155"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz_ml~22"></span>
+              integer,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz_ml</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-tracer_advect_vertical_one_impl"></span> <h3>private pure subroutine <a href='../proc/tracer_advect_vertical_one_impl.html'>tracer_advect_vertical_one_impl</a>(nx, ny, nz, dt, h_before, h_after, w_interface, c, F_face, budget)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Flat-impl first-order upwind-in-z vertical advection for one tracer, in two passes. A
+single pass races under <code>do concurrent</code>: each layer reads its neighbour&rsquo;s <code>c</code> while it is
+written.
+  Pass 1: <code>F_face(:, :, k)</code>, k = 1..nz+1, is the upwind tracer flux at interface k; bed and
+    surface faces are zero. Reads <code>c</code> only.
+  Pass 2: <code>c(k) += dt * (F_face(k) - F_face(k+1))</code>. Reads <code>F_face</code> only.</p><a href="../proc/tracer_advect_vertical_one_impl.html" class="pull-right"><emph>Read more&hellip;</emph></a>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~324"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~324"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~253"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dt~90"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dt</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_before"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_before</strong>(nx,ny,nz)</td>
+            <td>
+<p>Thickness before the vertical update (<code>h-</code>); the upwind donor concentration is read
+against it.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-h_after"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>h_after</strong>(nx,ny,nz)</td>
+            <td>
+<p>Thickness after the vertical update (<code>h+</code>); retained for the pair&rsquo;s contract (the
+divide recomputes <code>h+</code> from <code>w_interface</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-w_interface~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>w_interface</strong>(nx,ny,nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-c~56"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>c</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-f_face"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>F_face</strong>(nx,ny,nz+1)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-budget~7"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>budget</strong>(nx,ny,nz)</td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+              <div class="card">
+    <div class="card-header codesum"><span class="anchor" id="proc-vert_adv_fp_offsets"></span> <h3>private pure subroutine <a href='../proc/vert_adv_fp_offsets.html'>vert_adv_fp_offsets</a>(nx, ny, nz, o, ntot)  
+</h3></div>
+    <div class="card-body">
+          
+  <p>Field-pool layout of the call scratch: <code>F_face (nx,ny,nz+1)</code>, <code>h_pair_prev (nx,ny,nz)</code>.</p>
+
+  <h4>Arguments</h4>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~321"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~321"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~250"></span>
+              integer,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-o~8"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>o</strong>(2)</td>
+            <td>
+
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ntot~2"></span>
+              integer(kind=int64),
+            </td>
+<td>intent(out)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ntot</strong></td>
+            <td>
+
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+
+    </div>
+  </div>
+
+        </section>
+        <br>
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,686 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>remap_layer_to_sigma &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>remap_layer_to_sigma
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">11 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_diag_fills.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_diag_fills.f90.html'>rdb_ocean_diag_fills.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_diag_fills.html'>rdb_ocean_diag_fills</a></li>
+            <li class="breadcrumb-item active" aria-current="page">remap_layer_to_sigma</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/remap_layer_to_sigma.html#src">remap_layer_to_sigma</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine remap_layer_to_sigma(state_handle, levels, layer_buf, output_buf, is_extensive)  
+</h2>
+    
+
+    <p>Layer→fixed-sigma vertical remap (terrain-following output grid).
+<code>levels(:)</code> are cumulative sigma fractions (0..1, shallow→deep); the
+m-th output cell spans <code>[levels(m-1), levels(m)] * col_h</code>.  Same
+conservative donor-cell overlap as <code>remap_layer_to_z</code>; see its
+docstring for the intensive/extensive contract.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-state_handle~88"></span>
+              class(*),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>state_handle</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-levels~2"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>levels</strong>(:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-layer_buf~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>layer_buf</strong>(:,:,:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-output_buf~3"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>output_buf</strong>(:,:,:)</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-is_extensive~6"></span>
+              logical,
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>is_extensive</strong></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~remap_layer_to_sigma~~CallsGraph Pages: 1 -->
+<svg id="procremap_layer_to_sigmaCallsGraph" width="641pt" height="248pt"
+ viewBox="0.00 0.00 641.00 248.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~remap_layer_to_sigma~~CallsGraph" class="graph" transform="scale(0.621654 0.621654) rotate(0) translate(4 394.27)">
+<title>proc~~remap_layer_to_sigma~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-394.27 1027.12,-394.27 1027.12,4 -4,4"/>
+<!-- proc~remap_layer_to_sigma -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node1" class="node">
+<title>proc~remap_layer_to_sigma</title>
+<polygon fill="none" stroke="black" points="131.52,-195.27 0,-195.27 0,-171 131.52,-171 131.52,-195.27"/>
+<text xml:space="preserve" text-anchor="middle" x="65.76" y="-179.53" font-family="Helvetica,sans-Serif" font-size="10.50">remap_layer_to_sigma</text>
+</g>
+<!-- proc~remap_layer_to_vcoord -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node2" class="node">
+<title>proc~remap_layer_to_vcoord</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node2"><a xlink:href="../proc/remap_layer_to_vcoord.html" xlink:title="remap_layer_to_vcoord">
+<polygon fill="#d9534f" stroke="#d9534f" points="303.54,-195.27 167.52,-195.27 167.52,-171 303.54,-171 303.54,-195.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.53" y="-179.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_layer_to_vcoord</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_sigma&#45;&gt;proc~remap_layer_to_vcoord -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge1" class="edge">
+<title>proc~remap_layer_to_sigma&#45;&gt;proc~remap_layer_to_vcoord</title>
+<path fill="none" stroke="#ff0000" d="M131.62,-183.13C139.52,-183.13 147.66,-183.13 155.73,-183.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="155.55,-186.64 165.55,-183.14 155.55,-179.64 155.55,-186.64"/>
+</g>
+<!-- proc~diag_col_workspace_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node3" class="node">
+<title>proc~diag_col_workspace_ensure</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node3"><a xlink:href="../proc/diag_col_workspace_ensure.html" xlink:title="diag_col_workspace_ensure">
+<polygon fill="#d9534f" stroke="#d9534f" points="512.68,-308.27 353.41,-308.27 353.41,-284 512.68,-284 512.68,-308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="433.05" y="-292.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_col_workspace_ensure</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_vcoord&#45;&gt;proc~diag_col_workspace_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge2" class="edge">
+<title>proc~remap_layer_to_vcoord&#45;&gt;proc~diag_col_workspace_ensure</title>
+<path fill="none" stroke="#ff0000" d="M258.2,-195.66C292.77,-215.64 360.58,-254.83 400.52,-277.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="398.56,-280.82 408.97,-282.8 402.06,-274.76 398.56,-280.82"/>
+</g>
+<!-- proc~diag_remap_workspace_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node4" class="node">
+<title>proc~diag_remap_workspace_ensure</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node4"><a xlink:href="../proc/diag_remap_workspace_ensure.html" xlink:title="diag_remap_workspace_ensure">
+<polygon fill="#d9534f" stroke="#d9534f" points="522.06,-212.27 344.04,-212.27 344.04,-188 522.06,-188 522.06,-212.27"/>
+<text xml:space="preserve" text-anchor="middle" x="433.05" y="-196.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_remap_workspace_ensure</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_vcoord&#45;&gt;proc~diag_remap_workspace_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge3" class="edge">
+<title>proc~remap_layer_to_vcoord&#45;&gt;proc~diag_remap_workspace_ensure</title>
+<path fill="none" stroke="#ff0000" d="M303.82,-188.99C313.03,-189.79 322.64,-190.62 332.27,-191.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="331.8,-194.93 342.07,-192.31 332.41,-187.96 331.8,-194.93"/>
+</g>
+<!-- proc~remap_layer_to_vcoord_flat_impl -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node5" class="node">
+<title>proc~remap_layer_to_vcoord_flat_impl</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node5"><a xlink:href="../proc/remap_layer_to_vcoord_flat_impl.html" xlink:title="remap_layer_to_vcoord_flat_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="526.56,-155.27 339.54,-155.27 339.54,-131 526.56,-131 526.56,-155.27"/>
+<text xml:space="preserve" text-anchor="middle" x="433.05" y="-139.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_layer_to_vcoord_flat_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_vcoord&#45;&gt;proc~remap_layer_to_vcoord_flat_impl -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge4" class="edge">
+<title>proc~remap_layer_to_vcoord&#45;&gt;proc~remap_layer_to_vcoord_flat_impl</title>
+<path fill="none" stroke="#ff0000" d="M298.13,-170.53C317.58,-166.55 339.26,-162.12 359.41,-158"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="359.85,-161.48 368.95,-156.05 358.45,-154.62 359.85,-161.48"/>
+</g>
+<!-- proc~remap_layer_to_vcoord_impl -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node6" class="node">
+<title>proc~remap_layer_to_vcoord_impl</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node6"><a xlink:href="../proc/remap_layer_to_vcoord_impl.html" xlink:title="remap_layer_to_vcoord_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="515.31,-94.27 350.79,-94.27 350.79,-70 515.31,-70 515.31,-94.27"/>
+<text xml:space="preserve" text-anchor="middle" x="433.05" y="-78.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_layer_to_vcoord_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_vcoord&#45;&gt;proc~remap_layer_to_vcoord_impl -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge5" class="edge">
+<title>proc~remap_layer_to_vcoord&#45;&gt;proc~remap_layer_to_vcoord_impl</title>
+<path fill="none" stroke="#ff0000" d="M255.86,-170.69C276.26,-157.79 309.54,-137.43 339.54,-122.14 355.63,-113.94 373.77,-105.85 389.71,-99.11"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="391.06,-102.34 398.94,-95.26 388.36,-95.88 391.06,-102.34"/>
+</g>
+<!-- proc~column_pool_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node8" class="node">
+<title>proc~column_pool_ensure</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node8"><a xlink:href="../proc/column_pool_ensure.html" xlink:title="column_pool_ensure">
+<polygon fill="#d9534f" stroke="#d9534f" points="715.45,-390.27 594.43,-390.27 594.43,-366 715.45,-366 715.45,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">column_pool_ensure</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_col_workspace_ensure&#45;&gt;proc~column_pool_ensure -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge6" class="edge">
+<title>proc~diag_col_workspace_ensure&#45;&gt;proc~column_pool_ensure</title>
+<path fill="none" stroke="#ff0000" d="M456.63,-308.71C481.81,-322.28 524.07,-343.76 562.56,-357.13 569.22,-359.45 576.24,-361.58 583.31,-363.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="582.4,-366.91 592.96,-366.05 584.17,-360.13 582.4,-366.91"/>
+</g>
+<!-- proc~diag_col_ws_elems -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node9" class="node">
+<title>proc~diag_col_ws_elems</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node9"><a xlink:href="../proc/diag_col_ws_elems.html" xlink:title="diag_col_ws_elems">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="710.95,-348.27 598.93,-348.27 598.93,-324 710.95,-324 710.95,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_col_ws_elems</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_col_workspace_ensure&#45;&gt;proc~diag_col_ws_elems -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge7" class="edge">
+<title>proc~diag_col_workspace_ensure&#45;&gt;proc~diag_col_ws_elems</title>
+<path fill="none" stroke="#ff0000" d="M503.32,-308.74C530.2,-313.63 560.85,-319.2 587.46,-324.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="586.64,-327.45 597.1,-325.8 587.89,-320.56 586.64,-327.45"/>
+</g>
+<!-- proc~diag_col_ws_nwork -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node10" class="node">
+<title>proc~diag_col_ws_nwork</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node10"><a xlink:href="../proc/diag_col_ws_nwork.html" xlink:title="diag_col_ws_nwork">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="914.1,-328.27 802.08,-328.27 802.08,-304 914.1,-304 914.1,-328.27"/>
+<text xml:space="preserve" text-anchor="middle" x="858.09" y="-312.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_col_ws_nwork</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_col_workspace_ensure&#45;&gt;proc~diag_col_ws_nwork -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge8" class="edge">
+<title>proc~diag_col_workspace_ensure&#45;&gt;proc~diag_col_ws_nwork</title>
+<path fill="none" stroke="#ff0000" d="M513.12,-299.87C593.08,-303.65 715.28,-309.43 790.47,-312.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="789.99,-316.47 800.15,-313.44 790.33,-309.47 789.99,-316.47"/>
+</g>
+<!-- proc~ws_balanced_nwork -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node13" class="node">
+<title>proc~ws_balanced_nwork</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node13"><a xlink:href="../proc/ws_balanced_nwork.html" xlink:title="ws_balanced_nwork">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="713.58,-268.27 596.31,-268.27 596.31,-244 713.58,-244 713.58,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ws_balanced_nwork</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_col_workspace_ensure&#45;&gt;proc~ws_balanced_nwork -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge9" class="edge">
+<title>proc~diag_col_workspace_ensure&#45;&gt;proc~ws_balanced_nwork</title>
+<path fill="none" stroke="#ff0000" d="M503.32,-283.53C529.31,-278.81 558.83,-273.44 584.81,-268.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="585.39,-272.16 594.6,-266.93 584.13,-265.28 585.39,-272.16"/>
+</g>
+<!-- proc~diag_remap_workspace_cleanup -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node12" class="node">
+<title>proc~diag_remap_workspace_cleanup</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node12"><a xlink:href="../proc/diag_remap_workspace_cleanup.html" xlink:title="diag_remap_workspace_cleanup">
+<polygon fill="#d9534f" stroke="#d9534f" points="747.33,-226.27 562.56,-226.27 562.56,-202 747.33,-202 747.33,-226.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-210.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_remap_workspace_cleanup</text>
+</a>
+</g>
+</g>
+<!-- proc~diag_remap_workspace_ensure&#45;&gt;proc~diag_remap_workspace_cleanup -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge10" class="edge">
+<title>proc~diag_remap_workspace_ensure&#45;&gt;proc~diag_remap_workspace_cleanup</title>
+<path fill="none" stroke="#7fff00" d="M522.54,-205.77C531.97,-206.37 541.63,-206.98 551.21,-207.59"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="550.69,-211.07 560.9,-208.21 551.14,-204.08 550.69,-211.07"/>
+</g>
+<!-- local -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node7" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="681.94,-104.27 627.94,-104.27 627.94,-80 681.94,-80 681.94,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-88.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~remap_layer_to_vcoord_flat_impl&#45;&gt;local -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge11" class="edge">
+<title>proc~remap_layer_to_vcoord_flat_impl&#45;&gt;local</title>
+<path fill="none" stroke="#00ffff" d="M488.41,-130.53C528.17,-121.31 581.1,-109.03 616.29,-100.87"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="617.07,-104.28 626.02,-98.61 615.49,-97.46 617.07,-104.28"/>
+</g>
+<!-- proc~diag_remap_src_q -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node11" class="node">
+<title>proc~diag_remap_src_q</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node11"><a xlink:href="../proc/diag_remap_src_q.html" xlink:title="diag_remap_src_q">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="708.33,-184.27 601.56,-184.27 601.56,-160 708.33,-160 708.33,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diag_remap_src_q</text>
+</a>
+</g>
+</g>
+<!-- proc~remap_layer_to_vcoord_flat_impl&#45;&gt;proc~diag_remap_src_q -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge12" class="edge">
+<title>proc~remap_layer_to_vcoord_flat_impl&#45;&gt;proc~diag_remap_src_q</title>
+<path fill="none" stroke="#00ffff" d="M526.99,-155.39C548.15,-158.18 570.18,-161.09 589.83,-163.68"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="589.22,-167.13 599.59,-164.97 590.14,-160.19 589.22,-167.13"/>
+</g>
+<!-- rdb_vl_is_live -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node14" class="node">
+<title>rdb_vl_is_live</title>
+<polygon fill="#777777" stroke="#777777" points="898.73,-144.27 817.46,-144.27 817.46,-120 898.73,-120 898.73,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="858.09" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_vl_is_live</text>
+</g>
+<!-- proc~remap_layer_to_vcoord_flat_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge13" class="edge">
+<title>proc~remap_layer_to_vcoord_flat_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#00ffff" d="M526.89,-140.72C612.53,-138.49 736.56,-135.27 805.66,-133.47"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="805.67,-136.97 815.57,-133.21 805.49,-129.98 805.67,-136.97"/>
+</g>
+<!-- proc~remap_layer_to_vcoord_impl&#45;&gt;local -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge14" class="edge">
+<title>proc~remap_layer_to_vcoord_impl&#45;&gt;local</title>
+<path fill="none" stroke="#7f00ff" d="M515.62,-85.84C550.01,-87.41 588.37,-89.15 615.96,-90.41"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="615.79,-93.9 625.94,-90.86 616.11,-86.91 615.79,-93.9"/>
+</g>
+<!-- proc~remap_layer_to_vcoord_impl&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge15" class="edge">
+<title>proc~remap_layer_to_vcoord_impl&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#7f00ff" d="M497.01,-69.53C561.1,-59.11 662.78,-49.22 747.33,-71.14 778.48,-79.21 810.2,-98.26 831.48,-112.93"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="829.34,-115.71 839.52,-118.64 833.4,-110 829.34,-115.71"/>
+</g>
+<!-- remap_column_l -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node15" class="node">
+<title>remap_column_l</title>
+<polygon fill="#777777" stroke="#777777" points="704.58,-24.27 605.31,-24.27 605.31,0 704.58,0 704.58,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="654.94" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">remap_column_l</text>
+</g>
+<!-- proc~remap_layer_to_vcoord_impl&#45;&gt;remap_column_l -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge16" class="edge">
+<title>proc~remap_layer_to_vcoord_impl&#45;&gt;remap_column_l</title>
+<path fill="none" stroke="#7f00ff" d="M469.07,-69.59C494.81,-60.5 530.72,-48.11 562.56,-38.14 573.65,-34.66 585.57,-31.13 597,-27.83"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="597.67,-31.28 606.33,-25.17 595.75,-24.55 597.67,-31.28"/>
+</g>
+<!-- proc~poison_from_environment~2 -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node16" class="node">
+<title>proc~poison_from_environment~2</title>
+<g id="a_proc~~remap_layer_to_sigma~~CallsGraph_node16"><a xlink:href="../proc/poison_from_environment~2.html" xlink:title="poison_from_environment">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="932.85,-390.27 783.33,-390.27 783.33,-366 932.85,-366 932.85,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="858.09" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">poison_from_environment</text>
+</a>
+</g>
+</g>
+<!-- proc~column_pool_ensure&#45;&gt;proc~poison_from_environment~2 -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge17" class="edge">
+<title>proc~column_pool_ensure&#45;&gt;proc~poison_from_environment~2</title>
+<path fill="none" stroke="#ffaa00" d="M715.75,-378.13C733.29,-378.13 752.81,-378.13 771.62,-378.13"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="771.39,-381.64 781.39,-378.14 771.38,-374.64 771.39,-381.64"/>
+</g>
+<!-- proc~diag_col_ws_elems&#45;&gt;proc~diag_col_ws_nwork -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge18" class="edge">
+<title>proc~diag_col_ws_elems&#45;&gt;proc~diag_col_ws_nwork</title>
+<path fill="none" stroke="#aaff00" d="M711.44,-330.62C735.95,-328.18 764.97,-325.29 790.63,-322.74"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="790.66,-326.26 800.27,-321.78 789.97,-319.29 790.66,-326.26"/>
+</g>
+<!-- proc~diag_remap_src_q&#45;&gt;rdb_vl_is_live -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge19" class="edge">
+<title>proc~diag_remap_src_q&#45;&gt;rdb_vl_is_live</title>
+<path fill="none" stroke="#00ffa9" d="M708.79,-161.63C738.83,-155.65 776.26,-148.21 806,-142.3"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="806.38,-145.79 815.5,-140.41 805.01,-138.92 806.38,-145.79"/>
+</g>
+<!-- warning -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_node17" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="1023.12,-390.27 968.85,-390.27 968.85,-366 1023.12,-366 1023.12,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="995.99" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~poison_from_environment~2&#45;&gt;warning -->
+<g id="proc~~remap_layer_to_sigma~~CallsGraph_edge20" class="edge">
+<title>proc~poison_from_environment~2&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M933,-378.13C941.34,-378.13 949.55,-378.13 957.14,-378.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="956.95,-381.64 966.95,-378.14 956.95,-374.64 956.95,-381.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocremap_layer_to_sigmaCallsGraph = svgPanZoom('#procremap_layer_to_sigmaCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">remap_layer_to_sigma</span><span class="p">(</span><span class="n">state_handle</span><span class="p">,</span><span class="w"> </span><span class="n">levels</span><span class="p">,</span><span class="w"> </span><span class="n">layer_buf</span><span class="p">,</span><span class="w"> </span><span class="n">output_buf</span><span class="p">,</span><span class="w"> </span><span class="n">is_extensive</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Layer→fixed-sigma vertical remap (terrain-following output grid).</span>
+<span class="w">      </span><span class="c">!! `levels(:)` are cumulative sigma fractions (0..1, shallow→deep); the</span>
+<span class="w">      </span><span class="c">!! m-th output cell spans `[levels(m-1), levels(m)] * col_h`.  Same</span>
+<span class="w">      </span><span class="c">!! conservative donor-cell overlap as `remap_layer_to_z`; see its</span>
+<span class="w">      </span><span class="c">!! docstring for the intensive/extensive contract.</span>
+<span class="w">      </span><span class="k">class</span><span class="p">(</span><span class="o">*</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">state_handle</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">levels</span><span class="p">(:)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">layer_buf</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">output_buf</span><span class="p">(:,</span><span class="w"> </span><span class="p">:,</span><span class="w"> </span><span class="p">:)</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">is_extensive</span>
+
+<span class="w">      </span><span class="k">select type</span><span class="w"> </span><span class="p">(</span><span class="n">state</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">state_handle</span><span class="p">)</span>
+<span class="w">      </span><span class="k">class is</span><span class="w"> </span><span class="p">(</span><span class="n">ocean_state_t</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">remap_layer_to_vcoord</span><span class="p">(</span><span class="n">DIAG_VGRID_SIGMA</span><span class="p">,</span><span class="w"> </span><span class="n">state</span><span class="p">%</span><span class="n">multilayer</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="n">levels</span><span class="p">,</span><span class="w"> </span><span class="n">layer_buf</span><span class="p">,</span><span class="w"> </span><span class="n">output_buf</span><span class="p">,</span><span class="w"> </span><span class="n">is_extensive</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end select</span>
+<span class="k">   end subroutine </span><span class="n">remap_layer_to_sigma</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

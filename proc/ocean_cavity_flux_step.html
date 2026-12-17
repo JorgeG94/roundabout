@@ -1,0 +1,2056 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_cavity_flux_step &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_cavity_flux_step
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.0% of total for procedures.">49 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_cavity_flux.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_cavity_flux.f90.html'>rdb_ocean_cavity_flux.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_cavity_flux.html'>rdb_ocean_cavity_flux</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_cavity_flux_step</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-idx_s~2">idx_s</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-idx_t~2">idx_t</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-nf_glob">nf_glob</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-nf_loc">nf_loc</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-nx~223">nx</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-ny~223">ny</a>
+            <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#variable-nz~188">nz</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_cavity_flux_step.html#src">ocean_cavity_flux_step</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf, active, ierr)  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item">pic_strings</li>
+                  <li class="list-inline-item"><a href='../module/rdb_ocean_status.html'>rdb_ocean_status</a></li>
+                  <li class="list-inline-item">pic_logger</li>
+                  <li class="list-inline-item"><a href='../module/rdb_error_ring.html'>rdb_error_ring</a></li>
+                  <li class="list-inline-item"><a href='../module/rdb_grid_reduce.html'>rdb_grid_reduce</a></li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_cavity_flux_step~~UsesGraph Pages: 1 -->
+<svg id="prococean_cavity_flux_stepUsesGraph" width="641pt" height="311pt"
+ viewBox="0.00 0.00 641.00 311.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph" class="graph" transform="scale(0.712705 0.712705) rotate(0) translate(4 431.81)">
+<title>proc~~ocean_cavity_flux_step~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-431.81 895.39,-431.81 895.39,4 -4,4"/>
+<!-- proc~ocean_cavity_flux_step -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node1" class="node">
+<title>proc~ocean_cavity_flux_step</title>
+<polygon fill="none" stroke="black" points="891.39,-314.27 757.62,-314.27 757.62,-290 891.39,-290 891.39,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="824.5" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_cavity_flux_step</text>
+</g>
+<!-- module~rdb_error_ring -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node2" class="node">
+<title>module~rdb_error_ring</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node2"><a xlink:href="../module/rdb_error_ring.html" xlink:title="rdb_error_ring">
+<polygon fill="#337ab7" stroke="#337ab7" points="206.79,-398.27 119.52,-398.27 119.52,-374 206.79,-374 206.79,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_error_ring</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge1" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M310.92,-386.13C281.07,-377.73 246.42,-377.32 218.29,-379.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.26,-375.69 208.57,-379.97 218.82,-382.66 218.26,-375.69"/>
+</g>
+<!-- module~rdb_grid_reduce -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node3" class="node">
+<title>module~rdb_grid_reduce</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node3"><a xlink:href="../module/rdb_grid_reduce.html" xlink:title="rdb_grid_reduce">
+<polygon fill="#337ab7" stroke="#337ab7" points="721.62,-194.27 623.85,-194.27 623.85,-170 721.62,-170 721.62,-194.27"/>
+<text xml:space="preserve" text-anchor="middle" x="672.73" y="-178.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid_reduce</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;module~rdb_grid_reduce -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge2" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;module~rdb_grid_reduce</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M807.76,-289.52C781.62,-268.58 729.1,-226.5 698.13,-201.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="700.44,-199.05 690.45,-195.53 696.07,-204.51 700.44,-199.05"/>
+</g>
+<!-- module~rdb_ocean_status -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node4" class="node">
+<title>module~rdb_ocean_status</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node4"><a xlink:href="../module/rdb_ocean_status.html" xlink:title="rdb_ocean_status">
+<polygon fill="#337ab7" stroke="#337ab7" points="215.41,-356.27 110.89,-356.27 110.89,-332 215.41,-332 215.41,-356.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-340.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_status</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge3" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M310.92,-386.13C280.43,-377.55 246.42,-367.82 218.82,-359.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.83,-356.55 209.25,-357.15 217.9,-363.27 219.83,-356.55"/>
+</g>
+<!-- pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node5" class="node">
+<title>pic_logger</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="67.02,-398.27 0,-398.27 0,-374 67.02,-374 67.02,-398.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.51" y="-382.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_logger</text>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge4" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M446.19,-424.13C386.99,-422.5 371.47,-415.16 312.92,-424.13"/>
+</g>
+<!-- pic_strings -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node6" class="node">
+<title>pic_strings</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="197.04,-314.27 129.27,-314.27 129.27,-290 197.04,-290 197.04,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_strings</text>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;pic_strings -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge5" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M803.47,-314.68C748.51,-347.74 590.02,-434.05 448.19,-424.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M446.19,-424.13C384.63,-422.43 372.21,-402.83 312.92,-386.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M310.92,-386.13C287.39,-379.51 279.21,-381.32 259.29,-367.13 238.71,-352.48 243.95,-337.67 223.29,-323.13 218.57,-319.81 213.26,-316.96 207.82,-314.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.3,-311.36 198.72,-310.93 206.73,-317.87 209.3,-311.36"/>
+</g>
+<!-- module~rdb_error_ring&#45;&gt;pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge6" class="edge">
+<title>module~rdb_error_ring&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M119.3,-386.13C106.19,-386.13 91.75,-386.13 78.57,-386.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.88,-382.64 68.88,-386.14 78.88,-389.64 78.88,-382.64"/>
+</g>
+<!-- iso_fortran_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node7" class="node">
+<title>iso_fortran_env</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node7"><a xlink:href="http://fortranwiki.org/fortran/show/iso_fortran_env" xlink:title="iso_fortran_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="358.56,-316.27 265.29,-316.27 265.29,-292 358.56,-292 358.56,-316.27"/>
+<text xml:space="preserve" text-anchor="middle" x="311.92" y="-300.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">iso_fortran_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_grid_reduce&#45;&gt;iso_fortran_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge7" class="edge">
+<title>module~rdb_grid_reduce&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M664.3,-194.56C648.54,-219.69 609.15,-276.42 559.84,-303.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M557.84,-303.13C526.69,-320.01 432.33,-315.34 370.24,-310.02"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="370.83,-306.56 360.55,-309.16 370.21,-313.53 370.83,-306.56"/>
+</g>
+<!-- module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node8" class="node">
+<title>module~rdb_constants</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node8"><a xlink:href="../module/rdb_constants.html" xlink:title="rdb_constants">
+<polygon fill="#337ab7" stroke="#337ab7" points="206.04,-24.27 120.27,-24.27 120.27,0 206.04,0 206.04,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_constants</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_grid_reduce&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge8" class="edge">
+<title>module~rdb_grid_reduce&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M660.3,-169.64C629.18,-137.15 539.18,-53.05 448.19,-61.13"/>
+</g>
+<!-- module~rdb_efp -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node9" class="node">
+<title>module~rdb_efp</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node9"><a xlink:href="../module/rdb_efp.html" xlink:title="rdb_efp">
+<polygon fill="#337ab7" stroke="#337ab7" points="474.19,-355.27 420.19,-355.27 420.19,-331 474.19,-331 474.19,-355.27"/>
+<text xml:space="preserve" text-anchor="middle" x="447.19" y="-339.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_efp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_grid_reduce&#45;&gt;module~rdb_efp -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge9" class="edge">
+<title>module~rdb_grid_reduce&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M557.84,-303.13C534.78,-315.63 507.01,-325.71 485.18,-332.63"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="484.35,-329.23 475.82,-335.51 486.4,-335.92 484.35,-329.23"/>
+</g>
+<!-- module~rdb_grid -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node10" class="node">
+<title>module~rdb_grid</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node10"><a xlink:href="../module/rdb_grid.html" xlink:title="rdb_grid">
+<polygon fill="#337ab7" stroke="#337ab7" points="586.72,-33.27 530.95,-33.27 530.95,-9 586.72,-9 586.72,-33.27"/>
+<text xml:space="preserve" text-anchor="middle" x="558.84" y="-17.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_grid</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_grid_reduce&#45;&gt;module~rdb_grid -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge10" class="edge">
+<title>module~rdb_grid_reduce&#45;&gt;module~rdb_grid</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M665.55,-169.87C652.83,-145.25 622.07,-88.66 587.85,-47.13 586.27,-45.22 584.56,-43.31 582.78,-41.45"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="585.5,-39.21 575.9,-34.73 580.61,-44.22 585.5,-39.21"/>
+</g>
+<!-- module~rdb_halo -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node11" class="node">
+<title>module~rdb_halo</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node11"><a xlink:href="../module/rdb_halo.html" xlink:title="rdb_halo">
+<polygon fill="#337ab7" stroke="#337ab7" points="587.85,-194.27 529.83,-194.27 529.83,-170 587.85,-170 587.85,-194.27"/>
+<text xml:space="preserve" text-anchor="middle" x="558.84" y="-178.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_halo</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_grid_reduce&#45;&gt;module~rdb_halo -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge11" class="edge">
+<title>module~rdb_grid_reduce&#45;&gt;module~rdb_halo</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M623.63,-182.13C615.61,-182.13 607.36,-182.13 599.58,-182.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="599.72,-178.64 589.72,-182.14 599.72,-185.64 599.72,-178.64"/>
+</g>
+<!-- pic_types -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node16" class="node">
+<title>pic_types</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="64.02,-24.27 3,-24.27 3,0 64.02,0 64.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_types</text>
+</g>
+<!-- module~rdb_constants&#45;&gt;pic_types -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge12" class="edge">
+<title>module~rdb_constants&#45;&gt;pic_types</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M120.01,-12.13C105.82,-12.13 90.02,-12.13 75.9,-12.13"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="76.01,-8.64 66.01,-12.14 76.01,-15.64 76.01,-8.64"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge15" class="edge">
+<title>module~rdb_efp&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M433.63,-355.61C411.53,-376.35 363.24,-416.42 312.92,-424.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M310.92,-424.13C246.44,-434.02 229.05,-419.48 164.15,-426.13"/>
+</g>
+<!-- module~rdb_efp&#45;&gt;iso_fortran_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge14" class="edge">
+<title>module~rdb_efp&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M419.87,-335.43C404.72,-331 385.12,-325.26 366.84,-319.91"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="368.02,-316.61 357.44,-317.16 366.05,-323.33 368.02,-316.61"/>
+</g>
+<!-- ieee_arithmetic -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node12" class="node">
+<title>ieee_arithmetic</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node12"><a xlink:href="http://fortranwiki.org/fortran/show/ieee_arithmetic" xlink:title="ieee_arithmetic">
+<polygon fill="#337ab7" stroke="#337ab7" points="359.31,-358.27 264.54,-358.27 264.54,-334 359.31,-334 359.31,-358.27"/>
+<text xml:space="preserve" text-anchor="middle" x="311.92" y="-342.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ieee_arithmetic</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_efp&#45;&gt;ieee_arithmetic -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge13" class="edge">
+<title>module~rdb_efp&#45;&gt;ieee_arithmetic</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M419.87,-343.73C405.8,-344.04 387.9,-344.45 370.79,-344.83"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="371.13,-341.32 361.22,-345.05 371.29,-348.32 371.13,-341.32"/>
+</g>
+<!-- module~rdb_grid&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge16" class="edge">
+<title>module~rdb_grid&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M534.71,-33.6C513.08,-44.28 479.48,-58.36 448.19,-61.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M446.19,-61.13C387.2,-66.38 370.61,-74.57 312.92,-61.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M310.92,-61.13C291.54,-56.62 245.43,-40.92 210.02,-28.49"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="211.44,-25.28 200.84,-25.26 209.11,-31.88 211.44,-25.28"/>
+</g>
+<!-- module~rdb_halo&#45;&gt;pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge22" class="edge">
+<title>module~rdb_halo&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M545.68,-194.6C526.74,-213.18 488.21,-247.68 448.19,-264.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M446.19,-264.13C368.97,-295.89 323.43,-229.68 259.29,-283.13 215.21,-319.87 263.29,-365.99 223.29,-407.13 204.05,-426.93 191.62,-423.32 164.15,-426.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M162.15,-426.13C128.36,-429.24 91.56,-415.77 66.19,-403.63"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="67.93,-400.58 57.42,-399.24 64.79,-406.85 67.93,-400.58"/>
+</g>
+<!-- module~rdb_halo&#45;&gt;iso_fortran_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge17" class="edge">
+<title>module~rdb_halo&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M446.19,-264.13C421.8,-274.17 393.96,-282.92 370.06,-289.66"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="369.2,-286.27 360.49,-292.3 371.06,-293.01 369.2,-286.27"/>
+</g>
+<!-- module~rdb_halo&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge19" class="edge">
+<title>module~rdb_halo&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M547.62,-169.63C535.81,-155.83 515.26,-133.65 493.83,-119.14 475.49,-106.72 468.71,-107.47 448.19,-99.14"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M446.19,-99.14C389.13,-75.96 372.91,-75.11 312.92,-61.13"/>
+</g>
+<!-- module~rdb_halo&#45;&gt;module~rdb_efp -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge21" class="edge">
+<title>module~rdb_halo&#45;&gt;module~rdb_efp</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M549.65,-194.63C537.57,-213.01 514.19,-248.38 493.83,-278.13 483.88,-292.68 472.49,-308.91 463.57,-321.51"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="460.84,-319.32 457.91,-329.5 466.55,-323.37 460.84,-319.32"/>
+</g>
+<!-- module~rdb_comm_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node13" class="node">
+<title>module~rdb_comm_env</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node13"><a xlink:href="../module/rdb_comm_env.html" xlink:title="rdb_comm_env">
+<polygon fill="#337ab7" stroke="#337ab7" points="493.83,-152.27 400.56,-152.27 400.56,-128 493.83,-128 493.83,-152.27"/>
+<text xml:space="preserve" text-anchor="middle" x="447.19" y="-136.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_comm_env</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_halo&#45;&gt;module~rdb_comm_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge18" class="edge">
+<title>module~rdb_halo&#45;&gt;module~rdb_comm_env</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M529.6,-171.32C518,-166.88 504.31,-161.63 491.49,-156.72"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="493.01,-153.55 482.41,-153.24 490.5,-160.09 493.01,-153.55"/>
+</g>
+<!-- module~rdb_decomp -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node14" class="node">
+<title>module~rdb_decomp</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node14"><a xlink:href="../module/rdb_decomp.html" xlink:title="rdb_decomp">
+<polygon fill="#337ab7" stroke="#337ab7" points="486.33,-194.27 408.06,-194.27 408.06,-170 486.33,-170 486.33,-194.27"/>
+<text xml:space="preserve" text-anchor="middle" x="447.19" y="-178.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_decomp</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_halo&#45;&gt;module~rdb_decomp -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge20" class="edge">
+<title>module~rdb_halo&#45;&gt;module~rdb_decomp</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M529.6,-182.13C519.9,-182.13 508.74,-182.13 497.84,-182.13"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="498.18,-178.64 488.18,-182.14 498.18,-185.64 498.18,-178.64"/>
+</g>
+<!-- pic_mpi_lib -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node15" class="node">
+<title>pic_mpi_lib</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="347.31,-113.27 276.54,-113.27 276.54,-89 347.31,-89 347.31,-113.27"/>
+<text xml:space="preserve" text-anchor="middle" x="311.92" y="-97.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_mpi_lib</text>
+</g>
+<!-- module~rdb_halo&#45;&gt;pic_mpi_lib -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge23" class="edge">
+<title>module~rdb_halo&#45;&gt;pic_mpi_lib</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M446.19,-99.14C418.74,-87.99 385.41,-88.49 358.95,-91.78"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="358.59,-88.3 349.19,-93.18 359.59,-95.22 358.59,-88.3"/>
+</g>
+<!-- module~rdb_comm_env&#45;&gt;iso_fortran_env -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge24" class="edge">
+<title>module~rdb_comm_env&#45;&gt;iso_fortran_env</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M411.49,-152.71C407.5,-155.1 403.73,-157.89 400.56,-161.13 372.44,-189.88 385.92,-210.07 364.56,-244.13 355.69,-258.28 343.61,-272.52 333.36,-283.57"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="331.03,-280.94 326.67,-290.59 336.1,-285.76 331.03,-280.94"/>
+</g>
+<!-- module~rdb_comm_env&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge25" class="edge">
+<title>module~rdb_comm_env&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M400.37,-149.83C373.68,-153.24 340.05,-153.59 312.92,-141.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M310.92,-141.13C288.7,-130.93 276.85,-139.15 259.29,-122.14 228.64,-92.45 254.11,-62.65 223.29,-33.13 221.19,-31.12 218.89,-29.3 216.44,-27.66"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="218.23,-24.65 207.79,-22.86 214.84,-30.77 218.23,-24.65"/>
+</g>
+<!-- module~rdb_comm_env&#45;&gt;pic_mpi_lib -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge26" class="edge">
+<title>module~rdb_comm_env&#45;&gt;pic_mpi_lib</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M403.29,-127.58C388.98,-123.39 372.99,-118.71 358.49,-114.47"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="359.77,-111.2 349.19,-111.75 357.81,-117.92 359.77,-111.2"/>
+</g>
+<!-- module~rdb_decomp&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge28" class="edge">
+<title>module~rdb_decomp&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M407.65,-171.5C374.65,-162.17 329.86,-148.91 312.92,-141.13"/>
+</g>
+<!-- module~rdb_config -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node17" class="node">
+<title>module~rdb_config</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node17"><a xlink:href="../module/rdb_config.html" xlink:title="rdb_config">
+<polygon fill="#337ab7" stroke="#337ab7" points="345.81,-235.27 278.04,-235.27 278.04,-211 345.81,-211 345.81,-235.27"/>
+<text xml:space="preserve" text-anchor="middle" x="311.92" y="-219.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_config</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_decomp&#45;&gt;module~rdb_config -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge27" class="edge">
+<title>module~rdb_decomp&#45;&gt;module~rdb_config</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M407.65,-193.99C391.78,-198.87 373.32,-204.56 356.93,-209.6"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="355.94,-206.24 347.41,-212.52 358,-212.93 355.94,-206.24"/>
+</g>
+<!-- module~rdb_decomp_split -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node18" class="node">
+<title>module~rdb_decomp_split</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node18"><a xlink:href="../module/rdb_decomp_split.html" xlink:title="rdb_decomp_split">
+<polygon fill="#337ab7" stroke="#337ab7" points="364.56,-193.27 259.29,-193.27 259.29,-169 364.56,-169 364.56,-193.27"/>
+<text xml:space="preserve" text-anchor="middle" x="311.92" y="-177.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_decomp_split</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_decomp&#45;&gt;module~rdb_decomp_split -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge29" class="edge">
+<title>module~rdb_decomp&#45;&gt;module~rdb_decomp_split</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M407.65,-181.85C397.72,-181.77 386.77,-181.69 375.96,-181.61"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="376.32,-178.11 366.29,-181.54 376.26,-185.11 376.32,-178.11"/>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_error_ring -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge31" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_error_ring</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.55,-235.66C270.77,-239.46 264.22,-244.24 259.29,-250.13 224.94,-291.23 260.44,-326.55 223.29,-365.13 221.38,-367.12 219.26,-368.92 217.01,-370.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="215.27,-367.51 208.4,-375.57 218.8,-373.56 215.27,-367.51"/>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ocean_status -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge36" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ocean_status</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M279.28,-235.66C272.11,-239.54 264.94,-244.35 259.29,-250.13 234.01,-276.02 250.32,-299.09 223.29,-323.13 222.35,-323.97 221.38,-324.77 220.38,-325.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.56,-322.55 211.97,-330.84 222.29,-328.47 218.56,-322.55"/>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_logger -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge38" class="edge">
+<title>module~rdb_config&#45;&gt;pic_logger</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.72,-231.03C222.69,-244.32 117.23,-270.73 103.02,-281.13 74.22,-302.24 54.2,-339.4 43.53,-363.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="40.44,-361.7 39.76,-372.28 46.89,-364.44 40.44,-361.7"/>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_strings -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge39" class="edge">
+<title>module~rdb_config&#45;&gt;pic_strings</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M285.04,-235.74C276.68,-240.06 267.46,-245.08 259.29,-250.13 242.5,-260.51 240.42,-266.33 223.29,-276.13 217.94,-279.2 212.15,-282.15 206.37,-284.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="205.1,-281.62 197.44,-288.95 207.99,-287.99 205.1,-281.62"/>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge30" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.78,-215.19C270.82,-212.13 264.14,-207.92 259.29,-202.13 209.98,-143.26 273.91,-90.88 223.29,-33.13 221.14,-30.68 218.67,-28.51 216.01,-26.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.02,-23.71 207.61,-21.76 214.53,-29.78 218.02,-23.71"/>
+</g>
+<!-- module~rdb_ice_enthalpy -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node19" class="node">
+<title>module~rdb_ice_enthalpy</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node19"><a xlink:href="../module/rdb_ice_enthalpy.html" xlink:title="rdb_ice_enthalpy">
+<polygon fill="#337ab7" stroke="#337ab7" points="214.29,-192.27 112.02,-192.27 112.02,-168 214.29,-168 214.29,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_enthalpy</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ice_enthalpy -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge32" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ice_enthalpy</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.62,-213.38C259.99,-208.21 237.92,-201.75 217.93,-195.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.12,-192.59 208.54,-193.14 217.15,-199.31 219.12,-192.59"/>
+</g>
+<!-- module~rdb_ice_init -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node20" class="node">
+<title>module~rdb_ice_init</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node20"><a xlink:href="../module/rdb_ice_init.html" xlink:title="rdb_ice_init">
+<polygon fill="#337ab7" stroke="#337ab7" points="199.29,-150.27 127.02,-150.27 127.02,-126 199.29,-126 199.29,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ice_init</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ice_init -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge33" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ice_init</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.7,-212.43C271.29,-209.6 264.84,-206.18 259.29,-202.13 239.15,-187.45 243.75,-173.36 223.29,-159.13 219.2,-156.29 214.69,-153.8 210.04,-151.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="211.71,-148.52 201.13,-147.91 209.02,-154.98 211.71,-148.52"/>
+</g>
+<!-- module~rdb_nml_schema -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node21" class="node">
+<title>module~rdb_nml_schema</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node21"><a xlink:href="../module/rdb_nml_schema.html" xlink:title="rdb_nml_schema">
+<polygon fill="#337ab7" stroke="#337ab7" points="214.29,-108.27 112.02,-108.27 112.02,-84 214.29,-84 214.29,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_nml_schema</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_nml_schema -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge34" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_nml_schema</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.74,-214.13C271.03,-211.14 264.46,-207.23 259.29,-202.13 230.07,-173.33 253.15,-145.27 223.29,-117.14 222.53,-116.42 221.74,-115.72 220.92,-115.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="222.99,-112.22 212.73,-109.57 219.09,-118.04 222.99,-112.22"/>
+</g>
+<!-- module~rdb_ocean_bulk_flux -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node22" class="node">
+<title>module~rdb_ocean_bulk_flux</title>
+<g id="a_proc~~ocean_cavity_flux_step~~UsesGraph_node22"><a xlink:href="../module/rdb_ocean_bulk_flux.html" xlink:title="rdb_ocean_bulk_flux">
+<polygon fill="#337ab7" stroke="#337ab7" points="223.29,-66.27 103.02,-66.27 103.02,-42 223.29,-42 223.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_bulk_flux</text>
+</a>
+</g>
+</g>
+<!-- module~rdb_config&#45;&gt;module~rdb_ocean_bulk_flux -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge35" class="edge">
+<title>module~rdb_config&#45;&gt;module~rdb_ocean_bulk_flux</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.79,-214.83C270.91,-211.8 264.26,-207.69 259.29,-202.13 220.15,-158.43 263.4,-117.95 223.29,-75.14 222.7,-74.51 222.1,-73.9 221.47,-73.31"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="223.81,-70.69 213.69,-67.53 219.63,-76.3 223.81,-70.69"/>
+</g>
+<!-- pic_ascii -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_node23" class="node">
+<title>pic_ascii</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="191.41,-234.27 134.89,-234.27 134.89,-210 191.41,-210 191.41,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="163.15" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">pic_ascii</text>
+</g>
+<!-- module~rdb_config&#45;&gt;pic_ascii -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge37" class="edge">
+<title>module~rdb_config&#45;&gt;pic_ascii</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M277.62,-222.91C255.48,-222.76 226.32,-222.56 203.1,-222.4"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="203.45,-218.9 193.42,-222.33 203.4,-225.9 203.45,-218.9"/>
+</g>
+<!-- module~rdb_decomp_split&#45;&gt;module~rdb_constants -->
+<g id="proc~~ocean_cavity_flux_step~~UsesGraph_edge40" class="edge">
+<title>module~rdb_decomp_split&#45;&gt;module~rdb_constants</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M276.16,-168.6C269.86,-165.04 263.86,-160.61 259.29,-155.13 223.06,-111.74 262.17,-74.18 223.29,-33.13 221.15,-30.88 218.75,-28.86 216.18,-27.06"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="218.01,-24.07 207.58,-22.19 214.56,-30.16 218.01,-24.07"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_cavity_flux_stepUsesGraph = svgPanZoom('#prococean_cavity_flux_stepUsesGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+    <p>One cavity basal-melt update: sample the far field, solve the interface on every covered
+column, deliver the two owned surface-flux components, and account for solver status.
+Called at THERMO cadence from <code>engine_step_finalize</code>, immediately before
+<code>ocean_surface_flux_assemble</code>, which must see the components written here. Tracers see
+the fluxes one outer step later. Not <code>pure</code> (logs; fails loud on a non-finite column).
+<code>mem:separate</code>: arrays are mapped by their slots&rsquo; <code>enter_data</code>; <code>ms%tracers(idx)%c</code> is
+dereferenced on the host first.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-grid~137"></span>
+              type(<a href='../type/hgrid_t.html'>hgrid_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>grid</strong></td>
+            <td>
+                <p>Horizontal grid (for <code>nx_total</code>/<code>ny_total</code>).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-cav~7"></span>
+              type(<a href='../type/ocean_cavity_flux_t.html'>ocean_cavity_flux_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>cav</strong></td>
+            <td>
+                <p>The cavity-melt slot.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-metrics~56"></span>
+              type(<a href='../type/ocean_metrics_t.html'>ocean_metrics_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>metrics</strong></td>
+            <td>
+                <p>Reads <code>cover_frac</code> only.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ms~87"></span>
+              type(<a href='../type/multilayer_state_t.html'>multilayer_state_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ms</strong></td>
+            <td>
+                <p>Reads <code>h_layer</code>, the S/T tracer loads, the face velocities,
+<code>p_top</code> (THE interface pressure) and <code>wet_mask</code>.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-eos~27"></span>
+              type(<a href='../type/eos_t.html'>eos_t</a>),
+            </td>
+<td>intent(in)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>eos</strong></td>
+            <td>
+                <p>Shared EOS handle — the liquidus.  Flat POD, by value.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sf~17"></span>
+              type(<a href='../type/ocean_surface_flux_t.html'>ocean_surface_flux_t</a>),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sf</strong></td>
+            <td>
+                <p>Writes <code>heat_cavity</code>/<code>salt_cavity</code> and latches
+<code>has_heat</code>/<code>has_salt</code> host-side.</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-active~14"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>active</strong></td>
+            <td>
+                <p>Thermo-cadence gate.  Present-and-false ⇒ early return;
+absent ⇒ run (the <code>ocean_surface_flux_assemble</code> convention).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ierr~57"></span>
+              integer,
+            </td>
+<td>intent(out),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ierr</strong></td>
+            <td>
+                <p><code>OCEAN_STATUS_OK</code>, or <code>OCEAN_STATUS_ERR_SETUP</code> after a non-finite
+column.  The count is reduced over the tiles, so EVERY rank
+gets the same verdict; a present <code>ierr</code> lets the driver abort
+ALL ranks (<code>comm_env_abort</code>) instead of this rank <code>error stop</code>-ping while the others block in
+the next collective.  Absent ⇒ <code>error stop</code> (single-rank callers).</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_cavity_flux_step~~CallsGraph Pages: 1 -->
+<svg id="prococean_cavity_flux_stepCallsGraph" width="641pt" height="277pt"
+ viewBox="0.00 0.00 641.00 277.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph" class="graph" transform="scale(0.467147 0.467147) rotate(0) translate(4 588.27)">
+<title>proc~~ocean_cavity_flux_step~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-588.27 1368.16,-588.27 1368.16,4 -4,4"/>
+<!-- proc~ocean_cavity_flux_step -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node1" class="node">
+<title>proc~ocean_cavity_flux_step</title>
+<polygon fill="none" stroke="black" points="133.77,-192.27 0,-192.27 0,-168 133.77,-168 133.77,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="66.88" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_cavity_flux_step</text>
+</g>
+<!-- proc~cavity_far_field_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node2" class="node">
+<title>proc~cavity_far_field_impl</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node2"><a xlink:href="../proc/cavity_far_field_impl.html" xlink:title="cavity_far_field_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="305.79,-360.27 185.52,-360.27 185.52,-336 305.79,-336 305.79,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_far_field_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_far_field_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_far_field_impl</title>
+<path fill="none" stroke="#ff0000" d="M72.93,-192.56C85.12,-220.95 118.94,-290.92 169.77,-327.13 171.54,-328.4 173.39,-329.59 175.29,-330.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="173.36,-333.65 183.87,-335.03 176.52,-327.4 173.36,-333.65"/>
+</g>
+<!-- proc~cavity_flux_fill_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node3" class="node">
+<title>proc~cavity_flux_fill_impl</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node3"><a xlink:href="../proc/cavity_flux_fill_impl.html" xlink:title="cavity_flux_fill_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="302.79,-276.27 188.52,-276.27 188.52,-252 302.79,-252 302.79,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_flux_fill_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_flux_fill_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_flux_fill_impl</title>
+<path fill="none" stroke="#ff0000" d="M84.73,-192.62C104.3,-206.62 137.97,-229.18 169.77,-243.13 173.58,-244.81 177.56,-246.38 181.61,-247.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="180.4,-251.14 191,-251.04 182.65,-244.51 180.4,-251.14"/>
+</g>
+<!-- proc~cavity_melt_columns_2d -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node4" class="node">
+<title>proc~cavity_melt_columns_2d</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node4"><a xlink:href="../proc/cavity_melt_columns_2d.html" xlink:title="cavity_melt_columns_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="316.29,-318.27 175.02,-318.27 175.02,-294 316.29,-294 316.29,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_melt_columns_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_melt_columns_2d -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_melt_columns_2d</title>
+<path fill="none" stroke="#ff0000" d="M76.44,-192.55C92.26,-214.57 128.3,-260.45 169.77,-285.13 172.21,-286.59 174.75,-287.94 177.36,-289.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="175.75,-292.32 186.32,-293.04 178.51,-285.89 175.75,-292.32"/>
+</g>
+<!-- proc~cavity_melt_status_is_fatal -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node5" class="node">
+<title>proc~cavity_melt_status_is_fatal</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node5"><a xlink:href="../proc/cavity_melt_status_is_fatal.html" xlink:title="cavity_melt_status_is_fatal">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="321.54,-234.27 169.77,-234.27 169.77,-210 321.54,-210 321.54,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_melt_status_is_fatal</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_melt_status_is_fatal -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_melt_status_is_fatal</title>
+<path fill="none" stroke="#ff0000" d="M120.92,-192.74C139.71,-197.2 161.05,-202.27 180.66,-206.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.64,-210.29 190.18,-209.19 181.26,-203.48 179.64,-210.29"/>
+</g>
+<!-- proc~cavity_status_counts_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node6" class="node">
+<title>proc~cavity_status_counts_impl</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node6"><a xlink:href="../proc/cavity_status_counts_impl.html" xlink:title="cavity_status_counts_impl">
+<polygon fill="#d9534f" stroke="#d9534f" points="320.04,-192.27 171.27,-192.27 171.27,-168 320.04,-168 320.04,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_status_counts_impl</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_status_counts_impl -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~cavity_status_counts_impl</title>
+<path fill="none" stroke="#ff0000" d="M134.21,-180.13C142.43,-180.13 150.92,-180.13 159.37,-180.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="159.33,-183.64 169.33,-180.14 159.33,-176.64 159.33,-183.64"/>
+</g>
+<!-- proc~fail -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node7" class="node">
+<title>proc~fail</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node7"><a xlink:href="../proc/fail.html" xlink:title="fail">
+<polygon fill="#d9534f" stroke="#d9534f" points="272.65,-150.27 218.65,-150.27 218.65,-126 272.65,-126 272.65,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">fail</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~fail -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~fail</title>
+<path fill="none" stroke="#ff0000" d="M120.92,-167.53C148.79,-160.91 182.27,-152.96 207.37,-146.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="207.88,-150.47 216.8,-144.75 206.26,-143.66 207.88,-150.47"/>
+</g>
+<!-- proc~grid_allreduce_sum_i8 -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node8" class="node">
+<title>proc~grid_allreduce_sum_i8</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node8"><a xlink:href="../proc/grid_allreduce_sum_i8.html" xlink:title="grid_allreduce_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="310.66,-108.27 180.64,-108.27 180.64,-84 310.66,-84 310.66,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_allreduce_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;proc~grid_allreduce_sum_i8 -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;proc~grid_allreduce_sum_i8</title>
+<path fill="none" stroke="#ff0000" d="M84.73,-167.65C104.3,-153.65 137.97,-131.09 169.77,-117.14 173.58,-115.46 177.56,-113.89 181.61,-112.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.65,-115.76 191,-109.23 180.4,-109.13 182.65,-115.76"/>
+</g>
+<!-- to_string -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node9" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="274.29,-66.27 217.02,-66.27 217.02,-42 274.29,-42 274.29,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;to_string -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;to_string</title>
+<path fill="none" stroke="#ff0000" d="M76.44,-167.72C92.26,-145.7 128.3,-99.82 169.77,-75.14 180.58,-68.7 193.45,-64.16 205.44,-61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="206.17,-64.42 215.1,-58.72 204.57,-57.61 206.17,-64.42"/>
+</g>
+<!-- warning -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node10" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="272.79,-24.27 218.52,-24.27 218.52,0 272.79,0 272.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="245.65" y="-8.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~ocean_cavity_flux_step&#45;&gt;warning -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_cavity_flux_step&#45;&gt;warning</title>
+<path fill="none" stroke="#ff0000" d="M72.93,-167.71C85.12,-139.32 118.94,-69.35 169.77,-33.14 180.63,-25.4 194.26,-20.5 206.9,-17.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="207.58,-20.85 216.64,-15.36 206.14,-14 207.58,-20.85"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node12" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="464.55,-360.27 410.55,-360.27 410.55,-336 464.55,-336 464.55,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~cavity_far_field_impl&#45;&gt;local -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge10" class="edge">
+<title>proc~cavity_far_field_impl&#45;&gt;local</title>
+<path fill="none" stroke="#ff0000" d="M306.22,-348.13C336.59,-348.13 372.6,-348.13 399.06,-348.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="398.98,-351.64 408.98,-348.14 398.98,-344.64 398.98,-351.64"/>
+</g>
+<!-- proc~cavity_melt_columns_2d&#45;&gt;local -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge11" class="edge">
+<title>proc~cavity_melt_columns_2d&#45;&gt;local</title>
+<path fill="none" stroke="#aaff00" d="M303.63,-318.74C334.6,-325.59 372.03,-333.86 399.26,-339.89"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="398.27,-343.25 408.79,-341.99 399.78,-336.42 398.27,-343.25"/>
+</g>
+<!-- proc~cavity_melt_point_gamma_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node13" class="node">
+<title>proc~cavity_melt_point_gamma_f</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node13"><a xlink:href="../proc/cavity_melt_point_gamma_f.html" xlink:title="cavity_melt_point_gamma_f">
+<polygon fill="#d9534f" stroke="#d9534f" points="517.56,-318.27 357.54,-318.27 357.54,-294 517.56,-294 517.56,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_melt_point_gamma_f</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_melt_columns_2d&#45;&gt;proc~cavity_melt_point_gamma_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge12" class="edge">
+<title>proc~cavity_melt_columns_2d&#45;&gt;proc~cavity_melt_point_gamma_f</title>
+<path fill="none" stroke="#aaff00" d="M316.56,-306.13C326.06,-306.13 335.92,-306.13 345.72,-306.13"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="345.66,-309.64 355.66,-306.14 345.66,-302.64 345.66,-309.64"/>
+</g>
+<!-- proc~cavity_ustar -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node14" class="node">
+<title>proc~cavity_ustar</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node14"><a xlink:href="../proc/cavity_ustar.html" xlink:title="cavity_ustar">
+<polygon fill="#d9534f" stroke="#d9534f" points="475.19,-276.27 399.92,-276.27 399.92,-252 475.19,-252 475.19,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_ustar</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_melt_columns_2d&#45;&gt;proc~cavity_ustar -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge13" class="edge">
+<title>proc~cavity_melt_columns_2d&#45;&gt;proc~cavity_ustar</title>
+<path fill="none" stroke="#aaff00" d="M303.63,-293.53C330.75,-287.53 362.82,-280.44 388.67,-274.73"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="389.21,-278.19 398.22,-272.61 387.7,-271.36 389.21,-278.19"/>
+</g>
+<!-- reduce -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node18" class="node">
+<title>reduce</title>
+<polygon fill="#777777" stroke="#777777" points="464.55,-234.27 410.55,-234.27 410.55,-210 464.55,-210 464.55,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">reduce</text>
+</g>
+<!-- proc~cavity_status_counts_impl&#45;&gt;reduce -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge14" class="edge">
+<title>proc~cavity_status_counts_impl&#45;&gt;reduce</title>
+<path fill="none" stroke="#00ffa9" d="M303.63,-192.74C334.6,-199.59 372.03,-207.86 399.26,-213.89"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="398.27,-217.25 408.79,-215.99 399.78,-210.42 398.27,-217.25"/>
+</g>
+<!-- error -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node11" class="node">
+<title>error</title>
+<polygon fill="#777777" stroke="#777777" points="464.55,-192.27 410.55,-192.27 410.55,-168 464.55,-168 464.55,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error</text>
+</g>
+<!-- proc~fail&#45;&gt;error -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge15" class="edge">
+<title>proc~fail&#45;&gt;error</title>
+<path fill="none" stroke="#00a9ff" d="M273.06,-143.97C305.85,-151.23 361.98,-163.64 399.18,-171.87"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="398.07,-175.21 408.59,-173.95 399.58,-168.37 398.07,-175.21"/>
+</g>
+<!-- proc~error_ring_push -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node15" class="node">
+<title>proc~error_ring_push</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node15"><a xlink:href="../proc/error_ring_push.html" xlink:title="error_ring_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="484.94,-150.27 390.17,-150.27 390.17,-126 484.94,-126 484.94,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">error_ring_push</text>
+</a>
+</g>
+</g>
+<!-- proc~fail&#45;&gt;proc~error_ring_push -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge16" class="edge">
+<title>proc~fail&#45;&gt;proc~error_ring_push</title>
+<path fill="none" stroke="#00a9ff" d="M273.06,-138.13C300.28,-138.13 343.59,-138.13 378.8,-138.13"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="378.4,-141.64 388.4,-138.14 378.4,-134.64 378.4,-141.64"/>
+</g>
+<!-- proc~grid_is_tiled -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node16" class="node">
+<title>proc~grid_is_tiled</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node16"><a xlink:href="../proc/grid_is_tiled.html" xlink:title="grid_is_tiled">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="474.81,-108.27 400.29,-108.27 400.29,-84 474.81,-84 474.81,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">grid_is_tiled</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_sum_i8&#45;&gt;proc~grid_is_tiled -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge17" class="edge">
+<title>proc~grid_allreduce_sum_i8&#45;&gt;proc~grid_is_tiled</title>
+<path fill="none" stroke="#0000ff" d="M310.94,-96.14C336.35,-96.14 365.03,-96.14 388.57,-96.14"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="388.51,-99.64 398.51,-96.14 388.51,-92.64 388.51,-99.64"/>
+</g>
+<!-- proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node17" class="node">
+<title>proc~halo_allreduce_sum_i8</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node17"><a xlink:href="../proc/halo_allreduce_sum_i8.html" xlink:title="halo_allreduce_sum_i8">
+<polygon fill="#d9534f" stroke="#d9534f" points="503.69,-66.27 371.42,-66.27 371.42,-42 503.69,-42 503.69,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="437.55" y="-50.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">halo_allreduce_sum_i8</text>
+</a>
+</g>
+</g>
+<!-- proc~grid_allreduce_sum_i8&#45;&gt;proc~halo_allreduce_sum_i8 -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge18" class="edge">
+<title>proc~grid_allreduce_sum_i8&#45;&gt;proc~halo_allreduce_sum_i8</title>
+<path fill="none" stroke="#0000ff" d="M303.63,-83.53C324,-79.03 347.17,-73.9 368.39,-69.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="369.13,-72.63 378.14,-67.05 367.62,-65.8 369.13,-72.63"/>
+</g>
+<!-- proc~cavity_solve_melt_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node20" class="node">
+<title>proc~cavity_solve_melt_f</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node20"><a xlink:href="../proc/cavity_solve_melt_f.html" xlink:title="cavity_solve_melt_f">
+<polygon fill="#d9534f" stroke="#d9534f" points="691.46,-318.27 577.19,-318.27 577.19,-294 691.46,-294 691.46,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="634.32" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_solve_melt_f</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_melt_point_gamma_f&#45;&gt;proc~cavity_solve_melt_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge19" class="edge">
+<title>proc~cavity_melt_point_gamma_f&#45;&gt;proc~cavity_solve_melt_f</title>
+<path fill="none" stroke="#7fff00" d="M518.05,-306.13C533.73,-306.13 550.04,-306.13 565.3,-306.13"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="565.21,-309.64 575.21,-306.14 565.21,-302.64 565.21,-309.64"/>
+</g>
+<!-- allreduce -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node19" class="node">
+<title>allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="664.83,-45.27 603.81,-45.27 603.81,-21 664.83,-21 664.83,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="634.32" y="-29.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">allreduce</text>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;allreduce -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge20" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;allreduce</title>
+<path fill="none" stroke="#7f00ff" d="M503.95,-47.08C533.18,-43.93 566.73,-40.31 592.34,-37.55"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="592.44,-41.06 602,-36.51 591.69,-34.1 592.44,-41.06"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node21" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node21"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="715.08,-87.27 553.56,-87.27 553.56,-63 715.08,-63 715.08,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="634.32" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge21" class="edge">
+<title>proc~halo_allreduce_sum_i8&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#7f00ff" d="M503.95,-61.19C516.17,-62.5 529.15,-63.9 541.99,-65.29"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="541.39,-68.74 551.71,-66.34 542.14,-61.78 541.39,-68.74"/>
+</g>
+<!-- proc~cavity_heat_fluxes -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node23" class="node">
+<title>proc~cavity_heat_fluxes</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node23"><a xlink:href="../proc/cavity_heat_fluxes.html" xlink:title="cavity_heat_fluxes">
+<polygon fill="#d9534f" stroke="#d9534f" points="872.1,-224.27 763.08,-224.27 763.08,-200 872.1,-200 872.1,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_heat_fluxes</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_heat_fluxes -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge22" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_heat_fluxes</title>
+<path fill="none" stroke="#00ff00" d="M654.48,-293.65C677.04,-279.24 715.9,-255.32 751.08,-238.13 757.73,-234.89 764.89,-231.72 771.95,-228.78"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="772.8,-232.22 780.76,-225.22 770.17,-225.73 772.8,-232.22"/>
+</g>
+<!-- proc~cavity_law_is_implicit -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node24" class="node">
+<title>proc~cavity_law_is_implicit</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node24"><a xlink:href="../proc/cavity_law_is_implicit.html" xlink:title="cavity_law_is_implicit">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="879.6,-346.27 755.58,-346.27 755.58,-322 879.6,-322 879.6,-346.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-330.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_law_is_implicit</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_law_is_implicit -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge23" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_law_is_implicit</title>
+<path fill="none" stroke="#00ff00" d="M691.68,-314.84C708.22,-317.4 726.55,-320.23 743.95,-322.91"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="743.31,-326.36 753.73,-324.43 744.38,-319.44 743.31,-326.36"/>
+</g>
+<!-- proc~cavity_obukhov_length -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node25" class="node">
+<title>proc~cavity_obukhov_length</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node25"><a xlink:href="../proc/cavity_obukhov_length.html" xlink:title="cavity_obukhov_length">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="884.1,-304.27 751.08,-304.27 751.08,-280 884.1,-280 884.1,-304.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-288.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_obukhov_length</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_obukhov_length -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge24" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_obukhov_length</title>
+<path fill="none" stroke="#00ff00" d="M691.68,-301.78C706.88,-300.61 723.59,-299.32 739.7,-298.07"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="739.53,-301.6 749.23,-297.34 738.99,-294.62 739.53,-301.6"/>
+</g>
+<!-- proc~cavity_outer_residual -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node26" class="node">
+<title>proc~cavity_outer_residual</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node26"><a xlink:href="../proc/cavity_outer_residual.html" xlink:title="cavity_outer_residual">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="879.6,-144.27 755.58,-144.27 755.58,-120 879.6,-120 879.6,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_outer_residual</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_outer_residual -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge25" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_outer_residual</title>
+<path fill="none" stroke="#00ff00" d="M642.02,-293.6C657.57,-265.57 698.84,-197.22 751.08,-158.13 755.38,-154.91 760.14,-152.03 765.07,-149.47"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="766.4,-152.71 773.96,-145.29 763.42,-146.38 766.4,-152.71"/>
+</g>
+<!-- proc~cavity_safe_state -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node27" class="node">
+<title>proc~cavity_safe_state</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node27"><a xlink:href="../proc/cavity_safe_state.html" xlink:title="cavity_safe_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="1053.5,-308.27 951.23,-308.27 951.23,-284 1053.5,-284 1053.5,-308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-292.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_safe_state</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_safe_state -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge26" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_safe_state</title>
+<path fill="none" stroke="#00ff00" d="M667.67,-293.56C690.56,-285.36 722.21,-275.4 751.08,-271.13 809.56,-262.49 825.31,-264.94 884.1,-271.13 903.21,-273.15 923.79,-276.96 942.3,-281.02"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="941.52,-284.43 952.04,-283.22 943.06,-277.6 941.52,-284.43"/>
+</g>
+<!-- proc~cavity_solution_reset -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node28" class="node">
+<title>proc~cavity_solution_reset</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node28"><a xlink:href="../proc/cavity_solution_reset.html" xlink:title="cavity_solution_reset">
+<polygon fill="#d9534f" stroke="#d9534f" points="878.48,-468.27 756.71,-468.27 756.71,-444 878.48,-444 878.48,-468.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-452.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_solution_reset</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_solution_reset -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge27" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_solution_reset</title>
+<path fill="none" stroke="#00ff00" d="M643,-318.4C659.6,-343.89 701.33,-402.91 751.08,-435.13 753.04,-436.4 755.08,-437.6 757.18,-438.73"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="755.43,-441.78 765.97,-442.89 758.42,-435.45 755.43,-441.78"/>
+</g>
+<!-- proc~cavity_state_at_x -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node29" class="node">
+<title>proc~cavity_state_at_x</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node29"><a xlink:href="../proc/cavity_state_at_x.html" xlink:title="cavity_state_at_x">
+<polygon fill="#d9534f" stroke="#d9534f" points="868.35,-510.27 766.83,-510.27 766.83,-486 868.35,-486 868.35,-510.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-494.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_state_at_x</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~cavity_state_at_x -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge28" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~cavity_state_at_x</title>
+<path fill="none" stroke="#00ff00" d="M640.27,-318.54C653.41,-349.92 692.26,-433.07 751.08,-477.13 752.84,-478.45 754.68,-479.69 756.58,-480.85"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="754.72,-483.82 765.21,-485.33 757.95,-477.61 754.72,-483.82"/>
+</g>
+<!-- proc~eos_freezing_point -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node30" class="node">
+<title>proc~eos_freezing_point</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node30"><a xlink:href="../proc/eos_freezing_point.html" xlink:title="eos_freezing_point">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1231.14,-246.27 1120.62,-246.27 1120.62,-222 1231.14,-222 1231.14,-246.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1175.88" y="-230.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">eos_freezing_point</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;proc~eos_freezing_point -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge29" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;proc~eos_freezing_point</title>
+<path fill="none" stroke="#00ff00" d="M642.96,-293.63C659.16,-268.47 699.75,-212.3 751.08,-191.13 888.13,-134.63 940.03,-158.45 1084.62,-191.13 1106.07,-195.98 1128.4,-206.57 1145.48,-216.02"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="1143.65,-219.01 1154.07,-220.94 1147.14,-212.93 1143.65,-219.01"/>
+</g>
+<!-- rdb_sm_cbrt -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node31" class="node">
+<title>rdb_sm_cbrt</title>
+<polygon fill="#777777" stroke="#777777" points="855.98,-426.27 779.21,-426.27 779.21,-402 855.98,-402 855.98,-426.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-410.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_cbrt</text>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;rdb_sm_cbrt -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge30" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;rdb_sm_cbrt</title>
+<path fill="none" stroke="#00ff00" d="M650.28,-318.51C671.63,-335.75 712.55,-367.23 751.08,-388.13 757.15,-391.43 763.73,-394.53 770.29,-397.37"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="768.55,-400.44 779.13,-401.03 771.23,-393.97 768.55,-400.44"/>
+</g>
+<!-- rdb_sm_exp -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node32" class="node">
+<title>rdb_sm_exp</title>
+<polygon fill="#777777" stroke="#777777" points="1039.62,-406.27 965.1,-406.27 965.1,-382 1039.62,-382 1039.62,-406.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-390.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_exp</text>
+</g>
+<!-- proc~cavity_solve_melt_f&#45;&gt;rdb_sm_exp -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge31" class="edge">
+<title>proc~cavity_solve_melt_f&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#00ff00" d="M659.97,-318.67C682.97,-329.86 718.55,-345.87 751.08,-355.13 819.94,-374.75 902.45,-385.19 953.39,-390.19"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="952.91,-393.66 963.19,-391.12 953.57,-386.69 952.91,-393.66"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node22" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="857.48,-87.27 777.71,-87.27 777.71,-63 857.48,-63 857.48,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="817.59" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge32" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#0000ff" d="M715.36,-75.14C732.76,-75.14 750.69,-75.14 766.53,-75.14"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="766.15,-78.64 776.15,-75.14 766.15,-71.64 766.15,-78.64"/>
+</g>
+<!-- proc~cavity_ice_terms -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node35" class="node">
+<title>proc~cavity_ice_terms</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node35"><a xlink:href="../proc/cavity_ice_terms.html" xlink:title="cavity_ice_terms">
+<polygon fill="#d9534f" stroke="#d9534f" points="1052.37,-224.27 952.35,-224.27 952.35,-200 1052.37,-200 1052.37,-224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-208.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_ice_terms</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_heat_fluxes&#45;&gt;proc~cavity_ice_terms -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge33" class="edge">
+<title>proc~cavity_heat_fluxes&#45;&gt;proc~cavity_ice_terms</title>
+<path fill="none" stroke="#ff8b00" d="M872.44,-212.13C893.87,-212.13 918.63,-212.13 940.69,-212.13"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="940.44,-215.64 950.44,-212.14 940.44,-208.64 940.44,-215.64"/>
+</g>
+<!-- proc~cavity_t_ice -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node38" class="node">
+<title>proc~cavity_t_ice</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node38"><a xlink:href="../proc/cavity_t_ice.html" xlink:title="cavity_t_ice">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1038.87,-266.27 965.85,-266.27 965.85,-242 1038.87,-242 1038.87,-266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-250.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_t_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_heat_fluxes&#45;&gt;proc~cavity_t_ice -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge34" class="edge">
+<title>proc~cavity_heat_fluxes&#45;&gt;proc~cavity_t_ice</title>
+<path fill="none" stroke="#ff8b00" d="M872.44,-224.51C898.46,-230.49 929.4,-237.6 954.45,-243.35"/>
+<polygon fill="#ff8b00" stroke="#ff8b00" points="953.5,-246.73 964.03,-245.56 955.07,-239.91 953.5,-246.73"/>
+</g>
+<!-- proc~cavity_l_plus_is_neutral -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node37" class="node">
+<title>proc~cavity_l_plus_is_neutral</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node37"><a xlink:href="../proc/cavity_l_plus_is_neutral.html" xlink:title="cavity_l_plus_is_neutral">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1070,-102.27 934.73,-102.27 934.73,-78 1070,-78 1070,-102.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-86.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_l_plus_is_neutral</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_outer_residual&#45;&gt;proc~cavity_l_plus_is_neutral -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge35" class="edge">
+<title>proc~cavity_outer_residual&#45;&gt;proc~cavity_l_plus_is_neutral</title>
+<path fill="none" stroke="#00ff2e" d="M873.43,-119.53C892.95,-115.05 915.13,-109.95 935.47,-105.28"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="936.12,-108.72 945.09,-103.07 934.56,-101.9 936.12,-108.72"/>
+</g>
+<!-- rdb_sm_log -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node41" class="node">
+<title>rdb_sm_log</title>
+<polygon fill="#777777" stroke="#777777" points="1038.5,-144.27 966.23,-144.27 966.23,-120 1038.5,-120 1038.5,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_sm_log</text>
+</g>
+<!-- proc~cavity_outer_residual&#45;&gt;rdb_sm_log -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge36" class="edge">
+<title>proc~cavity_outer_residual&#45;&gt;rdb_sm_log</title>
+<path fill="none" stroke="#00ff2e" d="M879.96,-132.13C904.24,-132.13 931.71,-132.13 954.37,-132.13"/>
+<polygon fill="#00ff2e" stroke="#00ff2e" points="954.22,-135.64 964.22,-132.14 954.22,-128.64 954.22,-135.64"/>
+</g>
+<!-- proc~cavity_safe_state&#45;&gt;proc~eos_freezing_point -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge37" class="edge">
+<title>proc~cavity_safe_state&#45;&gt;proc~eos_freezing_point</title>
+<path fill="none" stroke="#00ffb9" d="M1053.62,-284.6C1063.97,-281.82 1074.73,-278.63 1084.62,-275.13 1103.39,-268.5 1123.62,-259.49 1140.17,-251.61"/>
+<polygon fill="#00ffb9" stroke="#00ffb9" points="1141.62,-254.8 1149.09,-247.29 1138.57,-248.5 1141.62,-254.8"/>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;proc~cavity_safe_state -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge41" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;proc~cavity_safe_state</title>
+<path fill="none" stroke="#002eff" d="M868.63,-487.65C874.32,-484.92 879.66,-481.48 884.1,-477.13 919.08,-442.95 893.59,-414.24 920.1,-373.13 934.72,-350.46 957.38,-329.74 975.05,-315.52"/>
+<polygon fill="#002eff" stroke="#002eff" points="976.86,-318.55 982.58,-309.63 972.55,-313.03 976.86,-318.55"/>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;rdb_sm_exp -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge43" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;rdb_sm_exp</title>
+<path fill="none" stroke="#002eff" d="M868.6,-485.98C874.1,-483.54 879.4,-480.62 884.1,-477.13 906.68,-460.4 897.98,-442.48 920.1,-425.13 930.11,-417.29 942.33,-411.25 954.22,-406.68"/>
+<polygon fill="#002eff" stroke="#002eff" points="955.28,-410.02 963.54,-403.39 952.95,-403.42 955.28,-410.02"/>
+</g>
+<!-- proc~cavity_buoyancy_flux -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node33" class="node">
+<title>proc~cavity_buoyancy_flux</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node33"><a xlink:href="../proc/cavity_buoyancy_flux.html" xlink:title="cavity_buoyancy_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1064.74,-542.27 939.98,-542.27 939.98,-518 1064.74,-518 1064.74,-542.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-526.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_buoyancy_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;proc~cavity_buoyancy_flux -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge38" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;proc~cavity_buoyancy_flux</title>
+<path fill="none" stroke="#002eff" d="M868.53,-506.88C887,-510.11 908.32,-513.85 928.41,-517.36"/>
+<polygon fill="#002eff" stroke="#002eff" points="927.79,-520.81 938.25,-519.08 929,-513.91 927.79,-520.81"/>
+</g>
+<!-- proc~cavity_exchange_velocities_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node34" class="node">
+<title>proc~cavity_exchange_velocities_f</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node34"><a xlink:href="../proc/cavity_exchange_velocities_f.html" xlink:title="cavity_exchange_velocities_f">
+<polygon fill="#d9534f" stroke="#d9534f" points="1084.62,-500.27 920.1,-500.27 920.1,-476 1084.62,-476 1084.62,-500.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-484.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_exchange_velocities_f</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;proc~cavity_exchange_velocities_f -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge39" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;proc~cavity_exchange_velocities_f</title>
+<path fill="none" stroke="#002eff" d="M868.53,-495.4C881.04,-494.72 894.87,-493.96 908.73,-493.2"/>
+<polygon fill="#002eff" stroke="#002eff" points="908.53,-496.72 918.32,-492.68 908.14,-489.73 908.53,-496.72"/>
+</g>
+<!-- proc~cavity_l_plus_from_state -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node36" class="node">
+<title>proc~cavity_l_plus_from_state</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node36"><a xlink:href="../proc/cavity_l_plus_from_state.html" xlink:title="cavity_l_plus_from_state">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1072.25,-458.27 932.48,-458.27 932.48,-434 1072.25,-434 1072.25,-458.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-442.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_l_plus_from_state</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;proc~cavity_l_plus_from_state -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge40" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;proc~cavity_l_plus_from_state</title>
+<path fill="none" stroke="#002eff" d="M858.49,-485.51C877.15,-479.72 899.7,-472.88 920.1,-467.13 926.73,-465.27 933.68,-463.37 940.6,-461.53"/>
+<polygon fill="#002eff" stroke="#002eff" points="941.18,-465 949.95,-459.06 939.39,-458.23 941.18,-465"/>
+</g>
+<!-- proc~cavity_three_equation -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node39" class="node">
+<title>proc~cavity_three_equation</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node39"><a xlink:href="../proc/cavity_three_equation.html" xlink:title="cavity_three_equation">
+<polygon fill="#d9534f" stroke="#d9534f" points="1066.62,-584.27 938.1,-584.27 938.1,-560 1066.62,-560 1066.62,-584.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1002.36" y="-568.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">cavity_three_equation</text>
+</a>
+</g>
+</g>
+<!-- proc~cavity_state_at_x&#45;&gt;proc~cavity_three_equation -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge42" class="edge">
+<title>proc~cavity_state_at_x&#45;&gt;proc~cavity_three_equation</title>
+<path fill="none" stroke="#002eff" d="M839.32,-510.76C859.39,-522.54 890.97,-539.93 920.1,-551.13 924.82,-552.95 929.75,-554.66 934.75,-556.25"/>
+<polygon fill="#002eff" stroke="#002eff" points="933.72,-559.6 944.3,-559.13 935.74,-552.9 933.72,-559.6"/>
+</g>
+<!-- proc~ct_freezing_poly -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_node40" class="node">
+<title>proc~ct_freezing_poly</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CallsGraph_node40"><a xlink:href="../proc/ct_freezing_poly.html" xlink:title="ct_freezing_poly">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="1364.16,-246.27 1267.14,-246.27 1267.14,-222 1364.16,-222 1364.16,-246.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1315.65" y="-230.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ct_freezing_poly</text>
+</a>
+</g>
+</g>
+<!-- proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly -->
+<g id="proc~~ocean_cavity_flux_step~~CallsGraph_edge44" class="edge">
+<title>proc~eos_freezing_point&#45;&gt;proc~ct_freezing_poly</title>
+<path fill="none" stroke="#5c00ff" d="M1231.33,-234.13C1239.21,-234.13 1247.36,-234.13 1255.33,-234.13"/>
+<polygon fill="#5c00ff" stroke="#5c00ff" points="1255.33,-237.64 1265.33,-234.14 1255.33,-230.64 1255.33,-237.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_cavity_flux_stepCallsGraph = svgPanZoom('#prococean_cavity_flux_stepCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_cavity_flux_step~~CalledByGraph Pages: 1 -->
+<svg id="prococean_cavity_flux_stepCalledByGraph" width="641pt" height="69pt"
+ viewBox="0.00 0.00 641.00 69.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph" class="graph" transform="scale(0.933586 0.933586) rotate(0) translate(4 70.27)">
+<title>proc~~ocean_cavity_flux_step~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-70.27 682.6,-70.27 682.6,4 -4,4"/>
+<!-- proc~ocean_cavity_flux_step -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node1" class="node">
+<title>proc~ocean_cavity_flux_step</title>
+<polygon fill="none" stroke="black" points="678.6,-45.27 544.83,-45.27 544.83,-21 678.6,-21 678.6,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="611.72" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_cavity_flux_step</text>
+</g>
+<!-- proc~engine_step_finalize -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node2" class="node">
+<title>proc~engine_step_finalize</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CalledByGraph_node2"><a xlink:href="../proc/engine_step_finalize.html" xlink:title="engine_step_finalize">
+<polygon fill="#d9534f" stroke="#d9534f" points="508.83,-45.27 389.31,-45.27 389.31,-21 508.83,-21 508.83,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="449.07" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_finalize</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step_finalize&#45;&gt;proc~ocean_cavity_flux_step -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_edge1" class="edge">
+<title>proc~engine_step_finalize&#45;&gt;proc~ocean_cavity_flux_step</title>
+<path fill="none" stroke="#ff0000" d="M508.98,-33.13C516.83,-33.13 524.97,-33.13 533.08,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="532.98,-36.64 542.98,-33.14 532.98,-29.64 532.98,-36.64"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node3" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CalledByGraph_node3"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="353.31,-66.27 242.79,-66.27 242.79,-42 353.31,-42 353.31,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="298.05" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step_finalize -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_edge2" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step_finalize</title>
+<path fill="none" stroke="#ff0000" d="M353.69,-46.43C361.48,-45.34 369.59,-44.19 377.63,-43.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="378,-46.54 387.42,-41.68 377.03,-39.61 378,-46.54"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node4" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CalledByGraph_node4"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="345.81,-24.27 250.29,-24.27 250.29,0 345.81,0 345.81,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="298.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step_finalize -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_edge3" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step_finalize</title>
+<path fill="none" stroke="#ff0000" d="M346.2,-18.78C356.26,-20.2 367.1,-21.72 377.82,-23.23"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="377.02,-26.66 387.41,-24.59 377.99,-19.73 377.02,-26.66"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node5" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CalledByGraph_node5"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="206.79,-66.27 102.27,-66.27 102.27,-42 206.79,-42 206.79,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="154.53" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_edge4" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M207.02,-54.13C214.86,-54.13 223.05,-54.13 231.15,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="230.98,-57.64 240.98,-54.14 230.98,-50.64 230.98,-57.64"/>
+</g>
+<!-- proc~driver_run -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_node6" class="node">
+<title>proc~driver_run</title>
+<g id="a_proc~~ocean_cavity_flux_step~~CalledByGraph_node6"><a xlink:href="../proc/driver_run.html" xlink:title="driver_run">
+<polygon fill="#d9534f" stroke="#d9534f" points="66.27,-66.27 0,-66.27 0,-42 66.27,-42 66.27,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="33.13" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run&#45;&gt;proc~driver_run_ocean -->
+<g id="proc~~ocean_cavity_flux_step~~CalledByGraph_edge5" class="edge">
+<title>proc~driver_run&#45;&gt;proc~driver_run_ocean</title>
+<path fill="none" stroke="#ff0000" d="M66.76,-54.13C74.26,-54.13 82.48,-54.13 90.79,-54.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.58,-57.64 100.58,-54.14 90.58,-50.64 90.58,-57.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_cavity_flux_stepCalledByGraph = svgPanZoom('#prococean_cavity_flux_stepCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-idx_s~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>idx_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-idx_t~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>idx_t</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nf_glob"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nf_glob</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nf_loc"></span>
+              integer(kind=int64),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nf_loc</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nx~223"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nx</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ny~223"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ny</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nz~188"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nz</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_cavity_flux_step</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">,</span><span class="w"> </span><span class="n">metrics</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">,</span><span class="w"> </span><span class="n">active</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! One cavity basal-melt update: sample the far field, solve the interface on every covered</span>
+<span class="w">      </span><span class="c">!! column, deliver the two owned surface-flux components, and account for solver status.</span>
+<span class="w">      </span><span class="c">!! Called at THERMO cadence from `engine_step_finalize`, immediately before</span>
+<span class="w">      </span><span class="c">!! `ocean_surface_flux_assemble`, which must see the components written here. Tracers see</span>
+<span class="w">      </span><span class="c">!! the fluxes one outer step later. Not `pure` (logs; fails loud on a non-finite column).</span>
+<span class="w">      </span><span class="c">!! `mem:separate`: arrays are mapped by their slots' `enter_data`; `ms%tracers(idx)%c` is</span>
+<span class="w">      </span><span class="c">!! dereferenced on the host first.</span>
+<span class="w">      </span><span class="k">use </span><span class="n">pic_logger</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">global_logger</span>
+<span class="w">      </span><span class="k">use </span><span class="n">pic_strings</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">to_string</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_error_ring</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">fail</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_ocean_status</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span>
+<span class="w">      </span><span class="k">use </span><span class="n">rdb_grid_reduce</span><span class="p">,</span><span class="w"> </span><span class="k">only</span><span class="p">:</span><span class="w"> </span><span class="n">grid_allreduce_sum_i8</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">hgrid_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">grid</span>
+<span class="w">         </span><span class="c">!! Horizontal grid (for `nx_total`/`ny_total`).</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_cavity_flux_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">cav</span>
+<span class="w">         </span><span class="c">!! The cavity-melt slot.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_metrics_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">metrics</span>
+<span class="w">         </span><span class="c">!! Reads `cover_frac` only.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">multilayer_state_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ms</span>
+<span class="w">         </span><span class="c">!! Reads `h_layer`, the S/T tracer loads, the face velocities,</span>
+<span class="w">         </span><span class="c">!! `p_top` (THE interface pressure) and `wet_mask`.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">eos_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">eos</span>
+<span class="w">         </span><span class="c">!! Shared EOS handle — the liquidus.  Flat POD, by value.</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">ocean_surface_flux_t</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sf</span>
+<span class="w">         </span><span class="c">!! Writes `heat_cavity`/`salt_cavity` and latches</span>
+<span class="w">         </span><span class="c">!! `has_heat`/`has_salt` host-side.</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">active</span>
+<span class="w">         </span><span class="c">!! Thermo-cadence gate.  Present-and-false ⇒ early return;</span>
+<span class="w">         </span><span class="c">!! absent ⇒ run (the `ocean_surface_flux_assemble` convention).</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">out</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ierr</span>
+<span class="w">         </span><span class="c">!! `OCEAN_STATUS_OK`, or `OCEAN_STATUS_ERR_SETUP` after a non-finite</span>
+<span class="w">         </span><span class="c">!! column.  The count is reduced over the tiles, so EVERY rank</span>
+<span class="w">         </span><span class="c">!! gets the same verdict; a present `ierr` lets the driver abort</span>
+<span class="w">         </span><span class="c">!! ALL ranks (`comm_env_abort`) instead of this rank `error stop`-ping while the others block in</span>
+<span class="w">         </span><span class="c">!! the next collective.  Absent ⇒ `error stop` (single-rank callers).</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">idx_t</span><span class="p">,</span><span class="w"> </span><span class="n">idx_s</span>
+<span class="w">      </span><span class="kt">integer</span><span class="p">(</span><span class="n">int64</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nf_loc</span><span class="p">,</span><span class="w"> </span><span class="n">nf_glob</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">ierr</span><span class="p">))</span><span class="w"> </span><span class="n">ierr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">OCEAN_STATUS_OK</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">is_init</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">enable</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">active</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">active</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      end if</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="nb">allocated</span><span class="p">(</span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">))</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">idx_t</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_temperature</span>
+<span class="w">      </span><span class="n">idx_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">idx_salinity</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">idx_t</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">idx_s</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+
+<span class="k">      </span><span class="n">nx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">nx_total</span>
+<span class="w">      </span><span class="n">ny</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">grid</span><span class="p">%</span><span class="n">ny_total</span>
+<span class="w">      </span><span class="n">nz</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">nz_ml</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">cavity_far_field_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">nz</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">far_field_depth</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">metrics</span><span class="p">%</span><span class="n">cover_frac</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">wet_mask</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">h_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">idx_t</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">tracers</span><span class="p">(</span><span class="n">idx_s</span><span class="p">)%</span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">ms</span><span class="p">%</span><span class="n">u_face_x_layer</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">v_face_y_layer</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">cav</span><span class="p">%</span><span class="n">active</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">t_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">s_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">u_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">v_far</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">cavity_melt_columns_2d</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">active</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">t_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">s_far</span><span class="p">,</span><span class="w"> </span><span class="n">ms</span><span class="p">%</span><span class="n">p_top</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">cav</span><span class="p">%</span><span class="n">u_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">v_far</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">s_ice</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">f_cor</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">cav</span><span class="p">%</span><span class="n">cdrag_top</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">u_tide</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">ustar_min</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">cav</span><span class="p">%</span><span class="n">par</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">ice</span><span class="p">,</span><span class="w"> </span><span class="n">eos</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">const</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">cav</span><span class="p">%</span><span class="n">ustar</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">t_b</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">s_b</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">melt</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">q_ocean</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="n">cav</span><span class="p">%</span><span class="n">gamma_t</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">gamma_s</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">status</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">cavity_flux_fill_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">s_ice</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">active</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">melt</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">q_ocean</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                 </span><span class="n">cav</span><span class="p">%</span><span class="n">s_far</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">heat_cavity</span><span class="p">,</span><span class="w"> </span><span class="n">sf</span><span class="p">%</span><span class="n">salt_cavity</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Latch the has_* flags on the host, never from a device reduction.</span>
+<span class="w">      </span><span class="c">! Keep them latched for the run: melt can reach zero, but changing</span>
+<span class="w">      </span><span class="c">! the flags would alter the apply-path operand count.</span>
+<span class="w">      </span><span class="n">sf</span><span class="p">%</span><span class="n">has_heat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="n">sf</span><span class="p">%</span><span class="n">has_salt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">cavity_status_counts_impl</span><span class="p">(</span><span class="n">nx</span><span class="p">,</span><span class="w"> </span><span class="n">ny</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">active</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">cav</span><span class="p">%</span><span class="n">n_nonfinite_step</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_step</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                     </span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_step</span><span class="p">,</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_step</span><span class="p">)</span>
+<span class="w">      </span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_total</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                  </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_step</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+<span class="w">      </span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_step</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+<span class="w">      </span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_step</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! Rank-uniform verdict: the non-finite count is per TILE, so reduce it</span>
+<span class="w">      </span><span class="c">! (one integer per thermo step, melt on only: every early return above</span>
+<span class="w">      </span><span class="c">! is config-uniform; an identity on an untiled grid).  EVERY rank then</span>
+<span class="w">      </span><span class="c">! reports the same failure, whichever caller (driver, API, bench, test)</span>
+<span class="w">      </span><span class="c">! handles `ierr`.</span>
+<span class="w">      </span><span class="n">nf_loc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_nonfinite_step</span><span class="p">,</span><span class="w"> </span><span class="n">int64</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">grid_allreduce_sum_i8</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span><span class="w"> </span><span class="n">nf_loc</span><span class="p">,</span><span class="w"> </span><span class="n">nf_glob</span><span class="p">)</span>
+<span class="w">      </span><span class="n">cav</span><span class="p">%</span><span class="n">n_nonfinite_step</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">int</span><span class="p">(</span><span class="n">nf_glob</span><span class="p">)</span>
+
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">cavity_melt_status_is_fatal</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_nonfinite_step</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">fail</span><span class="p">(</span><span class="s2">"[ocean.cavity_melt]: "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_nonfinite_step</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">" ice-covered column(s) fed the basal-melt solver a non-finite "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"far-field temperature, salinity, velocity or interface pressure "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"(CAVITY_MELT_NONFINITE_*).  The kernel's safe state is zero melt, "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"which would hide an already-corrupt column behind a plausible "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"run, so this is fatal.  NOT_CONVERGED / NO_PHYSICAL_ROOT are "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                   </span><span class="s2">"counted and warned instead."</span><span class="p">,</span><span class="w"> </span><span class="n">ierr</span><span class="p">,</span><span class="w"> </span><span class="n">OCEAN_STATUS_ERR_SETUP</span><span class="p">)</span>
+<span class="w">         </span><span class="k">return</span>
+<span class="k">      end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_step</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_step</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">          </span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_step</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         call </span><span class="n">global_logger</span><span class="p">%</span><span class="n">warning</span><span class="p">(</span><span class="s2">"cavity melt: zero melt applied on "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="n">to_string</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_not_converged_step</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="s2">" non-converged, "</span><span class="o">//</span><span class="n">to_string</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_no_root_step</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="s2">" no-physical-root and "</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="n">to_string</span><span class="p">(</span><span class="n">cav</span><span class="p">%</span><span class="n">n_other_step</span><span class="p">)</span><span class="o">//</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                                    </span><span class="s2">" otherwise-refused column(s) this step"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">   end subroutine </span><span class="n">ocean_cavity_flux_step</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

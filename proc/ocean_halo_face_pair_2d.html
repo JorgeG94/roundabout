@@ -1,0 +1,1669 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="GPU-native regional ocean solver — Arakawa C-grid, continuity-PPM, split-explicit RK2, ALE vertical coordinates, portable across NVHPC/gfortran/ifx.">
+    <meta name="author" content="Jorge Luis Galvez Vallejo" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>ocean_halo_face_pair_2d &ndash; Roundabout</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">Roundabout </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                <li class="nav-item"><a class="nav-link" href="../page/index.html">Roundabout</a></li>
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>ocean_halo_face_pair_2d
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">129 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/rdb_ocean_halo.F90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/rdb_ocean_halo.f90.html'>rdb_ocean_halo.F90</a></li>
+                <li class="breadcrumb-item"><a href='../module/rdb_ocean_halo.html'>rdb_ocean_halo</a></li>
+            <li class="breadcrumb-item active" aria-current="page">ocean_halo_face_pair_2d</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-comm~16">comm</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-need_e~4">need_e</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-need_n~4">need_n</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-need_s~4">need_s</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-need_w~4">need_w</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-ng~88">ng</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nreq~11">nreq</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nu~14">nu</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nv~14">nv</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nxl~28">nxl</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nxt~36">nxt</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nxt1~2">nxt1</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nyl~29">nyl</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nyt~36">nyt</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-nyt1~2">nyt1</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-on_device~12">on_device</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-reqs~10">reqs</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-rk_e~4">rk_e</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-rk_n~4">rk_n</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-rk_s~4">rk_s</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-rk_w~4">rk_w</a>
+            <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#variable-stats~10">stats</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/ocean_halo_face_pair_2d.html#src">ocean_halo_face_pair_2d</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine ocean_halo_face_pair_2d(u, v, device_resident)  
+</h2>
+    
+
+    <p>Two-pass X-then-Y halo exchange of an x-face / y-face pair <code>(u, v)</code> with ONE message
+per direction and ONE <code>waitall</code> per pass. Bitwise equal to the two single exchanges:
+each field&rsquo;s passes read only its own ghosts, so bundling reorders nothing a field
+reads. Ownership is D1 (u sends <code>ng + 1</code> columns east, v sends <code>ng</code>). The buffer holds
+the u strip then the v strip, and the persistent buffers are used with no allocation.</p>
+
+
+    <h3>Arguments</h3>
+        <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Intent</th><th scope="col">Optional</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-u~33"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>u</strong>(oh_nx_total+1,oh_ny_total)</td>
+            <td>
+                <p>x-face field (nx_total+1 x ny_total).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-v~60"></span>
+              real(kind=wp),
+            </td>
+<td>intent(inout)</td>
+              <td></td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>v</strong>(oh_nx_total,oh_ny_total+1)</td>
+            <td>
+                <p>y-face field (nx_total x ny_total+1).</p>
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-device_resident~46"></span>
+              logical,
+            </td>
+<td>intent(in),</td>
+              <td>optional</td>            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>device_resident</strong></td>
+            <td>
+                <p>If .false., operate on host memory.  Default (.true.) is device-resident.</p>
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_halo_face_pair_2d~~CallsGraph Pages: 1 -->
+<svg id="prococean_halo_face_pair_2dCallsGraph" width="641pt" height="715pt"
+ viewBox="0.00 0.00 641.00 715.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph" class="graph" transform="scale(0.907187 0.907187) rotate(0) translate(4 784.27)">
+<title>proc~~ocean_halo_face_pair_2d~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-784.27 702.58,-784.27 702.58,4 -4,4"/>
+<!-- proc~ocean_halo_face_pair_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node1" class="node">
+<title>proc~ocean_halo_face_pair_2d</title>
+<polygon fill="none" stroke="black" points="146.52,-402.27 0,-402.27 0,-378 146.52,-378 146.52,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="73.26" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_halo_face_pair_2d</text>
+</g>
+<!-- comm_irecv_real_sp_array_n -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node2" class="node">
+<title>comm_irecv_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="356.41,-780.27 191.89,-780.27 191.89,-756 356.41,-756 356.41,-780.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-764.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_irecv_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;comm_irecv_real_sp_array_n -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge1" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;comm_irecv_real_sp_array_n</title>
+<path fill="none" stroke="#ff0000" d="M73.92,-402.5C73.23,-453.46 77.75,-649.14 182.52,-747.13 183.29,-747.86 184.09,-748.56 184.9,-749.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.77,-752.02 192.99,-754.81 186.74,-746.26 182.77,-752.02"/>
+</g>
+<!-- comm_isend_real_sp_array_n -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node3" class="node">
+<title>comm_isend_real_sp_array_n</title>
+<polygon fill="#777777" stroke="#777777" points="357.91,-738.27 190.39,-738.27 190.39,-714 357.91,-714 357.91,-738.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-722.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_isend_real_sp_array_n</text>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;comm_isend_real_sp_array_n -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge2" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;comm_isend_real_sp_array_n</title>
+<path fill="none" stroke="#ff0000" d="M74.5,-402.66C76.1,-450.1 88.46,-620.33 182.52,-705.13 183.31,-705.84 184.11,-706.53 184.94,-707.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.86,-710.02 193.12,-712.68 186.76,-704.2 182.86,-710.02"/>
+</g>
+<!-- proc~blk_pack_uv2 -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node4" class="node">
+<title>proc~blk_pack_uv2</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node4"><a xlink:href="../proc/blk_pack_uv2.html" xlink:title="blk_pack_uv2">
+<polygon fill="#d9534f" stroke="#d9534f" points="315.54,-696.27 232.77,-696.27 232.77,-672 315.54,-672 315.54,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">blk_pack_uv2</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~blk_pack_uv2 -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge3" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~blk_pack_uv2</title>
+<path fill="none" stroke="#ff0000" d="M75.22,-402.49C79.27,-445.67 98.84,-591.14 182.52,-663.13 193.34,-672.44 207.49,-677.83 221.38,-680.89"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="220.45,-684.28 230.91,-682.61 221.69,-677.39 220.45,-684.28"/>
+</g>
+<!-- proc~blk_unpack_uv2 -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node5" class="node">
+<title>proc~blk_unpack_uv2</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node5"><a xlink:href="../proc/blk_unpack_uv2.html" xlink:title="blk_unpack_uv2">
+<polygon fill="#d9534f" stroke="#d9534f" points="322.29,-654.27 226.02,-654.27 226.02,-630 322.29,-630 322.29,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">blk_unpack_uv2</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~blk_unpack_uv2 -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge4" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~blk_unpack_uv2</title>
+<path fill="none" stroke="#ff0000" d="M76.24,-402.75C83.06,-441.85 109.34,-561.95 182.52,-621.13 191.75,-628.6 203.15,-633.51 214.72,-636.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="213.79,-640.09 224.32,-638.95 215.37,-633.28 213.79,-640.09"/>
+</g>
+<!-- proc~comm_env_compute_comm -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node6" class="node">
+<title>proc~comm_env_compute_comm</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node6"><a xlink:href="../proc/comm_env_compute_comm.html" xlink:title="comm_env_compute_comm">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="354.91,-612.27 193.39,-612.27 193.39,-588 354.91,-588 354.91,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_env_compute_comm</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~comm_env_compute_comm -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge5" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~comm_env_compute_comm</title>
+<path fill="none" stroke="#ff0000" d="M77.59,-402.63C87.38,-436.77 119.39,-532.22 182.52,-579.13 183.9,-580.16 185.32,-581.13 186.77,-582.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="185.05,-585.11 195.51,-586.81 188.4,-578.96 185.05,-585.11"/>
+</g>
+<!-- proc~ew_rank_east -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node7" class="node">
+<title>proc~ew_rank_east</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node7"><a xlink:href="../proc/ew_rank_east.html" xlink:title="ew_rank_east">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="315.91,-570.27 232.39,-570.27 232.39,-546 315.91,-546 315.91,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_east</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ew_rank_east -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge6" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ew_rank_east</title>
+<path fill="none" stroke="#ff0000" d="M79.73,-402.73C92.91,-431.47 129.3,-502.12 182.52,-537.13 193.91,-544.62 207.63,-549.46 220.92,-552.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.94,-555.95 230.43,-554.51 221.33,-549.09 219.94,-555.95"/>
+</g>
+<!-- proc~ew_rank_west -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node8" class="node">
+<title>proc~ew_rank_west</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node8"><a xlink:href="../proc/ew_rank_west.html" xlink:title="ew_rank_west">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="316.66,-528.27 231.64,-528.27 231.64,-504 316.66,-504 316.66,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ew_rank_west</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ew_rank_west -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge7" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ew_rank_west</title>
+<path fill="none" stroke="#ff0000" d="M83.43,-402.73C100.36,-425.02 138.84,-471.33 182.52,-495.13 194.04,-501.41 207.37,-505.82 220.2,-508.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="219.31,-512.3 229.82,-510.99 220.78,-505.46 219.31,-512.3"/>
+</g>
+<!-- proc~needs_flags -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node9" class="node">
+<title>proc~needs_flags</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node9"><a xlink:href="../proc/needs_flags.html" xlink:title="needs_flags">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.41,-486.27 236.89,-486.27 236.89,-462 311.41,-462 311.41,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">needs_flags</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~needs_flags -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge8" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~needs_flags</title>
+<path fill="none" stroke="#ff0000" d="M91.8,-402.58C112.55,-416.75 148.56,-439.67 182.52,-453.13 196.15,-458.54 211.5,-462.75 225.64,-465.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="224.68,-469.31 235.19,-467.96 226.14,-462.46 224.68,-469.31"/>
+</g>
+<!-- proc~ns_rank_north -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node10" class="node">
+<title>proc~ns_rank_north</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node10"><a xlink:href="../proc/ns_rank_north.html" xlink:title="ns_rank_north">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="317.41,-444.27 230.89,-444.27 230.89,-420 317.41,-420 317.41,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_north</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ns_rank_north -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge9" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ns_rank_north</title>
+<path fill="none" stroke="#ff0000" d="M133.94,-402.74C161.17,-408.49 193.17,-415.24 219.61,-420.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.59,-424.19 229.1,-422.83 220.04,-417.34 218.59,-424.19"/>
+</g>
+<!-- proc~ns_rank_south -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node11" class="node">
+<title>proc~ns_rank_south</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node11"><a xlink:href="../proc/ns_rank_south.html" xlink:title="ns_rank_south">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="317.79,-402.27 230.52,-402.27 230.52,-378 317.79,-378 317.79,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ns_rank_south</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ns_rank_south -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge10" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ns_rank_south</title>
+<path fill="none" stroke="#ff0000" d="M146.91,-390.13C170.72,-390.13 196.75,-390.13 218.96,-390.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="218.67,-393.64 228.67,-390.14 218.67,-386.64 218.67,-393.64"/>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node12" class="node">
+<title>proc~ocean_halo_buffers_ensure_nz</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node12"><a xlink:href="../proc/ocean_halo_buffers_ensure_nz.html" xlink:title="ocean_halo_buffers_ensure_nz">
+<polygon fill="#d9534f" stroke="#d9534f" points="361.29,-360.27 187.02,-360.27 187.02,-336 361.29,-336 361.29,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_halo_buffers_ensure_nz</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_halo_buffers_ensure_nz -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge11" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_halo_buffers_ensure_nz</title>
+<path fill="none" stroke="#ff0000" d="M133.94,-377.53C155.47,-372.99 179.98,-367.81 202.38,-363.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="202.98,-366.53 212.04,-361.04 201.53,-359.68 202.98,-366.53"/>
+</g>
+<!-- proc~ocean_periodic_wrap_face_x_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node13" class="node">
+<title>proc~ocean_periodic_wrap_face_x_2d</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node13"><a xlink:href="../proc/ocean_periodic_wrap_face_x_2d.html" xlink:title="ocean_periodic_wrap_face_x_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="365.79,-318.27 182.52,-318.27 182.52,-294 365.79,-294 365.79,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_face_x_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_periodic_wrap_face_x_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge12" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_periodic_wrap_face_x_2d</title>
+<path fill="none" stroke="#ff0000" d="M91.8,-377.69C112.55,-363.52 148.56,-340.6 182.52,-327.13 187.21,-325.28 192.1,-323.56 197.08,-321.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="198.02,-325.35 206.61,-319.15 196.03,-318.64 198.02,-325.35"/>
+</g>
+<!-- proc~ocean_periodic_wrap_face_y_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node14" class="node">
+<title>proc~ocean_periodic_wrap_face_y_2d</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node14"><a xlink:href="../proc/ocean_periodic_wrap_face_y_2d.html" xlink:title="ocean_periodic_wrap_face_y_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="365.79,-276.27 182.52,-276.27 182.52,-252 365.79,-252 365.79,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ocean_periodic_wrap_face_y_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_periodic_wrap_face_y_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge13" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~ocean_periodic_wrap_face_y_2d</title>
+<path fill="none" stroke="#ff0000" d="M83.43,-377.54C100.36,-355.25 138.84,-308.94 182.52,-285.13 185.38,-283.58 188.35,-282.13 191.4,-280.8"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="192.55,-284.11 200.59,-277.21 190,-277.59 192.55,-284.11"/>
+</g>
+<!-- proc~oh_count_face_x_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node15" class="node">
+<title>proc~oh_count_face_x_2d</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node15"><a xlink:href="../proc/oh_count_face_x_2d.html" xlink:title="oh_count_face_x_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.54,-234.27 214.77,-234.27 214.77,-210 333.54,-210 333.54,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_face_x_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_face_x_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge14" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_face_x_2d</title>
+<path fill="none" stroke="#ff0000" d="M79.73,-377.54C92.91,-348.8 129.3,-278.15 182.52,-243.13 189.03,-238.85 196.31,-235.44 203.83,-232.71"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.66,-236.12 213.14,-229.77 202.55,-229.45 204.66,-236.12"/>
+</g>
+<!-- proc~oh_count_face_y_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node16" class="node">
+<title>proc~oh_count_face_y_2d</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node16"><a xlink:href="../proc/oh_count_face_y_2d.html" xlink:title="oh_count_face_y_2d">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.54,-192.27 214.77,-192.27 214.77,-168 333.54,-168 333.54,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_face_y_2d</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_face_y_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge15" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_face_y_2d</title>
+<path fill="none" stroke="#ff0000" d="M77.59,-377.64C87.38,-343.5 119.39,-248.05 182.52,-201.13 188.86,-196.42 196.09,-192.74 203.64,-189.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="204.61,-193.24 213.02,-186.81 202.43,-186.59 204.61,-193.24"/>
+</g>
+<!-- proc~oh_count_msgs -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node17" class="node">
+<title>proc~oh_count_msgs</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node17"><a xlink:href="../proc/oh_count_msgs.html" xlink:title="oh_count_msgs">
+<polygon fill="#d9534f" stroke="#d9534f" points="320.79,-150.27 227.52,-150.27 227.52,-126 320.79,-126 320.79,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">oh_count_msgs</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_msgs -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge16" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~oh_count_msgs</title>
+<path fill="none" stroke="#ff0000" d="M76.24,-377.52C83.06,-338.42 109.34,-218.32 182.52,-159.13 192.13,-151.36 204.11,-146.35 216.16,-143.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.71,-146.62 225.72,-141.04 215.2,-139.79 216.71,-146.62"/>
+</g>
+<!-- proc~profiler_start -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node18" class="node">
+<title>proc~profiler_start</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node18"><a xlink:href="../proc/profiler_start.html" xlink:title="profiler_start">
+<polygon fill="#d9534f" stroke="#d9534f" points="313.66,-108.27 234.64,-108.27 234.64,-84 313.66,-84 313.66,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_start</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~profiler_start -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge17" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~profiler_start</title>
+<path fill="none" stroke="#ff0000" d="M75.22,-377.78C79.27,-334.6 98.84,-189.13 182.52,-117.14 193.84,-107.4 208.8,-101.95 223.3,-98.97"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="223.45,-102.5 232.73,-97.39 222.29,-95.59 223.45,-102.5"/>
+</g>
+<!-- proc~profiler_stop -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node19" class="node">
+<title>proc~profiler_stop</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node19"><a xlink:href="../proc/profiler_stop.html" xlink:title="profiler_stop">
+<polygon fill="#d9534f" stroke="#d9534f" points="312.91,-66.27 235.39,-66.27 235.39,-42 312.91,-42 312.91,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">profiler_stop</text>
+</a>
+</g>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;proc~profiler_stop -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge18" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;proc~profiler_stop</title>
+<path fill="none" stroke="#ff0000" d="M74.5,-377.61C76.1,-330.17 88.46,-159.94 182.52,-75.14 193.9,-64.88 209.28,-59.34 224.14,-56.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="224.5,-59.92 233.84,-54.92 223.42,-53 224.5,-59.92"/>
+</g>
+<!-- waitall -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node20" class="node">
+<title>waitall</title>
+<polygon fill="#777777" stroke="#777777" points="301.15,-24.27 247.15,-24.27 247.15,0 301.15,0 301.15,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="274.15" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">waitall</text>
+</g>
+<!-- proc~ocean_halo_face_pair_2d&#45;&gt;waitall -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge19" class="edge">
+<title>proc~ocean_halo_face_pair_2d&#45;&gt;waitall</title>
+<path fill="none" stroke="#ff0000" d="M73.92,-377.77C73.23,-326.81 77.75,-131.13 182.52,-33.13 196.65,-19.92 217.39,-14.47 235.47,-12.42"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="235.67,-15.91 245.36,-11.63 235.12,-8.94 235.67,-15.91"/>
+</g>
+<!-- local -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node22" class="node">
+<title>local</title>
+<polygon fill="#777777" stroke="#777777" points="506.55,-696.27 452.55,-696.27 452.55,-672 506.55,-672 506.55,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">local</text>
+</g>
+<!-- proc~blk_pack_uv2&#45;&gt;local -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge20" class="edge">
+<title>proc~blk_pack_uv2&#45;&gt;local</title>
+<path fill="none" stroke="#ffa100" d="M315.83,-684.13C352.28,-684.13 405.34,-684.13 440.85,-684.13"/>
+<polygon fill="#ffa100" stroke="#ffa100" points="440.66,-687.64 450.66,-684.14 440.66,-680.64 440.66,-687.64"/>
+</g>
+<!-- proc~blk_pack -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node23" class="node">
+<title>proc~blk_pack</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node23"><a xlink:href="../proc/blk_pack.html" xlink:title="blk_pack">
+<polygon fill="#d9534f" stroke="#d9534f" points="508.56,-738.27 450.54,-738.27 450.54,-714 508.56,-714 508.56,-738.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-722.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">blk_pack</text>
+</a>
+</g>
+</g>
+<!-- proc~blk_pack_uv2&#45;&gt;proc~blk_pack -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge21" class="edge">
+<title>proc~blk_pack_uv2&#45;&gt;proc~blk_pack</title>
+<path fill="none" stroke="#ffa100" d="M315.83,-692.53C351.71,-699.94 403.67,-710.67 439.16,-718"/>
+<polygon fill="#ffa100" stroke="#ffa100" points="438.08,-721.35 448.58,-719.95 439.5,-714.5 438.08,-721.35"/>
+</g>
+<!-- proc~blk_unpack_uv2&#45;&gt;local -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge22" class="edge">
+<title>proc~blk_unpack_uv2&#45;&gt;local</title>
+<path fill="none" stroke="#fff100" d="M322.59,-651.93C358.71,-659.39 407.75,-669.51 441.13,-676.41"/>
+<polygon fill="#fff100" stroke="#fff100" points="440.25,-679.8 450.75,-678.4 441.67,-672.95 440.25,-679.8"/>
+</g>
+<!-- proc~blk_unpack -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node24" class="node">
+<title>proc~blk_unpack</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node24"><a xlink:href="../proc/blk_unpack.html" xlink:title="blk_unpack">
+<polygon fill="#d9534f" stroke="#d9534f" points="515.31,-654.27 443.79,-654.27 443.79,-630 515.31,-630 515.31,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">blk_unpack</text>
+</a>
+</g>
+</g>
+<!-- proc~blk_unpack_uv2&#45;&gt;proc~blk_unpack -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge23" class="edge">
+<title>proc~blk_unpack_uv2&#45;&gt;proc~blk_unpack</title>
+<path fill="none" stroke="#fff100" d="M322.59,-642.13C355.66,-642.13 399.57,-642.13 432.37,-642.13"/>
+<polygon fill="#fff100" stroke="#fff100" points="431.96,-645.64 441.96,-642.14 431.96,-638.64 431.96,-645.64"/>
+</g>
+<!-- comm_world -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node21" class="node">
+<title>comm_world</title>
+<polygon fill="#777777" stroke="#777777" points="519.43,-612.27 439.66,-612.27 439.66,-588 519.43,-588 519.43,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">comm_world</text>
+</g>
+<!-- proc~comm_env_compute_comm&#45;&gt;comm_world -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge24" class="edge">
+<title>proc~comm_env_compute_comm&#45;&gt;comm_world</title>
+<path fill="none" stroke="#bbff00" d="M355.25,-600.13C379.75,-600.13 406,-600.13 427.96,-600.13"/>
+<polygon fill="#bbff00" stroke="#bbff00" points="427.84,-603.64 437.84,-600.14 427.84,-596.64 427.84,-603.64"/>
+</g>
+<!-- proc~decomp_rank_from_coords -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node25" class="node">
+<title>proc~decomp_rank_from_coords</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node25"><a xlink:href="../proc/decomp_rank_from_coords.html" xlink:title="decomp_rank_from_coords">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="557.31,-486.27 401.79,-486.27 401.79,-462 557.31,-462 557.31,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">decomp_rank_from_coords</text>
+</a>
+</g>
+</g>
+<!-- proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge25" class="edge">
+<title>proc~ew_rank_east&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#6bff00" d="M316.04,-551.21C331.88,-547.88 349.97,-543.25 365.79,-537.13 396.27,-525.36 428.57,-506.59 450.76,-492.59"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="452.39,-495.7 458.92,-487.36 448.61,-489.81 452.39,-495.7"/>
+</g>
+<!-- proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge26" class="edge">
+<title>proc~ew_rank_west&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#1aff00" d="M316.81,-507.53C342.68,-502.19 376.64,-495.18 406.76,-488.96"/>
+<polygon fill="#1aff00" stroke="#1aff00" points="407.09,-492.46 416.18,-487.01 405.68,-485.61 407.09,-492.46"/>
+</g>
+<!-- proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge27" class="edge">
+<title>proc~ns_rank_north&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00ff86" d="M317.79,-440.94C343.41,-446.23 376.68,-453.1 406.3,-459.22"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="405.46,-462.62 415.96,-461.21 406.88,-455.76 405.46,-462.62"/>
+</g>
+<!-- proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge28" class="edge">
+<title>proc~ns_rank_south&#45;&gt;proc~decomp_rank_from_coords</title>
+<path fill="none" stroke="#00ffd6" d="M317.86,-397.44C333.25,-400.75 350.57,-405.26 365.79,-411.13 396.27,-422.91 428.57,-441.68 450.76,-455.68"/>
+<polygon fill="#00ffd6" stroke="#00ffd6" points="448.61,-458.46 458.92,-460.91 452.39,-452.57 448.61,-458.46"/>
+</g>
+<!-- to_string -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node30" class="node">
+<title>to_string</title>
+<polygon fill="#777777" stroke="#777777" points="508.18,-381.27 450.91,-381.27 450.91,-357 508.18,-357 508.18,-381.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-365.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">to_string</text>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz&#45;&gt;to_string -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge29" class="edge">
+<title>proc~ocean_halo_buffers_ensure_nz&#45;&gt;to_string</title>
+<path fill="none" stroke="#00d6ff" d="M361.71,-357.07C388.84,-359.87 417.44,-362.83 439.55,-365.11"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="438.99,-368.57 449.29,-366.11 439.7,-361.61 438.99,-368.57"/>
+</g>
+<!-- warning -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node31" class="node">
+<title>warning</title>
+<polygon fill="#777777" stroke="#777777" points="506.68,-339.27 452.41,-339.27 452.41,-315 506.68,-315 506.68,-339.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-323.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">warning</text>
+</g>
+<!-- proc~ocean_halo_buffers_ensure_nz&#45;&gt;warning -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge30" class="edge">
+<title>proc~ocean_halo_buffers_ensure_nz&#45;&gt;warning</title>
+<path fill="none" stroke="#00d6ff" d="M361.71,-339.2C389.39,-336.34 418.6,-333.33 440.89,-331.02"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="441.09,-334.52 450.68,-330.01 440.37,-327.56 441.09,-334.52"/>
+</g>
+<!-- proc~find_or_create_region -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node26" class="node">
+<title>proc~find_or_create_region</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node26"><a xlink:href="../proc/find_or_create_region.html" xlink:title="find_or_create_region">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="542.68,-150.27 416.41,-150.27 416.41,-126 542.68,-126 542.68,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">find_or_create_region</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~find_or_create_region -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge31" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~find_or_create_region</title>
+<path fill="none" stroke="#ff00f1" d="M313.89,-104.13C339.96,-109.52 375.14,-116.78 406.29,-123.21"/>
+<polygon fill="#ff00f1" stroke="#ff00f1" points="405.57,-126.64 416.07,-125.23 406.99,-119.78 405.57,-126.64"/>
+</g>
+<!-- proc~get_wall_time -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node27" class="node">
+<title>proc~get_wall_time</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node27"><a xlink:href="../proc/get_wall_time.html" xlink:title="get_wall_time">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="521.68,-66.27 437.41,-66.27 437.41,-42 521.68,-42 521.68,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_wall_time</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~get_wall_time -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge32" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#ff00f1" d="M313.89,-88.14C345.72,-81.56 391.1,-72.19 426.17,-64.95"/>
+<polygon fill="#ff00f1" stroke="#ff00f1" points="426.59,-68.44 435.68,-62.99 425.18,-61.58 426.59,-68.44"/>
+</g>
+<!-- proc~nvtx_range_push -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node29" class="node">
+<title>proc~nvtx_range_push</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node29"><a xlink:href="../proc/nvtx_range_push.html" xlink:title="nvtx_range_push">
+<polygon fill="#d9534f" stroke="#d9534f" points="530.31,-108.27 428.79,-108.27 428.79,-84 530.31,-84 530.31,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_push</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_start&#45;&gt;proc~nvtx_range_push -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge33" class="edge">
+<title>proc~profiler_start&#45;&gt;proc~nvtx_range_push</title>
+<path fill="none" stroke="#ff00f1" d="M313.89,-96.14C343.09,-96.14 383.71,-96.14 417.3,-96.14"/>
+<polygon fill="#ff00f1" stroke="#ff00f1" points="416.88,-99.64 426.88,-96.14 416.88,-92.64 416.88,-99.64"/>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~get_wall_time -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge34" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~get_wall_time</title>
+<path fill="none" stroke="#ff00a1" d="M313.41,-54.13C345.05,-54.13 390.32,-54.13 425.47,-54.13"/>
+<polygon fill="#ff00a1" stroke="#ff00a1" points="425.45,-57.64 435.45,-54.14 425.45,-50.64 425.45,-57.64"/>
+</g>
+<!-- proc~nvtx_range_pop -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node28" class="node">
+<title>proc~nvtx_range_pop</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CallsGraph_node28"><a xlink:href="../proc/nvtx_range_pop.html" xlink:title="nvtx_range_pop">
+<polygon fill="#d9534f" stroke="#d9534f" points="527.68,-24.27 431.41,-24.27 431.41,0 527.68,0 527.68,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="479.55" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nvtx_range_pop</text>
+</a>
+</g>
+</g>
+<!-- proc~profiler_stop&#45;&gt;proc~nvtx_range_pop -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge35" class="edge">
+<title>proc~profiler_stop&#45;&gt;proc~nvtx_range_pop</title>
+<path fill="none" stroke="#ff00a1" d="M313.41,-46.24C343.52,-40.02 385.99,-31.25 420.32,-24.16"/>
+<polygon fill="#ff00a1" stroke="#ff00a1" points="420.59,-27.68 429.67,-22.23 419.17,-20.82 420.59,-27.68"/>
+</g>
+<!-- get_elapsed_time -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node32" class="node">
+<title>get_elapsed_time</title>
+<polygon fill="#777777" stroke="#777777" points="698.58,-87.27 593.31,-87.27 593.31,-63 698.58,-63 698.58,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="645.94" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">get_elapsed_time</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;get_elapsed_time -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge36" class="edge">
+<title>proc~get_wall_time&#45;&gt;get_elapsed_time</title>
+<path fill="none" stroke="#00b9ff" d="M522.03,-59.43C540.09,-61.74 561.65,-64.49 581.63,-67.05"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="580.99,-70.49 591.36,-68.29 581.88,-63.55 580.99,-70.49"/>
+</g>
+<!-- start -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_node33" class="node">
+<title>start</title>
+<polygon fill="#777777" stroke="#777777" points="672.94,-45.27 618.94,-45.27 618.94,-21 672.94,-21 672.94,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="645.94" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">start</text>
+</g>
+<!-- proc~get_wall_time&#45;&gt;start -->
+<g id="proc~~ocean_halo_face_pair_2d~~CallsGraph_edge37" class="edge">
+<title>proc~get_wall_time&#45;&gt;start</title>
+<path fill="none" stroke="#00b9ff" d="M522.03,-48.84C548.31,-45.48 582.01,-41.17 607.48,-37.92"/>
+<polygon fill="#00b9ff" stroke="#00b9ff" points="607.92,-41.39 617.39,-36.65 607.03,-34.45 607.92,-41.39"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_halo_face_pair_2dCallsGraph = svgPanZoom('#prococean_halo_face_pair_2dCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: proc~~ocean_halo_face_pair_2d~~CalledByGraph Pages: 1 -->
+<svg id="prococean_halo_face_pair_2dCalledByGraph" width="641pt" height="74pt"
+ viewBox="0.00 0.00 641.00 74.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph" class="graph" transform="scale(0.774978 0.774978) rotate(0) translate(4 91.27)">
+<title>proc~~ocean_halo_face_pair_2d~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-91.27 823.12,-91.27 823.12,4 -4,4"/>
+<!-- proc~ocean_halo_face_pair_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node1" class="node">
+<title>proc~ocean_halo_face_pair_2d</title>
+<polygon fill="none" stroke="black" points="819.12,-45.27 672.6,-45.27 672.6,-21 819.12,-21 819.12,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="745.86" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50">ocean_halo_face_pair_2d</text>
+</g>
+<!-- proc~ice_halo_faces -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node2" class="node">
+<title>proc~ice_halo_faces</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node2"><a xlink:href="../proc/ice_halo_faces.html" xlink:title="ice_halo_faces">
+<polygon fill="#d9534f" stroke="#d9534f" points="636.6,-45.27 547.08,-45.27 547.08,-21 636.6,-21 636.6,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="591.84" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_halo_faces</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_halo_faces&#45;&gt;proc~ocean_halo_face_pair_2d -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge1" class="edge">
+<title>proc~ice_halo_faces&#45;&gt;proc~ocean_halo_face_pair_2d</title>
+<path fill="none" stroke="#ff0000" d="M636.81,-33.13C644.47,-33.13 652.65,-33.13 660.97,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="660.83,-36.64 670.83,-33.14 660.83,-29.64 660.83,-36.64"/>
+</g>
+<!-- proc~ice_dyn_c_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node3" class="node">
+<title>proc~ice_dyn_c_step</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node3"><a xlink:href="../proc/ice_dyn_c_step.html" xlink:title="ice_dyn_c_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="511.08,-45.27 420.06,-45.27 420.06,-21 511.08,-21 511.08,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="465.57" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ice_dyn_c_step</text>
+</a>
+</g>
+</g>
+<!-- proc~ice_dyn_c_step&#45;&gt;proc~ice_halo_faces -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge2" class="edge">
+<title>proc~ice_dyn_c_step&#45;&gt;proc~ice_halo_faces</title>
+<path fill="none" stroke="#ff0000" d="M511.43,-33.13C519.28,-33.13 527.52,-33.13 535.61,-33.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="535.36,-36.64 545.36,-33.14 535.36,-29.64 535.36,-36.64"/>
+</g>
+<!-- proc~engine_step_ice -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node4" class="node">
+<title>proc~engine_step_ice</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node4"><a xlink:href="../proc/engine_step_ice.html" xlink:title="engine_step_ice">
+<polygon fill="#d9534f" stroke="#d9534f" points="384.06,-66.27 287.04,-66.27 287.04,-42 384.06,-42 384.06,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="335.55" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">engine_step_ice</text>
+</a>
+</g>
+</g>
+<!-- proc~engine_step_ice&#45;&gt;proc~ice_dyn_c_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge3" class="edge">
+<title>proc~engine_step_ice&#45;&gt;proc~ice_dyn_c_step</title>
+<path fill="none" stroke="#ff0000" d="M384.22,-46.32C392.14,-45.02 400.43,-43.66 408.54,-42.33"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="409.03,-45.79 418.33,-40.72 407.9,-38.88 409.03,-45.79"/>
+</g>
+<!-- proc~hook_dynamics -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node5" class="node">
+<title>proc~hook_dynamics</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node5"><a xlink:href="../proc/hook_dynamics.html" xlink:title="hook_dynamics">
+<polygon fill="#d9534f" stroke="#d9534f" points="382.56,-24.27 288.54,-24.27 288.54,0 382.56,0 382.56,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="335.55" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">hook_dynamics</text>
+</a>
+</g>
+</g>
+<!-- proc~hook_dynamics&#45;&gt;proc~ice_dyn_c_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge4" class="edge">
+<title>proc~hook_dynamics&#45;&gt;proc~ice_dyn_c_step</title>
+<path fill="none" stroke="#ff0000" d="M382.77,-19.72C391.13,-21.09 399.94,-22.53 408.55,-23.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="407.78,-27.37 418.21,-25.53 408.91,-20.46 407.78,-27.37"/>
+</g>
+<!-- proc~advance_one_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node6" class="node">
+<title>proc~advance_one_step</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node6"><a xlink:href="../proc/advance_one_step.html" xlink:title="advance_one_step">
+<polygon fill="#d9534f" stroke="#d9534f" points="251.04,-87.27 140.52,-87.27 140.52,-63 251.04,-63 251.04,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">advance_one_step</text>
+</a>
+</g>
+</g>
+<!-- proc~advance_one_step&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge5" class="edge">
+<title>proc~advance_one_step&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#ff0000" d="M251.23,-66.84C259.21,-65.62 267.45,-64.36 275.51,-63.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.88,-66.62 285.24,-61.65 274.83,-59.7 275.88,-66.62"/>
+</g>
+<!-- proc~rdb_ocean_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node7" class="node">
+<title>proc~rdb_ocean_step</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node7"><a xlink:href="../proc/rdb_ocean_step.html" xlink:title="rdb_ocean_step">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="243.54,-45.27 148.02,-45.27 148.02,-21 243.54,-21 243.54,-45.27"/>
+<text xml:space="preserve" text-anchor="middle" x="195.78" y="-29.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">rdb_ocean_step</text>
+</a>
+</g>
+</g>
+<!-- proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge6" class="edge">
+<title>proc~rdb_ocean_step&#45;&gt;proc~engine_step_ice</title>
+<path fill="none" stroke="#ff0000" d="M243.81,-40.3C254,-41.86 264.9,-43.52 275.48,-45.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="274.89,-48.58 285.3,-46.63 275.94,-41.66 274.89,-48.58"/>
+</g>
+<!-- proc~driver_run_ocean -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_node8" class="node">
+<title>proc~driver_run_ocean</title>
+<g id="a_proc~~ocean_halo_face_pair_2d~~CalledByGraph_node8"><a xlink:href="../proc/driver_run_ocean.html" xlink:title="driver_run_ocean">
+<polygon fill="#d9534f" stroke="#d9534f" points="104.52,-87.27 0,-87.27 0,-63 104.52,-63 104.52,-87.27"/>
+<text xml:space="preserve" text-anchor="middle" x="52.26" y="-71.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">driver_run_ocean</text>
+</a>
+</g>
+</g>
+<!-- proc~driver_run_ocean&#45;&gt;proc~advance_one_step -->
+<g id="proc~~ocean_halo_face_pair_2d~~CalledByGraph_edge7" class="edge">
+<title>proc~driver_run_ocean&#45;&gt;proc~advance_one_step</title>
+<path fill="none" stroke="#ff0000" d="M104.75,-75.14C112.59,-75.14 120.78,-75.14 128.88,-75.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.71,-78.64 138.71,-75.14 128.71,-71.64 128.71,-78.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprococean_halo_face_pair_2dCalledByGraph = svgPanZoom('#prococean_halo_face_pair_2dCalledByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.2 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    <section>    
+      <h2>Variables</h2>
+      <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-comm~16"></span>
+              type(comm_t),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>comm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-need_e~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>need_e</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-need_n~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>need_n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-need_s~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>need_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-need_w~4"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>need_w</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ng~88"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>ng</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nreq~11"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nreq</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nu~14"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nu</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nv~14"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nv</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxl~28"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxt~36"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxt1~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxt1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nyl~29"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nyl</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nyt~36"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nyt</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nyt1~2"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nyt1</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-on_device~12"></span>
+              logical,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>on_device</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-reqs~10"></span>
+              type(request_t),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>reqs</strong>(MAX_REQS)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rk_e~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rk_e</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rk_n~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rk_n</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rk_s~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rk_s</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rk_w~4"></span>
+              integer,
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rk_w</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-stats~10"></span>
+              type(MPI_Status),
+            </td>
+              <td>private</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>stats</strong>(MAX_REQS)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+    </section>
+    <br>
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">ocean_halo_face_pair_2d</span><span class="p">(</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">device_resident</span><span class="p">)</span>
+<span class="w">      </span><span class="c">!! Two-pass X-then-Y halo exchange of an x-face / y-face pair `(u, v)` with ONE message</span>
+<span class="w">      </span><span class="c">!! per direction and ONE `waitall` per pass. Bitwise equal to the two single exchanges:</span>
+<span class="w">      </span><span class="c">!! each field's passes read only its own ghosts, so bundling reorders nothing a field</span>
+<span class="w">      </span><span class="c">!! reads. Ownership is D1 (u sends `ng + 1` columns east, v sends `ng`). The buffer holds</span>
+<span class="w">      </span><span class="c">!! the u strip then the v strip, and the persistent buffers are used with no allocation.</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u</span><span class="p">(</span><span class="n">oh_nx_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_ny_total</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! x-face field (nx_total+1 x ny_total).</span>
+<span class="w">      </span><span class="kt">real</span><span class="p">(</span><span class="n">wp</span><span class="p">),</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">inout</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v</span><span class="p">(</span><span class="n">oh_nx_total</span><span class="p">,</span><span class="w"> </span><span class="n">oh_ny_total</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!! y-face field (nx_total x ny_total+1).</span>
+<span class="w">      </span><span class="kt">logical</span><span class="p">,</span><span class="w"> </span><span class="k">intent</span><span class="p">(</span><span class="n">in</span><span class="p">),</span><span class="w"> </span><span class="k">optional</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">device_resident</span>
+<span class="w">         </span><span class="c">!! If .false., operate on host memory.  Default (.true.) is device-resident.</span>
+
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nxl</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rk_e</span><span class="p">,</span><span class="w"> </span><span class="n">rk_w</span><span class="p">,</span><span class="w"> </span><span class="n">rk_n</span><span class="p">,</span><span class="w"> </span><span class="n">rk_s</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nreq</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="p">,</span><span class="w"> </span><span class="n">nv</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">comm_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">comm</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">request_t</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">MAX_REQS</span><span class="p">)</span>
+<span class="w">      </span><span class="k">type</span><span class="p">(</span><span class="n">MPI_Status</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">stats</span><span class="p">(</span><span class="n">MAX_REQS</span><span class="p">)</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">need_e</span><span class="p">,</span><span class="w"> </span><span class="n">need_w</span><span class="p">,</span><span class="w"> </span><span class="n">need_n</span><span class="p">,</span><span class="w"> </span><span class="n">need_s</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">on_device</span>
+
+<span class="w">      </span><span class="n">on_device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">present</span><span class="p">(</span><span class="n">device_resident</span><span class="p">))</span><span class="w"> </span><span class="n">on_device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">device_resident</span>
+<span class="w">      </span><span class="k">call </span><span class="n">oh_count_face_x_2d</span><span class="p">()</span>
+<span class="w">      </span><span class="k">call </span><span class="n">oh_count_face_y_2d</span><span class="p">()</span>
+<span class="w">      </span><span class="k">call </span><span class="n">ocean_halo_buffers_ensure_nz</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+
+<span class="w">      </span><span class="n">ng</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_nghost</span>
+<span class="w">      </span><span class="n">nxl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_nx_local</span>
+<span class="w">      </span><span class="n">nyl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">oh_ny_local</span>
+<span class="w">      </span><span class="n">nxt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nxl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">ng</span>
+<span class="w">      </span><span class="n">nxt1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nxt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="n">nyt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nyl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="o">*</span><span class="n">ng</span>
+<span class="w">      </span><span class="n">nyt1</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nyt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_decomp</span><span class="p">%</span><span class="n">px</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">oh_decomp</span><span class="p">%</span><span class="n">py</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="n">comm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">comm_env_compute_comm</span><span class="p">()</span>
+<span class="w">      </span><span class="k">call </span><span class="n">needs_flags</span><span class="p">(</span><span class="n">need_w</span><span class="p">,</span><span class="w"> </span><span class="n">need_e</span><span class="p">,</span><span class="w"> </span><span class="n">need_s</span><span class="p">,</span><span class="w"> </span><span class="n">need_n</span><span class="p">)</span>
+
+<span class="w">      </span><span class="c">! ---- X pass ----</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_decomp</span><span class="p">%</span><span class="n">px</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_periodic_x</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">ocean_periodic_wrap_face_x_2d</span><span class="p">(</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ocean_periodic_wrap_face_y_2d</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.,</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      else</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">need_e</span><span class="p">)</span><span class="w"> </span><span class="n">rk_e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ew_rank_east</span><span class="p">()</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">need_w</span><span class="p">)</span><span class="w"> </span><span class="n">rk_w</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ew_rank_west</span><span class="p">()</span>
+<span class="w">         </span><span class="n">nu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">nyt</span>
+<span class="w">         </span><span class="n">nv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nyt1</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_pack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">blk_pack_uv2</span><span class="p">(</span><span class="n">on_device</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">oh_cap_ew</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">need_e</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_east</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">need_w</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_west</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!$acc wait(1)  ! packed (async(1)) before MPI reads the send buffers</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_pack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_mpi"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">on_device</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_e</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">!$acc host_data use_device(oh_buf_send_east, oh_buf_recv_east)</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_east</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_e</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_W_TO_E</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_east</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nyt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_e</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_E_TO_W</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="c">!$acc end host_data</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_w</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">!$acc host_data use_device(oh_buf_send_west, oh_buf_recv_west)</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_west</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nyt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_w</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_E_TO_W</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_west</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_w</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_W_TO_E</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="c">!$acc end host_data</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_e</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_east</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_e</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_W_TO_E</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_east</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nyt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_e</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_E_TO_W</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_w</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_west</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nyt</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_w</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_E_TO_W</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_west</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_w</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_W_TO_E</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">nreq</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">oh_count_msgs</span><span class="p">(</span><span class="n">nreq</span><span class="o">/</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">waitall</span><span class="p">(</span><span class="n">reqs</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nreq</span><span class="p">),</span><span class="w"> </span><span class="n">stats</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_mpi"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_unpack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">blk_unpack_uv2</span><span class="p">(</span><span class="n">on_device</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">oh_cap_ew</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">need_w</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_west</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">need_e</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nxl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nxl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_east</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_unpack"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! ---- Y pass (spans the full i extent, x ghosts included) ----</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_decomp</span><span class="p">%</span><span class="n">py</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">oh_periodic_y</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">ocean_periodic_wrap_face_x_2d</span><span class="p">(</span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.,</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">ocean_periodic_wrap_face_y_2d</span><span class="p">(</span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">nxl</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.,</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.)</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">      else</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">need_n</span><span class="p">)</span><span class="w"> </span><span class="n">rk_n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ns_rank_north</span><span class="p">()</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">need_s</span><span class="p">)</span><span class="w"> </span><span class="n">rk_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ns_rank_south</span><span class="p">()</span>
+<span class="w">         </span><span class="n">nu</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nxt1</span>
+<span class="w">         </span><span class="n">nv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span><span class="o">*</span><span class="n">nxt</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_pack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">blk_pack_uv2</span><span class="p">(</span><span class="n">on_device</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">oh_cap_ns</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">need_n</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nyl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_north</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                           </span><span class="n">need_s</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_south</span><span class="p">)</span>
+<span class="w">         </span><span class="c">!$acc wait(1)  ! packed (async(1)) before MPI reads the send buffers</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_pack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_mpi"</span><span class="p">)</span>
+<span class="w">         </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">         </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">on_device</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_n</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">!$acc host_data use_device(oh_buf_send_north, oh_buf_recv_north)</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_north</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_n</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_S_TO_N</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_north</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">rk_n</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_N_TO_S</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="c">!$acc end host_data</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_s</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">               </span><span class="c">!$acc host_data use_device(oh_buf_send_south, oh_buf_recv_south)</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_south</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">rk_s</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_N_TO_S</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_south</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_s</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_S_TO_N</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="c">!$acc end host_data</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         else</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_n</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_north</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_n</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_S_TO_N</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_north</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">rk_n</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_N_TO_S</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">            if</span><span class="w"> </span><span class="p">(</span><span class="n">need_s</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_ISEND_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_send_south</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ng</span><span class="o">*</span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">rk_s</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_N_TO_S</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">               </span><span class="n">nreq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nreq</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">               </span><span class="k">call </span><span class="n">HALO_IRECV_N</span><span class="p">(</span><span class="n">comm</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_south</span><span class="p">,</span><span class="w"> </span><span class="n">nu</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nv</span><span class="p">,</span><span class="w"> </span><span class="n">rk_s</span><span class="p">,</span><span class="w"> </span><span class="n">TAG_OC_S_TO_N</span><span class="p">,</span><span class="w"> </span><span class="n">reqs</span><span class="p">(</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end if</span>
+<span class="k">         end if</span>
+<span class="k">         if</span><span class="w"> </span><span class="p">(</span><span class="n">nreq</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            call </span><span class="n">oh_count_msgs</span><span class="p">(</span><span class="n">nreq</span><span class="o">/</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">            </span><span class="k">call </span><span class="n">waitall</span><span class="p">(</span><span class="n">reqs</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nreq</span><span class="p">),</span><span class="w"> </span><span class="n">stats</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nreq</span><span class="p">))</span>
+<span class="w">         </span><span class="k">end if</span>
+<span class="k">         call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_mpi"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_start</span><span class="p">(</span><span class="s2">"facepair_xchg_unpack"</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">blk_unpack_uv2</span><span class="p">(</span><span class="n">on_device</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">nyt</span><span class="p">,</span><span class="w"> </span><span class="n">u</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">nyt1</span><span class="p">,</span><span class="w"> </span><span class="n">v</span><span class="p">,</span><span class="w"> </span><span class="n">oh_cap_ns</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">need_s</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_south</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">need_n</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nyl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nxt1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nyl</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="n">nxt</span><span class="p">,</span><span class="w"> </span><span class="n">ng</span><span class="p">,</span><span class="w"> </span><span class="n">oh_buf_recv_north</span><span class="p">)</span>
+<span class="w">         </span><span class="k">call </span><span class="n">profiler_stop</span><span class="p">(</span><span class="s2">"facepair_xchg_unpack"</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span><span class="c">!$acc wait(1)  ! the unpacks run on async(1): the halos are filled on return</span>
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">ocean_halo_face_pair_2d</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              Roundabout
+ was developed by Jorge Luis Galvez Vallejo<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-17 01:28 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>
