@@ -691,8 +691,11 @@ contains
       !! nghost = 1 in the TOML is refused by validate_config's
       !! reconstruction rung gate (the default ppm reconstruction needs
       !! nghost >= 2), which shadows this guard: shrink nghost past
-      !! validate instead.  Nothing before the kappa-shear configure reads
-      !! it back.
+      !! validate instead.  engine_setup then builds the grid with one ghost
+      !! row, so the state init, the IC seed and every configure before
+      !! kappa-shear run on a grid validate_config would refuse.  None of
+      !! them refuses it and no kernel runs before the guard, so the setup
+      !! reaches the kappa-shear configure, whose refusal this test pins.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr

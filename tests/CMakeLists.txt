@@ -674,7 +674,8 @@ set(RDB_COLUMN_POOL_POISON_TESTS
     test_ocean_tidal_mixing
     test_ocean_bbl_mixing
     test_ocean_min_thickness
-    test_ocean_diag_remap)
+    test_ocean_diag_remap
+    test_ocean_vmix_kitchen_sink_serial)
 foreach(row ${RDB_TESTS})
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields n_fields)
