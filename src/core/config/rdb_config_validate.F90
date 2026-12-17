@@ -4002,6 +4002,11 @@ contains
       logical, intent(inout) :: has_error
       character(len=512) :: msg
 
+      if (cfg%ocean%wombatlite%sinking .and. .not. cfg%ocean%wombatlite%sources) then
+         call logger%error("[ocean.wombatlite] sinking = true requires sources = true "// &
+                           "(the sinking speeds come from the source step)")
+         has_error = .true.
+      end if
       if (.not. cfg%ocean%wombatlite%sources) return
       if (.not. cfg%ocean%wombatlite%enable) then
          call logger%error("[ocean.wombatlite] sources = true requires enable = true "// &
