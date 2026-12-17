@@ -6,7 +6,7 @@
             if (merge_on) then
                !$acc loop seq
                do k = 1, nz
-                  if (ws(lane, S_H_SD, k, blk) < H_VANISHED) then
+                  if (ws(lane, S_H_SD, k, blk) < h_merge) then
                      do_merge = .true.
                      exit
                   end if
@@ -17,7 +17,7 @@
             if (do_merge) then
                ! ---- Merge path: raw thickness.
                ! Build maps -> merge fields -> solve on nzc -> interp back.
-               call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, H_VANISHED, nzc, &
+               call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, h_merge, nzc, &
                                         ws(lane, S_HC, 1, blk), iws(lane, 1, blk), &
                                         ws(lane, S_KF, 1, blk))
                call massless_merge_fields(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), &
@@ -38,7 +38,7 @@
                                     this%kappa_trunc, this%tke_bg, this%tol_err, &
                                     this%max_inner_it, this%max_substep_it, &
                                     this%src_max_chg, this%vel_underflow, &
-                                    this%eos, &
+                                    this%restrictive_tol, this%eos, &
                                     ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
                                     ws(lane, S_VC, 1, blk), ws(lane, S_TC, 1, blk), &
                                     ws(lane, S_SC, 1, blk), this%lz_rescale, &
@@ -73,7 +73,7 @@
                                     this%kappa_trunc, this%tke_bg, this%tol_err, &
                                     this%max_inner_it, this%max_substep_it, &
                                     this%src_max_chg, this%vel_underflow, &
-                                    this%eos, &
+                                    this%restrictive_tol, this%eos, &
                                     ws(lane, S_H_SD, 1, blk), ws(lane, S_U_SD, 1, blk), &
                                     ws(lane, S_V_SD, 1, blk), ws(lane, S_T_SD, 1, blk), &
                                     ws(lane, S_S_SD, 1, blk), this%lz_rescale, &

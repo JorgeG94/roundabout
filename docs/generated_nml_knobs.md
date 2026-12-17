@@ -202,7 +202,9 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `prandtl_turb` | `1.0` |  | Kv = prandtl_turb * Kd into the momentum solve |
 | `vel_underflow` | `0.0` | m/s | Velocity snap-to-zero magnitude |
 | `massless_merge` | `false` |  | Merge vanished (<H_VANISHED) layers onto the massive sub-grid before the column solve (default off; identity columns bypass) |
-| `at_vertex` | `false` |  | Solve the JHL08 columns at C-grid corners (vorticity points) from the native face velocities, averaging corner Kd back to tracer points (MOM6 VERTEX_SHEAR; v1 = Kd only) |
+| `massless_dz_mom6` | `false` |  | With massless_merge: merge layers thinner than MOM6's 0.1*sqrt(dt*kappa_0) (KAPPA_SHEAR_ELIM_MASSLESS), not only the vanished ones |
+| `restrictive_tolerance_check` | `false` |  | Adaptive-substep halving accepts only inside the narrower tolerance band (MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK) |
+| `at_vertex` | `false` |  | Solve the JHL08 columns at C-grid corners (vorticity points) from the native face velocities: corner Kd averaged back to tracer points, corner Kv averaged onto the velocity faces (MOM6 VERTEX_SHEAR) |
 | `vertex_geometric_mean` | `false` |  | Geometric (vs arithmetic) mean in the corner->centre Kd average (MOM6 VERTEX_SHEAR_GEOMETRIC_MEAN) |
 | `vertex_geomean_kdmin` | `0.0` | m^2/s | Floor applied to each corner Kd before the geometric mean (inert unless vertex_geometric_mean; OM5 configs use 1e-9) |
 
