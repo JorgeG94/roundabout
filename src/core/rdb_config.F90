@@ -44,6 +44,7 @@ module rdb_config
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
              ocean_tracers_config_t, &
+             ocean_wombatlite_config_t, &
              ocean_bt_config_t, ocean_pgf_config_t, ocean_eos_config_t, &
              ocean_bdrag_config_t, &
              ocean_tdrag_config_t, &
@@ -980,6 +981,48 @@ module rdb_config
          !! and sea-ice (both are un-mirrored salinity sources — see
          !! `validate_config`).
    end type ocean_tracers_config_t
+
+   type :: ocean_wombatlite_config_t
+      !! WOMBAT-lite ocean biogeochemistry (Buchanan et al., 2025): the 13 prognostic tracers
+      !! `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl` (mol kg-1). This stage
+      !! registers, seeds, transports, checkpoints and outputs the tracers only; no source or sink
+      !! term acts on them yet.
+      logical :: enable = .false.
+         !! Register the 13 WOMBAT-lite tracers as passive tracers. Default off => nothing is
+         !! registered or allocated => every existing input is bit-identical.
+      character(len=16) :: ic_source = "uniform"
+         !! Initial condition of every WOMBAT-lite tracer. `"salinity"` / `"temperature"`: a copy of
+         !! that tracer's field (a transport check: each tracer must keep tracking its source;
+         !! `"temperature"` gives structure when salinity is uniform). `"uniform"`: the per-tracer
+         !! `ic_uniform_<name>` value on every wet cell (the default: all zero unless set, so a
+         !! biogeochemistry run never starts from a copy of salinity by accident).
+      real(wp) :: ic_uniform_no3 = 0.0_wp
+         !! Uniform initial nitrate (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_phy = 0.0_wp
+         !! Uniform initial phytoplankton carbon (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_phyfe = 0.0_wp
+         !! Uniform initial phytoplankton iron (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_o2 = 0.0_wp
+         !! Uniform initial dissolved oxygen (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_zoo = 0.0_wp
+         !! Uniform initial zooplankton carbon (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_zoofe = 0.0_wp
+         !! Uniform initial zooplankton iron (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_det = 0.0_wp
+         !! Uniform initial detrital carbon (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_detfe = 0.0_wp
+         !! Uniform initial detrital iron (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_caco3 = 0.0_wp
+         !! Uniform initial calcium carbonate (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_dic = 0.0_wp
+         !! Uniform initial dissolved inorganic carbon (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_alk = 0.0_wp
+         !! Uniform initial alkalinity (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_fe = 0.0_wp
+         !! Uniform initial dissolved iron (mol kg-1) for `ic_source = "uniform"`.
+      real(wp) :: ic_uniform_pchl = 0.0_wp
+         !! Uniform initial phytoplankton chlorophyll (mol kg-1) for `ic_source = "uniform"`.
+   end type ocean_wombatlite_config_t
 
    type :: ocean_bt_config_t
       integer :: n_inner = 0
@@ -3657,6 +3700,8 @@ module rdb_config
       type(ocean_geothermal_config_t) :: geothermal
       type(ocean_sponge_config_t)     :: sponge
       type(ocean_tracers_config_t)    :: tracers
+      type(ocean_wombatlite_config_t) :: wombatlite
+         !! WOMBAT-lite biogeochemistry tracers (`[ocean.wombatlite]`). Default off.
       type(ocean_bt_config_t)         :: bt
       type(ocean_debug_config_t)      :: debug
          !! Forensic probes (`[ocean.debug]`).  Default all-off ⇒
@@ -4698,6 +4743,13 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_tracers
+
+      module subroutine register_ocean_wombatlite(cfg, schema)
+            !! See submodule [[rdb_config_register_forcing]].
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_wombatlite
 
       module subroutine register_ocean_bt(cfg, schema)
             !! See submodule [[rdb_config_register_lateral]].

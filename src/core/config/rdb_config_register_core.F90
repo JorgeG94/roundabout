@@ -57,6 +57,7 @@ contains
       call register_ocean_geothermal(cfg, schema)
       call register_ocean_sponge(cfg, schema)
       call register_ocean_tracers(cfg, schema)
+      call register_ocean_wombatlite(cfg, schema)
       call register_ocean_bt(cfg, schema)
       call register_ocean_debug(cfg, schema)
       call register_ocean_mpi(cfg, schema)

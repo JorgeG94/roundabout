@@ -867,6 +867,28 @@ Prognostic-tracer registry switches.
 | `enable_pseudo_salt` | `false` |  | Register the pseudo-salt verification tracer (diagnostic; seeded to S, given salinity's boundary fluxes) |
 | `n_load_tracers` | `0` |  | BENCHMARK: register N passive tracers seeded from salinity (transport/mixing load; no surface flux, no output) |
 
+### [ocean.wombatlite]
+
+WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet) |
+| `ic_source` | `"uniform"` |  | Initial condition: a copy of salinity or temperature, or the ic_uniform_<tracer> values |
+| `ic_uniform_no3` | `0.0` | mol kg-1 | Uniform initial nitrate (ic_source = uniform) |
+| `ic_uniform_phy` | `0.0` | mol kg-1 | Uniform initial phytoplankton carbon (ic_source = uniform) |
+| `ic_uniform_phyfe` | `0.0` | mol kg-1 | Uniform initial phytoplankton iron (ic_source = uniform) |
+| `ic_uniform_o2` | `0.0` | mol kg-1 | Uniform initial dissolved oxygen (ic_source = uniform) |
+| `ic_uniform_zoo` | `0.0` | mol kg-1 | Uniform initial zooplankton carbon (ic_source = uniform) |
+| `ic_uniform_zoofe` | `0.0` | mol kg-1 | Uniform initial zooplankton iron (ic_source = uniform) |
+| `ic_uniform_det` | `0.0` | mol kg-1 | Uniform initial detrital carbon (ic_source = uniform) |
+| `ic_uniform_detfe` | `0.0` | mol kg-1 | Uniform initial detrital iron (ic_source = uniform) |
+| `ic_uniform_caco3` | `0.0` | mol kg-1 | Uniform initial calcium carbonate (ic_source = uniform) |
+| `ic_uniform_dic` | `0.0` | mol kg-1 | Uniform initial dissolved inorganic carbon (ic_source = uniform) |
+| `ic_uniform_alk` | `0.0` | mol kg-1 | Uniform initial alkalinity (ic_source = uniform) |
+| `ic_uniform_fe` | `0.0` | mol kg-1 | Uniform initial dissolved iron (ic_source = uniform) |
+| `ic_uniform_pchl` | `0.0` | mol kg-1 | Uniform initial phytoplankton chlorophyll (ic_source = uniform) |
+
 ### [ocean.bt]
 
 Split-explicit barotropic substep controls.

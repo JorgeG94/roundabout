@@ -259,6 +259,8 @@ program rdb_tests
    use test_ocean_fail_loud_dispatch, only: ocean_fail_loud_dispatch_collect => &
                                             collect_ocean_fail_loud_dispatch_tests
    use test_ocean_ideal_age, only: ocean_ideal_age_collect => collect_ocean_ideal_age_tests
+   use test_ocean_wombatlite_registry, only: ocean_wombatlite_registry_collect => &
+                                             collect_ocean_wombatlite_registry_tests
    use test_ocean_diag, only: ocean_diag_collect => collect_ocean_diag_tests
    use test_ocean_diag_reduce, only: ocean_diag_reduce_collect => collect_ocean_diag_reduce_tests
    use test_ocean_porous, only: ocean_porous_collect => collect_ocean_porous_tests
@@ -647,6 +649,7 @@ program rdb_tests
                 new_testsuite("ocean_hvisc_leith_biharm", ocean_hvisc_leith_biharm_collect), &
                 new_testsuite("ocean_hvisc_aniso", ocean_hvisc_aniso_collect), &
                 new_testsuite("ocean_ideal_age", ocean_ideal_age_collect), &
+                new_testsuite("ocean_wombatlite_registry", ocean_wombatlite_registry_collect), &
                 new_testsuite("ocean_fail_loud_dispatch", ocean_fail_loud_dispatch_collect), &
                 new_testsuite("ocean_diag", ocean_diag_collect), &
                 new_testsuite("ocean_diag_reduce", ocean_diag_reduce_collect), &
