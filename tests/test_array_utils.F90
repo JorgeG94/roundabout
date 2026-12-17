@@ -107,11 +107,11 @@ contains
    end subroutine test_ws_default_nwork
 
    subroutine test_fill_gpu_bounds(error)
-      !! `fill_gpu` through all three generic ranks, on arrays whose lower
-      !! bounds are NOT 1 (the `lbound`/`ubound` contract the module
-      !! docstring promises): allocated with a sentinel source first, so a
-      !! fill that missed any element of the declared extent leaves the
-      !! sentinel behind and fails the `all` scan.
+      !! `fill_gpu` through all three generic ranks: allocated with a
+      !! sentinel source first, so a fill that missed any element leaves the
+      !! sentinel behind and fails the `all` scan. The caller's lower bounds
+      !! are not 1, but the assumed-shape dummy sees every array 1-based, so
+      !! this is the plain whole-extent fill, not a separate bounds case.
       type(error_type), allocatable, intent(out) :: error
       real(wp), allocatable :: a1(:), a2(:, :), a3(:, :, :)
       real(wp), parameter :: SENT = -999.0_wp

@@ -12,6 +12,15 @@
 !! `collect_*` symbol (e.g. `collect_dam_break_tests` exists in both
 !! `test_dam_break` and `test_dam_break_unstr`).
 !!
+!! Unlike ctest, the suites share one process. `tests/CMakeLists.txt` gives
+!! some of them their own process on purpose (one live solver handle in
+!! `rdb_ocean_api`, process-wide halo state, module workspaces): for example
+!! `rdb_ocean_api`, `ocean_api_p2`, `ocean_halo_single_rank`,
+!! `ocean_geometry_inject`, `ocean_staged_ic` and `ocean_rebaseline`. They
+!! pass in sequence here, but a failure in one that skips its teardown, or
+!! an `error stop` in any suite, ends every later suite. Rerun a failure
+!! under ctest to isolate it.
+!!
 !! Run it with the environment `tests/CMakeLists.txt` gives the matching
 !! ctest legs, or `toml_config` fails and `cice_closure` error-stops:
 !!
