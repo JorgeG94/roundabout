@@ -374,6 +374,7 @@ set(RDB_TESTS
     "test_ocean_ideal_age|test_ocean_ideal_age|collect_ocean_ideal_age_tests|ocean_ideal_age|ocean"
     "test_ocean_fail_loud_dispatch|test_ocean_fail_loud_dispatch|collect_ocean_fail_loud_dispatch_tests|ocean_fail_loud_dispatch|ocean"
     "test_ocean_pseudo_salt|test_ocean_pseudo_salt|collect_ocean_pseudo_salt_tests|ocean_pseudo_salt|ocean"
+    "test_ocean_wombatlite_registry|test_ocean_wombatlite_registry|collect_ocean_wombatlite_registry_tests|ocean_wombatlite_registry|ocean"
     "test_ocean_eady_ic|test_ocean_eady_ic|collect_ocean_eady_ic_tests|ocean_eady_ic|ocean"
     "test_ocean_balanced_vortex|test_ocean_balanced_vortex|collect_ocean_balanced_vortex_tests|ocean_balanced_vortex|ocean"
     "test_ocean_balance_velocity|test_ocean_balance_velocity|collect_ocean_balance_velocity_tests|ocean_balance_velocity|ocean"
@@ -515,6 +516,7 @@ set(NETCDF_TESTS
     test_ocean_driver_diag
     test_ocean_restart
     test_ocean_restart_engine
+    test_ocean_wombatlite_registry
     test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp
