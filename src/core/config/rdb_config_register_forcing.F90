@@ -1057,7 +1057,8 @@ contains
 
       g%name = "ocean_wombatlite"
       g%doc = "WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the "// &
-              "particle sinking with the sediment pools and burial, and air-sea gas exchange (no other external inputs yet)."
+              "particle sinking with the sediment pools and burial, air-sea gas exchange, runoff loads, "// &
+              "virtual fluxes and a CO2 series (no other external inputs yet)."
       pl => cfg%ocean%wombatlite%enable
       call g%add(nml_logical("enable", pl, &
                              "Register the 13 WOMBAT-lite tracers"))
@@ -1096,6 +1097,52 @@ contains
                           "TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; "// &
                           "negative = off (wind from the bulk forcing); refused with the bulk forcing or sea ice", &
                           units="m s-1"))
+      pl => cfg%ocean%wombatlite%runoff_loads
+      call g%add(nml_logical("runoff_loads", pl, &
+                             "Liquid river runoff carries no3, det, dic and alk (conc * the interval-mean lrunoff). "// &
+                             "Needs sources, freshwater = mass and an [ocean.dataovr] lrunoff file"))
+      pr => cfg%ocean%wombatlite%runoff_no3
+      call g%add(nml_real("runoff_no3", pr, "Nitrate of liquid runoff (runoff_loads)", units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%runoff_det
+      call g%add(nml_real("runoff_det", pr, "Detritus of liquid runoff (runoff_loads)", units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%runoff_dic
+      call g%add(nml_real("runoff_dic", pr, "DIC of liquid runoff (runoff_loads)", units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%runoff_alk
+      call g%add(nml_real("runoff_alk", pr, "Alkalinity of liquid runoff (runoff_loads)", units="mol kg-1", min=0.0_wp))
+      pl => cfg%ocean%wombatlite%virtual_flux
+      call g%add(nml_logical("virtual_flux", pl, &
+                             "Virtual no3, dic and alk fluxes proportional to the salinity-restoring salt flux "// &
+                             "(x_global / sal_global * F_restore, after the net-zero adjustment). Needs sources and "// &
+                             "[ocean.restore] sss_file"))
+      pr => cfg%ocean%wombatlite%sal_global
+      call g%add(nml_real("sal_global", pr, "Global-mean salinity of the virtual flux (virtual_flux)", &
+                          units="g kg-1", min=1.0e-3_wp))
+      pr => cfg%ocean%wombatlite%dic_global
+      call g%add(nml_real("dic_global", pr, "Global-mean dic of the virtual flux (virtual_flux)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%alk_global
+      call g%add(nml_real("alk_global", pr, "Global-mean alk of the virtual flux (virtual_flux)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%no3_global
+      call g%add(nml_real("no3_global", pr, "Global-mean no3 of the virtual flux (virtual_flux)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%virtual_flux_scale
+      call g%add(nml_real("virtual_flux_scale", pr, &
+                          "Factor on the virtual fluxes (virtual_flux). 1 takes the restoring flux in g m-2 s-1; "// &
+                          "the unit OM3 passes (g or kg, a factor 1000) is unverified", min=0.0_wp))
+      ps => cfg%ocean%wombatlite%co2_file
+      call g%add(nml_string("co2_file", ps, &
+                            "NetCDF file of an atmospheric CO2 time series (gas_exchange); blank = the constant xco2. "// &
+                            "Needs [time] start_date; linear in absolute time, at the middle of the forcing "// &
+                            "window each source call consumes"))
+      ps => cfg%ocean%wombatlite%co2_var
+      call g%add(nml_string("co2_var", ps, "Variable name of the CO2 series in co2_file"))
+      pr => cfg%ocean%wombatlite%co2_scale
+      call g%add(nml_real("co2_scale", pr, "Multiplier from the file values to mol mol-1 (1e-6 for ppm)", min=0.0_wp))
+      ps => cfg%ocean%wombatlite%co2_oor
+      call g%add(nml_enum("co2_oor", ps, &
+                          "Run span outside the CO2 table: refuse = fail at configure, hold = use the end values", &
+                          allowed=[character(len=16) :: "refuse", "hold"]))
       pl => cfg%ocean%wombatlite%do_burial
       call g%add(nml_logical("do_burial", pl, "Permanently bury part of what reaches the sediment (Dunne et al. 2007)"))
       pl => cfg%ocean%wombatlite%do_benthic_denitrification

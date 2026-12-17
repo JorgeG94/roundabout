@@ -113,6 +113,9 @@ program test_ocean_decomp_bitid_mpi
       !! 1e-6 of its thickness (3e-5 m over the 300 m rim), so every evaporating column of the rim passes the rest
       !! down, while the whole stack (>= 3e-4 m) still covers the largest withdrawal (~1.3e-4 m): no column runs dry.
    character(len=*), parameter :: RUNOFF_BASIN = "bitid_runoff_isle.nc"
+   character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
+      !! The same point sources with record 2 = 3 x record 1 over the whole run (linear in time): the `wl_loads` cases,
+      !! whose runoff window mean differs from the closing step's sample.
    character(len=*), parameter :: RUNOFF_FOLD = "bitid_runoff_fold.nc"
    character(len=*), parameter :: RUNOFF_FOLD_W = "bitid_runoff_wrap.nc"
    character(len=*), parameter :: ATM_WARM_LIST = "bitid_atm_warm_files.txt"
@@ -252,7 +255,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(249) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(251) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -332,7 +335,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_sources", "wl_sources_fold", "wl_sources_epbl", &
                                                  "wl_sources_instage", &
                                                  "wl_sink", "wl_sink_instage", &
-                                                 "wl_gasex", "wl_gasex_instage", "wl_gasex_ice"]
+                                                 "wl_gasex", "wl_gasex_instage", "wl_gasex_ice", &
+                                                 "wl_loads", "wl_loads_instage"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -386,6 +390,7 @@ program test_ocean_decomp_bitid_mpi
           base == "manizza" .or. &
           base == "wetdry_tidal_flat" .or. &
           base == "wetdry_open_flat" .or. &
+          index(base, "wl_loads") == 1 .or. &
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
@@ -407,7 +412,8 @@ program test_ocean_decomp_bitid_mpi
           base == "wl_transport_fold" .or. base == "wl_sources" .or. &
           base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
           base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage" .or. &
-          base == "wl_gasex" .or. base == "wl_gasex_instage" .or. base == "wl_gasex_ice") cycle
+          base == "wl_gasex" .or. base == "wl_gasex_instage" .or. base == "wl_gasex_ice" .or. &
+          base == "wl_loads" .or. base == "wl_loads_instage") cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -724,6 +730,52 @@ contains
                   "gas_exchange = true"//NL// &
                   "xco2 = 8.0e-4"//NL
          end if
+         return
+      end if
+
+      if (label == "wl_loads" .or. label == "wl_loads_instage") then
+         ! The WOMBAT-lite external loads over the island basin with real fresh-water mass: liquid runoff carrying
+         ! no3 / det / dic / alk from the point sources of `runoff_mass` (both sides of every x and y seam) and the
+         ! virtual no3 / dic / alk fluxes tied to the file SSS restoring, whose net-zero adjustment is a collective
+         ! (`wl_loads`: area-mean shift, deferred order at ratio 2, so the runoff is an interval mean and the
+         ! checkpoint leg writes it mid-window; `wl_loads_instage`: the scaling adjustment, in-stage at ratio 1).
+         ! The exported restoring flux and the runoff mean are read on owned cells only and deposited into the
+         ! first live layer, so every tracer of an owned cell must not depend on the tile. pred_corr only.
+         nml = case_nml("runoff_mass", scheme, px, py)
+         nml = splice_first(nml, "enable_thermodynamics = true"//NL, "enable_thermodynamics = true"//NL// &
+                            'sw_source = "q_sw"'//NL)
+         nml = splice_first(nml, 'time_mode = "static"'//NL, 'time_mode = "linear"'//NL)
+         nml = splice_first(nml, 'lrunoff_file = "'//RUNOFF_BASIN//'"', 'lrunoff_file = "'//RUNOFF_BASIN_T//'"')
+         if (label == "wl_loads") nml = nml//"[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL
+         nml = nml// &
+               "[ocean.restore]"//NL// &
+               "enable_restore_salt = true"//NL// &
+               "piston_s = 0.5"//NL// &
+               'sss_file = "'//SSS_FILE//'"'//NL// &
+               'sss_var = "salt"'//NL// &
+               "sss_as_sflux = true"//NL// &
+               "sss_adjust_net_zero = true"//NL
+         if (label == "wl_loads_instage") nml = nml//"sss_adjust_by_scaling = true"//NL
+         nml = nml// &
+               "[ocean.wombatlite]"//NL// &
+               "enable = true"//NL// &
+               "sources = true"//NL// &
+               'ic_source = "uniform"'//NL// &
+               "ic_uniform_no3 = 4.0e-6"//NL// &
+               "ic_uniform_phy = 3.0e-7"//NL// &
+               "ic_uniform_phyfe = 3.0e-12"//NL// &
+               "ic_uniform_o2 = 2.0e-4"//NL// &
+               "ic_uniform_zoo = 2.0e-7"//NL// &
+               "ic_uniform_zoofe = 2.0e-12"//NL// &
+               "ic_uniform_det = 2.0e-7"//NL// &
+               "ic_uniform_detfe = 2.0e-12"//NL// &
+               "ic_uniform_caco3 = 1.0e-8"//NL// &
+               "ic_uniform_dic = 2.0e-3"//NL// &
+               "ic_uniform_alk = 2.3e-3"//NL// &
+               "ic_uniform_fe = 5.0e-10"//NL// &
+               "ic_uniform_pchl = 3.0e-9"//NL// &
+               "runoff_loads = true"//NL// &
+               "virtual_flux = true"//NL
          return
       end if
 
@@ -5611,7 +5663,8 @@ contains
                  label == "cavity_mass_comp" .or. label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
                  label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. &
                  is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
-                 label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. &
+                 label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. label == "wl_loads" .or. &
+                 label == "wl_loads_instage" .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
                  (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &
@@ -6873,13 +6926,16 @@ contains
                           bucket_s=4800.0_wp)
    end subroutine write_input_files
 
-   subroutine write_runoff_file(path, nx, ny, pts, nfrozen)
-      !! One static (two identical records) model-grid runoff file with `lrunoff` and `frunoff`:
+   subroutine write_runoff_file(path, nx, ny, pts, nfrozen, ramp)
+      !! One static (two identical records) model-grid runoff file with `lrunoff` and `frunoff`
+      !! (`ramp`: record 2 is 3 x record 1 and the time axis spans the run, `[0, 86400]` s):
       !! `pts(:, 1:2)` are the physical cell indices of the point sources, the first `nfrozen` of
       !! them frozen (`frunoff`), the others liquid.  Rates differ per point; zero elsewhere.
       character(len=*), intent(in) :: path
       integer, intent(in) :: nx, ny, nfrozen, pts(:, :)
+      logical, intent(in), optional :: ramp
       real(wp), allocatable :: lr(:, :, :), fr(:, :, :)
+      real(wp) :: tend
       integer :: ncid, dx_, dy_, dt_, v1, v2, v3, ierr, k
 
       allocate (lr(nx, ny, 2), fr(nx, ny, 2))
@@ -6892,6 +6948,13 @@ contains
             lr(pts(k, 1), pts(k, 2), :) = 3.0e-3_wp*(1.0_wp + 0.5_wp*real(k, wp))
          end if
       end do
+      tend = 1.0e9_wp
+      if (present(ramp)) then
+         if (ramp) then
+            lr(:, :, 2) = 3.0_wp*lr(:, :, 1)
+            tend = 86400.0_wp
+         end if
+      end if
       call nc_create_file(path, ncid)
       call nc_def_dim(ncid, "x", nx, dx_)
       call nc_def_dim(ncid, "y", ny, dy_)
@@ -6902,7 +6965,7 @@ contains
       call nc_enddef(ncid)
       ierr = nf90_put_var(ncid, v1, lr)
       ierr = nf90_put_var(ncid, v2, fr)
-      call rdb_put_var_1d(ncid, v3, [0.0_wp, 1.0e9_wp])
+      call rdb_put_var_1d(ncid, v3, [0.0_wp, tend])
       call nc_close(ncid)
    end subroutine write_runoff_file
 
@@ -6919,6 +6982,7 @@ contains
       integer, parameter :: PFW(8, 2) = reshape([16, 12, 15, 17, 8, 9, 2, 29, 24, 23, 24, 12, 12, 12, 12, 10], [8, 2])
 
       call write_runoff_file(RUNOFF_BASIN, NX_G, NY_G, PB, 2)
+      call write_runoff_file(RUNOFF_BASIN_T, NX_G, NY_G, PB, 2, ramp=.true.)
       call write_runoff_file(RUNOFF_FOLD, 30, 24, PF, 2)
       call write_runoff_file(RUNOFF_FOLD_W, 30, 24, PFW, 2)
    end subroutine write_runoff_files
