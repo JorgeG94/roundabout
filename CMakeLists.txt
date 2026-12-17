@@ -67,6 +67,11 @@ rdb_print_build_summary()
 # Dependencies: test-drive, pic, NetCDF-Fortran, MPI, pic-mpi (appends to
 # RDB_COMPILE_DEFS and sets RDB_MPI_LANG).
 include(dependencies)
+# Offload flags held back by compiler_flags.cmake (ifx GPU): added only now, so
+# the fetched libraries above compile for the host alone.
+if(RDB_DEFERRED_OFFLOAD_FLAGS)
+  string(APPEND CMAKE_Fortran_FLAGS " ${RDB_DEFERRED_OFFLOAD_FLAGS}")
+endif()
 
 # Benchmark-only API surface.  Kernels guarded by `#ifdef RDB_BENCHMARK_API`
 # expose internal helpers (e.g. `ml_equation_of_state_impl`) only when the
