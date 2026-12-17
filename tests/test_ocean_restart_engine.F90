@@ -45,6 +45,8 @@ module test_ocean_restart_engine
 
    real(wp), parameter :: DT = 600.0_wp
    character(len=*), parameter :: FN = "test_ocean_restart_engine_rt.nc"
+   character(len=*), parameter :: LOADS_RUNOFF = "rsw_loads_runoff.nc"
+   character(len=*), parameter :: LOADS_SSS = "rsw_loads_sss.nc"
    character(len=*), parameter :: ATM_FILE = "rsw_atm.nc"
    character(len=*), parameter :: ATM_LIST = "rsw_atm.list"
    character(len=*), parameter :: ATM_SW0_FILE = "rsw_atm_sw0.nc"
@@ -94,6 +96,7 @@ contains
                   new_unittest("restart_engine_bit_exact_wombatlite_sink_deferred", test_engine_bit_exact_wl_sink_def), &
                   new_unittest("restart_engine_bit_exact_wombatlite_gasex", test_engine_bit_exact_wl_gasex), &
                   new_unittest("restart_engine_bit_exact_wombatlite_gasex_deferred", test_engine_bit_exact_wl_gasex_def), &
+                  new_unittest("restart_engine_bit_exact_wombatlite_loads_deferred", test_engine_bit_exact_wl_loads_def), &
                   new_unittest("restart_engine_bit_exact_bulk_boundary_layer", &
                                test_engine_bit_exact_bulk_bl), &
                   new_unittest("restart_engine_old_checkpoint_stale_flux_ghosts_repaired", &
@@ -171,6 +174,10 @@ contains
       end if
       if (label == "wl_gasex_def") then
          nml = wl_gasex_nml(4, .false.)
+         return
+      end if
+      if (label == "wl_loads_def") then
+         nml = wl_loads_nml(4, .false.)
          return
       end if
       select case (label)
@@ -939,6 +946,87 @@ contains
                  "gas_exchange = true"//NL//"wind_const = 9.0"//NL//"xco2 = 1.2e-3"//NL)
    end function wl_gasex_nml
 
+   function wl_loads_nml(therm, dfirst) result(nml)
+      !! The `wl_sink` basin (sigma here) with real fresh-water mass, a time-varying liquid-runoff file (record 2 is 3 x record 1 over the run, so the
+      !! window mean differs from the closing step's sample) and file SSS
+      !! restoring (net-zero), the runoff loads and the virtual fluxes in place of the sinking. What is carried is the
+      !! running mean of the runoff over the thermo window (`wl_ld_acc_lr`, `wl_ld_n`, `wl_ld_t`, registered
+      !! optional); the exported restoring flux is rewritten by every restoring apply before the source reads it.
+      integer, intent(in) :: therm
+      logical, intent(in) :: dfirst
+      character(len=:), allocatable :: nml
+
+      nml = swap(wl_sink_nml(therm, dfirst), "sinking = true"//NL, &
+                 "runoff_loads = true"//NL//"virtual_flux = true"//NL)
+      nml = swap(nml, "[ocean.thermo]"//NL, "[ocean.thermo]"//NL//"enable_thermodynamics = true"//NL)
+      nml = swap(nml, "enable_components = true"//NL, "enable_components = true"//NL//'freshwater = "mass"'//NL)
+      nml = swap(nml, 'vcoord_type = "zstar"', 'vcoord_type = "sigma"')
+      nml = nml// &
+            "[ocean.dataovr]"//NL// &
+            "enable = true"//NL// &
+            'time_mode = "linear"'//NL// &
+            'lrunoff_file = "'//LOADS_RUNOFF//'"'//NL// &
+            'lrunoff_var = "lrunoff"'//NL// &
+            "[ocean.restore]"//NL// &
+            "enable_restore_salt = true"//NL// &
+            "piston_s = 0.5"//NL// &
+            'sss_file = "'//LOADS_SSS//'"'//NL// &
+            'sss_var = "salt"'//NL// &
+            "sss_as_sflux = true"//NL// &
+            "sss_adjust_net_zero = true"//NL
+   end function wl_loads_nml
+
+   subroutine write_loads_files()
+      !! The runoff (liquid, five wet cells, record 2 = 3 x record 1 at t = 6000 s: linear in time over the 10-step run) and salinity-target files of `wl_loads_nml` for its
+      !! 24 x 16 basin.
+      integer, parameter :: NX = 24, NY = 16
+      real(wp) :: lr(NX, NY, 2), tt(NX, NY, 2)
+      integer :: ncid, dx_, dy_, dt_, v1, v2, i, j, ierr
+
+      lr = 0.0_wp
+      lr(4, 3, 1) = 4.0e-3_wp
+      lr(5, 12, 1) = 2.5e-3_wp
+      lr(20, 14, 1) = 6.0e-3_wp
+      lr(21, 4, 1) = 3.0e-3_wp
+      lr(10, 15, 1) = 1.5e-3_wp
+      lr(:, :, 2) = 3.0_wp*lr(:, :, 1)
+      call nc_create_file(LOADS_RUNOFF, ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "lrunoff", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, lr)
+      call rdb_put_var_1d(ncid, v2, [0.0_wp, 6000.0_wp])
+      call nc_close(ncid)
+      do j = 1, NY
+         do i = 1, NX
+            tt(i, j, 1) = 34.0_wp + 1.5_wp*real(j, wp)/real(NY, wp) + 0.4_wp*real(mod(i, 5), wp)/5.0_wp
+            tt(i, j, 2) = tt(i, j, 1) + 0.3_wp*real(i, wp)/real(NX, wp)
+         end do
+      end do
+      call nc_create_file(LOADS_SSS, ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "salt", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, tt)
+      call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
+      call nc_close(ncid)
+   end subroutine write_loads_files
+
+   subroutine remove_loads_files()
+      integer :: u, ios
+
+      open (newunit=u, file=LOADS_RUNOFF, status="old", iostat=ios)
+      if (ios == 0) close (u, status="delete")
+      open (newunit=u, file=LOADS_SSS, status="old", iostat=ios)
+      if (ios == 0) close (u, status="delete")
+   end subroutine remove_loads_files
+
    function wl_sink_nml(therm, dfirst) result(nml)
       !! A closed island basin (z*, with beds shallower than the nominal stack), WOMBAT-lite sources and
       !! sinking on, dark, realistic uniform pools, `ic_uniform_*_sediment`, no nitrogen fixation.
@@ -1420,6 +1508,17 @@ contains
       integer :: n_ice
       call run_round_trip(error, "wl_sink_def", 6, 4, n_ice)
    end subroutine test_engine_bit_exact_wl_sink_def
+
+   subroutine test_engine_bit_exact_wl_loads_def(error)
+      !! The deferred order at `dt_therm_ratio = 4` with the runoff loads and the virtual fluxes, checkpoint two steps
+      !! into an interval: the runoff window mean, its step count and length are non-zero in the checkpoint and the
+      !! resumed run must finish the same interval (the restoring flux is rewritten before use, not state).
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call write_loads_files()
+      call run_round_trip(error, "wl_loads_def", 6, 4, n_ice)
+      call remove_loads_files()
+   end subroutine test_engine_bit_exact_wl_loads_def
 
    subroutine test_engine_bit_exact_wl_gasex(error)
       !! WOMBAT-lite with the air-sea gas exchange, every step a thermo step: the window means are re-opened at each

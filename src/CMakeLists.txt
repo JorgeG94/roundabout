@@ -288,7 +288,9 @@ if(RDB_ENABLE_NETCDF)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_data_forcing.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_sw_chl.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_atm_state.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_bulk_forcing.F90)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_bulk_forcing.F90
+    # WOMBATlite atmospheric CO2 series: host NetCDF read + run-span check.
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_co2_file.F90)
 endif()
 
 # Communication layer — ONE implementation, always compiled.
@@ -348,6 +350,8 @@ set(KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_sink.F90
     # WOMBATlite air-sea CO2 / O2 exchange.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_gasex.F90
+    # WOMBATlite runoff loads, virtual fluxes and the CO2 series interpolation.
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_inputs.F90
     # Column remap kernel + the ocean-side orchestrator that wires it across the
     # tracer registry — both live under ALE/ since they're vcoord machinery, not
     # split-RK2-specific.

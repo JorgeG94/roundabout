@@ -4908,7 +4908,7 @@ class OceanTracers(Group):
 
 
 class OceanWombatlite(Group):
-    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking and air-sea gas exchange."""
+    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking, air-sea gas exchange, runoff loads, virtual fluxes and a CO2 series."""
 
     _group = 'ocean_wombatlite'
     _table = 'ocean.wombatlite'
@@ -4985,6 +4985,149 @@ class OceanWombatlite(Group):
         units='m s-1',
         required=False,
         default=-1.0,
+    )
+
+    runoff_loads = Bool(
+        'runoff_loads',
+        doc='Liquid river runoff carries no3, det, dic and alk (conc * the interval-mean lrunoff). Needs sources, freshwater = mass and an [ocean.dataovr] lrunoff file',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    runoff_no3 = Real(
+        'runoff_no3',
+        doc='Nitrate of liquid runoff (runoff_loads)',
+        units='mol kg-1',
+        required=False,
+        default=1e-05,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    runoff_det = Real(
+        'runoff_det',
+        doc='Detritus of liquid runoff (runoff_loads)',
+        units='mol kg-1',
+        required=False,
+        default=1e-06,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    runoff_dic = Real(
+        'runoff_dic',
+        doc='DIC of liquid runoff (runoff_loads)',
+        units='mol kg-1',
+        required=False,
+        default=0.001,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    runoff_alk = Real(
+        'runoff_alk',
+        doc='Alkalinity of liquid runoff (runoff_loads)',
+        units='mol kg-1',
+        required=False,
+        default=0.0012,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    virtual_flux = Bool(
+        'virtual_flux',
+        doc='Virtual no3, dic and alk fluxes proportional to the salinity-restoring salt flux (x_global / sal_global * F_restore, after the net-zero adjustment). Needs sources and [ocean.restore] sss_file',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    sal_global = Real(
+        'sal_global',
+        doc='Global-mean salinity of the virtual flux (virtual_flux)',
+        units='g kg-1',
+        required=False,
+        default=34.6,
+        has_min=True,
+        vmin=0.001,
+    )
+
+    dic_global = Real(
+        'dic_global',
+        doc='Global-mean dic of the virtual flux (virtual_flux)',
+        units='mol kg-1',
+        required=False,
+        default=0.0019,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    alk_global = Real(
+        'alk_global',
+        doc='Global-mean alk of the virtual flux (virtual_flux)',
+        units='mol kg-1',
+        required=False,
+        default=0.002225,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    no3_global = Real(
+        'no3_global',
+        doc='Global-mean no3 of the virtual flux (virtual_flux)',
+        units='mol kg-1',
+        required=False,
+        default=4.512e-06,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    virtual_flux_scale = Real(
+        'virtual_flux_scale',
+        doc='Factor on the virtual fluxes (virtual_flux). 1 takes the restoring flux in g m-2 s-1; the unit OM3 passes (g or kg, a factor 1000) is unverified',
+        units='',
+        required=False,
+        default=1.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    co2_file = Str(
+        'co2_file',
+        doc='NetCDF file of an atmospheric CO2 time series (gas_exchange); blank = the constant xco2. Needs [time] start_date; linear in absolute time, at the middle of the forcing window each source call consumes',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    co2_var = Str(
+        'co2_var',
+        doc='Variable name of the CO2 series in co2_file',
+        units='',
+        required=False,
+        default='co2',
+        max_len=64,
+    )
+
+    co2_scale = Real(
+        'co2_scale',
+        doc='Multiplier from the file values to mol mol-1 (1e-6 for ppm)',
+        units='',
+        required=False,
+        default=1e-06,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    co2_oor = Enum(
+        'co2_oor',
+        doc='Run span outside the CO2 table: refuse = fail at configure, hold = use the end values',
+        units='',
+        required=False,
+        default='refuse',
+        allowed=('refuse', 'hold'),
     )
 
     do_burial = Bool(
@@ -8680,4 +8823,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 948
+N_KNOBS = 963

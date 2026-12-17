@@ -16,11 +16,11 @@ module rdb_wombatlite
    !! unsplit solver are refused). In order: light sweep and carbonate system from the START-of-step
    !! pools, the air-sea gas fluxes from the same surface state (`gas_exchange`), `nint(dt/dt_npzd)`
    !! ecosystem sub-steps with both held fixed, dFe floor, sinking speeds and sediment (`sinking`), and
-   !! last the gas deposit into the first live layer. Law, timing, interval-mean inputs and the parity differences
-   !! (thin-layer cap, pressure and O2 constants): `rdb_wombatlite_gasex`; its wind, ice and pressure:
-   !! `ocean_wombatlite_gas_inputs` (needs the NetCDF build, which has the bulk forcing; without it only the
-   !! test-only constant wind exists). Differences from the reference (OM3): dead layers
-   !! are not computed; the source sees the thicknesses AFTER the fresh-water mass step; visible PAR is
+   !! last the gas deposit into the first live layer, then (`runoff_loads`, `virtual_flux`) the load deposit of
+   !! `rdb_wombatlite_inputs`. With `co2_file` the constant `xco2` is the series value at the middle of the forcing window the call consumes.
+   !! Gas law, timing, interval means, parity differences: `rdb_wombatlite_gasex`; its wind, ice and pressure:
+   !! `ocean_wombatlite_gas_inputs` (NetCDF build; without it only the test-only constant wind exists).
+   !! Differences from the reference (OM3): dead layers are not computed; the source sees the thicknesses AFTER the fresh-water mass step; visible PAR is
    !! `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`,
    !! else the KPP depth, else 0. Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI
    !! GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
@@ -37,6 +37,7 @@ module rdb_wombatlite
 #ifndef RDB_NO_NETCDF
    use rdb_wombatlite_gasex, only: wl_gasex_inputs_impl
 #endif
+   use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, wl_co2_interp
    use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
    use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
    use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
@@ -67,6 +68,8 @@ module rdb_wombatlite
    public :: ocean_wombatlite_gas_inputs
 #endif
    public :: ocean_wombatlite_gas_accumulate
+   public :: ocean_wombatlite_step_inputs
+   public :: ocean_wombatlite_loads_accumulate
    public :: SIL_SURF
 
    real(wp), parameter :: SIL_SURF = 35.0e-3_wp/1035.0_wp
@@ -193,7 +196,8 @@ contains
       integer(int64) :: ncap_glob
       character(len=160) :: cap_msg
       logical :: have_sw, have_hbl_epbl, have_hbl_kpp
-      real(wp) :: dtsb
+      real(wp) :: dtsb, xco2_now, t_mid
+      integer :: co2_oor
       ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
 
       if (.not. wl%sources) return
@@ -262,10 +266,26 @@ contains
          end if
          ! No step of this window was accumulated (no per-step refresh in this build): the current inputs are the window.
          if (wl%gx_n_acc <= 0.0_wp) call ocean_wombatlite_gas_accumulate(grid, wl, dt)
+         ! Atmospheric CO2: the constant, or the series at the middle of the forcing window this call consumes (the
+         ! window the gas inputs above are the mean of: `[t_step_end - gx_t_acc, t_step_end]`, the whole interval on the
+         ! deferred path, the steps since the previous call on the in-stage path; always inside [0, t_end]). A host scalar.
+         xco2_now = wl%xco2
+         if (allocated(wl%co2_t)) then
+            t_mid = wl%t_step_end - 0.5_wp*wl%gx_t_acc
+            wl%co2_t_read = t_mid
+            call wl_co2_interp(size(wl%co2_t), wl%co2_t, wl%co2_v, t_mid, xco2_now, co2_oor)
+            wl%xco2_applied = xco2_now
+            if (co2_oor /= 0 .and. .not. wl%co2_hold) then
+               call error_ring_push("ocean_wombatlite_source: the model time left the CO2 table")
+               call global_logger%error("ocean_wombatlite_source: the model time is outside the co2_file table "// &
+                                        "(co2_oor = refuse)")
+               error stop "ocean_wombatlite_source: the model time left the CO2 table"
+            end if
+         end if
          call wl_gasex_effective_impl(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%gx_acc_wo, &
                                       wl%gx_acc_wop, wl%gx_u10sq, wl%gx_openw, wl%gx_patm)
          call wl_gasex_flux_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, dt, &
-                                 wl%p%Rho_0, wl%xco2, wl%xo2, wl%convert_ts, SIL_SURF, ms%h_layer, ms%k_top, wl%zw, &
+                                 wl%p%Rho_0, xco2_now, wl%xo2, wl%convert_ts, SIL_SURF, ms%h_layer, ms%k_top, wl%zw, &
                                  ms%tracers(itemp)%c, ms%tracers(isal)%c, ms%tracers(wl%idx(WL_NO3))%c, &
                                  ms%tracers(wl%idx(WL_DIC))%c, ms%tracers(wl%idx(WL_ALK))%c, &
                                  ms%tracers(wl%idx(WL_O2))%c, wl%gx_u10sq, wl%gx_openw, wl%gx_patm, wl%hbl, &
@@ -339,8 +359,89 @@ contains
                                     ms%h_layer, ms%k_top, wl%stf_dic, wl%stf_o2, ms%tracers(wl%idx(WL_DIC))%c, &
                                     ms%tracers(wl%idx(WL_O2))%c)
       end if
+      ! Runoff and virtual-flux loads: assembled here (the runoff mean of the interval and the restoring flux
+      ! exported by this thermo step's restoring apply) and deposited after the gas deposit, into the first live layer.
+      if (wl%runoff_loads .or. wl%virtual_flux) then
+         call wombatlite_loads_deposit(grid, ms, wl, dt, sf)
+      end if
       call profiler_stop("ocean_wombatlite_source")
    end subroutine ocean_wombatlite_source
+
+   subroutine wombatlite_loads_deposit(grid, ms, wl, dt, sf)
+      !! Assemble the four load fluxes (`wl%ld_no3 ld_det ld_dic ld_alk`) from the window-mean liquid runoff and the
+      !! exported restoring flux, deposit them, and open the next runoff window. Host shim over explicit-shape kernels.
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      type(ocean_surface_flux_t), intent(in), optional :: sf
+      integer :: nx, ny, nz, ng
+
+      if (.not. allocated(wl%ld_no3)) then
+         call error_ring_push("ocean_wombatlite_source: loads on but their work fields are missing")
+         error stop "ocean_wombatlite_source: loads on but their work fields are missing"
+      end if
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      ng = grid%nghost
+      if (wl%runoff_loads .and. wl%ld_n_acc <= 0.0_wp) then
+         ! No step of this window was accumulated (no per-step call in this build): the current runoff is the window.
+         if (.not. present(sf)) then
+            call error_ring_push("ocean_wombatlite_source: runoff loads on but no surface flux slot")
+            error stop "ocean_wombatlite_source: runoff loads on but no surface flux slot"
+         end if
+         call ocean_wombatlite_loads_accumulate(grid, sf, wl, dt)
+      end if
+      call wl_loads_flux_impl(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%runoff_loads, &
+                              wl%virtual_flux, wl%r_no3, wl%r_det, wl%r_dic, wl%r_alk, wl%v_no3, wl%v_dic, wl%v_alk, &
+                              wl%ld_acc_lr, wl%vf_restore, wl%ld_no3, wl%ld_det, wl%ld_dic, wl%ld_alk)
+      call wl_loads_deposit_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, dt, wl%p%Rho_0, &
+                                 wl%runoff_loads, ms%h_layer, ms%k_top, wl%ld_no3, wl%ld_det, wl%ld_dic, wl%ld_alk, &
+                                 ms%tracers(wl%idx(WL_NO3))%c, ms%tracers(wl%idx(WL_DET))%c, &
+                                 ms%tracers(wl%idx(WL_DIC))%c, ms%tracers(wl%idx(WL_ALK))%c)
+      ! The runoff window is consumed: open the next one.
+      if (wl%runoff_loads) then
+         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%ld_acc_lr)
+         wl%ld_t_acc = 0.0_wp
+         wl%ld_n_acc = 0.0_wp
+      end if
+   end subroutine wombatlite_loads_deposit
+
+   subroutine ocean_wombatlite_loads_accumulate(grid, sf, wl, dt)
+      !! Fold the current liquid runoff `sf%lrunoff` into the window mean `wl%ld_acc_lr` over the owned cells
+      !! (`rdb_wombatlite_inputs :: wl_loads_accumulate_impl`, `w = dt/(t_acc + dt)`, `dt` the length of this step), then
+      !! advance the window counters. No-op unless `runoff_loads`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_surface_flux_t), intent(in) :: sf
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      integer :: ng
+      real(wp) :: w
+
+      if (.not. wl%runoff_loads) return
+      if (.not. allocated(wl%ld_acc_lr) .or. .not. allocated(sf%lrunoff)) return
+      ng = grid%nghost
+      w = dt/(wl%ld_t_acc + dt)
+      call wl_loads_accumulate_impl(grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, ng + 1, &
+                                    ng + grid%ny_phys, w, sf%lrunoff, wl%ld_acc_lr)
+      wl%ld_t_acc = wl%ld_t_acc + dt
+      wl%ld_n_acc = wl%ld_n_acc + 1.0_wp
+   end subroutine ocean_wombatlite_loads_accumulate
+
+   subroutine ocean_wombatlite_step_inputs(grid, sf, wl, t, dt)
+      !! Once per outer step, after the surface-forcing fillers: record the model time of the end of the step (`t + dt`,
+      !! for the CO2 series) and fold the step's liquid runoff into the window mean of the thermo interval (the surface
+      !! flux slot holds only the latest step's sample at the time of the source call). No-op unless the slot has
+      !! `runoff_loads` or a CO2 series.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_surface_flux_t), intent(in) :: sf
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: t, dt
+
+      wl%t_step_end = t + dt
+      call ocean_wombatlite_loads_accumulate(grid, sf, wl, dt)
+   end subroutine ocean_wombatlite_step_inputs
 
    subroutine ocean_wombatlite_gas_accumulate(grid, wl, dt)
       !! Fold the current gas-exchange inputs (`gx_u10sq`, `gx_openw`, `gx_patm`) into the window means over the owned

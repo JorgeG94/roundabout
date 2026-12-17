@@ -1260,7 +1260,7 @@ contains
       end if
    end subroutine run_stage
 
-   subroutine apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, therm_active)
+   subroutine apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, therm_active, wl)
       !! The two cell-centred surface kernels that bypass the assembler's `Q_heat` /
       !! `Q_salt`, with their ice-shelf-cover dispatch: shortwave penetration and
       !! restoring each need their own cover factor.  Everything else is already
@@ -1276,6 +1276,14 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: therm_dt
       logical, intent(in) :: therm_active
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot: with `virtual_flux` the restoring apply exports the salt flux it deposits into
+         !! `wl%vf_restore` (the virtual `no3` / `dic` / `alk` fluxes of the source call that follows in the same
+         !! thermo step, on both thermo paths). Absent or off => the original call.
+      logical :: export_flux
+
+      export_flux = .false.
+      if (present(wl)) export_flux = allocated(wl%vf_restore)
 
       if (metrics%use_cavity) then
          call ocean_surface_flux_apply_sw_penetration(grid, sf, ms, therm_dt, &
@@ -1294,7 +1302,12 @@ contains
       ! Kept out of the `do concurrent` hosts - this wrapper has none.
       if (present(sf)) then
          if (sf%has_restore_S_file) then
-            call ocean_sss_restore_apply(grid, metrics, sf, ms, therm_dt, active=therm_active)
+            if (export_flux) then
+               call ocean_sss_restore_apply(grid, metrics, sf, ms, therm_dt, active=therm_active, &
+                                            f_export=wl%vf_restore)
+            else
+               call ocean_sss_restore_apply(grid, metrics, sf, ms, therm_dt, active=therm_active)
+            end if
          end if
       end if
    end subroutine apply_sw_and_restore
@@ -3409,7 +3422,7 @@ contains
          call ocean_surface_fw_mass_step(grid, sf, ms, metrics%areaT, therm_dt, 1.0_wp, &
                                          active=.true.)
       end if
-      call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, .true.)
+      call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, .true., wl=wl)
       call ocean_geothermal_apply_tracers(grid, geo, ms, therm_dt, active=.true.)
       call ocean_ideal_age_apply(grid, ms, therm_dt, active=.true.)
       ! WOMBAT-lite light + ecosystem source: ONCE per interval, with the interval's dt, on the state
@@ -5139,7 +5152,7 @@ contains
          call ocean_surface_fw_mass_step(grid, sf, ms, metrics%areaT, therm_dt, chain_weight, &
                                          active=flux_active)
       end if
-      call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, flux_active)
+      call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, flux_active, wl=wl)
       call ocean_geothermal_apply_tracers(grid, geo, ms, therm_dt, active=flux_active)
       call probe_dS(grid, ms, "after surface flux", stage_id, step_id)
       ! Ideal-age tracer: interior aging only (1 s/s), thermo-cadence gated (PR-7).  The
