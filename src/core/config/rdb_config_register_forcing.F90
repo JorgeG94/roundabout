@@ -1015,6 +1015,67 @@ contains
       call schema%add_group(g)
    end subroutine register_ocean_tracers
 
+   module subroutine register_ocean_wombatlite(cfg, schema)
+      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package (transport only, no sources).
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+      character(len=:), pointer :: ps
+
+      g%name = "ocean_wombatlite"
+      g%doc = "WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet)."
+      pl => cfg%ocean%wombatlite%enable
+      call g%add(nml_logical("enable", pl, &
+                             "Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet)"))
+      ps => cfg%ocean%wombatlite%ic_source
+      call g%add(nml_enum("ic_source", ps, &
+                          "Initial condition: a copy of salinity or temperature, or the "// &
+                          "ic_uniform_<tracer> values", &
+                          allowed=[character(len=16) :: "salinity", "temperature", "uniform"]))
+      pr => cfg%ocean%wombatlite%ic_uniform_no3
+      call g%add(nml_real("ic_uniform_no3", pr, "Uniform initial nitrate (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_phy
+      call g%add(nml_real("ic_uniform_phy", pr, "Uniform initial phytoplankton carbon (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_phyfe
+      call g%add(nml_real("ic_uniform_phyfe", pr, "Uniform initial phytoplankton iron (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_o2
+      call g%add(nml_real("ic_uniform_o2", pr, "Uniform initial dissolved oxygen (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_zoo
+      call g%add(nml_real("ic_uniform_zoo", pr, "Uniform initial zooplankton carbon (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_zoofe
+      call g%add(nml_real("ic_uniform_zoofe", pr, "Uniform initial zooplankton iron (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_det
+      call g%add(nml_real("ic_uniform_det", pr, "Uniform initial detrital carbon (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_detfe
+      call g%add(nml_real("ic_uniform_detfe", pr, "Uniform initial detrital iron (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_caco3
+      call g%add(nml_real("ic_uniform_caco3", pr, "Uniform initial calcium carbonate (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_dic
+      call g%add(nml_real("ic_uniform_dic", pr, "Uniform initial dissolved inorganic carbon (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_alk
+      call g%add(nml_real("ic_uniform_alk", pr, "Uniform initial alkalinity (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_fe
+      call g%add(nml_real("ic_uniform_fe", pr, "Uniform initial dissolved iron (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      pr => cfg%ocean%wombatlite%ic_uniform_pchl
+      call g%add(nml_real("ic_uniform_pchl", pr, "Uniform initial phytoplankton chlorophyll (ic_source = uniform)", &
+                          units="mol kg-1", min=0.0_wp))
+      call schema%add_group(g)
+   end subroutine register_ocean_wombatlite
+
    module subroutine register_ocean_bc(cfg, schema)
       !! `[ocean.bc]`: open-boundary condition config. All defaults reproduce a closed-wall run.
       !! The `west`/`east`/`south`/`north` edge-type enum lists every arm of

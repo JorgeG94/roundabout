@@ -37,6 +37,7 @@ module rdb_ocean_diag_fills
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
+   use rdb_wombatlite_types, only: WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
                                       CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD, CD_DAIDTT, &
                                       CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
@@ -327,6 +328,153 @@ contains
                                state%multilayer%tracers(it)%c, buf)
       end select
    end subroutine fill_pseudo_salt
+
+   subroutine fill_wombatlite_slot(state_handle, slot, buf)
+      !! Shared body of the 13 WOMBAT-lite tracer fills: the concentration (mol kg-1) of tracer
+      !! number `slot` (`WL_NO3` ... `WL_PCHL`), read through `wombatlite%idx(slot)`; zero when
+      !! the package is off.
+      class(*), intent(in) :: state_handle
+      integer, intent(in) :: slot
+      real(wp), intent(inout) :: buf(:, :, :)
+      integer :: it
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         it = state%wombatlite%idx(slot)
+         if (it <= 0) then
+            call fill_zero_impl(buf)
+            return
+         end if
+         call fill_tracer_impl(state%multilayer%h_layer, &
+                               state%multilayer%tracers(it)%c, buf)
+      end select
+   end subroutine fill_wombatlite_slot
+
+   subroutine fill_wl_no3(state_handle, buf)
+      !! WOMBAT-lite `no3` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 1, buf)
+   end subroutine fill_wl_no3
+
+   subroutine fill_wl_phy(state_handle, buf)
+      !! WOMBAT-lite `phy` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 2, buf)
+   end subroutine fill_wl_phy
+
+   subroutine fill_wl_phyfe(state_handle, buf)
+      !! WOMBAT-lite `phyfe` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 3, buf)
+   end subroutine fill_wl_phyfe
+
+   subroutine fill_wl_o2(state_handle, buf)
+      !! WOMBAT-lite `o2` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 4, buf)
+   end subroutine fill_wl_o2
+
+   subroutine fill_wl_zoo(state_handle, buf)
+      !! WOMBAT-lite `zoo` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 5, buf)
+   end subroutine fill_wl_zoo
+
+   subroutine fill_wl_zoofe(state_handle, buf)
+      !! WOMBAT-lite `zoofe` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 6, buf)
+   end subroutine fill_wl_zoofe
+
+   subroutine fill_wl_det(state_handle, buf)
+      !! WOMBAT-lite `det` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 7, buf)
+   end subroutine fill_wl_det
+
+   subroutine fill_wl_detfe(state_handle, buf)
+      !! WOMBAT-lite `detfe` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 8, buf)
+   end subroutine fill_wl_detfe
+
+   subroutine fill_wl_caco3(state_handle, buf)
+      !! WOMBAT-lite `caco3` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 9, buf)
+   end subroutine fill_wl_caco3
+
+   subroutine fill_wl_dic(state_handle, buf)
+      !! WOMBAT-lite `dic` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 10, buf)
+   end subroutine fill_wl_dic
+
+   subroutine fill_wl_alk(state_handle, buf)
+      !! WOMBAT-lite `alk` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 11, buf)
+   end subroutine fill_wl_alk
+
+   subroutine fill_wl_fe(state_handle, buf)
+      !! WOMBAT-lite `fe` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 12, buf)
+   end subroutine fill_wl_fe
+
+   subroutine fill_wl_pchl(state_handle, buf)
+      !! WOMBAT-lite `pchl` (mol kg-1), registered when `[ocean.wombatlite] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_slot(state_handle, 13, buf)
+   end subroutine fill_wl_pchl
+
+   subroutine wombatlite_diag_fill(slot, fill)
+      !! The fill procedure of WOMBAT-lite tracer number `slot` (`WL_NO3` ... `WL_PCHL`).
+      integer, intent(in) :: slot
+      procedure(diag_fill_proc), pointer, intent(out) :: fill
+      select case (slot)
+      case (1)
+         fill => fill_wl_no3
+      case (2)
+         fill => fill_wl_phy
+      case (3)
+         fill => fill_wl_phyfe
+      case (4)
+         fill => fill_wl_o2
+      case (5)
+         fill => fill_wl_zoo
+      case (6)
+         fill => fill_wl_zoofe
+      case (7)
+         fill => fill_wl_det
+      case (8)
+         fill => fill_wl_detfe
+      case (9)
+         fill => fill_wl_caco3
+      case (10)
+         fill => fill_wl_dic
+      case (11)
+         fill => fill_wl_alk
+      case (12)
+         fill => fill_wl_fe
+      case (13)
+         fill => fill_wl_pchl
+      case default
+         fill => null()
+      end select
+   end subroutine wombatlite_diag_fill
 
    subroutine fill_pseudo_salt_diff(state_handle, buf)
       !! Pseudo-salt deviation D = pseudo_salt - S (psu): a direct,
@@ -2264,8 +2412,9 @@ contains
       real(wp), intent(in), optional :: dt_out
       type(diag_spec_t), intent(in), optional :: specs(:)
       integer, intent(in), optional :: default_coord
-      integer :: nz, dcoord
+      integer :: nz, dcoord, n_wl
       real(wp) :: dtout
+      procedure(diag_fill_proc), pointer :: fill_wl
 
       dtout = 3600.0_wp
       if (present(dt_out)) dtout = dt_out
@@ -2344,6 +2493,15 @@ contains
          call register_one_canonical(state, specs, dcoord, dtout, "pseudo_salt_diff", "psu", &
                                      fill_pseudo_salt_diff, nz, DIAG_OP_MEAN, &
                                      "difference_between_pseudo_salt_and_salt")
+      end if
+      if (state%wombatlite%enable) then
+         do n_wl = 1, WL_NTRACER
+            if (state%wombatlite%idx(n_wl) <= 0) cycle
+            call wombatlite_diag_fill(n_wl, fill_wl)
+            call register_one_canonical(state, specs, dcoord, dtout, trim(WL_NAME(n_wl)), &
+                                        trim(WL_UNITS), fill_wl, nz, DIAG_OP_MEAN, &
+                                        trim(WL_LONG_NAME(n_wl)))
+         end do
       end if
       call register_one_canonical(state, specs, dcoord, dtout, "u", "m s-1", fill_u_centre, &
                                   nz, DIAG_OP_MEAN, "eastward_velocity_at_cell_centre")

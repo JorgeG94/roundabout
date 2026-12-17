@@ -4907,6 +4907,160 @@ class OceanTracers(Group):
     )
 
 
+class OceanWombatlite(Group):
+    """`[ocean.wombatlite]` -- WOMBAT-lite biogeochemistry tracers (registered, transported, checkpointed; no sources yet)."""
+
+    _group = 'ocean_wombatlite'
+    _table = 'ocean.wombatlite'
+
+    enable = Bool(
+        'enable',
+        doc='Register the 13 WOMBAT-lite tracers (no biogeochemical sources yet)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    ic_source = Enum(
+        'ic_source',
+        doc='Initial condition: a copy of salinity or temperature, or the ic_uniform_<tracer> values',
+        units='',
+        required=False,
+        default='uniform',
+        allowed=('salinity', 'temperature', 'uniform'),
+    )
+
+    ic_uniform_no3 = Real(
+        'ic_uniform_no3',
+        doc='Uniform initial nitrate (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_phy = Real(
+        'ic_uniform_phy',
+        doc='Uniform initial phytoplankton carbon (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_phyfe = Real(
+        'ic_uniform_phyfe',
+        doc='Uniform initial phytoplankton iron (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_o2 = Real(
+        'ic_uniform_o2',
+        doc='Uniform initial dissolved oxygen (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_zoo = Real(
+        'ic_uniform_zoo',
+        doc='Uniform initial zooplankton carbon (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_zoofe = Real(
+        'ic_uniform_zoofe',
+        doc='Uniform initial zooplankton iron (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_det = Real(
+        'ic_uniform_det',
+        doc='Uniform initial detrital carbon (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_detfe = Real(
+        'ic_uniform_detfe',
+        doc='Uniform initial detrital iron (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_caco3 = Real(
+        'ic_uniform_caco3',
+        doc='Uniform initial calcium carbonate (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_dic = Real(
+        'ic_uniform_dic',
+        doc='Uniform initial dissolved inorganic carbon (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_alk = Real(
+        'ic_uniform_alk',
+        doc='Uniform initial alkalinity (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_fe = Real(
+        'ic_uniform_fe',
+        doc='Uniform initial dissolved iron (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+    ic_uniform_pchl = Real(
+        'ic_uniform_pchl',
+        doc='Uniform initial phytoplankton chlorophyll (ic_source = uniform)',
+        units='mol kg-1',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+
 class OceanBt(Group):
     """`[ocean.bt]` -- Split-explicit barotropic substep controls."""
 
@@ -8334,6 +8488,7 @@ GENERATED_GROUPS = {
     'ocean_geothermal': OceanGeothermal,
     'ocean_sponge': OceanSponge,
     'ocean_tracers': OceanTracers,
+    'ocean_wombatlite': OceanWombatlite,
     'ocean_bt': OceanBt,
     'ocean_debug': OceanDebug,
     'ocean_mpi': OceanMpi,
@@ -8359,5 +8514,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 68
-N_KNOBS = 915
+N_GROUPS = 69
+N_KNOBS = 930

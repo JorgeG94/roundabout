@@ -18,11 +18,11 @@ from rdb._knob import RdbDeadKnobWarning
 
 
 def test_group_and_knob_counts():
-    # 68 groups / 915 knobs total: exactly what `rdb_nml_json` +
+    # 69 groups / 930 knobs total: exactly what `rdb_nml_json` +
     # `tools/gen_python_config.py` report for the live schema (bumped by
     # each OM3-parity PR in the wave-4 stack).
-    assert N_GROUPS == 68
-    assert N_KNOBS == 915
+    assert N_GROUPS == 69
+    assert N_KNOBS == 930
     assert "ocean_bc" in ALL_GROUPS
 
 
