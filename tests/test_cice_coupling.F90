@@ -12,7 +12,7 @@
 module test_cice_coupling
    use, intrinsic :: iso_fortran_env, only: int32, int64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-#ifdef RDB_GPU_OFFLOAD
+#ifdef RDB_HAS_OPENACC_RUNTIME
    use openacc, only: acc_present_dump
 #endif
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -1480,7 +1480,7 @@ call check(error,.not. ieee_is_finite(ice_melt_cap(-100.0_wp, nan, 1800.0_wp, 90
       integer :: st
 
       call get_environment_variable("RDB_ACC_PRESENT_DUMP", v, status=st)
-#ifdef RDB_GPU_OFFLOAD
+#ifdef RDB_HAS_OPENACC_RUNTIME
       if (st == 0) call acc_present_dump()
 #endif
       call check(error, .true., "present table dumped on request")
