@@ -255,6 +255,11 @@ module rdb_ocean_kappa_shear
       real(wp) :: vel_underflow = 0.0_wp
          !! Velocity snap-to-zero magnitude (m/s) in the projection.
       logical :: massless_merge = .false.
+      logical :: massless_dz_mom6 = .false.
+         !! With `massless_merge`: merge threshold `0.1*sqrt(dt*kappa_0)` (MOM6 `dz_massless`)
+         !! instead of `H_VANISHED`. See `ks_merge_threshold`.
+      logical :: restrictive_tol = .false.
+         !! MOM6 `USE_RESTRICTIVE_TOLERANCE_CHECK` in `ks_adaptive_dt`'s halving pass.
       ! ---- Load balancing (step 1: same-rank packed-record round trip) ----
       integer :: load_balance_selftest_rows = 0
       logical :: load_balance_log = .false.
@@ -1218,11 +1223,14 @@ contains
       integer :: w, slot, lane, blk, itc, r, n_out, lslot, cidx
       real(wp) :: f2_val, hk
       logical :: merge_on, do_merge, is_rec, solve
+      real(wp) :: h_merge
+         !! Massless-merge threshold for this call (`ks_merge_threshold`).
 
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
       merge_on = this%massless_merge
+      h_merge = ks_merge_threshold(this, dt)
       nwork = this%nwork
       ncol = nx*ny
       if (nz + 1 > nzw) error stop "kappa_shear_column_kernel: workspace has fewer layers than nz"
@@ -1485,8 +1493,11 @@ contains
       integer :: w, slot, lane, blk, itc, n_out
       real(wp) :: f2_val
       logical :: merge_on, do_merge, col_ok
+      real(wp) :: h_merge
+         !! Massless-merge threshold for this call (`ks_merge_threshold`).
 
       merge_on = this%massless_merge
+      h_merge = ks_merge_threshold(this, dt)
       nwork = this%nwork
       ncol = max(nx - 1, 0)*max(ny - 1, 0)
       if (nz + 1 > nzw) error stop "kappa_shear_vertex_kernel: workspace has fewer layers than nz"
@@ -1562,7 +1573,7 @@ contains
                   if (merge_on) then
                      !$acc loop seq
                      do k = 1, nz
-                        if (ws(lane, S_H_SD, k, blk) < H_VANISHED) then
+                        if (ws(lane, S_H_SD, k, blk) < h_merge) then
                            do_merge = .true.
                            exit
                         end if
@@ -1574,7 +1585,7 @@ contains
                   f2_val = this%f_corner(ic, jc)*this%f_corner(ic, jc)
 
                   if (do_merge) then
-                     call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, H_VANISHED, &
+                     call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, h_merge, &
                                               nzc, ws(lane, S_HC, 1, blk), &
                                               iws(lane, 1, blk), ws(lane, S_KF, 1, blk))
                      call massless_merge_fields(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), &
@@ -1595,7 +1606,7 @@ contains
                                           this%kappa_trunc, this%tke_bg, this%tol_err, &
                                           this%max_inner_it, this%max_substep_it, &
                                           this%src_max_chg, this%vel_underflow, &
-                                          this%eos, &
+                                          this%restrictive_tol, this%eos, &
                                           ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
                                           ws(lane, S_VC, 1, blk), ws(lane, S_TC, 1, blk), &
                                           ws(lane, S_SC, 1, blk), this%lz_rescale, &
@@ -1625,7 +1636,7 @@ contains
                                           this%kappa_trunc, this%tke_bg, this%tol_err, &
                                           this%max_inner_it, this%max_substep_it, &
                                           this%src_max_chg, this%vel_underflow, &
-                                          this%eos, &
+                                          this%restrictive_tol, this%eos, &
                                           ws(lane, S_H_SD, 1, blk), &
                                           ws(lane, S_U_SD, 1, blk), &
                                           ws(lane, S_V_SD, 1, blk), &
@@ -2106,7 +2117,7 @@ contains
                                   h_s, u_cur, v_cur, t_cur, s_cur, &
                                   kappa_out_s, kappa_src_s, local_src_s, &
                                   local_src_avg_s, ks_kap, ke_kap, &
-                                  idz_int_s, dt_now_r)
+                                  idz_int_s, restrictive, dt_now_r)
       !! Largest dt_test <= dt_rem such that, after mixing for 0.5*dt_test with `kappa_out_s`, the
       !! regenerated source stays within the tolerance bands of the accepted-state source: a
       !! halving pass followed by a 5-step refinement pass.
@@ -2124,6 +2135,10 @@ contains
       real(wp), intent(in) :: kappa_out_s(KS_LD, nz + 1), kappa_src_s(KS_LD, nz + 1)
       real(wp), intent(in) :: local_src_s(KS_LD, nz + 1), local_src_avg_s(KS_LD, nz + 1)
       real(wp), intent(in) :: idz_int_s(KS_LD, nz + 1)
+      logical, intent(in) :: restrictive
+         !! MOM6 `USE_RESTRICTIVE_TOLERANCE_CHECK`: the halving pass accepts a trial source only
+         !! inside the NARROWER band (`min` of the upper bounds, `max` of the lower). The
+         !! refinement pass keeps the wider band in both cases, as MOM6 does.
       real(wp), intent(out) :: dt_now_r
          !! The chosen substep (s).
 
@@ -2170,10 +2185,17 @@ contains
             if (wsl(1, S_N2_PR, kk) < ri_crit*wsl(1, S_S2_PR, kk)) then
                ksrc_tst = ks_src_func(ri_crit, shearmix_rate, fri_curvature, &
                                       wsl(1, S_N2_PR, kk), wsl(1, S_S2_PR, kk))
-               upper_t = max(wsl(1, S_TOL_MAX, kk), &
-                             kappa_src_s(1, kk) + idtt*wsl(1, S_TOL_CHG_A, kk))
-               lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
-                             kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
+               if (restrictive) then
+                  upper_t = min(wsl(1, S_TOL_MAX, kk), &
+                                kappa_src_s(1, kk) + idtt*wsl(1, S_TOL_CHG_A, kk))
+                  lower_t = max(wsl(1, S_TOL_MIN_A, kk), &
+                                kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
+               else
+                  upper_t = max(wsl(1, S_TOL_MAX, kk), &
+                                kappa_src_s(1, kk) + idtt*wsl(1, S_TOL_CHG_A, kk))
+                  lower_t = min(wsl(1, S_TOL_MIN_A, kk), &
+                                kappa_src_s(1, kk) - idtt*wsl(1, S_TOL_CHG_A, kk))
+               end if
                if (ksrc_tst > upper_t .or. ksrc_tst < lower_t) then
                   valid_dt = .false.
                   exit
@@ -2241,7 +2263,7 @@ contains
                                    c_n, c_s, lambda, kappa_0, kappa_seed_in, &
                                    kappa_trunc, tke_bg, tol_err, max_inner_it, &
                                    max_substep_it, src_max_chg, vel_underflow, &
-                                   eos, &
+                                   restrictive, eos, &
                                    h_sd, u_sd, v_sd, t_sd, s_sd, lz_rescale, &
                                    idz_s, idz_int_s, hint_s, il2_s, &
                                    kappa_avg_sd, tke_avg_sd, n_outer)
@@ -2267,6 +2289,8 @@ contains
       real(wp), intent(in) :: c_n, c_s, lambda, kappa_0, kappa_seed_in
       real(wp), intent(in) :: kappa_trunc, tke_bg, tol_err, src_max_chg
       real(wp), intent(in) :: vel_underflow
+      logical, intent(in) :: restrictive
+         !! Forwarded to `ks_adaptive_dt` (MOM6 `USE_RESTRICTIVE_TOLERANCE_CHECK`).
       real(wp), intent(in) :: h_sd(KS_LD, nz + 1), u_sd(KS_LD, nz + 1), v_sd(KS_LD, nz + 1)
       real(wp), intent(in) :: t_sd(KS_LD, nz + 1), s_sd(KS_LD, nz + 1)
       real(wp), intent(in) :: lz_rescale
@@ -2601,7 +2625,7 @@ contains
                                 wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), wsl(1, S_KAPPA_OUT, 1), &
                                 wsl(1, S_KAPPA_SRC, 1), wsl(1, S_LOCAL_SRC, 1), &
                                 wsl(1, S_LOCAL_SRC_AVG, 1), &
-                                ks_kap, ke_kap, idz_int_s(1, 1), dt_now)
+                                ks_kap, ke_kap, idz_int_s(1, 1), restrictive, dt_now)
          end if
          do kk = 2, nz
             wsl(1, S_LOCAL_SRC_AVG, kk) = wsl(1, S_LOCAL_SRC_AVG, kk) + &
@@ -2714,6 +2738,20 @@ contains
       kappa_avg_sd(1, nz + 1) = 0.0_wp
       n_outer = (n_inner + n_outer)*nz
    end subroutine ks_solve_column
+
+   pure function ks_merge_threshold(this, dt) result(h_merge)
+      !! Thickness below which `massless_merge` folds a layer into the massive one above it.
+      !! Default `H_VANISHED`; with `massless_dz_mom6`, MOM6's `dz_massless =
+      !! 0.1*sqrt(dt*kappa_0)` (`KAPPA_SHEAR_ELIM_MASSLESS`), the thickness the kappa_0
+      !! background diffuses across in `dt`, floored at `H_VANISHED` so a vanished layer always
+      !! merges.
+      type(ocean_kappa_shear_t), intent(in) :: this
+      real(wp), intent(in) :: dt
+         !! The kappa-shear call's (thermo) step (s).
+      real(wp) :: h_merge
+      h_merge = H_VANISHED
+      if (this%massless_dz_mom6) h_merge = max(H_VANISHED, 0.1_wp*sqrt(max(dt*this%kappa_0, 0.0_wp)))
+   end function ks_merge_threshold
 
    pure function ks_ws_real(this) result(n)
       !! Real elements of the column workspace `(KS_WL, KS_NSLOT, ws_nzw, ws_nblk)`.

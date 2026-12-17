@@ -1104,9 +1104,25 @@ class OceanKappaShear(Group):
         default=False,
     )
 
+    massless_dz_mom6 = Bool(
+        'massless_dz_mom6',
+        doc="With massless_merge: merge layers thinner than MOM6's 0.1*sqrt(dt*kappa_0) (KAPPA_SHEAR_ELIM_MASSLESS), not only the vanished ones",
+        units='',
+        required=False,
+        default=False,
+    )
+
+    restrictive_tolerance_check = Bool(
+        'restrictive_tolerance_check',
+        doc='Adaptive-substep halving accepts only inside the narrower tolerance band (MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK)',
+        units='',
+        required=False,
+        default=False,
+    )
+
     at_vertex = Bool(
         'at_vertex',
-        doc='Solve the JHL08 columns at C-grid corners (vorticity points) from the native face velocities, averaging corner Kd back to tracer points (MOM6 VERTEX_SHEAR; v1 = Kd only)',
+        doc='Solve the JHL08 columns at C-grid corners (vorticity points) from the native face velocities: corner Kd averaged back to tracer points, corner Kv averaged onto the velocity faces (MOM6 VERTEX_SHEAR)',
         units='',
         required=False,
         default=False,
@@ -8360,4 +8376,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 915
+N_KNOBS = 917
