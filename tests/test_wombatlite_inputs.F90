@@ -1,0 +1,1327 @@
+!! Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
+!! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+!! Tests of the WOMBAT-lite external inputs (`rdb_wombatlite_inputs`): runoff loads, virtual fluxes from the salinity
+!! restoring and the atmospheric CO2 series.
+!!
+!! No oracle: every expectation is analytical.
+!!   * runoff loads: a closed block gains `C R A t` of each tracer (concentration, runoff, area, time) to round-off,
+!!     into the first live layer only (a dead top layer, owned cells only), the running mean of a constant runoff is the
+!!     constant bitwise, of a varying one the arithmetic mean;
+!!   * virtual fluxes: `F_x = (x_global / sal_global) F_restore` bitwise, the area integral of each is zero under the
+!!     net-zero scaling (to round-off), `det` is untouched bitwise, the exported restoring flux is the one the deposit
+!!     applies;
+!!   * the CO2 helpers: exact at the records, linear between them, the leap-year day count, the end clamps, the span
+!!     check; and (NetCDF builds) a synthetic series written, read back and refused / held at configure;
+!!   * the engine (NetCDF builds): through the production step the carbon inventory of a closed island basin changes by
+!!     exactly the time integral of the load fluxes, in-stage at ratio 1 and on the deferred path at ratio 4, with the
+!!     runoff alone, the virtual fluxes alone and both; the virtual fluxes integrate to zero; knobs reach the slot;
+!!     refusals. Restart: `tests/test_ocean_restart_engine.F90` case `wl_loads*`; decomposition: `wl_loads*` in
+!!     `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
+module test_wombatlite_inputs
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use testdrive, only: new_unittest, unittest_type, error_type, check
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NO3, WL_DET, WL_DIC, WL_ALK, WL_PHY, WL_ZOO, WL_CACO3
+   use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, &
+                                    wl_co2_interp, wl_co2_axis_seconds, wl_co2_span_check
+   use rdb_ocean_sss_restore, only: sss_export_impl, sss_deposit_impl, sss_cell_flux, sss_net_factors, &
+                                    SSS_NET_NONE, SSS_NET_MEAN, SSS_NET_SCALE
+   use rdb_wombatlite, only: ocean_wombatlite_loads_accumulate, ocean_wombatlite_step_inputs
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
+#ifndef RDB_NO_NETCDF
+   use netcdf, only: nf90_put_var
+   use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, nc_enddef, rdb_def_var_1d, &
+                            rdb_put_var_1d, nc_put_att
+   use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
+                               engine_step_finalize, engine_exit_data, engine_teardown
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+#endif
+   implicit none
+   private
+
+   public :: collect_wombatlite_inputs_tests
+
+   real(wp), parameter :: RHO0 = 1035.0_wp
+   character(len=*), parameter :: NL = new_line("a")
+
+contains
+
+   subroutine collect_wombatlite_inputs_tests(testsuite)
+      type(unittest_type), allocatable, intent(out) :: testsuite(:)
+      testsuite = [ &
+                  new_unittest("inputs_co2_interp_records_and_midpoints", test_co2_interp), &
+                  new_unittest("inputs_co2_axis_leap_years", test_co2_axis), &
+                  new_unittest("inputs_co2_span_check", test_co2_span), &
+                  new_unittest("inputs_runoff_window_mean", test_runoff_mean), &
+                  new_unittest("inputs_runoff_closed_block_gains_c_r_a_t", test_runoff_conserves), &
+                  new_unittest("inputs_virtual_flux_exact_and_net_zero", test_virtual_flux), &
+                  new_unittest("inputs_restore_export_is_the_deposited_flux", test_export_matches_deposit), &
+                  new_unittest("inputs_everything_off_is_bitwise_inert", test_off_inert), &
+                  new_unittest("inputs_slot_fields_and_bytes", test_slot) &
+#ifndef RDB_NO_NETCDF
+                  , new_unittest("inputs_co2_file_read_refuse_hold", test_co2_file) &
+                  , new_unittest("inputs_knobs_reach_the_slot", test_knobs) &
+                  , new_unittest("inputs_refusals", test_refusals) &
+                  , new_unittest("inputs_engine_closes_carbon_budget", test_engine) &
+                  , new_unittest("inputs_engine_co2_series", test_engine_co2) &
+                  , new_unittest("inputs_engine_zero_loads_are_inert", test_engine_zero_loads) &
+#endif
+                  ]
+   end subroutine collect_wombatlite_inputs_tests
+
+   ! ------------------------------------------------------------------
+   ! CO2 helpers
+   ! ------------------------------------------------------------------
+
+   subroutine test_co2_interp(error)
+      !! Exact at every record, linear between, the end values outside with the out-of-range flag, one record.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: T(4) = [0.0_wp, 100.0_wp, 250.0_wp, 1000.0_wp]
+      real(wp), parameter :: V(4) = [2.8e-4_wp, 3.0e-4_wp, 3.6e-4_wp, 4.2e-4_wp]
+      real(wp) :: x
+      integer :: oor, k
+
+      do k = 1, 4
+         call wl_co2_interp(4, T, V, T(k), x, oor)
+         call check(error, x == V(k) .and. oor == 0, "exact at a record (the end records included)")
+         if (allocated(error)) return
+      end do
+      call wl_co2_interp(4, T, V, 50.0_wp, x, oor)
+      call check(error, abs(x - 2.9e-4_wp) <= 1.0e-18_wp .and. oor == 0, "mid-interval is the mean of the two records")
+      if (allocated(error)) return
+      call wl_co2_interp(4, T, V, 175.0_wp, x, oor)
+      call check(error, abs(x - (3.0e-4_wp + (75.0_wp/150.0_wp)*6.0e-5_wp)) <= 1.0e-18_wp, "linear in time (unequal spacing)")
+      if (allocated(error)) return
+      call wl_co2_interp(4, T, V, -5.0_wp, x, oor)
+      call check(error, x == V(1) .and. oor == -1, "before the table: the first value, flagged")
+      if (allocated(error)) return
+      call wl_co2_interp(4, T, V, 1.0e6_wp, x, oor)
+      call check(error, x == V(4) .and. oor == 1, "after the table: the last value, flagged")
+      if (allocated(error)) return
+      call wl_co2_interp(1, T(1:1), V(1:1), 3.0_wp, x, oor)
+      call check(error, x == V(1) .and. oor == 1, "a one-record table is held")
+   end subroutine test_co2_interp
+
+   subroutine test_co2_axis(error)
+      !! The CF axis -> seconds since `start_date` through the calendar: the length of February in a leap year, the
+      !! century that is not a leap year, a mid-year stamp, other units, and the refusal of bad units or dates.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: t(3)
+      logical :: ok
+
+      ! 1999-01-01, 2000-01-01, 2001-01-01 as "days since 1999-01-01": the year 2000 has 366 days.
+      call wl_co2_axis_seconds(3, [0.0_wp, 365.0_wp, 731.0_wp], "days since 1999-01-01", "2000-01-01", t, ok)
+      call check(error, ok .and. t(1) == -365.0_wp*86400.0_wp .and. t(2) == 0.0_wp .and. t(3) == 366.0_wp*86400.0_wp, &
+                 "leap year 2000 has 366 days")
+      if (allocated(error)) return
+      ! 2000-02-29 and 2000-03-01 from a start on 2000-02-28 (units hours since 1950-01-01 00:00:00).
+      call wl_co2_axis_seconds(3, [(18320.0_wp)*24.0_wp, (18321.0_wp)*24.0_wp, (18322.0_wp)*24.0_wp], &
+                               "hours since 1950-01-01 00:00:00", "2000-02-28", t, ok)
+      call check(error, ok .and. t(1) == 0.0_wp .and. t(2) == 86400.0_wp .and. t(3) == 2.0_wp*86400.0_wp, &
+                 "2000-02-28 -> 02-29 -> 03-01: one day each (29 February exists)")
+      if (allocated(error)) return
+      ! 1900 is not a leap year: 59 days after 1900-01-01 is 1900-03-01.
+      call wl_co2_axis_seconds(3, [58.0_wp, 59.0_wp, 60.0_wp], "days since 1900-01-01", "1900-03-01", t, ok)
+      call check(error, ok .and. t(1) == -86400.0_wp .and. t(2) == 0.0_wp .and. t(3) == 86400.0_wp, &
+                 "1900 is not a leap year")
+      if (allocated(error)) return
+      ! A mid-year stamp (1 July) against a 1 January start in the same leap year: 182 days = 31+29+31+30+31+30.
+      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "days since 2000-07-01", "2000-01-01", t, ok)
+      call check(error, ok .and. t(1) == 182.0_wp*86400.0_wp .and. t(2) == 183.0_wp*86400.0_wp, &
+                 "a mid-year stamp lands 182 days after 1 January of a leap year")
+      if (allocated(error)) return
+      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "furlongs since 2000-07-01", "2000-01-01", t, ok)
+      call check(error,.not. ok, "an unknown unit is refused")
+      if (allocated(error)) return
+      call wl_co2_axis_seconds(3, [0.0_wp, 1.0_wp, 2.0_wp], "days since 2000-07-01", "2000-13-01", t, ok)
+      call check(error,.not. ok, "an impossible start date is refused")
+   end subroutine test_co2_axis
+
+   subroutine test_co2_span(error)
+      !! The configure-time span check: inside, before the start, after the end, both, empty.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: T(3) = [-100.0_wp, 50.0_wp, 900.0_wp]
+      integer :: st
+
+      call wl_co2_span_check(3, T, 900.0_wp, st)
+      call check(error, st == 0, "the span ends exactly on the last record: inside")
+      if (allocated(error)) return
+      call wl_co2_span_check(3, T, 901.0_wp, st)
+      call check(error, st == 1, "the run ends after the table")
+      if (allocated(error)) return
+      call wl_co2_span_check(2, T(2:3), 800.0_wp, st)
+      call check(error, st == -1, "the table starts after the start date")
+      if (allocated(error)) return
+      call wl_co2_span_check(2, T(2:3), 1.0e5_wp, st)
+      call check(error, st == 2, "both ends outside")
+      if (allocated(error)) return
+      call wl_co2_span_check(0, T(1:0), 10.0_wp, st)
+      call check(error, st == -2, "an empty table")
+   end subroutine test_co2_span
+
+   ! ------------------------------------------------------------------
+   ! Kernels on a small block
+   ! ------------------------------------------------------------------
+
+   subroutine fill_block(nx, ny, nz, h, ktop)
+      !! `nz` 10 m layers. Column (3,3) is land (no live layer), column (4,3) has a dead top layer.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(out) :: h(nx, ny, nz)
+      integer, intent(out) :: ktop(nx, ny)
+
+      h = 10.0_wp
+      h(3, 3, :) = 0.0_wp
+      h(4, 3, nz) = 0.0_wp
+      ktop = nz
+   end subroutine fill_block
+
+   function content_change(nx, ny, nz, is, ie, js, je, h, c, c0, area) result(s)
+      !! `Rho_0 area sum h (c - c0)` over the owned cells (content gained, mol): the difference is formed per cell, so
+      !! the round-off is that of the small change and not of the whole inventory.
+      integer, intent(in) :: nx, ny, nz, is, ie, js, je
+      real(wp), intent(in) :: h(nx, ny, nz), c(nx, ny, nz), c0(nx, ny, nz), area
+      real(wp) :: s
+      integer :: i, j, k
+
+      s = 0.0_wp
+      do k = 1, nz
+         do j = js, je
+            do i = is, ie
+               s = s + RHO0*area*h(i, j, k)*(c(i, j, k) - c0(i, j, k))
+            end do
+         end do
+      end do
+   end function content_change
+
+   subroutine test_runoff_mean(error)
+      !! The running mean of the window: the constant bitwise (first step `w = 1` into a zeroed mean), a varying runoff
+      !! the arithmetic mean, owned cells only.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 5, NY = 4, N = 4
+      real(wp), parameter :: DT = 600.0_wp
+      real(wp) :: lr(NX, NY), acc(NX, NY), tacc, w, vals(N), sum_v
+      integer :: n_
+
+      lr = 3.0e-5_wp
+      acc = 0.0_wp
+      tacc = 0.0_wp
+      !$acc data copyin(lr) copy(acc)
+      do n_ = 1, N
+         w = DT/(tacc + DT)
+         call wl_loads_accumulate_impl(NX, NY, 2, 4, 2, 3, w, lr, acc)
+         tacc = tacc + DT
+      end do
+      !$acc end data
+      call check(error, all(acc(2:4, 2:3) == 3.0e-5_wp), "a constant runoff: the window mean is the constant, bitwise")
+      if (allocated(error)) return
+      call check(error, acc(1, 1) == 0.0_wp .and. acc(5, 4) == 0.0_wp, "cells outside the owned range are not written")
+      if (allocated(error)) return
+      vals = [1.0e-5_wp, 4.0e-5_wp, 0.0_wp, 7.0e-5_wp]
+      acc = 0.0_wp
+      tacc = 0.0_wp
+      sum_v = 0.0_wp
+      do n_ = 1, N
+         lr = vals(n_)
+         sum_v = sum_v + vals(n_)
+         w = DT/(tacc + DT)
+         !$acc data copyin(lr) copy(acc)
+         call wl_loads_accumulate_impl(NX, NY, 2, 4, 2, 3, w, lr, acc)
+         !$acc end data
+         tacc = tacc + DT
+      end do
+      call check(error, abs(acc(3, 3) - sum_v/real(N, wp)) <= 1.0e-18_wp, "a varying runoff: the window mean is the mean")
+   end subroutine test_runoff_mean
+
+   subroutine test_runoff_conserves(error)
+      !! A closed block with a constant runoff `R` and concentrations `C`: after `n` source calls of `dt` each tracer's
+      !! inventory has changed by exactly `C R A n dt`, into the first live layer of every wet column only (the layer
+      !! below a dead top layer; nothing on land, nothing outside the owned range, nothing in `phy`-like other layers).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 6, NZ = 4, NCALL = 5
+      real(wp), parameter :: DT = 3600.0_wp, AREA = 1.0e6_wp
+      real(wp), parameter :: C(4) = [1.0e-5_wp, 1.0e-6_wp, 1.0e-3_wp, 1.2e-3_wp]
+      real(wp) :: h(NX, NY, NZ), c0(4, NX, NY, NZ), tr(4, NX, NY, NZ)
+      real(wp) :: no3(NX, NY, NZ), det(NX, NY, NZ), dic(NX, NY, NZ), alk(NX, NY, NZ)
+      real(wp) :: lr(NX, NY), acc(NX, NY), fres(NX, NY), f1(NX, NY), f2(NX, NY), f3(NX, NY), f4(NX, NY)
+      real(wp) :: d(4), expect, worst, rsum
+      integer :: ktop(NX, NY), n, i, j, k
+      logical :: only_top, ghosts_ok
+
+      call fill_block(NX, NY, NZ, h, ktop)
+      do k = 1, NZ
+         no3(:, :, k) = 5.0e-6_wp + 1.0e-7_wp*real(k, wp)
+         det(:, :, k) = 2.0e-7_wp
+         dic(:, :, k) = 2.0e-3_wp
+         alk(:, :, k) = 2.3e-3_wp
+      end do
+      c0(1, :, :, :) = no3
+      c0(2, :, :, :) = det
+      c0(3, :, :, :) = dic
+      c0(4, :, :, :) = alk
+      lr = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            if (i /= 3 .or. j /= 3) lr(i, j) = 2.0e-5_wp*(1.0_wp + 0.1_wp*real(i, wp) + 0.05_wp*real(j, wp))
+         end do
+      end do
+      lr(1, 1) = 9.0_wp         ! a ghost sample: never read into a deposit
+      lr(7, 6) = 9.0_wp
+      rsum = sum(lr(2:6, 2:5))
+      fres = 0.0_wp
+      acc = 0.0_wp
+      f1 = -1.0_wp
+      f2 = -1.0_wp
+      f3 = -1.0_wp
+      f4 = -1.0_wp
+      !$acc data copyin(h, ktop, lr, fres) copy(no3, det, dic, alk, acc, f1, f2, f3, f4)
+      ! one step per window: `w = 1` into the zeroed mean gives the runoff itself, held over the calls
+      call wl_loads_accumulate_impl(NX, NY, 2, 6, 2, 5, 1.0_wp, lr, acc)
+      do n = 1, NCALL
+         call wl_loads_flux_impl(NX, NY, 2, 6, 2, 5, .true., .false., C(1), C(2), C(3), C(4), 0.0_wp, 0.0_wp, 0.0_wp, &
+                                 acc, fres, f1, f2, f3, f4)
+         call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, .true., h, ktop, f1, f2, f3, f4, no3, det, dic, alk)
+      end do
+      !$acc end data
+      d(1) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, no3, c0(1, :, :, :), AREA)
+      d(2) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, det, c0(2, :, :, :), AREA)
+      d(3) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, dic, c0(3, :, :, :), AREA)
+      d(4) = content_change(NX, NY, NZ, 2, 6, 2, 5, h, alk, c0(4, :, :, :), AREA)
+      worst = 0.0_wp
+      do n = 1, 4
+         expect = C(n)*rsum*AREA*real(NCALL, wp)*DT
+         worst = max(worst, abs(d(n) - expect)/expect)
+      end do
+      call check(error, worst < 1.0e-12_wp, "each tracer gains C R A n dt (relative error < 1e-12)")
+      if (allocated(error)) return
+      tr(1, :, :, :) = no3
+      tr(2, :, :, :) = det
+      tr(3, :, :, :) = dic
+      tr(4, :, :, :) = alk
+      only_top = .true.
+      ghosts_ok = .true.
+      do n = 1, 4
+         do k = 1, NZ
+            do j = 1, NY
+               do i = 1, NX
+                  if (tr(n, i, j, k) /= c0(n, i, j, k)) then
+                     if (i < 2 .or. i > 6 .or. j < 2 .or. j > 5) ghosts_ok = .false.
+                     if (i == 3 .and. j == 3) ghosts_ok = .false.
+                     if (k /= NZ - merge(1, 0, i == 4 .and. j == 3)) only_top = .false.
+                  end if
+               end do
+            end do
+         end do
+      end do
+      call check(error, only_top, "only the first live layer receives the load (the layer below a dead top layer)")
+      if (allocated(error)) return
+      call check(error, ghosts_ok, "nothing is deposited on land or outside the owned range")
+   end subroutine test_runoff_conserves
+
+   subroutine make_restore_block(nx, ny, nz, h, ktop, c, tgt, wet, cover, flux)
+      !! A salinity field and a target that restore in both directions, the owned cells `2:nx-1`, `2:ny-1`.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(out) :: h(nx, ny, nz), c(nx, ny, nz), tgt(nx, ny), wet(nx, ny), cover(nx, ny), flux(nx, ny)
+      integer, intent(out) :: ktop(nx, ny)
+      integer :: i, j
+
+      call fill_block(nx, ny, nz, h, ktop)
+      do j = 1, ny
+         do i = 1, nx
+            c(i, j, :) = 34.0_wp + 0.35_wp*real(i, wp) - 0.1_wp*real(j, wp)
+            tgt(i, j) = 34.6_wp + 0.5_wp*sin(0.9_wp*real(i, wp)) + 0.3_wp*cos(1.3_wp*real(j, wp))   ! safe-math-ok: test data
+            wet(i, j) = 1.0_wp
+            cover(i, j) = 0.0_wp
+         end do
+      end do
+      wet(3, 3) = 0.0_wp
+      flux = 0.0_wp
+   end subroutine make_restore_block
+
+   subroutine test_virtual_flux(error)
+      !! `F_x = (x_global/sal_global) F_restore` bitwise for `no3`, `dic`, `alk`; with the restoring flux net-zero
+      !! (`sss_net_factors` scaling over the owned cells) the area integral of each virtual flux is zero to round-off;
+      !! `det` is untouched bitwise (no flux, no deposit).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 6, NZ = 4
+      real(wp), parameter :: AREA = 1.0e6_wp, DT = 3600.0_wp
+      real(wp), parameter :: SALG = 34.6_wp, DICG = 1.90e-3_wp, ALKG = 2.225e-3_wp, NO3G = 4.512e-6_wp
+      real(wp) :: h(NX, NY, NZ), c(NX, NY, NZ), tgt(NX, NY), wet(NX, NY), cover(NX, NY), fexp(NX, NY)
+      real(wp) :: lr(NX, NY), f1(NX, NY), f2(NX, NY), f3(NX, NY), f4(NX, NY)
+      real(wp) :: no3(NX, NY, NZ), det(NX, NY, NZ), dic(NX, NY, NZ), alk(NX, NY, NZ), det0(NX, NY, NZ), no30(NX, NY, NZ)
+      real(wp) :: coef, p, nsum, fpos, fneg, f, pw, s1, s3, s4, sabs
+      integer :: ktop(NX, NY), i, j
+      logical :: exact
+
+      call make_restore_block(NX, NY, NZ, h, ktop, c, tgt, wet, cover, fexp)
+      coef = RHO0*0.5_wp/86400.0_wp
+      p = 0.0_wp
+      nsum = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            call sss_cell_flux(c(i, j, NZ - merge(1, 0, i == 4 .and. j == 3)), 10.0_wp, tgt(i, j), wet(i, j), coef, &
+                               999.0_wp, 0.0_wp, .false., f, pw)
+            p = p + AREA*max(f, 0.0_wp)
+            nsum = nsum + AREA*min(f, 0.0_wp)
+         end do
+      end do
+      call check(error, p > 0.0_wp .and. nsum < 0.0_wp, "the restoring flux has both signs")
+      if (allocated(error)) return
+      call sss_net_factors(p, nsum, fpos, fneg)
+      !$acc data copyin(h, ktop, c, tgt, wet, cover) copy(fexp)
+      call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., SSS_NET_SCALE, &
+                           fpos, fneg, 0.0_wp, fexp)
+      !$acc end data
+      s1 = 0.0_wp
+      sabs = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            s1 = s1 + AREA*fexp(i, j)
+            sabs = sabs + AREA*abs(fexp(i, j))
+         end do
+      end do
+      call check(error, abs(s1) <= 1.0e-12_wp*sabs, "the exported restoring flux integrates to zero (net-zero scaling)")
+      if (allocated(error)) return
+
+      lr = 0.0_wp
+      f1 = 0.0_wp
+      f2 = 0.0_wp
+      f3 = 0.0_wp
+      f4 = 0.0_wp
+      no3 = 5.0e-6_wp
+      det = 2.0e-7_wp
+      dic = 2.0e-3_wp
+      alk = 2.3e-3_wp
+      det0 = det
+      no30 = no3
+      !$acc data copyin(h, ktop, lr, fexp) copy(f1, f2, f3, f4, no3, det, dic, alk)
+      call wl_loads_flux_impl(NX, NY, 2, 6, 2, 5, .false., .true., 0.0_wp, 0.0_wp, 0.0_wp, 0.0_wp, &
+                              1.0_wp*(NO3G/SALG), 1.0_wp*(DICG/SALG), 1.0_wp*(ALKG/SALG), lr, fexp, f1, f2, f3, f4)
+      call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, DT, RHO0, .false., h, ktop, f1, f2, f3, f4, no3, det, dic, alk)
+      !$acc end data
+      exact = .true.
+      do j = 2, 5
+         do i = 2, 6
+            if (f1(i, j) /= (NO3G/SALG)*fexp(i, j) .or. f3(i, j) /= (DICG/SALG)*fexp(i, j) .or. &
+                f4(i, j) /= (ALKG/SALG)*fexp(i, j) .or. f2(i, j) /= 0.0_wp) exact = .false.
+         end do
+      end do
+      call check(error, exact, "F_x = (x_global / sal_global) F_restore, bitwise; det has no virtual flux")
+      if (allocated(error)) return
+      s1 = 0.0_wp
+      s3 = 0.0_wp
+      s4 = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            s1 = s1 + AREA*f1(i, j)
+            s3 = s3 + AREA*f3(i, j)
+            s4 = s4 + AREA*f4(i, j)
+         end do
+      end do
+      call check(error, abs(s1) <= 1.0e-12_wp*(NO3G/SALG)*sabs .and. abs(s3) <= 1.0e-12_wp*(DICG/SALG)*sabs .and. &
+                 abs(s4) <= 1.0e-12_wp*(ALKG/SALG)*sabs, "the area integral of each virtual flux is zero (global redistribution)")
+      if (allocated(error)) return
+      call check(error, all(det == det0), "det is untouched, bitwise")
+      if (allocated(error)) return
+      call check(error, any(no3 /= no30), "the virtual flux is not vacuous")
+   end subroutine test_virtual_flux
+
+   subroutine test_export_matches_deposit(error)
+      !! `sss_export_impl` returns the flux `sss_deposit_impl` applies, for each net-adjustment mode: the salinity
+      !! change of the deposit times the layer thickness is `dt/Rho_0` times the exported flux.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 6, NZ = 4
+      real(wp), parameter :: AREA = 1.0e6_wp, DT = 1800.0_wp
+      real(wp) :: h(NX, NY, NZ), c(NX, NY, NZ), c1(NX, NY, NZ), bud(NX, NY, NZ)
+      real(wp) :: tgt(NX, NY), wet(NX, NY), cover(NX, NY), fexp(NX, NY)
+      real(wp) :: coef, p, nsum, fpos, fneg, shift, aopen, f, pw, worst
+      integer :: ktop(NX, NY), i, j, kt, mode, nmode
+      integer, parameter :: MODES(3) = [SSS_NET_NONE, SSS_NET_MEAN, SSS_NET_SCALE]
+
+      call make_restore_block(NX, NY, NZ, h, ktop, c, tgt, wet, cover, fexp)
+      coef = RHO0*0.5_wp/86400.0_wp
+      p = 0.0_wp
+      nsum = 0.0_wp
+      aopen = 0.0_wp
+      do j = 2, 5
+         do i = 2, 6
+            kt = NZ - merge(1, 0, i == 4 .and. j == 3)
+            call sss_cell_flux(c(i, j, kt), 10.0_wp, tgt(i, j), wet(i, j), coef, 999.0_wp, 0.0_wp, .false., f, pw)
+            p = p + AREA*max(f, 0.0_wp)
+            nsum = nsum + AREA*min(f, 0.0_wp)
+            aopen = aopen + AREA*pw
+         end do
+      end do
+      worst = 0.0_wp
+      do nmode = 1, 3
+         mode = MODES(nmode)
+         fpos = 1.0_wp
+         fneg = 1.0_wp
+         shift = 0.0_wp
+         if (mode == SSS_NET_SCALE) call sss_net_factors(p, nsum, fpos, fneg)
+         if (mode == SSS_NET_MEAN) shift = (p + nsum)/aopen
+         c1 = c
+         bud = 0.0_wp
+         fexp = 0.0_wp
+         !$acc data copyin(h, ktop, tgt, wet, cover) copy(c1, bud, fexp) copyin(c)
+         call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., mode, &
+                              fpos, fneg, shift, fexp)
+         call sss_deposit_impl(NX, NY, NZ, c1, bud, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., &
+                               mode, fpos, fneg, shift, DT/RHO0)
+         !$acc end data
+         do j = 2, 5
+            do i = 2, 6
+               kt = NZ - merge(1, 0, i == 4 .and. j == 3)
+               if (wet(i, j) == 0.0_wp) then
+                  call check(error, fexp(i, j) == 0.0_wp .or. mode == SSS_NET_MEAN, "no flux on land")
+                  if (allocated(error)) return
+                  cycle
+               end if
+               worst = max(worst, abs((c1(i, j, kt) - c(i, j, kt))*h(i, j, kt) - DT/RHO0*fexp(i, j)) &
+                           /max(abs(DT/RHO0*fexp(i, j)), 1.0e-6_wp))
+            end do
+         end do
+      end do
+      call check(error, worst < 1.0e-9_wp, "the exported flux is the deposited flux in every net-adjustment mode")
+   end subroutine test_export_matches_deposit
+
+   subroutine test_off_inert(error)
+      !! Both switches off: every flux is exactly zero and the deposit leaves every tracer bitwise unchanged.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NX = 7, NY = 6, NZ = 4
+      real(wp) :: h(NX, NY, NZ), a(NX, NY, NZ), b(NX, NY, NZ), c(NX, NY, NZ), d(NX, NY, NZ), a0(NX, NY, NZ)
+      real(wp) :: b0(NX, NY, NZ), c0(NX, NY, NZ), d0(NX, NY, NZ)
+      real(wp) :: lr(NX, NY), fr(NX, NY), f1(NX, NY), f2(NX, NY), f3(NX, NY), f4(NX, NY)
+      integer :: ktop(NX, NY)
+
+      call fill_block(NX, NY, NZ, h, ktop)
+      a = 5.0e-6_wp
+      b = 2.0e-7_wp
+      c = 2.0e-3_wp
+      d = 2.3e-3_wp
+      a0 = a
+      b0 = b
+      c0 = c
+      d0 = d
+      lr = 3.0e-5_wp
+      fr = 4.0e-3_wp
+      f1 = 7.0_wp
+      f2 = 7.0_wp
+      f3 = 7.0_wp
+      f4 = 7.0_wp
+      !$acc data copyin(h, ktop, lr, fr) copy(f1, f2, f3, f4, a, b, c, d)
+      call wl_loads_flux_impl(NX, NY, 2, 6, 2, 5, .false., .false., 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, 1.0_wp, &
+                              lr, fr, f1, f2, f3, f4)
+      call wl_loads_deposit_impl(NX, NY, NZ, 2, 6, 2, 5, 3600.0_wp, RHO0, .false., h, ktop, f1, f2, f3, f4, a, b, c, d)
+      !$acc end data
+      call check(error, all(f1(2:6, 2:5) == 0.0_wp) .and. all(f2(2:6, 2:5) == 0.0_wp) .and. all(f3(2:6, 2:5) == 0.0_wp) &
+                 .and. all(f4(2:6, 2:5) == 0.0_wp), "no input: all four fluxes are exactly zero")
+      if (allocated(error)) return
+      call check(error, all(a == a0) .and. all(b == b0) .and. all(c == c0) .and. all(d == d0), &
+                 "no input: the tracers are bitwise unchanged")
+   end subroutine test_off_inert
+
+   subroutine test_slot(error)
+      !! The slot: with the loads off no field is allocated; with them on the six 2-D fields exist and `bytes` counts
+      !! them; the per-call window accumulation of the slot routine follows the kernel; `destroy` releases them.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_wombatlite_t) :: wl
+      type(ocean_surface_flux_t) :: sf
+      integer(kind=8) :: b0, b1, n2
+
+      call grid%init(5, 4, 2, 1.0_wp, 1.0_wp)
+      call wl%init()
+      wl%sources = .true.
+      call wl%alloc(grid, 3)
+      b0 = wl%bytes()
+      call check(error,.not. allocated(wl%ld_no3) .and. .not. allocated(wl%vf_restore) .and. .not. allocated(wl%ld_acc_lr), &
+                 "no load fields with the loads off")
+      if (allocated(error)) return
+      call wl%destroy()
+      call wl%init()
+      wl%sources = .true.
+      wl%runoff_loads = .true.
+      wl%virtual_flux = .true.
+      call wl%alloc(grid, 3)
+      b1 = wl%bytes()
+      n2 = int(grid%nx_total*grid%ny_total, 8)
+      call check(error, allocated(wl%ld_no3) .and. allocated(wl%ld_det) .and. allocated(wl%ld_dic) .and. &
+                 allocated(wl%ld_alk) .and. allocated(wl%ld_acc_lr) .and. allocated(wl%vf_restore), "the six fields exist")
+      if (allocated(error)) return
+      call check(error, b1 - b0 == 8_8*6_8*n2, "bytes() counts the six 2-D load fields")
+      if (allocated(error)) return
+      allocate (sf%lrunoff(grid%nx_total, grid%ny_total), source=2.0e-5_wp)
+      ! The accumulation kernel runs on the device of a GPU build (`mem:separate`): map the two arrays it touches.
+      !$acc enter data copyin(sf%lrunoff, wl%ld_acc_lr)
+      call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
+      call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
+      !$acc update self(wl%ld_acc_lr)
+      call check(error, wl%ld_n_acc == 2.0_wp .and. wl%ld_t_acc == 1200.0_wp, "two steps folded into the window")
+      if (allocated(error)) return
+      call check(error, wl%ld_acc_lr(3, 3) == 2.0e-5_wp .and. wl%ld_acc_lr(1, 1) == 0.0_wp, &
+                 "the window mean is the constant on owned cells only")
+      if (allocated(error)) return
+      call ocean_wombatlite_step_inputs(grid, sf, wl, 1800.0_wp, 600.0_wp)
+      !$acc update self(wl%ld_acc_lr)
+      call check(error, wl%t_step_end == 2400.0_wp .and. wl%ld_n_acc == 3.0_wp, "the step input call stamps the time and folds")
+      if (allocated(error)) return
+      wl%runoff_loads = .false.
+      wl%ld_n_acc = 0.0_wp
+      call ocean_wombatlite_loads_accumulate(grid, sf, wl, 600.0_wp)
+      call check(error, wl%ld_n_acc == 0.0_wp, "runoff_loads off: the accumulation is a no-op")
+      !$acc exit data delete(sf%lrunoff, wl%ld_acc_lr)
+      if (allocated(error)) return
+      call wl%destroy()
+      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%ld_no3) .and. .not. wl%runoff_loads, &
+                 "destroy releases the fields and resets the knobs")
+   end subroutine test_slot
+
+#ifndef RDB_NO_NETCDF
+   ! ------------------------------------------------------------------
+   ! Config + files
+   ! ------------------------------------------------------------------
+
+   function base_nml(wl_extra, extra_groups) result(nml)
+      !! A closed island basin with the source step (dark), `freshwater = "mass"` with a time-varying liquid-runoff file (record 2 is 3 x record 1 at t = 7200 s) and
+      !! file SSS restoring with the net-zero adjustment, the way the decomposition case builds it. `wl_extra` goes
+      !! into `[ocean.wombatlite]`, `extra_groups` after everything else.
+      character(len=*), intent(in) :: wl_extra, extra_groups
+      character(len=:), allocatable :: nml
+
+      nml = "[sim]"//NL// &
+            'sim_type = "ocean"'//NL// &
+            "[time]"//NL// &
+            "t_end = 86400.0"//NL// &
+            "dt_fixed = 600.0"//NL// &
+            "[nonhydrostatic]"//NL// &
+            "nz_layers = 4"//NL// &
+            "[tracer]"//NL// &
+            "initial_temperature = 12.0"//NL// &
+            "initial_salinity = 35.0"//NL// &
+            "T_init_surface = 20.0"//NL// &
+            "T_init_bottom = 4.0"//NL// &
+            "[ocean.bt]"//NL// &
+            "auto_n_inner = true"//NL// &
+            "[ocean.hvisc]"//NL// &
+            "nu_h = 200.0"//NL// &
+            'lateral_closure = "smagorinsky"'//NL// &
+            "smag_ah = true"//NL// &
+            "[ocean.thermo]"//NL// &
+            "enable_thermodynamics = true"//NL// &
+            'sw_source = "q_sw"'//NL// &
+            "[ocean.forcing]"//NL// &
+            "enable_components = true"//NL// &
+            'freshwater = "mass"'//NL// &
+            "[ocean.dataovr]"//NL// &
+            "enable = true"//NL// &
+            'time_mode = "linear"'//NL// &
+            'lrunoff_file = "wl_inputs_runoff.nc"'//NL// &
+            'lrunoff_var = "lrunoff"'//NL// &
+            "[ocean.restore]"//NL// &
+            "enable_restore_salt = true"//NL// &
+            "piston_s = 0.5"//NL// &
+            'sss_file = "wl_inputs_sss.nc"'//NL// &
+            'sss_var = "salt"'//NL// &
+            "sss_as_sflux = true"//NL// &
+            "sss_adjust_net_zero = true"//NL// &
+            "[ocean.wombatlite]"//NL// &
+            "enable = true"//NL// &
+            "sources = true"//NL// &
+            "do_nitrogen_fixation = false"//NL// &
+            'ic_source = "uniform"'//NL// &
+            "ic_uniform_no3 = 4.0e-6"//NL// &
+            "ic_uniform_phy = 3.0e-7"//NL// &
+            "ic_uniform_phyfe = 3.0e-12"//NL// &
+            "ic_uniform_o2 = 2.0e-4"//NL// &
+            "ic_uniform_zoo = 2.0e-7"//NL// &
+            "ic_uniform_zoofe = 2.0e-12"//NL// &
+            "ic_uniform_det = 2.0e-7"//NL// &
+            "ic_uniform_detfe = 2.0e-12"//NL// &
+            "ic_uniform_caco3 = 1.0e-8"//NL// &
+            "ic_uniform_dic = 2.0e-3"//NL// &
+            "ic_uniform_alk = 2.3e-3"//NL// &
+            "ic_uniform_fe = 5.0e-10"//NL// &
+            "ic_uniform_pchl = 3.0e-9"//NL// &
+            wl_extra// &
+            "[ocean.diag]"//NL// &
+            "enabled = false"//NL// &
+            "[grid]"//NL// &
+            "nx = 24"//NL// &
+            "ny = 16"//NL// &
+            "nghost = 3"//NL// &
+            "dx = 10000.0"//NL// &
+            "dy = 10000.0"//NL// &
+            "[physics]"//NL// &
+            "coriolis_f = 1.0e-4"//NL// &
+            "wind_stress_x = 0.08"//NL// &
+            "[vcoord]"//NL// &
+            'vcoord_type = "sigma"'//NL// &
+            "[ocean.topo]"//NL// &
+            'topo_config = "island"'//NL// &
+            "max_depth = 1000.0"//NL// &
+            "slope_scale = 0.15"//NL// &
+            "[ocean.bc]"//NL// &
+            'west = "wall"'//NL// &
+            'east = "wall"'//NL// &
+            'south = "wall"'//NL// &
+            'north = "wall"'//NL// &
+            "[output]"//NL// &
+            "output_to_file = false"//NL// &
+            extra_groups
+   end function base_nml
+
+   subroutine write_input_files()
+      !! `wl_inputs_runoff.nc`: a liquid runoff (record 2 = 3 x record 1, axis [0, 7200] s, linear in time) at five wet cells of the 24 x 16 basin with
+      !! different rates; `wl_inputs_sss.nc`: a salinity target varying in both directions (two records), so the
+      !! restoring flux has both signs.
+      integer, parameter :: NX = 24, NY = 16
+      real(wp) :: lr(NX, NY, 2), tt(NX, NY, 2)
+      integer :: ncid, dx_, dy_, dt_, v1, v2, i, j
+
+      lr = 0.0_wp
+      lr(4, 3, 1) = 4.0e-3_wp
+      lr(5, 12, 1) = 2.5e-3_wp
+      lr(20, 14, 1) = 6.0e-3_wp
+      lr(21, 4, 1) = 3.0e-3_wp
+      lr(10, 15, 1) = 1.5e-3_wp
+      lr(:, :, 2) = 3.0_wp*lr(:, :, 1)
+      call nc_create_file("wl_inputs_runoff.nc", ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "lrunoff", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_enddef(ncid)
+      i = nf90_put_var(ncid, v1, lr)
+      call rdb_put_var_1d(ncid, v2, [0.0_wp, 7200.0_wp])
+      call nc_close(ncid)
+      do j = 1, NY
+         do i = 1, NX
+            tt(i, j, 1) = 34.0_wp + 1.5_wp*real(j, wp)/real(NY, wp) + 0.4_wp*sin(6.2831853_wp*real(i, wp)/real(NX, wp)) ! safe-math-ok: test data
+            tt(i, j, 2) = tt(i, j, 1) + 0.3_wp*real(i, wp)/real(NX, wp)
+         end do
+      end do
+      call nc_create_file("wl_inputs_sss.nc", ncid)
+      call nc_def_dim(ncid, "x", NX, dx_)
+      call nc_def_dim(ncid, "y", NY, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "salt", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_enddef(ncid)
+      i = nf90_put_var(ncid, v1, tt)
+      call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
+      call nc_close(ncid)
+   end subroutine write_input_files
+
+   subroutine remove_input_files()
+      integer :: u, ios
+      character(len=*), parameter :: FILES(2) = [character(len=24) :: "wl_inputs_runoff.nc", "wl_inputs_sss.nc"]
+      integer :: k
+
+      do k = 1, 2
+         open (newunit=u, file=trim(FILES(k)), status="old", iostat=ios)
+         if (ios == 0) close (u, status="delete")
+      end do
+   end subroutine remove_input_files
+
+   subroutine write_co2_file(path, units, raw, ppm, calendar)
+      !! A 1-D CO2 series (ppm) on a CF time axis, with the time `calendar` attribute when given.
+      character(len=*), intent(in) :: path, units
+      real(wp), intent(in) :: raw(:), ppm(:)
+      character(len=*), intent(in), optional :: calendar
+      integer :: ncid, dt_, v1, v2, ierr
+
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "time", size(raw), dt_)
+      call rdb_def_var_1d(ncid, "time", dt_, v1)
+      call rdb_def_var_1d(ncid, "co2", dt_, v2)
+      call nc_put_att(ncid, v1, "units", units)
+      if (present(calendar)) call nc_put_att(ncid, v1, "calendar", calendar)
+      call nc_enddef(ncid)
+      call rdb_put_var_1d(ncid, v1, raw)
+      ierr = nf90_put_var(ncid, v2, ppm)
+      call nc_close(ncid)
+   end subroutine write_co2_file
+
+   subroutine remove_file(path)
+      character(len=*), intent(in) :: path
+      integer :: u, ios
+
+      open (newunit=u, file=path, status="old", iostat=ios)
+      if (ios == 0) close (u, status="delete")
+   end subroutine remove_file
+
+   subroutine test_co2_file(error)
+      !! A synthetic series (days since 1999-07-01, ppm, three records) read at configure: the stored axis is seconds
+      !! since the start date (a leap year in between), the values are scaled to mol mol-1; a run inside the table
+      !! is accepted, one that leaves it is refused with `co2_oor = "refuse"` and accepted with `"hold"`; a missing
+      !! variable, a bad unit and a time calendar that is not proleptic Gregorian (noleap, 360_day) are refused, an
+      !! absent calendar is the CF default; without `co2_file` nothing is read.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      type(ocean_wombatlite_t) :: wl
+      character(len=*), parameter :: F = "wl_inputs_co2.nc"
+      real(wp) :: x
+      integer :: ierr, oor, k
+      real(wp), parameter :: DAY = 86400.0_wp
+
+      ! 1999-07-01, 2000-07-01, 2001-07-01 relative to 2000-01-01: -184, 182, 547 days
+      call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp])
+      call read_config_from_toml_string(base_nml("gas_exchange = true"//NL//'co2_file = "'//F//'"'//NL, ""), cfg, ierr=ierr)
+      cfg%start_date = "2000-01-01"
+      cfg%t_end = 365.0_wp*DAY
+      call check(error, ierr == OCEAN_STATUS_OK, "the baseline config must read")
+      if (allocated(error)) return
+      call wl%init()
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. .not. allocated(wl%co2_t), "gas exchange off on the slot: nothing read")
+      if (allocated(error)) return
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. allocated(wl%co2_t), "the series is read")
+      if (allocated(error)) return
+      call check(error, size(wl%co2_t) == 3 .and. wl%co2_t(1) == -184.0_wp*DAY .and. wl%co2_t(2) == 182.0_wp*DAY .and. &
+                 wl%co2_t(3) == 547.0_wp*DAY, "the axis is seconds since start_date (2000 is a leap year)")
+      if (allocated(error)) return
+      call check(error, abs(wl%co2_v(2) - 380.0e-6_wp) <= 1.0e-18_wp, "ppm scaled to mol mol-1")
+      if (allocated(error)) return
+      call wl_co2_interp(3, wl%co2_t, wl%co2_v, 0.0_wp, x, oor)
+      call check(error, oor == 0 .and. abs(x - (370.0e-6_wp + (184.0_wp/366.0_wp)*10.0e-6_wp)) <= 1.0e-15_wp, &
+                 "linear in absolute time across the records on the start date")
+      if (allocated(error)) return
+      ! the run leaves the table
+      cfg%t_end = 600.0_wp*DAY
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "co2_oor = refuse: a run past the last record is refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%co2_oor = "hold"
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. wl%co2_hold, "co2_oor = hold: accepted, held")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%co2_oor = "refuse"
+      cfg%t_end = 100.0_wp*DAY
+      cfg%start_date = "1999-03-01"
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "co2_oor = refuse: a start before the first record is refused")
+      if (allocated(error)) return
+      cfg%start_date = "2000-01-01"
+      cfg%ocean%wombatlite%co2_var = "nope"
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "a missing variable is refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%co2_var = "co2"
+      cfg%ocean%wombatlite%co2_scale = 1.0_wp
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "values above 1 after co2_scale are refused (ppm without the 1e-6)")
+      if (allocated(error)) return
+      call remove_file(F)
+      call write_co2_file(F, "parsecs since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp])
+      cfg%ocean%wombatlite%co2_scale = 1.0e-6_wp
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "an unreadable time unit is refused")
+      if (allocated(error)) return
+      ! The calendar attribute: noleap / 360_day axes would drift silently, so they are refused; the proleptic-Gregorian
+      ! spellings and an absent attribute (the CF default "standard") are accepted.
+      do k = 1, 5
+         call remove_file(F)
+         select case (k)
+         case (1)
+            call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp], "noleap")
+         case (2)
+            call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp], "360_day")
+         case (3)
+            call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp], &
+                                "Proleptic_Gregorian")
+         case (4)
+           call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp], "standard")
+         case default
+            call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp])
+         end select
+         call wl%destroy()
+         call wl%init()
+         wl%gas_exchange = .true.
+         call wombatlite_co2_configure(cfg, wl, ierr)
+         if (k <= 2) then
+            call check(error, ierr /= OCEAN_STATUS_OK .and. .not. allocated(wl%co2_t), &
+                       "a noleap / 360_day time axis is refused, nothing stored")
+         else
+            call check(error, ierr == OCEAN_STATUS_OK .and. allocated(wl%co2_t), &
+                       "a gregorian / standard / proleptic_gregorian / absent calendar is accepted")
+         end if
+         if (allocated(error)) return
+      end do
+      call remove_file(F)
+      call wl%destroy()
+   end subroutine test_co2_file
+
+   subroutine test_knobs(error)
+      !! Every knob at a non-default value reaches the slot through the production configure path (the multipliers
+      !! `virtual_flux_scale x_global/sal_global`), and the load fields exist.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: ierr
+
+      call write_input_files()
+      call read_config_from_toml_string(base_nml("runoff_loads = true"//NL//"runoff_no3 = 2.0e-5"//NL// &
+                                                 "runoff_det = 3.0e-6"//NL//"runoff_dic = 2.0e-3"//NL// &
+                                                 "runoff_alk = 2.4e-3"//NL//"virtual_flux = true"//NL// &
+                                                 "sal_global = 35.0"//NL//"dic_global = 2.0e-3"//NL// &
+                                                 "alk_global = 2.3e-3"//NL//"no3_global = 5.0e-6"//NL// &
+                                                 "virtual_flux_scale = 0.001"//NL, ""), cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the loads input must parse")
+      if (allocated(error)) return
+      call grid%init(24, 16, 3, 10000.0_wp, 10000.0_wp)
+      call state%init_from_config(cfg, grid)
+      associate (wl => state%wombatlite)
+         call check(error, wl%runoff_loads .and. wl%virtual_flux .and. wl%sources, "runoff_loads and virtual_flux reach the slot")
+         if (allocated(error)) return
+         call check(error, wl%r_no3 == 2.0e-5_wp .and. wl%r_det == 3.0e-6_wp .and. wl%r_dic == 2.0e-3_wp .and. &
+                    wl%r_alk == 2.4e-3_wp, "the runoff concentrations reach the slot")
+         if (allocated(error)) return
+         call check(error, wl%v_no3 == 0.001_wp*(5.0e-6_wp/35.0_wp) .and. wl%v_dic == 0.001_wp*(2.0e-3_wp/35.0_wp) .and. &
+                    wl%v_alk == 0.001_wp*(2.3e-3_wp/35.0_wp), "the virtual-flux multipliers are scale x_global / sal_global")
+         if (allocated(error)) return
+         call check(error, allocated(wl%ld_no3) .and. allocated(wl%vf_restore) .and. allocated(wl%ld_acc_lr), &
+                    "the load fields are allocated")
+      end associate
+      call remove_input_files()
+   end subroutine test_knobs
+
+   subroutine test_refusals(error)
+      !! `runoff_loads` without `sources`, without `freshwater = "mass"`, without a runoff file; `virtual_flux` without
+      !! `sources`, without the file restoring, with a non-positive `sal_global`; `co2_file` without `gas_exchange`,
+      !! without `start_date`; the plain loads case is accepted.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      integer :: ierr
+
+      call write_input_files()
+      call read_config_from_toml_string(base_nml("runoff_loads = true"//NL//"virtual_flux = true"//NL, ""), cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "baseline config must read")
+      if (allocated(error)) return
+      call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "baseline config must validate")
+      if (allocated(error)) return
+
+      cfg%ocean%wombatlite%sources = .false.
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "loads without sources must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%sources = .true.
+
+      cfg%ocean%forcing%freshwater = "virtual"
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "runoff loads without freshwater = mass must be refused")
+      if (allocated(error)) return
+      cfg%ocean%forcing%freshwater = "mass"
+
+      cfg%ocean%dataovr%lrunoff%file = ""
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "runoff loads without an lrunoff source must be refused")
+      if (allocated(error)) return
+      cfg%ocean%dataovr%lrunoff%file = "wl_inputs_runoff.nc"
+
+      cfg%ocean%wombatlite%runoff_loads = .false.
+      cfg%ocean%restore%sss_file = ""
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "virtual fluxes without the file restoring must be refused")
+      if (allocated(error)) return
+      cfg%ocean%restore%sss_file = "wl_inputs_sss.nc"
+
+      cfg%ocean%wombatlite%sal_global = 0.0_wp
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "a zero sal_global must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%sal_global = 34.6_wp
+      call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "the repaired config validates again")
+      if (allocated(error)) return
+
+      cfg%ocean%wombatlite%co2_file = "x.nc"
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "co2_file without gas_exchange (and start_date) must be refused")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%gas_exchange = .true.
+      cfg%ocean%wombatlite%wind_const = 5.0_wp
+      cfg%start_date = ""
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "co2_file without [time] start_date must be refused")
+      if (allocated(error)) return
+      cfg%start_date = "2000-01-01"
+      call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "co2_file with gas_exchange and start_date validates")
+      call remove_input_files()
+   end subroutine test_refusals
+
+   ! ------------------------------------------------------------------
+   ! Engine
+   ! ------------------------------------------------------------------
+
+   function loads_nml(therm, dfirst, wl_extra) result(nml)
+      integer, intent(in) :: therm
+      logical, intent(in) :: dfirst
+      character(len=*), intent(in) :: wl_extra
+      character(len=:), allocatable :: nml
+      character(len=16) :: ts
+
+      write (ts, '(i0)') therm
+      nml = base_nml(wl_extra, "[ocean.vmix]"//NL//"dt_therm_ratio = "//trim(ts)//NL// &
+                     trim(merge("                       ", "diabatic_first = false"//NL, dfirst)))
+   end function loads_nml
+
+   subroutine carbon_total(e, c_tot, other)
+      !! Water carbon `dic + phy + zoo + det + caco3` inventory (mol) of the owned cells (`Rho_0` weighted), and
+      !! (`other`) the `no3 + alk` inventory.
+      type(ocean_engine_t), intent(inout) :: e
+      real(wp), intent(out) :: c_tot
+      real(wp), intent(out), optional :: other
+      integer :: n, i, j, k, ng, nx, ny
+      real(wp) :: hh, oth
+
+      associate (ms => e%state%multilayer, wl => e%state%wombatlite)
+         do n = 1, size(ms%tracers)
+            !$acc update self(ms%tracers(n)%c)
+         end do
+         !$acc update self(ms%h_layer)
+         ng = e%grid%nghost
+         nx = e%grid%nx_total - 2*ng
+         ny = e%grid%ny_total - 2*ng
+         c_tot = 0.0_wp
+         oth = 0.0_wp
+         do j = ng + 1, ng + ny
+            do i = ng + 1, ng + nx
+               do k = 1, ms%nz_ml
+                  hh = ms%h_layer(i, j, k)*RHO0*e%state%metrics%areaT(i, j)
+                  oth = oth + hh*(ms%tracers(wl%idx(WL_NO3))%c(i, j, k) + ms%tracers(wl%idx(WL_ALK))%c(i, j, k))
+                  c_tot = c_tot + hh*(ms%tracers(wl%idx(WL_DIC))%c(i, j, k) + ms%tracers(wl%idx(WL_PHY))%c(i, j, k) &
+                                      + ms%tracers(wl%idx(WL_ZOO))%c(i, j, k) + ms%tracers(wl%idx(WL_DET))%c(i, j, k) &
+                                      + ms%tracers(wl%idx(WL_CACO3))%c(i, j, k))
+               end do
+            end do
+         end do
+         if (present(other)) other = oth
+      end associate
+   end subroutine carbon_total
+
+   subroutine run_engine(nml, nsteps, c0, c1, flux_c, net_c, abs_c, ncalls, same_virtual, ok, other1, dcol, dep_abs, &
+                         t_read, x_read)
+      !! Step the engine; return the carbon inventory before and after, the time integral of the carbon load
+      !! (`ld_dic + ld_det`, mol, summed after every source call: flux x area x `therm_dt`), the integral of `ld_dic`
+      !! alone and of its absolute value per call (for the net-zero check), the number of source calls, and whether
+      !! `ld_dic` equalled `v_dic * vf_restore` bitwise at every call (virtual-only runs).
+      character(len=*), intent(in) :: nml
+      integer, intent(in) :: nsteps
+      real(wp), intent(out) :: c0, c1, flux_c, net_c, abs_c
+      integer, intent(out) :: ncalls
+      logical, intent(out) :: same_virtual, ok
+      real(wp), intent(out), optional :: other1
+         !! The `no3 + alk` inventory at the end.
+      real(wp), intent(out), optional :: dcol(:, :)
+         !! The column-integrated `dic` content (mol per cell, owned cells, `Rho_0` weighted) at the end.
+      real(wp), intent(out), optional :: dep_abs
+         !! The time integral of `|ld_dic| x area` over the run (mol): the `dic` deposited, counted without sign.
+      real(wp), intent(out), optional :: t_read(:), x_read(:)
+         !! Per source call: the time the CO2 series was read at, and the value applied (with `co2_file`).
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      real(wp) :: t, sdic, sabs, dsum
+      integer :: ierr, n, nprev, ng, nx, ny, i, j, k
+      logical, save :: comm_inited = .false.
+
+      ok = .false.
+      c0 = 0.0_wp
+      c1 = 0.0_wp
+      flux_c = 0.0_wp
+      net_c = 0.0_wp
+      abs_c = 0.0_wp
+      ncalls = -1
+      same_virtual = .true.
+      dsum = 0.0_wp
+      if (present(dcol)) dcol = 0.0_wp
+      if (present(dep_abs)) dep_abs = 0.0_wp
+      if (present(t_read)) t_read = -1.0_wp
+      if (present(x_read)) x_read = -1.0_wp
+      if (.not. comm_inited) then
+         call comm_env_init()
+         call comm_env_setup_roles(.false.)
+         comm_inited = .true.
+      end if
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call validate_config(cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_setup(e, cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_enter_data(e, cfg)
+      call carbon_total(e, c0)
+      ng = e%grid%nghost
+      nx = e%grid%nx_total - 2*ng
+      ny = e%grid%ny_total - 2*ng
+      nprev = 0
+      t = 0.0_wp
+      do n = 1, nsteps
+         call engine_step(e, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         call engine_step_ice(e, cfg, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         call engine_step_finalize(e, 600.0_wp, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) return
+         t = t + 600.0_wp
+         if (e%state%wombatlite%n_source_calls > nprev) then
+            nprev = e%state%wombatlite%n_source_calls
+            associate (wl => e%state%wombatlite)
+               if (allocated(wl%ld_dic)) then
+                  !$acc update self(wl%ld_dic, wl%ld_det, wl%vf_restore)
+                  sdic = 0.0_wp
+                  sabs = 0.0_wp
+                  do j = ng + 1, ng + ny
+                     do i = ng + 1, ng + nx
+                        flux_c = flux_c + e%state%metrics%areaT(i, j)*(wl%ld_dic(i, j) + wl%ld_det(i, j))* &
+                                 e%state%dyn%therm_dt(600.0_wp)
+                        sdic = sdic + e%state%metrics%areaT(i, j)*wl%ld_dic(i, j)
+                        sabs = sabs + e%state%metrics%areaT(i, j)*abs(wl%ld_dic(i, j))
+                        dsum = dsum + e%state%metrics%areaT(i, j)*abs(wl%ld_dic(i, j))*e%state%dyn%therm_dt(600.0_wp)
+                        if (wl%virtual_flux .and. .not. wl%runoff_loads) then
+                           if (wl%ld_dic(i, j) /= wl%v_dic*wl%vf_restore(i, j)) same_virtual = .false.
+                        end if
+                     end do
+                  end do
+                  net_c = max(net_c, abs(sdic))
+                  abs_c = max(abs_c, sabs)
+               end if
+               if (allocated(wl%co2_t)) then
+                  if (present(t_read)) t_read(nprev) = wl%co2_t_read
+                  if (present(x_read)) x_read(nprev) = wl%xco2_applied
+               end if
+               if (allocated(wl%stf_dic)) then
+                  !$acc update self(wl%stf_dic)
+                  do j = ng + 1, ng + ny
+                     do i = ng + 1, ng + nx
+                        flux_c = flux_c + e%state%metrics%areaT(i, j)*wl%stf_dic(i, j)*e%state%dyn%therm_dt(600.0_wp)
+                     end do
+                  end do
+               end if
+            end associate
+         end if
+      end do
+      call carbon_total(e, c1, other1)
+      if (present(dep_abs)) dep_abs = dsum
+      if (present(dcol)) then
+         associate (ms => e%state%multilayer, wl => e%state%wombatlite)
+            !$acc update self(ms%tracers(wl%idx(WL_DIC))%c, ms%h_layer)
+            do j = ng + 1, ng + ny
+               do i = ng + 1, ng + nx
+                  do k = 1, ms%nz_ml
+                     dcol(i - ng, j - ng) = dcol(i - ng, j - ng) + ms%h_layer(i, j, k)*RHO0*e%state%metrics%areaT(i, j)* &
+                                            ms%tracers(wl%idx(WL_DIC))%c(i, j, k)
+                  end do
+               end do
+            end do
+         end associate
+      end if
+      ncalls = e%state%wombatlite%n_source_calls
+      call engine_exit_data(e)
+      call engine_teardown(e)
+      ok = .true.
+   end subroutine run_engine
+
+   subroutine test_engine(error)
+      !! Through the production engine (island basin, sigma, pred_corr, `freshwater = "mass"`, file runoff and file
+      !! SSS restoring with the net-zero adjustment): the water carbon inventory changes by exactly the time integral of
+      !! the carbon loads (transport, remap, diffusion, the fresh-water mass step and the ecosystem conserve content),
+      !! in-stage at ratio 1 and on the deferred path at ratio 4; runoff alone, virtual fluxes alone and both. The
+      !! virtual `dic` flux of the virtual-only run integrates to zero at every call and is bitwise the restoring flux
+      !! times its multiplier; one source call per thermo interval.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: c0, c1, fc, netc, absc, c1b, fb, netb, absb, dep_on, dl1
+      real(wp) :: dcol_on(24, 16), dcol_off(24, 16)
+      integer :: nc, pass, ncb
+      logical :: ok, same, sameb, okb
+      character(len=*), parameter :: RUN = "runoff_loads = true"//NL, VIR = "virtual_flux = true"//NL
+
+      call write_input_files()
+      do pass = 1, 6
+         select case (pass)
+         case (1)
+            call run_engine(loads_nml(1, .true., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok)
+         case (2)
+            call run_engine(loads_nml(4, .false., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok)
+         case (3)
+            call run_engine(loads_nml(1, .true., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on)
+         case (4)
+            call run_engine(loads_nml(4, .false., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on)
+         case (5)
+            call run_engine(loads_nml(1, .true., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok)
+         case default
+            call run_engine(loads_nml(4, .false., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok)
+         end select
+         call check(error, ok, "engine run failed")
+         if (allocated(error)) exit
+         call check(error, nc, merge(12, 3, mod(pass, 2) == 1), "one source call per thermo interval")
+         if (allocated(error)) exit
+         if (pass <= 2 .or. pass >= 5) then
+            call check(error, fc > 0.0_wp .and. abs(fc) > 1.0e-9_wp*abs(c0), "the runoff carbon load is not vacuous")
+            if (allocated(error)) exit
+         end if
+         if (pass == 3 .or. pass == 4) then
+            call check(error, absc > 0.0_wp, "the virtual carbon flux is not vacuous")
+            if (allocated(error)) exit
+            call check(error, netc <= 1.0e-9_wp*absc, "the virtual carbon flux integrates to zero at every call")
+            if (allocated(error)) exit
+            call check(error, same, "ld_dic is bitwise v_dic x the exported restoring flux")
+            if (allocated(error)) exit
+            ! The integral of the virtual flux is zero, so the totals cannot tell a deposit from none: compare the
+            ! column content cell by cell with the same run without the loads (the passive tracers do not feed back on
+            ! the flow, so the difference is the deposit, moved by a little mixing and transport).
+            call run_engine(loads_nml(merge(1, 4, pass == 3), pass == 3, ""), 12, c0, c1b, fb, netb, absb, ncb, sameb, okb, &
+                            dcol=dcol_off)
+            call check(error, okb, "engine run without loads failed")
+            if (allocated(error)) exit
+            dl1 = sum(abs(dcol_on - dcol_off))
+            call check(error, dep_on > 0.0_wp .and. dl1 > 0.2_wp*dep_on .and. dl1 < 1.05_wp*dep_on, &
+                       "the virtual dic flux changes the column content by about what it deposits")
+            if (allocated(error)) exit
+         end if
+         ! the inventory sums carry round-off of 1e-15 of themselves: the floor is 1e-13 of the inventory
+         call check(error, abs((c1 - c0) - fc) <= 1.0e-6_wp*abs(fc) + 1.0e-13_wp*abs(c0), &
+                    "carbon content changes by the integrated carbon loads")
+         if (allocated(error)) exit
+      end do
+      call remove_input_files()
+   end subroutine test_engine
+
+   subroutine test_engine_co2(error)
+      !! The CO2 series through the source call: a constant series equal to the constant `xco2` gives the constant
+      !! run bit for bit (so the series is read, interpolated at the middle of each interval and used, and nothing else
+      !! changes), a ramp that starts well below it takes up less carbon, and each run's carbon inventory changes by
+      !! the integrated air-sea flux. In-stage at ratio 1 and 4 and on the deferred path at ratio 4,
+      !! with the time of every read pinned.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: F_CONST = "wl_inputs_co2_const.nc", F_RAMP = "wl_inputs_co2_ramp.nc"
+      character(len=*), parameter :: GAS = "gas_exchange = true"//NL//"wind_const = 9.0"//NL
+      real(wp) :: c0, c1, fa, fb, fc, ca, cb, cc, net, absc, tr(12), xr(12), want(3), xwant
+      integer :: nc, pass, ratio, k
+      logical :: ok, same, dfirst
+      character(len=:), allocatable :: nml_a, nml_b, nml_c
+
+      call write_input_files()
+      ! values in mol mol-1 (co2_scale = 1): 1.2e-3 constant; 6e-4 -> 1.8e-3 over two days
+      call write_co2_file(F_CONST, "days since 2000-01-01", [0.0_wp, 2.0_wp], [1.2e-3_wp, 1.2e-3_wp])
+      call write_co2_file(F_RAMP, "days since 2000-01-01", [0.0_wp, 2.0_wp], [6.0e-4_wp, 1.8e-3_wp])
+      ! Both tables start exactly at the start date (t = 0): a read before t = 0 is refused at run time.
+      ! pass 1: in-stage, ratio 1; pass 2: deferred, ratio 4; pass 3: in-stage, ratio 4 (the source call is on the first
+      ! step of the interval, so its window holds only the steps since the previous call).
+      do pass = 1, 3
+         ratio = merge(1, 4, pass == 1)
+         dfirst = pass /= 2
+         nml_a = loads_nml(ratio, dfirst, GAS//"xco2 = 1.2e-3"//NL)
+         nml_b = loads_nml(ratio, dfirst, GAS//"co2_scale = 1.0"//NL//'co2_file = "'//F_CONST//'"'//NL)
+         nml_c = loads_nml(ratio, dfirst, GAS//"co2_scale = 1.0"//NL//'co2_file = "'//F_RAMP//'"'//NL)
+         nml_b = with_start_date(nml_b)
+         nml_c = with_start_date(nml_c)
+         call run_engine(nml_a, 12, c0, ca, fa, net, absc, nc, same, ok)
+         call check(error, ok, "constant-xco2 run failed")
+         if (allocated(error)) exit
+         call run_engine(nml_b, 12, c0, cb, fb, net, absc, nc, same, ok)
+         call check(error, ok, "constant-series run failed")
+         if (allocated(error)) exit
+         call run_engine(nml_c, 12, c0, cc, fc, net, absc, nc, same, ok, t_read=tr, x_read=xr)
+         call check(error, ok, "ramp-series run failed")
+         if (allocated(error)) exit
+         ! The time the series is read at is the middle of the forcing window the call consumes, `t_step_end - window/2`.
+         select case (pass)
+         case (1)
+            ! every step: window one step (600 s), call k at the end of step k
+            want = [300.0_wp, 900.0_wp, 1500.0_wp]
+         case (2)
+            ! deferred: calls at the end of steps 4, 8, 12, window 4 steps (2400 s)
+            want = [1200.0_wp, 3600.0_wp, 6000.0_wp]
+         case default
+            ! in-stage ratio 4: calls on steps 1, 5, 9 (ends 600, 3000, 5400 s), windows 1, 4, 4 steps
+            want = [300.0_wp, 1800.0_wp, 4200.0_wp]
+         end select
+         do k = 1, 3
+            if (pass == 1 .and. k > 1) exit
+            xwant = 6.0e-4_wp + (1.8e-3_wp - 6.0e-4_wp)*want(k)/(2.0_wp*86400.0_wp)
+            call check(error, abs(tr(k) - want(k)) <= 1.0e-9_wp .and. abs(xr(k) - xwant) <= 1.0e-15_wp, &
+                       "the CO2 series is read at the middle of the forcing window of the call")
+            if (allocated(error)) exit
+         end do
+         if (allocated(error)) exit
+         call check(error, fa > 0.0_wp .and. fa == fb .and. ca == cb, "a constant series is the constant xco2, bitwise")
+         if (allocated(error)) exit
+         call check(error, fc > 0.0_wp .and. fc < 0.8_wp*fa, "a ramp starting at half the value takes up much less carbon")
+         if (allocated(error)) exit
+         call check(error, abs((cc - c0) - fc) <= 1.0e-6_wp*abs(fc), "the carbon content changes by the integrated flux")
+         if (allocated(error)) exit
+      end do
+      call remove_file(F_CONST)
+      call remove_file(F_RAMP)
+      call remove_input_files()
+   end subroutine test_engine_co2
+
+   subroutine test_engine_zero_loads(error)
+      !! The load machinery with nothing to load changes nothing: runoff concentrations of zero and a virtual-flux
+      !! scale of zero (the restoring flux is exported, the runoff window is accumulated, the deposit runs) leave the
+      !! carbon and the `no3 + alk` inventories of the run bitwise equal to the run without the loads, in-stage at
+      !! ratio 1 and deferred at ratio 4.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: ZERO = "runoff_loads = true"//NL//"runoff_no3 = 0.0"//NL//"runoff_det = 0.0"//NL// &
+                                     "runoff_dic = 0.0"//NL//"runoff_alk = 0.0"//NL//"virtual_flux = true"//NL// &
+                                     "virtual_flux_scale = 0.0"//NL
+      real(wp) :: c0, ca, cb, fa, fb, net, absc, oa, ob
+      integer :: nc, pass
+      logical :: ok, same
+
+      call write_input_files()
+      do pass = 1, 2
+         call run_engine(loads_nml(merge(1, 4, pass == 1), pass == 1, ""), 12, c0, ca, fa, net, absc, nc, same, ok, oa)
+         call check(error, ok, "run without loads failed")
+         if (allocated(error)) exit
+         call run_engine(loads_nml(merge(1, 4, pass == 1), pass == 1, ZERO), 12, c0, cb, fb, net, absc, nc, same, ok, ob)
+         call check(error, ok, "run with zero loads failed")
+         if (allocated(error)) exit
+         call check(error, ca == cb .and. oa == ob, "zero loads leave the inventories bitwise unchanged")
+         if (allocated(error)) exit
+      end do
+      call remove_input_files()
+   end subroutine test_engine_zero_loads
+
+   function with_start_date(nml) result(r)
+      !! `nml` with `start_date = "2000-01-01"` in `[time]`.
+      character(len=*), intent(in) :: nml
+      character(len=:), allocatable :: r
+      integer :: p
+
+      p = index(nml, "[time]"//NL)
+      r = nml(1:p + 6)//'start_date = "2000-01-01"'//NL//nml(p + 7:)
+   end function with_start_date
+#endif
+
+end module test_wombatlite_inputs

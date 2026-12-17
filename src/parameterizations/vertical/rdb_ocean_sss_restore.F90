@@ -13,7 +13,11 @@ module rdb_ocean_sss_restore
    !!   4. deposit `d(hS_top) = (dt/rho0) F` into `k_top`, mirrored into `salt_budget_surface`.
    !!
    !! `F` is in the `Q_salt` convention (g/kg times kg/m^2/s); the tendency is `dS/dt = w dS / h`.
-   !! `F` is never stored: each pass recomputes it from live state.
+   !! `F` is not stored by the restoring itself: each pass recomputes it from live state. A caller that needs the
+   !! applied flux (WOMBAT-lite's virtual fluxes, `[ocean.wombatlite] virtual_flux`) passes the optional `f_export`
+   !! of `ocean_sss_restore_apply`: `sss_export_impl`, a twin of the deposit kernel that writes the flux after the
+   !! net adjustment (g salt m-2 s-1, the value deposited) and runs just before the deposit, from the same state.
+   !! The deposit kernel is not touched, and with `f_export` absent nothing extra runs.
    !!
    !! Decomposition independence: `P`, `N` and the open area are summed in EFP fixed point
    !! (Hallberg & Adcroft 2014) in ONE `halo_allreduce_efp_list`, so the result is bit-identical
@@ -42,6 +46,7 @@ module rdb_ocean_sss_restore
    public :: sss_flux_sums
    public :: sss_flux_maxabs
    public :: sss_deposit_impl
+   public :: sss_export_impl
 
    integer, parameter, public :: SSS_NET_NONE = 0
    integer, parameter, public :: SSS_NET_MEAN = 1
@@ -262,7 +267,45 @@ contains
       end do
    end subroutine sss_deposit_impl
 
-   subroutine ocean_sss_restore_apply(grid, metrics, sf, ms, dt, active)
+   pure subroutine sss_export_impl(nx, ny, nz, c, h_layer, tgt, wet, cover, use_cover, k_top, coef, max_delta, &
+                                   h_min, convert_sp, net_mode, fpos, fneg, shift, fexp)
+      !! The flux `sss_deposit_impl` deposits (steps 1-3 above, same arithmetic), written to `fexp` (g salt m-2 s-1)
+      !! over the full array; nothing is deposited. Cells with no live water or no participation get 0.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: c(nx, ny, nz)
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: tgt(nx, ny)
+      real(wp), intent(in) :: wet(nx, ny)
+      real(wp), intent(in) :: cover(nx, ny)
+      logical, intent(in) :: use_cover
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(in) :: coef, max_delta, h_min
+      logical, intent(in) :: convert_sp
+      integer, intent(in) :: net_mode
+      real(wp), intent(in) :: fpos, fneg, shift
+      real(wp), intent(inout) :: fexp(nx, ny)
+      integer :: i, j, kt
+      real(wp) :: f, pw, ow
+      do concurrent(j=1:ny, i=1:nx) local(f, pw, ow, kt)
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         ow = wet(i, j)
+         if (use_cover) ow = ow*(1.0_wp - cover(i, j))
+         call sss_cell_flux(c(i, j, kt), h_layer(i, j, kt), tgt(i, j), ow, &
+                            coef, max_delta, h_min, convert_sp, f, pw)
+         if (net_mode == SSS_NET_SCALE) then
+            if (f > 0.0_wp) then
+               f = f*fpos
+            else if (f < 0.0_wp) then
+               f = f*fneg
+            end if
+         else if (net_mode == SSS_NET_MEAN) then
+            f = f - shift*pw
+         end if
+         fexp(i, j) = f
+      end do
+   end subroutine sss_export_impl
+
+   subroutine ocean_sss_restore_apply(grid, metrics, sf, ms, dt, active, f_export)
       !! One thermo-step application of the file-based SSS restoring.  No-op unless
       !! `sf%has_restore_S_file` (and the thermo cadence gate, when given).  Collective when the
       !! net adjustment is on (one packed EFP allreduce).
@@ -273,6 +316,9 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       logical, intent(in), optional :: active
+      real(wp), intent(inout), optional, contiguous :: f_export(:, :)
+         !! When present: receives the salt flux this apply deposits (g m-2 s-1, after the net adjustment), full
+         !! array shape; see `sss_export_impl`. Written before the deposit, from the same state.
 
       integer :: nx, ny, nz, ng, idx_S
       logical :: use_cover
@@ -312,6 +358,10 @@ contains
          end if
       end if
 
+      if (present(f_export)) then
+         call export_dispatch(sf, ms, metrics, idx_S, use_cover, nx, ny, nz, coef, fpos, fneg, shift, &
+                              size(f_export, 1), size(f_export, 2), f_export)
+      end if
       call deposit_dispatch(sf, ms, metrics, idx_S, use_cover, nx, ny, nz, coef, &
                             fpos, fneg, shift, dt/sf%rho0)
 
@@ -364,6 +414,27 @@ contains
          end if
       end do
    end subroutine sums_all
+
+   subroutine export_dispatch(sf, ms, metrics, idx_S, use_cover, nx, ny, nz, coef, fpos, fneg, shift, mx, my, fexp)
+      !! Host-side shim for `sss_export_impl` (registry deref on host).
+      type(ocean_surface_flux_t), intent(in) :: sf
+      type(multilayer_state_t), intent(in) :: ms
+      type(ocean_metrics_t), intent(in) :: metrics
+      integer, intent(in) :: idx_S, nx, ny, nz, mx, my
+      logical, intent(in) :: use_cover
+      real(wp), intent(in) :: coef, fpos, fneg, shift
+      real(wp), intent(inout) :: fexp(mx, my)
+      if (mx /= nx .or. my /= ny) error stop "ocean_sss_restore_apply: f_export has the wrong shape"
+      if (use_cover) then
+         call sss_export_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%h_layer, sf%sss_target, ms%wet_mask, &
+                              metrics%cover_frac, .true., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                              sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, fexp)
+      else
+         call sss_export_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%h_layer, sf%sss_target, ms%wet_mask, &
+                              ms%wet_mask, .false., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                              sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, fexp)
+      end if
+   end subroutine export_dispatch
 
    subroutine deposit_dispatch(sf, ms, metrics, idx_S, use_cover, nx, ny, nz, coef, &
                                fpos, fneg, shift, inv_scale)
