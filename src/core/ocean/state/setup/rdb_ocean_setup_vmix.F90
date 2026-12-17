@@ -728,6 +728,8 @@ contains
          ks%prandtl_turb = kcfg%prandtl_turb
          ks%vel_underflow = kcfg%vel_underflow
          ks%massless_merge = kcfg%massless_merge
+         ks%massless_dz_mom6 = kcfg%massless_dz_mom6
+         ks%restrictive_tol = kcfg%restrictive_tolerance_check
          ks%vertex_geometric_mean = kcfg%vertex_geometric_mean
          ks%vertex_geomean_kdmin = kcfg%vertex_geomean_kdmin
 

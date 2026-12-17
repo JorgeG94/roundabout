@@ -15,6 +15,7 @@
 !! Ordering: all helpers are LOCAL SURFACE-DOWN (local k=1 = surface,
 !! k=nz = bed; interface K=1 surface .. K=nz+1 bed).
 module test_ocean_massless
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
    use rdb_grid, only: hgrid_t
@@ -49,7 +50,10 @@ contains
                   new_unittest("massless_identity_I1", test_identity), &
                   new_unittest("massless_conservation_I2", test_conservation), &
                   new_unittest("massless_kshear_e2e_merge", test_kshear_merge), &
-                  new_unittest("massless_kshear_e2e_identity", test_kshear_identity) &
+                  new_unittest("massless_kshear_e2e_identity", test_kshear_identity), &
+                  new_unittest("massless_kshear_mom6_dz_merges_thin", test_kshear_mom6_dz_thin), &
+                  new_unittest("massless_kshear_mom6_dz_identity", test_kshear_mom6_dz_identity), &
+                  new_unittest("kshear_restrictive_tolerance_runs", test_kshear_restrictive) &
                   ]
    end subroutine collect_ocean_massless_tests
 
@@ -279,10 +283,12 @@ contains
    !! ZSTAR_FULL-like column: bed-side layers vanished, sheared interior.
    !! has_vanish = .false. gives a healthy column (uniform dz) for the
    !! identity end-to-end test.
-   subroutine setup_zstar_like_column(ms, nz, has_vanish)
+   subroutine setup_zstar_like_column(ms, nz, has_vanish, h_thin)
       type(multilayer_state_t), intent(inout) :: ms
       integer, intent(in) :: nz
       logical, intent(in) :: has_vanish
+      real(wp), intent(in), optional :: h_thin
+         !! Thickness of the bed-side thin layers (default `H_VANISHED/2`).
       integer :: k, k_sd, n_vanish
       real(wp) :: dz_surf, z_sd, t_k, u_k, h_k
       real(wp), parameter :: DU = 0.5_wp, SHEAR_DEPTH = 50.0_wp
@@ -303,6 +309,7 @@ contains
          ! bed-side (largest k_sd) layers vanish
          if (k_sd > nz - n_vanish) then
             h_k = H_VANISHED*0.5_wp
+            if (present(h_thin)) h_k = h_thin
          else
             h_k = dz_surf
          end if
@@ -411,5 +418,139 @@ contains
       call ks_on%destroy(); call ks_off%destroy()
       call ms_on%destroy(); call ms_off%destroy()
    end subroutine test_kshear_identity
+
+   ! ------------------------------------------------------------------
+   ! T4c/T4d — MOM6 merge threshold (`massless_dz_mom6`, KAPPA_SHEAR_ELIM_MASSLESS).
+   ! ------------------------------------------------------------------
+   subroutine test_kshear_mom6_dz_thin(error)
+      !! Bed-side layers 5 mm thick: above H_VANISHED, so the default threshold leaves them
+      !! alone, but below MOM6's `0.1*sqrt(dt*kappa_0)` (16 mm at dt = 1800 s, kappa_0 =
+      !! 1.5e-5), so `massless_dz_mom6` merges them and the profile changes.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms_on, ms_off
+      type(ocean_kappa_shear_t) :: ks_on, ks_off
+      integer, parameter :: NZ = 12
+      real(wp), parameter :: DT = 1800.0_wp, KAPPA0 = 1.5e-5_wp, H_THIN = 5.0e-3_wp
+      integer :: ip, jp, k
+      real(wp) :: max_diff
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms_on%nz_ml = NZ; ms_off%nz_ml = NZ
+         call ms_on%init(grid); call ms_off%init(grid)
+         call setup_ks(ks_on, grid, NZ, .true.)
+         call setup_ks(ks_off, grid, NZ, .true.)
+         ks_on%kappa_0 = KAPPA0
+         ks_off%kappa_0 = KAPPA0
+         ks_on%massless_dz_mom6 = .true.
+         call setup_zstar_like_column(ms_on, NZ, .true., H_THIN)
+         call setup_zstar_like_column(ms_off, NZ, .true., H_THIN)
+
+         call kappa_shear_compute(grid, ks_on, ms_on, DT)
+         call kappa_shear_compute(grid, ks_off, ms_off, DT)
+
+         ip = grid%nx_total/2
+         jp = grid%ny_total/2
+         call check(error, ks_on%kd_int(ip, jp, 1) == 0.0_wp .and. &
+                    ks_on%kd_int(ip, jp, NZ + 1) == 0.0_wp, &
+                    "mom6 threshold: bed/surface kd_int still 0")
+         if (allocated(error)) exit checks
+         max_diff = 0.0_wp
+         do k = 1, NZ + 1
+            call check(error, ieee_is_finite(ks_on%kd_int(ip, jp, k)) .and. &
+                       ks_on%kd_int(ip, jp, k) >= 0.0_wp, "mom6 threshold: kd_int finite, >= 0")
+            if (allocated(error)) exit checks
+            max_diff = max(max_diff, abs(ks_on%kd_int(ip, jp, k) - ks_off%kd_int(ip, jp, k)))
+         end do
+         call check(error, max_diff > 1.0e-9_wp, &
+                    "5 mm layers must merge under the MOM6 threshold and not under H_VANISHED")
+      end block checks
+      call ks_on%destroy(); call ks_off%destroy()
+      call ms_on%destroy(); call ms_off%destroy()
+   end subroutine test_kshear_mom6_dz_thin
+
+   subroutine test_kshear_mom6_dz_identity(error)
+      !! Healthy 10 m column: no layer is below either threshold, so `massless_dz_mom6` on and
+      !! off are bitwise equal.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms_on, ms_off
+      type(ocean_kappa_shear_t) :: ks_on, ks_off
+      integer, parameter :: NZ = 12
+      real(wp), parameter :: DT = 1800.0_wp
+      integer :: ip, jp, k
+      logical :: bitwise
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms_on%nz_ml = NZ; ms_off%nz_ml = NZ
+         call ms_on%init(grid); call ms_off%init(grid)
+         call setup_ks(ks_on, grid, NZ, .true.)
+         call setup_ks(ks_off, grid, NZ, .true.)
+         ks_on%massless_dz_mom6 = .true.
+         call setup_zstar_like_column(ms_on, NZ, .false.)
+         call setup_zstar_like_column(ms_off, NZ, .false.)
+         call kappa_shear_compute(grid, ks_on, ms_on, DT)
+         call kappa_shear_compute(grid, ks_off, ms_off, DT)
+         ip = grid%nx_total/2
+         jp = grid%ny_total/2
+         bitwise = .true.
+         do k = 1, NZ + 1
+            if (ks_on%kd_int(ip, jp, k) /= ks_off%kd_int(ip, jp, k)) bitwise = .false.
+         end do
+         call check(error, bitwise, "mom6 threshold on == off bitwise on a healthy column")
+      end block checks
+      call ks_on%destroy(); call ks_off%destroy()
+      call ms_on%destroy(); call ms_off%destroy()
+   end subroutine test_kshear_mom6_dz_identity
+
+   ! ------------------------------------------------------------------
+   ! T5 — MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK (`restrictive_tol`).
+   ! ------------------------------------------------------------------
+   subroutine test_kshear_restrictive(error)
+      !! On the sheared column the narrower acceptance band still gives a finite,
+      !! non-negative diffusivity pinned to 0 at the bed and surface, close to the default
+      !! band's answer (both integrate the same JHL08 equations over dt).
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms_on, ms_off
+      type(ocean_kappa_shear_t) :: ks_on, ks_off
+      integer, parameter :: NZ = 12
+      real(wp), parameter :: DT = 1800.0_wp
+      integer :: ip, jp, k
+      real(wp) :: kmax, dmax
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms_on%nz_ml = NZ; ms_off%nz_ml = NZ
+         call ms_on%init(grid); call ms_off%init(grid)
+         call setup_ks(ks_on, grid, NZ, .false.)
+         call setup_ks(ks_off, grid, NZ, .false.)
+         ks_on%restrictive_tol = .true.
+         call setup_zstar_like_column(ms_on, NZ, .false.)
+         call setup_zstar_like_column(ms_off, NZ, .false.)
+         call kappa_shear_compute(grid, ks_on, ms_on, DT)
+         call kappa_shear_compute(grid, ks_off, ms_off, DT)
+         ip = grid%nx_total/2
+         jp = grid%ny_total/2
+         call check(error, ks_on%kd_int(ip, jp, 1) == 0.0_wp .and. &
+                    ks_on%kd_int(ip, jp, NZ + 1) == 0.0_wp, &
+                    "restrictive: bed/surface kd_int still 0")
+         if (allocated(error)) exit checks
+         kmax = 0.0_wp
+         dmax = 0.0_wp
+         do k = 1, NZ + 1
+            call check(error, ieee_is_finite(ks_on%kd_int(ip, jp, k)) .and. &
+                       ks_on%kd_int(ip, jp, k) >= 0.0_wp, "restrictive: kd_int finite, >= 0")
+            if (allocated(error)) exit checks
+            kmax = max(kmax, ks_off%kd_int(ip, jp, k))
+            dmax = max(dmax, abs(ks_on%kd_int(ip, jp, k) - ks_off%kd_int(ip, jp, k)))
+         end do
+         call check(error, kmax > 0.0_wp, "the sheared column must mix (else this proves nothing)")
+         if (allocated(error)) exit checks
+         call check(error, dmax <= 0.5_wp*kmax, &
+                    "restrictive and default bands must agree to within half the peak kd")
+      end block checks
+      call ks_on%destroy(); call ks_off%destroy()
+      call ms_on%destroy(); call ms_off%destroy()
+   end subroutine test_kshear_restrictive
 
 end module test_ocean_massless
