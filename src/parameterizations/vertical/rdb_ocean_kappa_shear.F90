@@ -638,18 +638,30 @@ contains
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets kd.
 
-      integer :: i, j, k
       real(wp) :: kv_fac
 
       ! Host-hoisted scalar (bit-identical in column mode: kv_fac IS prandtl_turb).
       kv_fac = this%prandtl_turb
       if (this%at_vertex) kv_fac = 0.0_wp
 
-      do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         kt(i, j, k) = kt(i, j, k) + this%kd_int(i, j, k)
-         kv(i, j, k) = kv(i, j, k) + kv_fac*this%kd_int(i, j, k)
-      end do
+      call ks_merge_impl(nx, ny, nzp1, kv_fac, this%kd_int, kv, kt)
    end subroutine kappa_shear_merge_into_kv_kt
+
+   pure subroutine ks_merge_impl(nx, ny, nzp1, kv_fac, kd_int, kv, kt)
+      !! Flat explicit-shape impl of `kappa_shear_merge_into_kv_kt` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      real(wp), intent(in) :: kv_fac
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kv(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
+      integer :: i, j, k
+
+      do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
+         kt(i, j, k) = kt(i, j, k) + kd_int(i, j, k)
+         kv(i, j, k) = kv(i, j, k) + kv_fac*kd_int(i, j, k)
+      end do
+   end subroutine ks_merge_impl
 
    ! =================================================================
    ! Main compute (outer shim)
@@ -1481,16 +1493,75 @@ contains
       real(wp), intent(in) :: wet_u(nx + 1, ny)
       real(wp), intent(in) :: wet_v(nx, ny + 1)
 
-      integer :: ic, jc, k, kg, nzc, nwork, ncol
-      integer :: w, slot, lane, blk, itc, n_out
-      real(wp) :: f2_val
-      logical :: merge_on, do_merge, col_ok
+      integer :: nwork, ncol
+      logical :: merge_on
 
       merge_on = this%massless_merge
       nwork = this%nwork
       ncol = max(nx - 1, 0)*max(ny - 1, 0)
       if (nz + 1 > nzw) error stop "kappa_shear_vertex_kernel: workspace has fewer layers than nz"
       if (nwork < 1 .or. nwork > KS_WL*(nblk - 1)) error stop "kappa_shear_vertex_kernel: nwork out of range"
+
+      call ks_vertex_impl(nx, ny, nz, dt, nzw, nblk, nwork, ncol, merge_on, ws, iws, ctr, h_layer, &
+                          u_face, v_face, hT, hS, wet_t, wet_u, wet_v, this%f_corner, this%kd_corner, &
+                          this%eos, this%rho0, this%ri_crit, this%shearmix_rate, this%fri_curvature, &
+                          this%c_n, this%c_s, this%lambda, this%kappa_0, this%kappa_seed, &
+                          this%kappa_trunc, this%tke_bg, this%tol_err, this%max_inner_it, &
+                          this%max_substep_it, this%src_max_chg, this%vel_underflow, this%lz_rescale)
+   end subroutine kappa_shear_vertex_kernel
+
+   pure subroutine ks_vertex_impl(nx, ny, nz, dt, nzw, nblk, nwork, ncol, merge_on, ws, iws, ctr, &
+                                  h_layer, u_face, v_face, hT, hS, wet_t, wet_u, wet_v, f_corner, &
+                                  kd_corner, eos, rho0, ri_crit, shearmix_rate, fri_curvature, c_n, c_s, &
+                                  lambda, kappa_0, kappa_seed, kappa_trunc, tke_bg, tol_err, &
+                                  max_inner_it, max_substep_it, src_max_chg, vel_underflow, lz_rescale)
+      !! Flat explicit-shape impl of `kappa_shear_vertex_kernel` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).  `eos` is a flat POD, passed whole.
+      integer, intent(in) :: nx
+      integer, intent(in) :: ny
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dt
+      integer, intent(in) :: nzw
+      integer, intent(in) :: nblk
+      integer, intent(in) :: nwork
+      integer, intent(in) :: ncol
+      logical, intent(in) :: merge_on
+      real(wp), intent(inout) :: ws(KS_WL, KS_NSLOT, nzw, nblk)
+      integer, intent(inout) :: iws(KS_WL, nzw, nblk)
+      integer, intent(inout) :: ctr(1)
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: u_face(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face(nx, ny + 1, nz)
+      real(wp), intent(in) :: hT(nx, ny, nz)
+      real(wp), intent(in) :: hS(nx, ny, nz)
+      real(wp), intent(in) :: wet_t(nx, ny)
+      real(wp), intent(in) :: wet_u(nx + 1, ny)
+      real(wp), intent(in) :: wet_v(nx, ny + 1)
+      real(wp), intent(in) :: f_corner(nx + 1, ny + 1)
+      real(wp), intent(inout) :: kd_corner(nx + 1, ny + 1, nz + 1)
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: rho0
+      real(wp), intent(in) :: ri_crit
+      real(wp), intent(in) :: shearmix_rate
+      real(wp), intent(in) :: fri_curvature
+      real(wp), intent(in) :: c_n
+      real(wp), intent(in) :: c_s
+      real(wp), intent(in) :: lambda
+      real(wp), intent(in) :: kappa_0
+      real(wp), intent(in) :: kappa_seed
+      real(wp), intent(in) :: kappa_trunc
+      real(wp), intent(in) :: tke_bg
+      real(wp), intent(in) :: tol_err
+      integer, intent(in) :: max_inner_it
+      integer, intent(in) :: max_substep_it
+      real(wp), intent(in) :: src_max_chg
+      real(wp), intent(in) :: vel_underflow
+      real(wp), intent(in) :: lz_rescale
+
+      integer :: ic, jc, k, kg, nzc
+      integer :: w, slot, lane, blk, itc, n_out
+      real(wp) :: f2_val
+      logical :: do_merge, col_ok
 
       !$acc data present(ws, iws, ctr)
       ! Column scheduling. On the nvfortran OpenACC GPU build a worker takes its next column
@@ -1571,7 +1642,7 @@ contains
 
                   ! f^2 straight at the corner — f is natively a corner
                   ! quantity on the C-grid (signed; square it).
-                  f2_val = this%f_corner(ic, jc)*this%f_corner(ic, jc)
+                  f2_val = f_corner(ic, jc)*f_corner(ic, jc)
 
                   if (do_merge) then
                      call massless_build_maps(KS_LD, KS_WL, ws(lane, S_H_SD, 1, blk), nz, H_VANISHED, &
@@ -1588,17 +1659,17 @@ contains
                                                 ws(lane, S_TC, 1, blk), &
                                                 ws(lane, S_SC, 1, blk), &
                                                 ws(lane, S_HC_ACC, 1, blk))
-                     call ks_solve_column(nzw, ws(lane, 1, 1, blk), nzc, dt, f2_val, this%rho0, &
-                                          this%ri_crit, this%shearmix_rate, &
-                                          this%fri_curvature, this%c_n, this%c_s, &
-                                          this%lambda, this%kappa_0, this%kappa_seed, &
-                                          this%kappa_trunc, this%tke_bg, this%tol_err, &
-                                          this%max_inner_it, this%max_substep_it, &
-                                          this%src_max_chg, this%vel_underflow, &
-                                          this%eos, &
+                     call ks_solve_column(nzw, ws(lane, 1, 1, blk), nzc, dt, f2_val, rho0, &
+                                          ri_crit, shearmix_rate, &
+                                          fri_curvature, c_n, c_s, &
+                                          lambda, kappa_0, kappa_seed, &
+                                          kappa_trunc, tke_bg, tol_err, &
+                                          max_inner_it, max_substep_it, &
+                                          src_max_chg, vel_underflow, &
+                                          eos, &
                                           ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
                                           ws(lane, S_VC, 1, blk), ws(lane, S_TC, 1, blk), &
-                                          ws(lane, S_SC, 1, blk), this%lz_rescale, &
+                                          ws(lane, S_SC, 1, blk), lz_rescale, &
                                           ws(lane, S_IDZ_S, 1, blk), &
                                           ws(lane, S_IDZ_INT_S, 1, blk), &
                                           ws(lane, S_HINT_S, 1, blk), &
@@ -1618,19 +1689,19 @@ contains
                      do k = 1, nz
                         ws(lane, S_H_SD, k, blk) = max(ws(lane, S_H_SD, k, blk), H_VANISHED)
                      end do
-                     call ks_solve_column(nzw, ws(lane, 1, 1, blk), nz, dt, f2_val, this%rho0, &
-                                          this%ri_crit, this%shearmix_rate, &
-                                          this%fri_curvature, this%c_n, this%c_s, &
-                                          this%lambda, this%kappa_0, this%kappa_seed, &
-                                          this%kappa_trunc, this%tke_bg, this%tol_err, &
-                                          this%max_inner_it, this%max_substep_it, &
-                                          this%src_max_chg, this%vel_underflow, &
-                                          this%eos, &
+                     call ks_solve_column(nzw, ws(lane, 1, 1, blk), nz, dt, f2_val, rho0, &
+                                          ri_crit, shearmix_rate, &
+                                          fri_curvature, c_n, c_s, &
+                                          lambda, kappa_0, kappa_seed, &
+                                          kappa_trunc, tke_bg, tol_err, &
+                                          max_inner_it, max_substep_it, &
+                                          src_max_chg, vel_underflow, &
+                                          eos, &
                                           ws(lane, S_H_SD, 1, blk), &
                                           ws(lane, S_U_SD, 1, blk), &
                                           ws(lane, S_V_SD, 1, blk), &
                                           ws(lane, S_T_SD, 1, blk), &
-                                          ws(lane, S_S_SD, 1, blk), this%lz_rescale, &
+                                          ws(lane, S_S_SD, 1, blk), lz_rescale, &
                                           ws(lane, S_IDZ_S, 1, blk), &
                                           ws(lane, S_IDZ_INT_S, 1, blk), &
                                           ws(lane, S_HINT_S, 1, blk), &
@@ -1646,14 +1717,14 @@ contains
             !$acc loop seq
             do k = 1, nz + 1
                kg = nz + 2 - k
-               this%kd_corner(ic, jc, kg) = ws(lane, S_KAPPA_AVG_SD, k, blk)
+               kd_corner(ic, jc, kg) = ws(lane, S_KAPPA_AVG_SD, k, blk)
             end do
-            this%kd_corner(ic, jc, 1) = 0.0_wp
-            this%kd_corner(ic, jc, nz + 1) = 0.0_wp
+            kd_corner(ic, jc, 1) = 0.0_wp
+            kd_corner(ic, jc, nz + 1) = 0.0_wp
          end do
       end do
       !$acc end data
-   end subroutine kappa_shear_vertex_kernel
+   end subroutine ks_vertex_impl
 
    pure subroutine kappa_shear_vertex_scatter(nx, ny, nzp1, geometric, kdmin, &
                                               wet_t, kd_corner, kd_int, tke_int)

@@ -82,7 +82,7 @@ contains
       real(wp), intent(in) :: dt_therm
 
       integer :: i, j, k_sfc, cat, i_lo, i_hi, j_lo, j_hi
-      real(wp) :: h, sst, s_surf, tfw, m_ice_tot, t_excess
+      real(wp) :: h, sst, s_surf, tfw, m_ice_tot, t_excess, c_p
       logical :: cons
 
       cons = eos%ts_convention == TS_CONS_ABS
@@ -91,6 +91,7 @@ contains
       i_hi = nx - nghost
       j_lo = nghost + 1
       j_hi = ny - nghost
+      c_p = eos%c_p
 
       do concurrent(j=j_lo:j_hi, i=i_lo:i_hi) local(k_sfc, h, sst, s_surf, tfw, cat, m_ice_tot, t_excess)
          fb(i, j) = 0.0_wp
@@ -122,7 +123,7 @@ contains
                m_ice_tot = m_ice_tot + m_ice(i, j, cat)
             end do
             if (m_ice_tot > ICE_RHO_ICE*H_VANISHED) then
-               fb(i, j) = RHO_WATER*eos%c_p*t_excess*h/dt_therm
+               fb(i, j) = RHO_WATER*c_p*t_excess*h/dt_therm
             end if
          end if
       end do

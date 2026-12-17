@@ -393,13 +393,24 @@ contains
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets kd.
 
+      call tidal_merge_impl(nx, ny, nzp1, this%prandtl_tidal, this%kd_int, kv, kt)
+   end subroutine tidal_mixing_merge_into_kt
+
+   pure subroutine tidal_merge_impl(nx, ny, nzp1, prandtl_tidal, kd_int, kv, kt)
+      !! Flat explicit-shape impl of `tidal_mixing_merge_into_kt` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      real(wp), intent(in) :: prandtl_tidal
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kv(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
       integer :: i, j, k
 
       do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         kt(i, j, k) = kt(i, j, k) + this%kd_int(i, j, k)
-         kv(i, j, k) = kv(i, j, k) + this%prandtl_tidal*this%kd_int(i, j, k)
+         kt(i, j, k) = kt(i, j, k) + kd_int(i, j, k)
+         kv(i, j, k) = kv(i, j, k) + prandtl_tidal*kd_int(i, j, k)
       end do
-   end subroutine tidal_mixing_merge_into_kt
+   end subroutine tidal_merge_impl
 
    ! =================================================================
    ! Main compute (outer shim)
@@ -534,16 +545,7 @@ contains
          !! Column workspace (a region of `rdb_column_pool :: col_pool`); worker `w` owns lane `mod(w-1, WS_LANES)+1` of block
          !! `(w-1)/WS_LANES+1`.
 
-      integer :: i, j, k, kbed, w, lane, blk, cell
-      real(wp) :: e_col, h_tot, n_bot, tke_coef, h2c, e_cap
-      real(wp) :: inv_int, hz, tke_bot, tke_rem, z_top, frac_top, tke_lay
-      real(wp) :: dz_eff, denom, kd_lay
       real(wp) :: gamma_l, mu_l, zeta_l, kd_max_l, omega2_l, rho0_l, izeta
-      real(wp) :: tke_used, tke_cap, h_amp, sum_db, sum_dz, zc_k, span_k, n2_b
-      real(wp) :: u_col, nbar2, zp_st, i_p, zs_top, zs_max
-      integer :: klast
-      logical :: pz_col, mean_if
-      real(wp) :: nb_int
 
       gamma_l = this%gamma
       mu_l = this%mu
@@ -552,6 +554,78 @@ contains
       omega2_l = this%omega2
       rho0_l = this%rho0
       izeta = 1.0_wp/zeta_l
+
+      call tm_column_impl(nx, ny, nz, nwork, nblk, hT, hS, ws, gamma_l, mu_l, kd_max_l, omega2_l, &
+                          rho0_l, izeta, ms%h_layer, ms%k_bot, ms%wet_mask, this%kd_int, this%e_in, &
+                          this%tideamp, this%h2, this%c_e, this%eos, this%bed_lump, this%e_compute, &
+                          this%limiter_reinject, this%n2_bot_rough_avg, this%n2_mean_interfaces, &
+                          this%polzin, this%use_fields, this%e_max, this%frac_rough, this%h2_rough, &
+                          this%kappa_h2, this%kappa_itides, this%min_zbot, this%nbotref_polzin, &
+                          this%nu_polzin, this%polzin_decay_scale_factor, this%polzin_min_decay_scale, &
+                          this%polzin_scale_max_factor, this%utide)
+   end subroutine tidal_mixing_column_kernel
+
+   pure subroutine tm_column_impl(nx, ny, nz, nwork, nblk, hT, hS, ws, gamma_l, mu_l, kd_max_l, &
+                                  omega2_l, rho0_l, izeta, h_layer, k_bot, wet_mask, kd_int, e_in, &
+                                  tideamp, h2, c_e, eos, bed_lump, e_compute, limiter_reinject, &
+                                  n2_bot_rough_avg, n2_mean_interfaces, polzin, use_fields, e_max, &
+                                  frac_rough, h2_rough, kappa_h2, kappa_itides, min_zbot, &
+                                  nbotref_polzin, nu_polzin, polzin_decay_scale_factor, &
+                                  polzin_min_decay_scale, polzin_scale_max_factor, utide)
+      !! Flat explicit-shape impl of `tidal_mixing_column_kernel` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).  `eos` is a flat POD, passed whole.
+      integer, intent(in) :: nx
+      integer, intent(in) :: ny
+      integer, intent(in) :: nz
+      integer, intent(in) :: nwork
+      integer, intent(in) :: nblk
+      real(wp), intent(in) :: hT(nx, ny, nz)
+      real(wp), intent(in) :: hS(nx, ny, nz)
+      real(wp), intent(inout) :: ws(WS_LANES, TM_NSLOT, nz + 1, nblk)
+      real(wp), intent(in) :: gamma_l
+      real(wp), intent(in) :: mu_l
+      real(wp), intent(in) :: kd_max_l
+      real(wp), intent(in) :: omega2_l
+      real(wp), intent(in) :: rho0_l
+      real(wp), intent(in) :: izeta
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      integer, intent(in) :: k_bot(nx, ny)
+      real(wp), intent(in) :: wet_mask(nx, ny)
+      real(wp), intent(inout) :: kd_int(nx, ny, nz + 1)
+      real(wp), intent(in) :: e_in(nx, ny)
+      real(wp), intent(in) :: tideamp(nx, ny)
+      real(wp), intent(in) :: h2(nx, ny)
+      real(wp), intent(in) :: c_e(nx, ny)
+      type(eos_t), intent(in) :: eos
+      logical, intent(in) :: bed_lump
+      logical, intent(in) :: e_compute
+      logical, intent(in) :: limiter_reinject
+      logical, intent(in) :: n2_bot_rough_avg
+      logical, intent(in) :: n2_mean_interfaces
+      logical, intent(in) :: polzin
+      logical, intent(in) :: use_fields
+      real(wp), intent(in) :: e_max
+      real(wp), intent(in) :: frac_rough
+      real(wp), intent(in) :: h2_rough
+      real(wp), intent(in) :: kappa_h2
+      real(wp), intent(in) :: kappa_itides
+      real(wp), intent(in) :: min_zbot
+      real(wp), intent(in) :: nbotref_polzin
+      real(wp), intent(in) :: nu_polzin
+      real(wp), intent(in) :: polzin_decay_scale_factor
+      real(wp), intent(in) :: polzin_min_decay_scale
+      real(wp), intent(in) :: polzin_scale_max_factor
+      real(wp), intent(in) :: utide
+
+      integer :: i, j, k, kbed, w, lane, blk, cell
+      real(wp) :: e_col, h_tot, n_bot, tke_coef, h2c, e_cap
+      real(wp) :: inv_int, hz, tke_bot, tke_rem, z_top, frac_top, tke_lay
+      real(wp) :: dz_eff, denom, kd_lay
+      real(wp) :: tke_used, tke_cap, h_amp, sum_db, sum_dz, zc_k, span_k, n2_b
+      real(wp) :: u_col, nbar2, zp_st, i_p, zs_top, zs_max
+      integer :: klast
+      logical :: pz_col, mean_if
+      real(wp) :: nb_int
 
       !$acc data present(ws)
       do concurrent(w=1:nwork) &
@@ -570,24 +644,24 @@ contains
             ! ---- Default output: zero contribution (overwritten if wet) ----
             !$acc loop seq
             do k = 1, nz + 1
-               this%kd_int(i, j, k) = 0.0_wp
+               kd_int(i, j, k) = 0.0_wp
             end do
 
-            if (ms%wet_mask(i, j) > 0.0_wp) then
-               kbed = ms%k_bot(i, j)
+            if (wet_mask(i, j) > 0.0_wp) then
+               kbed = k_bot(i, j)
                ! ---- Gather (bottom-up; floor thickness, back out T,S) ----
                ! `h_tot` is the LIVE column (the fillers below `kbed` are not water the internal tide
                ! can mix).
                h_tot = 0.0_wp
                !$acc loop seq
                do k = kbed, nz
-                  h_tot = h_tot + ms%h_layer(i, j, k)
+                  h_tot = h_tot + h_layer(i, j, k)
                end do
 
                ! ---- Layer-centred N^2 ----
                ! Shared producer (also read by the law-of-the-wall BBL mixing).
                ! h, T, S in place (stride nx*ny; the thickness floor is inside), N^2 into the lane.
-               call column_layer_n2_l(this%eos, rho0_l, nx*ny, TM_LD, nz, ms%h_layer(i, j, 1), &
+               call column_layer_n2_l(eos, rho0_l, nx*ny, TM_LD, nz, h_layer(i, j, 1), &
                                       hT(i, j, 1), hS(i, j, 1), ws(lane, TM_N2, 1, blk))
 
                ! ---- Energy input E(x,y) ----
@@ -598,11 +672,11 @@ contains
                ! W/m^2, so it lands correctly in the rho0*dz*(N^2+Omega^2) Kd divisor.  N_bot =
                ! sqrt(N^2) at the bed-most interior interface (the N^2 column at `kbed`, the gradient across
                ! the two deepest LIVE layers).
-               if (this%e_compute .or. this%n2_bot_rough_avg .or. this%polzin) then
-                  if (this%use_fields) then
-                     h2c = this%h2(i, j)   ! setup-clamped file/uniform field
+               if (e_compute .or. n2_bot_rough_avg .or. polzin) then
+                  if (use_fields) then
+                     h2c = h2(i, j)   ! setup-clamped file/uniform field
                   else
-                     h2c = min(this%h2_rough, (this%frac_rough*h_tot)**2)
+                     h2c = min(h2_rough, (frac_rough*h_tot)**2)
                   end if
                end if
 
@@ -613,7 +687,7 @@ contains
                ! the walk stops, so even h_amp = 0 averages two interfaces (hence not bit-identical
                ! to the raw gradient; gated by the knob).  N_b^2 = sum jumps / sum spans replaces
                ! the layer N^2 over every interface taken.
-               mean_if = this%polzin .or. this%n2_mean_interfaces
+               mean_if = polzin .or. n2_mean_interfaces
                if (mean_if) then
                   ! Layer N^2 from the RAW interface jumps (db = n2*span): mean of the two bounding
                   ! jumps over the layer thickness; the bed and surface interfaces carry no jump.
@@ -625,30 +699,30 @@ contains
                   do k = kbed, nz
                      sum_db = 0.0_wp
                      if (k > kbed) sum_db = sum_db + ws(lane, TM_N2, k - 1, blk)*0.5_wp* &
-                                            (max(ms%h_layer(i, j, k - 1), H_VANISHED) + max(ms%h_layer(i, j, k), H_VANISHED))
+                                            (max(h_layer(i, j, k - 1), H_VANISHED) + max(h_layer(i, j, k), H_VANISHED))
                      if (k < nz) sum_db = sum_db + ws(lane, TM_N2, k, blk)*0.5_wp* &
-                                          (max(ms%h_layer(i, j, k), H_VANISHED) + max(ms%h_layer(i, j, k + 1), H_VANISHED))
-                     ws(lane, TM_N2L, k, blk) = 0.5_wp*sum_db/max(ms%h_layer(i, j, k), H_VANISHED)
+                                          (max(h_layer(i, j, k), H_VANISHED) + max(h_layer(i, j, k + 1), H_VANISHED))
+                     ws(lane, TM_N2L, k, blk) = 0.5_wp*sum_db/max(h_layer(i, j, k), H_VANISHED)
                   end do
                end if
-               if (this%n2_bot_rough_avg) then
+               if (n2_bot_rough_avg) then
                   h_amp = sqrt(max(h2c, 0.0_wp))
                   sum_db = 0.0_wp
                   sum_dz = 0.0_wp
-                  zc_k = 0.5_wp*max(ms%h_layer(i, j, kbed), H_VANISHED)
+                  zc_k = 0.5_wp*max(h_layer(i, j, kbed), H_VANISHED)
                   klast = kbed - 1
                   !$acc loop seq
                   do k = kbed, nz - 1
-                     span_k = 0.5_wp*(max(ms%h_layer(i, j, k), H_VANISHED) + &
-                                      max(ms%h_layer(i, j, k + 1), H_VANISHED))
+                     span_k = 0.5_wp*(max(h_layer(i, j, k), H_VANISHED) + &
+                                      max(h_layer(i, j, k + 1), H_VANISHED))
                      sum_db = sum_db + ws(lane, TM_N2, k, blk)*span_k
                      sum_dz = sum_dz + span_k
                      klast = k
                      zc_k = zc_k + span_k
                      if (zc_k > h_amp) then
                         if (k + 1 <= nz - 1) then
-                           span_k = 0.5_wp*(max(ms%h_layer(i, j, k + 1), H_VANISHED) + &
-                                            max(ms%h_layer(i, j, k + 2), H_VANISHED))
+                           span_k = 0.5_wp*(max(h_layer(i, j, k + 1), H_VANISHED) + &
+                                            max(h_layer(i, j, k + 2), H_VANISHED))
                            sum_db = sum_db + ws(lane, TM_N2, k + 1, blk)*span_k
                            sum_dz = sum_dz + span_k
                            klast = k + 1
@@ -666,21 +740,21 @@ contains
                   end if
                end if
 
-               if (this%e_compute) then
-                  if (this%use_fields) then
-                     tke_coef = this%c_e(i, j)
+               if (e_compute) then
+                  if (use_fields) then
+                     tke_coef = c_e(i, j)
                   else
-                     tke_coef = 0.5_wp*rho0_l*this%kappa_h2*this%kappa_itides*h2c*this%utide**2
+                     tke_coef = 0.5_wp*rho0_l*kappa_h2*kappa_itides*h2c*utide**2
                   end if
                   n_bot = sqrt(max(ws(lane, TM_N2, kbed, blk), 0.0_wp))
                   e_col = tke_coef*n_bot
-                  e_cap = this%e_max
+                  e_cap = e_max
                   if (e_col > e_cap) e_col = e_cap
                else
-                  e_col = this%e_in(i, j)
+                  e_col = e_in(i, j)
                end if
                ! Mask off shallow columns (H < min_zbot).
-               if (h_tot < this%min_zbot) e_col = 0.0_wp
+               if (h_tot < min_zbot) e_col = 0.0_wp
                ! Layer-form N^2 feeds the profile and TKE->Kd conversion; the interface near-bed
                ! value (`nb_int`) already set the energy.
                nb_int = sqrt(max(ws(lane, TM_N2, kbed, blk), 0.0_wp))
@@ -704,26 +778,26 @@ contains
                ! Replaces `inv_int` by `I_p` and the exponential fraction by the stretched algebraic
                ! one in the sweep below.  `nbar2` is the live-column mean of N^2 (after any near-bed
                ! replacement).
-               pz_col = this%polzin
+               pz_col = polzin
                if (pz_col) then
-                  if (this%use_fields) then
-                     u_col = this%tideamp(i, j)
+                  if (use_fields) then
+                     u_col = tideamp(i, j)
                   else
-                     u_col = this%utide
+                     u_col = utide
                   end if
                   nbar2 = 0.0_wp
                   !$acc loop seq
                   do k = kbed, nz
-                     nbar2 = nbar2 + ws(lane, TM_N2, k, blk)*max(ms%h_layer(i, j, k), H_VANISHED)
+                     nbar2 = nbar2 + ws(lane, TM_N2, k, blk)*max(h_layer(i, j, k), H_VANISHED)
                   end do
                   nbar2 = nbar2/max(h_tot, H_DIV_EPS)
                   n_bot = nb_int
                   zp_st = polzin_stretched_scale(u_col, h2c, n_bot, nbar2, h_tot, &
-                                                 this%nu_polzin, this%nbotref_polzin, &
-                                                 this%kappa_itides, &
-                                                 this%polzin_decay_scale_factor, &
-                                                 this%polzin_scale_max_factor, &
-                                                 this%polzin_min_decay_scale)
+                                                 nu_polzin, nbotref_polzin, &
+                                                 kappa_itides, &
+                                                 polzin_decay_scale_factor, &
+                                                 polzin_scale_max_factor, &
+                                                 polzin_min_decay_scale)
                   i_p = 1.0_wp + zp_st/max(h_tot, H_DIV_EPS)
                   zs_max = 1.0e14_wp*max(h_tot, H_DIV_EPS)*nbar2
                   zs_top = 0.0_wp
@@ -740,13 +814,13 @@ contains
                ! Layers below `kbed` are inert bed fillers: no share of the TKE (nothing deposited).
                !$acc loop seq
                do k = kbed, nz
-                  z_top = z_top + max(ms%h_layer(i, j, k), H_VANISHED)
+                  z_top = z_top + max(h_layer(i, j, k), H_VANISHED)
                   if (pz_col) then
                      ! Stretched height: skip the increment when N^2 ~ 0 (degenerate column).
                      if (nbar2 <= 0.0_wp) then
                         zs_top = z_top   ! unstratified: z* = z
-                     else if (max(ms%h_layer(i, j, k), H_VANISHED)*ws(lane, TM_N2, k, blk) < zs_max) then
-                        zs_top = zs_top + max(ms%h_layer(i, j, k), H_VANISHED)*ws(lane, TM_N2, k, blk) &
+                     else if (max(h_layer(i, j, k), H_VANISHED)*ws(lane, TM_N2, k, blk) < zs_max) then
+                        zs_top = zs_top + max(h_layer(i, j, k), H_VANISHED)*ws(lane, TM_N2, k, blk) &
                                  /nbar2
                      end if
                      frac_top = inv_int*zp_st/(zp_st + zs_top)
@@ -757,7 +831,7 @@ contains
 
                   ! TKE_to_Kd = 1/(rho0*dz*(N^2+Omega^2)).  dz floored at H_VANISHED and the divisor
                   ! armoured with H_DIV_EPS.
-                  dz_eff = max(ms%h_layer(i, j, k), H_VANISHED)
+                  dz_eff = max(h_layer(i, j, k), H_VANISHED)
                   denom = rho0_l*dz_eff*(ws(lane, TM_N2, k, blk) + omega2_l)
                   denom = max(denom, H_DIV_EPS)
 
@@ -767,11 +841,11 @@ contains
                   ! `denom*kd_max` (the TKE that gives exactly Kd = kd_max); the excess stays in the
                   ! flux for the layer above, and a vanished layer takes nothing.
                   tke_used = tke_lay
-                  if (this%bed_lump .and. k == kbed) then
+                  if (bed_lump .and. k == kbed) then
                      tke_used = 0.0_wp
-                  else if (this%limiter_reinject .and. k > kbed .and. k < nz) then
+                  else if (limiter_reinject .and. k > kbed .and. k < nz) then
                      ! a vanished layer is skipped (takes no power)
-                     if (ms%h_layer(i, j, k) <= H_VANISHED) then
+                     if (h_layer(i, j, k) <= H_VANISHED) then
                         tke_used = 0.0_wp
                      else if (kd_max_l >= 0.0_wp) then
                         tke_cap = denom*kd_max_l
@@ -790,8 +864,8 @@ contains
                   ! interface k and top interface k+1, in the same order as a deposit pass after
                   ! the sweep (interface k takes layer k-1's half first).
                   if (k > kbed .and. k < nz) then
-                     this%kd_int(i, j, k) = this%kd_int(i, j, k) + 0.5_wp*kd_lay
-                     this%kd_int(i, j, k + 1) = this%kd_int(i, j, k + 1) + 0.5_wp*kd_lay
+                     kd_int(i, j, k) = kd_int(i, j, k) + 0.5_wp*kd_lay
+                     kd_int(i, j, k + 1) = kd_int(i, j, k + 1) + 0.5_wp*kd_lay
                   end if
                end do
 
@@ -816,13 +890,13 @@ contains
                ! LAYER (k=nz) excluded above, interface K=kbed+1 receives nothing from k=kbed (only
                ! k=kbed+1's bed half) and interface K=nz nothing from k=nz (only k=nz-1's top half):
                ! the full endpoint exclusion.
-               this%kd_int(i, j, kbed) = 0.0_wp
-               this%kd_int(i, j, nz + 1) = 0.0_wp
+               kd_int(i, j, kbed) = 0.0_wp
+               kd_int(i, j, nz + 1) = 0.0_wp
             end if
          end do
       end do
       !$acc end data
-   end subroutine tidal_mixing_column_kernel
+   end subroutine tm_column_impl
 
    pure function ocean_tidal_mixing_bytes(this) result(nbytes)
       !! Counted allocatable footprint of the tidal mixing slot (0 when unallocated).  One

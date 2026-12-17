@@ -576,14 +576,10 @@ contains
          !! sub-point).  Optional so the legacy PCM call sites (and the
          !! non-reconstruct variant tests) need not thread it through.
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       integer(int64) :: fo(PGF_POOL_NFIELDS)
       integer(int64) :: fn
       real(wp) :: inv_rho0, g_over_rho0
-      real(wp) :: p_centre_left, p_centre_right
-      real(wp) :: p_centre_below, p_centre_above
-      real(wp) :: rho_face, z_correction, z_running
-      real(wp) :: h_l, h_r, e_l, e_r, z_eff, drho_star
       real(wp) :: vtol
 
       nx = grid%nx_total
@@ -613,13 +609,7 @@ contains
           pgf%variant == OPGF_VARIANT_FV_LITE .or. &
           pgf%variant == OPGF_VARIANT_FV_WRIGHT .or. &
           (pgf%variant == OPGF_VARIANT_FV_MOM6 .and. pgf%skip_nonoverlap)) then
-         do concurrent(j=1:ny, i=1:nx) local(z_running)
-            z_running = 0.0_wp
-            do k = nz, 1, -1
-               pgf%z_centre%data(i, j, k) = z_running - 0.5_wp*ms%h_layer(i, j, k)
-               z_running = z_running - ms%h_layer(i, j, k)
-            end do
-         end do
+         call pgf_z_centre_impl(nx, ny, nz, ms%h_layer, pgf%z_centre%data)
       end if
 
       ! ---- MONT branch — Boussinesq Montgomery potential ----------------
@@ -629,73 +619,9 @@ contains
       ! See the OPGF_VARIANT_MONT docstring for the derivation.
       if (pgf%variant == OPGF_VARIANT_MONT) then
          g_over_rho0 = GRAVITY*inv_rho0
-
-         ! ---- Pass M1: Montgomery potential per column -------------------
-         ! Seeded at the free surface: `e_edge(nz+1) = 0` (z_centre is
-         ! surface-relative) and the surface pressure is zero, so
-         ! `M(nz) = p/rho0 + rho_star(nz)*e_edge(nz+1)` is identically zero
-         ! in EVERY column.  That is not a loss: the barotropic `-g*grad(eta)`
-         ! it would otherwise carry is the BT substep's job, and adding it
-         ! here would double-count it.  Accumulated straight into the array
-         ! (no `local` reassigned in the k-loop), mirroring the Pass-1
-         ! pressure sweep.
-         do concurrent(j=1:ny, i=1:nx)
-            pgf%mont_M%data(i, j, nz) = 0.0_wp
-            do k = nz - 1, 1, -1
-               ! `e_edge(k+1)` — the interface SHARED by layers k and k+1,
-               ! i.e. the TOP of layer k — is where `p` and `z` agree between
-               ! the two layers, so the whole jump in M is the jump in
-               ! rho_star.  Recovered from the layer-k centre.
-               pgf%mont_M%data(i, j, k) = pgf%mont_M%data(i, j, k + 1) + &
-                                          g_over_rho0*(ms%rho_layer(i, j, k) - &
-                                                       ms%rho_layer(i, j, k + 1))* &
-                                          (pgf%z_centre%data(i, j, k) + &
-                                           0.5_wp*ms%h_layer(i, j, k))
-            end do
-         end do
-
-         ! ---- Pass M2: east-face acceleration ----------------------------
-         ! `-dM/dx` plus the horizontal-density term `+ z_eff * d(rho_star)/dx`.
-         ! `z_eff` is the thickness-weighted height at which `M`'s two
-         ! column anchors are reconciled; on aligned columns (h_L == h_R) it
-         ! is exactly the mean layer centre and the pair reduces
-         ! ALGEBRAICALLY to FV_LITE.  `H_DIV_EPS` is pure 1/0 armour for a
-         ! face between two fully-vanished layers (numerator is then zero
-         ! too, so the face value is a clean zero).
-         do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-            local(h_l, h_r, e_l, e_r, z_eff, drho_star)
-            h_l = ms%h_layer(i - 1, j, k)
-            h_r = ms%h_layer(i, j, k)
-            e_l = pgf%z_centre%data(i - 1, j, k) + 0.5_wp*h_l
-            e_r = pgf%z_centre%data(i, j, k) + 0.5_wp*h_r
-            z_eff = (e_l*h_r + e_r*h_l - h_l*h_r)/(h_l + h_r + H_DIV_EPS)
-            drho_star = g_over_rho0*(ms%rho_layer(i, j, k) - ms%rho_layer(i - 1, j, k))
-            pgf%dpdx_face%data(i, j, k) = &
-               (-(pgf%mont_M%data(i, j, k) - pgf%mont_M%data(i - 1, j, k)) &
-                + drho_star*z_eff)*metrics%idxCu(i, j)
-         end do
-         do concurrent(k=1:nz, j=1:ny)
-            pgf%dpdx_face%data(1, j, k) = 0.0_wp
-            pgf%dpdx_face%data(nx + 1, j, k) = 0.0_wp
-         end do
-
-         ! ---- Pass M3: north-face acceleration ---------------------------
-         do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-            local(h_l, h_r, e_l, e_r, z_eff, drho_star)
-            h_l = ms%h_layer(i, j - 1, k)
-            h_r = ms%h_layer(i, j, k)
-            e_l = pgf%z_centre%data(i, j - 1, k) + 0.5_wp*h_l
-            e_r = pgf%z_centre%data(i, j, k) + 0.5_wp*h_r
-            z_eff = (e_l*h_r + e_r*h_l - h_l*h_r)/(h_l + h_r + H_DIV_EPS)
-            drho_star = g_over_rho0*(ms%rho_layer(i, j, k) - ms%rho_layer(i, j - 1, k))
-            pgf%dpdy_face%data(i, j, k) = &
-               (-(pgf%mont_M%data(i, j, k) - pgf%mont_M%data(i, j - 1, k)) &
-                + drho_star*z_eff)*metrics%idyCv(i, j)
-         end do
-         do concurrent(k=1:nz, i=1:nx)
-            pgf%dpdy_face%data(i, 1, k) = 0.0_wp
-            pgf%dpdy_face%data(i, ny + 1, k) = 0.0_wp
-         end do
+         call pgf_mont_impl(nx, ny, nz, g_over_rho0, ms%h_layer, ms%rho_layer, metrics%idxCu, &
+                            metrics%idyCv, pgf%z_centre%data, pgf%mont_M%data, &
+                            pgf%dpdx_face%data, pgf%dpdy_face%data)
 
          ! ---- FV_MOM6 branch — faithful port of MOM6 PressureForce_FV_Bouss ----
          ! Layer-integrated pressure differences with face-thickness
@@ -780,88 +706,26 @@ contains
                ! No S, T registered: fall through to rho_layer.  Keeps
                ! the test scaffolding (which sets rho_layer directly
                ! without registering tracers) workable.
-               do concurrent(j=1:ny, i=1:nx)
-                  pgf%p_edge%data(i, j, nz + 1) = 0.0_wp
-                  do k = nz, 1, -1
-                     pgf%p_edge%data(i, j, k) = pgf%p_edge%data(i, j, k + 1) + &
-                                                GRAVITY*ms%rho_layer(i, j, k)*ms%h_layer(i, j, k)
-                     pgf%rho_insitu%data(i, j, k) = ms%rho_layer(i, j, k)
-                  end do
-               end do
+               call pgf_p_edge_rho_impl(nx, ny, nz, ms%h_layer, ms%rho_layer, pgf%p_edge%data, &
+                                        pgf%rho_insitu%data)
             end if
          else
-            do concurrent(j=1:ny, i=1:nx)
-               pgf%p_edge%data(i, j, nz + 1) = 0.0_wp
-               do k = nz, 1, -1
-                  pgf%p_edge%data(i, j, k) = pgf%p_edge%data(i, j, k + 1) + &
-                                             GRAVITY*ms%rho_layer(i, j, k)*ms%h_layer(i, j, k)
-               end do
-            end do
+            call pgf_p_edge_impl(nx, ny, nz, ms%h_layer, ms%rho_layer, pgf%p_edge%data)
          end if
 
-         ! ---- Pass 2: east-face acceleration ----
-         ! `idxCu(i,j)` replaces the scalar `inv_dx` (D4) — bit-identical on
-         ! uniform Cartesian.
+         ! ---- Passes 2-3: east- and north-face acceleration ----
+         ! `idxCu(i,j)` / `idyCv(i,j)` replace the scalar `inv_dx` / `inv_dy` (D4) — bit-identical
+         ! on uniform Cartesian.  FV_LITE is the only other variant that still reaches these passes
+         ! (GPRIME returned, MONT and FV_MOM6 branched above).
          if (pgf%variant == OPGF_VARIANT_FV_WRIGHT) then
-            do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-               local(p_centre_left, p_centre_right, rho_face, z_correction)
-               p_centre_right = 0.5_wp*(pgf%p_edge%data(i, j, k) + pgf%p_edge%data(i, j, k + 1))
-               p_centre_left = 0.5_wp*(pgf%p_edge%data(i - 1, j, k) + pgf%p_edge%data(i - 1, j, k + 1))
-               rho_face = 0.5_wp*(pgf%rho_insitu%data(i - 1, j, k) + pgf%rho_insitu%data(i, j, k))
-               z_correction = GRAVITY*rho_face* &
-                              (pgf%z_centre%data(i, j, k) - pgf%z_centre%data(i - 1, j, k))*metrics%idxCu(i, j)
-               pgf%dpdx_face%data(i, j, k) = -inv_rho0*( &
-                                             (p_centre_right - p_centre_left)*metrics%idxCu(i, j) + z_correction)
-            end do
+            call pgf_wright_faces_impl(nx, ny, nz, inv_rho0, pgf%p_edge%data, pgf%rho_insitu%data, &
+                                       pgf%z_centre%data, metrics%idxCu, metrics%idyCv, &
+                                       pgf%dpdx_face%data, pgf%dpdy_face%data)
          else
-            ! FV_LITE — the only variant that still reaches this pass
-            ! (GPRIME returned, MONT and FV_MOM6 branched above).
-            do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-               local(p_centre_left, p_centre_right, rho_face, z_correction)
-               p_centre_right = 0.5_wp*(pgf%p_edge%data(i, j, k) + pgf%p_edge%data(i, j, k + 1))
-               p_centre_left = 0.5_wp*(pgf%p_edge%data(i - 1, j, k) + pgf%p_edge%data(i - 1, j, k + 1))
-               rho_face = 0.5_wp*(ms%rho_layer(i - 1, j, k) + ms%rho_layer(i, j, k))
-               z_correction = GRAVITY*rho_face* &
-                              (pgf%z_centre%data(i, j, k) - pgf%z_centre%data(i - 1, j, k))*metrics%idxCu(i, j)
-               pgf%dpdx_face%data(i, j, k) = -inv_rho0*( &
-                                             (p_centre_right - p_centre_left)*metrics%idxCu(i, j) + z_correction)
-            end do
+            call pgf_lite_faces_impl(nx, ny, nz, inv_rho0, pgf%p_edge%data, ms%rho_layer, &
+                                     pgf%z_centre%data, metrics%idxCu, metrics%idyCv, &
+                                     pgf%dpdx_face%data, pgf%dpdy_face%data)
          end if
-         do concurrent(k=1:nz, j=1:ny)
-            pgf%dpdx_face%data(1, j, k) = 0.0_wp
-            pgf%dpdx_face%data(nx + 1, j, k) = 0.0_wp
-         end do
-
-         ! ---- Pass 3: north-face acceleration ----
-         ! `idyCv(i,j)` replaces the scalar `inv_dy` (D4).
-         if (pgf%variant == OPGF_VARIANT_FV_WRIGHT) then
-            do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-               local(p_centre_below, p_centre_above, rho_face, z_correction)
-               p_centre_above = 0.5_wp*(pgf%p_edge%data(i, j, k) + pgf%p_edge%data(i, j, k + 1))
-               p_centre_below = 0.5_wp*(pgf%p_edge%data(i, j - 1, k) + pgf%p_edge%data(i, j - 1, k + 1))
-               rho_face = 0.5_wp*(pgf%rho_insitu%data(i, j - 1, k) + pgf%rho_insitu%data(i, j, k))
-               z_correction = GRAVITY*rho_face* &
-                              (pgf%z_centre%data(i, j, k) - pgf%z_centre%data(i, j - 1, k))*metrics%idyCv(i, j)
-               pgf%dpdy_face%data(i, j, k) = -inv_rho0*( &
-                                             (p_centre_above - p_centre_below)*metrics%idyCv(i, j) + z_correction)
-            end do
-         else
-            ! FV_LITE — see the Pass-2 comment.
-            do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-               local(p_centre_below, p_centre_above, rho_face, z_correction)
-               p_centre_above = 0.5_wp*(pgf%p_edge%data(i, j, k) + pgf%p_edge%data(i, j, k + 1))
-               p_centre_below = 0.5_wp*(pgf%p_edge%data(i, j - 1, k) + pgf%p_edge%data(i, j - 1, k + 1))
-               rho_face = 0.5_wp*(ms%rho_layer(i, j - 1, k) + ms%rho_layer(i, j, k))
-               z_correction = GRAVITY*rho_face* &
-                              (pgf%z_centre%data(i, j, k) - pgf%z_centre%data(i, j - 1, k))*metrics%idyCv(i, j)
-               pgf%dpdy_face%data(i, j, k) = -inv_rho0*( &
-                                             (p_centre_above - p_centre_below)*metrics%idyCv(i, j) + z_correction)
-            end do
-         end if
-         do concurrent(k=1:nz, i=1:nx)
-            pgf%dpdy_face%data(i, 1, k) = 0.0_wp
-            pgf%dpdy_face%data(i, ny + 1, k) = 0.0_wp
-         end do
       end if
 
       ! ---- Pass 4: grounded-layer gate (VCOORD_LAGRANGIAN only) ----
@@ -875,26 +739,8 @@ contains
       ! one side. Separate guarded pass, so gate-off issues no extra load.
       if (pgf%skip_nonoverlap) then
          vtol = pgf%nonoverlap_vanish_tol
-         do concurrent(k=1:nz, j=1:ny, i=2:nx)
-            if (min(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k)) <= vtol) then
-               if (min(pgf%z_centre%data(i - 1, j, k) + 0.5_wp*ms%h_layer(i - 1, j, k), &
-                       pgf%z_centre%data(i, j, k) + 0.5_wp*ms%h_layer(i, j, k)) <= &
-                   max(pgf%z_centre%data(i - 1, j, k) - 0.5_wp*ms%h_layer(i - 1, j, k), &
-                       pgf%z_centre%data(i, j, k) - 0.5_wp*ms%h_layer(i, j, k))) then
-                  pgf%dpdx_face%data(i, j, k) = 0.0_wp
-               end if
-            end if
-         end do
-         do concurrent(k=1:nz, j=2:ny, i=1:nx)
-            if (min(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k)) <= vtol) then
-               if (min(pgf%z_centre%data(i, j - 1, k) + 0.5_wp*ms%h_layer(i, j - 1, k), &
-                       pgf%z_centre%data(i, j, k) + 0.5_wp*ms%h_layer(i, j, k)) <= &
-                   max(pgf%z_centre%data(i, j - 1, k) - 0.5_wp*ms%h_layer(i, j - 1, k), &
-                       pgf%z_centre%data(i, j, k) - 0.5_wp*ms%h_layer(i, j, k))) then
-                  pgf%dpdy_face%data(i, j, k) = 0.0_wp
-               end if
-            end if
-         end do
+         call pgf_gate_impl(nx, ny, nz, vtol, ms%h_layer, pgf%z_centre%data, pgf%dpdx_face%data, &
+                            pgf%dpdy_face%data)
       end if
    end subroutine ocean_pressure_force_compute
 
@@ -910,7 +756,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       logical, intent(in), optional :: no_wait
-      integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
+      integer :: nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: lwait
 
       lwait = .true.
@@ -922,20 +768,302 @@ contains
       ny_face = size(ms%v_face_y_layer, 2)
       nz = ms%nz_ml
 
-      !$acc kernels async(1)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + &
-                                      dt*pgf%dpdx_face%data(i, j, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + &
-                                      dt*pgf%dpdy_face%data(i, j, k)
-      end do
-      !$acc end kernels
+      call pgf_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, pgf%dpdx_face%data, &
+                          pgf%dpdy_face%data, ms%u_face_x_layer, ms%v_face_y_layer)
       if (lwait) then
          !$acc wait(1)
       end if
    end subroutine ocean_pressure_force_apply
+
+   pure subroutine pgf_z_centre_impl(nx, ny, nz, h_layer, z_centre)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): Pass 1b.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: z_centre(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: z_running
+
+      do concurrent(j=1:ny, i=1:nx) local(z_running)
+         z_running = 0.0_wp
+         do k = nz, 1, -1
+            z_centre(i, j, k) = z_running - 0.5_wp*h_layer(i, j, k)
+            z_running = z_running - h_layer(i, j, k)
+         end do
+      end do
+   end subroutine pgf_z_centre_impl
+
+   pure subroutine pgf_mont_impl(nx, ny, nz, g_over_rho0, h_layer, rho_layer, idxCu, idyCv, z_centre, mont_M, &
+                                 dpdx_face, dpdy_face)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): MONT Passes M1-M3.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: g_over_rho0
+      real(wp), intent(in) :: h_layer(nx, ny, nz), rho_layer(nx, ny, nz)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1), z_centre(nx, ny, nz)
+      real(wp), intent(inout) :: mont_M(nx, ny, nz)
+      real(wp), intent(inout) :: dpdx_face(nx + 1, ny, nz), dpdy_face(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: h_l, h_r, e_l, e_r, z_eff, drho_star
+
+      ! ---- Pass M1: Montgomery potential per column -------------------
+      ! Seeded at the free surface: `e_edge(nz+1) = 0` (z_centre is
+      ! surface-relative) and the surface pressure is zero, so
+      ! `M(nz) = p/rho0 + rho_star(nz)*e_edge(nz+1)` is identically zero
+      ! in EVERY column.  That is not a loss: the barotropic `-g*grad(eta)`
+      ! it would otherwise carry is the BT substep's job, and adding it
+      ! here would double-count it.  Accumulated straight into the array
+      ! (no `local` reassigned in the k-loop), mirroring the Pass-1
+      ! pressure sweep.
+      do concurrent(j=1:ny, i=1:nx)
+         mont_M(i, j, nz) = 0.0_wp
+         do k = nz - 1, 1, -1
+            ! `e_edge(k+1)` — the interface SHARED by layers k and k+1,
+            ! i.e. the TOP of layer k — is where `p` and `z` agree between
+            ! the two layers, so the whole jump in M is the jump in
+            ! rho_star.  Recovered from the layer-k centre.
+            mont_M(i, j, k) = mont_M(i, j, k + 1) + &
+                                       g_over_rho0*(rho_layer(i, j, k) - &
+                                                    rho_layer(i, j, k + 1))* &
+                                       (z_centre(i, j, k) + &
+                                        0.5_wp*h_layer(i, j, k))
+         end do
+      end do
+
+      ! ---- Pass M2: east-face acceleration ----------------------------
+      ! `-dM/dx` plus the horizontal-density term `+ z_eff * d(rho_star)/dx`.
+      ! `z_eff` is the thickness-weighted height at which `M`'s two
+      ! column anchors are reconciled; on aligned columns (h_L == h_R) it
+      ! is exactly the mean layer centre and the pair reduces
+      ! ALGEBRAICALLY to FV_LITE.  `H_DIV_EPS` is pure 1/0 armour for a
+      ! face between two fully-vanished layers (numerator is then zero
+      ! too, so the face value is a clean zero).
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
+         local(h_l, h_r, e_l, e_r, z_eff, drho_star)
+         h_l = h_layer(i - 1, j, k)
+         h_r = h_layer(i, j, k)
+         e_l = z_centre(i - 1, j, k) + 0.5_wp*h_l
+         e_r = z_centre(i, j, k) + 0.5_wp*h_r
+         z_eff = (e_l*h_r + e_r*h_l - h_l*h_r)/(h_l + h_r + H_DIV_EPS)
+         drho_star = g_over_rho0*(rho_layer(i, j, k) - rho_layer(i - 1, j, k))
+         dpdx_face(i, j, k) = &
+            (-(mont_M(i, j, k) - mont_M(i - 1, j, k)) &
+             + drho_star*z_eff)*idxCu(i, j)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         dpdx_face(1, j, k) = 0.0_wp
+         dpdx_face(nx + 1, j, k) = 0.0_wp
+      end do
+
+      ! ---- Pass M3: north-face acceleration ---------------------------
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
+         local(h_l, h_r, e_l, e_r, z_eff, drho_star)
+         h_l = h_layer(i, j - 1, k)
+         h_r = h_layer(i, j, k)
+         e_l = z_centre(i, j - 1, k) + 0.5_wp*h_l
+         e_r = z_centre(i, j, k) + 0.5_wp*h_r
+         z_eff = (e_l*h_r + e_r*h_l - h_l*h_r)/(h_l + h_r + H_DIV_EPS)
+         drho_star = g_over_rho0*(rho_layer(i, j, k) - rho_layer(i, j - 1, k))
+         dpdy_face(i, j, k) = &
+            (-(mont_M(i, j, k) - mont_M(i, j - 1, k)) &
+             + drho_star*z_eff)*idyCv(i, j)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         dpdy_face(i, 1, k) = 0.0_wp
+         dpdy_face(i, ny + 1, k) = 0.0_wp
+      end do
+   end subroutine pgf_mont_impl
+
+   pure subroutine pgf_p_edge_rho_impl(nx, ny, nz, h_layer, rho_layer, p_edge, rho_insitu)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): FV_WRIGHT Pass 1 without S, T.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz), rho_layer(nx, ny, nz)
+      real(wp), intent(inout) :: p_edge(nx, ny, nz + 1), rho_insitu(nx, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(j=1:ny, i=1:nx)
+         p_edge(i, j, nz + 1) = 0.0_wp
+         do k = nz, 1, -1
+            p_edge(i, j, k) = p_edge(i, j, k + 1) + &
+                                       GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
+            rho_insitu(i, j, k) = rho_layer(i, j, k)
+         end do
+      end do
+   end subroutine pgf_p_edge_rho_impl
+
+   pure subroutine pgf_p_edge_impl(nx, ny, nz, h_layer, rho_layer, p_edge)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): FV_LITE Pass 1.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz), rho_layer(nx, ny, nz)
+      real(wp), intent(inout) :: p_edge(nx, ny, nz + 1)
+      integer :: i, j, k
+
+      do concurrent(j=1:ny, i=1:nx)
+         p_edge(i, j, nz + 1) = 0.0_wp
+         do k = nz, 1, -1
+            p_edge(i, j, k) = p_edge(i, j, k + 1) + &
+                                       GRAVITY*rho_layer(i, j, k)*h_layer(i, j, k)
+         end do
+      end do
+   end subroutine pgf_p_edge_impl
+
+   pure subroutine pgf_wright_faces_impl(nx, ny, nz, inv_rho0, p_edge, rho_insitu, z_centre, idxCu, idyCv, &
+                                         dpdx_face, dpdy_face)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): FV_WRIGHT Passes 2-3.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: inv_rho0
+      real(wp), intent(in) :: p_edge(nx, ny, nz + 1), rho_insitu(nx, ny, nz), z_centre(nx, ny, nz)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1)
+      real(wp), intent(inout) :: dpdx_face(nx + 1, ny, nz), dpdy_face(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: p_centre_left, p_centre_right, p_centre_below, p_centre_above
+      real(wp) :: rho_face, z_correction
+
+      ! ---- Pass 2: east-face acceleration ----
+      ! `idxCu(i,j)` replaces the scalar `inv_dx` (D4) — bit-identical on
+      ! uniform Cartesian.
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
+         local(p_centre_left, p_centre_right, rho_face, z_correction)
+         p_centre_right = 0.5_wp*(p_edge(i, j, k) + p_edge(i, j, k + 1))
+         p_centre_left = 0.5_wp*(p_edge(i - 1, j, k) + p_edge(i - 1, j, k + 1))
+         rho_face = 0.5_wp*(rho_insitu(i - 1, j, k) + rho_insitu(i, j, k))
+         z_correction = GRAVITY*rho_face* &
+                        (z_centre(i, j, k) - z_centre(i - 1, j, k))*idxCu(i, j)
+         dpdx_face(i, j, k) = -inv_rho0*( &
+                                       (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         dpdx_face(1, j, k) = 0.0_wp
+         dpdx_face(nx + 1, j, k) = 0.0_wp
+      end do
+
+      ! ---- Pass 3: north-face acceleration ----
+      ! `idyCv(i,j)` replaces the scalar `inv_dy` (D4).
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
+         local(p_centre_below, p_centre_above, rho_face, z_correction)
+         p_centre_above = 0.5_wp*(p_edge(i, j, k) + p_edge(i, j, k + 1))
+         p_centre_below = 0.5_wp*(p_edge(i, j - 1, k) + p_edge(i, j - 1, k + 1))
+         rho_face = 0.5_wp*(rho_insitu(i, j - 1, k) + rho_insitu(i, j, k))
+         z_correction = GRAVITY*rho_face* &
+                        (z_centre(i, j, k) - z_centre(i, j - 1, k))*idyCv(i, j)
+         dpdy_face(i, j, k) = -inv_rho0*( &
+                                       (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         dpdy_face(i, 1, k) = 0.0_wp
+         dpdy_face(i, ny + 1, k) = 0.0_wp
+      end do
+   end subroutine pgf_wright_faces_impl
+
+   pure subroutine pgf_lite_faces_impl(nx, ny, nz, inv_rho0, p_edge, rho_layer, z_centre, idxCu, idyCv, &
+                                       dpdx_face, dpdy_face)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): FV_LITE Passes 2-3.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: inv_rho0
+      real(wp), intent(in) :: p_edge(nx, ny, nz + 1), rho_layer(nx, ny, nz), z_centre(nx, ny, nz)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1)
+      real(wp), intent(inout) :: dpdx_face(nx + 1, ny, nz), dpdy_face(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: p_centre_left, p_centre_right, p_centre_below, p_centre_above
+      real(wp) :: rho_face, z_correction
+
+      ! ---- Pass 2: east-face acceleration ----
+      ! `idxCu(i,j)` replaces the scalar `inv_dx` (D4) — bit-identical on
+      ! uniform Cartesian.
+      ! FV_LITE — the only variant that still reaches this pass
+      ! (GPRIME returned, MONT and FV_MOM6 branched above).
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
+         local(p_centre_left, p_centre_right, rho_face, z_correction)
+         p_centre_right = 0.5_wp*(p_edge(i, j, k) + p_edge(i, j, k + 1))
+         p_centre_left = 0.5_wp*(p_edge(i - 1, j, k) + p_edge(i - 1, j, k + 1))
+         rho_face = 0.5_wp*(rho_layer(i - 1, j, k) + rho_layer(i, j, k))
+         z_correction = GRAVITY*rho_face* &
+                        (z_centre(i, j, k) - z_centre(i - 1, j, k))*idxCu(i, j)
+         dpdx_face(i, j, k) = -inv_rho0*( &
+                                       (p_centre_right - p_centre_left)*idxCu(i, j) + z_correction)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         dpdx_face(1, j, k) = 0.0_wp
+         dpdx_face(nx + 1, j, k) = 0.0_wp
+      end do
+
+      ! ---- Pass 3: north-face acceleration ----
+      ! `idyCv(i,j)` replaces the scalar `inv_dy` (D4).
+      ! FV_LITE — see the Pass-2 comment.
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
+         local(p_centre_below, p_centre_above, rho_face, z_correction)
+         p_centre_above = 0.5_wp*(p_edge(i, j, k) + p_edge(i, j, k + 1))
+         p_centre_below = 0.5_wp*(p_edge(i, j - 1, k) + p_edge(i, j - 1, k + 1))
+         rho_face = 0.5_wp*(rho_layer(i, j - 1, k) + rho_layer(i, j, k))
+         z_correction = GRAVITY*rho_face* &
+                        (z_centre(i, j, k) - z_centre(i, j - 1, k))*idyCv(i, j)
+         dpdy_face(i, j, k) = -inv_rho0*( &
+                                       (p_centre_above - p_centre_below)*idyCv(i, j) + z_correction)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         dpdy_face(i, 1, k) = 0.0_wp
+         dpdy_face(i, ny + 1, k) = 0.0_wp
+      end do
+   end subroutine pgf_lite_faces_impl
+
+   pure subroutine pgf_gate_impl(nx, ny, nz, vtol, h_layer, z_centre, dpdx_face, dpdy_face)
+      !! Flat explicit-shape impl of `ocean_pressure_force_compute` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): Pass 4 grounded-layer gate.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: vtol
+      real(wp), intent(in) :: h_layer(nx, ny, nz), z_centre(nx, ny, nz)
+      real(wp), intent(inout) :: dpdx_face(nx + 1, ny, nz), dpdy_face(nx, ny + 1, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=2:nx)
+         if (min(h_layer(i - 1, j, k), h_layer(i, j, k)) <= vtol) then
+            if (min(z_centre(i - 1, j, k) + 0.5_wp*h_layer(i - 1, j, k), &
+                    z_centre(i, j, k) + 0.5_wp*h_layer(i, j, k)) <= &
+                max(z_centre(i - 1, j, k) - 0.5_wp*h_layer(i - 1, j, k), &
+                    z_centre(i, j, k) - 0.5_wp*h_layer(i, j, k))) then
+               dpdx_face(i, j, k) = 0.0_wp
+            end if
+         end if
+      end do
+      do concurrent(k=1:nz, j=2:ny, i=1:nx)
+         if (min(h_layer(i, j - 1, k), h_layer(i, j, k)) <= vtol) then
+            if (min(z_centre(i, j - 1, k) + 0.5_wp*h_layer(i, j - 1, k), &
+                    z_centre(i, j, k) + 0.5_wp*h_layer(i, j, k)) <= &
+                max(z_centre(i, j - 1, k) - 0.5_wp*h_layer(i, j - 1, k), &
+                    z_centre(i, j, k) - 0.5_wp*h_layer(i, j, k))) then
+               dpdy_face(i, j, k) = 0.0_wp
+            end if
+         end if
+      end do
+   end subroutine pgf_gate_impl
+
+   subroutine pgf_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, dpdx_face, dpdy_face, &
+                             u_face_x_layer, v_face_y_layer)
+      !! Flat explicit-shape impl of `ocean_pressure_force_apply` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components). Launches on OpenACC
+      !! queue 1 without waiting (the shim waits); not `pure` (async directive).
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: dpdx_face(nx_face, ny_uface, nz), dpdy_face(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + &
+                                      dt*dpdx_face(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + &
+                                      dt*dpdy_face(i, j, k)
+      end do
+      !$acc end kernels
+   end subroutine pgf_apply_impl
 
    pure subroutine compute_gprime_impl(h_layer, b, dpdx_face, dpdy_face, &
                                        gfs, gint, idxCu, idyCv, nx, ny, nz)

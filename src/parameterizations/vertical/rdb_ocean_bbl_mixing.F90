@@ -575,12 +575,21 @@ contains
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets `kd_int`.
 
+      call bbl_merge_kt_impl(nx, ny, nzp1, this%kd_int, kt)
+   end subroutine bbl_mixing_merge_into_kt
+
+   pure subroutine bbl_merge_kt_impl(nx, ny, nzp1, kd_int, kt)
+      !! Flat explicit-shape impl of `bbl_mixing_merge_into_kt` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
       integer :: i, j, k
 
       do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         kt(i, j, k) = kt(i, j, k) + this%kd_int(i, j, k)
+         kt(i, j, k) = kt(i, j, k) + kd_int(i, j, k)
       end do
-   end subroutine bbl_mixing_merge_into_kt
+   end subroutine bbl_merge_kt_impl
 
 #include "rdb_vanished_layer.inc"
 

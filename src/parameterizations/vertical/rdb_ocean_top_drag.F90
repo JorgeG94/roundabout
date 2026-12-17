@@ -558,7 +558,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       logical, intent(in), optional :: no_wait
-      integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
+      integer :: nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: lwait
 
       if (.not. this%enable) return
@@ -572,20 +572,34 @@ contains
       ny_face = size(ms%v_face_y_layer, 2)
       nz = ms%nz_ml
 
-      !$acc kernels async(1)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + &
-                                      dt*this%du_drag%data(i, j, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + &
-                                      dt*this%dv_drag%data(i, j, k)
-      end do
-      !$acc end kernels
+      call tdrag_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, ms%u_face_x_layer, &
+                            ms%v_face_y_layer, this%du_drag%data, this%dv_drag%data)
       if (lwait) then
          !$acc wait(1)
       end if
    end subroutine ocean_top_drag_apply_tendencies
+
+   subroutine tdrag_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, u, v, du_drag, dv_drag)
+      !! Flat explicit-shape impl of `ocean_top_drag_apply_tendencies` (ifx re-maps a parent
+      !! object on every launch of a loop indexing its components).  Launches on OpenACC queue 1
+      !! without waiting; the shim waits.  Not `pure` (async directive).
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(inout) :: u(nx_face, ny_uface, nz), v(nx_vface, ny_face, nz)
+      real(wp), intent(in) :: du_drag(nx_face, ny_uface, nz), dv_drag(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u(i, j, k) = u(i, j, k) + &
+                                      dt*du_drag(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v(i, j, k) = v(i, j, k) + &
+                                      dt*dv_drag(i, j, k)
+      end do
+      !$acc end kernels
+   end subroutine tdrag_apply_impl
 
    ! ======================================================================
    ! Parsing + accounting
