@@ -346,6 +346,8 @@ set(KERNEL_SOURCES
     # WOMBATlite sinking (coupled into the vertical diffusion), sediment,
     # burial.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_sink.F90
+    # WOMBATlite air-sea CO2 / O2 exchange.
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_gasex.F90
     # Column remap kernel + the ocean-side orchestrator that wires it across the
     # tracer registry — both live under ALE/ since they're vcoord machinery, not
     # split-RK2-specific.

@@ -855,13 +855,18 @@ Prognostic-tracer registry switches.
 
 ### [ocean.wombatlite]
 
-WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step.
+WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, sinking and air-sea gas exchange.
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Register the 13 WOMBAT-lite tracers |
-| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (no gas exchange or external inputs yet; sinking and the sediment come with `sinking`). Needs enable, split_scheme = pred_corr and the q_sw shortwave component |
+| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (sinking and the sediment come with `sinking`, air-sea gas exchange with `gas_exchange`). Needs enable, split_scheme = pred_corr and the q_sw shortwave component |
 | `sinking` | `false` |  | Sink detritus, detrital iron and CaCO3 (speeds from surface phytoplankton, CaCO3 ballast and depth), coupled into the implicit vertical diffusion, with the sediment pools, their bottom fluxes and burial. Needs sources |
+| `gas_exchange` | `false` |  | Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, sea-level pressure) |
+| `xco2` | `2.843e-4` | mol mol-1 | Atmospheric CO2 mole fraction (constant; gas_exchange) |
+| `xo2` | `0.21` | mol mol-1 | Atmospheric O2 mole fraction (constant; gas_exchange) |
+| `pa_per_atm` | `101325.0` | Pa atm-1 | Pa per atmosphere for the sea-level pressure (gas_exchange): 101325 = standard atmosphere; 102500 reproduces the WOMBAT-lite reference / OM3 factor 9.7561e-6 |
+| `wind_const` | `-1.0` | m s-1 | TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; negative = off (wind from the bulk forcing) |
 | `do_burial` | `true` |  | Permanently bury part of what reaches the sediment (Dunne et al. 2007) |
 | `do_benthic_denitrification` | `true` |  | Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012) |
 | `bottom_thickness` | `0.1` | m | Thickness of the bottom water the sediment sees (mean of the lowest metres) |

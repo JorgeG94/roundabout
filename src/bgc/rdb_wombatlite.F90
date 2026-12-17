@@ -3,28 +3,28 @@ module rdb_wombatlite
    !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description)
    !! as passive tracers and seeds them. Same contract and call sites as the pseudo-salt and load
    !! tracers (`docs/howto/add_passive_tracer.md`): register after `multilayer%init` and before
-   !! `ocean_bc_state_init` sizes `bc%n_tracers` (so the OBC reservoirs and the batched drain, halo
-   !! and Redi paths see them), seed after the last write to the salinity / temperature initial
-   !! condition and before `enter_data`.
+   !! `ocean_bc_state_init` sizes `bc%n_tracers`, seed after the last write to the salinity /
+   !! temperature initial condition and before `enter_data`. With `sources` off there is no source
+   !! term: a copy of salinity as the initial condition stays bitwise equal to salinity through
+   !! advection, remap and diffusion (`tests/test_ocean_wombatlite_registry.F90`). They ride the
+   !! registry, so they are checkpointed automatically; they are NOT in the budget ledger
+   !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them.
    !!
-   !! With `[ocean.wombatlite] sources` off there is no source term: with a copy of salinity as the
-   !! initial condition each tracer must stay bitwise equal to salinity through advection, the ALE
-   !! remap, vertical and lateral diffusion (`tests/test_ocean_wombatlite_registry.F90`). Because
-   !! they ride the registry they are checkpointed automatically; they are NOT in the budget ledger
-   !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them (the
-   !! biogeochemistry targets the EPBL configuration).
-   !!
-   !! `ocean_wombatlite_source` is the source-minus-sink step (no gas exchange or external inputs yet),
-   !! called by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with `dt = therm_dt`:
-   !! from `apply_deferred_thermo` (after the ideal-age source) when the thermo applies are deferred, else
-   !! from the `pred_corr` corrector stage (`ssp_rk2` and the unsplit solver are refused at configure). In
-   !! order: light sweep and carbonate system from the START-of-step pools, `nint(dt/dt_npzd)` ecosystem
-   !! sub-steps with both held fixed, dFe floor. `sinking`: see `rdb_wombatlite_sink`.
-   !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the
-   !! source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
-   !! Manizza et al., 2005) of `sf%sw_net` where the reference sums its bands below 710 nm; the
-   !! boundary-layer depth is `epbl%mld`, else the KPP depth, else 0. Adapted from WOMBAT-lite (Buchanan et al.,
-   !! CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! `ocean_wombatlite_source` is the source-minus-sink step, called by `rdb_ocean_dyn` EXACTLY ONCE
+   !! per thermo interval with `dt = therm_dt`: from `apply_deferred_thermo` (after the ideal-age source)
+   !! when the thermo applies are deferred, else from the `pred_corr` corrector stage (`ssp_rk2` and the
+   !! unsplit solver are refused). In order: light sweep and carbonate system from the START-of-step
+   !! pools, the air-sea gas fluxes from the same surface state (`gas_exchange`), `nint(dt/dt_npzd)`
+   !! ecosystem sub-steps with both held fixed, dFe floor, sinking speeds and sediment (`sinking`), and
+   !! last the gas deposit into the first live layer. Law, timing, interval-mean inputs and the parity differences
+   !! (thin-layer cap, pressure and O2 constants): `rdb_wombatlite_gasex`; its wind, ice and pressure:
+   !! `ocean_wombatlite_gas_inputs` (needs the NetCDF build, which has the bulk forcing; without it only the
+   !! test-only constant wind exists). Differences from the reference (OM3): dead layers
+   !! are not computed; the source sees the thicknesses AFTER the fresh-water mass step; visible PAR is
+   !! `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`,
+   !! else the KPP depth, else 0. Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI
+   !! GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
@@ -32,15 +32,25 @@ module rdb_wombatlite
    use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
                                    WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
                                    WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
+   use rdb_wombatlite_gasex, only: wl_gasex_flux_impl, wl_gasex_deposit_impl, wl_gasex_count_nonfinite, &
+                                   wl_gasex_count_capped, wl_gasex_accumulate_impl, wl_gasex_effective_impl
+#ifndef RDB_NO_NETCDF
+   use rdb_wombatlite_gasex, only: wl_gasex_inputs_impl
+#endif
    use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
    use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
    use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
    use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+#ifndef RDB_NO_NETCDF
+   use rdb_atm_state, only: atm_state_t
+   use rdb_ocean_bulk_forcing, only: bulk_forcing_t
+#endif
    use rdb_wombatlite_sink, only: wl_sink_speed_impl, wl_sink_solve_impl, wl_sed_remin_impl, wl_bury_impl, &
                                   wl_sink_kd_fill_impl, wl_sed_count_failed
    use rdb_ocean_vmix, only: ocean_vmix_t
-   use rdb_halo, only: halo_allreduce_max
+   use rdb_halo, only: halo_allreduce_max, halo_allreduce_sum_i8
    use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_profiler, only: profiler_start, profiler_stop
    use pic_logger, only: global_logger
@@ -53,6 +63,10 @@ module rdb_wombatlite
    public :: wombatlite_uniform_values
    public :: ocean_wombatlite_source
    public :: ocean_wombatlite_sink
+#ifndef RDB_NO_NETCDF
+   public :: ocean_wombatlite_gas_inputs
+#endif
+   public :: ocean_wombatlite_gas_accumulate
    public :: SIL_SURF
 
    real(wp), parameter :: SIL_SURF = 35.0e-3_wp/1035.0_wp
@@ -176,6 +190,8 @@ contains
       type(ocean_vmix_t), intent(in), optional :: vmix
       integer :: nx, ny, nz, nsub, nfail, it, itemp, isal, ng
       real(wp) :: nfail_glob
+      integer(int64) :: ncap_glob
+      character(len=160) :: cap_msg
       logical :: have_sw, have_hbl_epbl, have_hbl_kpp
       real(wp) :: dtsb
       ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
@@ -237,6 +253,48 @@ contains
          error stop "ocean_wombatlite_source: carbonate solve failed"
       end if
 
+      ! Air-sea fluxes from the same START-of-call surface state (before the ecosystem changes it); the
+      ! deposit is at the end of the call. A non-finite flux (failed solve, bad wind / ice / pressure) stops EVERY rank.
+      if (wl%gas_exchange) then
+         if (.not. allocated(wl%stf_dic)) then
+            call error_ring_push("ocean_wombatlite_source: gas exchange on but its work fields are missing")
+            error stop "ocean_wombatlite_source: gas exchange on but its work fields are missing"
+         end if
+         ! No step of this window was accumulated (no per-step refresh in this build): the current inputs are the window.
+         if (wl%gx_n_acc <= 0.0_wp) call ocean_wombatlite_gas_accumulate(grid, wl, dt)
+         call wl_gasex_effective_impl(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%gx_acc_wo, &
+                                      wl%gx_acc_wop, wl%gx_u10sq, wl%gx_openw, wl%gx_patm)
+         call wl_gasex_flux_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, dt, &
+                                 wl%p%Rho_0, wl%xco2, wl%xo2, wl%convert_ts, SIL_SURF, ms%h_layer, ms%k_top, wl%zw, &
+                                 ms%tracers(itemp)%c, ms%tracers(isal)%c, ms%tracers(wl%idx(WL_NO3))%c, &
+                                 ms%tracers(wl%idx(WL_DIC))%c, ms%tracers(wl%idx(WL_ALK))%c, &
+                                 ms%tracers(wl%idx(WL_O2))%c, wl%gx_u10sq, wl%gx_openw, wl%gx_patm, wl%hbl, &
+                                 wl%stf_dic, wl%stf_o2, wl%kw_co2, wl%kw_o2, wl%gx_capped)
+         ! The window is consumed: open the next one.
+         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%gx_acc_wo)
+         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%gx_acc_wop)
+         wl%gx_t_acc = 0.0_wp
+         wl%gx_n_acc = 0.0_wp
+         call wl_gasex_count_nonfinite(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, &
+                                       wl%stf_dic, wl%stf_o2, nfail)
+         call halo_allreduce_max(real(nfail, wp), nfail_glob)
+         if (nfail_glob > 0.0_wp) then
+            call error_ring_push("ocean_wombatlite_source: non-finite air-sea gas flux")
+            call global_logger%error("ocean_wombatlite_source: the air-sea CO2 or O2 flux is not finite in at "// &
+                                     "least one cell (failed surface carbonate solve, or a non-finite wind, "// &
+                                     "ice or pressure input)")
+            error stop "ocean_wombatlite_source: non-finite air-sea gas flux"
+         end if
+         call wl_gasex_count_capped(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%gx_capped, nfail)
+         call halo_allreduce_sum_i8(int(nfail, int64), ncap_glob)
+         if (ncap_glob > 0_int64) then
+            wl%n_capped = wl%n_capped + ncap_glob
+            write (cap_msg, "(a,i0,a,i0,a)") "WOMBATlite: gas exchange: the thin-layer cap limited the piston velocity in ", &
+               ncap_glob, " cell(s) this call (", wl%n_capped, " cell-calls so far)"
+            call global_logger%info(trim(cap_msg))
+         end if
+      end if
+
       ! Ecosystem sub-steps, then the dissolved-iron floor.
       it = wl%idx(WL_NO3)
       call wl_eco_impl(nx, ny, nz, wl%p, dtsb, nsub, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
@@ -274,8 +332,68 @@ contains
             error stop "ocean_wombatlite_source: sediment carbonate solve failed"
          end if
       end if
+      ! Gas exchange deposit: after the whole source step (as the reference applies the surface flux after its source
+      ! call), into the first live layer, before the implicit vertical solve.
+      if (wl%gas_exchange) then
+         call wl_gasex_deposit_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, dt, wl%p%Rho_0, &
+                                    ms%h_layer, ms%k_top, wl%stf_dic, wl%stf_o2, ms%tracers(wl%idx(WL_DIC))%c, &
+                                    ms%tracers(wl%idx(WL_O2))%c)
+      end if
       call profiler_stop("ocean_wombatlite_source")
    end subroutine ocean_wombatlite_source
+
+   subroutine ocean_wombatlite_gas_accumulate(grid, wl, dt)
+      !! Fold the current gas-exchange inputs (`gx_u10sq`, `gx_openw`, `gx_patm`) into the window means over the owned
+      !! cells (`rdb_wombatlite_gasex :: wl_gasex_accumulate_impl`, `w = dt/(t_acc + dt)`, with `dt` the length of
+      !! this step), then advance the window counters. Called every outer step by `ocean_wombatlite_gas_inputs`, and by
+      !! the source call itself when no step of its window was accumulated. No-op unless `gas_exchange`.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      integer :: ng
+      real(wp) :: w
+
+      if (.not. wl%gas_exchange) return
+      if (.not. allocated(wl%gx_acc_wo)) return
+      ng = grid%nghost
+      w = dt/(wl%gx_t_acc + dt)
+      call wl_gasex_accumulate_impl(grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, ng + 1, &
+                                    ng + grid%ny_phys, w, wl%gx_u10sq, wl%gx_openw, wl%gx_patm, wl%gx_acc_wo, &
+                                    wl%gx_acc_wop)
+      wl%gx_t_acc = wl%gx_t_acc + dt
+      wl%gx_n_acc = wl%gx_n_acc + 1.0_wp
+   end subroutine ocean_wombatlite_gas_accumulate
+
+#ifndef RDB_NO_NETCDF
+   subroutine ocean_wombatlite_gas_inputs(grid, metrics, atm, ms, bulk, wl, dt)
+      !! Refresh the three inputs of the gas exchange from the prescribed atmosphere and the bulk forcing, once per
+      !! outer step right after `bulk_forcing_apply`, and fold them into the window means the source call uses (at
+      !! `dt_therm_ratio > 1` the mean over the steps of the thermo interval, as OM3 couples): squared 10 m wind speed
+      !! (relative to the surface current when `[ocean.atm_forcing] wind_relative`, as the bulk formulae), the
+      !! open-water fraction `bulk%open_water` (the ice fraction every other ocean consumer uses, set by the sea-ice
+      !! slot when `[ocean.ice] enable`, else 1) and the sea-level pressure in atm. Owned cells only. `dt` is the outer
+      !! step. No-op unless `gas_exchange`. In the constant-wind test mode (`wind_const >= 0`) the inputs stay at their
+      !! allocation values but are still folded into the window, so that path exercises the same state.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_metrics_t), intent(in) :: metrics
+      type(atm_state_t), intent(in) :: atm
+      type(multilayer_state_t), intent(in) :: ms
+      type(bulk_forcing_t), intent(in) :: bulk
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(in) :: dt
+      ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
+
+      if (.not. wl%gas_exchange) return
+      if (wl%wind_const < 0.0_wp) then
+         if (.not. (bulk%enable .and. atm%enable)) return
+         call wl_gasex_inputs_impl(grid%nx_total, grid%ny_total, grid%nghost, grid%nx_phys, grid%ny_phys, ms%nz_ml, &
+                                   bulk%cfg_atm%wind_relative, metrics%wet_T, metrics%angle_dx, atm%uas, atm%vas, &
+                                   atm%psl, bulk%open_water, ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer, &
+                                   ms%k_top, wl%pa_per_atm, wl%gx_u10sq, wl%gx_openw, wl%gx_patm)
+      end if
+      call ocean_wombatlite_gas_accumulate(grid, wl, dt)
+   end subroutine ocean_wombatlite_gas_inputs
+#endif
 
    subroutine ocean_wombatlite_sink(grid, ms, wl, dt, vd, vmix)
       !! The coupled sinking solve and the burial step of one thermo interval, called right after

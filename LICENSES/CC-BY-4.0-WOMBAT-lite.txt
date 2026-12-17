@@ -14,6 +14,8 @@ Licence:        Creative Commons Attribution 4.0 International (CC BY 4.0), as d
                 https://creativecommons.org/licenses/by/4.0/legalcode
 
 Where it is used. src/bgc/rdb_wombatlite_eco.F90, rdb_wombatlite_light.F90,
+rdb_wombatlite_gasex.F90 (which tracers take the air-sea flux, `csurf = c * Rho_0`, `alpha` from the
+carbonate solve, the O2 solubility per atm of O2 and the timing; the gas-exchange law is published science),
 rdb_wombatlite_chl_table.F90 (the chlorophyll attenuation table, rounded as the reference
 rounds it), and the parameter values and source step in rdb_wombatlite_types.F90 and
 rdb_wombatlite.F90 are adapted from that work.
@@ -30,8 +32,9 @@ Changes made (this is an adaptation, not the original):
     remain are do_caco3_dynamics, do_colloidal_shunt and do_nitrogen_fixation.
   - Tracers are stored as concentrations in the tracer registry and advected, mixed and
     remapped by the host model; the source step is called once per thermo interval with
-    dt = therm_dt. This port is a closed column (no gas exchange, sinking, sediment or
-    external inputs yet).
+    dt = therm_dt. The air-sea CO2 / O2 flux is evaluated from the state at the start of the
+    call and deposited explicitly into the first live layer (the reference applies it in its
+    implicit vertical solve and reuses the surface state stored by the previous call).
   - Visible PAR is a fixed fraction of the model's net shortwave, and the boundary-layer
     depth comes from the model's EPBL or KPP closure.
   - Non-finite inputs are guarded: a cell with a non-finite input leaves with NaN pools,

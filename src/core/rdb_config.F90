@@ -986,8 +986,8 @@ module rdb_config
       !! WOMBAT-lite ocean biogeochemistry (Buchanan et al., 2025): the 13 prognostic tracers
       !! `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl` (mol kg-1). They are
       !! registered, seeded, transported, checkpointed and output; with `sources` the light and
-      !! ecosystem source-minus-sink step acts on them in a closed column (no gas exchange, sinking,
-      !! sediment or external inputs yet).
+      !! ecosystem source-minus-sink step acts on them (air-sea CO2 / O2 exchange with `gas_exchange`,
+      !! sinking and the sediment with `sinking`; no other external inputs yet).
       logical :: enable = .false.
          !! Register the 13 WOMBAT-lite tracers as passive tracers. Default off => nothing is
          !! registered or allocated => every existing input is bit-identical.
@@ -999,6 +999,21 @@ module rdb_config
       logical :: sinking = .false.
          !! Sink detritus, detrital iron and CaCO3 coupled into the implicit vertical diffusion, with the
          !! sediment pools, bottom fluxes and burial. Requires `sources`. Default off => bit-identical.
+      logical :: gas_exchange = .false.
+         !! Air-sea CO2 (into `dic`) and O2 (into `o2`) exchange once per source call (Wanninkhof 1992 / 2014,
+         !! Garcia & Gordon 1992, OCMIP-2 flux form). Requires `sources`, and the bulk forcing (wind, ice, sea-level
+         !! pressure) unless `wind_const >= 0`. Default off => bit-identical.
+      real(wp) :: xco2 = 284.3e-6_wp
+         !! Atmospheric CO2 mole fraction (mol mol-1), constant, with `gas_exchange` (a time series comes later).
+      real(wp) :: xo2 = 0.21_wp
+         !! Atmospheric O2 mole fraction (mol mol-1), constant, with `gas_exchange`.
+      real(wp) :: pa_per_atm = 101325.0_wp
+         !! Pa per atmosphere for the sea-level pressure of the gas exchange (`patm = psl/pa_per_atm`). 101325 is the
+         !! standard atmosphere; 102500 reproduces the WOMBAT-lite reference / OM3 factor 9.7561e-6 (about 1.15 % lower
+         !! air-side pCO2 and pO2). Must be > 0.
+      real(wp) :: wind_const = -1.0_wp
+         !! TEST ONLY: a constant 10 m wind speed (m s-1) for the gas exchange when there is no bulk forcing; negative
+         !! (default) = the wind, ice and pressure come from the bulk forcing. Refused together with the bulk forcing or sea ice.
       logical :: do_burial = .true.
          !! Permanently bury part of the particulate flux that reaches the sediment (with `sinking`).
       logical :: do_benthic_denitrification = .true.
