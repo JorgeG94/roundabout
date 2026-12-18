@@ -241,7 +241,20 @@ contains
    subroutine work_enter_data(this)
       !! `copyin` every COMPONENT array (never the aggregate type); the inputs the
       !! hooks fill are written on the device by the hooks themselves.
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box: ifx maps that stack box as
+      !! the parent and never releases it, so a later object at the same
+      !! stack address fails with "explicit extension not allowed".
       class(ice_step_work_t), intent(inout) :: this
+      select type (this)
+      type is (ice_step_work_t)
+         call work_enter_data_impl(this)
+      end select
+   end subroutine work_enter_data
+
+   subroutine work_enter_data_impl(this)
+      !! Non-polymorphic body of `work_enter_data`.
+      type(ice_step_work_t), intent(inout) :: this
 
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
@@ -252,10 +265,23 @@ contains
       !$acc enter data copyin(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
       !$acc enter data copyin(this%rdg_conv, this%rdg_shear, this%niter)
       this%mapped = .true.
-   end subroutine work_enter_data
+   end subroutine work_enter_data_impl
 
    subroutine work_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box: ifx maps that stack box as
+      !! the parent and never releases it, so a later object at the same
+      !! stack address fails with "explicit extension not allowed".
       class(ice_step_work_t), intent(inout) :: this
+      select type (this)
+      type is (ice_step_work_t)
+         call work_exit_data_impl(this)
+      end select
+   end subroutine work_exit_data
+
+   subroutine work_exit_data_impl(this)
+      !! Non-polymorphic body of `work_exit_data`.
+      type(ice_step_work_t), intent(inout) :: this
 
       if (.not. this%is_init .or. .not. this%mapped) return
       !$acc exit data delete(this%sw_down, this%uatm, this%vatm, this%wind, this%potT, this%Qa, this%rhoa, this%flw)
@@ -266,6 +292,6 @@ contains
       !$acc exit data delete(this%Tsfc_c, this%qice_c, this%sice_c, this%qsno_c)
       !$acc exit data delete(this%rdg_conv, this%rdg_shear, this%niter)
       this%mapped = .false.
-   end subroutine work_exit_data
+   end subroutine work_exit_data_impl
 
 end module rdb_ice_step_work
