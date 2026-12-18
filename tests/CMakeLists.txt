@@ -339,6 +339,7 @@ set(RDB_TESTS
     "test_wombatlite_sink|test_wombatlite_sink|collect_wombatlite_sink_tests|wombatlite_sink|ocean"
     "test_wombatlite_gasex|test_wombatlite_gasex|collect_wombatlite_gasex_tests|wombatlite_gasex|ocean"
     "test_wombatlite_inputs|test_wombatlite_inputs|collect_wombatlite_inputs_tests|wombatlite_inputs|ocean"
+    "test_wombatlite_diags|test_wombatlite_diags|collect_wombatlite_diags_tests|wombatlite_diags|ocean"
     "test_rdb_calendar|test_rdb_calendar|collect_rdb_calendar_tests|rdb_calendar|core"
     "test_regrid_latlon|test_regrid_latlon|collect_regrid_latlon_tests|regrid_latlon|ocean"
     "test_scratch_3d_device|test_scratch_3d_device|collect_scratch_3d_device_tests|scratch_3d_device|core"
@@ -519,6 +520,7 @@ set(NETCDF_TESTS
     test_wombatlite_sink
     test_wombatlite_gasex
     test_wombatlite_inputs
+    test_wombatlite_diags
     test_ocean_surface_freshwater
     test_ocean_tracer_ratio_pc
     test_ocean_ice_evp

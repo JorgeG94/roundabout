@@ -20,6 +20,7 @@ module rdb_ocean_state
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
+   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, wl_diag_scan, wl_diag_index
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
@@ -677,6 +678,34 @@ contains
       this%is_init = .true.
    end subroutine ocean_state_init
 
+   pure subroutine resolve_wombatlite_diag_slots(diags, wl)
+      !! Latch the WOMBAT-lite diagnostics slab map from the `[ocean.diag] diags` string BEFORE `init`
+      !! (which allocates the slab): the requested process-rate diagnostics (`rdb_wombatlite_diags`,
+      !! slab fields) get slots `1 ..` in catalogue order, the rest stay 0 (the kernel writes nothing
+      !! for them); `pco2` / `dic_csurf` switch the surface carbonate re-solve on. Nothing is requested
+      !! unless the source step (`sources`) exists, and a request whose part is off is refused by
+      !! `validate_config`, so this latches only what the configured model can answer.
+      character(len=*), intent(in) :: diags
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      logical :: want(N_WL_DIAG)
+      integer :: i, n
+
+      wl%dg_slot = 0
+      wl%ndg = 0
+      wl%diag_surf = .false.
+      if (.not. (wl%enable .and. wl%sources)) return
+      call wl_diag_scan(diags, want)
+      n = 0
+      do i = 1, WL_NDG
+         if (want(i)) then
+            n = n + 1
+            wl%dg_slot(i) = n
+         end if
+      end do
+      wl%ndg = n
+      wl%diag_surf = wl%gas_exchange .and. (want(wl_diag_index("pco2")) .or. want(wl_diag_index("dic_csurf")))
+   end subroutine resolve_wombatlite_diag_slots
+
    subroutine ocean_state_init_from_config(this, cfg, grid)
       !! Seed the cfg-derived scalars the slot inits read up front (layer count, ideal-age
       !! toggle), allocate via init(grid), then override the linear-EOS params (after eos%init
@@ -723,6 +752,7 @@ contains
       this%wombatlite%p%bottom_thickness = cfg%ocean%wombatlite%bottom_thickness
       this%wombatlite%p%do_burial = cfg%ocean%wombatlite%do_burial
       this%wombatlite%p%do_benthic_denitrification = cfg%ocean%wombatlite%do_benthic_denitrification
+      call resolve_wombatlite_diag_slots(cfg%ocean%diag%diags, this%wombatlite)
 
       ! Enable flags govern CONDITIONAL ALLOCATION (ocean_state_init gates each default-off
       ! closure's array allocation on its `enable`), so they latch BEFORE init(grid). The full

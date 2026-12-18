@@ -1,6 +1,8 @@
 submodule(rdb_config) rdb_config_validate
    !! validate_config and its helper predicates.
    use rdb_safe_math, only: safe_exp
+   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_DIAG_NAME, WL_DIAG_NEEDS, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
+                                   wl_diag_scan, wl_diag_needs_name
    use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
                                XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    implicit none
@@ -4002,7 +4004,43 @@ contains
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
       character(len=512) :: msg
+      logical :: want(N_WL_DIAG)
+      logical :: part_on
+      integer :: i
 
+      ! A WOMBAT-lite diagnostic named in `[ocean.diag] diags` needs the part of the package that computes it:
+      ! refused here rather than answered with a plane of zeros (every reason is logged).
+      call wl_diag_scan(cfg%ocean%diag%diags, want)
+      do i = 1, N_WL_DIAG
+         if (.not. want(i)) cycle
+         select case (WL_DIAG_NEEDS(i))
+         case (WL_NEEDS_SINKING)
+            part_on = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%sinking
+         case (WL_NEEDS_GAS)
+            part_on = cfg%ocean%wombatlite%sources .and. cfg%ocean%wombatlite%gas_exchange
+         case default
+            part_on = cfg%ocean%wombatlite%sources
+         end select
+         if (.not. cfg%ocean%wombatlite%enable) then
+            call logger%error("[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
+                              "', which needs [ocean.wombatlite] enable = true")
+            has_error = .true.
+         else if (.not. part_on) then
+            call logger%error("[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
+                              "', which needs [ocean.wombatlite] "//trim(wl_diag_needs_name(WL_DIAG_NEEDS(i)))// &
+                              " = true (and sources = true)")
+            has_error = .true.
+         end if
+      end do
+
+      if (cfg%ocean%wombatlite%sources .and. trim(cfg%ocean%wombatlite%ic_source) == "uniform") then
+         if (.not. (cfg%ocean%wombatlite%ic_uniform_dic > 0.0_wp .and. cfg%ocean%wombatlite%ic_uniform_alk > 0.0_wp)) then
+            call logger%error('[ocean.wombatlite] sources = true with ic_source = "uniform" needs '// &
+                              "ic_uniform_dic > 0 and ic_uniform_alk > 0 (mol kg-1): the carbonate solve "// &
+                              "fails at the first step on a zero or negative DIC or alkalinity")
+            has_error = .true.
+         end if
+      end if
       if (cfg%ocean%wombatlite%sinking .and. .not. cfg%ocean%wombatlite%sources) then
          call logger%error("[ocean.wombatlite] sinking = true requires sources = true "// &
                            "(the sinking speeds come from the source step)")
