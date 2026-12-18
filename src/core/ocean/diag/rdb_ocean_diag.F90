@@ -591,25 +591,25 @@ contains
       if (.not. this%is_init) return
       if (allocated(this%vars)) then
          do i = 1, this%nvars
-            associate (v => this%vars(i))
-               if (allocated(v%output_buffer)) then
-                  !$acc enter data copyin(v%output_buffer)
+            ! Full component paths, no `associate`: ifx can materialise an
+            ! associate name as a stack copy, so a map through it gets a
+            ! stack parent whose stale entries overlap the next var's map
+            ! ("explicit extension not allowed").
+            if (allocated(this%vars(i)%output_buffer)) then
+               !$acc enter data copyin(this%vars(i)%output_buffer)
+            end if
+            if (allocated(this%vars(i)%accumulator)) then
+               !$acc enter data copyin(this%vars(i)%accumulator)
+            end if
+            if (allocated(this%vars(i)%layer_buffer)) then
+               !$acc enter data copyin(this%vars(i)%layer_buffer)
+            end if
+            if (allocated(this%vars(i)%mask)) then
+               !$acc enter data copyin(this%vars(i)%mask)
+               if (allocated(this%vars(i)%mask%weight)) then
+                  !$acc enter data copyin(this%vars(i)%mask%weight)
                end if
-               if (allocated(v%accumulator)) then
-                  !$acc enter data copyin(v%accumulator)
-               end if
-               if (allocated(v%layer_buffer)) then
-                  !$acc enter data copyin(v%layer_buffer)
-               end if
-               if (allocated(v%mask)) then
-                  !$acc enter data copyin(v%mask)
-                  associate (m => v%mask)
-                     if (allocated(m%weight)) then
-                        !$acc enter data copyin(m%weight)
-                     end if
-                  end associate
-               end if
-            end associate
+            end if
          end do
       end if
       if (allocated(this%z_out)) then
@@ -662,25 +662,21 @@ contains
       end if
       if (allocated(this%vars)) then
          do i = this%nvars, 1, -1
-            associate (v => this%vars(i))
-               if (allocated(v%mask)) then
-                  associate (m => v%mask)
-                     if (allocated(m%weight)) then
-                        !$acc exit data delete(m%weight)
-                     end if
-                  end associate
-                  !$acc exit data delete(v%mask)
+            if (allocated(this%vars(i)%mask)) then
+               if (allocated(this%vars(i)%mask%weight)) then
+                  !$acc exit data delete(this%vars(i)%mask%weight)
                end if
-               if (allocated(v%layer_buffer)) then
-                  !$acc exit data delete(v%layer_buffer)
-               end if
-               if (allocated(v%accumulator)) then
-                  !$acc exit data delete(v%accumulator)
-               end if
-               if (allocated(v%output_buffer)) then
-                  !$acc exit data delete(v%output_buffer)
-               end if
-            end associate
+               !$acc exit data delete(this%vars(i)%mask)
+            end if
+            if (allocated(this%vars(i)%layer_buffer)) then
+               !$acc exit data delete(this%vars(i)%layer_buffer)
+            end if
+            if (allocated(this%vars(i)%accumulator)) then
+               !$acc exit data delete(this%vars(i)%accumulator)
+            end if
+            if (allocated(this%vars(i)%output_buffer)) then
+               !$acc exit data delete(this%vars(i)%output_buffer)
+            end if
          end do
       end if
       this%on_device = .false.
