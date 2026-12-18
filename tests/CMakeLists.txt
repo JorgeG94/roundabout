@@ -347,6 +347,13 @@ set(RDB_TESTS
     "test_ocean_tracer_adv|test_ocean_tracer_adv|collect_ocean_tracer_adv_tests|ocean_tracer_adv|ocean"
     "test_ocean_conservation_salt_heat|test_ocean_conservation_salt_heat|collect_ocean_conservation_salt_heat_tests|ocean_conservation_salt_heat|ocean"
     "test_ocean_budget_periodic_sponge_serial|test_ocean_budget_periodic_sponge_serial|collect_ocean_budget_periodic_sponge_serial_tests|ocean_budget_periodic_sponge_serial|ocean"
+    "test_ocean_ke_probe|test_ocean_ke_probe|collect_ocean_ke_probe_tests|ocean_ke_probe|ocean"
+    "test_ocean_ghost_poison|test_ocean_ghost_poison|collect_ocean_ghost_poison_tests|ocean_ghost_poison|ocean"
+    "test_ocean_poison_btwide_serial|test_ocean_poison_btwide_serial|collect_ocean_poison_btwide_serial_tests|ocean_poison_btwide_serial|ocean"
+    "test_ocean_tides_serial|test_ocean_tides_serial|collect_ocean_tides_serial_tests|ocean_tides_serial|ocean"
+    "test_ocean_bt_march_serial|test_ocean_bt_march_serial|collect_ocean_bt_march_serial_tests|ocean_bt_march_serial|ocean"
+    "test_ocean_vmix_kitchen_sink_serial|test_ocean_vmix_kitchen_sink_serial|collect_ocean_vmix_kitchen_sink_serial_tests|ocean_vmix_kitchen_sink_serial|ocean"
+    "test_ocean_vmix_setup_refusals|test_ocean_vmix_setup_refusals|collect_ocean_vmix_setup_refusals_tests|ocean_vmix_setup_refusals|ocean"
     "test_ocean_redi_obc_budget|test_ocean_redi_obc_budget|collect_ocean_redi_obc_budget_tests|ocean_redi_obc_budget|ocean"
     "test_ocean_min_thickness|test_ocean_min_thickness|collect_ocean_min_thickness_tests|ocean_min_thickness|ocean"
     "test_ocean_continuity_positive|test_ocean_continuity_positive|collect_ocean_continuity_positive_tests|ocean_continuity_positive|ocean"
@@ -667,7 +674,8 @@ set(RDB_COLUMN_POOL_POISON_TESTS
     test_ocean_tidal_mixing
     test_ocean_bbl_mixing
     test_ocean_min_thickness
-    test_ocean_diag_remap)
+    test_ocean_diag_remap
+    test_ocean_vmix_kitchen_sink_serial)
 foreach(row ${RDB_TESTS})
   string(REPLACE "|" ";" fields "${row}")
   list(LENGTH fields n_fields)

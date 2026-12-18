@@ -118,6 +118,11 @@ module rdb_ocean_setup
    public :: configure_ocean_hdiff
    public :: configure_ocean_vmix
    public :: configure_ocean_bbl_mixing
+#ifdef RDB_ENABLE_TESTING
+   public :: configure_ocean_epbl
+      !! Public only for the unit-test suite (`test_ocean_vmix_setup_refusals`); production
+      !! reaches it from the lateral setup submodule.
+#endif
    public :: configure_ocean_tracers
    public :: configure_ocean_lateral
    public :: configure_ocean_reference_density
