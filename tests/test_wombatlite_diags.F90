@@ -45,6 +45,7 @@ module test_wombatlite_diags
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: fill_wombatlite_diag
+   use rdb_ocean_diag, only: DIAG_OP_MAX, DIAG_VGRID_SIGMA
 #endif
    implicit none
    private
@@ -839,6 +840,43 @@ contains
       call engine_exit_data(e)
       call engine_teardown(e)
    end subroutine test_engine_registered
+
+   subroutine test_tracer_selection(error)
+      !! The 13 tracer names are canonical, so `[ocean.diag] diags` can name them with a time op, a vertical
+      !! coordinate or `:off` like any other canonical diagnostic (they used to be refused as unknown derived
+      !! names: only the default registration knew them).
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      integer :: ierr, iv
+      logical :: op_ok, vg_ok
+
+      call start_engine(diag_nml("", "no3:max dic:sigma alk:off"), e, cfg, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "engine must start")
+      if (allocated(error)) return
+      call e%state%diag%set_output_sigma_levels([0.5_wp, 1.0_wp])
+      call apply_diag_selection(e%state, trim(cfg%ocean%diag%diags), dt_out=3600.0_wp)
+      call check(error, e%state%diag%is_registered("no3"), "no3:max registers")
+      if (allocated(error)) return
+      call check(error, e%state%diag%is_registered("dic"), "dic:sigma registers")
+      if (allocated(error)) return
+      call check(error,.not. e%state%diag%is_registered("alk"), "alk:off stays out")
+      if (allocated(error)) return
+      call check(error, e%state%diag%is_registered("pchl"), "an unnamed tracer keeps its default registration")
+      if (allocated(error)) return
+      op_ok = .false.
+      vg_ok = .false.
+      do iv = 1, e%state%diag%nvars
+         if (trim(e%state%diag%vars(iv)%name) == "no3") op_ok = e%state%diag%vars(iv)%time_op == DIAG_OP_MAX
+         if (trim(e%state%diag%vars(iv)%name) == "dic") vg_ok = e%state%diag%vars(iv)%output_vgrid == DIAG_VGRID_SIGMA
+      end do
+      call check(error, op_ok, "no3 takes the requested op")
+      if (allocated(error)) return
+      call check(error, vg_ok, "dic takes the requested vgrid")
+      if (allocated(error)) return
+      call engine_exit_data(e)
+      call engine_teardown(e)
+   end subroutine test_tracer_selection
 
    subroutine test_refusals(error)
       !! A WOMBAT-lite diagnostic whose part of the package is off is refused at configure time.

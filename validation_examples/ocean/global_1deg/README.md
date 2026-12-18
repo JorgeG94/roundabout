@@ -1126,3 +1126,48 @@ heated up to 811 °C. The sea-ice dynamics then aborted with `ICE_ERR_DYN_VEL` a
 cell (37, 320). Restart files written before the fix are not usable.
 
 The run has not been compared with OM3 output.
+
+## 10. WOMBATlite biogeochemistry: `global_1deg_ice_om3_wombatlite.toml`
+
+`global_1deg_ice_om3.toml` (Sec. 9, same inputs) plus the WOMBATlite ecosystem and carbonate
+chemistry (`[ocean.wombatlite]`, Buchanan et al. 2025; one table in
+`docs/CAPABILITIES_AND_LIMITATIONS.md`): the 13 tracers, the light + ecosystem + carbonate
+source step once per thermo interval (OM3's 7200 s), sinking detritus and CaCO3 with the
+sediment pools and burial, air-sea CO2 and O2 exchange (wind and sea-level pressure from the
+bulk forcing, weighted by the CICE-port ice's open water), and the liquid-runoff loads
+(`no3`, `det`, `dic`, `alk`) on the runoff file the fresh-water mass already reads. The 13
+tracers are written as `:mean` (`dt_out` time means, like OM3's monthly means; they are
+canonical diagnostics, so `diags` names them with an op or a vertical coordinate as any
+other), and 14 of the 32 other OM3 WOMBATlite fields are requested as monthly means (`:mean`): `npp3d zsp3d
+phygrow detremi pco2 dic_stf o2_stf dic_csurf htotal omega_cal zeuphot det_vmove caco3_vmove
+det_sediment`. The transport of the tracers (batched windowed drain, vertical mixing, remap) is the load the
+physical model already carries; the new cost is the ecosystem and carbonate kernels.
+
+**What it is, and is not.**
+
+- **A smoke and throughput case, not an evaluation.** The initial conditions are UNIFORM
+  (`ic_source = "uniform"`, `ic_uniform_*`: nitrate 30 umol/kg, dic 2250 umol/kg, alk
+  2400 umol/kg, near the global means, ...), so the first years are a spin-up from a featureless ocean and the
+  fields mean nothing against observations. A file initial condition (WOA13 nitrate and
+  oxygen, GLODAP dic and alk) arrives with the IC-file change (PR 6c); until then this input
+  starts uniform on purpose.
+- **No dust, constant CO2.** The dust-iron climatology and an atmospheric CO2 series are not
+  shipped: `dust_file` and `co2_file` are blank (no dust is deposited; the air CO2 is the
+  constant `xco2 = 315 ppm`, the 1958 value to match the run's `start_date`, where OM3 reads a time series). Both
+  knobs exist and are tested (`docs/CAPABILITIES_AND_LIMITATIONS.md`); name a file to use
+  them. `virtual_flux` is off because it rides the file SSS restoring, which this input does
+  not use.
+- Everything else is Sec. 9's: EPBL + kappa-shear, `dt_therm_ratio = 4`, `diabatic_first =
+  false`, `freshwater = "mass"`, the same inputs and the same synthetic or real runoff.
+
+Run: `rdb --validate-only global_1deg_ice_om3_wombatlite.toml`, then `rdb` on the same file
+(the `INPUT/` of Sec. 8.1).
+MEASURED (2026-12-17, on the tree of commit d1d488190, the PR 8 commit before its review fixes,
+whose ICs were the earlier uniform nitrate 5 / dic 2000 / alk 2300 umol/kg and `xco2` 284.3 ppm;
+CPU only: nvfortran, one serial core, the SYNTHETIC runoff files of
+Sec. 8, `t_end = 0.25` day = 12 steps = 3 thermo intervals): `--validate-only` accepted; the
+run starts and stays finite, `En` 5.0E-04 m2/s2, `MaxCFL` 0.085, mass / salt / heat budget
+errors about 1E-16, 447 s of solver time (about 37 s per 1800 s step on one core), 16 GB
+resident. A 24-step run of the same input finished too. No GPU number yet; there is no
+oracle for the ecosystem on this case (uniform start), so it proves only that the whole
+package composes with the global OM3 physics.
