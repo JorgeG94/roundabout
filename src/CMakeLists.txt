@@ -7,6 +7,10 @@ set(CORE_SOURCES
     # date-arithmetic wrap). Used by rdb_ocean_tide_astro, rdb_config,
     # rdb_ocean_data_input (OM3 C2a).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/rdb_calendar.F90
+    # Leaf module (no deps): the WOMBAT-lite diagnostics catalogue (OM3 names
+    # and units); read by the configuration validator, the state set-up and the
+    # diagnostic registry.
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_diags.F90
     # Leaf module (no deps): named ierr status codes for the ocean
     # solver-creation path (Python API plan P0). Used by rdb_eos,
     # rdb_ocean_boundary_types, rdb_config, rdb_ocean_metrics, rdb_ocean_setup,

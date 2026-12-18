@@ -965,6 +965,34 @@ salinity (`g kg-1`), with CF names to match, as for `temperature`/`salinity`. A 
 with monthly 3-D means, e.g.
 `diags = "SST  SSS  temperature:30d:mean  salinity:30d:mean"`.
 
+**WOMBAT-lite diagnostics** (opt in through `diags`; the 13 tracers `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl`, mol kg-1, are registered by default). The other 32 fields of OM3's WOMBAT-lite diag table are written under OM3's names and units, each only when named in `diags` and when the part of `[ocean.wombatlite]` that computes it is on; naming one whose part is off (or with the package off) is refused at configure. Units are OM3's in UDUNITS spelling. The files are this model's own, not MOM6's: one file per rank with dims `(x, y, z_<name>, time)`, layers bottom-up (the surface is the LAST `z_<name>` index, `k = nz`) and no `zl` / `e` coordinates, so reading them with an OM3 evaluation script needs a merge, a flip of the vertical axis and a rename first (no tool does that here); the catalogue is `src/bgc/rdb_wombatlite_diags.F90`, the single source of the names, units and long names. Rates are per kg of seawater and per second, carbon unless the name says otherwise, as positive magnitudes of the budget terms; the quantities the reference sums over its ecosystem sub-steps (`npp3d`, `zsp3d`, `fesources`, `fesinks`) are published as the MEAN RATE over the source call, `sum x 1/dt` as the reference computes them (`rdtts`), every other rate is the last sub-step's value as the reference sends it. `htotal`, `omega_*`, `radbio` and `zeuphot` are those of the start-of-call light and carbonate solve. A layer or column with no water reads NaN. The diagnostics are fills of what the model holds (`dic_stf`, sediments, speeds) or of a slab `wl%dg` the ecosystem kernel fills for the requested rates only; with none requested the ecosystem step runs a separately compiled plain kernel (the same source text without the rate bookkeeping, same registers as the build without diagnostics) and the state is bitwise unchanged; one zeroed 3-D array is the only cost. The slab and the stored work fields are not restart state and start at zero, so with `dt_therm_ratio > 1` a `:mean` window that holds the first thermo interval after a cold start or a restart averages zeros for the steps before the first source call (the same holds for the older work-field diagnostics). OM3's table lists 45 WOMBAT-lite fields (13 + 32).
+
+| name | units | dims | needs | meaning |
+|---|---|---|---|---|
+| `npp3d` | mol kg-1 s-1 | 3-D | `sources` | Net primary productivity (the carbon growth `phygrow`), mean rate over the source call |
+| `zsp3d` | mol kg-1 s-1 | 3-D | `sources` | Zooplankton secondary productivity (assimilated grazing), mean rate over the call |
+| `phy_mu` | s-1 | 3-D | `sources` | Realised phytoplankton growth rate |
+| `pchl_mu` | mol kg-1 s-1 | 3-D | `sources` | Realised chlorophyll growth |
+| `phygrow` | mol kg-1 s-1 | 3-D | `sources` | Phytoplankton carbon growth |
+| `phymorl / phymorq` | mol kg-1 s-1 | 3-D | `sources` | Linear / quadratic phytoplankton mortality (positive losses) |
+| `phy_lpar / phy_lnit / phy_lfer` | 1 | 3-D | `sources` | Light / nitrogen / iron limitation |
+| `phy_dfeupt` | mol kg-1 s-1 | 3-D | `sources` | Dissolved-iron uptake by phytoplankton |
+| `zooeps` | m6 mmol-2 s-1 | 3-D | `sources` | Community prey-capture coefficient |
+| `zoograzphy / zoograzdet` | mol kg-1 s-1 | 3-D | `sources` | Grazing on phytoplankton / detritus |
+| `detremi` | mol kg-1 s-1 | 3-D | `sources` | Detritus remineralisation |
+| `pic2poc` | 1 | 3-D | `sources` | CaCO3 to organic carbon production ratio |
+| `fesources / fesinks` | mol kg-1 s-1 | 3-D | `sources` | Dissolved-iron sources (remineralisation, mortality, excretion) / sinks (uptake, scavenging, coagulation), mean over the call; `d fe/dt = fesources - fesinks` |
+| `htotal` | mol kg-1 | 3-D | `sources` | [H+] (total scale) of the start-of-call carbonate solve |
+| `omega_cal / omega_ara` | 1 | 3-D | `sources` | Calcite / aragonite saturation state |
+| `radbio` | W m-2 | 3-D | `sources` | Layer-mean PAR available for growth |
+| `zeuphot` | m | 2-D | `sources` | Euphotic depth (1 % of surface PAR) |
+| `det_vmove / caco3_vmove` | m s-1 | 3-D | `sinking` | Sinking speed, positive downward (detritus and detrital iron / CaCO3) |
+| `det_sediment / detfe_sediment / caco3_sediment` | mol m-2 | 2-D | `sinking` | Sediment pools (C / Fe / C) |
+| `pco2` | uatm | 2-D | `gas_exchange` | Surface aqueous pCO2 (start-of-call surface solve) |
+| `dic_stf` | mol m-2 s-1 | 2-D | `gas_exchange` | Surface flux of `dic`, positive into the ocean, composed as OM3's `stf`: the air-sea CO2 flux plus the runoff load (`runoff_loads`) and the virtual flux (`virtual_flux`) when those are on |
+| `o2_stf` | mol m-2 s-1 | 2-D | `gas_exchange` | Air-sea O2 flux, positive into the ocean |
+| `dic_csurf` | mol kg-1 | 2-D | `gas_exchange` | Surface CO2* of the flux law, unscaled (OM3's `dic_csurf`, in the `dic` units) |
+
 **Ice-shelf cavity diagnostics** (derived catalog, opt in through
 `diags`): `melt` (kg m⁻² s⁻¹, **+ = melting**), `melt_m_per_yr` (the
 ISOMIP+ reporting unit — `/ ρ_fw = 1000 kg m⁻³` × a 365-day year, i.e.

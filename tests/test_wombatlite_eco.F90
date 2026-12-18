@@ -954,8 +954,8 @@ contains
       b_on = wl%bytes()
       call check(error, allocated(wl%zw) .and. allocated(wl%par0), "work fields must exist with sources on")
       if (allocated(error)) return
-      call check(error, b_on == 8_8*(8_8*int(grid%nx_total*grid%ny_total*3, 8) + 3_8*int(grid%nx_total*grid%ny_total, 8)), &
-                 "bytes() must count the work fields")
+      call check(error, b_on == 8_8*(9_8*int(grid%nx_total*grid%ny_total*3, 8) + 3_8*int(grid%nx_total*grid%ny_total, 8)), &
+                 "bytes() must count the work fields and the one-slot diagnostics slab")
       if (allocated(error)) return
       call wl%destroy()
       call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%zw), "destroy must release the work fields")

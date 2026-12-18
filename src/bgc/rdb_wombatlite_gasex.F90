@@ -36,6 +36,7 @@ module rdb_wombatlite_gasex
 
    public :: wl_gasex_flux_impl
    public :: wl_gasex_deposit_impl
+   public :: wl_gasex_surface_diag_impl
    public :: wl_gasex_count_nonfinite
    public :: wl_gasex_inputs_impl, wl_gasex_accumulate_impl, wl_gasex_effective_impl, wl_gasex_count_capped
    public :: wl_sc_co2, wl_sc_o2, wl_o2_solubility, wl_piston_velocity, wl_piston_cap, wl_gas_flux
@@ -225,6 +226,55 @@ contains
          end if
       end do
    end subroutine wl_gasex_flux_impl
+
+   subroutine wl_gasex_surface_diag_impl(nx, ny, nz, is, ie, js, je, convert, sil, h, k_top, zw, temp, salt, &
+                                         no3, dic, alk, pco2, csurf)
+      !! The `pco2` and `dic_csurf` diagnostics of the OWNED cells: the surface carbonate solve of
+      !! `wl_gasex_flux_impl` (same layer, same inputs, same solver, so the same numbers) with its aqueous pCO2
+      !! (uatm) and the unscaled CO2* of the flux law, `csurf` (mol kg-1: the framework's `dic_csurf`). A column
+      !! without live water gets 0; a failed solve or non-finite input gives NaN.
+      integer, intent(in) :: nx, ny, nz, is, ie, js, je
+      real(wp), intent(in) :: sil
+      logical, intent(in) :: convert
+      real(wp), intent(in) :: h(nx, ny, nz), zw(nx, ny, nz), temp(nx, ny, nz), salt(nx, ny, nz)
+      real(wp), intent(in) :: no3(nx, ny, nz), dic(nx, ny, nz), alk(nx, ny, nz)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(inout) :: pco2(nx, ny), csurf(nx, ny)
+      integer :: i, j, kt, nit
+      real(wp) :: tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2
+      logical :: good
+
+      do concurrent(j=js:je, i=is:ie) local(kt, nit, tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, &
+                                            r_pco2, good)
+         kt = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
+         if (h(i, j, kt) > H_VANISHED) then
+            tt = temp(i, j, kt)
+            ss = salt(i, j, kt)
+            if (convert) then
+               tt = pt_from_ct(ss, tt)
+               ss = sp_from_sr(ss)
+            end if
+            phos = no3(i, j, kt)/16.0_wp
+            if (.not. ieee_is_finite(phos)) then
+               phos = WL_NAN
+            else if (phos < 0.0_wp) then
+               phos = 0.0_wp
+            end if
+            call wl_carbonate_cell(tt, ss, dic(i, j, kt), alk(i, j, kt), phos, sil, zw(i, j, kt), r_h, r_co2, &
+                                   r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, nit, good)
+            if (good) then
+               pco2(i, j) = r_pco2
+               csurf(i, j) = r_co2
+            else
+               pco2(i, j) = WL_NAN
+               csurf(i, j) = WL_NAN
+            end if
+         else
+            pco2(i, j) = 0.0_wp
+            csurf(i, j) = 0.0_wp
+         end if
+      end do
+   end subroutine wl_gasex_surface_diag_impl
 
    subroutine wl_gasex_deposit_impl(nx, ny, nz, is, ie, js, je, dt, rho0, h, k_top, stf_dic, stf_o2, dic, o2)
       !! Add the fluxes to `dic` and `o2` of the first live layer from the top of every owned column,
