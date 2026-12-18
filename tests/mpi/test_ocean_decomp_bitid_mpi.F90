@@ -27,7 +27,7 @@
 program test_ocean_decomp_bitid_mpi
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
-   use rdb_constants, only: wp
+   use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config, BT_HALO_AUTO_SENTINEL
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
@@ -54,6 +54,8 @@ program test_ocean_decomp_bitid_mpi
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_grow_count, ocean_fold_exchange_calls, &
                                       ocean_fold_exchange_calls_reset, ocean_fold_ctx_is_distributed, &
                                       FOLD_CTX_WIDE
+   use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink, ocean_wombatlite_carbonate_verdict
+   use rdb_wombatlite_types, only: WL_NTRACER, WL_DIC
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step_result, ice_mr_test_skip, &
                                  ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, &
                                  ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_IMPL_HALO
@@ -80,6 +82,11 @@ program test_ocean_decomp_bitid_mpi
    integer, parameter :: N_STEPS = 48
    character(len=*), parameter :: DTBT_FRAC = "-0.84678989"
       !! `dtbt` of the `dtbt_reset*` cases (fraction of the largest stable substep).
+   integer, parameter :: WL_GHOST_STEPS = 9
+      !! Steps before the direct source + sinking call of the poisoned-ghost leg: odd, so the window of every deferred
+      !! ratio (2 and 8) holds at least one folded step (the source refuses an empty window).
+   real(wp), parameter :: WL_GHOST_BIG = -1.0e30_wp
+      !! The finite poison of the WOMBAT-lite ghost leg (no clamp or `max`/`min` mistakes it for a clean value).
    integer, parameter :: N_CKPT = 25
       !! Checkpoint step of the write/resume leg: odd, so with
       !! `dt_therm_ratio = 2` it lands mid thermo window.
@@ -115,6 +122,10 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: RUNOFF_BASIN = "bitid_runoff_isle.nc"
    character(len=*), parameter :: DUST_FILE = "bitid_dust.nc"
       !! The dust-iron climatology of the `wl_dust` case: 12 monthly records on the basin grid, strongly non-uniform.
+   character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
+      !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
+   character(len=*), parameter :: SSS_FOLD = "bitid_sss_fold.nc"
+      !! The two-record SSS restoring target on the tripolar cap (`wl_full_fold` / `wl_ice_fw`).
    character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
       !! The same point sources with record 2 = 3 x record 1 over the whole run (linear in time): the `wl_loads` cases,
       !! whose runoff window mean differs from the closing step's sample.
@@ -257,7 +268,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(252) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(256) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -339,7 +350,9 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_sink", "wl_sink_instage", &
                                                  "wl_gasex", "wl_gasex_instage", "wl_gasex_ice", &
                                                  "wl_loads", "wl_loads_instage", &
-                                                 "wl_dust"]
+                                                 "wl_dust", &
+                                                 "wl_full", "wl_full_fold", "wl_ice", &
+                                                 "wl_ice_fw"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -394,6 +407,7 @@ program test_ocean_decomp_bitid_mpi
           base == "wetdry_tidal_flat" .or. &
           base == "wetdry_open_flat" .or. &
           index(base, "wl_loads") == 1 .or. base == "wl_dust" .or. &
+          index(base, "wl_full") == 1 .or. index(base, "wl_ice") == 1 .or. &
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
@@ -416,7 +430,8 @@ program test_ocean_decomp_bitid_mpi
           base == "wl_sources_fold" .or. base == "wl_sources_epbl" .or. &
           base == "wl_sources_instage" .or. base == "wl_sink" .or. base == "wl_sink_instage" .or. &
           base == "wl_gasex" .or. base == "wl_gasex_instage" .or. base == "wl_gasex_ice" .or. &
-          base == "wl_loads" .or. base == "wl_loads_instage" .or. base == "wl_dust") cycle
+          base == "wl_loads" .or. base == "wl_loads_instage" .or. base == "wl_dust" .or. &
+          index(base, "wl_full") == 1 .or. index(base, "wl_ice") == 1) cycle
       call run_case(base, trim(SCHEMES(2)))
    end do
 
@@ -461,6 +476,13 @@ program test_ocean_decomp_bitid_mpi
    case_force = -1   ! the case-independent fences below run at AUTO (a `+w<W>` case must not leak its width)
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. has_item(trim(case_filter), "cice_faults") .or. &
                           index(trim(case_filter), "cice") > 0)) call check_cice_faults()
+#ifndef RDB_NO_NETCDF
+   ! (the cases read the prescribed-atmosphere, runoff, SSS and dust files)
+   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "wl_") > 0)) then
+      call check_wl_ghost_free()
+      call check_wl_carbonate_fault()
+   end if
+#endif
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_ledger_poison()
    ! The WILL_FAIL poison legs (cycle-break `RDB_BT_INHALO_POISON >= 2000`,
@@ -662,7 +684,89 @@ contains
       character(len=8) :: sponge_w, sponge_e
       character(len=64) :: wl
       character(len=40) :: sal_s
+      character(len=40) :: f_runoff, f_sss, f_dust
       logical :: no_chain
+
+      if (label == "wl_full" .or. label == "wl_full_fold" .or. label == "wl_ice" .or. label == "wl_ice_fw") then
+         ! EVERYTHING WOMBAT-lite has, on the deferred OM3 interval order (pred_corr, `diabatic_first = false`): the
+         ! light + ecosystem sources (q_sw shortwave, KPP depth), sinking with the sediment pools and burial, air-sea
+         ! CO2 / O2 exchange on the prescribed wind and pressure, the virtual no3 / dic / alk fluxes tied to the file
+         ! SSS restoring, calendar-mode dust iron, and 11 requested diagnostics. `wl_full`: the lon-lat periodic-x
+         ! basin, real fresh-water mass, ramped runoff loads; `wl_full_fold`: the tripolar cap (`px > 1` too; static
+         ! runoff, fold-grid SSS and dust files); `wl_ice`: CICE-port ice on the cold basin, no fresh-water mass;
+         ! `wl_ice_fw`: the production shape (`cice_ice_fw_mass_bfold`: ice with dynamics, fresh-water mass,
+         ! `ice_load`/`atm_load`, tripolar cap, ratio 8), the ice melt diluting the tracers under the loads.
+         if (label == "wl_full") nml = case_nml("bulk_flux_bl", scheme, px, py)
+         if (label == "wl_full_fold") nml = case_nml("bulk_flux_bl_fold", scheme, px, py)
+         if (label == "wl_ice") nml = case_nml("cice_ice_bulk_cz", scheme, px, py)
+         if (label == "wl_ice_fw") nml = case_nml("cice_ice_fw_mass_bfold", scheme, px, py)
+         nml = splice_first(nml, "enable_thermodynamics = true"//NL, "enable_thermodynamics = true"//NL// &
+                            "sw_pen_frac = 0.6"//NL//'sw_source = "q_sw"'//NL)
+         nml = splice_first(nml, "[ocean.diag]"//NL//"enabled = false"//NL, "[ocean.diag]"//NL//"enabled = false"//NL// &
+                            'diags = "npp3d:mean zsp3d phygrow pco2:mean dic_stf o2_stf htotal det_vmove caco3_vmove '// &
+                            'det_sediment zeuphot"'//NL)
+         ! (the file names differ in length: pick them with `if`, never a `merge` of unequal lengths)
+         f_runoff = RUNOFF_BASIN_T
+         f_sss = SSS_FILE
+         f_dust = DUST_FILE
+         if (label == "wl_full_fold" .or. label == "wl_ice_fw") then
+            f_runoff = RUNOFF_FOLD
+            f_sss = SSS_FOLD
+            f_dust = DUST_FOLD
+         end if
+         if (label /= "wl_ice") then
+            ! (`wl_ice_fw` takes its fresh-water mass and its deferred ratio-8 order from the base)
+            if (label /= "wl_ice_fw") then
+               nml = splice_first(nml, "enable_components = true"//NL, "enable_components = true"//NL// &
+                                  'freshwater = "mass"'//NL)
+               nml = nml//"[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL//"diabatic_first = false"//NL
+            end if
+            nml = nml// &
+                  "[ocean.dataovr]"//NL// &
+                  "enable = true"//NL// &
+                  'time_mode = "'//merge("linear", "static", label == "wl_full")//'"'//NL// &
+                  'lrunoff_file = "'//trim(f_runoff)//'"'//NL// &
+                  'lrunoff_var = "lrunoff"'//NL// &
+                  'frunoff_file = "'//trim(f_runoff)//'"'//NL// &
+                  'frunoff_var = "frunoff"'//NL
+         end if
+         nml = nml// &
+               "[ocean.restore]"//NL// &
+               "enable_restore_salt = true"//NL// &
+               "piston_s = 0.5"//NL// &
+               'sss_file = "'//trim(f_sss)//'"'//NL// &
+               'sss_var = "salt"'//NL// &
+               "sss_as_sflux = true"//NL// &
+               "sss_adjust_net_zero = true"//NL// &
+               "[ocean.wombatlite]"//NL// &
+               "enable = true"//NL// &
+               "sources = true"//NL// &
+               "sinking = true"//NL// &
+               "gas_exchange = true"//NL// &
+               "virtual_flux = true"//NL// &
+               'ic_source = "uniform"'//NL// &
+               "ic_uniform_no3 = 4.0e-6"//NL// &
+               "ic_uniform_phy = 3.0e-7"//NL// &
+               "ic_uniform_phyfe = 3.0e-12"//NL// &
+               "ic_uniform_o2 = 2.0e-4"//NL// &
+               "ic_uniform_zoo = 2.0e-7"//NL// &
+               "ic_uniform_zoofe = 2.0e-12"//NL// &
+               "ic_uniform_det = 2.0e-7"//NL// &
+               "ic_uniform_detfe = 2.0e-12"//NL// &
+               "ic_uniform_caco3 = 1.0e-8"//NL// &
+               "ic_uniform_dic = 2.0e-3"//NL// &
+               "ic_uniform_alk = 2.3e-3"//NL// &
+               "ic_uniform_fe = 5.0e-10"//NL// &
+               "ic_uniform_pchl = 3.0e-9"//NL// &
+               "ic_uniform_det_sediment = 0.5"//NL// &
+               "ic_uniform_detfe_sediment = 1.0e-5"//NL// &
+               "ic_uniform_caco3_sediment = 0.3"//NL// &
+               "xco2 = 8.0e-4"//NL// &
+               'dust_file = "'//trim(f_dust)//'"'//NL// &
+               "dust_factor = 2.0"//NL
+         if (label /= "wl_ice") nml = nml//"runoff_loads = true"//NL
+         return
+      end if
 
       if (label == "wl_sources" .or. label == "wl_sources_fold" .or. label == "wl_sources_epbl" .or. &
           label == "wl_sources_instage" .or. label == "wl_sink" .or. label == "wl_sink_instage" .or. &
@@ -4792,6 +4896,288 @@ contains
       call engine_teardown(engine)
    end subroutine check_cice_ledger_poison
 
+   subroutine check_wl_ghost_free()
+      !! Poisoned ghosts: no WOMBAT-lite kernel reads a ghost cell. Engines of the same case run the same few
+      !! steps; on the poisoned ones every ghost cell of everything the source and the sinking read (the thicknesses, all
+      !! tracers, the shortwave, the boundary-layer depth, the tracer diffusivity, the gas-exchange / load / dust
+      !! window means and the sediment pools) is set to NaN, then both take the source step and the sinking solve
+      !! (called directly: inside a step the halo exchange refreshes the ghosts first, which would hide a read).
+      !! Every restart-registry field of the poisoned engine must equal the clean one on the owned cells, bitwise,
+      !! and a NaN planted on an OWNED cell of a copy must be flagged (the control: the comparison sees NaN). Two
+      !! poison values, because a NaN is laundered by a NaN-blind `max`/`min` or `if/else` clamp under the CPU `-fast`
+      !! builds (a ghost read feeding one could pass unseen): the NaN, and a huge finite value (`WL_GHOST_BIG`), which
+      !! no clamp or select can mistake for a clean one.
+      character(len=16), parameter :: LABELS(4) = [character(len=16) :: "wl_full", "wl_full_fold", "wl_ice", &
+                                                                                                                     "wl_ice_fw"]
+      character(len=8), parameter :: POISON_NAME(2) = [character(len=8) :: "NaN", "huge"]
+      integer :: il, px, nbad, nb_c, pm
+      type(snap_t), allocatable :: clean, poisoned
+      logical :: ok_a, ok_b
+      integer :: ok_all(1)
+
+      allocate (clean, poisoned)
+      do il = 1, size(LABELS)
+         do px = nprocs, 1, -1
+            if (mod(nprocs, px) /= 0) cycle
+            call wl_ghost_engine(case_nml(trim(LABELS(il)), "pred_corr", px, nprocs/px), 0, clean, ok_a)
+            do pm = 1, 2
+               call wl_ghost_engine(case_nml(trim(LABELS(il)), "pred_corr", px, nprocs/px), pm, poisoned, ok_b)
+               ok_all = merge(1, 0, ok_a .and. ok_b)
+               call allreduce(comm, ok_all, op=MPI_MIN)
+               if (ok_all(1) == 0) then
+                  if (rank == 0) write (*, '(3a,i0,a,i0)') "FAIL wl ghost-free ", trim(LABELS(il)), " ", px, "x", nprocs/px
+                  n_fail = n_fail + 1
+                  cycle
+               end if
+               call compare_owned_local(poisoned, clean, nbad, "wl ghost-free "//trim(LABELS(il)), .false.)
+               ! the control: a NaN on an owned cell of the first field must not compare equal
+               nb_c = 0
+               call plant_owned_nan(poisoned)
+               call compare_owned_local(poisoned, clean, nb_c, "wl ghost-free control", .true.)
+               nbad = nbad + merge(0, 1, nb_c > 0)
+               nb_c = nbad
+               call allreduce(comm, nb_c, op=MPI_SUM)
+               if (nb_c > 0) n_fail = n_fail + 1
+               if (rank == 0) then
+                  if (nb_c == 0) then
+                     write (*, '(a,i0,a,i0,a)') "case wl ghost-free "//trim(LABELS(il))//" ", px, "x", nprocs/px, &
+                        ": "//trim(POISON_NAME(pm))//" ghosts, source + sinking owned cells IDENTICAL "// &
+                        "(control sees NaN) (ok)"
+                  else
+                     write (*, '(a,i0,a,i0,a,i0)') "FAIL wl ghost-free "//trim(LABELS(il))//" ", px, "x", nprocs/px, &
+                        ": mismatches=", nb_c
+                  end if
+               end if
+            end do
+         end do
+      end do
+   end subroutine check_wl_ghost_free
+
+   subroutine compare_owned_local(a, b, nbad, report, quiet)
+      !! Bitwise comparison of two snapshots taken on THIS rank with the same decomposition (`compare` indexes its
+      !! reference as the one-rank GLOBAL run): every registry field over the owned window, one edge face included
+      !! (ghosts dropped on both sides, a NaN compares by its bits).
+      type(snap_t), intent(in) :: a, b
+      integer, intent(out) :: nbad
+      character(len=*), intent(in) :: report
+      logical, intent(in) :: quiet
+      integer :: e, i, j, k, nb, ng
+      logical :: first
+
+      nbad = 0
+      if (a%n /= b%n .or. a%ng /= b%ng) then
+         nbad = 1
+         return
+      end if
+      ng = a%ng
+      do e = 1, a%n
+         nb = 0
+         first = .true.
+         do k = 1, size(a%f(e)%a, 3)
+            do j = ng + 1, size(a%f(e)%a, 2) - ng
+               do i = ng + 1, size(a%f(e)%a, 1) - ng
+                  if (transfer(a%f(e)%a(i, j, k), 0_int64) /= transfer(b%f(e)%a(i, j, k), 0_int64)) then
+                     nb = nb + 1
+                     if (first .and. .not. quiet) then
+                        write (*, '(a,i0,5a,3(1x,i0),2es24.16)') "  rank ", rank, " ", report, " ", trim(a%f(e)%tag), &
+                           ": first mismatch at (i,j,k)", i, j, k, a%f(e)%a(i, j, k), b%f(e)%a(i, j, k)
+                        first = .false.
+                     end if
+                  end if
+               end do
+            end do
+         end do
+         nbad = nbad + nb
+      end do
+   end subroutine compare_owned_local
+
+   subroutine plant_owned_nan(snap)
+      !! A NaN on the first owned cell of the first field (the comparison control).
+      type(snap_t), intent(inout) :: snap
+      if (snap%n > 0) snap%f(1)%a(snap%ng + 1, snap%ng + 1, 1) = ieee_value(1.0_wp, ieee_quiet_nan)
+   end subroutine plant_owned_nan
+
+   subroutine wl_ghost_engine(nml, pmode, snap, ok)
+      !! `WL_GHOST_STEPS` steps of the case, then (optionally poisoned ghosts and) the direct source + sinking call,
+      !! then the registry snapshot. `pmode`: 0 clean, 1 NaN ghosts, 2 huge finite ghosts (`WL_GHOST_BIG`).
+      character(len=*), intent(in) :: nml
+      integer, intent(in) :: pmode
+      type(snap_t), intent(out) :: snap
+      logical, intent(out) :: ok
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp) :: t, tdt
+      integer :: ierr, n, k, ng, nxp, nyp
+      real(wp) :: pv
+
+      ok = .false.
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call validate_config(cfg, ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_enter_data(engine, cfg)
+      t = 0.0_wp
+      do n = 1, WL_GHOST_STEPS
+         call engine_step(engine, DT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         call engine_step_finalize(engine, DT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         t = t + DT
+      end do
+      if (ierr == OCEAN_STATUS_OK) then
+         ng = engine%grid%nghost
+         nxp = engine%grid%nx_phys
+         nyp = engine%grid%ny_phys
+         pv = ieee_value(1.0_wp, ieee_quiet_nan)
+         if (pmode == 2) pv = WL_GHOST_BIG
+         if (pmode > 0) then
+            call poison_ghosts_3d(engine%state%multilayer%h_layer, ng, nxp, nyp, pv)
+            do k = 1, size(engine%state%multilayer%tracers)
+               call poison_ghosts_3d(engine%state%multilayer%tracers(k)%c, ng, nxp, nyp, pv)
+            end do
+            call poison_ghosts_2d(engine%state%surface_flux%sw_net, ng, nxp, nyp, pv)
+            if (allocated(engine%state%epbl%mld)) call poison_ghosts_2d(engine%state%epbl%mld, ng, nxp, nyp, pv)
+            if (allocated(engine%state%vmix%bl_depth)) call poison_ghosts_2d(engine%state%vmix%bl_depth, ng, nxp, nyp, pv)
+            if (allocated(engine%state%vmix%ks)) call poison_ghosts_3d(engine%state%vmix%ks, ng, nxp, nyp, pv)
+            associate (wl => engine%state%wombatlite)
+               if (allocated(wl%gx_u10sq)) call poison_ghosts_2d(wl%gx_u10sq, ng, nxp, nyp, pv)
+               if (allocated(wl%gx_openw)) call poison_ghosts_2d(wl%gx_openw, ng, nxp, nyp, pv)
+               if (allocated(wl%gx_patm)) call poison_ghosts_2d(wl%gx_patm, ng, nxp, nyp, pv)
+               if (allocated(wl%gx_acc_wo)) call poison_ghosts_2d(wl%gx_acc_wo, ng, nxp, nyp, pv)
+               if (allocated(wl%gx_acc_wop)) call poison_ghosts_2d(wl%gx_acc_wop, ng, nxp, nyp, pv)
+               if (allocated(wl%ld_acc_lr)) call poison_ghosts_2d(wl%ld_acc_lr, ng, nxp, nyp, pv)
+               if (allocated(wl%vf_restore)) call poison_ghosts_2d(wl%vf_restore, ng, nxp, nyp, pv)
+               if (allocated(wl%dust_acc)) call poison_ghosts_2d(wl%dust_acc, ng, nxp, nyp, pv)
+               if (allocated(wl%det_sediment)) call poison_ghosts_2d(wl%det_sediment, ng, nxp, nyp, pv)
+               if (allocated(wl%detfe_sediment)) call poison_ghosts_2d(wl%detfe_sediment, ng, nxp, nyp, pv)
+               if (allocated(wl%caco3_sediment)) call poison_ghosts_2d(wl%caco3_sediment, ng, nxp, nyp, pv)
+            end associate
+         end if
+         tdt = engine%state%dyn%therm_dt(DT)
+         call ocean_wombatlite_source(engine%grid, engine%state%multilayer, engine%state%wombatlite, tdt, &
+                                      sf=engine%state%surface_flux, epbl=engine%state%epbl, vmix=engine%state%vmix)
+         call ocean_wombatlite_sink(engine%grid, engine%state%multilayer, engine%state%wombatlite, tdt, &
+                                    engine%state%vdiff, engine%state%vmix)
+         call take_snapshot(engine, snap)
+         ok = .true.
+      end if
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+   end subroutine wl_ghost_engine
+
+   subroutine poison_ghosts_2d(a, ng, nxp, nyp, val)
+      !! `val` into every cell of `a` outside the owned window (host copy refreshed from the device first, pushed after).
+      real(wp), intent(inout) :: a(:, :)
+      integer, intent(in) :: ng, nxp, nyp
+      real(wp), intent(in) :: val
+      real(wp), allocatable :: keep(:, :)
+      !$acc update self(a)
+      keep = a(ng + 1:ng + nxp, ng + 1:ng + nyp)
+      a = val
+      a(ng + 1:ng + nxp, ng + 1:ng + nyp) = keep
+      !$acc update device(a)
+   end subroutine poison_ghosts_2d
+
+   subroutine poison_ghosts_3d(a, ng, nxp, nyp, val)
+      !! As `poison_ghosts_2d`, every layer.
+      real(wp), intent(inout) :: a(:, :, :)
+      integer, intent(in) :: ng, nxp, nyp
+      real(wp), intent(in) :: val
+      real(wp), allocatable :: keep(:, :, :)
+      !$acc update self(a)
+      keep = a(ng + 1:ng + nxp, ng + 1:ng + nyp, :)
+      a = val
+      a(ng + 1:ng + nxp, ng + 1:ng + nyp, :) = keep
+      !$acc update device(a)
+   end subroutine poison_ghosts_3d
+
+   subroutine check_wl_carbonate_fault()
+      !! One-rank fault injection of the carbonate-failure stop. `ocean_wombatlite_source` ends the run with an
+      !! `error stop` when the verdict is positive, which a test cannot survive, so the RANK-UNIFORM VERDICT itself
+      !! (`ocean_wombatlite_carbonate_verdict`, the solve + owned-cell failure count + max reduction the source
+      !! branches on) is checked instead: after three steps of `wl_full`, (1) the clean state
+      !! gives 0 on every rank; (2) a NaN dissolved inorganic carbon in ONE owned cell of the LAST rank gives a
+      !! positive verdict on EVERY rank (and the same number), so every rank takes the stop branch together and none
+      !! is left waiting in a halo exchange.
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp) :: t, v_clean, v_bad, vmm(2)
+      integer :: ierr, n, ng, kdic
+
+      call read_config_from_toml_string(case_nml("wl_full", "pred_corr", nprocs, 1), cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      if (ierr == OCEAN_STATUS_OK) call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
+      if (ierr /= OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL wl carbonate fault injection: setup failed on rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      call engine_enter_data(engine, cfg)
+      t = 0.0_wp
+      do n = 1, 3
+         call engine_step(engine, DT, t, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         t = t + DT
+      end do
+      if (ierr /= OCEAN_STATUS_OK) then
+         write (*, '(a,i0)') "FAIL wl carbonate fault injection: a step failed on rank ", rank
+         n_fail = n_fail + 1
+         call engine_exit_data(engine)
+         call engine_teardown(engine)
+         return
+      end if
+      call ocean_wombatlite_carbonate_verdict(engine%grid, engine%state%multilayer, engine%state%wombatlite, v_clean)
+      ng = engine%grid%nghost
+      kdic = engine%state%wombatlite%idx(WL_DIC)
+      if (rank == nprocs - 1) then
+         ! the cell must be wet, else the count would skip it and the failure would read as a verdict bug
+         call update_self_h(engine%state%multilayer%h_layer)
+         if (engine%state%multilayer%h_layer(ng + 2, ng + 2, 2) <= H_VANISHED) then
+            write (*, '(a)') "FAIL wl carbonate fault injection: the poisoned cell is not wet (test setup)"
+            n_fail = n_fail + 1
+         end if
+         call poison_one_cell(engine%state%multilayer%tracers(kdic)%c, ng + 2, ng + 2, 2)
+      end if
+      call ocean_wombatlite_carbonate_verdict(engine%grid, engine%state%multilayer, engine%state%wombatlite, v_bad)
+      vmm = [v_bad, -v_bad]
+      call allreduce(comm, vmm, op=MPI_MAX)
+      if (v_clean /= 0.0_wp) then
+         write (*, '(a,es10.2,a,i0)') "FAIL wl carbonate fault injection: the clean state reads a failure ", v_clean, &
+            " on rank ", rank
+         n_fail = n_fail + 1
+      else if (vmm(1) /= -vmm(2) .or. .not. (v_bad > 0.0_wp)) then
+         write (*, '(a,2es10.2,a,i0)') "FAIL wl carbonate fault injection: the verdict differs or is zero ", v_bad, vmm(1), &
+            " rank ", rank
+         n_fail = n_fail + 1
+      else if (rank == 0) then
+         write (*, '(a,f4.1)') "case wl carbonate fault injection: a NaN dic in one cell of the last rank gives the "// &
+            "same positive verdict on EVERY rank (clean state: 0), count = ", v_bad
+      end if
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+   end subroutine check_wl_carbonate_fault
+
+   subroutine update_self_h(h)
+      !! Host copy of the layer thicknesses refreshed from the device.
+      real(wp), intent(inout) :: h(:, :, :)
+      !$acc update self(h)
+   end subroutine update_self_h
+
+   subroutine poison_one_cell(a, i, j, k)
+      !! NaN into one cell of `a` (host copy refreshed from the device first, pushed after).
+      real(wp), intent(inout) :: a(:, :, :)
+      integer, intent(in) :: i, j, k
+      !$acc update self(a)
+      a(i, j, k) = ieee_value(1.0_wp, ieee_quiet_nan)
+      !$acc update device(a)
+   end subroutine poison_one_cell
+
    subroutine check_cice_faults()
       !! Fault injection on a decomposed CICE-port run: ONE rank gets a bad state and EVERY rank must come out of
       !! the step with the same verdict (no hang: a rank that stopped alone would leave the others in a halo
@@ -5692,7 +6078,7 @@ contains
             ! wide context's reserve is `2*(nghost + W + 1)` slabs).
             if (is_ice_fold_case(label) .or. index(label, "drain_ratio_fold") == 1 .or. &
                 (index(label, "cavity_") == 1 .and. index(label, "_fold") > 0) .or. &
-                label == "wl_transport_fold" .or. label == "wl_sources_fold" .or. &
+          label == "wl_transport_fold" .or. label == "wl_sources_fold" .or. label == "wl_full_fold" .or. label == "wl_ice_fw" .or. &
                 (is_bth_case(label) .and. index(label, "_trip") > 0)) &
                nbad = nbad + dec%ngrow
             glob = [nbad, nfin, 0]
@@ -5708,11 +6094,13 @@ contains
                  is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
                  label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. label == "wl_loads" .or. &
                  label == "wl_loads_instage" .or. label == "wl_dust" .or. &
+                 index(label, "wl_full") == 1 .or. index(label, "wl_ice") == 1 .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
                  (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &
                  is_fw_mass_label(label)) .and. &
-                (nprocs/px == 1 .or. px == nprocs/px .or. (index(label, "cice_ice") == 1 .and. px == 1) .or. &
+          (nprocs/px == 1 .or. px == nprocs/px .or. ((index(label, "cice_ice") == 1 .or. label == "wl_ice_fw") .and. px == 1) .or. &
+                 label == "wl_full_fold" .or. &
                  (is_fw_mass_label(label) .and. (label == "bulk_flux_fw_mass_fold" .or. label == "runoff_mass_fold" .or. &
                                                  label == "runoff_river_fold"))) .and. &
                 (nprocs > 1 .or. label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
@@ -6888,26 +7276,7 @@ contains
 
       ! SSS restoring target (x, y, time): two records spanning the run,
       ! varying in both directions.
-      deallocate (tt)
-      allocate (tt(NX_G, NY_G, 2))
-      do j = 1, NY_G
-         do i = 1, NX_G
-            x = real(i, wp)/real(NX_G, wp)
-            y = real(j, wp)/real(NY_G, wp)
-            tt(i, j, 1) = 34.0_wp + 1.5_wp*y + 0.4_wp*sin(6.2831853_wp*x)
-            tt(i, j, 2) = tt(i, j, 1) + 0.3_wp*x - 0.2_wp*y
-         end do
-      end do
-      call nc_create_file(SSS_FILE, ncid)
-      call nc_def_dim(ncid, "x", NX_G, dx_)
-      call nc_def_dim(ncid, "y", NY_G, dy_)
-      call nc_def_dim(ncid, "time", 2, dz_)
-      call nc_def_var_3d(ncid, "salt", [dx_, dy_, dz_], v1)
-      call rdb_def_var_1d(ncid, "time", dz_, v2)
-      call nc_enddef(ncid)
-      ierr = nf90_put_var(ncid, v1, tt)
-      call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
-      call nc_close(ncid)
+      call write_sss_target(SSS_FILE, NX_G, NY_G)
 
       ! Internal-tide fields (x, y): a tidal speed and a roughness variance
       ! that differ from each other and vary in both directions, so a tile
@@ -6957,7 +7326,9 @@ contains
       call rdb_put_var_1d(ncid, v2, [0.0_wp, 172800.0_wp])
       call nc_close(ncid)
       call write_runoff_files()
-      call write_dust_climatology()
+      call write_dust_climatology(DUST_FILE, NX_G, NY_G)
+      call write_dust_climatology(DUST_FOLD, 30, 24)
+      call write_sss_target(SSS_FOLD, 30, 24)
       call write_atm_file(ATM_WARM, ATM_WARM_LIST, 288.0_wp, 4.0e-3_wp, 72, 36)
       call write_atm_file(ATM_COLD, ATM_COLD_LIST, 255.0_wp, 6.0e-4_wp, 72, 36)
       ! 30 x 10 degree source for the tripolar cap (see the bulk_flux_fold case).
@@ -6970,28 +7341,60 @@ contains
                           bucket_s=4800.0_wp)
    end subroutine write_input_files
 
-   subroutine write_dust_climatology()
-      !! `DUST_FILE`: `SFe(x, y, time)`, 12 records stamped at mid-month of a 365-day year, each record 1.5 x the previous
+   subroutine write_sss_target(path, nx, ny)
+      !! A two-record SSS restoring target (x, y, time) on an nx x ny model grid, varying in both directions.
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny
+      real(wp), allocatable :: tt(:, :, :)
+      real(wp) :: x, y
+      real(wp), parameter :: TWO_PI = 6.283185307179586_wp
+      integer :: ncid, dx_, dy_, dt_, v1, v2, ierr, i, j
+
+      allocate (tt(nx, ny, 2))
+      do j = 1, ny
+         do i = 1, nx
+            x = real(i, wp)/real(nx, wp)
+            y = real(j, wp)/real(ny, wp)
+            tt(i, j, 1) = 34.0_wp + 1.5_wp*y + 0.4_wp*sin(TWO_PI*x)
+            tt(i, j, 2) = tt(i, j, 1) + 0.3_wp*x - 0.2_wp*y
+         end do
+      end do
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
+      call nc_def_dim(ncid, "time", 2, dt_)
+      call nc_def_var_3d(ncid, "salt", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v2)
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, tt)
+      call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
+      call nc_close(ncid)
+   end subroutine write_sss_target
+
+   subroutine write_dust_climatology(path, nx, ny)
+      !! `path`: `SFe(x, y, time)` on an nx x ny model grid, 12 records stamped at mid-month of a 365-day year, each record 1.5 x the previous
       !! (the flux grows with time) and strongly non-uniform in both directions.
       integer, parameter :: MD(12) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny
       real(wp), allocatable :: v(:, :, :)
       real(wp) :: t_axis(12), x, y
       integer :: ncid, dx_, dy_, dt_, v1, v2, ierr, i, j, m
 
-      allocate (v(NX_G, NY_G, 12))
+      allocate (v(nx, ny, 12))
       do m = 1, 12
          t_axis(m) = (real(sum(MD(1:m - 1)), wp) + 0.5_wp*real(MD(m), wp))*86400.0_wp
-         do j = 1, NY_G
-            do i = 1, NX_G
-               x = real(i, wp)/real(NX_G, wp)
-               y = real(j, wp)/real(NY_G, wp)
+         do j = 1, ny
+            do i = 1, nx
+               x = real(i, wp)/real(nx, wp)
+               y = real(j, wp)/real(ny, wp)
                v(i, j, m) = 1.0e-8_wp*1.5_wp**m*(0.2_wp + x**2*(1.0_wp - 0.6_wp*y) + 0.4_wp*abs(sin(7.0_wp*x + 3.0_wp*y)))
             end do
          end do
       end do
-      call nc_create_file(DUST_FILE, ncid)
-      call nc_def_dim(ncid, "x", NX_G, dx_)
-      call nc_def_dim(ncid, "y", NY_G, dy_)
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
       call nc_def_dim(ncid, "time", 12, dt_)
       call nc_def_var_3d(ncid, "SFe", [dx_, dy_, dt_], v1)
       call rdb_def_var_1d(ncid, "time", dt_, v2)

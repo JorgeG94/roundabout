@@ -142,7 +142,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 104
+   integer, parameter :: N_CANONICAL_DIAGS = 117
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -170,7 +170,9 @@ module rdb_ocean_diag_fills
                                     "zoograzdet", "detremi", "pic2poc", "fesources", "fesinks", "htotal", &
                                     "omega_cal", "omega_ara", "radbio", "det_vmove", "caco3_vmove", "pco2", &
                                     "dic_stf", "o2_stf", "dic_csurf", "zeuphot", "det_sediment", &
-                                    "detfe_sediment", "caco3_sediment"]
+                                    "detfe_sediment", "caco3_sediment", &
+                                    "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", &
+                                    "caco3", "dic", "alk", "fe", "pchl"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -3553,6 +3555,8 @@ contains
             "phy_lfer", "phy_dfeupt", "zooeps", "zoograzphy", "zoograzdet", "detremi", "pic2poc", "fesources", &
             "fesinks", "htotal", "omega_cal", "omega_ara", "radbio", "zeuphot")
          hint = "[ocean.wombatlite] enable + sources"
+      case ("no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", "caco3", "dic", "alk", "fe", "pchl")
+         hint = "[ocean.wombatlite] enable"
       case ("det_vmove", "caco3_vmove", "det_sediment", "detfe_sediment", "caco3_sediment")
          hint = "[ocean.wombatlite] enable + sources + sinking"
       case ("pco2", "dic_stf", "o2_stf", "dic_csurf")
