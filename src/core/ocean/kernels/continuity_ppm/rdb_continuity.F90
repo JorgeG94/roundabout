@@ -4711,25 +4711,25 @@ contains
             do t = 1, nb
                F(i, j, k, t) = 0.0_wp
             end do
-            cycle
-         end if
-         if (u > 0.0_wp) then
-            ic = i - 1
          else
-            ic = i
+            if (u > 0.0_wp) then
+               ic = i - 1
+            else
+               ic = i
+            end if
+            im = max(ic - 1, 1)
+            ip = min(ic + 1, nx)
+            vol = max(areaT(ic, j)*hprev(ic, j, k), DRAIN_MIN_VOL)
+            w3 = wet_T(im, j)*wet_T(ic, j)*wet_T(ip, j)
+            if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
+            !$acc loop seq
+            do t = 1, nb
+               t0 = trb(ic, j, k, t)
+               tm = ppm_mirror_h(trb(im, j, k, t), t0, wet_T(im, j))
+               tp = ppm_mirror_h(trb(ip, j, k, t), t0, wet_T(ip, j))
+               F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
+            end do
          end if
-         im = max(ic - 1, 1)
-         ip = min(ic + 1, nx)
-         vol = max(areaT(ic, j)*hprev(ic, j, k), DRAIN_MIN_VOL)
-         w3 = wet_T(im, j)*wet_T(ic, j)*wet_T(ip, j)
-         if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
-         !$acc loop seq
-         do t = 1, nb
-            t0 = trb(ic, j, k, t)
-            tm = ppm_mirror_h(trb(im, j, k, t), t0, wet_T(im, j))
-            tp = ppm_mirror_h(trb(ip, j, k, t), t0, wet_T(ip, j))
-            F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
-         end do
       end do
       !$acc end kernels
    end subroutine drain_flux_x_h3_batch
@@ -4754,25 +4754,25 @@ contains
             do t = 1, nb
                F(i, j, k, t) = 0.0_wp
             end do
-            cycle
-         end if
-         if (u > 0.0_wp) then
-            jc = j - 1
          else
-            jc = j
+            if (u > 0.0_wp) then
+               jc = j - 1
+            else
+               jc = j
+            end if
+            jm = max(jc - 1, 1)
+            jp = min(jc + 1, ny)
+            vol = max(areaT(i, jc)*hprev(i, jc, k), DRAIN_MIN_VOL)
+            w3 = wet_T(i, jm)*wet_T(i, jc)*wet_T(i, jp)
+            if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
+            !$acc loop seq
+            do t = 1, nb
+               t0 = trb(i, jc, k, t)
+               tm = ppm_mirror_h(trb(i, jm, k, t), t0, wet_T(i, jm))
+               tp = ppm_mirror_h(trb(i, jp, k, t), t0, wet_T(i, jp))
+               F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
+            end do
          end if
-         jm = max(jc - 1, 1)
-         jp = min(jc + 1, ny)
-         vol = max(areaT(i, jc)*hprev(i, jc, k), DRAIN_MIN_VOL)
-         w3 = wet_T(i, jm)*wet_T(i, jc)*wet_T(i, jp)
-         if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
-         !$acc loop seq
-         do t = 1, nb
-            t0 = trb(i, jc, k, t)
-            tm = ppm_mirror_h(trb(i, jm, k, t), t0, wet_T(i, jm))
-            tp = ppm_mirror_h(trb(i, jp, k, t), t0, wet_T(i, jp))
-            F(i, j, k, t) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
-         end do
       end do
       !$acc end kernels
    end subroutine drain_flux_y_h3_batch
@@ -5379,23 +5379,23 @@ contains
             aL(i, j, k) = c(i, j, k)
             aR(i, j, k) = c(i, j, k)
             a6(i, j, k) = 0.0_wp
-            cycle
+         else
+            Tr_0 = c(i, j, k)
+            Tr_m1 = ppm_mirror_h(c(i - 1, j, k), Tr_0, wet_T(i - 1, j))
+            Tr_p1 = ppm_mirror_h(c(i + 1, j, k), Tr_0, wet_T(i + 1, j))
+            Tr_m2 = ppm_mirror_h(c(i - 2, j, k), Tr_m1, wet_T(i - 2, j))
+            Tr_p2 = ppm_mirror_h(c(i + 2, j, k), Tr_p1, wet_T(i + 2, j))
+            call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
+            call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
+            call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
+            dh_0 = dh_0*wet_T(i - 1, j)*wet_T(i, j)*wet_T(i + 1, j)
+            Tr_left = 0.5_wp*(Tr_m1 + Tr_0) - (dh_0 - dh_m1)/6.0_wp
+            Tr_right = 0.5_wp*(Tr_0 + Tr_p1) - (dh_p1 - dh_0)/6.0_wp
+            call ppm_cell_limiter(Tr_0, Tr_left, Tr_right)
+            aL(i, j, k) = Tr_left
+            aR(i, j, k) = Tr_right
+            a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
          end if
-         Tr_0 = c(i, j, k)
-         Tr_m1 = ppm_mirror_h(c(i - 1, j, k), Tr_0, wet_T(i - 1, j))
-         Tr_p1 = ppm_mirror_h(c(i + 1, j, k), Tr_0, wet_T(i + 1, j))
-         Tr_m2 = ppm_mirror_h(c(i - 2, j, k), Tr_m1, wet_T(i - 2, j))
-         Tr_p2 = ppm_mirror_h(c(i + 2, j, k), Tr_p1, wet_T(i + 2, j))
-         call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
-         call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
-         call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
-         dh_0 = dh_0*wet_T(i - 1, j)*wet_T(i, j)*wet_T(i + 1, j)
-         Tr_left = 0.5_wp*(Tr_m1 + Tr_0) - (dh_0 - dh_m1)/6.0_wp
-         Tr_right = 0.5_wp*(Tr_0 + Tr_p1) - (dh_p1 - dh_0)/6.0_wp
-         call ppm_cell_limiter(Tr_0, Tr_left, Tr_right)
-         aL(i, j, k) = Tr_left
-         aR(i, j, k) = Tr_right
-         a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
       end do
       ! Boundary band (i=1,2 and nx-1,nx): PCM donor (aL=aR=c, a6=0) -- the four columns only.
       do concurrent(k=1:nz, j=1:ny, ib=1:4) local(i)
@@ -5433,23 +5433,23 @@ contains
             aL(i, j, k) = c(i, j, k)
             aR(i, j, k) = c(i, j, k)
             a6(i, j, k) = 0.0_wp
-            cycle
+         else
+            Tr_0 = c(i, j, k)
+            Tr_m1 = ppm_mirror_h(c(i, j - 1, k), Tr_0, wet_T(i, j - 1))
+            Tr_p1 = ppm_mirror_h(c(i, j + 1, k), Tr_0, wet_T(i, j + 1))
+            Tr_m2 = ppm_mirror_h(c(i, j - 2, k), Tr_m1, wet_T(i, j - 2))
+            Tr_p2 = ppm_mirror_h(c(i, j + 2, k), Tr_p1, wet_T(i, j + 2))
+            call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
+            call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
+            call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
+            dh_0 = dh_0*wet_T(i, j - 1)*wet_T(i, j)*wet_T(i, j + 1)
+            Tr_left = 0.5_wp*(Tr_m1 + Tr_0) - (dh_0 - dh_m1)/6.0_wp
+            Tr_right = 0.5_wp*(Tr_0 + Tr_p1) - (dh_p1 - dh_0)/6.0_wp
+            call ppm_cell_limiter(Tr_0, Tr_left, Tr_right)
+            aL(i, j, k) = Tr_left
+            aR(i, j, k) = Tr_right
+            a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
          end if
-         Tr_0 = c(i, j, k)
-         Tr_m1 = ppm_mirror_h(c(i, j - 1, k), Tr_0, wet_T(i, j - 1))
-         Tr_p1 = ppm_mirror_h(c(i, j + 1, k), Tr_0, wet_T(i, j + 1))
-         Tr_m2 = ppm_mirror_h(c(i, j - 2, k), Tr_m1, wet_T(i, j - 2))
-         Tr_p2 = ppm_mirror_h(c(i, j + 2, k), Tr_p1, wet_T(i, j + 2))
-         call ppm_limited_slope(Tr_m2, Tr_m1, Tr_0, dh_m1)
-         call ppm_limited_slope(Tr_m1, Tr_0, Tr_p1, dh_0)
-         call ppm_limited_slope(Tr_0, Tr_p1, Tr_p2, dh_p1)
-         dh_0 = dh_0*wet_T(i, j - 1)*wet_T(i, j)*wet_T(i, j + 1)
-         Tr_left = 0.5_wp*(Tr_m1 + Tr_0) - (dh_0 - dh_m1)/6.0_wp
-         Tr_right = 0.5_wp*(Tr_0 + Tr_p1) - (dh_p1 - dh_0)/6.0_wp
-         call ppm_cell_limiter(Tr_0, Tr_left, Tr_right)
-         aL(i, j, k) = Tr_left
-         aR(i, j, k) = Tr_right
-         a6(i, j, k) = 6.0_wp*Tr_0 - 3.0_wp*(Tr_left + Tr_right)
       end do
       do concurrent(k=1:nz, jb=1:4, i=1:nx) local(j)
          j = merge(jb, ny - 4 + jb, jb <= 2)
@@ -5801,22 +5801,22 @@ contains
          u = uhh(i, j, k)
          if (u == 0.0_wp) then
             F(i, j, k) = 0.0_wp
-            cycle
-         end if
-         if (u > 0.0_wp) then
-            ic = i - 1
          else
-            ic = i
+            if (u > 0.0_wp) then
+               ic = i - 1
+            else
+               ic = i
+            end if
+            im = max(ic - 1, 1)
+            ip = min(ic + 1, nx)
+            vol = max(areaT(ic, j)*hprev(ic, j, k), DRAIN_MIN_VOL)
+            t0 = tr(ic, j, k)
+            tm = ppm_mirror_h(tr(im, j, k), t0, wet_T(im, j))
+            tp = ppm_mirror_h(tr(ip, j, k), t0, wet_T(ip, j))
+            w3 = wet_T(im, j)*wet_T(ic, j)*wet_T(ip, j)
+            if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
+            F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
          end if
-         im = max(ic - 1, 1)
-         ip = min(ic + 1, nx)
-         vol = max(areaT(ic, j)*hprev(ic, j, k), DRAIN_MIN_VOL)
-         t0 = tr(ic, j, k)
-         tm = ppm_mirror_h(tr(im, j, k), t0, wet_T(im, j))
-         tp = ppm_mirror_h(tr(ip, j, k), t0, wet_T(ip, j))
-         w3 = wet_T(im, j)*wet_T(ic, j)*wet_T(ip, j)
-         if (ic - 1 < 1 .or. ic + 1 > nx) w3 = 0.0_wp
-         F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
       end do
       !$acc end kernels
    end subroutine drain_swept_flux_x_h3
@@ -5842,22 +5842,22 @@ contains
          u = uhh(i, j, k)
          if (u == 0.0_wp) then
             F(i, j, k) = 0.0_wp
-            cycle
-         end if
-         if (u > 0.0_wp) then
-            jc = j - 1
          else
-            jc = j
+            if (u > 0.0_wp) then
+               jc = j - 1
+            else
+               jc = j
+            end if
+            jm = max(jc - 1, 1)
+            jp = min(jc + 1, ny)
+            vol = max(areaT(i, jc)*hprev(i, jc, k), DRAIN_MIN_VOL)
+            t0 = tr(i, jc, k)
+            tm = ppm_mirror_h(tr(i, jm, k), t0, wet_T(i, jm))
+            tp = ppm_mirror_h(tr(i, jp, k), t0, wet_T(i, jp))
+            w3 = wet_T(i, jm)*wet_T(i, jc)*wet_T(i, jp)
+            if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
+            F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
          end if
-         jm = max(jc - 1, 1)
-         jp = min(jc + 1, ny)
-         vol = max(areaT(i, jc)*hprev(i, jc, k), DRAIN_MIN_VOL)
-         t0 = tr(i, jc, k)
-         tm = ppm_mirror_h(tr(i, jm, k), t0, wet_T(i, jm))
-         tp = ppm_mirror_h(tr(i, jp, k), t0, wet_T(i, jp))
-         w3 = wet_T(i, jm)*wet_T(i, jc)*wet_T(i, jp)
-         if (jc - 1 < 1 .or. jc + 1 > ny) w3 = 0.0_wp
-         F(i, j, k) = ppm_h3_face_flux(tm, t0, tp, w3, u, abs(u)/vol)
       end do
       !$acc end kernels
    end subroutine drain_swept_flux_y_h3

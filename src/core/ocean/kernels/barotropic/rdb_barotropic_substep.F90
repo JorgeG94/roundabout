@@ -1334,8 +1334,7 @@ contains
                ! legacy form doubles the response and stays the default because changing it alters
                ! results. OBC_PERIODIC keeps the Pass-2b values and wraps ghost faces below.
                if (has_w) then
-                  select case (bc_w)
-                  case (OBC_OPEN)
+                  if (bc_w == OBC_OPEN) then
                      if (use_ff) then
                         D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
                         Cg_w = sqrt(G*D_int_w)
@@ -1352,7 +1351,7 @@ contains
                            -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
                            bt_eta(i_w_int, j)
                      end if
-                  case (OBC_TIDAL, OBC_CHAPMAN)
+                  else if (bc_w == OBC_TIDAL .or. bc_w == OBC_CHAPMAN) then
                      if (use_ff) then
                         D_int_w = max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp)
                         Cg_w = sqrt(G*D_int_w)
@@ -1369,19 +1368,17 @@ contains
                            -sqrt(G/max(bt_H_ref(i_w_int, j) + bt_eta(i_w_int, j), 1.0e-6_wp))* &
                            (bt_eta(i_w_int, j) - eta_target_w)
                      end if
-                  case (OBC_CLAMPED)
+                  else if (bc_w == OBC_CLAMPED) then
                      bt_ubt(i_w_face, j) = clamped_u_w
-                  case (OBC_PERIODIC)
+                  else if (bc_w == OBC_PERIODIC) then
                      ! Leave the computed value — it will be overwritten by the
                      ! ghost wrap below; kept here to not write zero over it.
-                     continue
-                  case default
+                  else
                      bt_ubt(i_w_face, j) = 0.0_wp
-                  end select
+                  end if
                end if
                if (has_e) then
-                  select case (bc_e)
-                  case (OBC_OPEN)
+                  if (bc_e == OBC_OPEN) then
                      if (use_ff) then
                         D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
                         Cg_e = sqrt(G*D_int_e)
@@ -1398,7 +1395,7 @@ contains
                            +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
                            bt_eta(i_e_int, j)
                      end if
-                  case (OBC_TIDAL, OBC_CHAPMAN)
+                  else if (bc_e == OBC_TIDAL .or. bc_e == OBC_CHAPMAN) then
                      if (use_ff) then
                         D_int_e = max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp)
                         Cg_e = sqrt(G*D_int_e)
@@ -1415,14 +1412,13 @@ contains
                            +sqrt(G/max(bt_H_ref(i_e_int, j) + bt_eta(i_e_int, j), 1.0e-6_wp))* &
                            (bt_eta(i_e_int, j) - eta_target_e)
                      end if
-                  case (OBC_CLAMPED)
+                  else if (bc_e == OBC_CLAMPED) then
                      bt_ubt(i_e_face, j) = clamped_u_e
-                  case (OBC_PERIODIC)
+                  else if (bc_e == OBC_PERIODIC) then
                      ! Leave the computed value.
-                     continue
-                  case default
+                  else
                      bt_ubt(i_e_face, j) = 0.0_wp
-                  end select
+                  end if
                end if
             end do
          end if
@@ -1558,8 +1554,7 @@ contains
                bt_vbt(i, jlo_c) = 0.0_wp
                bt_vbt(i, jhi_c + 1) = 0.0_wp
                if (has_s) then
-                  select case (bc_s)
-                  case (OBC_OPEN)
+                  if (bc_s == OBC_OPEN) then
                      if (use_ff) then
                         D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
                         Cg_s = sqrt(G*D_int_s)
@@ -1576,7 +1571,7 @@ contains
                            -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
                            bt_eta(i, j_s_int)
                      end if
-                  case (OBC_TIDAL, OBC_CHAPMAN)
+                  else if (bc_s == OBC_TIDAL .or. bc_s == OBC_CHAPMAN) then
                      if (use_ff) then
                         D_int_s = max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp)
                         Cg_s = sqrt(G*D_int_s)
@@ -1593,17 +1588,15 @@ contains
                            -sqrt(G/max(bt_H_ref(i, j_s_int) + bt_eta(i, j_s_int), 1.0e-6_wp))* &
                            (bt_eta(i, j_s_int) - eta_target_s)
                      end if
-                  case (OBC_CLAMPED)
+                  else if (bc_s == OBC_CLAMPED) then
                      bt_vbt(i, j_s_face) = clamped_v_s
-                  case (OBC_PERIODIC)
-                     continue
-                  case default
+                  else if (bc_s == OBC_PERIODIC) then
+                  else
                      bt_vbt(i, j_s_face) = 0.0_wp
-                  end select
+                  end if
                end if
                if (has_n) then
-                  select case (bc_n)
-                  case (OBC_OPEN)
+                  if (bc_n == OBC_OPEN) then
                      if (use_ff) then
                         D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
                         Cg_n = sqrt(G*D_int_n)
@@ -1620,7 +1613,7 @@ contains
                            +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
                            bt_eta(i, j_n_int)
                      end if
-                  case (OBC_TIDAL, OBC_CHAPMAN)
+                  else if (bc_n == OBC_TIDAL .or. bc_n == OBC_CHAPMAN) then
                      if (use_ff) then
                         D_int_n = max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp)
                         Cg_n = sqrt(G*D_int_n)
@@ -1637,15 +1630,14 @@ contains
                            +sqrt(G/max(bt_H_ref(i, j_n_int) + bt_eta(i, j_n_int), 1.0e-6_wp))* &
                            (bt_eta(i, j_n_int) - eta_target_n)
                      end if
-                  case (OBC_CLAMPED)
+                  else if (bc_n == OBC_CLAMPED) then
                      bt_vbt(i, j_n_face) = clamped_v_n
-                  case (OBC_PERIODIC, OBC_TRIPOLAR_FOLD)
+                  else if (bc_n == OBC_PERIODIC .or. bc_n == OBC_TRIPOLAR_FOLD) then
                      ! Seam, not a wall: the fold-line face is an interior
                      ! face (projected antisymmetric by the fold below).
-                     continue
-                  case default
+                  else
                      bt_vbt(i, j_n_face) = 0.0_wp
-                  end select
+                  end if
                end if
             end do
          end if
