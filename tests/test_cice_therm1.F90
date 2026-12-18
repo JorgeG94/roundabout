@@ -158,20 +158,23 @@ contains
 
    subroutine world_map(w)
       type(world_t), intent(inout) :: w
+      ! w's own array before its sub-objects: OpenMP (ifx) maps the whole parent
+      ! of a component, so mapping w%Sswabsn after w%cice would extend the
+      ! w%cice mapping to all of w ("explicit extension not allowed").
+      !$acc enter data copyin(w%Sswabsn)
       call w%cice%enter_data()
       call w%flux%enter_data()
       call w%work%enter_data()
       call w%rad%enter_data()
-      !$acc enter data copyin(w%Sswabsn)
    end subroutine world_map
 
    subroutine world_unmap(w)
       type(world_t), intent(inout) :: w
-      !$acc exit data delete(w%Sswabsn)
       call w%rad%exit_data()
       call w%work%exit_data()
       call w%flux%exit_data()
       call w%cice%exit_data()
+      !$acc exit data delete(w%Sswabsn)
    end subroutine world_unmap
 
    subroutine world_push(w)
