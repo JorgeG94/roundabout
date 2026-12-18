@@ -30,11 +30,13 @@ module rdb_wombatlite
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_dgmap_t, wl_dgmap_from_slots, WL_NTRACER, WL_NAME, &
+                                   WL_LONG_NAME, WL_UNITS, &
                                    WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
                                    WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
    use rdb_wombatlite_gasex, only: wl_gasex_flux_impl, wl_gasex_deposit_impl, wl_gasex_count_nonfinite, &
-                                   wl_gasex_count_capped, wl_gasex_accumulate_impl, wl_gasex_effective_impl
+                                   wl_gasex_count_capped, wl_gasex_accumulate_impl, wl_gasex_effective_impl, &
+                                   wl_gasex_surface_diag_impl
 #ifndef RDB_NO_NETCDF
    use rdb_wombatlite_gasex, only: wl_gasex_inputs_impl
 #endif
@@ -42,7 +44,7 @@ module rdb_wombatlite
                                     wl_dust_deposit_impl, wl_dust_count_nonfinite
    use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
    use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
-   use rdb_wombatlite_eco, only: wl_eco_impl, wl_dfe_floor_impl, wl_nsub
+   use rdb_wombatlite_eco, only: wl_eco_impl, wl_eco_diag_impl, wl_dfe_floor_impl, wl_nsub
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
    use rdb_ocean_epbl, only: ocean_epbl_t
    use rdb_ocean_metrics, only: ocean_metrics_t
@@ -196,6 +198,7 @@ contains
       logical :: have_sw, have_hbl_epbl, have_hbl_kpp
       real(wp) :: dtsb, xco2_now, t_mid
       integer :: co2_oor
+      type(wl_dgmap_t) :: dgm
 
       if (.not. wl%sources) return
       if (any(wl%idx <= 0) .or. .not. allocated(wl%zw)) then
@@ -292,6 +295,14 @@ contains
                                  ms%tracers(wl%idx(WL_DIC))%c, ms%tracers(wl%idx(WL_ALK))%c, &
                                  ms%tracers(wl%idx(WL_O2))%c, wl%gx_u10sq, wl%gx_openw, wl%gx_patm, wl%hbl, &
                                  wl%stf_dic, wl%stf_o2, wl%kw_co2, wl%kw_o2, wl%gx_capped)
+         ! Surface pCO2 / CO2* diagnostics (`pco2`, `dic_csurf`): the same surface solve, only when requested.
+         if (wl%diag_surf) then
+            call wl_gasex_surface_diag_impl(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, &
+                                            wl%convert_ts, SIL_SURF, ms%h_layer, ms%k_top, wl%zw, &
+                                            ms%tracers(itemp)%c, ms%tracers(isal)%c, ms%tracers(wl%idx(WL_NO3))%c, &
+                                            ms%tracers(wl%idx(WL_DIC))%c, ms%tracers(wl%idx(WL_ALK))%c, &
+                                            wl%pco2_s, wl%csurf_s)
+         end if
          ! The window is consumed: open the next one.
          call wl_fill2d_impl(nx, ny, 0.0_wp, wl%gx_acc_wo)
          call wl_fill2d_impl(nx, ny, 0.0_wp, wl%gx_acc_wop)
@@ -325,15 +336,30 @@ contains
 
       ! Ecosystem sub-steps, then the dissolved-iron floor.
       it = wl%idx(WL_NO3)
-      call wl_eco_impl(nx, ny, nz, wl%p, dtsb, nsub, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
-                       wl%hbl, wl%zw, wl%radbio, wl%radmld, wl%htotal, wl%co3, wl%co2s, wl%omega_c, &
-                       wl%omega_a, ms%tracers(it)%c, ms%tracers(wl%idx(WL_PHY))%c, &
-                       ms%tracers(wl%idx(WL_PHYFE))%c, ms%tracers(wl%idx(WL_O2))%c, &
-                       ms%tracers(wl%idx(WL_ZOO))%c, ms%tracers(wl%idx(WL_ZOOFE))%c, &
-                       ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_DETFE))%c, &
-                       ms%tracers(wl%idx(WL_CACO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
-                       ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
-                       ms%tracers(wl%idx(WL_PCHL))%c)
+      ! The diagnostic variant of the kernel only when a process rate is requested: with none the ecosystem
+      ! step is the plain kernel, with none of the rate bookkeeping (its register footprint).
+      if (wl%ndg > 0) then
+         dgm = wl_dgmap_from_slots(wl%dg_slot)
+         call wl_eco_diag_impl(nx, ny, nz, wl%p, dtsb, nsub, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
+                               wl%hbl, wl%zw, wl%radbio, wl%radmld, wl%htotal, wl%co3, wl%co2s, wl%omega_c, &
+                               wl%omega_a, ms%tracers(it)%c, ms%tracers(wl%idx(WL_PHY))%c, &
+                               ms%tracers(wl%idx(WL_PHYFE))%c, ms%tracers(wl%idx(WL_O2))%c, &
+                               ms%tracers(wl%idx(WL_ZOO))%c, ms%tracers(wl%idx(WL_ZOOFE))%c, &
+                               ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_DETFE))%c, &
+                               ms%tracers(wl%idx(WL_CACO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                               ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
+                               ms%tracers(wl%idx(WL_PCHL))%c, size(wl%dg, 4), dgm, wl%dg)
+      else
+         call wl_eco_impl(nx, ny, nz, wl%p, dtsb, nsub, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
+                          wl%hbl, wl%zw, wl%radbio, wl%radmld, wl%htotal, wl%co3, wl%co2s, wl%omega_c, &
+                          wl%omega_a, ms%tracers(it)%c, ms%tracers(wl%idx(WL_PHY))%c, &
+                          ms%tracers(wl%idx(WL_PHYFE))%c, ms%tracers(wl%idx(WL_O2))%c, &
+                          ms%tracers(wl%idx(WL_ZOO))%c, ms%tracers(wl%idx(WL_ZOOFE))%c, &
+                          ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_DETFE))%c, &
+                          ms%tracers(wl%idx(WL_CACO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                          ms%tracers(wl%idx(WL_ALK))%c, ms%tracers(wl%idx(WL_FE))%c, &
+                          ms%tracers(wl%idx(WL_PCHL))%c)
+      end if
       call wl_dfe_floor_impl(nx, ny, nz, wl%p, ms%h_layer, ms%tracers(wl%idx(WL_FE))%c)
 
       ! Sinking: the speeds of the end-of-step pools (used by the coupled solve after the vertical
