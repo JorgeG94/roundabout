@@ -297,7 +297,19 @@ contains
 
    subroutine tcw_enter_data(this)
       !! Map the component arrays once (never the aggregate).
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(transport_cice_ws_t), intent(inout) :: this
+      select type (this)
+      type is (transport_cice_ws_t)
+         call tcw_enter_data_impl(this)
+      end select
+   end subroutine tcw_enter_data
+
+   subroutine tcw_enter_data_impl(this)
+      !! Non-polymorphic body of `tcw_enter_data`.
+      type(transport_cice_ws_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       call this%a%enter_data()
       call this%b%enter_data()
@@ -309,10 +321,22 @@ contains
       end if
       !$acc enter data copyin(this%uE, this%vN)
       this%mapped = .true.
-   end subroutine tcw_enter_data
+   end subroutine tcw_enter_data_impl
 
    subroutine tcw_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(transport_cice_ws_t), intent(inout) :: this
+      select type (this)
+      type is (transport_cice_ws_t)
+         call tcw_exit_data_impl(this)
+      end select
+   end subroutine tcw_exit_data
+
+   subroutine tcw_exit_data_impl(this)
+      !! Non-polymorphic body of `tcw_exit_data`.
+      type(transport_cice_ws_t), intent(inout) :: this
       if (.not. this%mapped) return
       !$acc exit data delete(this%uE, this%vN)
       if (this%remap) then
@@ -324,7 +348,7 @@ contains
       call this%b%exit_data()
       call this%a%exit_data()
       this%mapped = .false.
-   end subroutine tcw_exit_data
+   end subroutine tcw_exit_data_impl
 
    subroutine tcw_destroy(this)
       class(transport_cice_ws_t), intent(inout) :: this

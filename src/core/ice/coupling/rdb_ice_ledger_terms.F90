@@ -300,20 +300,42 @@ contains
    end subroutine tl_set_area
 
    subroutine tl_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_term_ledger_t), intent(inout) :: this
+      select type (this)
+      type is (ice_term_ledger_t)
+         call tl_enter_data_impl(this)
+      end select
+   end subroutine tl_enter_data
 
+   subroutine tl_enter_data_impl(this)
+      !! Non-polymorphic body of `tl_enter_data`.
+      type(ice_term_ledger_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%area, this%scr, this%scrs, this%scre)
       this%mapped = .true.
-   end subroutine tl_enter_data
+   end subroutine tl_enter_data_impl
 
    subroutine tl_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_term_ledger_t), intent(inout) :: this
+      select type (this)
+      type is (ice_term_ledger_t)
+         call tl_exit_data_impl(this)
+      end select
+   end subroutine tl_exit_data
 
+   subroutine tl_exit_data_impl(this)
+      !! Non-polymorphic body of `tl_exit_data`.
+      type(ice_term_ledger_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
       !$acc exit data delete(this%area, this%scr, this%scrs, this%scre)
       this%mapped = .false.
-   end subroutine tl_exit_data
+   end subroutine tl_exit_data_impl
 
    subroutine tl_destroy(this)
       class(ice_term_ledger_t), intent(inout) :: this

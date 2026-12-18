@@ -169,8 +169,19 @@ contains
    end subroutine run_finalize
 
    subroutine run_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_cice_run_t), intent(inout) :: this
+      select type (this)
+      type is (ice_cice_run_t)
+         call run_enter_data_impl(this)
+      end select
+   end subroutine run_enter_data
 
+   subroutine run_enter_data_impl(this)
+      !! Non-polymorphic body of `run_enter_data`.
+      type(ice_cice_run_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       call this%flux%enter_data()
       call this%rad%enter_data()
@@ -183,11 +194,22 @@ contains
       !$acc enter data copyin(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc enter data copyin(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
       this%mapped = .true.
-   end subroutine run_enter_data
+   end subroutine run_enter_data_impl
 
    subroutine run_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_cice_run_t), intent(inout) :: this
+      select type (this)
+      type is (ice_cice_run_t)
+         call run_exit_data_impl(this)
+      end select
+   end subroutine run_exit_data
 
+   subroutine run_exit_data_impl(this)
+      !! Non-polymorphic body of `run_exit_data`.
+      type(ice_cice_run_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
       !$acc exit data delete(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc exit data delete(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
@@ -200,7 +222,7 @@ contains
       call this%rad%exit_data()
       call this%flux%exit_data()
       this%mapped = .false.
-   end subroutine run_exit_data
+   end subroutine run_exit_data_impl
 
    subroutine run_destroy(this)
       class(ice_cice_run_t), intent(inout) :: this

@@ -112,24 +112,48 @@ contains
    end subroutine rb_init
 
    subroutine rb_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_recon_batch_t), intent(inout) :: this
+      select type (this)
+      type is (remap_recon_batch_t)
+         call rb_enter_data_impl(this)
+      end select
+   end subroutine rb_enter_data
+
+   subroutine rb_enter_data_impl(this)
+      !! Non-polymorphic body of `rb_enter_data`.
+      type(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       if (.not. this%pooled) then
          !$acc enter data copyin(this%mx, this%my)
          !$acc enter data copyin(this%tc, this%tx, this%ty)
       end if
       this%mapped = .true.
-   end subroutine rb_enter_data
+   end subroutine rb_enter_data_impl
 
    subroutine rb_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_recon_batch_t), intent(inout) :: this
+      select type (this)
+      type is (remap_recon_batch_t)
+         call rb_exit_data_impl(this)
+      end select
+   end subroutine rb_exit_data
+
+   subroutine rb_exit_data_impl(this)
+      !! Non-polymorphic body of `rb_exit_data`.
+      type(remap_recon_batch_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (.not. this%pooled) then
          !$acc exit data delete(this%mx, this%my)
          !$acc exit data delete(this%tc, this%tx, this%ty)
       end if
       this%mapped = .false.
-   end subroutine rb_exit_data
+   end subroutine rb_exit_data_impl
 
    subroutine rb_destroy(this)
       class(remap_recon_batch_t), intent(inout) :: this

@@ -115,18 +115,42 @@ contains
    end function bulk_forcing_wants_cice_wind
 
    subroutine bulk_forcing_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(bulk_forcing_t), intent(inout) :: this
+      select type (this)
+      type is (bulk_forcing_t)
+         call bulk_forcing_enter_data_impl(this)
+      end select
+   end subroutine bulk_forcing_enter_data
+
+   subroutine bulk_forcing_enter_data_impl(this)
+      !! Non-polymorphic body of `bulk_forcing_enter_data`.
+      type(bulk_forcing_t), intent(inout) :: this
       if (.not. this%enable) return
       !$acc enter data copyin(this%taux_c, this%tauy_c, this%open_water)
       this%on_device = .true.
-   end subroutine bulk_forcing_enter_data
+   end subroutine bulk_forcing_enter_data_impl
 
    subroutine bulk_forcing_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(bulk_forcing_t), intent(inout) :: this
+      select type (this)
+      type is (bulk_forcing_t)
+         call bulk_forcing_exit_data_impl(this)
+      end select
+   end subroutine bulk_forcing_exit_data
+
+   subroutine bulk_forcing_exit_data_impl(this)
+      !! Non-polymorphic body of `bulk_forcing_exit_data`.
+      type(bulk_forcing_t), intent(inout) :: this
       if (.not. this%enable) return
       !$acc exit data delete(this%taux_c, this%tauy_c, this%open_water)
       this%on_device = .false.
-   end subroutine bulk_forcing_exit_data
+   end subroutine bulk_forcing_exit_data_impl
 
    pure function bulk_forcing_bytes(this) result(nbytes)
       class(bulk_forcing_t), intent(in) :: this
