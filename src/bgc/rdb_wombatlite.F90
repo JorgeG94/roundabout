@@ -67,6 +67,7 @@ module rdb_wombatlite
    public :: ocean_wombatlite_seed
    public :: wombatlite_uniform_values
    public :: ocean_wombatlite_source
+   public :: ocean_wombatlite_carbonate_verdict
    public :: ocean_wombatlite_sink
 #ifndef RDB_NO_NETCDF
    public :: ocean_wombatlite_gas_inputs
@@ -179,6 +180,40 @@ contains
       end select
    end subroutine ocean_wombatlite_seed
 
+   subroutine ocean_wombatlite_carbonate_verdict(grid, ms, wl, nfail_glob)
+      !! The carbonate-chemistry solve of the start-of-step pools and the RANK-UNIFORM verdict on it: the owned-cell
+      !! count of failed solves of this rank is reduced (an exact max of small integers) so every rank gets the same
+      !! `nfail_glob` and takes the same branch (`ocean_wombatlite_source` stops every rank together when it is
+      !! positive). Split out of the source step so the decomposition test can inject a bad cell on ONE rank and
+      !! check the verdict without ending the process. Collective over the compute communicator.
+      !! Requires `sources` (the work fields are allocated; stops loudly otherwise) and a current `wl%zw`, i.e. the
+      !! light kernel has run for the state being judged (it has, inside the source step and after any engine step).
+      type(hgrid_t), intent(in) :: grid
+      type(multilayer_state_t), intent(in) :: ms
+      type(ocean_wombatlite_t), intent(inout) :: wl
+      real(wp), intent(out) :: nfail_glob
+         !! Largest per-rank failure count (0 = every rank solved every owned cell).
+      integer :: nx, ny, nz, nfail, itemp, isal, ng
+
+      if (.not. wl%sources .or. any(wl%idx <= 0) .or. .not. allocated(wl%zw)) then
+         call error_ring_push("ocean_wombatlite_carbonate_verdict: needs sources (tracers and work fields)")
+         error stop "ocean_wombatlite_carbonate_verdict: needs sources (tracers and work fields)"
+      end if
+      itemp = ms%idx_temperature
+      isal = ms%idx_salinity
+      nx = grid%nx_total
+      ny = grid%ny_total
+      nz = ms%nz_ml
+      ng = grid%nghost
+      call wl_carbonate_eco_impl(nx, ny, nz, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
+                                 ms%tracers(wl%idx(WL_NO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
+                                 ms%tracers(wl%idx(WL_ALK))%c, SIL_SURF, wl%zw, wl%convert_ts, &
+                                 wl%htotal, wl%co2s, wl%co3, wl%omega_c, wl%omega_a)
+      call wl_carbonate_count_nonfinite(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, &
+                                        ms%h_layer, wl%htotal, nfail)
+      call halo_allreduce_max(real(nfail, wp), nfail_glob)
+   end subroutine ocean_wombatlite_carbonate_verdict
+
    subroutine ocean_wombatlite_source(grid, ms, wl, dt, sf, epbl, vmix)
       !! One light + ecosystem source step of the closed column (see the module header), with
       !! `dt` the thermo interval (`therm_dt`). No-op unless `wl%sources`. Host shim over flat
@@ -245,16 +280,8 @@ contains
       call wl_light_impl(nx, ny, nz, wl%p%Rho_0, ms%h_layer, ms%tracers(wl%idx(WL_PCHL))%c, &
                          ms%tracers(wl%idx(WL_DET))%c, ms%tracers(wl%idx(WL_CACO3))%c, wl%par0, wl%hbl, &
                          wl%zw, wl%radbio, wl%radmld, wl%zeuphot)
-      call wl_carbonate_eco_impl(nx, ny, nz, ms%h_layer, ms%tracers(itemp)%c, ms%tracers(isal)%c, &
-                                 ms%tracers(wl%idx(WL_NO3))%c, ms%tracers(wl%idx(WL_DIC))%c, &
-                                 ms%tracers(wl%idx(WL_ALK))%c, SIL_SURF, wl%zw, wl%convert_ts, &
-                                 wl%htotal, wl%co2s, wl%co3, wl%omega_c, wl%omega_a)
       ng = grid%nghost
-      call wl_carbonate_count_nonfinite(nx, ny, nz, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, &
-                                        ms%h_layer, wl%htotal, nfail)
-      ! Rank-uniform verdict: the owned-cell count of this rank is reduced (an exact max of the
-      ! counts, which are small integers) so every rank takes the same branch and stops together.
-      call halo_allreduce_max(real(nfail, wp), nfail_glob)
+      call ocean_wombatlite_carbonate_verdict(grid, ms, wl, nfail_glob)
       if (nfail_glob > 0.0_wp) then
          call error_ring_push("ocean_wombatlite_source: carbonate solve failed")
          call global_logger%error("ocean_wombatlite_source: the carbonate-chemistry solve failed in "// &
