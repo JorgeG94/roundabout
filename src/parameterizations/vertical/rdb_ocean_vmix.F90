@@ -872,20 +872,19 @@ contains
          if (dz_face <= 0.0_wp) then
             kv(i, j, k) = pp81_nu_bg
             kt(i, j, k) = pp81_kappa_bg
-            cycle
+         else
+            du_dz = (u_k - u_km1)/dz_face
+            dv_dz = (v_k - v_km1)/dz_face
+            shear2 = max(du_dz*du_dz + dv_dz*dv_dz, shear2_floor)
+
+            n2 = -GRAVITY*(rho_layer(i, j, k) - rho_layer(i, j, k - 1))/ &
+                 (rho0*dz_face)
+            ri = n2/shear2
+            denom = 1.0_wp + pp81_alpha*max(ri, 0.0_wp)
+            ri_factor = 1.0_wp/(denom*denom)
+            kv(i, j, k) = pp81_nu_bg + pp81_nu0*ri_factor
+            kt(i, j, k) = pp81_kappa_bg + pp81_nu0*ri_factor/denom
          end if
-
-         du_dz = (u_k - u_km1)/dz_face
-         dv_dz = (v_k - v_km1)/dz_face
-         shear2 = max(du_dz*du_dz + dv_dz*dv_dz, shear2_floor)
-
-         n2 = -GRAVITY*(rho_layer(i, j, k) - rho_layer(i, j, k - 1))/ &
-              (rho0*dz_face)
-         ri = n2/shear2
-         denom = 1.0_wp + pp81_alpha*max(ri, 0.0_wp)
-         ri_factor = 1.0_wp/(denom*denom)
-         kv(i, j, k) = pp81_nu_bg + pp81_nu0*ri_factor
-         kt(i, j, k) = pp81_kappa_bg + pp81_nu0*ri_factor/denom
       end do
    end subroutine vmx_pp81_impl
 

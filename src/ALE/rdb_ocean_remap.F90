@@ -738,6 +738,7 @@ contains
          !! Diagnostic / test hook: the content the bounding moved,
          !! `h_new·(c_bounded − c_raw)`.
       integer :: i, j, k, ko, lo, hi, mid, stp, k_fb, n_hit, km, kp, m, m_don
+      logical :: srch
       real(wp) :: c_m2, c_m1, c_0, c_p1, c_p2, e_lo, e_hi, q_l, q_r, q_6
       real(wp) :: zo_lo, zo_hi, dzo, zn_lo, zn_hi, dzn
       real(wp) :: z_lo, z_hi, overlap, xi_lo, xi_hi, integral, c_raw, c_new, p_new, p_old
@@ -789,7 +790,7 @@ contains
       ! One loop for budget / no budget (splitting present(budget) makes NVHPC
       ! compile the no-budget branch ~25x slower).
       do concurrent(j=1:ny, k=1:nz, i=1:nx) &
-         local(ko, lo, hi, mid, stp, k_fb, n_hit, q_l, q_r, q_6, zo_lo, zo_hi, dzo, zn_lo, zn_hi, dzn, &
+         local(srch, ko, lo, hi, mid, stp, k_fb, n_hit, q_l, q_r, q_6, zo_lo, zo_hi, dzo, zn_lo, zn_hi, dzn, &
                z_lo, z_hi, overlap, xi_lo, xi_hi, integral, c_raw, c_new, p_new, p_old, c_lo, c_hi, cs_lo, cs_hi, &
                c_m1, c_0, c_p1, s_fill, km, kp, m, m_don)
          dzn = h_new(i, j, k)
@@ -807,30 +808,37 @@ contains
             hi = ko
             lo = 0
             stp = 1
-            do while (hi > 1)
+            ! `exit` is spelled as the `srch` flag: AMD flang 24.4 keeps a do concurrent
+            ! with these two exiting searches on the host.
+            srch = .true.
+            do while (srch .and. hi > 1)
                mid = hi - stp
-               if (mid < 1) exit
-               if (z_old(i, j, mid) > zn_lo) then
+               if (mid < 1) then
+                  srch = .false.
+               else if (z_old(i, j, mid) > zn_lo) then
                   hi = mid
                   stp = 2*stp
                else
                   lo = mid
-                  exit
+                  srch = .false.
                end if
             end do
          else
             lo = ko
             hi = nz + 1
             stp = 1
-            do while (lo < nz)
+            srch = .true.
+            do while (srch .and. lo < nz)
                mid = lo + stp
-               if (mid > nz) exit
-               if (z_old(i, j, mid) > zn_lo) then
+               if (mid > nz) then
+                  srch = .false.
+               else if (z_old(i, j, mid) > zn_lo) then
                   hi = mid
-                  exit
+                  srch = .false.
+               else
+                  lo = mid
+                  stp = 2*stp
                end if
-               lo = mid
-               stp = 2*stp
             end do
          end if
          do while (hi - lo > 1)
