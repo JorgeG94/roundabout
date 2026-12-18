@@ -42,6 +42,13 @@ module rdb_ocean_diag_fills
    use rdb_wombatlite_types, only: WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
                                    WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
                                    WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
+   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WL_DIAG_NAME, WL_DIAG_UNITS, WL_DIAG_LONG, WL_DIAG_NEEDS, &
+                                   WL_DIAG_SLAB, WL_DIAG_NDIM, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
+                               WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, WLD_PHYMORL, WLD_PHYMORQ, WLD_PHY_LPAR, &
+                              WLD_PHY_LNIT, WLD_PHY_LFER, WLD_PHY_DFEUPT, WLD_ZOOEPS, WLD_ZOOGRAZPHY, WLD_ZOOGRAZDET, WLD_DETREMI, &
+                                   WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS, WLD_HTOTAL, WLD_OMEGA_CAL, WLD_OMEGA_ARA, WLD_RADBIO, &
+                                   WLD_DET_VMOVE, WLD_CACO3_VMOVE, WLD_PCO2, WLD_DIC_STF, WLD_O2_STF, WLD_DIC_CSURF, WLD_ZEUPHOT, &
+                                   WLD_DET_SEDIMENT, WLD_DETFE_SEDIMENT, WLD_CACO3_SEDIMENT
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
                                       CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD, CD_DAIDTT, &
                                       CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
@@ -59,7 +66,7 @@ module rdb_ocean_diag_fills
    private
 
    public :: fill_ssh, fill_temperature, fill_salinity
-   public :: fill_age
+   public :: fill_age, fill_wombatlite_diag
    public :: fill_pseudo_salt, fill_pseudo_salt_diff
    public :: fill_u_centre, fill_v_centre, fill_ke
    public :: fill_mld_epbl, fill_kd_epbl, fill_sst, fill_sss
@@ -135,7 +142,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 72
+   integer, parameter :: N_CANONICAL_DIAGS = 104
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -157,7 +164,13 @@ module rdb_ocean_diag_fills
                                     "net_fw", "evap", "lprec", "fprec", "fw_passdown", "SST", "SSS", &
                                     "ks_calls", "ks_active_calls", "ks_iters_sum", "ks_iters_max", &
                                     "ks_substeps_sum", "ks_trials_sum", "ks_cap_hits", "ks_cap_substeps", &
-                                    "ks_minri", "ks_src_ifaces", "ks_weak_ifaces"]
+                                    "ks_minri", "ks_src_ifaces", "ks_weak_ifaces", &
+                                    "npp3d", "zsp3d", "phy_mu", "pchl_mu", "phygrow", "phymorl", "phymorq", &
+                                    "phy_lpar", "phy_lnit", "phy_lfer", "phy_dfeupt", "zooeps", "zoograzphy", &
+                                    "zoograzdet", "detremi", "pic2poc", "fesources", "fesinks", "htotal", &
+                                    "omega_cal", "omega_ara", "radbio", "det_vmove", "caco3_vmove", "pco2", &
+                                    "dic_stf", "o2_stf", "dic_csurf", "zeuphot", "det_sediment", &
+                                    "detfe_sediment", "caco3_sediment"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -446,6 +459,496 @@ contains
       real(wp), intent(inout) :: buf(:, :, :)
       call fill_wombatlite_slot(state_handle, WL_PCHL, buf)
    end subroutine fill_wl_pchl
+
+   subroutine fill_wombatlite_diag(state_handle, idx, buf)
+      !! Shared body of the WOMBAT-lite diagnostic fills (catalogue index `idx` of `rdb_wombatlite_diags`): a process
+      !! rate copies its slab slice, the other 3-D fields the stored array (the CaCO3 sinking speed is the detritus one
+      !! times `wcaco3/wdetbio`), the 2-D fields the stored surface or column array. A layer or column with no water
+      !! reads NaN (the tracer convention); a field whose storage is missing reads zero (registration is gated, so
+      !! this is a defence only).
+      class(*), intent(in) :: state_handle
+      integer, intent(in) :: idx
+      real(wp), intent(inout) :: buf(:, :, :)
+      real(wp) :: qnan
+      qnan = ieee_value(0.0_wp, ieee_quiet_nan)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         if (WL_DIAG_SLAB(idx) > 0) then
+            if (.not. allocated(state%wombatlite%dg) .or. state%wombatlite%dg_slot(WL_DIAG_SLAB(idx)) <= 0) then
+               call fill_zero_impl(buf)
+               return
+            end if
+            call fill_wl_slab_impl(state%multilayer%h_layer, state%wombatlite%dg, &
+                                   state%wombatlite%dg_slot(WL_DIAG_SLAB(idx)), buf)
+            return
+         end if
+         select case (trim(WL_DIAG_NAME(idx)))
+         case ("htotal")
+            call fill_wl_field3(state, state%wombatlite%htotal, 1.0_wp, buf)
+         case ("omega_cal")
+            call fill_wl_field3(state, state%wombatlite%omega_c, 1.0_wp, buf)
+         case ("omega_ara")
+            call fill_wl_field3(state, state%wombatlite%omega_a, 1.0_wp, buf)
+         case ("radbio")
+            call fill_wl_field3(state, state%wombatlite%radbio, 1.0_wp, buf)
+         case ("det_vmove")
+            call fill_wl_field3(state, state%wombatlite%wsink, 1.0_wp, buf)
+         case ("caco3_vmove")
+            call fill_wl_field3(state, state%wombatlite%wsink, state%wombatlite%p%wcaco3/state%wombatlite%p%wdetbio, buf)
+         case ("pco2")
+            call fill_wl_field2(state, state%wombatlite%pco2_s, qnan, buf)
+         case ("dic_stf")
+            ! OM3's `dic` surface flux: the gas flux plus what the framework adds to `stf` (the runoff
+            ! load and the virtual flux), which the port holds as the load flux `ld_dic`.
+            call fill_wl_field2(state, state%wombatlite%stf_dic, qnan, buf)
+            if (allocated(state%wombatlite%ld_dic) .and. allocated(state%wombatlite%stf_dic)) then
+               call fill_wl_add2_impl(state%wombatlite%ld_dic, buf)
+            end if
+         case ("o2_stf")
+            call fill_wl_field2(state, state%wombatlite%stf_o2, qnan, buf)
+         case ("dic_csurf")
+            call fill_wl_field2(state, state%wombatlite%csurf_s, qnan, buf)
+         case ("zeuphot")
+            call fill_wl_field2(state, state%wombatlite%zeuphot, qnan, buf)
+         case ("det_sediment")
+            call fill_wl_field2(state, state%wombatlite%det_sediment, qnan, buf)
+         case ("detfe_sediment")
+            call fill_wl_field2(state, state%wombatlite%detfe_sediment, qnan, buf)
+         case ("caco3_sediment")
+            call fill_wl_field2(state, state%wombatlite%caco3_sediment, qnan, buf)
+         case default
+            call fill_zero_impl(buf)
+         end select
+      end select
+   end subroutine fill_wombatlite_diag
+
+   subroutine fill_wl_field3(state, field, factor, buf)
+      !! `buf = factor x field` on live layers, NaN elsewhere; zero when `field` is not allocated.
+      type(ocean_state_t), intent(in) :: state
+      real(wp), allocatable, intent(in) :: field(:, :, :)
+      real(wp), intent(in) :: factor
+      real(wp), intent(inout) :: buf(:, :, :)
+      if (.not. allocated(field)) then
+         call fill_zero_impl(buf)
+         return
+      end if
+      call fill_wl_field3_impl(state%multilayer%h_layer, field, factor, buf)
+   end subroutine fill_wl_field3
+
+   subroutine fill_wl_field2(state, field, qnan, buf)
+      !! `buf(:, :, 1) = field` in columns with water, NaN elsewhere; zero when `field` is not allocated.
+      type(ocean_state_t), intent(in) :: state
+      real(wp), allocatable, intent(in) :: field(:, :)
+      real(wp), intent(in) :: qnan
+      real(wp), intent(inout) :: buf(:, :, :)
+      if (.not. allocated(field)) then
+         call fill_zero_impl(buf)
+         return
+      end if
+      call fill_wl_field2_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                               state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
+                               field, qnan, buf)
+   end subroutine fill_wl_field2
+
+   pure subroutine fill_wl_slab_impl(h_layer, dg, slot, buf)
+      !! `buf = dg(:, :, :, slot)` on live layers, NaN elsewhere.
+      ! assumed-shape-ok: diag fill -- fires once per output frame (cadence-bounded).
+      real(wp), intent(in)    :: h_layer(:, :, :)
+      real(wp), intent(in)    :: dg(:, :, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      integer, intent(in)     :: slot
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      integer :: i, j, k, nx, ny, nz
+      real(wp) :: qnan
+      nx = min(size(buf, 1), size(h_layer, 1), size(dg, 1))
+      ny = min(size(buf, 2), size(h_layer, 2), size(dg, 2))
+      nz = min(size(buf, 3), size(h_layer, 3), size(dg, 3))
+      qnan = ieee_value(0.0_wp, ieee_quiet_nan)
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
+            buf(i, j, k) = dg(i, j, k, slot)
+         else
+            buf(i, j, k) = qnan
+         end if
+      end do
+   end subroutine fill_wl_slab_impl
+
+   pure subroutine fill_wl_field3_impl(h_layer, c, factor, buf)
+      !! `buf = factor c` on live layers, NaN elsewhere.
+      ! assumed-shape-ok: diag fill -- fires once per output frame (cadence-bounded).
+      real(wp), intent(in)    :: h_layer(:, :, :)
+      real(wp), intent(in)    :: c(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      real(wp), intent(in)    :: factor
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      integer :: i, j, k, nx, ny, nz
+      real(wp) :: qnan
+      nx = min(size(buf, 1), size(h_layer, 1), size(c, 1))
+      ny = min(size(buf, 2), size(h_layer, 2), size(c, 2))
+      nz = min(size(buf, 3), size(h_layer, 3), size(c, 3))
+      qnan = ieee_value(0.0_wp, ieee_quiet_nan)
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
+            buf(i, j, k) = factor*c(i, j, k)
+         else
+            buf(i, j, k) = qnan
+         end if
+      end do
+   end subroutine fill_wl_field3_impl
+
+   pure subroutine fill_wl_add2_impl(field, buf)
+      !! `buf(i,j,1) += field(i,j)` (a NaN sentinel stays NaN).
+      real(wp), intent(in)    :: field(:, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      integer :: i, j, nxl, nyl
+      nxl = min(size(field, 1), size(buf, 1))
+      nyl = min(size(field, 2), size(buf, 2))
+      do concurrent(j=1:nyl, i=1:nxl)
+         buf(i, j, 1) = buf(i, j, 1) + field(i, j)
+      end do
+   end subroutine fill_wl_add2_impl
+
+   pure subroutine fill_wl_field2_impl(nx, ny, nz, h_layer, k_top, field, qnan, buf)
+      !! `buf(i,j,1) = field(i,j)` where the column has live water at or below `k_top` (the first live layer, the
+      !! surface-fill rule), the NaN sentinel where it has none.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      integer, intent(in) :: k_top(nx, ny)
+      real(wp), intent(in) :: field(nx, ny)
+      real(wp), intent(in) :: qnan
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
+      integer :: i, j, k, nxl, nyl
+      nxl = min(nx, size(buf, 1))
+      nyl = min(ny, size(buf, 2))
+      do concurrent(j=1:nyl, i=1:nxl) local(k)
+         k = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
+            buf(i, j, 1) = field(i, j)
+         else
+            buf(i, j, 1) = qnan
+         end if
+      end do
+   end subroutine fill_wl_field2_impl
+
+   pure function wl_diag_available(state, i) result(yes)
+      !! True when the configured package can answer WOMBAT-lite diagnostic `i` (catalogue index of
+      !! `rdb_wombatlite_diags`): enabled, the part it needs on (`sources`, `sinking`, `gas_exchange`), and for a
+      !! slab field a requested slot, for `pco2` / `dic_csurf` the latched surface re-solve.
+      type(ocean_state_t), intent(in) :: state
+      integer, intent(in) :: i
+      logical :: yes
+      yes = state%wombatlite%enable .and. state%wombatlite%sources
+      if (.not. yes) return
+      select case (WL_DIAG_NEEDS(i))
+      case (WL_NEEDS_SINKING)
+         yes = state%wombatlite%sinking
+      case (WL_NEEDS_GAS)
+         yes = state%wombatlite%gas_exchange
+      case default
+         yes = .true.
+      end select
+      if (yes .and. WL_DIAG_SLAB(i) > 0) yes = state%wombatlite%dg_slot(WL_DIAG_SLAB(i)) > 0
+      if (yes .and. (trim(WL_DIAG_NAME(i)) == "pco2" .or. trim(WL_DIAG_NAME(i)) == "dic_csurf")) then
+         yes = state%wombatlite%diag_surf
+      end if
+   end function wl_diag_available
+
+   subroutine fill_wld_npp3d(state_handle, buf)
+      !! WOMBAT-lite `npp3d` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_NPP3D, buf)
+   end subroutine fill_wld_npp3d
+
+   subroutine fill_wld_zsp3d(state_handle, buf)
+      !! WOMBAT-lite `zsp3d` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_ZSP3D, buf)
+   end subroutine fill_wld_zsp3d
+
+   subroutine fill_wld_phy_mu(state_handle, buf)
+      !! WOMBAT-lite `phy_mu` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHY_MU, buf)
+   end subroutine fill_wld_phy_mu
+
+   subroutine fill_wld_pchl_mu(state_handle, buf)
+      !! WOMBAT-lite `pchl_mu` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PCHL_MU, buf)
+   end subroutine fill_wld_pchl_mu
+
+   subroutine fill_wld_phygrow(state_handle, buf)
+      !! WOMBAT-lite `phygrow` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHYGROW, buf)
+   end subroutine fill_wld_phygrow
+
+   subroutine fill_wld_phymorl(state_handle, buf)
+      !! WOMBAT-lite `phymorl` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHYMORL, buf)
+   end subroutine fill_wld_phymorl
+
+   subroutine fill_wld_phymorq(state_handle, buf)
+      !! WOMBAT-lite `phymorq` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHYMORQ, buf)
+   end subroutine fill_wld_phymorq
+
+   subroutine fill_wld_phy_lpar(state_handle, buf)
+      !! WOMBAT-lite `phy_lpar` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHY_LPAR, buf)
+   end subroutine fill_wld_phy_lpar
+
+   subroutine fill_wld_phy_lnit(state_handle, buf)
+      !! WOMBAT-lite `phy_lnit` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHY_LNIT, buf)
+   end subroutine fill_wld_phy_lnit
+
+   subroutine fill_wld_phy_lfer(state_handle, buf)
+      !! WOMBAT-lite `phy_lfer` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHY_LFER, buf)
+   end subroutine fill_wld_phy_lfer
+
+   subroutine fill_wld_phy_dfeupt(state_handle, buf)
+      !! WOMBAT-lite `phy_dfeupt` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PHY_DFEUPT, buf)
+   end subroutine fill_wld_phy_dfeupt
+
+   subroutine fill_wld_zooeps(state_handle, buf)
+      !! WOMBAT-lite `zooeps` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_ZOOEPS, buf)
+   end subroutine fill_wld_zooeps
+
+   subroutine fill_wld_zoograzphy(state_handle, buf)
+      !! WOMBAT-lite `zoograzphy` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_ZOOGRAZPHY, buf)
+   end subroutine fill_wld_zoograzphy
+
+   subroutine fill_wld_zoograzdet(state_handle, buf)
+      !! WOMBAT-lite `zoograzdet` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_ZOOGRAZDET, buf)
+   end subroutine fill_wld_zoograzdet
+
+   subroutine fill_wld_detremi(state_handle, buf)
+      !! WOMBAT-lite `detremi` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DETREMI, buf)
+   end subroutine fill_wld_detremi
+
+   subroutine fill_wld_pic2poc(state_handle, buf)
+      !! WOMBAT-lite `pic2poc` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PIC2POC, buf)
+   end subroutine fill_wld_pic2poc
+
+   subroutine fill_wld_fesources(state_handle, buf)
+      !! WOMBAT-lite `fesources` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_FESOURCES, buf)
+   end subroutine fill_wld_fesources
+
+   subroutine fill_wld_fesinks(state_handle, buf)
+      !! WOMBAT-lite `fesinks` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_FESINKS, buf)
+   end subroutine fill_wld_fesinks
+
+   subroutine fill_wld_htotal(state_handle, buf)
+      !! WOMBAT-lite `htotal` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_HTOTAL, buf)
+   end subroutine fill_wld_htotal
+
+   subroutine fill_wld_omega_cal(state_handle, buf)
+      !! WOMBAT-lite `omega_cal` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_OMEGA_CAL, buf)
+   end subroutine fill_wld_omega_cal
+
+   subroutine fill_wld_omega_ara(state_handle, buf)
+      !! WOMBAT-lite `omega_ara` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_OMEGA_ARA, buf)
+   end subroutine fill_wld_omega_ara
+
+   subroutine fill_wld_radbio(state_handle, buf)
+      !! WOMBAT-lite `radbio` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_RADBIO, buf)
+   end subroutine fill_wld_radbio
+
+   subroutine fill_wld_det_vmove(state_handle, buf)
+      !! WOMBAT-lite `det_vmove` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DET_VMOVE, buf)
+   end subroutine fill_wld_det_vmove
+
+   subroutine fill_wld_caco3_vmove(state_handle, buf)
+      !! WOMBAT-lite `caco3_vmove` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_CACO3_VMOVE, buf)
+   end subroutine fill_wld_caco3_vmove
+
+   subroutine fill_wld_pco2(state_handle, buf)
+      !! WOMBAT-lite `pco2` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_PCO2, buf)
+   end subroutine fill_wld_pco2
+
+   subroutine fill_wld_dic_stf(state_handle, buf)
+      !! WOMBAT-lite `dic_stf` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DIC_STF, buf)
+   end subroutine fill_wld_dic_stf
+
+   subroutine fill_wld_o2_stf(state_handle, buf)
+      !! WOMBAT-lite `o2_stf` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_O2_STF, buf)
+   end subroutine fill_wld_o2_stf
+
+   subroutine fill_wld_dic_csurf(state_handle, buf)
+      !! WOMBAT-lite `dic_csurf` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DIC_CSURF, buf)
+   end subroutine fill_wld_dic_csurf
+
+   subroutine fill_wld_zeuphot(state_handle, buf)
+      !! WOMBAT-lite `zeuphot` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_ZEUPHOT, buf)
+   end subroutine fill_wld_zeuphot
+
+   subroutine fill_wld_det_sediment(state_handle, buf)
+      !! WOMBAT-lite `det_sediment` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DET_SEDIMENT, buf)
+   end subroutine fill_wld_det_sediment
+
+   subroutine fill_wld_detfe_sediment(state_handle, buf)
+      !! WOMBAT-lite `detfe_sediment` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_DETFE_SEDIMENT, buf)
+   end subroutine fill_wld_detfe_sediment
+
+   subroutine fill_wld_caco3_sediment(state_handle, buf)
+      !! WOMBAT-lite `caco3_sediment` (`rdb_wombatlite_diags`), registered on request.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_wombatlite_diag(state_handle, WLD_CACO3_SEDIMENT, buf)
+   end subroutine fill_wld_caco3_sediment
+
+   subroutine wombatlite_diag_fill2(i, fill)
+      !! The fill procedure of WOMBAT-lite diagnostic `i` (catalogue index of `rdb_wombatlite_diags`).
+      integer, intent(in) :: i
+      procedure(diag_fill_proc), pointer, intent(out) :: fill
+      fill => null()
+      select case (i)
+      case (1)
+         fill => fill_wld_npp3d
+      case (2)
+         fill => fill_wld_zsp3d
+      case (3)
+         fill => fill_wld_phy_mu
+      case (4)
+         fill => fill_wld_pchl_mu
+      case (5)
+         fill => fill_wld_phygrow
+      case (6)
+         fill => fill_wld_phymorl
+      case (7)
+         fill => fill_wld_phymorq
+      case (8)
+         fill => fill_wld_phy_lpar
+      case (9)
+         fill => fill_wld_phy_lnit
+      case (10)
+         fill => fill_wld_phy_lfer
+      case (11)
+         fill => fill_wld_phy_dfeupt
+      case (12)
+         fill => fill_wld_zooeps
+      case (13)
+         fill => fill_wld_zoograzphy
+      case (14)
+         fill => fill_wld_zoograzdet
+      case (15)
+         fill => fill_wld_detremi
+      case (16)
+         fill => fill_wld_pic2poc
+      case (17)
+         fill => fill_wld_fesources
+      case (18)
+         fill => fill_wld_fesinks
+      case (19)
+         fill => fill_wld_htotal
+      case (20)
+         fill => fill_wld_omega_cal
+      case (21)
+         fill => fill_wld_omega_ara
+      case (22)
+         fill => fill_wld_radbio
+      case (23)
+         fill => fill_wld_det_vmove
+      case (24)
+         fill => fill_wld_caco3_vmove
+      case (25)
+         fill => fill_wld_pco2
+      case (26)
+         fill => fill_wld_dic_stf
+      case (27)
+         fill => fill_wld_o2_stf
+      case (28)
+         fill => fill_wld_dic_csurf
+      case (29)
+         fill => fill_wld_zeuphot
+      case (30)
+         fill => fill_wld_det_sediment
+      case (31)
+         fill => fill_wld_detfe_sediment
+      case (32)
+         fill => fill_wld_caco3_sediment
+      case default
+         fill => null()
+      end select
+   end subroutine wombatlite_diag_fill2
 
    subroutine wombatlite_diag_fill(slot, fill)
       !! The fill procedure of WOMBAT-lite tracer number `slot` (`WL_NO3` ... `WL_PCHL`).
@@ -2647,6 +3150,18 @@ contains
                                         trim(WL_LONG_NAME(n_wl)))
          end do
       end if
+      ! WOMBAT-lite process rates and the other OM3 fields (`rdb_wombatlite_diags`): opt-in, registered only when
+      ! named in `diags` AND the part of the package that computes them is on.
+      if (state%wombatlite%enable) then
+         do n_wl = 1, N_WL_DIAG
+            if (.not. spec_requested(specs, trim(WL_DIAG_NAME(n_wl)))) cycle
+            if (.not. wl_diag_available(state, n_wl)) cycle
+            call wombatlite_diag_fill2(n_wl, fill_wl)
+            call register_one_canonical(state, specs, dcoord, dtout, trim(WL_DIAG_NAME(n_wl)), &
+                                        trim(WL_DIAG_UNITS(n_wl)), fill_wl, merge(nz, 1, WL_DIAG_NDIM(n_wl) == 3), &
+                                        DIAG_OP_MEAN, trim(WL_DIAG_LONG(n_wl)))
+         end do
+      end if
       call register_one_canonical(state, specs, dcoord, dtout, "u", "m s-1", fill_u_centre, &
                                   nz, DIAG_OP_MEAN, "eastward_velocity_at_cell_centre")
       call register_one_canonical(state, specs, dcoord, dtout, "v", "m s-1", fill_v_centre, &
@@ -3028,6 +3543,14 @@ contains
          hint = "[ocean.atm_forcing] enable"
       case ("net_fw", "evap", "lprec", "fprec", "fw_passdown")
          hint = "[ocean.forcing] freshwater = 'mass'"
+      case ("npp3d", "zsp3d", "phy_mu", "pchl_mu", "phygrow", "phymorl", "phymorq", "phy_lpar", "phy_lnit", &
+            "phy_lfer", "phy_dfeupt", "zooeps", "zoograzphy", "zoograzdet", "detremi", "pic2poc", "fesources", &
+            "fesinks", "htotal", "omega_cal", "omega_ara", "radbio", "zeuphot")
+         hint = "[ocean.wombatlite] enable + sources"
+      case ("det_vmove", "caco3_vmove", "det_sediment", "detfe_sediment", "caco3_sediment")
+         hint = "[ocean.wombatlite] enable + sources + sinking"
+      case ("pco2", "dic_stf", "o2_stf", "dic_csurf")
+         hint = "[ocean.wombatlite] enable + sources + gas_exchange"
       case default
          hint = ""
       end select

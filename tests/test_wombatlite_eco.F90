@@ -957,8 +957,8 @@ contains
       if (allocated(error)) return
       wpb = int(storage_size(1.0_wp)/8, int64)
       n2 = int(grid%nx_total, int64)*int(grid%ny_total, int64)
-      call check(error, b_on == wpb*(8_int64*n2*3_int64 + 3_int64*n2), &
-                 "bytes() must count the work fields")
+      call check(error, b_on == wpb*(9_int64*n2*3_int64 + 3_int64*n2), &
+                 "bytes() must count the work fields and the one-slot diagnostics slab")
       if (allocated(error)) return
       call wl%destroy()
       call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%zw), "destroy must release the work fields")
@@ -1254,19 +1254,22 @@ contains
       !! Every refusal of the source step (`wombatlite_validate`) fires on its own trigger and names
       !! its reason: no `enable`, `ssp_rk2`, the unsplit solver, no thermodynamics, no q_sw shortwave
       !! component, an ice-shelf cavity (the carbonate pressure would count depth from the ice base)
-      !! and no boundary-layer depth (neither EPBL nor KPP). The plain case is accepted, and EPBL
-      !! without KPP is accepted too.
+      !! no boundary-layer depth (neither EPBL nor KPP), and a uniform initial condition with DIC or
+      !! alkalinity <= 0 (the carbonate solve would fail at the first step). The plain case is
+      !! accepted, and EPBL without KPP is accepted too.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: base, cfg
       character(len=:), allocatable :: nml
-      character(len=*), parameter :: REASON(7) = [character(len=64) :: &
+      character(len=*), parameter :: REASON(9) = [character(len=64) :: &
                                                   "sources = true requires enable = true", &
                                                   "split_scheme = 'pred_corr'", &
                                                   "requires the split-explicit solver", &
                                                   "enable_thermodynamics = true", &
                                                   "requires the shortwave component", &
                                                   "is refused with an ice-shelf cavity", &
-                                                  "requires a boundary-layer depth"]
+                                                  "requires a boundary-layer depth", &
+                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
+                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0"]
       integer :: ierr, n, ic
       logical :: found
 
@@ -1296,6 +1299,10 @@ contains
             cfg%ocean%cavity_dyn%enable = .true.
          case (7)
             cfg%ocean%vmix%use_kpp = .false.
+         case (8)
+            cfg%ocean%wombatlite%ic_uniform_dic = 0.0_wp
+         case (9)
+            cfg%ocean%wombatlite%ic_uniform_alk = -1.0e-3_wp
          end select
          call error_ring_clear()
          call validate_config(cfg, ierr)
