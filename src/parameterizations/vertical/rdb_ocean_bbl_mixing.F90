@@ -149,7 +149,19 @@ contains
    end subroutine ocean_bbl_mixing_destroy
 
    subroutine ocean_bbl_mixing_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ocean_bbl_mixing_t), intent(inout) :: this
+      select type (this)
+      type is (ocean_bbl_mixing_t)
+         call ocean_bbl_mixing_enter_data_impl(this)
+      end select
+   end subroutine ocean_bbl_mixing_enter_data
+
+   subroutine ocean_bbl_mixing_enter_data_impl(this)
+      !! Non-polymorphic body of `ocean_bbl_mixing_enter_data`.
+      type(ocean_bbl_mixing_t), intent(inout) :: this
       if (allocated(this%ustar_bbl)) then
          !$acc enter data copyin(this%ustar_bbl)
       end if
@@ -162,10 +174,22 @@ contains
       if (allocated(this%kd_int)) then
          !$acc enter data copyin(this%kd_int)
       end if
-   end subroutine ocean_bbl_mixing_enter_data
+   end subroutine ocean_bbl_mixing_enter_data_impl
 
    subroutine ocean_bbl_mixing_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ocean_bbl_mixing_t), intent(inout) :: this
+      select type (this)
+      type is (ocean_bbl_mixing_t)
+         call ocean_bbl_mixing_exit_data_impl(this)
+      end select
+   end subroutine ocean_bbl_mixing_exit_data
+
+   subroutine ocean_bbl_mixing_exit_data_impl(this)
+      !! Non-polymorphic body of `ocean_bbl_mixing_exit_data`.
+      type(ocean_bbl_mixing_t), intent(inout) :: this
       if (allocated(this%kd_int)) then
          !$acc exit data delete(this%kd_int)
       end if
@@ -178,7 +202,7 @@ contains
       if (allocated(this%ustar_bbl)) then
          !$acc exit data delete(this%ustar_bbl)
       end if
-   end subroutine ocean_bbl_mixing_exit_data
+   end subroutine ocean_bbl_mixing_exit_data_impl
 
    pure function ocean_bbl_mixing_bytes(this) result(nbytes)
       !! Counted allocatable footprint (0 when unallocated).  Add a term

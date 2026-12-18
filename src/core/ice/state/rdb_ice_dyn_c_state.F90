@@ -152,8 +152,19 @@ contains
    subroutine dyn_c_enter_data(this)
       !! Map every array once.  The logical face masks of `w` are rebuilt from
       !! their restart mirrors on the host first (cold start: all false).
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_dyn_c_t), intent(inout) :: this
+      select type (this)
+      type is (ice_dyn_c_t)
+         call dyn_c_enter_data_impl(this)
+      end select
+   end subroutine dyn_c_enter_data
 
+   subroutine dyn_c_enter_data_impl(this)
+      !! Non-polymorphic body of `dyn_c_enter_data`.
+      type(ice_dyn_c_t), intent(inout) :: this
       if (.not. this%is_init) return
       this%w%iceEmask = this%emask_r > 0.5_wp
       this%w%iceNmask = this%nmask_r > 0.5_wp
@@ -166,12 +177,23 @@ contains
       if (allocated(this%lam_u)) then
          !$acc enter data copyin(this%lam_u, this%uref_u, this%lam_v, this%uref_v)
       end if
-   end subroutine dyn_c_enter_data
+   end subroutine dyn_c_enter_data_impl
 
    subroutine dyn_c_exit_data(this)
       !! Unmap.  The restart state is copied out; scratch is deleted.
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_dyn_c_t), intent(inout) :: this
+      select type (this)
+      type is (ice_dyn_c_t)
+         call dyn_c_exit_data_impl(this)
+      end select
+   end subroutine dyn_c_exit_data
 
+   subroutine dyn_c_exit_data_impl(this)
+      !! Non-polymorphic body of `dyn_c_exit_data`.
+      type(ice_dyn_c_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc exit data delete(this%ssh, this%fcorE, this%fcorN, this%strairxE, this%strairyN)
       !$acc exit data delete(this%ss_tltxE, this%ss_tltyN, this%uocnE, this%vocnE, this%uocnN, this%vocnN)
@@ -183,6 +205,6 @@ contains
       end if
       !$acc update self(this%w%stresspT, this%w%stressmT, this%w%stress12U)
       call this%w%exit_data()
-   end subroutine dyn_c_exit_data
+   end subroutine dyn_c_exit_data_impl
 
 end module rdb_ice_dyn_c_state
