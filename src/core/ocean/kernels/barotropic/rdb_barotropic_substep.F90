@@ -28,7 +28,7 @@ module rdb_barotropic_substep
    use rdb_safe_math, only: safe_cos
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
+   use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, local_BT_cont_v_type
    use rdb_bt_cont_type, only: find_uhbt, find_vhbt
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_OPEN, OBC_CLAMPED, &
                                        OBC_TIDAL, OBC_CHAPMAN, OBC_PERIODIC, OBC_TRIPOLAR_FOLD
@@ -277,10 +277,9 @@ contains
          !! Optional equilibrium-tide elevation (m); when present the PGF
          !! drives grad(eta - eta_forcing).  Absent => bit-identical.
 
-      integer :: i, j, n, nx, ny
+      integer :: i, j, n, nx, ny, ng, nxp, nyp
       logical :: tide_on
       real(wp) :: inv_n
-      real(wp) :: d_eta
       real(wp) :: h_face_E, h_face_W, h_face_N, h_face_S
       real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
       real(wp) :: G   !! η-gradient PGF coefficient, sourced from
@@ -289,19 +288,14 @@ contains
 
       nx = grid%nx_total
       ny = grid%ny_total
+      ng = grid%nghost
+      nxp = grid%nx_phys
+      nyp = grid%ny_phys
       G = bt_work%g_bt
       tide_on = present(eta_forcing)
 
       ! Reset running sums.
-      do concurrent(j=1:ny, i=1:nx)
-         bt_work%eta_sum(i, j) = 0.0_wp
-      end do
-      do concurrent(j=1:ny, i=1:nx + 1)
-         bt_work%ubt_sum(i, j) = 0.0_wp
-      end do
-      do concurrent(j=1:ny + 1, i=1:nx)
-         bt_work%vbt_sum(i, j) = 0.0_wp
-      end do
+      call lin_reset_impl(nx, ny, bt_work%eta_sum, bt_work%ubt_sum, bt_work%vbt_sum)
 
       do n = 1, n_steps
          ! ---- Pass 1: eta update at every cell ----
@@ -364,51 +358,115 @@ contains
             bt_work%bt_eta(i, j) = bt_work%bt_eta(i, j) - dt_inner*div_h_u
          end do
 
-         ! ---- Pass 2: ubt update at interior east faces ----
-         ! Single-rank reference kernel; physical-edge gating lives in
-         ! the nonlinear production variant (barotropic_substep_nonlinear).
-         do concurrent(j=1:ny, i=2:nx) local(d_eta)
-            d_eta = bt_work%bt_eta(i, j) - bt_work%bt_eta(i - 1, j)
-            if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
-            bt_work%bt_ubt(i, j) = bt_work%bt_ubt(i, j) + dt_inner*( &
-                                   -G*d_eta*metrics%idxCu(i, j) + &
-                                   force_u(i, j))
-         end do
-         do concurrent(j=1:ny)
-            bt_work%bt_ubt(1, j) = 0.0_wp
-            bt_work%bt_ubt(nx + 1, j) = 0.0_wp
-            ! Physical-wall closure — slow continuity blocks flow at
-            ! these faces, so the substep loop must too.  See header.
-            bt_work%bt_ubt(grid%nghost + 1, j) = 0.0_wp
-            bt_work%bt_ubt(grid%nghost + grid%nx_phys + 1, j) = 0.0_wp
-         end do
-
-         ! ---- Pass 3: vbt update at interior north faces ----
-         do concurrent(j=2:ny, i=1:nx) local(d_eta)
-            d_eta = bt_work%bt_eta(i, j) - bt_work%bt_eta(i, j - 1)
-            if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
-            bt_work%bt_vbt(i, j) = bt_work%bt_vbt(i, j) + dt_inner*( &
-                                   -G*d_eta*metrics%idyCv(i, j) + &
-                                   force_v(i, j))
-         end do
-         do concurrent(i=1:nx)
-            bt_work%bt_vbt(i, 1) = 0.0_wp
-            bt_work%bt_vbt(i, ny + 1) = 0.0_wp
-            bt_work%bt_vbt(i, grid%nghost + 1) = 0.0_wp
-            bt_work%bt_vbt(i, grid%nghost + grid%ny_phys + 1) = 0.0_wp
-         end do
-
-         ! ---- Accumulate running sums ----
-         do concurrent(j=1:ny, i=1:nx)
-            bt_work%eta_sum(i, j) = bt_work%eta_sum(i, j) + bt_work%bt_eta(i, j)
-         end do
-         do concurrent(j=1:ny, i=1:nx + 1)
-            bt_work%ubt_sum(i, j) = bt_work%ubt_sum(i, j) + bt_work%bt_ubt(i, j)
-         end do
-         do concurrent(j=1:ny + 1, i=1:nx)
-            bt_work%vbt_sum(i, j) = bt_work%vbt_sum(i, j) + bt_work%bt_vbt(i, j)
-         end do
+         ! `eta_forcing` is read only under `tide_on`; `bt_H_ref` stands in when absent.
+         if (tide_on) then
+            call lin_uv_step_impl(nx, ny, ng, nxp, nyp, tide_on, G, dt_inner, bt_work%bt_eta, eta_forcing, &
+                                  metrics%idxCu, metrics%idyCv, force_u, force_v, bt_work%bt_ubt, &
+                                  bt_work%bt_vbt, bt_work%eta_sum, bt_work%ubt_sum, bt_work%vbt_sum)
+         else
+            call lin_uv_step_impl(nx, ny, ng, nxp, nyp, tide_on, G, dt_inner, bt_work%bt_eta, &
+                                  bt_work%bt_H_ref, metrics%idxCu, metrics%idyCv, force_u, force_v, &
+                                  bt_work%bt_ubt, bt_work%bt_vbt, bt_work%eta_sum, bt_work%ubt_sum, &
+                                  bt_work%vbt_sum)
+         end if
       end do
+
+      inv_n = 1.0_wp/real(n_steps, wp)
+      call lin_finish_impl(nx, ny, inv_n, bt_work%eta_sum, bt_work%ubt_sum, bt_work%vbt_sum, bt_work%bt_eta, &
+                           bt_work%bt_ubt, bt_work%bt_vbt, bt_work%bt_eta_end, bt_work%bt_ubt_end, &
+                           bt_work%bt_vbt_end)
+   end subroutine barotropic_substep_linear
+
+   pure subroutine lin_reset_impl(nx, ny, eta_sum, ubt_sum, vbt_sum)
+      !! Running-sum reset of `barotropic_substep_linear`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: eta_sum(nx, ny), ubt_sum(nx + 1, ny), vbt_sum(nx, ny + 1)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         eta_sum(i, j) = 0.0_wp
+      end do
+      do concurrent(j=1:ny, i=1:nx + 1)
+         ubt_sum(i, j) = 0.0_wp
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx)
+         vbt_sum(i, j) = 0.0_wp
+      end do
+   end subroutine lin_reset_impl
+
+   pure subroutine lin_uv_step_impl(nx, ny, ng, nxp, nyp, tide_on, G, dt_inner, bt_eta, eta_forcing, idxCu, &
+                                    idyCv, force_u, force_v, bt_ubt, bt_vbt, eta_sum, ubt_sum, vbt_sum)
+      !! Passes 2-3 (u/v update, wall closure) and the running sums of one
+      !! `barotropic_substep_linear` substep.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, ng, nxp, nyp
+      logical, intent(in) :: tide_on
+      real(wp), intent(in) :: G, dt_inner
+      real(wp), intent(in) :: bt_eta(nx, ny), eta_forcing(nx, ny)
+      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCv(nx, ny + 1)
+      real(wp), intent(in) :: force_u(nx + 1, ny), force_v(nx, ny + 1)
+      real(wp), intent(inout) :: bt_ubt(nx + 1, ny), bt_vbt(nx, ny + 1)
+      real(wp), intent(inout) :: eta_sum(nx, ny), ubt_sum(nx + 1, ny), vbt_sum(nx, ny + 1)
+      integer :: i, j
+      real(wp) :: d_eta
+
+      ! ---- Pass 2: ubt update at interior east faces ----
+      ! Single-rank reference kernel; physical-edge gating lives in
+      ! the nonlinear production variant (barotropic_substep_nonlinear).
+      do concurrent(j=1:ny, i=2:nx) local(d_eta)
+         d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
+         if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
+         bt_ubt(i, j) = bt_ubt(i, j) + dt_inner*( &
+                        -G*d_eta*idxCu(i, j) + &
+                        force_u(i, j))
+      end do
+      do concurrent(j=1:ny)
+         bt_ubt(1, j) = 0.0_wp
+         bt_ubt(nx + 1, j) = 0.0_wp
+         ! Physical-wall closure — slow continuity blocks flow at
+         ! these faces, so the substep loop must too.  See header.
+         bt_ubt(ng + 1, j) = 0.0_wp
+         bt_ubt(ng + nxp + 1, j) = 0.0_wp
+      end do
+
+      ! ---- Pass 3: vbt update at interior north faces ----
+      do concurrent(j=2:ny, i=1:nx) local(d_eta)
+         d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
+         if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
+         bt_vbt(i, j) = bt_vbt(i, j) + dt_inner*( &
+                        -G*d_eta*idyCv(i, j) + &
+                        force_v(i, j))
+      end do
+      do concurrent(i=1:nx)
+         bt_vbt(i, 1) = 0.0_wp
+         bt_vbt(i, ny + 1) = 0.0_wp
+         bt_vbt(i, ng + 1) = 0.0_wp
+         bt_vbt(i, ng + nyp + 1) = 0.0_wp
+      end do
+
+      ! ---- Accumulate running sums ----
+      do concurrent(j=1:ny, i=1:nx)
+         eta_sum(i, j) = eta_sum(i, j) + bt_eta(i, j)
+      end do
+      do concurrent(j=1:ny, i=1:nx + 1)
+         ubt_sum(i, j) = ubt_sum(i, j) + bt_ubt(i, j)
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx)
+         vbt_sum(i, j) = vbt_sum(i, j) + bt_vbt(i, j)
+      end do
+   end subroutine lin_uv_step_impl
+
+   pure subroutine lin_finish_impl(nx, ny, inv_n, eta_sum, ubt_sum, vbt_sum, bt_eta, bt_ubt, bt_vbt, &
+                                   bt_eta_end, bt_ubt_end, bt_vbt_end)
+      !! End-of-loop snapshot and time mean of `barotropic_substep_linear`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: inv_n
+      real(wp), intent(in) :: eta_sum(nx, ny), ubt_sum(nx + 1, ny), vbt_sum(nx, ny + 1)
+      real(wp), intent(inout) :: bt_eta(nx, ny), bt_ubt(nx + 1, ny), bt_vbt(nx, ny + 1)
+      real(wp), intent(inout) :: bt_eta_end(nx, ny), bt_ubt_end(nx + 1, ny), bt_vbt_end(nx, ny + 1)
+      integer :: i, j
 
       ! Snapshot end-of-loop η/u/v BEFORE the time-mean overwrite.
       ! `apply_bt_correction` uses all three so the recombined
@@ -417,27 +475,26 @@ contains
       ! time-mean SSH puts the two legs half a substep out of phase
       ! and corrupts the gravity-wave dispersion.
       do concurrent(j=1:ny, i=1:nx)
-         bt_work%bt_eta_end(i, j) = bt_work%bt_eta(i, j)
+         bt_eta_end(i, j) = bt_eta(i, j)
       end do
       do concurrent(j=1:ny, i=1:nx + 1)
-         bt_work%bt_ubt_end(i, j) = bt_work%bt_ubt(i, j)
+         bt_ubt_end(i, j) = bt_ubt(i, j)
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
-         bt_work%bt_vbt_end(i, j) = bt_work%bt_vbt(i, j)
+         bt_vbt_end(i, j) = bt_vbt(i, j)
       end do
 
       ! Time-mean: divide running sum by n_steps, store back into bt_*.
-      inv_n = 1.0_wp/real(n_steps, wp)
       do concurrent(j=1:ny, i=1:nx)
-         bt_work%bt_eta(i, j) = bt_work%eta_sum(i, j)*inv_n
+         bt_eta(i, j) = eta_sum(i, j)*inv_n
       end do
       do concurrent(j=1:ny, i=1:nx + 1)
-         bt_work%bt_ubt(i, j) = bt_work%ubt_sum(i, j)*inv_n
+         bt_ubt(i, j) = ubt_sum(i, j)*inv_n
       end do
       do concurrent(j=1:ny + 1, i=1:nx)
-         bt_work%bt_vbt(i, j) = bt_work%vbt_sum(i, j)*inv_n
+         bt_vbt(i, j) = vbt_sum(i, j)*inv_n
       end do
-   end subroutine barotropic_substep_linear
+   end subroutine lin_finish_impl
 
    subroutine barotropic_substep_nonlinear(grid, bt_work, force_u, force_v, n_steps, dt_inner, &
                                            bt_eta, bt_H_ref, bt_eta_new, bt_ke_centre, eta_sum, bt_eta_end, &
@@ -565,15 +622,6 @@ contains
       integer :: i, j, n, nx, ny, gw
       logical :: tide_on
       real(wp) :: inv_n
-      real(wp) :: d_eta
-      real(wp) :: h_face_E, h_face_W, h_face_N, h_face_S
-      real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
-      real(wp) :: ubt_R, ubt_L, vbt_N, vbt_S
-         !! BEBT-projected face velocities used in the η update flux.
-         !! `(1 + bebt)·ubt^n − bebt·ubt^{n-1}`; collapses to `ubt^n`
-         !! when `bebt = 0`.
-      real(wp) :: zeta_at_u, zeta_at_v, f_at_u, f_at_v
-      real(wp) :: v_at_u, u_at_v, ke_grad_x, ke_grad_y
       real(wp) :: G   !! η-gradient PGF coefficient, sourced from
                       !! `bt_work%g_bt`.  See the linear substep above
                       !! for rationale.
@@ -658,18 +706,6 @@ contains
       logical :: use_bct_k, use_uph_k
       real(wp) :: wd_dry_k, wd_rewet_k
          !! Loop-invariant copies of the bt_work scalars the kernels read (same reason).
-      real(wp) :: h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f
-         !! Pass 1w-a upwind face thickness + FROUDE_CAP guard locals.
-      real(wp) :: out_rate, out_vol, avail_v
-         !! Pass 1w-b per-cell outflow accounting (m³/s, m-of-depth, m).
-      real(wp) :: th_face
-         !! Pass 1w-c per-face limiter factor `min(theta_L, theta_R)`.
-      real(wp) :: d_new
-         !! Pass 1w-d post-update total depth for the hysteresis mask.
-      real(wp) :: wet_l, wet_r, zb_l, zb_r, open_f
-         !! Pass 2 bed-blocking gate locals.
-      integer :: iw_f, ie_f, js_f, jn_f
-         !! Clamped neighbour-cell indices at array-edge faces.
       logical :: marchin
          !! .true. when the wide-halo march-in path is active (bt_halo > 0).
       integer :: num_cycles
@@ -685,8 +721,6 @@ contains
          !! v1-equivalent band (`1 + ins_w`, `nx - ins_e`, ...).  At
          !! bt_halo = 0 these are exactly 1 / nx / 1 / ny — every use below
          !! reduces to the v1 constant, bit-identical.
-      logical :: in_band
-         !! Pass-1 per-iteration local: cell lies inside the effective band.
       integer :: inhalo_k, inhalo_phase
          !! In-halo march (`bt_work%inhalo_stride`, 0 = off): substeps per
          !! ghost exchange; substeps since the last exchange.  Host integers, tested once
@@ -913,8 +947,8 @@ contains
             if (bc_w == OBC_CHAPMAN) then
                do concurrent(jg=1:gny) local(jl)
                   jl = jg - gj0 + 1
-                  if (has_w .and. jl >= 1 .and. jl <= grid%ny_phys) then
-                     ch_lbuf(jg) = bt_eta(i_w_int, grid%nghost + jl)
+                  if (has_w .and. jl >= 1 .and. jl <= nyp_k) then
+                     ch_lbuf(jg) = bt_eta(i_w_int, ng_k + jl)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -926,8 +960,8 @@ contains
             if (bc_e == OBC_CHAPMAN) then
                do concurrent(jg=1:gny) local(jl)
                   jl = jg - gj0 + 1
-                  if (has_e .and. jl >= 1 .and. jl <= grid%ny_phys) then
-                     ch_lbuf(jg) = bt_eta(i_e_int, grid%nghost + jl)
+                  if (has_e .and. jl >= 1 .and. jl <= nyp_k) then
+                     ch_lbuf(jg) = bt_eta(i_e_int, ng_k + jl)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -939,8 +973,8 @@ contains
             if (bc_s == OBC_CHAPMAN) then
                do concurrent(jg=1:gnx) local(jl)
                   jl = jg - gi0 + 1
-                  if (has_s .and. jl >= 1 .and. jl <= grid%nx_phys) then
-                     ch_lbuf(jg) = bt_eta(grid%nghost + jl, j_s_int)
+                  if (has_s .and. jl >= 1 .and. jl <= nxp_k) then
+                     ch_lbuf(jg) = bt_eta(ng_k + jl, j_s_int)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -952,8 +986,8 @@ contains
             if (bc_n == OBC_CHAPMAN) then
                do concurrent(jg=1:gnx) local(jl)
                   jl = jg - gi0 + 1
-                  if (has_n .and. jl >= 1 .and. jl <= grid%nx_phys) then
-                     ch_lbuf(jg) = bt_eta(grid%nghost + jl, j_n_int)
+                  if (has_n .and. jl >= 1 .and. jl <= nxp_k) then
+                     ch_lbuf(jg) = bt_eta(ng_k + jl, j_n_int)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -1042,18 +1076,10 @@ contains
       !$acc end kernels
 
       do n = 1, n_steps
-         ! Drained by the !$acc wait(1) after the n_steps loop.
-         ! Explicit present() on the always-mapped promoted arrays drops the
+         ! Drained by the !$acc wait(1) after the n_steps loop; the `bsn_*_impl`
+         ! calls launch on the same async(1) queue.  Explicit present() on the always-mapped promoted arrays drops the
          ! per-launch copy-fallback pre-check (the lazily-mapped bt_work
          ! components / optional eta_forcing keep implicit present_or_copyin).
-         !$acc kernels async(1) &
-         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
-         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
-         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
-         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
-         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
-         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
-         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
          if (wd_on) then
             ! ---- Pass 1w (wet/dry): positive-definite upwind flux form ----
             ! Replaces the centred Pass 1 when `[ocean.wetdry] enable` (docs/ocean_wetdry_plan.md
@@ -1063,94 +1089,11 @@ contains
             ! LIMITED transport into uhbt_sum/vhbt_sum; 1w-d divergence to eta_new, hysteresis
             ! wet-mask update, KE and zeta fills. The limiter guarantees D >= 0 each substep;
             ! pure-inflow (rewetting) cells keep theta = 1.
-            do concurrent(j=1:ny, i=1:nx + 1) &
-               local(ubt_R, iw_f, ie_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
-               ubt_R = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
-               iw_f = max(i - 1, 1)
-               ie_f = min(i, nx)
-               h_up_w = max(bt_H_ref(iw_f, j) + bt_eta(iw_f, j), 0.0_wp)
-               h_up_e = max(bt_H_ref(ie_f, j) + bt_eta(ie_f, j), 0.0_wp)
-               h_up_f = merge(h_up_w, h_up_e, ubt_R >= 0.0_wp)
-               ! FROUDE_CAP is a runaway guard, NOT a physics limiter — the
-               ! Fr=1 variant measurably destroyed supercritical runup
-               ! (prototype: u error 102%); the sqrt floor only keeps the
-               ! argument positive at zero-depth faces.
-               cmax_f = FROUDE_CAP*sqrt(G*max(h_up_f, 0.5_wp*wd_dry_k))
-               u_cap_f = sign(min(abs(ubt_R), cmax_f), ubt_R)
-               bt_work%wd_flux_x(i, j) = h_up_f*u_cap_f*dy_cu(i, j)
-            end do
-            do concurrent(j=1:ny + 1, i=1:nx) &
-               local(vbt_N, js_f, jn_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
-               vbt_N = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
-               js_f = max(j - 1, 1)
-               jn_f = min(j, ny)
-               h_up_w = max(bt_H_ref(i, js_f) + bt_eta(i, js_f), 0.0_wp)
-               h_up_e = max(bt_H_ref(i, jn_f) + bt_eta(i, jn_f), 0.0_wp)
-               h_up_f = merge(h_up_w, h_up_e, vbt_N >= 0.0_wp)
-               cmax_f = FROUDE_CAP*sqrt(G*max(h_up_f, 0.5_wp*wd_dry_k))
-               u_cap_f = sign(min(abs(vbt_N), cmax_f), vbt_N)
-               bt_work%wd_flux_y(i, j) = h_up_f*u_cap_f*dx_cv(i, j)
-            end do
-            do concurrent(j=1:ny, i=1:nx) &
-               local(out_rate, out_vol, avail_v)
-               out_rate = max(bt_work%wd_flux_x(i + 1, j), 0.0_wp) + &
-                          max(-bt_work%wd_flux_x(i, j), 0.0_wp) + &
-                          max(bt_work%wd_flux_y(i, j + 1), 0.0_wp) + &
-                          max(-bt_work%wd_flux_y(i, j), 0.0_wp)
-               out_vol = dt_inner*out_rate*iarea_t(i, j)
-               avail_v = max(bt_H_ref(i, j) + bt_eta(i, j), 0.0_wp)
-               ! theta = 1 unless this substep would drain more depth than
-               ! the cell holds; H_DIV_EPS is pure 1/0 armour (out_vol >
-               ! avail_v >= 0 implies out_vol > 0 whenever the ratio is used).
-               bt_work%wd_theta(i, j) = merge(avail_v/max(out_vol, H_DIV_EPS), 1.0_wp, &
-                                              out_vol > avail_v)
-            end do
-            do concurrent(j=1:ny, i=1:nx + 1) local(th_face)
-               th_face = min(bt_work%wd_theta(max(i - 1, 1), j), &
-                             bt_work%wd_theta(min(i, nx), j))
-               bt_work%wd_flux_x(i, j) = bt_work%wd_flux_x(i, j)*th_face
-               uhbt_sum(i, j) = uhbt_sum(i, j) + bt_work%wd_flux_x(i, j)
-            end do
-            do concurrent(j=1:ny + 1, i=1:nx) local(th_face)
-               th_face = min(bt_work%wd_theta(i, max(j - 1, 1)), &
-                             bt_work%wd_theta(i, min(j, ny)))
-               bt_work%wd_flux_y(i, j) = bt_work%wd_flux_y(i, j)*th_face
-               vhbt_sum(i, j) = vhbt_sum(i, j) + bt_work%wd_flux_y(i, j)
-            end do
-            do concurrent(j=1:ny, i=1:nx) local(div_h_u, d_new)
-               div_h_u = ((bt_work%wd_flux_x(i + 1, j) - bt_work%wd_flux_x(i, j)) + &
-                          (bt_work%wd_flux_y(i, j + 1) - bt_work%wd_flux_y(i, j)))* &
-                         iarea_t(i, j)
-               ! Round-off armour only: the limiter keeps D >= 0 analytically;
-               ! the max() clamps float round-off at exactly-drained cells.
-               ! It must NEVER inject finite water (the thin-film floor broke
-               ! conservation at 2e-2 in the prototype; no-floor conserves to
-               ! round-off).
-               bt_eta_new(i, j) = max(bt_eta(i, j) - dt_inner*div_h_u, &
-                                      -bt_H_ref(i, j))
-               d_new = bt_H_ref(i, j) + bt_eta_new(i, j)
-               ! Hysteresis wet mask: wet above rewet_depth, dry below
-               ! dry_depth, HOLD previous state in the band (kills wet/dry
-               ! front chatter).  Own-cell read+write only — race-free.
-               if (d_new > wd_rewet_k) then
-                  bt_work%wd_wet_dyn(i, j) = 1.0_wp
-               else if (d_new < wd_dry_k) then
-                  bt_work%wd_wet_dyn(i, j) = 0.0_wp
-               end if
-               ! KE + interior zeta: identical to the centred path (Pass 2b/2c
-               ! consume both regardless of the Pass-1 branch).
-               bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                                    area_cu(i, j)*bt_ubt(i, j)**2 + &
-                                    area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                                    area_cv(i, j)*bt_vbt(i, j)**2 + &
-                                    area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
-               if (i >= 2 .and. j >= 2) then
-                  bt_zeta_corner(i, j) = &
-                     ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
-                      (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
-                     iarea_bu(i, j)
-               end if
-            end do
+            call bsn_pass1w_impl(nx, ny, bebt, G, wd_dry_k, wd_rewet_k, dt_inner, bt_ubt, bt_ubt_prev, &
+                                 bt_vbt, bt_vbt_prev, bt_H_ref, bt_eta, dy_cu, dx_cv, dy_cv, dx_cu, &
+                                 iarea_t, iarea_bu, area_cu, area_cv, bt_work%wd_flux_x, &
+                                 bt_work%wd_flux_y, bt_work%wd_theta, bt_work%wd_wet_dyn, uhbt_sum, &
+                                 vhbt_sum, bt_eta_new, bt_ke_centre, bt_zeta_corner)
          else
             ! ---- Pass 1: eta update with (H_ref + eta) face thickness ----
             ! Each cell owns its east (i+1) and north (j+1) faces for the transport accumulator, so
@@ -1162,195 +1105,45 @@ contains
             ! (BT_cont) branch; keep both bodies identical. The find_uhbt/find_vhbt calls in a body
             ! stop nvfortran collapsing the (j, i) nest (about 20 % occupancy, 3x device time).
             if (.not. use_bct_k) then
-               do concurrent(j=1:ny, i=1:nx) &
-                  local(h_face_E, h_face_W, h_face_N, h_face_S, &
-                        ubt_R, ubt_L, vbt_N, vbt_S, &
-                        flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u, in_band)
-                  ! March-in physical-edge emulation: cells beyond the effective
-                  ! band do not exist in v1 — skip them entirely (their η/KE/ζ
-                  ! are never consumed by band cells once the closures below are
-                  ! anchored at ilo_c/ihi_c/jlo_c/jhi_c, and skipping keeps their
-                  ! scattered uhbt_sum/vhbt_sum writes from contaminating the
-                  ! effective-edge face sums).  At bt_halo = 0 the band is the
-                  ! whole array — the branch is uniformly true, bit-identical.
-                  in_band = i >= ilo_c .and. i <= ihi_c .and. &
-                            j >= jlo_c .and. j <= jhi_c
-                  if (in_band) then
-                  if (i < ihi_c) then
-                     h_face_E = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
-                                        (bt_H_ref(i + 1, j) + bt_eta(i + 1, j)))
-                  else
-                     h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (i > ilo_c) then
-                     h_face_W = 0.5_wp*((bt_H_ref(i - 1, j) + bt_eta(i - 1, j)) + &
-                                        (bt_H_ref(i, j) + bt_eta(i, j)))
-                  else
-                     h_face_W = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (j < jhi_c) then
-                     h_face_N = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
-                                        (bt_H_ref(i, j + 1) + bt_eta(i, j + 1)))
-                  else
-                     h_face_N = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (j > jlo_c) then
-                     h_face_S = 0.5_wp*((bt_H_ref(i, j - 1) + bt_eta(i, j - 1)) + &
-                                        (bt_H_ref(i, j) + bt_eta(i, j)))
-                  else
-                     h_face_S = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  ubt_R = (1.0_wp + bebt)*bt_ubt(i + 1, j) - bebt*bt_ubt_prev(i + 1, j)
-                  ubt_L = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
-                  vbt_N = (1.0_wp + bebt)*bt_vbt(i, j + 1) - bebt*bt_vbt_prev(i, j + 1)
-                  vbt_S = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
-                  if (use_bct_k) then
-                     ! Never taken here (the BT_cont sweep below owns it): keeps the
-                     ! flux select the same three-way merge as that sweep.
-                     flux_x_R = 0.0_wp
-                     flux_x_L = 0.0_wp
-                     flux_y_N = 0.0_wp
-                     flux_y_S = 0.0_wp
-                  else if (use_uph_k) then
-                     ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
-                     ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
-                     ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
-                     ! would double-count eta_at_top); the eta change during the substep is
-                     ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
-                     ! bit-identical).
-                     flux_x_R = bt_work%h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
-                     flux_x_L = bt_work%h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
-                     flux_y_N = bt_work%h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
-                     flux_y_S = bt_work%h_face_up_y(i, j)*vbt_S*dx_cv(i, j)
-                  else
-                     flux_x_R = h_face_E*ubt_R*dy_cu(i + 1, j)
-                     flux_x_L = h_face_W*ubt_L*dy_cu(i, j)
-                     flux_y_N = h_face_N*vbt_N*dx_cv(i, j + 1)
-                     flux_y_S = h_face_S*vbt_S*dx_cv(i, j)
-                  end if
-                  ! Conservative transport divergence · iareaT (= inv_dx/inv_dy on uniform).
-                  div_h_u = ((flux_x_R - flux_x_L) + (flux_y_N - flux_y_S))*iarea_t(i, j)
-                  bt_eta_new(i, j) = bt_eta(i, j) - dt_inner*div_h_u
-                  ! MOM6-style transport accumulator.  Cell (i,j) owns its
-                  ! east face (i+1, j) and north face (i, j+1).  Uses the
-                  ! BEBT-projected face velocity for consistency with the
-                  ! η flux divergence above.
-                  uhbt_sum(i + 1, j) = uhbt_sum(i + 1, j) + flux_x_R
-                  vhbt_sum(i, j + 1) = vhbt_sum(i, j + 1) + flux_y_N
-                  ! KE (centre) and interior ζ (NE corner) read only the
-                  ! pre-update ubt/vbt and write disjoint arrays, so they ride
-                  ! along Pass 1's sweep — bit-identical, one fewer launch each.
-                  ! Wall-ζ closure stays below (it overwrites the corners).
-                  bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                                       area_cu(i, j)*bt_ubt(i, j)**2 + &
-                                       area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                                       area_cv(i, j)*bt_vbt(i, j)**2 + &
-                                       area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
-                  if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
-                     bt_zeta_corner(i, j) = &
-                        ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
-                         (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
-                        iarea_bu(i, j)
-                  end if
-                  end if   ! in_band
-               end do
+               ! `h_face_up_x/y` exist only with `use_uph_k`; otherwise the same-shape
+               ! `dy_cu`/`dx_cv` stand in (the impl reads them only under `use_uph_k`).
+               if (use_uph_k) then
+                  call bsn_pass1_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, &
+                                      use_uph_k, bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, &
+                                      bt_vbt_prev, bt_work%h_face_up_x, bt_work%h_face_up_y, dy_cu, &
+                                      dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, &
+                                      bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+               else
+                  call bsn_pass1_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, &
+                                      use_uph_k, bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, &
+                                      bt_vbt_prev, dy_cu, dx_cv, dy_cu, &
+                                      dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, &
+                                      bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+               end if
+            else if (use_uph_k) then
+               call bsn_pass1_bct_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, &
+                                       use_uph_k, bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, &
+                                       bt_vbt_prev, bt_work%h_face_up_x, bt_work%h_face_up_y, dy_cu, &
+                                       dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, &
+                                       bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner, &
+                                       bt_work%BTCL_u, bt_work%BTCL_v)
             else
-               do concurrent(j=1:ny, i=1:nx) &
-                  local(h_face_E, h_face_W, h_face_N, h_face_S, &
-                        ubt_R, ubt_L, vbt_N, vbt_S, &
-                        flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u, in_band)
-                  ! March-in physical-edge emulation: cells beyond the effective
-                  ! band do not exist in v1 — skip them entirely (their η/KE/ζ
-                  ! are never consumed by band cells once the closures below are
-                  ! anchored at ilo_c/ihi_c/jlo_c/jhi_c, and skipping keeps their
-                  ! scattered uhbt_sum/vhbt_sum writes from contaminating the
-                  ! effective-edge face sums).  At bt_halo = 0 the band is the
-                  ! whole array — the branch is uniformly true, bit-identical.
-                  in_band = i >= ilo_c .and. i <= ihi_c .and. &
-                            j >= jlo_c .and. j <= jhi_c
-                  if (in_band) then
-                  if (i < ihi_c) then
-                     h_face_E = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
-                                        (bt_H_ref(i + 1, j) + bt_eta(i + 1, j)))
-                  else
-                     h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (i > ilo_c) then
-                     h_face_W = 0.5_wp*((bt_H_ref(i - 1, j) + bt_eta(i - 1, j)) + &
-                                        (bt_H_ref(i, j) + bt_eta(i, j)))
-                  else
-                     h_face_W = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (j < jhi_c) then
-                     h_face_N = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
-                                        (bt_H_ref(i, j + 1) + bt_eta(i, j + 1)))
-                  else
-                     h_face_N = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  if (j > jlo_c) then
-                     h_face_S = 0.5_wp*((bt_H_ref(i, j - 1) + bt_eta(i, j - 1)) + &
-                                        (bt_H_ref(i, j) + bt_eta(i, j)))
-                  else
-                     h_face_S = bt_H_ref(i, j) + bt_eta(i, j)
-                  end if
-                  ubt_R = (1.0_wp + bebt)*bt_ubt(i + 1, j) - bebt*bt_ubt_prev(i + 1, j)
-                  ubt_L = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
-                  vbt_N = (1.0_wp + bebt)*bt_vbt(i, j + 1) - bebt*bt_vbt_prev(i, j + 1)
-                  vbt_S = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
-                  if (use_bct_k) then
-                     ! Flux-bounded BT continuity — see the linear-substep
-                     ! comment for rationale.  Fed the BEBT-projected face
-                     ! velocities so BT_cont and BT_PROJECT_VELOCITY compose
-                     ! (bebt=0 ⇒ projection is a no-op, bit-identical).
-                     flux_x_R = find_uhbt(ubt_R, bt_work%BTCL_u(i + 1, j))*dy_cu(i + 1, j)
-                     flux_x_L = find_uhbt(ubt_L, bt_work%BTCL_u(i, j))*dy_cu(i, j)
-                     flux_y_N = find_vhbt(vbt_N, bt_work%BTCL_v(i, j + 1))*dx_cv(i, j + 1)
-                     flux_y_S = find_vhbt(vbt_S, bt_work%BTCL_v(i, j))*dx_cv(i, j)
-                  else if (use_uph_k) then
-                     ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
-                     ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
-                     ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
-                     ! would double-count eta_at_top); the eta change during the substep is
-                     ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
-                     ! bit-identical).
-                     flux_x_R = bt_work%h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
-                     flux_x_L = bt_work%h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
-                     flux_y_N = bt_work%h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
-                     flux_y_S = bt_work%h_face_up_y(i, j)*vbt_S*dx_cv(i, j)
-                  else
-                     flux_x_R = h_face_E*ubt_R*dy_cu(i + 1, j)
-                     flux_x_L = h_face_W*ubt_L*dy_cu(i, j)
-                     flux_y_N = h_face_N*vbt_N*dx_cv(i, j + 1)
-                     flux_y_S = h_face_S*vbt_S*dx_cv(i, j)
-                  end if
-                  ! Conservative transport divergence · iareaT (= inv_dx/inv_dy on uniform).
-                  div_h_u = ((flux_x_R - flux_x_L) + (flux_y_N - flux_y_S))*iarea_t(i, j)
-                  bt_eta_new(i, j) = bt_eta(i, j) - dt_inner*div_h_u
-                  ! MOM6-style transport accumulator.  Cell (i,j) owns its
-                  ! east face (i+1, j) and north face (i, j+1).  Uses the
-                  ! BEBT-projected face velocity for consistency with the
-                  ! η flux divergence above.
-                  uhbt_sum(i + 1, j) = uhbt_sum(i + 1, j) + flux_x_R
-                  vhbt_sum(i, j + 1) = vhbt_sum(i, j + 1) + flux_y_N
-                  ! KE (centre) and interior ζ (NE corner) read only the
-                  ! pre-update ubt/vbt and write disjoint arrays, so they ride
-                  ! along Pass 1's sweep — bit-identical, one fewer launch each.
-                  ! Wall-ζ closure stays below (it overwrites the corners).
-                  bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
-                                       area_cu(i, j)*bt_ubt(i, j)**2 + &
-                                       area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
-                                       area_cv(i, j)*bt_vbt(i, j)**2 + &
-                                       area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
-                  if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
-                     bt_zeta_corner(i, j) = &
-                        ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
-                         (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
-                        iarea_bu(i, j)
-                  end if
-                  end if   ! in_band
-               end do
+               call bsn_pass1_bct_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, &
+                                       use_uph_k, bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, &
+                                       bt_vbt_prev, dy_cu, dx_cv, dy_cu, &
+                                       dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, &
+                                       bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner, &
+                                       bt_work%BTCL_u, bt_work%BTCL_v)
             end if
          end if
+         !$acc kernels async(1) &
+         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
+         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
+         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
+         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
+         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
+         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
+         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
          ! η-swap + ζ wall closure — one barrier sweep over the corner
          ! grid. Both must finish before Pass 2b reads η/ζ neighbours, and
          ! they write disjoint arrays (η centres vs ζ corner ring), so the
@@ -1481,65 +1274,42 @@ contains
          ! neither sweep owns are stashed in the eta-swap sweep above.  Skipped at
          ! `bebt = 0`.  Same values as the old stand-alone copies, two launches fewer.
          ! ---- Pass 2b: u_bt update at interior east faces ----
-         do concurrent(j=1:ny, i=2:nx) &
-            local(zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, &
-                  wet_l, wet_r, zb_l, zb_r, open_f)
-            if (bebt > 0.0_wp) bt_ubt_prev(i, j) = bt_ubt(i, j)
-            zeta_at_u = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i, j + 1))
-            f_at_u = 0.5_wp*(f_corner(i, j) + f_corner(i, j + 1))
-            ! One-sided rows anchored at the EFFECTIVE array edge (jlo_c/jhi_c
-            ! reduce to 1/ny at bt_halo = 0 — bit-identical).
-            if (j > jlo_c .and. j < jhi_c) then
-               v_at_u = 0.25_wp*(bt_vbt(i - 1, j) + bt_vbt(i - 1, j + 1) + &
-                                 bt_vbt(i, j) + bt_vbt(i, j + 1))
-            else if (j == jlo_c) then
-               v_at_u = 0.5_wp*(bt_vbt(i - 1, j + 1) + bt_vbt(i, j + 1))
-            else
-               v_at_u = 0.5_wp*(bt_vbt(i - 1, j) + bt_vbt(i, j))
-            end if
-            ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idx_cu(i, j)
-            d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
-            if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
-            ! Multiplicative drag damping (MOM6 bt_rem_u):
-            ! ubt_new = bt_rem · (ubt_old + dt·forces).  When the
-            ! `bt_substep_drag` knob is off, `bt_rem_u` stays at 1.0
-            ! (init value) and this collapses to the standard FBE update.
-            bt_ubt(i, j) = bt_rem_u(i, j)*( &
-                           bt_ubt(i, j) + dt_inner*( &
-                           (zeta_at_u + f_at_u)*v_at_u &
-                           - G*d_eta*idx_cu(i, j) &
-                           - ke_grad_x &
-                           + force_u(i, j)))
-            if (wd_on) then
-               ! Bed-blocking gate (wet/dry, plan §3.4): a face into a dry
-               ! cell is a WALL unless the wet side's surface stands above
-               ! the dry side's bed elevation (+ dry_depth headroom) —
-               ! without this the drying-bank face feels a spurious PGF from
-               ! the ghost surface (eta_dry ≈ bed) and the front lags the
-               ! analytic shoreline.  Uniform branch inside the one DC loop
-               ! (splitting per-case doubles GPU launches).  open_f is a
-               ! single-assignment merge — no local reassignment.
-               wet_l = bt_work%wd_wet_dyn(i - 1, j)
-               wet_r = bt_work%wd_wet_dyn(i, j)
-               zb_l = -bt_H_ref(i - 1, j)
-               zb_r = -bt_H_ref(i, j)
-               open_f = merge(1.0_wp, 0.0_wp, &
-                              (wet_l > 0.5_wp .and. wet_r > 0.5_wp) .or. &
-                              (wet_l > 0.5_wp .and. &
-                               bt_eta(i - 1, j) > zb_r + wd_dry_k) .or. &
-                              (wet_r > 0.5_wp .and. &
-                               bt_eta(i, j) > zb_l + wd_dry_k))
-               bt_work%wd_open_u(i, j) = open_f
-               bt_ubt(i, j) = bt_ubt(i, j)*open_f
-            end if
-            ! Fused wall BC (u): the select-case's `default` (zero) / CLAMPED (constant)
-            ! legs, applied after the wet/dry gate exactly where the stand-alone sweep
-            ! applied them.  Branch-free selects; all flags false unless fuse_u.
-            bt_ubt(i, j) = merge(0.0_wp, bt_ubt(i, j), &
-                                 (uzw .and. i == i_w_face) .or. (uze .and. i == i_e_face))
-            bt_ubt(i, j) = merge(clamped_u_w, bt_ubt(i, j), ucw .and. i == i_w_face)
-            bt_ubt(i, j) = merge(clamped_u_e, bt_ubt(i, j), uce .and. i == i_e_face)
-         end do
+         ! `wd_*` exist only with `wd_on`, `eta_forcing` only with `tide_on`; otherwise
+         ! same-shape arrays the impl never reads (or writes) under the false flag stand in.
+         !$acc end kernels
+         if (wd_on .and. tide_on) then
+            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_u)
+         else if (wd_on) then
+            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_u)
+         else if (tide_on) then
+            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
+                                 bt_H_ref, uhbt_sum)
+         else
+            call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
+                                 bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
+                                 bt_H_ref, uhbt_sum)
+         end if
+         !$acc kernels async(1) &
+         !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
+         !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
+         !$acc           bt_rem_u, ubt_sum, uhbt_sum, bt_uhbt, bt_ubt_end, &
+         !$acc           bt_vbt, bt_vbt_prev, bt_rem_v, vbt_sum, vhbt_sum, &
+         !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
+         !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
+         !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
          ! BC dispatch for west and east u-faces. has_w/has_e wrap the whole select-case: at an MPI
          ! seam (has_*=.false.) no physical-BC treatment fires, since OPEN/TIDAL/CLAMPED/CHAPMAN
          ! would impose global-domain values on an interior seam face (the halo exchange corrects
@@ -1738,6 +1508,32 @@ contains
             call ocean_fold_end(fold_ctx)
             call profiler_stop("ocean_comms_bt")
          end if
+         ! Placeholder actuals as for Pass 2b.
+         if (wd_on .and. tide_on) then
+            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_v)
+         else if (wd_on) then
+            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_v)
+         else if (tide_on) then
+            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
+                                 bt_H_ref, vhbt_sum)
+         else
+            call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
+                                 tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
+                                 bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+                                 idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
+                                 bt_H_ref, vhbt_sum)
+         end if
          !$acc kernels async(1) &
          !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
          !$acc           bt_ke_centre, eta_sum, bt_eta_end, bt_ubt, bt_ubt_prev, &
@@ -1746,55 +1542,6 @@ contains
          !$acc           bt_vhbt, bt_vbt_end, bt_zeta_corner, f_corner, &
          !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
          !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
-         ! ---- Pass 2c: v_bt update at interior north faces ----
-         do concurrent(j=2:ny, i=1:nx) &
-            local(zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, &
-                  wet_l, wet_r, zb_l, zb_r, open_f)
-            if (bebt > 0.0_wp) bt_vbt_prev(i, j) = bt_vbt(i, j)
-            zeta_at_v = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i + 1, j))
-            f_at_v = 0.5_wp*(f_corner(i, j) + f_corner(i + 1, j))
-            ! One-sided columns anchored at the EFFECTIVE array edge
-            ! (ilo_c/ihi_c reduce to 1/nx at bt_halo = 0 — bit-identical).
-            if (i > ilo_c .and. i < ihi_c) then
-               u_at_v = 0.25_wp*(bt_ubt(i, j - 1) + bt_ubt(i + 1, j - 1) + &
-                                 bt_ubt(i, j) + bt_ubt(i + 1, j))
-            else if (i == ilo_c) then
-               u_at_v = 0.5_wp*(bt_ubt(i + 1, j - 1) + bt_ubt(i + 1, j))
-            else
-               u_at_v = 0.5_wp*(bt_ubt(i, j - 1) + bt_ubt(i, j))
-            end if
-            ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idy_cv(i, j)
-            d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
-            if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
-            ! Multiplicative drag damping (MOM6 bt_rem_v).  See u-side
-            ! comment above; same no-op-when-knob-off semantics.
-            bt_vbt(i, j) = bt_rem_v(i, j)*( &
-                           bt_vbt(i, j) + dt_inner*( &
-                           -(zeta_at_v + f_at_v)*u_at_v &
-                           - G*d_eta*idy_cv(i, j) &
-                           - ke_grad_y &
-                           + force_v(i, j)))
-            if (wd_on) then
-               ! Bed-blocking gate — v-face mirror of the Pass-2b comment.
-               wet_l = bt_work%wd_wet_dyn(i, j - 1)
-               wet_r = bt_work%wd_wet_dyn(i, j)
-               zb_l = -bt_H_ref(i, j - 1)
-               zb_r = -bt_H_ref(i, j)
-               open_f = merge(1.0_wp, 0.0_wp, &
-                              (wet_l > 0.5_wp .and. wet_r > 0.5_wp) .or. &
-                              (wet_l > 0.5_wp .and. &
-                               bt_eta(i, j - 1) > zb_r + wd_dry_k) .or. &
-                              (wet_r > 0.5_wp .and. &
-                               bt_eta(i, j) > zb_l + wd_dry_k))
-               bt_work%wd_open_v(i, j) = open_f
-               bt_vbt(i, j) = bt_vbt(i, j)*open_f
-            end if
-            ! Fused wall BC (v), mirror of the u legs in Pass 2b.
-            bt_vbt(i, j) = merge(0.0_wp, bt_vbt(i, j), &
-                                 (vzs .and. j == j_s_face) .or. (vzn .and. j == j_n_face))
-            bt_vbt(i, j) = merge(clamped_v_s, bt_vbt(i, j), vcs .and. j == j_s_face)
-            bt_vbt(i, j) = merge(clamped_v_n, bt_vbt(i, j), vcn .and. j == j_n_face)
-         end do
          ! BC dispatch for south and north v-faces.  has_s/has_n wrap the
          ! ENTIRE select-case (same rationale as the west/east comment
          ! above): a seam face receives NO physical-BC treatment of any kind;
@@ -2150,8 +1897,8 @@ contains
             if (bc_w == OBC_CHAPMAN) then
                do concurrent(jg=1:gny) local(jl)
                   jl = jg - gj0 + 1
-                  if (has_w .and. jl >= 1 .and. jl <= grid%ny_phys) then
-                     ch_lbuf(jg) = bt_eta_end(i_w_int, grid%nghost + jl)
+                  if (has_w .and. jl >= 1 .and. jl <= nyp_k) then
+                     ch_lbuf(jg) = bt_eta_end(i_w_int, ng_k + jl)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -2161,8 +1908,8 @@ contains
             if (bc_e == OBC_CHAPMAN) then
                do concurrent(jg=1:gny) local(jl)
                   jl = jg - gj0 + 1
-                  if (has_e .and. jl >= 1 .and. jl <= grid%ny_phys) then
-                     ch_lbuf(jg) = bt_eta_end(i_e_int, grid%nghost + jl)
+                  if (has_e .and. jl >= 1 .and. jl <= nyp_k) then
+                     ch_lbuf(jg) = bt_eta_end(i_e_int, ng_k + jl)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -2172,8 +1919,8 @@ contains
             if (bc_s == OBC_CHAPMAN) then
                do concurrent(jg=1:gnx) local(jl)
                   jl = jg - gi0 + 1
-                  if (has_s .and. jl >= 1 .and. jl <= grid%nx_phys) then
-                     ch_lbuf(jg) = bt_eta_end(grid%nghost + jl, j_s_int)
+                  if (has_s .and. jl >= 1 .and. jl <= nxp_k) then
+                     ch_lbuf(jg) = bt_eta_end(ng_k + jl, j_s_int)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -2183,8 +1930,8 @@ contains
             if (bc_n == OBC_CHAPMAN) then
                do concurrent(jg=1:gnx) local(jl)
                   jl = jg - gi0 + 1
-                  if (has_n .and. jl >= 1 .and. jl <= grid%nx_phys) then
-                     ch_lbuf(jg) = bt_eta_end(grid%nghost + jl, j_n_int)
+                  if (has_n .and. jl >= 1 .and. jl <= nxp_k) then
+                     ch_lbuf(jg) = bt_eta_end(ng_k + jl, j_n_int)
                   else
                      ch_lbuf(jg) = 0.0_wp
                   end if
@@ -2194,6 +1941,532 @@ contains
          end if
       end if
    end subroutine barotropic_substep_nonlinear
+
+   subroutine bsn_pass1w_impl(nx, ny, bebt, G, wd_dry_k, wd_rewet_k, dt_inner, bt_ubt, bt_ubt_prev, bt_vbt, &
+                              bt_vbt_prev, bt_H_ref, bt_eta, dy_cu, dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, &
+                              area_cu, area_cv, wd_flux_x, wd_flux_y, wd_theta, wd_wet_dyn, uhbt_sum, &
+                              vhbt_sum, bt_eta_new, bt_ke_centre, bt_zeta_corner)
+      !! Pass 1w (wet/dry upwind flux form) of `barotropic_substep_nonlinear`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: bebt, G, wd_dry_k, wd_rewet_k, dt_inner
+      real(wp), intent(in) :: bt_ubt(nx + 1, ny), bt_ubt_prev(nx + 1, ny), dy_cu(nx + 1, ny)
+      real(wp), intent(in) :: dx_cu(nx + 1, ny), area_cu(nx + 1, ny)
+      real(wp), intent(in) :: bt_vbt(nx, ny + 1), bt_vbt_prev(nx, ny + 1), dx_cv(nx, ny + 1)
+      real(wp), intent(in) :: dy_cv(nx, ny + 1), area_cv(nx, ny + 1)
+      real(wp), intent(in) :: bt_H_ref(nx, ny), bt_eta(nx, ny), iarea_t(nx, ny)
+      real(wp), intent(in) :: iarea_bu(nx + 1, ny + 1)
+      real(wp), intent(inout) :: wd_flux_x(nx + 1, ny), uhbt_sum(nx + 1, ny)
+      real(wp), intent(inout) :: wd_flux_y(nx, ny + 1), vhbt_sum(nx, ny + 1)
+      real(wp), intent(inout) :: wd_theta(nx, ny), wd_wet_dyn(nx, ny), bt_eta_new(nx, ny)
+      real(wp), intent(inout) :: bt_ke_centre(nx, ny)
+      real(wp), intent(inout) :: bt_zeta_corner(nx + 1, ny + 1)
+      integer :: i, j, iw_f, ie_f, js_f, jn_f
+      real(wp) :: ubt_R, vbt_N, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f
+      real(wp) :: out_rate, out_vol, avail_v, th_face, div_h_u, d_new
+
+      !$acc kernels async(1) &
+      !$acc   present(bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, bt_H_ref, bt_eta, dy_cu, &
+      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, uhbt_sum, &
+      !$acc           vhbt_sum, bt_eta_new, bt_ke_centre, bt_zeta_corner)
+      do concurrent(j=1:ny, i=1:nx + 1) &
+         local(ubt_R, iw_f, ie_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
+         ubt_R = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
+         iw_f = max(i - 1, 1)
+         ie_f = min(i, nx)
+         h_up_w = max(bt_H_ref(iw_f, j) + bt_eta(iw_f, j), 0.0_wp)
+         h_up_e = max(bt_H_ref(ie_f, j) + bt_eta(ie_f, j), 0.0_wp)
+         h_up_f = merge(h_up_w, h_up_e, ubt_R >= 0.0_wp)
+         ! FROUDE_CAP is a runaway guard, NOT a physics limiter — the
+         ! Fr=1 variant measurably destroyed supercritical runup
+         ! (prototype: u error 102%); the sqrt floor only keeps the
+         ! argument positive at zero-depth faces.
+         cmax_f = FROUDE_CAP*sqrt(G*max(h_up_f, 0.5_wp*wd_dry_k))
+         u_cap_f = sign(min(abs(ubt_R), cmax_f), ubt_R)
+         wd_flux_x(i, j) = h_up_f*u_cap_f*dy_cu(i, j)
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx) &
+         local(vbt_N, js_f, jn_f, h_up_w, h_up_e, h_up_f, cmax_f, u_cap_f)
+         vbt_N = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
+         js_f = max(j - 1, 1)
+         jn_f = min(j, ny)
+         h_up_w = max(bt_H_ref(i, js_f) + bt_eta(i, js_f), 0.0_wp)
+         h_up_e = max(bt_H_ref(i, jn_f) + bt_eta(i, jn_f), 0.0_wp)
+         h_up_f = merge(h_up_w, h_up_e, vbt_N >= 0.0_wp)
+         cmax_f = FROUDE_CAP*sqrt(G*max(h_up_f, 0.5_wp*wd_dry_k))
+         u_cap_f = sign(min(abs(vbt_N), cmax_f), vbt_N)
+         wd_flux_y(i, j) = h_up_f*u_cap_f*dx_cv(i, j)
+      end do
+      do concurrent(j=1:ny, i=1:nx) &
+         local(out_rate, out_vol, avail_v)
+         out_rate = max(wd_flux_x(i + 1, j), 0.0_wp) + &
+                    max(-wd_flux_x(i, j), 0.0_wp) + &
+                    max(wd_flux_y(i, j + 1), 0.0_wp) + &
+                    max(-wd_flux_y(i, j), 0.0_wp)
+         out_vol = dt_inner*out_rate*iarea_t(i, j)
+         avail_v = max(bt_H_ref(i, j) + bt_eta(i, j), 0.0_wp)
+         ! theta = 1 unless this substep would drain more depth than
+         ! the cell holds; H_DIV_EPS is pure 1/0 armour (out_vol >
+         ! avail_v >= 0 implies out_vol > 0 whenever the ratio is used).
+         wd_theta(i, j) = merge(avail_v/max(out_vol, H_DIV_EPS), 1.0_wp, &
+                                out_vol > avail_v)
+      end do
+      do concurrent(j=1:ny, i=1:nx + 1) local(th_face)
+         th_face = min(wd_theta(max(i - 1, 1), j), &
+                       wd_theta(min(i, nx), j))
+         wd_flux_x(i, j) = wd_flux_x(i, j)*th_face
+         uhbt_sum(i, j) = uhbt_sum(i, j) + wd_flux_x(i, j)
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx) local(th_face)
+         th_face = min(wd_theta(i, max(j - 1, 1)), &
+                       wd_theta(i, min(j, ny)))
+         wd_flux_y(i, j) = wd_flux_y(i, j)*th_face
+         vhbt_sum(i, j) = vhbt_sum(i, j) + wd_flux_y(i, j)
+      end do
+      do concurrent(j=1:ny, i=1:nx) local(div_h_u, d_new)
+         div_h_u = ((wd_flux_x(i + 1, j) - wd_flux_x(i, j)) + &
+                    (wd_flux_y(i, j + 1) - wd_flux_y(i, j)))* &
+                   iarea_t(i, j)
+         ! Round-off armour only: the limiter keeps D >= 0 analytically;
+         ! the max() clamps float round-off at exactly-drained cells.
+         ! It must NEVER inject finite water (the thin-film floor broke
+         ! conservation at 2e-2 in the prototype; no-floor conserves to
+         ! round-off).
+         bt_eta_new(i, j) = max(bt_eta(i, j) - dt_inner*div_h_u, &
+                                -bt_H_ref(i, j))
+         d_new = bt_H_ref(i, j) + bt_eta_new(i, j)
+         ! Hysteresis wet mask: wet above rewet_depth, dry below
+         ! dry_depth, HOLD previous state in the band (kills wet/dry
+         ! front chatter).  Own-cell read+write only — race-free.
+         if (d_new > wd_rewet_k) then
+            wd_wet_dyn(i, j) = 1.0_wp
+         else if (d_new < wd_dry_k) then
+            wd_wet_dyn(i, j) = 0.0_wp
+         end if
+         ! KE + interior zeta: identical to the centred path (Pass 2b/2c
+         ! consume both regardless of the Pass-1 branch).
+         bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
+                              area_cu(i, j)*bt_ubt(i, j)**2 + &
+                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
+                              area_cv(i, j)*bt_vbt(i, j)**2 + &
+                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+         if (i >= 2 .and. j >= 2) then
+            bt_zeta_corner(i, j) = &
+               ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
+                (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
+               iarea_bu(i, j)
+         end if
+      end do
+      !$acc end kernels
+   end subroutine bsn_pass1w_impl
+
+   subroutine bsn_pass1_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, use_uph_k, &
+                             bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, h_face_up_x, &
+                             h_face_up_y, dy_cu, dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, &
+                             bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+      !! Pass 1 (centred / upstream-h eta update, KE, interior zeta) of
+      !! `barotropic_substep_nonlinear`, off the BT_cont path.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, ilo_c, ihi_c, jlo_c, jhi_c
+      real(wp), intent(in) :: bebt, dt_inner
+      logical, intent(in) :: use_bct_k, use_uph_k
+      real(wp), intent(in) :: bt_H_ref(nx, ny), bt_eta(nx, ny), iarea_t(nx, ny)
+      real(wp), intent(in) :: bt_ubt(nx + 1, ny), bt_ubt_prev(nx + 1, ny), h_face_up_x(nx + 1, ny)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cu(nx + 1, ny), area_cu(nx + 1, ny)
+      real(wp), intent(in) :: bt_vbt(nx, ny + 1), bt_vbt_prev(nx, ny + 1), h_face_up_y(nx, ny + 1)
+      real(wp), intent(in) :: dx_cv(nx, ny + 1), dy_cv(nx, ny + 1), area_cv(nx, ny + 1)
+      real(wp), intent(in) :: iarea_bu(nx + 1, ny + 1)
+      real(wp), intent(inout) :: bt_eta_new(nx, ny), bt_ke_centre(nx, ny)
+      real(wp), intent(inout) :: uhbt_sum(nx + 1, ny)
+      real(wp), intent(inout) :: vhbt_sum(nx, ny + 1)
+      real(wp), intent(inout) :: bt_zeta_corner(nx + 1, ny + 1)
+      integer :: i, j
+      real(wp) :: h_face_E, h_face_W, h_face_N, h_face_S, ubt_R, ubt_L, vbt_N, vbt_S
+      real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
+      logical :: in_band
+
+      !$acc kernels async(1) &
+      !$acc   present(bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, dy_cu, &
+      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, bt_eta_new, &
+      !$acc           uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+      do concurrent(j=1:ny, i=1:nx) &
+         local(h_face_E, h_face_W, h_face_N, h_face_S, &
+               ubt_R, ubt_L, vbt_N, vbt_S, &
+               flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u, in_band)
+         ! March-in physical-edge emulation: cells beyond the effective
+         ! band do not exist in v1 — skip them entirely (their η/KE/ζ
+         ! are never consumed by band cells once the closures below are
+         ! anchored at ilo_c/ihi_c/jlo_c/jhi_c, and skipping keeps their
+         ! scattered uhbt_sum/vhbt_sum writes from contaminating the
+         ! effective-edge face sums).  At bt_halo = 0 the band is the
+         ! whole array — the branch is uniformly true, bit-identical.
+         in_band = i >= ilo_c .and. i <= ihi_c .and. &
+                   j >= jlo_c .and. j <= jhi_c
+         if (in_band) then
+         if (i < ihi_c) then
+            h_face_E = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
+                               (bt_H_ref(i + 1, j) + bt_eta(i + 1, j)))
+         else
+            h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (i > ilo_c) then
+            h_face_W = 0.5_wp*((bt_H_ref(i - 1, j) + bt_eta(i - 1, j)) + &
+                               (bt_H_ref(i, j) + bt_eta(i, j)))
+         else
+            h_face_W = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (j < jhi_c) then
+            h_face_N = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
+                               (bt_H_ref(i, j + 1) + bt_eta(i, j + 1)))
+         else
+            h_face_N = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (j > jlo_c) then
+            h_face_S = 0.5_wp*((bt_H_ref(i, j - 1) + bt_eta(i, j - 1)) + &
+                               (bt_H_ref(i, j) + bt_eta(i, j)))
+         else
+            h_face_S = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         ubt_R = (1.0_wp + bebt)*bt_ubt(i + 1, j) - bebt*bt_ubt_prev(i + 1, j)
+         ubt_L = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
+         vbt_N = (1.0_wp + bebt)*bt_vbt(i, j + 1) - bebt*bt_vbt_prev(i, j + 1)
+         vbt_S = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
+         if (use_bct_k) then
+            ! Never taken here (the BT_cont sweep below owns it): keeps the
+            ! flux select the same three-way merge as that sweep.
+            flux_x_R = 0.0_wp
+            flux_x_L = 0.0_wp
+            flux_y_N = 0.0_wp
+            flux_y_S = 0.0_wp
+         else if (use_uph_k) then
+            ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
+            ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
+            ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
+            ! would double-count eta_at_top); the eta change during the substep is
+            ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
+            ! bit-identical).
+            flux_x_R = h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
+            flux_x_L = h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
+            flux_y_N = h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
+            flux_y_S = h_face_up_y(i, j)*vbt_S*dx_cv(i, j)
+         else
+            flux_x_R = h_face_E*ubt_R*dy_cu(i + 1, j)
+            flux_x_L = h_face_W*ubt_L*dy_cu(i, j)
+            flux_y_N = h_face_N*vbt_N*dx_cv(i, j + 1)
+            flux_y_S = h_face_S*vbt_S*dx_cv(i, j)
+         end if
+         ! Conservative transport divergence · iareaT (= inv_dx/inv_dy on uniform).
+         div_h_u = ((flux_x_R - flux_x_L) + (flux_y_N - flux_y_S))*iarea_t(i, j)
+         bt_eta_new(i, j) = bt_eta(i, j) - dt_inner*div_h_u
+         ! MOM6-style transport accumulator.  Cell (i,j) owns its
+         ! east face (i+1, j) and north face (i, j+1).  Uses the
+         ! BEBT-projected face velocity for consistency with the
+         ! η flux divergence above.
+         uhbt_sum(i + 1, j) = uhbt_sum(i + 1, j) + flux_x_R
+         vhbt_sum(i, j + 1) = vhbt_sum(i, j + 1) + flux_y_N
+         ! KE (centre) and interior ζ (NE corner) read only the
+         ! pre-update ubt/vbt and write disjoint arrays, so they ride
+         ! along Pass 1's sweep — bit-identical, one fewer launch each.
+         ! Wall-ζ closure stays below (it overwrites the corners).
+         bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
+                              area_cu(i, j)*bt_ubt(i, j)**2 + &
+                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
+                              area_cv(i, j)*bt_vbt(i, j)**2 + &
+                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+         if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
+            bt_zeta_corner(i, j) = &
+               ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
+                (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
+               iarea_bu(i, j)
+         end if
+         end if   ! in_band
+      end do
+      !$acc end kernels
+   end subroutine bsn_pass1_impl
+
+   subroutine bsn_pass1_bct_impl(nx, ny, ilo_c, ihi_c, jlo_c, jhi_c, bebt, dt_inner, use_bct_k, use_uph_k, &
+                                 bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, h_face_up_x, &
+                                 h_face_up_y, dy_cu, dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, &
+                                 area_cv, bt_eta_new, uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner, &
+                                 BTCL_u, BTCL_v)
+      !! Pass 1 of `barotropic_substep_nonlinear` on the flux-bounded BT_cont path
+      !! (`find_uhbt`/`find_vhbt`).
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, ilo_c, ihi_c, jlo_c, jhi_c
+      real(wp), intent(in) :: bebt, dt_inner
+      logical, intent(in) :: use_bct_k, use_uph_k
+      real(wp), intent(in) :: bt_H_ref(nx, ny), bt_eta(nx, ny), iarea_t(nx, ny)
+      real(wp), intent(in) :: bt_ubt(nx + 1, ny), bt_ubt_prev(nx + 1, ny), h_face_up_x(nx + 1, ny)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cu(nx + 1, ny), area_cu(nx + 1, ny)
+      real(wp), intent(in) :: bt_vbt(nx, ny + 1), bt_vbt_prev(nx, ny + 1), h_face_up_y(nx, ny + 1)
+      real(wp), intent(in) :: dx_cv(nx, ny + 1), dy_cv(nx, ny + 1), area_cv(nx, ny + 1)
+      real(wp), intent(in) :: iarea_bu(nx + 1, ny + 1)
+      real(wp), intent(inout) :: bt_eta_new(nx, ny), bt_ke_centre(nx, ny)
+      real(wp), intent(inout) :: uhbt_sum(nx + 1, ny)
+      real(wp), intent(inout) :: vhbt_sum(nx, ny + 1)
+      real(wp), intent(inout) :: bt_zeta_corner(nx + 1, ny + 1)
+      type(local_BT_cont_u_type), intent(in) :: BTCL_u(nx + 1, ny)
+      type(local_BT_cont_v_type), intent(in) :: BTCL_v(nx, ny + 1)
+      integer :: i, j
+      real(wp) :: h_face_E, h_face_W, h_face_N, h_face_S, ubt_R, ubt_L, vbt_N, vbt_S
+      real(wp) :: flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u
+      logical :: in_band
+
+      !$acc kernels async(1) &
+      !$acc   present(bt_H_ref, bt_eta, bt_ubt, bt_ubt_prev, bt_vbt, bt_vbt_prev, dy_cu, &
+      !$acc           dx_cv, dy_cv, dx_cu, iarea_t, iarea_bu, area_cu, area_cv, bt_eta_new, &
+      !$acc           uhbt_sum, vhbt_sum, bt_ke_centre, bt_zeta_corner)
+      do concurrent(j=1:ny, i=1:nx) &
+         local(h_face_E, h_face_W, h_face_N, h_face_S, &
+               ubt_R, ubt_L, vbt_N, vbt_S, &
+               flux_x_R, flux_x_L, flux_y_N, flux_y_S, div_h_u, in_band)
+         ! March-in physical-edge emulation: cells beyond the effective
+         ! band do not exist in v1 — skip them entirely (their η/KE/ζ
+         ! are never consumed by band cells once the closures below are
+         ! anchored at ilo_c/ihi_c/jlo_c/jhi_c, and skipping keeps their
+         ! scattered uhbt_sum/vhbt_sum writes from contaminating the
+         ! effective-edge face sums).  At bt_halo = 0 the band is the
+         ! whole array — the branch is uniformly true, bit-identical.
+         in_band = i >= ilo_c .and. i <= ihi_c .and. &
+                   j >= jlo_c .and. j <= jhi_c
+         if (in_band) then
+         if (i < ihi_c) then
+            h_face_E = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
+                               (bt_H_ref(i + 1, j) + bt_eta(i + 1, j)))
+         else
+            h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (i > ilo_c) then
+            h_face_W = 0.5_wp*((bt_H_ref(i - 1, j) + bt_eta(i - 1, j)) + &
+                               (bt_H_ref(i, j) + bt_eta(i, j)))
+         else
+            h_face_W = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (j < jhi_c) then
+            h_face_N = 0.5_wp*((bt_H_ref(i, j) + bt_eta(i, j)) + &
+                               (bt_H_ref(i, j + 1) + bt_eta(i, j + 1)))
+         else
+            h_face_N = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         if (j > jlo_c) then
+            h_face_S = 0.5_wp*((bt_H_ref(i, j - 1) + bt_eta(i, j - 1)) + &
+                               (bt_H_ref(i, j) + bt_eta(i, j)))
+         else
+            h_face_S = bt_H_ref(i, j) + bt_eta(i, j)
+         end if
+         ubt_R = (1.0_wp + bebt)*bt_ubt(i + 1, j) - bebt*bt_ubt_prev(i + 1, j)
+         ubt_L = (1.0_wp + bebt)*bt_ubt(i, j) - bebt*bt_ubt_prev(i, j)
+         vbt_N = (1.0_wp + bebt)*bt_vbt(i, j + 1) - bebt*bt_vbt_prev(i, j + 1)
+         vbt_S = (1.0_wp + bebt)*bt_vbt(i, j) - bebt*bt_vbt_prev(i, j)
+         if (use_bct_k) then
+            ! Flux-bounded BT continuity — see the linear-substep
+            ! comment for rationale.  Fed the BEBT-projected face
+            ! velocities so BT_cont and BT_PROJECT_VELOCITY compose
+            ! (bebt=0 ⇒ projection is a no-op, bit-identical).
+            flux_x_R = find_uhbt(ubt_R, BTCL_u(i + 1, j))*dy_cu(i + 1, j)
+            flux_x_L = find_uhbt(ubt_L, BTCL_u(i, j))*dy_cu(i, j)
+            flux_y_N = find_vhbt(vbt_N, BTCL_v(i, j + 1))*dx_cv(i, j + 1)
+            flux_y_S = find_vhbt(vbt_S, BTCL_v(i, j))*dx_cv(i, j)
+         else if (use_uph_k) then
+            ! Upstream-PPM h_face from the slow ML snapshot, held constant across the
+            ! substep (`h_face_up_x` = Σ_k h_layer(upstream) at stage top = (H_ref +
+            ! eta)_upstream). The centred eta anomaly is deliberately omitted (adding it
+            ! would double-count eta_at_top); the eta change during the substep is
+            ! O(sub-cm) against H ~ 100s m. Uses BEBT-projected velocities (bebt=0 ⇒
+            ! bit-identical).
+            flux_x_R = h_face_up_x(i + 1, j)*ubt_R*dy_cu(i + 1, j)
+            flux_x_L = h_face_up_x(i, j)*ubt_L*dy_cu(i, j)
+            flux_y_N = h_face_up_y(i, j + 1)*vbt_N*dx_cv(i, j + 1)
+            flux_y_S = h_face_up_y(i, j)*vbt_S*dx_cv(i, j)
+         else
+            flux_x_R = h_face_E*ubt_R*dy_cu(i + 1, j)
+            flux_x_L = h_face_W*ubt_L*dy_cu(i, j)
+            flux_y_N = h_face_N*vbt_N*dx_cv(i, j + 1)
+            flux_y_S = h_face_S*vbt_S*dx_cv(i, j)
+         end if
+         ! Conservative transport divergence · iareaT (= inv_dx/inv_dy on uniform).
+         div_h_u = ((flux_x_R - flux_x_L) + (flux_y_N - flux_y_S))*iarea_t(i, j)
+         bt_eta_new(i, j) = bt_eta(i, j) - dt_inner*div_h_u
+         ! MOM6-style transport accumulator.  Cell (i,j) owns its
+         ! east face (i+1, j) and north face (i, j+1).  Uses the
+         ! BEBT-projected face velocity for consistency with the
+         ! η flux divergence above.
+         uhbt_sum(i + 1, j) = uhbt_sum(i + 1, j) + flux_x_R
+         vhbt_sum(i, j + 1) = vhbt_sum(i, j + 1) + flux_y_N
+         ! KE (centre) and interior ζ (NE corner) read only the
+         ! pre-update ubt/vbt and write disjoint arrays, so they ride
+         ! along Pass 1's sweep — bit-identical, one fewer launch each.
+         ! Wall-ζ closure stays below (it overwrites the corners).
+         bt_ke_centre(i, j) = 0.25_wp*iarea_t(i, j)*( &
+                              area_cu(i, j)*bt_ubt(i, j)**2 + &
+                              area_cu(i + 1, j)*bt_ubt(i + 1, j)**2 + &
+                              area_cv(i, j)*bt_vbt(i, j)**2 + &
+                              area_cv(i, j + 1)*bt_vbt(i, j + 1)**2)
+         if (i >= ilo_c + 1 .and. j >= jlo_c + 1) then
+            bt_zeta_corner(i, j) = &
+               ((bt_vbt(i, j)*dy_cv(i, j) - bt_vbt(i - 1, j)*dy_cv(i - 1, j)) - &
+                (bt_ubt(i, j)*dx_cu(i, j) - bt_ubt(i, j - 1)*dx_cu(i, j - 1)))* &
+               iarea_bu(i, j)
+         end if
+         end if   ! in_band
+      end do
+      !$acc end kernels
+   end subroutine bsn_pass1_bct_impl
+
+   subroutine bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, tide_on, &
+                              wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, bt_ubt, &
+                              bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, idx_cu, bt_eta, &
+                              eta_forcing, bt_rem_u, force_u, bt_H_ref, wd_wet_dyn, wd_open_u)
+      !! Pass 2b (u_bt update at interior east faces) of `barotropic_substep_nonlinear`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, jlo_c, jhi_c, i_w_face, i_e_face
+      real(wp), intent(in) :: bebt, w_nl, G, dt_inner, wd_dry_k, clamped_u_w, clamped_u_e
+      logical, intent(in) :: tide_on, wd_on, uzw, uze, ucw, uce
+      real(wp), intent(inout) :: bt_ubt(nx + 1, ny), bt_ubt_prev(nx + 1, ny), wd_open_u(nx + 1, ny)
+      real(wp), intent(in) :: bt_vbt(nx, ny + 1)
+      real(wp), intent(in) :: bt_zeta_corner(nx + 1, ny + 1), f_corner(nx + 1, ny + 1)
+      real(wp), intent(in) :: bt_ke_centre(nx, ny), bt_eta(nx, ny), eta_forcing(nx, ny), bt_H_ref(nx, ny)
+      real(wp), intent(in) :: wd_wet_dyn(nx, ny)
+      real(wp), intent(in) :: idx_cu(nx + 1, ny), bt_rem_u(nx + 1, ny), force_u(nx + 1, ny)
+      integer :: i, j
+      real(wp) :: zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, wet_l, wet_r, zb_l, zb_r, open_f
+
+      !$acc kernels async(1) &
+      !$acc   present(bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
+      !$acc           idx_cu, bt_eta, bt_rem_u, force_u, bt_H_ref)
+      do concurrent(j=1:ny, i=2:nx) &
+         local(zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, &
+               wet_l, wet_r, zb_l, zb_r, open_f)
+         if (bebt > 0.0_wp) bt_ubt_prev(i, j) = bt_ubt(i, j)
+         zeta_at_u = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i, j + 1))
+         f_at_u = 0.5_wp*(f_corner(i, j) + f_corner(i, j + 1))
+         ! One-sided rows anchored at the EFFECTIVE array edge (jlo_c/jhi_c
+         ! reduce to 1/ny at bt_halo = 0 — bit-identical).
+         if (j > jlo_c .and. j < jhi_c) then
+            v_at_u = 0.25_wp*(bt_vbt(i - 1, j) + bt_vbt(i - 1, j + 1) + &
+                              bt_vbt(i, j) + bt_vbt(i, j + 1))
+         else if (j == jlo_c) then
+            v_at_u = 0.5_wp*(bt_vbt(i - 1, j + 1) + bt_vbt(i, j + 1))
+         else
+            v_at_u = 0.5_wp*(bt_vbt(i - 1, j) + bt_vbt(i, j))
+         end if
+         ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idx_cu(i, j)
+         d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
+         if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
+         ! Multiplicative drag damping (MOM6 bt_rem_u):
+         ! ubt_new = bt_rem · (ubt_old + dt·forces).  When the
+         ! `bt_substep_drag` knob is off, `bt_rem_u` stays at 1.0
+         ! (init value) and this collapses to the standard FBE update.
+         bt_ubt(i, j) = bt_rem_u(i, j)*( &
+                        bt_ubt(i, j) + dt_inner*( &
+                        (zeta_at_u + f_at_u)*v_at_u &
+                        - G*d_eta*idx_cu(i, j) &
+                        - ke_grad_x &
+                        + force_u(i, j)))
+         if (wd_on) then
+            ! Bed-blocking gate (wet/dry, plan §3.4): a face into a dry
+            ! cell is a WALL unless the wet side's surface stands above
+            ! the dry side's bed elevation (+ dry_depth headroom) —
+            ! without this the drying-bank face feels a spurious PGF from
+            ! the ghost surface (eta_dry ≈ bed) and the front lags the
+            ! analytic shoreline.  Uniform branch inside the one DC loop
+            ! (splitting per-case doubles GPU launches).  open_f is a
+            ! single-assignment merge — no local reassignment.
+            wet_l = wd_wet_dyn(i - 1, j)
+            wet_r = wd_wet_dyn(i, j)
+            zb_l = -bt_H_ref(i - 1, j)
+            zb_r = -bt_H_ref(i, j)
+            open_f = merge(1.0_wp, 0.0_wp, &
+                           (wet_l > 0.5_wp .and. wet_r > 0.5_wp) .or. &
+                           (wet_l > 0.5_wp .and. &
+                            bt_eta(i - 1, j) > zb_r + wd_dry_k) .or. &
+                           (wet_r > 0.5_wp .and. &
+                            bt_eta(i, j) > zb_l + wd_dry_k))
+            wd_open_u(i, j) = open_f
+            bt_ubt(i, j) = bt_ubt(i, j)*open_f
+         end if
+         ! Fused wall BC (u): the select-case's `default` (zero) / CLAMPED (constant)
+         ! legs, applied after the wet/dry gate exactly where the stand-alone sweep
+         ! applied them.  Branch-free selects; all flags false unless fuse_u.
+         bt_ubt(i, j) = merge(0.0_wp, bt_ubt(i, j), &
+                              (uzw .and. i == i_w_face) .or. (uze .and. i == i_e_face))
+         bt_ubt(i, j) = merge(clamped_u_w, bt_ubt(i, j), ucw .and. i == i_w_face)
+         bt_ubt(i, j) = merge(clamped_u_e, bt_ubt(i, j), uce .and. i == i_e_face)
+      end do
+      !$acc end kernels
+   end subroutine bsn_pass2b_impl
+
+   subroutine bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, tide_on, &
+                              wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, bt_vbt, &
+                              bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, idy_cv, bt_eta, &
+                              eta_forcing, bt_rem_v, force_v, bt_H_ref, wd_wet_dyn, wd_open_v)
+      !! Pass 2c (v_bt update at interior north faces) of `barotropic_substep_nonlinear`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, ilo_c, ihi_c, j_s_face, j_n_face
+      real(wp), intent(in) :: bebt, w_nl, G, dt_inner, wd_dry_k, clamped_v_s, clamped_v_n
+      logical, intent(in) :: tide_on, wd_on, vzs, vzn, vcs, vcn
+      real(wp), intent(inout) :: bt_vbt(nx, ny + 1), bt_vbt_prev(nx, ny + 1), wd_open_v(nx, ny + 1)
+      real(wp), intent(in) :: bt_ubt(nx + 1, ny)
+      real(wp), intent(in) :: bt_zeta_corner(nx + 1, ny + 1), f_corner(nx + 1, ny + 1)
+      real(wp), intent(in) :: bt_ke_centre(nx, ny), bt_eta(nx, ny), eta_forcing(nx, ny), bt_H_ref(nx, ny)
+      real(wp), intent(in) :: wd_wet_dyn(nx, ny)
+      real(wp), intent(in) :: idy_cv(nx, ny + 1), bt_rem_v(nx, ny + 1), force_v(nx, ny + 1)
+      integer :: i, j
+      real(wp) :: zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, wet_l, wet_r, zb_l, zb_r, open_f
+
+      !$acc kernels async(1) &
+      !$acc   present(bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
+      !$acc           idy_cv, bt_eta, bt_rem_v, force_v, bt_H_ref)
+      do concurrent(j=2:ny, i=1:nx) &
+         local(zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, &
+               wet_l, wet_r, zb_l, zb_r, open_f)
+         if (bebt > 0.0_wp) bt_vbt_prev(i, j) = bt_vbt(i, j)
+         zeta_at_v = w_nl*0.5_wp*(bt_zeta_corner(i, j) + bt_zeta_corner(i + 1, j))
+         f_at_v = 0.5_wp*(f_corner(i, j) + f_corner(i + 1, j))
+         ! One-sided columns anchored at the EFFECTIVE array edge
+         ! (ilo_c/ihi_c reduce to 1/nx at bt_halo = 0 — bit-identical).
+         if (i > ilo_c .and. i < ihi_c) then
+            u_at_v = 0.25_wp*(bt_ubt(i, j - 1) + bt_ubt(i + 1, j - 1) + &
+                              bt_ubt(i, j) + bt_ubt(i + 1, j))
+         else if (i == ilo_c) then
+            u_at_v = 0.5_wp*(bt_ubt(i + 1, j - 1) + bt_ubt(i + 1, j))
+         else
+            u_at_v = 0.5_wp*(bt_ubt(i, j - 1) + bt_ubt(i, j))
+         end if
+         ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idy_cv(i, j)
+         d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
+         if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
+         ! Multiplicative drag damping (MOM6 bt_rem_v).  See u-side
+         ! comment above; same no-op-when-knob-off semantics.
+         bt_vbt(i, j) = bt_rem_v(i, j)*( &
+                        bt_vbt(i, j) + dt_inner*( &
+                        -(zeta_at_v + f_at_v)*u_at_v &
+                        - G*d_eta*idy_cv(i, j) &
+                        - ke_grad_y &
+                        + force_v(i, j)))
+         if (wd_on) then
+            ! Bed-blocking gate — v-face mirror of the Pass-2b comment.
+            wet_l = wd_wet_dyn(i, j - 1)
+            wet_r = wd_wet_dyn(i, j)
+            zb_l = -bt_H_ref(i, j - 1)
+            zb_r = -bt_H_ref(i, j)
+            open_f = merge(1.0_wp, 0.0_wp, &
+                           (wet_l > 0.5_wp .and. wet_r > 0.5_wp) .or. &
+                           (wet_l > 0.5_wp .and. &
+                            bt_eta(i, j - 1) > zb_r + wd_dry_k) .or. &
+                           (wet_r > 0.5_wp .and. &
+                            bt_eta(i, j) > zb_l + wd_dry_k))
+            wd_open_v(i, j) = open_f
+            bt_vbt(i, j) = bt_vbt(i, j)*open_f
+         end if
+         ! Fused wall BC (v), mirror of the u legs in Pass 2b.
+         bt_vbt(i, j) = merge(0.0_wp, bt_vbt(i, j), &
+                              (vzs .and. j == j_s_face) .or. (vzn .and. j == j_n_face))
+         bt_vbt(i, j) = merge(clamped_v_s, bt_vbt(i, j), vcs .and. j == j_s_face)
+         bt_vbt(i, j) = merge(clamped_v_n, bt_vbt(i, j), vcn .and. j == j_n_face)
+      end do
+      !$acc end kernels
+   end subroutine bsn_pass2c_impl
 
    subroutine barotropic_substep_nonlinear_interior(grid, metrics, bt_work, f_corner, &
                                                     n_steps, dt_inner, bc, t, eta_forcing)

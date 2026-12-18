@@ -223,7 +223,19 @@ contains
 
    subroutine flux_ws_enter_data(this)
       !! Map the component arrays once (`copyin`: the host zeros).
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_flux_workspace_t), intent(inout) :: this
+      select type (this)
+      type is (remap_flux_workspace_t)
+         call flux_ws_enter_data_impl(this)
+      end select
+   end subroutine flux_ws_enter_data
+
+   subroutine flux_ws_enter_data_impl(this)
+      !! Non-polymorphic body of `flux_ws_enter_data`.
+      type(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       if (.not. this%pooled) then
          !$acc enter data copyin(this%mflx_e, this%mflx_n)
@@ -234,10 +246,22 @@ contains
          !$acc enter data copyin(this%clip)
       end if
       this%mapped = .true.
-   end subroutine flux_ws_enter_data
+   end subroutine flux_ws_enter_data_impl
 
    subroutine flux_ws_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_flux_workspace_t), intent(inout) :: this
+      select type (this)
+      type is (remap_flux_workspace_t)
+         call flux_ws_exit_data_impl(this)
+      end select
+   end subroutine flux_ws_exit_data
+
+   subroutine flux_ws_exit_data_impl(this)
+      !! Non-polymorphic body of `flux_ws_exit_data`.
+      type(remap_flux_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (.not. this%pooled) then
          !$acc exit data delete(this%mflx_e, this%mflx_n)
@@ -248,7 +272,7 @@ contains
          !$acc exit data delete(this%clip)
       end if
       this%mapped = .false.
-   end subroutine flux_ws_exit_data
+   end subroutine flux_ws_exit_data_impl
 
    subroutine flux_ws_destroy(this)
       class(remap_flux_workspace_t), intent(inout) :: this

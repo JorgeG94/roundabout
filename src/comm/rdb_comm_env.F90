@@ -39,7 +39,7 @@ module rdb_comm_env
                       acc_get_num_devices
 #endif
 #ifdef _OPENMP
-   use omp_lib, only: omp_set_default_device
+   use omp_lib, only: omp_set_default_device, omp_get_num_devices
 #endif
    use, intrinsic :: iso_fortran_env, only: output_unit
    implicit none
@@ -206,6 +206,13 @@ contains
          call acc_set_device_num(gpu_rank, acc_device_default)
 #endif
 #ifdef _OPENMP
+         ! Same clamp for the OpenMP device. A launcher that pins one GPU or tile
+         ! per rank (Aurora's gpu_tile_compact.sh sets ZE_AFFINITY_MASK) leaves
+         ! one device, number 0; device `node_rank` would then be out of range,
+         ! and OpenMP treats device num == num devices as the HOST, so every
+         ! target region of ranks > 0 quietly ran on the CPU.
+         n_dev = omp_get_num_devices()
+         if (n_dev > 0) gpu_rank = mod(gpu_rank, n_dev)
          call omp_set_default_device(gpu_rank)
 #endif
          call print_gpu_binding(gpu_rank)

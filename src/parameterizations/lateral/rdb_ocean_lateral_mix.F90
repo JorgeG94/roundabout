@@ -350,9 +350,8 @@ contains
       real(wp), intent(in), optional :: res_fn_v(grid%nx_total, grid%ny_total + 1)
          !! VarMix resolution function at v-faces.
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       real(wp) :: c_leith_local, ah_bg_local, ah_max_local
-      real(wp) :: dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale
       real(wp) :: ns
       logical :: do_resoln
 
@@ -380,87 +379,21 @@ contains
       ! `L_grid = sqrt(dxT·dyT)` evaluated per cell (= dx on uniform square metrics).  |∇ζ| has
       ! units 1/(m·s).  The per-face scale below picks the adjacent T cell.
 
-      ! ---- Pass 1: relative vorticity at SW corners, per layer ----
-      ! Circulation/area form (consistent with the Coriolis kernel's
-      ! converted zeta): ζ = (Δ(v·dyCv) − Δ(u·dxCu))·iareaBu.  Reduces
-      ! to (Δv)/dx − (Δu)/dy on uniform square metrics.  Outer-most
-      ! corners stay zero (closed-wall convention).
-      do concurrent(k=1:nz, j=2:ny, i=2:nx)
-         this%vort_corner%data(i, j, k) = &
-            ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-            ((ms%v_face_y_layer(i, j, k)*metrics%dyCv(i, j) - &
-              ms%v_face_y_layer(i - 1, j, k)*metrics%dyCv(i - 1, j)) - &
-             (ms%u_face_x_layer(i, j, k)*metrics%dxCu(i, j) - &
-              ms%u_face_x_layer(i, j - 1, k)*metrics%dxCu(i, j - 1)))* &
-            metrics%iareaBu(i, j)
-      end do
-      do concurrent(k=1:nz, j=1:ny + 1)
-         this%vort_corner%data(1, j, k) = 0.0_wp
-         this%vort_corner%data(nx + 1, j, k) = 0.0_wp
-      end do
-      do concurrent(k=1:nz, i=1:nx + 1)
-         this%vort_corner%data(i, 1, k) = 0.0_wp
-         this%vort_corner%data(i, ny + 1, k) = 0.0_wp
-      end do
-
-      ! ---- Pass 2a: A_h at u-faces (i-1/2, j) ----
-      ! Adjacent corners: (i, j) at (i-1/2, j-1/2) and (i, j+1) at
-      ! (i-1/2, j+1/2).  Across-face corners (one cell west/east):
-      ! (i-1, j), (i-1, j+1), (i+1, j), (i+1, j+1).
-      !
-      ! ∂ζ/∂y at u-face: (ζ(i, j+1) - ζ(i, j))·idyCu  (along the face).
-      ! ∂ζ/∂x at u-face: idxCu·[(ζ_E_S + ζ_E_N) - (ζ_W_S + ζ_W_N)]/4
-      ! leith_scale = (C_L·sqrt(dxT·dyT))³ at the adjacent T cell (= (C_L·dx)³ on uniform square
-      ! metrics).
-      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-         local(dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale)
-         leith_scale = (c_leith_local*sqrt(metrics%dxT(i, j)*metrics%dyT(i, j)))**3
-         dzeta_dy = (this%vort_corner%data(i, j + 1, k) - &
-                     this%vort_corner%data(i, j, k))*metrics%idyCu(i, j)
-         dzeta_dx = 0.25_wp*((this%vort_corner%data(i + 1, j, k) - &
-                              this%vort_corner%data(i - 1, j, k)) + &
-                             (this%vort_corner%data(i + 1, j + 1, k) - &
-                              this%vort_corner%data(i - 1, j + 1, k)))*metrics%idxCu(i, j)
-         grad_mag = sqrt(dzeta_dx*dzeta_dx + dzeta_dy*dzeta_dy)
-         ! Resolution scaling applied BEFORE the clamp, as one assignment to the `local()` var
-         ! `A_raw` per `do_resoln` branch (a conditional REASSIGN of a `do concurrent local()` var
-         ! miscompiles on gfortran 15.1).
-         if (do_resoln) then
-            A_raw = leith_scale*grad_mag*res_fn_u(i, j)
-         else
-            A_raw = leith_scale*grad_mag
-         end if
-         this%ah_face_x(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
-      end do
-      ! Wall faces and i=1 edge: use background viscosity.
-      do concurrent(k=1:nz, j=1:ny)
-         this%ah_face_x(1, j, k) = ah_bg_local
-         this%ah_face_x(nx + 1, j, k) = ah_bg_local
-      end do
-
-      ! ---- Pass 2b: A_h at v-faces (i, j-1/2) ----
-      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-         local(dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale)
-         leith_scale = (c_leith_local*sqrt(metrics%dxT(i, j)*metrics%dyT(i, j)))**3
-         dzeta_dx = (this%vort_corner%data(i + 1, j, k) - &
-                     this%vort_corner%data(i, j, k))*metrics%idxCv(i, j)
-         dzeta_dy = 0.25_wp*((this%vort_corner%data(i, j + 1, k) - &
-                              this%vort_corner%data(i, j - 1, k)) + &
-                             (this%vort_corner%data(i + 1, j + 1, k) - &
-                              this%vort_corner%data(i + 1, j - 1, k)))*metrics%idyCv(i, j)
-         grad_mag = sqrt(dzeta_dx*dzeta_dx + dzeta_dy*dzeta_dy)
-         if (do_resoln) then
-            A_raw = leith_scale*grad_mag*res_fn_v(i, j)
-         else
-            A_raw = leith_scale*grad_mag
-         end if
-         this%ah_face_y(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
-      end do
-      ! Wall faces: background viscosity.
-      do concurrent(k=1:nz, i=1:nx)
-         this%ah_face_y(i, 1, k) = ah_bg_local
-         this%ah_face_y(i, ny + 1, k) = ah_bg_local
-      end do
+      call lm_vort_corner_impl(nx, ny, nz, ns, ms%u_face_x_layer, ms%v_face_y_layer, metrics%wet_q, &
+                               metrics%dyCv, metrics%dxCu, metrics%iareaBu, this%vort_corner%data)
+      ! `res_fn_u/v` are referenced in the impl only under `do_resoln`; when absent, pass
+      ! same-shape metric arrays that are never read.
+      if (do_resoln) then
+         call lm_leith_face_impl(nx, ny, nz, c_leith_local, ah_bg_local, ah_max_local, do_resoln, &
+                                 metrics%dxT, metrics%dyT, metrics%idxCu, metrics%idyCu, &
+                                 metrics%idxCv, metrics%idyCv, res_fn_u, res_fn_v, &
+                                 this%vort_corner%data, this%ah_face_x, this%ah_face_y)
+      else
+         call lm_leith_face_impl(nx, ny, nz, c_leith_local, ah_bg_local, ah_max_local, do_resoln, &
+                                 metrics%dxT, metrics%dyT, metrics%idxCu, metrics%idyCu, &
+                                 metrics%idxCv, metrics%idyCv, metrics%idxCu, metrics%idyCv, &
+                                 this%vort_corner%data, this%ah_face_x, this%ah_face_y)
+      end if
    end subroutine ocean_lateral_mix_compute_leith
 
    pure subroutine ocean_lateral_mix_compute_smag(grid, metrics, this, ms, &
@@ -483,11 +416,9 @@ contains
       real(wp), intent(in), optional :: res_fn_v(grid%nx_total, grid%ny_total + 1)
          !! VarMix resolution function at v-faces.
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: c_smag_local, smag_scale, ah_bg_local, ah_max_local
-      real(wp) :: D_T_W, D_T_E, D_T_S, D_T_N, D_T_face
-      real(wp) :: D_S_S, D_S_N, D_S_W, D_S_E, D_S_face
-      real(wp) :: strain_mag, A_raw, ns
+      integer :: nx, ny, nz
+      real(wp) :: c_smag_local, ah_bg_local, ah_max_local
+      real(wp) :: ns
       logical :: do_resoln
 
       if (.not. this%is_init) return
@@ -508,112 +439,20 @@ contains
       do_resoln = this%resoln_scaled_visc .and. present(res_fn_u) .and. &
                   present(res_fn_v)
 
-      ! Strain components use per-stagger metric inverses: tension ∂u/∂x, ∂v/∂y on cell
-      ! (idxT/idyT); shear ∂v/∂x, ∂u/∂y on the corner (idxBu/idyBu).  smag_scale =
-      ! (C_S·sqrt(dxT·dyT))² per cell (= (C_S·dx)² on uniform square metrics).
-
-      ! ---- u-face viscosity (i-1/2, j) ---- D_T at the face: mean of D_T(i-1, j) and D_T(i, j).
-      ! D_S at the face: mean of the corner values D_S(i, j) (SW) and D_S(i, j+1) (NW). Curvilinear
-      ! D_S at corner Bu(i,j): D_S = dvdx + dudy, with
-      !   dvdx = dy_dxBu*(v(i,j)*idyCv(i,j) - v(i-1,j)*idyCv(i-1,j)),
-      !   dudy = dx_dyBu*(u(i,j)*idxCu(i,j) - u(i,j-1)*idxCu(i,j-1)).
-      ! On uniform square metrics this collapses to the plain-difference form (mirrors MOM6
-      ! MOM_hor_visc).
-      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
-         local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
-               strain_mag, A_raw, smag_scale)
-         smag_scale = (c_smag_local*sqrt(metrics%dxT(i, j)*metrics%dyT(i, j)))**2
-         ! Cell-centred D_T at (i-1, j) and (i, j)
-         D_T_W = (ms%u_face_x_layer(i, j, k) - ms%u_face_x_layer(i - 1, j, k))*metrics%idxT(i - 1, j) &
-                 - (ms%v_face_y_layer(i - 1, j + 1, k) - ms%v_face_y_layer(i - 1, j, k))*metrics%idyT(i - 1, j)
-         D_T_E = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
-                 - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
-         D_T_face = 0.5_wp*(D_T_W + D_T_E)
-         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
-         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor: free-slip
-         ! ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
-         D_S_S = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j)* &
-                  (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
-                   ms%v_face_y_layer(i - 1, j, k)*metrics%idyCv(i - 1, j)) + &
-                  metrics%dx_dyBu(i, j)* &
-                  (ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j) - &
-                   ms%u_face_x_layer(i, j - 1, k)*metrics%idxCu(i, j - 1)))
-         D_S_N = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j + 1) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j + 1)* &
-                  (ms%v_face_y_layer(i, j + 1, k)*metrics%idyCv(i, j + 1) - &
-                   ms%v_face_y_layer(i - 1, j + 1, k)*metrics%idyCv(i - 1, j + 1)) + &
-                  metrics%dx_dyBu(i, j + 1)* &
-                  (ms%u_face_x_layer(i, j + 1, k)*metrics%idxCu(i, j + 1) - &
-                   ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j)))
-         D_S_face = 0.5_wp*(D_S_S + D_S_N)
-         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
-         if (do_resoln) then
-            A_raw = smag_scale*strain_mag*res_fn_u(i, j)
-         else
-            A_raw = smag_scale*strain_mag
-         end if
-         this%ah_face_x(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
-      end do
-      ! j=1 and j=ny rows: re-use the j=2 / j=ny-1 values one row in.
-      ! Avoids the j-1 / j+1 stencil walking into the wall.
-      do concurrent(k=1:nz, i=2:nx)
-         this%ah_face_x(i, 1, k) = this%ah_face_x(i, 2, k)
-         this%ah_face_x(i, ny, k) = this%ah_face_x(i, ny - 1, k)
-      end do
-      ! Wall faces (i=1, i=nx+1): background.
-      do concurrent(k=1:nz, j=1:ny)
-         this%ah_face_x(1, j, k) = ah_bg_local
-         this%ah_face_x(nx + 1, j, k) = ah_bg_local
-      end do
-
-      ! ---- v-face viscosity (i, j-1/2) ----
-      ! Mirror of the u-face stencil.
-      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
-         local(D_T_S, D_T_N, D_S_W, D_S_E, D_T_face, D_S_face, &
-               strain_mag, A_raw, smag_scale)
-         smag_scale = (c_smag_local*sqrt(metrics%dxT(i, j)*metrics%dyT(i, j)))**2
-         ! Cell-centred D_T at (i, j-1) and (i, j)
-         D_T_S = (ms%u_face_x_layer(i + 1, j - 1, k) - ms%u_face_x_layer(i, j - 1, k))*metrics%idxT(i, j - 1) &
-                 - (ms%v_face_y_layer(i, j, k) - ms%v_face_y_layer(i, j - 1, k))*metrics%idyT(i, j - 1)
-         D_T_N = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
-                 - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
-         D_T_face = 0.5_wp*(D_T_S + D_T_N)
-         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
-         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor.
-         D_S_W = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j)* &
-                  (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
-                   ms%v_face_y_layer(i - 1, j, k)*metrics%idyCv(i - 1, j)) + &
-                  metrics%dx_dyBu(i, j)* &
-                  (ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j) - &
-                   ms%u_face_x_layer(i, j - 1, k)*metrics%idxCu(i, j - 1)))
-         D_S_E = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i + 1, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i + 1, j)* &
-                  (ms%v_face_y_layer(i + 1, j, k)*metrics%idyCv(i + 1, j) - &
-                   ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j)) + &
-                  metrics%dx_dyBu(i + 1, j)* &
-                  (ms%u_face_x_layer(i + 1, j, k)*metrics%idxCu(i + 1, j) - &
-                   ms%u_face_x_layer(i + 1, j - 1, k)*metrics%idxCu(i + 1, j - 1)))
-         D_S_face = 0.5_wp*(D_S_W + D_S_E)
-         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
-         if (do_resoln) then
-            A_raw = smag_scale*strain_mag*res_fn_v(i, j)
-         else
-            A_raw = smag_scale*strain_mag
-         end if
-         this%ah_face_y(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
-      end do
-      ! i=1, i=nx columns: re-use the i=2 / i=nx-1 values.
-      do concurrent(k=1:nz, j=2:ny)
-         this%ah_face_y(1, j, k) = this%ah_face_y(2, j, k)
-         this%ah_face_y(nx, j, k) = this%ah_face_y(nx - 1, j, k)
-      end do
-      ! Wall faces (j=1, j=ny+1): background.
-      do concurrent(k=1:nz, i=1:nx)
-         this%ah_face_y(i, 1, k) = ah_bg_local
-         this%ah_face_y(i, ny + 1, k) = ah_bg_local
-      end do
+      ! `res_fn_u/v` are referenced in the impl only under `do_resoln` (see compute_leith).
+      if (do_resoln) then
+         call lm_smag_face_impl(nx, ny, nz, c_smag_local, ah_bg_local, ah_max_local, ns, do_resoln, &
+                                metrics%dxT, metrics%dyT, metrics%idxT, metrics%idyT, metrics%wet_q, &
+                                metrics%dy_dxBu, metrics%dx_dyBu, metrics%idyCv, metrics%idxCu, &
+                                ms%u_face_x_layer, ms%v_face_y_layer, res_fn_u, res_fn_v, &
+                                this%ah_face_x, this%ah_face_y)
+      else
+         call lm_smag_face_impl(nx, ny, nz, c_smag_local, ah_bg_local, ah_max_local, ns, do_resoln, &
+                                metrics%dxT, metrics%dyT, metrics%idxT, metrics%idyT, metrics%wet_q, &
+                                metrics%dy_dxBu, metrics%dx_dyBu, metrics%idyCv, metrics%idxCu, &
+                                ms%u_face_x_layer, ms%v_face_y_layer, metrics%idxCu, metrics%idyCv, &
+                                this%ah_face_x, this%ah_face_y)
+      end if
    end subroutine ocean_lateral_mix_compute_smag
 
    pure subroutine ocean_lateral_mix_compute_smag_ah(grid, metrics, this, ms)
@@ -629,13 +468,11 @@ contains
       type(ocean_lateral_mix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: smag_bi_const_local, smag_bi_scale, nu4_bg_local, nu4_max_local
-      real(wp) :: dx2, dy2, grid_sp_h2, nu4_bg_c, ah_vel_scale_local, cor_coef
+      integer :: nx, ny, nz
+      real(wp) :: smag_bi_const_local, nu4_bg_local, nu4_max_local
+      real(wp) :: ah_vel_scale_local, cor_coef
       logical :: use_ah_vel, use_cor
-      real(wp) :: D_T_W, D_T_E, D_T_S, D_T_N, D_T_face
-      real(wp) :: D_S_S, D_S_N, D_S_W, D_S_E, D_S_face
-      real(wp) :: strain_mag, A_raw, ns
+      real(wp) :: ns
 
       if (.not. this%is_init) return
       if (.not. allocated(ms%u_face_x_layer)) return
@@ -662,104 +499,23 @@ contains
       use_cor = this%bound_coriolis_biharm .and. allocated(this%f_max_T)
       cor_coef = 1.0_wp/(5.0_wp*this%bound_coriolis_vel*this%bound_coriolis_vel)
 
-      ! ---- u-face viscosity (i-1/2, j) ----
-      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
-         local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
-               strain_mag, A_raw, dx2, dy2, grid_sp_h2, smag_bi_scale, nu4_bg_c)
-         dx2 = metrics%dx2h(i, j)
-         dy2 = metrics%dy2h(i, j)
-         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
-         smag_bi_scale = smag_bi_const_local*(grid_sp_h2*grid_sp_h2)
-         nu4_bg_c = nu4_bg_local
-         if (use_ah_vel) nu4_bg_c = max(nu4_bg_local, ah_vel_scale_local*grid_sp_h2*sqrt(grid_sp_h2))
-         D_T_W = (ms%u_face_x_layer(i, j, k) - ms%u_face_x_layer(i - 1, j, k))*metrics%idxT(i - 1, j) &
-                 - (ms%v_face_y_layer(i - 1, j + 1, k) - ms%v_face_y_layer(i - 1, j, k))*metrics%idyT(i - 1, j)
-         D_T_E = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
-                 - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
-         D_T_face = 0.5_wp*(D_T_W + D_T_E)
-         ! Corner D_S: ratio-bundle form (see compute_smag).  Corner shear strain sh_xy masked by
-         ! slip factor: free-slip ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
-         D_S_S = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j)* &
-                  (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
-                   ms%v_face_y_layer(i - 1, j, k)*metrics%idyCv(i - 1, j)) + &
-                  metrics%dx_dyBu(i, j)* &
-                  (ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j) - &
-                   ms%u_face_x_layer(i, j - 1, k)*metrics%idxCu(i, j - 1)))
-         D_S_N = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j + 1) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j + 1)* &
-                  (ms%v_face_y_layer(i, j + 1, k)*metrics%idyCv(i, j + 1) - &
-                   ms%v_face_y_layer(i - 1, j + 1, k)*metrics%idyCv(i - 1, j + 1)) + &
-                  metrics%dx_dyBu(i, j + 1)* &
-                  (ms%u_face_x_layer(i, j + 1, k)*metrics%idxCu(i, j + 1) - &
-                   ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j)))
-         D_S_face = 0.5_wp*(D_S_S + D_S_N)
-         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
-         A_raw = smag_bi_scale*strain_mag
-         if (use_cor) then
-            ! Coriolis bound: + Δ⁶·f_max·|S|²/(5V²) on top of C_b·Δ⁴·|S|.
-            A_raw = A_raw + (grid_sp_h2*grid_sp_h2*grid_sp_h2)*this%f_max_T(i, j)* &
-                    cor_coef*strain_mag*strain_mag
-         end if
-         this%nu4_face_x(i, j, k) = min(nu4_max_local, max(nu4_bg_c, A_raw))
-      end do
-      do concurrent(k=1:nz, i=2:nx)
-         this%nu4_face_x(i, 1, k) = this%nu4_face_x(i, 2, k)
-         this%nu4_face_x(i, ny, k) = this%nu4_face_x(i, ny - 1, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny)
-         this%nu4_face_x(1, j, k) = nu4_bg_local
-         this%nu4_face_x(nx + 1, j, k) = nu4_bg_local
-      end do
-
-      ! ---- v-face viscosity (i, j-1/2) ----
-      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
-         local(D_T_S, D_T_N, D_S_W, D_S_E, D_T_face, D_S_face, &
-               strain_mag, A_raw, dx2, dy2, grid_sp_h2, smag_bi_scale, nu4_bg_c)
-         dx2 = metrics%dx2h(i, j)
-         dy2 = metrics%dy2h(i, j)
-         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
-         smag_bi_scale = smag_bi_const_local*(grid_sp_h2*grid_sp_h2)
-         nu4_bg_c = nu4_bg_local
-         if (use_ah_vel) nu4_bg_c = max(nu4_bg_local, ah_vel_scale_local*grid_sp_h2*sqrt(grid_sp_h2))
-         D_T_S = (ms%u_face_x_layer(i + 1, j - 1, k) - ms%u_face_x_layer(i, j - 1, k))*metrics%idxT(i, j - 1) &
-                 - (ms%v_face_y_layer(i, j, k) - ms%v_face_y_layer(i, j - 1, k))*metrics%idyT(i, j - 1)
-         D_T_N = (ms%u_face_x_layer(i + 1, j, k) - ms%u_face_x_layer(i, j, k))*metrics%idxT(i, j) &
-                 - (ms%v_face_y_layer(i, j + 1, k) - ms%v_face_y_layer(i, j, k))*metrics%idyT(i, j)
-         D_T_face = 0.5_wp*(D_T_S + D_T_N)
-         ! Corner D_S: ratio-bundle form (see compute_smag), masked by the slip factor.
-         D_S_W = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i, j)* &
-                  (ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j) - &
-                   ms%v_face_y_layer(i - 1, j, k)*metrics%idyCv(i - 1, j)) + &
-                  metrics%dx_dyBu(i, j)* &
-                  (ms%u_face_x_layer(i, j, k)*metrics%idxCu(i, j) - &
-                   ms%u_face_x_layer(i, j - 1, k)*metrics%idxCu(i, j - 1)))
-         D_S_E = ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i + 1, j) + 2.0_wp*ns)* &
-                 (metrics%dy_dxBu(i + 1, j)* &
-                  (ms%v_face_y_layer(i + 1, j, k)*metrics%idyCv(i + 1, j) - &
-                   ms%v_face_y_layer(i, j, k)*metrics%idyCv(i, j)) + &
-                  metrics%dx_dyBu(i + 1, j)* &
-                  (ms%u_face_x_layer(i + 1, j, k)*metrics%idxCu(i + 1, j) - &
-                   ms%u_face_x_layer(i + 1, j - 1, k)*metrics%idxCu(i + 1, j - 1)))
-         D_S_face = 0.5_wp*(D_S_W + D_S_E)
-         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
-         A_raw = smag_bi_scale*strain_mag
-         if (use_cor) then
-            ! Coriolis bound: + Δ⁶·f_max·|S|²/(5V²) on top of C_b·Δ⁴·|S|.
-            A_raw = A_raw + (grid_sp_h2*grid_sp_h2*grid_sp_h2)*this%f_max_T(i, j)* &
-                    cor_coef*strain_mag*strain_mag
-         end if
-         this%nu4_face_y(i, j, k) = min(nu4_max_local, max(nu4_bg_c, A_raw))
-      end do
-      do concurrent(k=1:nz, j=2:ny)
-         this%nu4_face_y(1, j, k) = this%nu4_face_y(2, j, k)
-         this%nu4_face_y(nx, j, k) = this%nu4_face_y(nx - 1, j, k)
-      end do
-      do concurrent(k=1:nz, i=1:nx)
-         this%nu4_face_y(i, 1, k) = nu4_bg_local
-         this%nu4_face_y(i, ny + 1, k) = nu4_bg_local
-      end do
+      ! `f_max_T` is referenced in the impl only under `use_cor`; when it is not built, pass a
+      ! same-shape metric array that is never read.
+      if (use_cor) then
+         call lm_smag_ah_face_impl(nx, ny, nz, smag_bi_const_local, nu4_bg_local, nu4_max_local, &
+                                   ah_vel_scale_local, cor_coef, ns, use_ah_vel, use_cor, &
+                                   metrics%dx2h, metrics%dy2h, metrics%idxT, metrics%idyT, &
+                                   metrics%wet_q, metrics%dy_dxBu, metrics%dx_dyBu, metrics%idyCv, &
+                                   metrics%idxCu, ms%u_face_x_layer, ms%v_face_y_layer, &
+                                   this%f_max_T, this%nu4_face_x, this%nu4_face_y)
+      else
+         call lm_smag_ah_face_impl(nx, ny, nz, smag_bi_const_local, nu4_bg_local, nu4_max_local, &
+                                   ah_vel_scale_local, cor_coef, ns, use_ah_vel, use_cor, &
+                                   metrics%dx2h, metrics%dy2h, metrics%idxT, metrics%idyT, &
+                                   metrics%wet_q, metrics%dy_dxBu, metrics%dx_dyBu, metrics%idyCv, &
+                                   metrics%idxCu, ms%u_face_x_layer, ms%v_face_y_layer, &
+                                   metrics%dx2h, this%nu4_face_x, this%nu4_face_y)
+      end if
    end subroutine ocean_lateral_mix_compute_smag_ah
 
    pure subroutine ocean_lateral_mix_compute_leith_biharm(grid, metrics, this, ms)
@@ -777,10 +533,8 @@ contains
       type(ocean_lateral_mix_t), intent(inout) :: this
       type(multilayer_state_t), intent(in) :: ms
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       real(wp) :: c_leith_bi_local, nu4_bg_local, nu4_max_local, ns, inv_pi6
-      real(wp) :: dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale
-      real(wp) :: del2_a, del2_b, del2_face, A_raw
 
       if (.not. this%is_init) return
       if (.not. allocated(ms%u_face_x_layer)) return
@@ -803,101 +557,12 @@ contains
       ! with the Coriolis kernel's converted zeta).  Outer-most corners
       ! stay zero (closed-wall convention) so the corner Laplacian below
       ! sees a finite neighbourhood at the first interior corners.
-      do concurrent(k=1:nz, j=2:ny, i=2:nx)
-         this%vort_corner%data(i, j, k) = &
-            ((1.0_wp - 2.0_wp*ns)*metrics%wet_q(i, j) + 2.0_wp*ns)* &
-            ((ms%v_face_y_layer(i, j, k)*metrics%dyCv(i, j) - &
-              ms%v_face_y_layer(i - 1, j, k)*metrics%dyCv(i - 1, j)) - &
-             (ms%u_face_x_layer(i, j, k)*metrics%dxCu(i, j) - &
-              ms%u_face_x_layer(i, j - 1, k)*metrics%dxCu(i, j - 1)))* &
-            metrics%iareaBu(i, j)
-      end do
-      do concurrent(k=1:nz, j=1:ny + 1)
-         this%vort_corner%data(1, j, k) = 0.0_wp
-         this%vort_corner%data(nx + 1, j, k) = 0.0_wp
-      end do
-      do concurrent(k=1:nz, i=1:nx + 1)
-         this%vort_corner%data(i, 1, k) = 0.0_wp
-         this%vort_corner%data(i, ny + 1, k) = 0.0_wp
-      end do
+      call lm_vort_corner_impl(nx, ny, nz, ns, ms%u_face_x_layer, ms%v_face_y_layer, metrics%wet_q, &
+                               metrics%dyCv, metrics%dxCu, metrics%iareaBu, this%vort_corner%data)
 
-      ! ---- Pass 2a: A_4 at u-faces (i-1/2, j) ----
-      ! ∇²ζ at the two adjacent corners Bu(i,j) (SW) and Bu(i,j+1) (NW)
-      ! averaged onto the face; |∇²ζ| scaled by C_lb·grid_sp⁶·inv_PI6.
-      ! Corner Laplacian needs j∈[2,ny-1] (j-1/j+1 in range for the NW
-      ! corner at j+1); wall-adjacent rows are filled by row-copy below.
-      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
-         local(dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale, &
-               del2_a, del2_b, del2_face, A_raw)
-         dx2 = metrics%dx2h(i, j)
-         dy2 = metrics%dy2h(i, j)
-         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
-         grid_sp6 = grid_sp_h2*grid_sp_h2*grid_sp_h2
-         leith_bi_scale = c_leith_bi_local*grid_sp6*inv_pi6
-         ! ∇²ζ at SW corner Bu(i,j): 5-point corner Laplacian.
-         del2_a = (this%vort_corner%data(i + 1, j, k) - &
-                   2.0_wp*this%vort_corner%data(i, j, k) + &
-                   this%vort_corner%data(i - 1, j, k))/metrics%dx2q(i, j) + &
-                  (this%vort_corner%data(i, j + 1, k) - &
-                   2.0_wp*this%vort_corner%data(i, j, k) + &
-                   this%vort_corner%data(i, j - 1, k))/metrics%dy2q(i, j)
-         ! ∇²ζ at NW corner Bu(i,j+1).
-         del2_b = (this%vort_corner%data(i + 1, j + 1, k) - &
-                   2.0_wp*this%vort_corner%data(i, j + 1, k) + &
-                   this%vort_corner%data(i - 1, j + 1, k))/metrics%dx2q(i, j + 1) + &
-                  (this%vort_corner%data(i, j + 2, k) - &
-                   2.0_wp*this%vort_corner%data(i, j + 1, k) + &
-                   this%vort_corner%data(i, j, k))/metrics%dy2q(i, j + 1)
-         del2_face = 0.5_wp*(del2_a + del2_b)
-         A_raw = leith_bi_scale*abs(del2_face)
-         this%nu4_face_x(i, j, k) = min(nu4_max_local, max(nu4_bg_local, A_raw))
-      end do
-      do concurrent(k=1:nz, i=2:nx)
-         this%nu4_face_x(i, 1, k) = this%nu4_face_x(i, 2, k)
-         this%nu4_face_x(i, ny, k) = this%nu4_face_x(i, ny - 1, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny)
-         this%nu4_face_x(1, j, k) = nu4_bg_local
-         this%nu4_face_x(nx + 1, j, k) = nu4_bg_local
-      end do
-
-      ! ---- Pass 2b: A_4 at v-faces (i, j-1/2) ----
-      ! Adjacent corners Bu(i,j) (SW) and Bu(i+1,j) (SE) averaged onto
-      ! the face.  i∈[2,nx-1] keeps i-1/i+1 in range for the SE corner.
-      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
-         local(dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale, &
-               del2_a, del2_b, del2_face, A_raw)
-         dx2 = metrics%dx2h(i, j)
-         dy2 = metrics%dy2h(i, j)
-         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
-         grid_sp6 = grid_sp_h2*grid_sp_h2*grid_sp_h2
-         leith_bi_scale = c_leith_bi_local*grid_sp6*inv_pi6
-         ! ∇²ζ at SW corner Bu(i,j).
-         del2_a = (this%vort_corner%data(i + 1, j, k) - &
-                   2.0_wp*this%vort_corner%data(i, j, k) + &
-                   this%vort_corner%data(i - 1, j, k))/metrics%dx2q(i, j) + &
-                  (this%vort_corner%data(i, j + 1, k) - &
-                   2.0_wp*this%vort_corner%data(i, j, k) + &
-                   this%vort_corner%data(i, j - 1, k))/metrics%dy2q(i, j)
-         ! ∇²ζ at SE corner Bu(i+1,j).
-         del2_b = (this%vort_corner%data(i + 2, j, k) - &
-                   2.0_wp*this%vort_corner%data(i + 1, j, k) + &
-                   this%vort_corner%data(i, j, k))/metrics%dx2q(i + 1, j) + &
-                  (this%vort_corner%data(i + 1, j + 1, k) - &
-                   2.0_wp*this%vort_corner%data(i + 1, j, k) + &
-                   this%vort_corner%data(i + 1, j - 1, k))/metrics%dy2q(i + 1, j)
-         del2_face = 0.5_wp*(del2_a + del2_b)
-         A_raw = leith_bi_scale*abs(del2_face)
-         this%nu4_face_y(i, j, k) = min(nu4_max_local, max(nu4_bg_local, A_raw))
-      end do
-      do concurrent(k=1:nz, j=2:ny)
-         this%nu4_face_y(1, j, k) = this%nu4_face_y(2, j, k)
-         this%nu4_face_y(nx, j, k) = this%nu4_face_y(nx - 1, j, k)
-      end do
-      do concurrent(k=1:nz, i=1:nx)
-         this%nu4_face_y(i, 1, k) = nu4_bg_local
-         this%nu4_face_y(i, ny + 1, k) = nu4_bg_local
-      end do
+      call lm_leith_bi_face_impl(nx, ny, nz, c_leith_bi_local, nu4_bg_local, nu4_max_local, inv_pi6, &
+                                 metrics%dx2h, metrics%dy2h, metrics%dx2q, metrics%dy2q, &
+                                 this%vort_corner%data, this%nu4_face_x, this%nu4_face_y)
    end subroutine ocean_lateral_mix_compute_leith_biharm
 
    pure subroutine ocean_lateral_mix_compute_lat_floor(this, seed_bg)
@@ -911,7 +576,7 @@ contains
       type(ocean_lateral_mix_t), intent(inout) :: this
       logical, intent(in) :: seed_bg
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       real(wp) :: ah_bg_local
 
       if (.not. this%is_init) return
@@ -923,20 +588,8 @@ contains
       nz = this%nz_ml
       ah_bg_local = this%ah_bg
 
-      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-         if (seed_bg) then
-            this%ah_face_x(i, j, k) = max(ah_bg_local, this%kh_floor_x(i, j))
-         else
-            this%ah_face_x(i, j, k) = max(this%ah_face_x(i, j, k), this%kh_floor_x(i, j))
-         end if
-      end do
-      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-         if (seed_bg) then
-            this%ah_face_y(i, j, k) = max(ah_bg_local, this%kh_floor_y(i, j))
-         else
-            this%ah_face_y(i, j, k) = max(this%ah_face_y(i, j, k), this%kh_floor_y(i, j))
-         end if
-      end do
+      call lm_lat_floor_impl(nx, ny, nz, ah_bg_local, seed_bg, this%kh_floor_x, this%kh_floor_y, &
+                             this%ah_face_x, this%ah_face_y)
    end subroutine ocean_lateral_mix_compute_lat_floor
 
    pure subroutine ocean_lateral_mix_compute_vel_scale(grid, metrics, this, ms, seed_bg)
@@ -954,9 +607,8 @@ contains
       type(multilayer_state_t), intent(in) :: ms
       logical, intent(in) :: seed_bg
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       real(wp) :: vel_scale_local, ah_bg_local, ah_max_local
-      real(wp) :: a_vel, l_grid
 
       if (.not. this%is_init) return
       if (this%kh_vel_scale_live <= 0.0_wp) return
@@ -970,44 +622,590 @@ contains
       ah_bg_local = this%ah_bg
       ah_max_local = this%ah_max
 
+      call lm_vel_scale_impl(nx, ny, nz, vel_scale_local, ah_bg_local, ah_max_local, seed_bg, &
+                             metrics%dxT, metrics%dyT, ms%u_face_x_layer, ms%v_face_y_layer, &
+                             this%ah_face_x, this%ah_face_y)
+   end subroutine ocean_lateral_mix_compute_vel_scale
+
+   pure subroutine lm_vort_corner_impl(nx, ny, nz, ns, u_face_x_layer, v_face_y_layer, wet_q, dyCv, &
+                                       dxCu, iareaBu, vort_corner)
+      !! Corner relative vorticity (pass 1) of `ocean_lateral_mix_compute_leith` and
+      !! `ocean_lateral_mix_compute_leith_biharm`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: ns
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: wet_q(nx + 1, ny + 1)
+      real(wp), intent(in) :: dyCv(nx, ny + 1)
+      real(wp), intent(in) :: dxCu(nx + 1, ny)
+      real(wp), intent(in) :: iareaBu(nx + 1, ny + 1)
+      real(wp), intent(inout) :: vort_corner(nx + 1, ny + 1, nz)
+      integer :: i, j, k
+
+      ! ---- Pass 1: relative vorticity at SW corners, per layer ----
+      ! Circulation/area form (consistent with the Coriolis kernel's
+      ! converted zeta): ζ = (Δ(v·dyCv) − Δ(u·dxCu))·iareaBu.  Reduces
+      ! to (Δv)/dx − (Δu)/dy on uniform square metrics.  Outer-most
+      ! corners stay zero (closed-wall convention).
+      do concurrent(k=1:nz, j=2:ny, i=2:nx)
+         vort_corner(i, j, k) = &
+            ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+            ((v_face_y_layer(i, j, k)*dyCv(i, j) - &
+              v_face_y_layer(i - 1, j, k)*dyCv(i - 1, j)) - &
+             (u_face_x_layer(i, j, k)*dxCu(i, j) - &
+              u_face_x_layer(i, j - 1, k)*dxCu(i, j - 1)))* &
+            iareaBu(i, j)
+      end do
+      do concurrent(k=1:nz, j=1:ny + 1)
+         vort_corner(1, j, k) = 0.0_wp
+         vort_corner(nx + 1, j, k) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, i=1:nx + 1)
+         vort_corner(i, 1, k) = 0.0_wp
+         vort_corner(i, ny + 1, k) = 0.0_wp
+      end do
+   end subroutine lm_vort_corner_impl
+
+   pure subroutine lm_leith_face_impl(nx, ny, nz, c_leith_local, ah_bg_local, ah_max_local, &
+                                      do_resoln, dxT, dyT, idxCu, idyCu, idxCv, idyCv, res_fn_u, &
+                                      res_fn_v, vort_corner, ah_face_x, ah_face_y)
+      !! Face viscosities (passes 2a-2b) of `ocean_lateral_mix_compute_leith`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: c_leith_local, ah_bg_local, ah_max_local
+      logical, intent(in) :: do_resoln
+      real(wp), intent(in) :: dxT(nx, ny)
+      real(wp), intent(in) :: dyT(nx, ny)
+      real(wp), intent(in) :: idxCu(nx + 1, ny)
+      real(wp), intent(in) :: idyCu(nx + 1, ny)
+      real(wp), intent(in) :: idxCv(nx, ny + 1)
+      real(wp), intent(in) :: idyCv(nx, ny + 1)
+      real(wp), intent(in) :: res_fn_u(nx + 1, ny)
+      real(wp), intent(in) :: res_fn_v(nx, ny + 1)
+      real(wp), intent(in) :: vort_corner(nx + 1, ny + 1, nz)
+      real(wp), intent(inout) :: ah_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: ah_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale
+
+      ! ---- Pass 2a: A_h at u-faces (i-1/2, j) ----
+      ! Adjacent corners: (i, j) at (i-1/2, j-1/2) and (i, j+1) at
+      ! (i-1/2, j+1/2).  Across-face corners (one cell west/east):
+      ! (i-1, j), (i-1, j+1), (i+1, j), (i+1, j+1).
+      !
+      ! ∂ζ/∂y at u-face: (ζ(i, j+1) - ζ(i, j))·idyCu  (along the face).
+      ! ∂ζ/∂x at u-face: idxCu·[(ζ_E_S + ζ_E_N) - (ζ_W_S + ζ_W_N)]/4
+      ! leith_scale = (C_L·sqrt(dxT·dyT))³ at the adjacent T cell (= (C_L·dx)³ on uniform square
+      ! metrics).
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
+         local(dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale)
+         leith_scale = (c_leith_local*sqrt(dxT(i, j)*dyT(i, j)))**3
+         dzeta_dy = (vort_corner(i, j + 1, k) - &
+                     vort_corner(i, j, k))*idyCu(i, j)
+         dzeta_dx = 0.25_wp*((vort_corner(i + 1, j, k) - &
+                              vort_corner(i - 1, j, k)) + &
+                             (vort_corner(i + 1, j + 1, k) - &
+                              vort_corner(i - 1, j + 1, k)))*idxCu(i, j)
+         grad_mag = sqrt(dzeta_dx*dzeta_dx + dzeta_dy*dzeta_dy)
+         ! Resolution scaling applied BEFORE the clamp, as one assignment to the `local()` var
+         ! `A_raw` per `do_resoln` branch (a conditional REASSIGN of a `do concurrent local()` var
+         ! miscompiles on gfortran 15.1).
+         if (do_resoln) then
+            A_raw = leith_scale*grad_mag*res_fn_u(i, j)
+         else
+            A_raw = leith_scale*grad_mag
+         end if
+         ah_face_x(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
+      end do
+      ! Wall faces and i=1 edge: use background viscosity.
+      do concurrent(k=1:nz, j=1:ny)
+         ah_face_x(1, j, k) = ah_bg_local
+         ah_face_x(nx + 1, j, k) = ah_bg_local
+      end do
+
+      ! ---- Pass 2b: A_h at v-faces (i, j-1/2) ----
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
+         local(dzeta_dx, dzeta_dy, grad_mag, A_raw, leith_scale)
+         leith_scale = (c_leith_local*sqrt(dxT(i, j)*dyT(i, j)))**3
+         dzeta_dx = (vort_corner(i + 1, j, k) - &
+                     vort_corner(i, j, k))*idxCv(i, j)
+         dzeta_dy = 0.25_wp*((vort_corner(i, j + 1, k) - &
+                              vort_corner(i, j - 1, k)) + &
+                             (vort_corner(i + 1, j + 1, k) - &
+                              vort_corner(i + 1, j - 1, k)))*idyCv(i, j)
+         grad_mag = sqrt(dzeta_dx*dzeta_dx + dzeta_dy*dzeta_dy)
+         if (do_resoln) then
+            A_raw = leith_scale*grad_mag*res_fn_v(i, j)
+         else
+            A_raw = leith_scale*grad_mag
+         end if
+         ah_face_y(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
+      end do
+      ! Wall faces: background viscosity.
+      do concurrent(k=1:nz, i=1:nx)
+         ah_face_y(i, 1, k) = ah_bg_local
+         ah_face_y(i, ny + 1, k) = ah_bg_local
+      end do
+   end subroutine lm_leith_face_impl
+
+   pure subroutine lm_smag_face_impl(nx, ny, nz, c_smag_local, ah_bg_local, ah_max_local, ns, &
+                                     do_resoln, dxT, dyT, idxT, idyT, wet_q, dy_dxBu, dx_dyBu, &
+                                     idyCv, idxCu, u_face_x_layer, v_face_y_layer, res_fn_u, &
+                                     res_fn_v, ah_face_x, ah_face_y)
+      !! Face viscosities of `ocean_lateral_mix_compute_smag`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: c_smag_local, ah_bg_local, ah_max_local, ns
+      logical, intent(in) :: do_resoln
+      real(wp), intent(in) :: dxT(nx, ny)
+      real(wp), intent(in) :: dyT(nx, ny)
+      real(wp), intent(in) :: idxT(nx, ny)
+      real(wp), intent(in) :: idyT(nx, ny)
+      real(wp), intent(in) :: wet_q(nx + 1, ny + 1)
+      real(wp), intent(in) :: dy_dxBu(nx + 1, ny + 1)
+      real(wp), intent(in) :: dx_dyBu(nx + 1, ny + 1)
+      real(wp), intent(in) :: idyCv(nx, ny + 1)
+      real(wp), intent(in) :: idxCu(nx + 1, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: res_fn_u(nx + 1, ny)
+      real(wp), intent(in) :: res_fn_v(nx, ny + 1)
+      real(wp), intent(inout) :: ah_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: ah_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: smag_scale
+      real(wp) :: D_T_W, D_T_E, D_T_S, D_T_N, D_T_face
+      real(wp) :: D_S_S, D_S_N, D_S_W, D_S_E, D_S_face
+      real(wp) :: strain_mag, A_raw
+
+      ! Strain components use per-stagger metric inverses: tension ∂u/∂x, ∂v/∂y on cell
+      ! (idxT/idyT); shear ∂v/∂x, ∂u/∂y on the corner (idxBu/idyBu).  smag_scale =
+      ! (C_S·sqrt(dxT·dyT))² per cell (= (C_S·dx)² on uniform square metrics).
+
+      ! ---- u-face viscosity (i-1/2, j) ---- D_T at the face: mean of D_T(i-1, j) and D_T(i, j).
+      ! D_S at the face: mean of the corner values D_S(i, j) (SW) and D_S(i, j+1) (NW). Curvilinear
+      ! D_S at corner Bu(i,j): D_S = dvdx + dudy, with
+      !   dvdx = dy_dxBu*(v(i,j)*idyCv(i,j) - v(i-1,j)*idyCv(i-1,j)),
+      !   dudy = dx_dyBu*(u(i,j)*idxCu(i,j) - u(i,j-1)*idxCu(i,j-1)).
+      ! On uniform square metrics this collapses to the plain-difference form (mirrors MOM6
+      ! MOM_hor_visc).
+      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
+         local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
+               strain_mag, A_raw, smag_scale)
+         smag_scale = (c_smag_local*sqrt(dxT(i, j)*dyT(i, j)))**2
+         ! Cell-centred D_T at (i-1, j) and (i, j)
+         D_T_W = (u_face_x_layer(i, j, k) - u_face_x_layer(i - 1, j, k))*idxT(i - 1, j) &
+                 - (v_face_y_layer(i - 1, j + 1, k) - v_face_y_layer(i - 1, j, k))*idyT(i - 1, j)
+         D_T_E = (u_face_x_layer(i + 1, j, k) - u_face_x_layer(i, j, k))*idxT(i, j) &
+                 - (v_face_y_layer(i, j + 1, k) - v_face_y_layer(i, j, k))*idyT(i, j)
+         D_T_face = 0.5_wp*(D_T_W + D_T_E)
+         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
+         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor: free-slip
+         ! ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
+         D_S_S = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j)* &
+                  (v_face_y_layer(i, j, k)*idyCv(i, j) - &
+                   v_face_y_layer(i - 1, j, k)*idyCv(i - 1, j)) + &
+                  dx_dyBu(i, j)* &
+                  (u_face_x_layer(i, j, k)*idxCu(i, j) - &
+                   u_face_x_layer(i, j - 1, k)*idxCu(i, j - 1)))
+         D_S_N = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j + 1) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j + 1)* &
+                  (v_face_y_layer(i, j + 1, k)*idyCv(i, j + 1) - &
+                   v_face_y_layer(i - 1, j + 1, k)*idyCv(i - 1, j + 1)) + &
+                  dx_dyBu(i, j + 1)* &
+                  (u_face_x_layer(i, j + 1, k)*idxCu(i, j + 1) - &
+                   u_face_x_layer(i, j, k)*idxCu(i, j)))
+         D_S_face = 0.5_wp*(D_S_S + D_S_N)
+         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
+         if (do_resoln) then
+            A_raw = smag_scale*strain_mag*res_fn_u(i, j)
+         else
+            A_raw = smag_scale*strain_mag
+         end if
+         ah_face_x(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
+      end do
+      ! j=1 and j=ny rows: re-use the j=2 / j=ny-1 values one row in.
+      ! Avoids the j-1 / j+1 stencil walking into the wall.
+      do concurrent(k=1:nz, i=2:nx)
+         ah_face_x(i, 1, k) = ah_face_x(i, 2, k)
+         ah_face_x(i, ny, k) = ah_face_x(i, ny - 1, k)
+      end do
+      ! Wall faces (i=1, i=nx+1): background.
+      do concurrent(k=1:nz, j=1:ny)
+         ah_face_x(1, j, k) = ah_bg_local
+         ah_face_x(nx + 1, j, k) = ah_bg_local
+      end do
+
+      ! ---- v-face viscosity (i, j-1/2) ----
+      ! Mirror of the u-face stencil.
+      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
+         local(D_T_S, D_T_N, D_S_W, D_S_E, D_T_face, D_S_face, &
+               strain_mag, A_raw, smag_scale)
+         smag_scale = (c_smag_local*sqrt(dxT(i, j)*dyT(i, j)))**2
+         ! Cell-centred D_T at (i, j-1) and (i, j)
+         D_T_S = (u_face_x_layer(i + 1, j - 1, k) - u_face_x_layer(i, j - 1, k))*idxT(i, j - 1) &
+                 - (v_face_y_layer(i, j, k) - v_face_y_layer(i, j - 1, k))*idyT(i, j - 1)
+         D_T_N = (u_face_x_layer(i + 1, j, k) - u_face_x_layer(i, j, k))*idxT(i, j) &
+                 - (v_face_y_layer(i, j + 1, k) - v_face_y_layer(i, j, k))*idyT(i, j)
+         D_T_face = 0.5_wp*(D_T_S + D_T_N)
+         ! Corner D_S: ratio-bundle form.  Bu(i,j) = SW corner of T(i,j); v at Cv(i,j) / Cv(i-1,j),
+         ! u at Cu(i,j) / Cu(i,j-1).  Corner shear strain sh_xy masked by slip factor.
+         D_S_W = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j)* &
+                  (v_face_y_layer(i, j, k)*idyCv(i, j) - &
+                   v_face_y_layer(i - 1, j, k)*idyCv(i - 1, j)) + &
+                  dx_dyBu(i, j)* &
+                  (u_face_x_layer(i, j, k)*idxCu(i, j) - &
+                   u_face_x_layer(i, j - 1, k)*idxCu(i, j - 1)))
+         D_S_E = ((1.0_wp - 2.0_wp*ns)*wet_q(i + 1, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i + 1, j)* &
+                  (v_face_y_layer(i + 1, j, k)*idyCv(i + 1, j) - &
+                   v_face_y_layer(i, j, k)*idyCv(i, j)) + &
+                  dx_dyBu(i + 1, j)* &
+                  (u_face_x_layer(i + 1, j, k)*idxCu(i + 1, j) - &
+                   u_face_x_layer(i + 1, j - 1, k)*idxCu(i + 1, j - 1)))
+         D_S_face = 0.5_wp*(D_S_W + D_S_E)
+         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
+         if (do_resoln) then
+            A_raw = smag_scale*strain_mag*res_fn_v(i, j)
+         else
+            A_raw = smag_scale*strain_mag
+         end if
+         ah_face_y(i, j, k) = min(ah_max_local, max(ah_bg_local, A_raw))
+      end do
+      ! i=1, i=nx columns: re-use the i=2 / i=nx-1 values.
+      do concurrent(k=1:nz, j=2:ny)
+         ah_face_y(1, j, k) = ah_face_y(2, j, k)
+         ah_face_y(nx, j, k) = ah_face_y(nx - 1, j, k)
+      end do
+      ! Wall faces (j=1, j=ny+1): background.
+      do concurrent(k=1:nz, i=1:nx)
+         ah_face_y(i, 1, k) = ah_bg_local
+         ah_face_y(i, ny + 1, k) = ah_bg_local
+      end do
+   end subroutine lm_smag_face_impl
+
+   pure subroutine lm_smag_ah_face_impl(nx, ny, nz, smag_bi_const_local, nu4_bg_local, &
+                                        nu4_max_local, ah_vel_scale_local, cor_coef, ns, use_ah_vel, &
+                                        use_cor, dx2h, dy2h, idxT, idyT, wet_q, dy_dxBu, dx_dyBu, &
+                                        idyCv, idxCu, u_face_x_layer, v_face_y_layer, f_max_T, &
+                                        nu4_face_x, nu4_face_y)
+      !! Face biharmonic viscosities of `ocean_lateral_mix_compute_smag_ah`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: smag_bi_const_local, nu4_bg_local, nu4_max_local, ah_vel_scale_local, &
+                              cor_coef, ns
+      logical, intent(in) :: use_ah_vel, use_cor
+      real(wp), intent(in) :: dx2h(nx, ny)
+      real(wp), intent(in) :: dy2h(nx, ny)
+      real(wp), intent(in) :: idxT(nx, ny)
+      real(wp), intent(in) :: idyT(nx, ny)
+      real(wp), intent(in) :: wet_q(nx + 1, ny + 1)
+      real(wp), intent(in) :: dy_dxBu(nx + 1, ny + 1)
+      real(wp), intent(in) :: dx_dyBu(nx + 1, ny + 1)
+      real(wp), intent(in) :: idyCv(nx, ny + 1)
+      real(wp), intent(in) :: idxCu(nx + 1, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: f_max_T(nx, ny)
+      real(wp), intent(inout) :: nu4_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: nu4_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: smag_bi_scale, dx2, dy2, grid_sp_h2, nu4_bg_c
+      real(wp) :: D_T_W, D_T_E, D_T_S, D_T_N, D_T_face
+      real(wp) :: D_S_S, D_S_N, D_S_W, D_S_E, D_S_face
+      real(wp) :: strain_mag, A_raw
+
+      ! ---- u-face viscosity (i-1/2, j) ----
+      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
+         local(D_T_W, D_T_E, D_S_S, D_S_N, D_T_face, D_S_face, &
+               strain_mag, A_raw, dx2, dy2, grid_sp_h2, smag_bi_scale, nu4_bg_c)
+         dx2 = dx2h(i, j)
+         dy2 = dy2h(i, j)
+         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
+         smag_bi_scale = smag_bi_const_local*(grid_sp_h2*grid_sp_h2)
+         nu4_bg_c = nu4_bg_local
+         if (use_ah_vel) nu4_bg_c = max(nu4_bg_local, ah_vel_scale_local*grid_sp_h2*sqrt(grid_sp_h2))
+         D_T_W = (u_face_x_layer(i, j, k) - u_face_x_layer(i - 1, j, k))*idxT(i - 1, j) &
+                 - (v_face_y_layer(i - 1, j + 1, k) - v_face_y_layer(i - 1, j, k))*idyT(i - 1, j)
+         D_T_E = (u_face_x_layer(i + 1, j, k) - u_face_x_layer(i, j, k))*idxT(i, j) &
+                 - (v_face_y_layer(i, j + 1, k) - v_face_y_layer(i, j, k))*idyT(i, j)
+         D_T_face = 0.5_wp*(D_T_W + D_T_E)
+         ! Corner D_S: ratio-bundle form (see compute_smag).  Corner shear strain sh_xy masked by
+         ! slip factor: free-slip ×wet_q / no-slip ×(2-wet_q).  Bit-identical for all-wet.
+         D_S_S = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j)* &
+                  (v_face_y_layer(i, j, k)*idyCv(i, j) - &
+                   v_face_y_layer(i - 1, j, k)*idyCv(i - 1, j)) + &
+                  dx_dyBu(i, j)* &
+                  (u_face_x_layer(i, j, k)*idxCu(i, j) - &
+                   u_face_x_layer(i, j - 1, k)*idxCu(i, j - 1)))
+         D_S_N = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j + 1) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j + 1)* &
+                  (v_face_y_layer(i, j + 1, k)*idyCv(i, j + 1) - &
+                   v_face_y_layer(i - 1, j + 1, k)*idyCv(i - 1, j + 1)) + &
+                  dx_dyBu(i, j + 1)* &
+                  (u_face_x_layer(i, j + 1, k)*idxCu(i, j + 1) - &
+                   u_face_x_layer(i, j, k)*idxCu(i, j)))
+         D_S_face = 0.5_wp*(D_S_S + D_S_N)
+         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
+         A_raw = smag_bi_scale*strain_mag
+         if (use_cor) then
+            ! Coriolis bound: + Δ⁶·f_max·|S|²/(5V²) on top of C_b·Δ⁴·|S|.
+            A_raw = A_raw + (grid_sp_h2*grid_sp_h2*grid_sp_h2)*f_max_T(i, j)* &
+                    cor_coef*strain_mag*strain_mag
+         end if
+         nu4_face_x(i, j, k) = min(nu4_max_local, max(nu4_bg_c, A_raw))
+      end do
+      do concurrent(k=1:nz, i=2:nx)
+         nu4_face_x(i, 1, k) = nu4_face_x(i, 2, k)
+         nu4_face_x(i, ny, k) = nu4_face_x(i, ny - 1, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         nu4_face_x(1, j, k) = nu4_bg_local
+         nu4_face_x(nx + 1, j, k) = nu4_bg_local
+      end do
+
+      ! ---- v-face viscosity (i, j-1/2) ----
+      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
+         local(D_T_S, D_T_N, D_S_W, D_S_E, D_T_face, D_S_face, &
+               strain_mag, A_raw, dx2, dy2, grid_sp_h2, smag_bi_scale, nu4_bg_c)
+         dx2 = dx2h(i, j)
+         dy2 = dy2h(i, j)
+         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
+         smag_bi_scale = smag_bi_const_local*(grid_sp_h2*grid_sp_h2)
+         nu4_bg_c = nu4_bg_local
+         if (use_ah_vel) nu4_bg_c = max(nu4_bg_local, ah_vel_scale_local*grid_sp_h2*sqrt(grid_sp_h2))
+         D_T_S = (u_face_x_layer(i + 1, j - 1, k) - u_face_x_layer(i, j - 1, k))*idxT(i, j - 1) &
+                 - (v_face_y_layer(i, j, k) - v_face_y_layer(i, j - 1, k))*idyT(i, j - 1)
+         D_T_N = (u_face_x_layer(i + 1, j, k) - u_face_x_layer(i, j, k))*idxT(i, j) &
+                 - (v_face_y_layer(i, j + 1, k) - v_face_y_layer(i, j, k))*idyT(i, j)
+         D_T_face = 0.5_wp*(D_T_S + D_T_N)
+         ! Corner D_S: ratio-bundle form (see compute_smag), masked by the slip factor.
+         D_S_W = ((1.0_wp - 2.0_wp*ns)*wet_q(i, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i, j)* &
+                  (v_face_y_layer(i, j, k)*idyCv(i, j) - &
+                   v_face_y_layer(i - 1, j, k)*idyCv(i - 1, j)) + &
+                  dx_dyBu(i, j)* &
+                  (u_face_x_layer(i, j, k)*idxCu(i, j) - &
+                   u_face_x_layer(i, j - 1, k)*idxCu(i, j - 1)))
+         D_S_E = ((1.0_wp - 2.0_wp*ns)*wet_q(i + 1, j) + 2.0_wp*ns)* &
+                 (dy_dxBu(i + 1, j)* &
+                  (v_face_y_layer(i + 1, j, k)*idyCv(i + 1, j) - &
+                   v_face_y_layer(i, j, k)*idyCv(i, j)) + &
+                  dx_dyBu(i + 1, j)* &
+                  (u_face_x_layer(i + 1, j, k)*idxCu(i + 1, j) - &
+                   u_face_x_layer(i + 1, j - 1, k)*idxCu(i + 1, j - 1)))
+         D_S_face = 0.5_wp*(D_S_W + D_S_E)
+         strain_mag = sqrt(D_T_face*D_T_face + D_S_face*D_S_face)
+         A_raw = smag_bi_scale*strain_mag
+         if (use_cor) then
+            ! Coriolis bound: + Δ⁶·f_max·|S|²/(5V²) on top of C_b·Δ⁴·|S|.
+            A_raw = A_raw + (grid_sp_h2*grid_sp_h2*grid_sp_h2)*f_max_T(i, j)* &
+                    cor_coef*strain_mag*strain_mag
+         end if
+         nu4_face_y(i, j, k) = min(nu4_max_local, max(nu4_bg_c, A_raw))
+      end do
+      do concurrent(k=1:nz, j=2:ny)
+         nu4_face_y(1, j, k) = nu4_face_y(2, j, k)
+         nu4_face_y(nx, j, k) = nu4_face_y(nx - 1, j, k)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         nu4_face_y(i, 1, k) = nu4_bg_local
+         nu4_face_y(i, ny + 1, k) = nu4_bg_local
+      end do
+   end subroutine lm_smag_ah_face_impl
+
+   pure subroutine lm_leith_bi_face_impl(nx, ny, nz, c_leith_bi_local, nu4_bg_local, nu4_max_local, &
+                                         inv_pi6, dx2h, dy2h, dx2q, dy2q, vort_corner, nu4_face_x, &
+                                         nu4_face_y)
+      !! Face biharmonic viscosities (passes 2a-2b) of `ocean_lateral_mix_compute_leith_biharm`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: c_leith_bi_local, nu4_bg_local, nu4_max_local, inv_pi6
+      real(wp), intent(in) :: dx2h(nx, ny)
+      real(wp), intent(in) :: dy2h(nx, ny)
+      real(wp), intent(in) :: dx2q(nx + 1, ny + 1)
+      real(wp), intent(in) :: dy2q(nx + 1, ny + 1)
+      real(wp), intent(in) :: vort_corner(nx + 1, ny + 1, nz)
+      real(wp), intent(inout) :: nu4_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: nu4_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale
+      real(wp) :: del2_a, del2_b, del2_face, A_raw
+
+      ! ---- Pass 2a: A_4 at u-faces (i-1/2, j) ----
+      ! ∇²ζ at the two adjacent corners Bu(i,j) (SW) and Bu(i,j+1) (NW)
+      ! averaged onto the face; |∇²ζ| scaled by C_lb·grid_sp⁶·inv_PI6.
+      ! Corner Laplacian needs j∈[2,ny-1] (j-1/j+1 in range for the NW
+      ! corner at j+1); wall-adjacent rows are filled by row-copy below.
+      do concurrent(k=1:nz, j=2:ny - 1, i=2:nx) &
+         local(dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale, &
+               del2_a, del2_b, del2_face, A_raw)
+         dx2 = dx2h(i, j)
+         dy2 = dy2h(i, j)
+         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
+         grid_sp6 = grid_sp_h2*grid_sp_h2*grid_sp_h2
+         leith_bi_scale = c_leith_bi_local*grid_sp6*inv_pi6
+         ! ∇²ζ at SW corner Bu(i,j): 5-point corner Laplacian.
+         del2_a = (vort_corner(i + 1, j, k) - &
+                   2.0_wp*vort_corner(i, j, k) + &
+                   vort_corner(i - 1, j, k))/dx2q(i, j) + &
+                  (vort_corner(i, j + 1, k) - &
+                   2.0_wp*vort_corner(i, j, k) + &
+                   vort_corner(i, j - 1, k))/dy2q(i, j)
+         ! ∇²ζ at NW corner Bu(i,j+1).
+         del2_b = (vort_corner(i + 1, j + 1, k) - &
+                   2.0_wp*vort_corner(i, j + 1, k) + &
+                   vort_corner(i - 1, j + 1, k))/dx2q(i, j + 1) + &
+                  (vort_corner(i, j + 2, k) - &
+                   2.0_wp*vort_corner(i, j + 1, k) + &
+                   vort_corner(i, j, k))/dy2q(i, j + 1)
+         del2_face = 0.5_wp*(del2_a + del2_b)
+         A_raw = leith_bi_scale*abs(del2_face)
+         nu4_face_x(i, j, k) = min(nu4_max_local, max(nu4_bg_local, A_raw))
+      end do
+      do concurrent(k=1:nz, i=2:nx)
+         nu4_face_x(i, 1, k) = nu4_face_x(i, 2, k)
+         nu4_face_x(i, ny, k) = nu4_face_x(i, ny - 1, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         nu4_face_x(1, j, k) = nu4_bg_local
+         nu4_face_x(nx + 1, j, k) = nu4_bg_local
+      end do
+
+      ! ---- Pass 2b: A_4 at v-faces (i, j-1/2) ----
+      ! Adjacent corners Bu(i,j) (SW) and Bu(i+1,j) (SE) averaged onto
+      ! the face.  i∈[2,nx-1] keeps i-1/i+1 in range for the SE corner.
+      do concurrent(k=1:nz, j=2:ny, i=2:nx - 1) &
+         local(dx2, dy2, grid_sp_h2, grid_sp6, leith_bi_scale, &
+               del2_a, del2_b, del2_face, A_raw)
+         dx2 = dx2h(i, j)
+         dy2 = dy2h(i, j)
+         grid_sp_h2 = (2.0_wp*dx2*dy2)/(dx2 + dy2)
+         grid_sp6 = grid_sp_h2*grid_sp_h2*grid_sp_h2
+         leith_bi_scale = c_leith_bi_local*grid_sp6*inv_pi6
+         ! ∇²ζ at SW corner Bu(i,j).
+         del2_a = (vort_corner(i + 1, j, k) - &
+                   2.0_wp*vort_corner(i, j, k) + &
+                   vort_corner(i - 1, j, k))/dx2q(i, j) + &
+                  (vort_corner(i, j + 1, k) - &
+                   2.0_wp*vort_corner(i, j, k) + &
+                   vort_corner(i, j - 1, k))/dy2q(i, j)
+         ! ∇²ζ at SE corner Bu(i+1,j).
+         del2_b = (vort_corner(i + 2, j, k) - &
+                   2.0_wp*vort_corner(i + 1, j, k) + &
+                   vort_corner(i, j, k))/dx2q(i + 1, j) + &
+                  (vort_corner(i + 1, j + 1, k) - &
+                   2.0_wp*vort_corner(i + 1, j, k) + &
+                   vort_corner(i + 1, j - 1, k))/dy2q(i + 1, j)
+         del2_face = 0.5_wp*(del2_a + del2_b)
+         A_raw = leith_bi_scale*abs(del2_face)
+         nu4_face_y(i, j, k) = min(nu4_max_local, max(nu4_bg_local, A_raw))
+      end do
+      do concurrent(k=1:nz, j=2:ny)
+         nu4_face_y(1, j, k) = nu4_face_y(2, j, k)
+         nu4_face_y(nx, j, k) = nu4_face_y(nx - 1, j, k)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         nu4_face_y(i, 1, k) = nu4_bg_local
+         nu4_face_y(i, ny + 1, k) = nu4_bg_local
+      end do
+   end subroutine lm_leith_bi_face_impl
+
+   pure subroutine lm_lat_floor_impl(nx, ny, nz, ah_bg_local, seed_bg, kh_floor_x, kh_floor_y, &
+                                     ah_face_x, ah_face_y)
+      !! Latitude-floor max-combine of `ocean_lateral_mix_compute_lat_floor`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: ah_bg_local
+      logical, intent(in) :: seed_bg
+      real(wp), intent(in) :: kh_floor_x(nx + 1, ny)
+      real(wp), intent(in) :: kh_floor_y(nx, ny + 1)
+      real(wp), intent(inout) :: ah_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: ah_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
+         if (seed_bg) then
+            ah_face_x(i, j, k) = max(ah_bg_local, kh_floor_x(i, j))
+         else
+            ah_face_x(i, j, k) = max(ah_face_x(i, j, k), kh_floor_x(i, j))
+         end if
+      end do
+      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
+         if (seed_bg) then
+            ah_face_y(i, j, k) = max(ah_bg_local, kh_floor_y(i, j))
+         else
+            ah_face_y(i, j, k) = max(ah_face_y(i, j, k), kh_floor_y(i, j))
+         end if
+      end do
+   end subroutine lm_lat_floor_impl
+
+   pure subroutine lm_vel_scale_impl(nx, ny, nz, vel_scale_local, ah_bg_local, ah_max_local, &
+                                     seed_bg, dxT, dyT, u_face_x_layer, v_face_y_layer, ah_face_x, &
+                                     ah_face_y)
+      !! Live velocity-scale floor of `ocean_lateral_mix_compute_vel_scale`.
+      !! Flat explicit-shape impl: with the loops indexing `this%`/`metrics%`/`ms%` components, ifx
+      !! re-maps the parent object on every launch (cost grows with its mapped components).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: vel_scale_local, ah_bg_local, ah_max_local
+      logical, intent(in) :: seed_bg
+      real(wp), intent(in) :: dxT(nx, ny)
+      real(wp), intent(in) :: dyT(nx, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(inout) :: ah_face_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: ah_face_y(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: a_vel, l_grid
+
       ! ---- u-faces (i-1/2, j): A_vel from |u_face_x| ----
       ! Interior faces i=2:nx (the closures' range); L_grid taken at
       ! the west-adjacent T cell (i-1).  Cap and floor as the closures
       ! do.  Wall faces (i=1, i=nx+1) get the background under seeding.
       do concurrent(k=1:nz, j=1:ny, i=2:nx) local(a_vel, l_grid)
-         l_grid = sqrt(metrics%dxT(i - 1, j)*metrics%dyT(i - 1, j))
-         a_vel = min(ah_max_local, vel_scale_local*l_grid*abs(ms%u_face_x_layer(i, j, k)))
+         l_grid = sqrt(dxT(i - 1, j)*dyT(i - 1, j))
+         a_vel = min(ah_max_local, vel_scale_local*l_grid*abs(u_face_x_layer(i, j, k)))
          if (seed_bg) then
-            this%ah_face_x(i, j, k) = max(ah_bg_local, a_vel)
+            ah_face_x(i, j, k) = max(ah_bg_local, a_vel)
          else
-            this%ah_face_x(i, j, k) = max(this%ah_face_x(i, j, k), a_vel)
+            ah_face_x(i, j, k) = max(ah_face_x(i, j, k), a_vel)
          end if
       end do
       do concurrent(k=1:nz, j=1:ny)
          if (seed_bg) then
-            this%ah_face_x(1, j, k) = ah_bg_local
-            this%ah_face_x(nx + 1, j, k) = ah_bg_local
+            ah_face_x(1, j, k) = ah_bg_local
+            ah_face_x(nx + 1, j, k) = ah_bg_local
          end if
       end do
 
       ! ---- v-faces (i, j-1/2): A_vel from |v_face_y| ----
       ! Interior faces j=2:ny; L_grid at the south-adjacent T cell.
       do concurrent(k=1:nz, j=2:ny, i=1:nx) local(a_vel, l_grid)
-         l_grid = sqrt(metrics%dxT(i, j - 1)*metrics%dyT(i, j - 1))
-         a_vel = min(ah_max_local, vel_scale_local*l_grid*abs(ms%v_face_y_layer(i, j, k)))
+         l_grid = sqrt(dxT(i, j - 1)*dyT(i, j - 1))
+         a_vel = min(ah_max_local, vel_scale_local*l_grid*abs(v_face_y_layer(i, j, k)))
          if (seed_bg) then
-            this%ah_face_y(i, j, k) = max(ah_bg_local, a_vel)
+            ah_face_y(i, j, k) = max(ah_bg_local, a_vel)
          else
-            this%ah_face_y(i, j, k) = max(this%ah_face_y(i, j, k), a_vel)
+            ah_face_y(i, j, k) = max(ah_face_y(i, j, k), a_vel)
          end if
       end do
       do concurrent(k=1:nz, i=1:nx)
          if (seed_bg) then
-            this%ah_face_y(i, 1, k) = ah_bg_local
-            this%ah_face_y(i, ny + 1, k) = ah_bg_local
+            ah_face_y(i, 1, k) = ah_bg_local
+            ah_face_y(i, ny + 1, k) = ah_bg_local
          end if
       end do
-   end subroutine ocean_lateral_mix_compute_vel_scale
+   end subroutine lm_vel_scale_impl
 
    subroutine ocean_lateral_mix_compute(grid, metrics, this, ms, &
                                         res_fn_u, res_fn_v)

@@ -86,16 +86,40 @@ contains
    ! =====================================================================
 
    subroutine regrid_weights_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(regrid_weights_t), intent(inout) :: this
-      !$acc enter data copyin(this%idx_i, this%idx_j, this%w)
-      this%on_device = .true.
+      select type (this)
+      type is (regrid_weights_t)
+         call regrid_weights_enter_data_impl(this)
+      end select
    end subroutine regrid_weights_enter_data
 
+   subroutine regrid_weights_enter_data_impl(this)
+      !! Non-polymorphic body of `regrid_weights_enter_data`.
+      type(regrid_weights_t), intent(inout) :: this
+      !$acc enter data copyin(this%idx_i, this%idx_j, this%w)
+      this%on_device = .true.
+   end subroutine regrid_weights_enter_data_impl
+
    subroutine regrid_weights_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(regrid_weights_t), intent(inout) :: this
+      select type (this)
+      type is (regrid_weights_t)
+         call regrid_weights_exit_data_impl(this)
+      end select
+   end subroutine regrid_weights_exit_data
+
+   subroutine regrid_weights_exit_data_impl(this)
+      !! Non-polymorphic body of `regrid_weights_exit_data`.
+      type(regrid_weights_t), intent(inout) :: this
       !$acc exit data delete(this%idx_i, this%idx_j, this%w)
       this%on_device = .false.
-   end subroutine regrid_weights_exit_data
+   end subroutine regrid_weights_exit_data_impl
 
    pure function regrid_weights_bytes(this) result(nbytes)
       class(regrid_weights_t), intent(in) :: this

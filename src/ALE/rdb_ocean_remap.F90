@@ -149,7 +149,7 @@ contains
          !! REMAP_PCM / REMAP_PLM / REMAP_PPM. Defaults to PPM (parabolic stencil
          !! cuts the spurious vertical mixing a 1st-order limiter introduces).
 
-      integer :: t, m, nx, ny, nz, i, j, k
+      integer :: t, m, nx, ny, nz
       real(wp) :: wtd
       logical :: do_tfilter, use_stream
 
@@ -170,25 +170,11 @@ contains
       call field_pool_acquire(ocean_vcoord_fp_real(vcoord), 0_int64, "ale_remap")
       call ocean_vcoord_fp_bind(vcoord)
 
-      ! --- 2. Current column total (persistent device-mapped scratch on vcoord)
-      do concurrent(j=1:ny, i=1:nx) local(k)
-         vcoord%remap_total_h(i, j) = 0.0_wp
-         do k = 1, nz
-            vcoord%remap_total_h(i, j) = vcoord%remap_total_h(i, j) &
-                                         + ms%h_layer(i, j, k)
-         end do
-      end do
-
-      ! --- 3. Snapshot h_old on-device (host source= reads stale memory after a
-      ! dynamics-side OpenACC kernel). Before target_h so VCOORD_RHO can read it.
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         vcoord%remap_h_old(i, j, k) = ms%h_layer(i, j, k)
-      end do
+      ! --- 2-4a. Column total, h_old snapshot and the h_ref the target_h build reads
+      call rmc_snapshot_impl(nx, ny, nz, ms%h_layer, bt_eta, vcoord%remap_total_h, &
+                             vcoord%remap_h_old, vcoord%remap_h_ref)
 
       ! --- 4. Populate target_h (geometric vs isopycnal dispatch) ---
-      do concurrent(j=1:ny, i=1:nx)
-         vcoord%remap_h_ref(i, j) = vcoord%remap_total_h(i, j) - bt_eta(i, j)
-      end do
       if ((vcoord%coord_type == VCOORD_RHO .or. vcoord%coord_type == VCOORD_HYCOM) &
           .and. present(eos) .and. allocated(ms%tracers) &
           .and. ms%idx_temperature > 0 .and. ms%idx_salinity > 0) then
@@ -211,10 +197,7 @@ contains
       do_tfilter = vcoord%regrid_time_scale > 0.0_wp .and. present(dt)
       if (do_tfilter) then
          wtd = dt/(vcoord%regrid_time_scale + dt)
-         do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            vcoord%target_h(i, j, k) = vcoord%remap_h_old(i, j, k) &
-                                       + wtd*(vcoord%target_h(i, j, k) - vcoord%remap_h_old(i, j, k))
-         end do
+         call rmp_tfilter_impl(nx, ny, nz, wtd, vcoord%remap_h_old, vcoord%target_h)
       end if
 
       ! --- 4c. Close each target column onto its source total (bit for bit) so
@@ -278,19 +261,9 @@ contains
       end if
 
       ! --- 6. h_layer = target_h; capture mass-budget delta ---
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%mass_budget_remap(i, j, k) = ms%mass_budget_remap(i, j, k) &
-                                         + (vcoord%target_h(i, j, k) - vcoord%remap_h_old(i, j, k))
-         ms%h_layer(i, j, k) = vcoord%target_h(i, j, k)
-      end do
-
       ! --- 7. Recompute bt_eta from new sum (round-off-tight) ---
-      do concurrent(j=1:ny, i=1:nx) local(k)
-         bt_eta(i, j) = -bt_H_ref(i, j)
-         do k = 1, nz
-            bt_eta(i, j) = bt_eta(i, j) + ms%h_layer(i, j, k)
-         end do
-      end do
+      call rmp_finalize_impl(nx, ny, nz, vcoord%target_h, vcoord%remap_h_old, bt_H_ref, &
+                             ms%mass_budget_remap, ms%h_layer, bt_eta)
       call ocean_vcoord_fp_unbind(vcoord)
       call field_pool_release("ale_remap")
    end subroutine ocean_apply_ale_remap_centres
@@ -1277,7 +1250,7 @@ contains
       type(eos_t), intent(in), optional :: eos
       real(wp), intent(in), optional :: dt
 
-      integer :: t, m, nx, ny, nz, i, j, k
+      integer :: t, m, nx, ny, nz
       real(wp) :: wtd
       logical :: do_tfilter, conserve_ke, bnd_extrap, nonunif, use_stream
 
@@ -1300,24 +1273,9 @@ contains
       call field_pool_acquire(ocean_vcoord_fp_real(vcoord), 0_int64, "ale_remap")
       call ocean_vcoord_fp_bind(vcoord)
 
-      ! 1. Column total + target_h (persistent scratch on vcoord — per-call
-      ! allocates here generate H↔D transfers, not being in the present table).
-      do concurrent(j=1:ny, i=1:nx) local(k)
-         vcoord%remap_total_h(i, j) = 0.0_wp
-         do k = 1, nz
-            vcoord%remap_total_h(i, j) = vcoord%remap_total_h(i, j) &
-                                         + ms%h_layer(i, j, k)
-         end do
-      end do
-      do concurrent(j=1:ny, i=1:nx)
-         vcoord%remap_h_ref(i, j) = vcoord%remap_total_h(i, j) - bt_eta(i, j)
-      end do
-
-      ! 2. Snapshot h_old on-device (host source= reads stale memory after a
-      ! dynamics-side OpenACC kernel). Before target_h for VCOORD_RHO's inversion.
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         vcoord%remap_h_old(i, j, k) = ms%h_layer(i, j, k)
-      end do
+      ! 1-2. Column total, h_ref, and the h_old snapshot (see `rms_snapshot_impl`).
+      call rms_snapshot_impl(nx, ny, nz, ms%h_layer, bt_eta, vcoord%remap_total_h, &
+                             vcoord%remap_h_ref, vcoord%remap_h_old)
 
       ! 3. Populate target_h. Geometric coords use compute_target_h; isopycnal
       ! needs per-layer T/S concentrations + EOS via compute_target_h_rho.
@@ -1344,10 +1302,7 @@ contains
       do_tfilter = vcoord%regrid_time_scale > 0.0_wp .and. present(dt)
       if (do_tfilter) then
          wtd = dt/(vcoord%regrid_time_scale + dt)
-         do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            vcoord%target_h(i, j, k) = vcoord%remap_h_old(i, j, k) &
-                                       + wtd*(vcoord%target_h(i, j, k) - vcoord%remap_h_old(i, j, k))
-         end do
+         call rmp_tfilter_impl(nx, ny, nz, wtd, vcoord%remap_h_old, vcoord%target_h)
       end if
 
       ! 3c. Close each target column onto its source total, bit for bit: the
@@ -1430,22 +1385,114 @@ contains
       end if
 
       ! 6. h_layer = target_h; capture mass-budget delta
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%mass_budget_remap(i, j, k) = ms%mass_budget_remap(i, j, k) &
-                                         + (vcoord%target_h(i, j, k) - vcoord%remap_h_old(i, j, k))
-         ms%h_layer(i, j, k) = vcoord%target_h(i, j, k)
-      end do
-
       ! 7. Re-derive bt_eta
-      do concurrent(j=1:ny, i=1:nx) local(k)
-         bt_eta(i, j) = -bt_H_ref(i, j)
-         do k = 1, nz
-            bt_eta(i, j) = bt_eta(i, j) + ms%h_layer(i, j, k)
-         end do
-      end do
+      call rmp_finalize_impl(nx, ny, nz, vcoord%target_h, vcoord%remap_h_old, bt_H_ref, &
+                             ms%mass_budget_remap, ms%h_layer, bt_eta)
       call ocean_vcoord_fp_unbind(vcoord)
       call field_pool_release("ale_remap")
    end subroutine ocean_apply_ale_remap_step
+
+   pure subroutine rmc_snapshot_impl(nx, ny, nz, h_layer, bt_eta, remap_total_h, remap_h_old, &
+                                     remap_h_ref)
+      !! Flat explicit-shape impl of `ocean_apply_ale_remap_centres` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): steps 2-4a.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz), bt_eta(nx, ny)
+      real(wp), intent(inout) :: remap_total_h(nx, ny), remap_h_old(nx, ny, nz)
+      real(wp), intent(inout) :: remap_h_ref(nx, ny)
+      integer :: i, j, k
+
+      ! --- 2. Current column total (persistent device-mapped scratch on vcoord)
+      do concurrent(j=1:ny, i=1:nx) local(k)
+         remap_total_h(i, j) = 0.0_wp
+         do k = 1, nz
+            remap_total_h(i, j) = remap_total_h(i, j) &
+                                  + h_layer(i, j, k)
+         end do
+      end do
+
+      ! --- 3. Snapshot h_old on-device (host source= reads stale memory after a
+      ! dynamics-side OpenACC kernel). Before target_h so VCOORD_RHO can read it.
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         remap_h_old(i, j, k) = h_layer(i, j, k)
+      end do
+
+      ! --- 4a. Reference depth the target_h build reads ---
+      do concurrent(j=1:ny, i=1:nx)
+         remap_h_ref(i, j) = remap_total_h(i, j) - bt_eta(i, j)
+      end do
+   end subroutine rmc_snapshot_impl
+
+   pure subroutine rms_snapshot_impl(nx, ny, nz, h_layer, bt_eta, remap_total_h, remap_h_ref, &
+                                     remap_h_old)
+      !! Flat explicit-shape impl of `ocean_apply_ale_remap_step` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components): steps 1-2.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: h_layer(nx, ny, nz), bt_eta(nx, ny)
+      real(wp), intent(inout) :: remap_total_h(nx, ny), remap_h_ref(nx, ny)
+      real(wp), intent(inout) :: remap_h_old(nx, ny, nz)
+      integer :: i, j, k
+
+      ! 1. Column total + target_h (persistent scratch on vcoord — per-call
+      ! allocates here generate H↔D transfers, not being in the present table).
+      do concurrent(j=1:ny, i=1:nx) local(k)
+         remap_total_h(i, j) = 0.0_wp
+         do k = 1, nz
+            remap_total_h(i, j) = remap_total_h(i, j) &
+                                  + h_layer(i, j, k)
+         end do
+      end do
+      do concurrent(j=1:ny, i=1:nx)
+         remap_h_ref(i, j) = remap_total_h(i, j) - bt_eta(i, j)
+      end do
+
+      ! 2. Snapshot h_old on-device (host source= reads stale memory after a
+      ! dynamics-side OpenACC kernel). Before target_h for VCOORD_RHO's inversion.
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         remap_h_old(i, j, k) = h_layer(i, j, k)
+      end do
+   end subroutine rms_snapshot_impl
+
+   pure subroutine rmp_tfilter_impl(nx, ny, nz, wtd, remap_h_old, target_h)
+      !! Flat explicit-shape impl of `ocean_apply_ale_remap_centres` and `ocean_apply_ale_remap_step`
+      !! (ifx re-maps a parent object on every launch of a loop indexing its components): the grid
+      !! time-filter.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: wtd
+      real(wp), intent(in) :: remap_h_old(nx, ny, nz)
+      real(wp), intent(inout) :: target_h(nx, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         target_h(i, j, k) = remap_h_old(i, j, k) &
+                             + wtd*(target_h(i, j, k) - remap_h_old(i, j, k))
+      end do
+   end subroutine rmp_tfilter_impl
+
+   pure subroutine rmp_finalize_impl(nx, ny, nz, target_h, remap_h_old, bt_H_ref, mass_budget_remap, &
+                                     h_layer, bt_eta)
+      !! Flat explicit-shape impl of `ocean_apply_ale_remap_centres` and `ocean_apply_ale_remap_step`
+      !! (ifx re-maps a parent object on every launch of a loop indexing its components): steps 6-7,
+      !! `h_layer = target_h` with the mass-budget delta, then `bt_eta` from the new sum.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: target_h(nx, ny, nz), remap_h_old(nx, ny, nz), bt_H_ref(nx, ny)
+      real(wp), intent(inout) :: mass_budget_remap(nx, ny, nz), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: bt_eta(nx, ny)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         mass_budget_remap(i, j, k) = mass_budget_remap(i, j, k) &
+                                      + (target_h(i, j, k) - remap_h_old(i, j, k))
+         h_layer(i, j, k) = target_h(i, j, k)
+      end do
+
+      do concurrent(j=1:ny, i=1:nx) local(k)
+         bt_eta(i, j) = -bt_H_ref(i, j)
+         do k = 1, nz
+            bt_eta(i, j) = bt_eta(i, j) + h_layer(i, j, k)
+         end do
+      end do
+   end subroutine rmp_finalize_impl
 
    pure subroutine ocean_remap_scan_preconditions(nx, ny, nz, h_old, h_new, rel_tol, &
                                                   n_bad, worst_rel, worst_neg)

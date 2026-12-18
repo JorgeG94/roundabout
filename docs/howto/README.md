@@ -47,6 +47,7 @@ the kernel; the guide's job is to tell you *where the seam is and what to edit*.
 | Guide | For |
 |---|---|
 | [Deploy without netcdf-c](deploy_without_netcdf.md) | a machine with a compiler and HDF5 but no usable netcdf-c (e.g. NERSC Perlmutter): `tools/build_netcdf.sh` |
+| [Get started on Frontier with AMD AFAR flang](frontier_afar.md) | OLCF Frontier (MI250X): the AFAR `amdflang` drop, its dependencies, building `auto/dc-openmp` for the GPU, running, the offload runtime's diagnostics, and the AFAR bugs to steer clear of |
 | [Prepare a runoff file](prepare_runoff_file.md) | `tools/om_runoff_to_model.f90`: remap a lon-lat runoff product onto the model grid for `[ocean.dataovr] lrunoff / frunoff` |
 
 ## Two-minute orientation

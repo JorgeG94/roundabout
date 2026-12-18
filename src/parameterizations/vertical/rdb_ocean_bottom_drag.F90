@@ -230,9 +230,8 @@ contains
       real(wp), intent(in) :: dt
          !! Outer-step length (s); only read when `this%implicit`.
 
-      integer :: i, j, k, nx, ny, nz, kb, kb_live
-      real(wp) :: r, c_d, h_floor, u_bot, v_bot, h_face, u_at_v, v_at_u
-      real(wp) :: speed_at_u, speed_at_v, lam, dt_imp
+      integer :: nx, ny, nz
+      real(wp) :: r, c_d, h_floor, dt_imp
       real(wp) :: hbbl, bg_vel, bbl_min
       logical :: implicit_drag, fold
 
@@ -250,83 +249,10 @@ contains
       dt_imp = merge(dt, 0.0_wp, implicit_drag)  ! 0 ⇒ explicit (bit-identical)
       fold = this%implicit_fold
 
-      ! ---- Zero every level first; only k = k_bot will get filled ----
-      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-         this%du_drag%data(i, j, k) = 0.0_wp
-      end do
-      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-         this%dv_drag%data(i, j, k) = 0.0_wp
-      end do
-      ! Always re-zero the implicit-fold bed-rate fields so a face that
-      ! left the wet stencil between steps doesn't carry a stale rate.
-      do concurrent(j=1:ny, i=1:nx + 1)
-         this%lambda_bot_u(i, j) = 0.0_wp
-      end do
-      do concurrent(j=1:ny + 1, i=1:nx)
-         this%lambda_bot_v(i, j) = 0.0_wp
-      end do
-
-      ! ---- Bed-only implicit-fold rate fields (k = k_bot) ----
-      ! λ is the Rayleigh RATE the vdiff diagonal consumes (`+dt·λ`): r (linear) or c_d·|U_bbl|/h_kb
-      ! (quadratic, |U| frozen at uⁿ), read on the face's first LIVE layer `kb = k_bot_u/v`, the
-      ! SAME row `diffuse_velocity_columns_impl` adds it to.  Filled from the SAME stencil that
-      ! forms du_drag so there is one drag algebra.  Configure forbids hbbl>0 + fold, so the
-      ! bed-only 2D field suffices.  Zero where the face touches land (mask).
-      if (fold) then
-         if (this%variant == BDRAG_LINEAR .and. r > 0.0_wp) then
-            do concurrent(j=1:ny, i=2:nx)
-               this%lambda_bot_u(i, j) = min(ms%wet_mask(i - 1, j), ms%wet_mask(i, j))*r
-            end do
-            do concurrent(j=2:ny, i=1:nx)
-               this%lambda_bot_v(i, j) = min(ms%wet_mask(i, j - 1), ms%wet_mask(i, j))*r
-            end do
-         else if (this%variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
-            ! The static `kb = k_bot_u/v` (filled at configure from the η=0 target) can be a vanished
-            ! z_fixed bed filler once a free-surface drawdown eats the nominal bed sliver, and then
-            ! `u_bot`/`v_bot` read there are ~0 and so is the fold rate `lambda_bot` (no drag).
-            ! `kb_live` is the first k >= kb whose face thickness is LIVE by the shared
-            ! `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`), the SAME search
-            ! `diffuse_velocity_columns_impl` runs to place its bed-BC row, so the rate lands on the row
-            ! the solver glues the drag to.  Falls back to `kb` when every row at/above it is vanished;
-            ! `kb_live = kb` => bit-identical.
-            do concurrent(j=1:ny, i=2:nx) local(kb, kb_live, k, u_bot, v_at_u, h_face, speed_at_u)
-               kb = ms%k_bot_u(i, j)
-               kb_live = kb
-               do k = kb, nz
-                  if (rdb_blf_is_live(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
-                     kb_live = k
-                     exit
-                  end if
-               end do
-               u_bot = ms%u_face_x_layer(i, j, kb_live)
-               v_at_u = 0.25_wp*( &
-                        ms%v_face_y_layer(i - 1, j, kb_live) + ms%v_face_y_layer(i, j, kb_live) + &
-                        ms%v_face_y_layer(i - 1, j + 1, kb_live) + ms%v_face_y_layer(i, j + 1, kb_live))
-               h_face = max(0.5_wp*(ms%h_layer(i - 1, j, kb_live) + ms%h_layer(i, j, kb_live)), h_floor)
-               speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
-               this%lambda_bot_u(i, j) = min(ms%wet_mask(i - 1, j), ms%wet_mask(i, j))* &
-                                         c_d*speed_at_u/h_face
-            end do
-            do concurrent(j=2:ny, i=1:nx) local(kb, kb_live, k, v_bot, u_at_v, h_face, speed_at_v)
-               kb = ms%k_bot_v(i, j)
-               kb_live = kb
-               do k = kb, nz
-                  if (rdb_blf_is_live(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
-                     kb_live = k
-                     exit
-                  end if
-               end do
-               v_bot = ms%v_face_y_layer(i, j, kb_live)
-               u_at_v = 0.25_wp*( &
-                        ms%u_face_x_layer(i, j - 1, kb_live) + ms%u_face_x_layer(i + 1, j - 1, kb_live) + &
-                        ms%u_face_x_layer(i, j, kb_live) + ms%u_face_x_layer(i + 1, j, kb_live))
-               h_face = max(0.5_wp*(ms%h_layer(i, j - 1, kb_live) + ms%h_layer(i, j, kb_live)), h_floor)
-               speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
-               this%lambda_bot_v(i, j) = min(ms%wet_mask(i, j - 1), ms%wet_mask(i, j))* &
-                                         c_d*speed_at_v/h_face
-            end do
-         end if
-      end if
+      call bd_bed_rate_impl(nx, ny, nz, this%variant, fold, r, c_d, h_floor, this%zlevel_faces, &
+                            ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, ms%wet_mask, &
+                            ms%k_bot_u, ms%k_bot_v, this%du_drag%data, this%dv_drag%data, &
+                            this%lambda_bot_u, this%lambda_bot_v)
 
       ! ---- HBBL-distributed branch (MOM6 LINEAR_DRAG / BBL_THICK_MIN) ----
       if (hbbl > 0.0_wp) then
@@ -341,6 +267,121 @@ contains
          return
       end if
 
+      call bd_bed_drag_impl(nx, ny, nz, this%variant, r, c_d, h_floor, dt_imp, this%zlevel_faces, &
+                            ms%h_layer, ms%u_face_x_layer, ms%v_face_y_layer, ms%wet_mask, &
+                            ms%k_bot_u, ms%k_bot_v, this%du_drag%data, this%dv_drag%data)
+   end subroutine ocean_bottom_drag_compute_tendencies
+
+   pure subroutine bd_bed_rate_impl(nx, ny, nz, variant, fold, r, c_d, h_floor, zlevel_faces, h_layer, &
+                                    u_face_x_layer, v_face_y_layer, wet_mask, k_bot_u, k_bot_v, du_drag, &
+                                    dv_drag, lambda_bot_u, lambda_bot_v)
+      !! Zeroing and implicit-fold bed rates of `ocean_bottom_drag_compute_tendencies`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, nz, variant
+      logical, intent(in) :: fold, zlevel_faces
+      real(wp), intent(in) :: r, c_d, h_floor
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz), wet_mask(nx, ny)
+      integer, intent(in) :: k_bot_u(nx + 1, ny), k_bot_v(nx, ny + 1)
+      real(wp), intent(inout) :: du_drag(nx + 1, ny, nz), dv_drag(nx, ny + 1, nz)
+      real(wp), intent(inout) :: lambda_bot_u(nx + 1, ny), lambda_bot_v(nx, ny + 1)
+      integer :: i, j, k, kb, kb_live
+      real(wp) :: u_bot, v_bot, h_face, u_at_v, v_at_u, speed_at_u, speed_at_v
+
+      ! ---- Zero every level first; only k = k_bot will get filled ----
+      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
+         du_drag(i, j, k) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
+         dv_drag(i, j, k) = 0.0_wp
+      end do
+      ! Always re-zero the implicit-fold bed-rate fields so a face that
+      ! left the wet stencil between steps doesn't carry a stale rate.
+      do concurrent(j=1:ny, i=1:nx + 1)
+         lambda_bot_u(i, j) = 0.0_wp
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx)
+         lambda_bot_v(i, j) = 0.0_wp
+      end do
+
+      ! ---- Bed-only implicit-fold rate fields (k = k_bot) ----
+      ! λ is the Rayleigh RATE the vdiff diagonal consumes (`+dt·λ`): r (linear) or c_d·|U_bbl|/h_kb
+      ! (quadratic, |U| frozen at uⁿ), read on the face's first LIVE layer `kb = k_bot_u/v`, the
+      ! SAME row `diffuse_velocity_columns_impl` adds it to.  Filled from the SAME stencil that
+      ! forms du_drag so there is one drag algebra.  Configure forbids hbbl>0 + fold, so the
+      ! bed-only 2D field suffices.  Zero where the face touches land (mask).
+      if (fold) then
+         if (variant == BDRAG_LINEAR .and. r > 0.0_wp) then
+            do concurrent(j=1:ny, i=2:nx)
+               lambda_bot_u(i, j) = min(wet_mask(i - 1, j), wet_mask(i, j))*r
+            end do
+            do concurrent(j=2:ny, i=1:nx)
+               lambda_bot_v(i, j) = min(wet_mask(i, j - 1), wet_mask(i, j))*r
+            end do
+         else if (variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
+            ! The static `kb = k_bot_u/v` (filled at configure from the η=0 target) can be a vanished
+            ! z_fixed bed filler once a free-surface drawdown eats the nominal bed sliver, and then
+            ! `u_bot`/`v_bot` read there are ~0 and so is the fold rate `lambda_bot` (no drag).
+            ! `kb_live` is the first k >= kb whose face thickness is LIVE by the shared
+            ! `rdb_blf_is_live` criterion (`rdb_bed_live_face.inc`), the SAME search
+            ! `diffuse_velocity_columns_impl` runs to place its bed-BC row, so the rate lands on the row
+            ! the solver glues the drag to.  Falls back to `kb` when every row at/above it is vanished;
+            ! `kb_live = kb` => bit-identical.
+            do concurrent(j=1:ny, i=2:nx) local(kb, kb_live, k, u_bot, v_at_u, h_face, speed_at_u)
+               kb = k_bot_u(i, j)
+               kb_live = kb
+               do k = kb, nz
+                  if (rdb_blf_is_live(h_layer(i - 1, j, k), h_layer(i, j, k), zlevel_faces)) then
+                     kb_live = k
+                     exit
+                  end if
+               end do
+               u_bot = u_face_x_layer(i, j, kb_live)
+               v_at_u = 0.25_wp*( &
+                        v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j, kb_live) + &
+                        v_face_y_layer(i - 1, j + 1, kb_live) + v_face_y_layer(i, j + 1, kb_live))
+               h_face = max(0.5_wp*(h_layer(i - 1, j, kb_live) + h_layer(i, j, kb_live)), h_floor)
+               speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
+               lambda_bot_u(i, j) = min(wet_mask(i - 1, j), wet_mask(i, j))* &
+                                    c_d*speed_at_u/h_face
+            end do
+            do concurrent(j=2:ny, i=1:nx) local(kb, kb_live, k, v_bot, u_at_v, h_face, speed_at_v)
+               kb = k_bot_v(i, j)
+               kb_live = kb
+               do k = kb, nz
+                  if (rdb_blf_is_live(h_layer(i, j - 1, k), h_layer(i, j, k), zlevel_faces)) then
+                     kb_live = k
+                     exit
+                  end if
+               end do
+               v_bot = v_face_y_layer(i, j, kb_live)
+               u_at_v = 0.25_wp*( &
+                        u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j - 1, kb_live) + &
+                        u_face_x_layer(i, j, kb_live) + u_face_x_layer(i + 1, j, kb_live))
+               h_face = max(0.5_wp*(h_layer(i, j - 1, kb_live) + h_layer(i, j, kb_live)), h_floor)
+               speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
+               lambda_bot_v(i, j) = min(wet_mask(i, j - 1), wet_mask(i, j))* &
+                                    c_d*speed_at_v/h_face
+            end do
+         end if
+      end if
+   end subroutine bd_bed_rate_impl
+
+   pure subroutine bd_bed_drag_impl(nx, ny, nz, variant, r, c_d, h_floor, dt_imp, zlevel_faces, h_layer, &
+                                    u_face_x_layer, v_face_y_layer, wet_mask, k_bot_u, k_bot_v, du_drag, &
+                                    dv_drag)
+      !! Bed-only linear / quadratic drag tendency of `ocean_bottom_drag_compute_tendencies`.
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx, ny, nz, variant
+      logical, intent(in) :: zlevel_faces
+      real(wp), intent(in) :: r, c_d, h_floor, dt_imp
+      real(wp), intent(in) :: h_layer(nx, ny, nz), u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz), wet_mask(nx, ny)
+      integer, intent(in) :: k_bot_u(nx + 1, ny), k_bot_v(nx, ny + 1)
+      real(wp), intent(inout) :: du_drag(nx + 1, ny, nz), dv_drag(nx, ny + 1, nz)
+      integer :: i, j, k, kb, kb_live
+      real(wp) :: u_bot, v_bot, h_face, u_at_v, v_at_u, speed_at_u, speed_at_v
+
       ! Face wet-mask: drag only fires at faces between two ocean cells.
       ! `min(wet_left, wet_right)` zeros the tendency at any face that
       ! touches land.  All-1.0 mask (analytical tests) is a no-op.
@@ -350,88 +391,88 @@ contains
       ! `kb_live` (see the quadratic-fold block above).  This explicit tendency feeds `F_slow`
       ! unconditionally (even under `bbl_glue`, which replaces only the IMPLICIT fold), so it needs
       ! the live-row fix independent of `fold`.
-      if (this%variant == BDRAG_LINEAR .and. r > 0.0_wp) then
+      if (variant == BDRAG_LINEAR .and. r > 0.0_wp) then
          do concurrent(j=1:ny, i=2:nx) local(kb, kb_live, k, u_bot)
-            kb = ms%k_bot_u(i, j)
+            kb = k_bot_u(i, j)
             kb_live = kb
             do k = kb, nz
-               if (rdb_blf_is_live(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
+               if (rdb_blf_is_live(h_layer(i - 1, j, k), h_layer(i, j, k), zlevel_faces)) then
                   kb_live = k
                   exit
                end if
             end do
-            u_bot = ms%u_face_x_layer(i, j, kb_live)
-            this%du_drag%data(i, j, kb_live) = &
-               min(ms%wet_mask(i - 1, j), ms%wet_mask(i, j))*(-r*u_bot/(1.0_wp + dt_imp*r))
+            u_bot = u_face_x_layer(i, j, kb_live)
+            du_drag(i, j, kb_live) = &
+               min(wet_mask(i - 1, j), wet_mask(i, j))*(-r*u_bot/(1.0_wp + dt_imp*r))
          end do
          do concurrent(j=2:ny, i=1:nx) local(kb, kb_live, k, v_bot)
-            kb = ms%k_bot_v(i, j)
+            kb = k_bot_v(i, j)
             kb_live = kb
             do k = kb, nz
-               if (rdb_blf_is_live(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
+               if (rdb_blf_is_live(h_layer(i, j - 1, k), h_layer(i, j, k), zlevel_faces)) then
                   kb_live = k
                   exit
                end if
             end do
-            v_bot = ms%v_face_y_layer(i, j, kb_live)
-            this%dv_drag%data(i, j, kb_live) = &
-               min(ms%wet_mask(i, j - 1), ms%wet_mask(i, j))*(-r*v_bot/(1.0_wp + dt_imp*r))
+            v_bot = v_face_y_layer(i, j, kb_live)
+            dv_drag(i, j, kb_live) = &
+               min(wet_mask(i, j - 1), wet_mask(i, j))*(-r*v_bot/(1.0_wp + dt_imp*r))
          end do
          return
       end if
 
       ! ---- Quadratic branch ----
       ! Same `kb_live` fix as the linear branch: the always-on explicit path feeding `F_slow`.
-      if (this%variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
+      if (variant == BDRAG_QUADRATIC .and. c_d > 0.0_wp) then
          ! du/dt = -C_d * |U| * u / h_bot, where |U| = sqrt(u^2 + v^2)
          ! evaluated at the same face.  For u-faces we average v from
          ! the four surrounding v-faces (standard C-grid stencil); for
          ! v-faces we average u from the four surrounding u-faces.
          do concurrent(j=1:ny, i=2:nx) &
             local(kb, kb_live, k, u_bot, v_at_u, h_face, speed_at_u)
-            kb = ms%k_bot_u(i, j)
+            kb = k_bot_u(i, j)
             kb_live = kb
             do k = kb, nz
-               if (rdb_blf_is_live(ms%h_layer(i - 1, j, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
+               if (rdb_blf_is_live(h_layer(i - 1, j, k), h_layer(i, j, k), zlevel_faces)) then
                   kb_live = k
                   exit
                end if
             end do
-            u_bot = ms%u_face_x_layer(i, j, kb_live)
+            u_bot = u_face_x_layer(i, j, kb_live)
             v_at_u = 0.25_wp*( &
-                     ms%v_face_y_layer(i - 1, j, kb_live) + ms%v_face_y_layer(i, j, kb_live) + &
-                     ms%v_face_y_layer(i - 1, j + 1, kb_live) + ms%v_face_y_layer(i, j + 1, kb_live))
-            h_face = 0.5_wp*(ms%h_layer(i - 1, j, kb_live) + ms%h_layer(i, j, kb_live))
+                     v_face_y_layer(i - 1, j, kb_live) + v_face_y_layer(i, j, kb_live) + &
+                     v_face_y_layer(i - 1, j + 1, kb_live) + v_face_y_layer(i, j + 1, kb_live))
+            h_face = 0.5_wp*(h_layer(i - 1, j, kb_live) + h_layer(i, j, kb_live))
             h_face = max(h_face, h_floor)
             speed_at_u = sqrt(u_bot*u_bot + v_at_u*v_at_u)
             ! Implicit: denom h_face → h_face + dt·c_d·|U| ⇒ u/(1+dt·c_d·|U|/h).
-            this%du_drag%data(i, j, kb_live) = &
-               min(ms%wet_mask(i - 1, j), ms%wet_mask(i, j))* &
+            du_drag(i, j, kb_live) = &
+               min(wet_mask(i - 1, j), wet_mask(i, j))* &
                (-c_d*speed_at_u*u_bot/(h_face + dt_imp*c_d*speed_at_u))
          end do
          do concurrent(j=2:ny, i=1:nx) &
             local(kb, kb_live, k, v_bot, u_at_v, h_face, speed_at_v)
-            kb = ms%k_bot_v(i, j)
+            kb = k_bot_v(i, j)
             kb_live = kb
             do k = kb, nz
-               if (rdb_blf_is_live(ms%h_layer(i, j - 1, k), ms%h_layer(i, j, k), this%zlevel_faces)) then
+               if (rdb_blf_is_live(h_layer(i, j - 1, k), h_layer(i, j, k), zlevel_faces)) then
                   kb_live = k
                   exit
                end if
             end do
-            v_bot = ms%v_face_y_layer(i, j, kb_live)
+            v_bot = v_face_y_layer(i, j, kb_live)
             u_at_v = 0.25_wp*( &
-                     ms%u_face_x_layer(i, j - 1, kb_live) + ms%u_face_x_layer(i + 1, j - 1, kb_live) + &
-                     ms%u_face_x_layer(i, j, kb_live) + ms%u_face_x_layer(i + 1, j, kb_live))
-            h_face = 0.5_wp*(ms%h_layer(i, j - 1, kb_live) + ms%h_layer(i, j, kb_live))
+                     u_face_x_layer(i, j - 1, kb_live) + u_face_x_layer(i + 1, j - 1, kb_live) + &
+                     u_face_x_layer(i, j, kb_live) + u_face_x_layer(i + 1, j, kb_live))
+            h_face = 0.5_wp*(h_layer(i, j - 1, kb_live) + h_layer(i, j, kb_live))
             h_face = max(h_face, h_floor)
             speed_at_v = sqrt(v_bot*v_bot + u_at_v*u_at_v)
-            this%dv_drag%data(i, j, kb_live) = &
-               min(ms%wet_mask(i, j - 1), ms%wet_mask(i, j))* &
+            dv_drag(i, j, kb_live) = &
+               min(wet_mask(i, j - 1), wet_mask(i, j))* &
                (-c_d*speed_at_v*v_bot/(h_face + dt_imp*c_d*speed_at_v))
          end do
       end if
-   end subroutine ocean_bottom_drag_compute_tendencies
+   end subroutine bd_bed_drag_impl
 
    pure subroutine compute_distributed_drag(du_drag, dv_drag, u_face, v_face, &
                                             h_layer, wet_mask, k_bot_u, k_bot_v, &
@@ -657,7 +698,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       logical, intent(in), optional :: no_wait
-      integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
+      integer :: nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: lwait
 
       lwait = .true.
@@ -669,20 +710,35 @@ contains
       ny_face = size(ms%v_face_y_layer, 2)
       nz = ms%nz_ml
 
-      !$acc kernels async(1)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k) + &
-                                      dt*this%du_drag%data(i, j, k)
-      end do
-      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k) + &
-                                      dt*this%dv_drag%data(i, j, k)
-      end do
-      !$acc end kernels
+      call bd_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, this%du_drag%data, &
+                         this%dv_drag%data, ms%u_face_x_layer, ms%v_face_y_layer)
       if (lwait) then
          !$acc wait(1)
       end if
    end subroutine ocean_bottom_drag_apply_tendencies
+
+   subroutine bd_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, du_drag, dv_drag, &
+                            u_face_x_layer, v_face_y_layer)
+      !! Explicit tendency apply of `ocean_bottom_drag_apply_tendencies` (async queue 1, no wait).
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: du_drag(nx_face, ny_uface, nz), dv_drag(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k) + &
+                                   dt*du_drag(i, j, k)
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k) + &
+                                   dt*dv_drag(i, j, k)
+      end do
+      !$acc end kernels
+   end subroutine bd_apply_impl
 
    ! =================================================================
    ! Channel (side-wall) drag — per-layer lateral Rayleigh drag
@@ -821,7 +877,7 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       logical, intent(in), optional :: no_wait
-      integer :: i, j, k, nx_face, ny_uface, nx_vface, ny_face, nz
+      integer :: nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: lwait
 
       ! Off (the default): the rates are identically zero, so the apply is the identity.
@@ -835,20 +891,36 @@ contains
       ny_face = size(ms%v_face_y_layer, 2)
       nz = ms%nz_ml
 
-      !$acc kernels async(1)
-      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
-         ms%u_face_x_layer(i, j, k) = ms%u_face_x_layer(i, j, k)/ &
-                                      (1.0_wp + dt*this%lambda_side_u%data(i, j, k))
-      end do
-      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
-         ms%v_face_y_layer(i, j, k) = ms%v_face_y_layer(i, j, k)/ &
-                                      (1.0_wp + dt*this%lambda_side_v%data(i, j, k))
-      end do
-      !$acc end kernels
+      call cd_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, this%lambda_side_u%data, &
+                         this%lambda_side_v%data, ms%u_face_x_layer, ms%v_face_y_layer)
       if (lwait) then
          !$acc wait(1)
       end if
    end subroutine ocean_channel_drag_apply_tendencies
+
+   subroutine cd_apply_impl(nx_face, ny_uface, nx_vface, ny_face, nz, dt, lambda_side_u, &
+                            lambda_side_v, u_face_x_layer, v_face_y_layer)
+      !! Implicit side-drag apply of `ocean_channel_drag_apply_tendencies` (async queue 1, no wait).
+      !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
+      integer, intent(in) :: nx_face, ny_uface, nx_vface, ny_face, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: lambda_side_u(nx_face, ny_uface, nz)
+      real(wp), intent(in) :: lambda_side_v(nx_vface, ny_face, nz)
+      real(wp), intent(inout) :: u_face_x_layer(nx_face, ny_uface, nz)
+      real(wp), intent(inout) :: v_face_y_layer(nx_vface, ny_face, nz)
+      integer :: i, j, k
+
+      !$acc kernels async(1)
+      do concurrent(k=1:nz, j=1:ny_uface, i=1:nx_face)
+         u_face_x_layer(i, j, k) = u_face_x_layer(i, j, k)/ &
+                                   (1.0_wp + dt*lambda_side_u(i, j, k))
+      end do
+      do concurrent(k=1:nz, j=1:ny_face, i=1:nx_vface)
+         v_face_y_layer(i, j, k) = v_face_y_layer(i, j, k)/ &
+                                   (1.0_wp + dt*lambda_side_v(i, j, k))
+      end do
+      !$acc end kernels
+   end subroutine cd_apply_impl
 
    pure function parse_bdrag_variant(name) result(code)
       !! Translate an input string into a `BDRAG_*` code.  An unrecognised string returns

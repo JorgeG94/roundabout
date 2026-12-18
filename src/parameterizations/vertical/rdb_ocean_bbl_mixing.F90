@@ -149,7 +149,19 @@ contains
    end subroutine ocean_bbl_mixing_destroy
 
    subroutine ocean_bbl_mixing_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ocean_bbl_mixing_t), intent(inout) :: this
+      select type (this)
+      type is (ocean_bbl_mixing_t)
+         call ocean_bbl_mixing_enter_data_impl(this)
+      end select
+   end subroutine ocean_bbl_mixing_enter_data
+
+   subroutine ocean_bbl_mixing_enter_data_impl(this)
+      !! Non-polymorphic body of `ocean_bbl_mixing_enter_data`.
+      type(ocean_bbl_mixing_t), intent(inout) :: this
       if (allocated(this%ustar_bbl)) then
          !$acc enter data copyin(this%ustar_bbl)
       end if
@@ -162,10 +174,22 @@ contains
       if (allocated(this%kd_int)) then
          !$acc enter data copyin(this%kd_int)
       end if
-   end subroutine ocean_bbl_mixing_enter_data
+   end subroutine ocean_bbl_mixing_enter_data_impl
 
    subroutine ocean_bbl_mixing_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ocean_bbl_mixing_t), intent(inout) :: this
+      select type (this)
+      type is (ocean_bbl_mixing_t)
+         call ocean_bbl_mixing_exit_data_impl(this)
+      end select
+   end subroutine ocean_bbl_mixing_exit_data
+
+   subroutine ocean_bbl_mixing_exit_data_impl(this)
+      !! Non-polymorphic body of `ocean_bbl_mixing_exit_data`.
+      type(ocean_bbl_mixing_t), intent(inout) :: this
       if (allocated(this%kd_int)) then
          !$acc exit data delete(this%kd_int)
       end if
@@ -178,7 +202,7 @@ contains
       if (allocated(this%ustar_bbl)) then
          !$acc exit data delete(this%ustar_bbl)
       end if
-   end subroutine ocean_bbl_mixing_exit_data
+   end subroutine ocean_bbl_mixing_exit_data_impl
 
    pure function ocean_bbl_mixing_bytes(this) result(nbytes)
       !! Counted allocatable footprint (0 when unallocated).  Add a term
@@ -575,12 +599,21 @@ contains
       real(wp), intent(inout) :: kt(nx, ny, nzp1)
          !! Tracer diffusivity at interfaces; gets `kd_int`.
 
+      call bbl_merge_kt_impl(nx, ny, nzp1, this%kd_int, kt)
+   end subroutine bbl_mixing_merge_into_kt
+
+   pure subroutine bbl_merge_kt_impl(nx, ny, nzp1, kd_int, kt)
+      !! Flat explicit-shape impl of `bbl_mixing_merge_into_kt` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nzp1
+      real(wp), intent(in) :: kd_int(nx, ny, nzp1)
+      real(wp), intent(inout) :: kt(nx, ny, nzp1)
       integer :: i, j, k
 
       do concurrent(k=2:nzp1 - 1, j=1:ny, i=1:nx)
-         kt(i, j, k) = kt(i, j, k) + this%kd_int(i, j, k)
+         kt(i, j, k) = kt(i, j, k) + kd_int(i, j, k)
       end do
-   end subroutine bbl_mixing_merge_into_kt
+   end subroutine bbl_merge_kt_impl
 
 #include "rdb_vanished_layer.inc"
 

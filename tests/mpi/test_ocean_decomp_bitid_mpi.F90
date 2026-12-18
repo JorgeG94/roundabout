@@ -471,6 +471,20 @@ program test_ocean_decomp_bitid_mpi
 
 contains
 
+   pure function str_merge(tsource, fsource, mask) result(r)
+      !! Character `merge` as a function call: ifx 2026.1 hits an internal
+      !! compiler error (#5623) on a character `merge` inside a `//`
+      !! expression in a file with offload constructs.
+      character(len=*), intent(in) :: tsource, fsource
+      logical, intent(in) :: mask
+      character(len=:), allocatable :: r
+      if (mask) then
+         r = tsource
+      else
+         r = fsource
+      end if
+   end function str_merge
+
    pure function case_selected(label, filter) result(sel)
       !! True iff `label` contains any comma-separated item of `filter`.
       character(len=*), intent(in) :: label, filter
@@ -640,7 +654,7 @@ contains
          ! EPBL `kv` from both neighbouring centres), so `surface_flux%runoff` must be seam-exchanged.
          ! `runoff_river` reuses the basin points (both sides of every x / y seam); the fold twin adds
          ! points on the periodic west/east wrap, (2,12) and (29,10) (within `nghost` of the wrap) (see `write_runoff_files`).
-         nml = case_nml(merge("island_basin", "tripolar    ", label == "runoff_river"), scheme, px, py)// &
+         nml = case_nml(str_merge("island_basin", "tripolar    ", label == "runoff_river"), scheme, px, py)// &
                "[ocean.thermo]"//NL// &
                "enable_thermodynamics = true"//NL// &
                "[ocean.forcing]"//NL// &
@@ -652,9 +666,9 @@ contains
                "[ocean.dataovr]"//NL// &
                "enable = true"//NL// &
                'time_mode = "static"'//NL// &
-               'lrunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
+               'lrunoff_file = "'//str_merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
                'lrunoff_var = "lrunoff"'//NL// &
-               'frunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
+               'frunoff_file = "'//str_merge(RUNOFF_BASIN, RUNOFF_FOLD_W, label == "runoff_river")//'"'//NL// &
                'frunoff_var = "frunoff"'//NL
          return
       end if
@@ -665,7 +679,7 @@ contains
          ! across the tripolar fold (columns that mirror each other, one liquid, one frozen), so the
          ! reader's per-rank windows, `q_fus_rof`, the seam-exchanged `fw_net` snapshot, the layer
          ! growth and the console mass source all cross a seam.
-         nml = case_nml(merge("island_basin", "tripolar    ", label == "runoff_mass"), scheme, px, py)// &
+         nml = case_nml(str_merge("island_basin", "tripolar    ", label == "runoff_mass"), scheme, px, py)// &
                "[ocean.thermo]"//NL// &
                "enable_thermodynamics = true"//NL// &
                "[ocean.forcing]"//NL// &
@@ -674,9 +688,9 @@ contains
                "[ocean.dataovr]"//NL// &
                "enable = true"//NL// &
                'time_mode = "static"'//NL// &
-               'lrunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
+               'lrunoff_file = "'//str_merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
                'lrunoff_var = "lrunoff"'//NL// &
-               'frunoff_file = "'//merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
+               'frunoff_file = "'//str_merge(RUNOFF_BASIN, RUNOFF_FOLD, label == "runoff_mass")//'"'//NL// &
                'frunoff_var = "frunoff"'//NL
          return
       end if
@@ -2293,7 +2307,7 @@ contains
                "wind_stress_x = "//trim(wind_s)//NL// &
                "wind_stress_y = "//trim(wind_y_s)//NL// &
                "[vcoord]"//NL// &
-               'vcoord_type = "'//trim(merge("eulerian_z", "sigma     ", label == "eulz_tripolar"))//'"'//NL// &
+               'vcoord_type = "'//trim(str_merge("eulerian_z", "sigma     ", label == "eulz_tripolar"))//'"'//NL// &
                "[ocean.topo]"//NL// &
                'topo_config = "double_drake"'//NL// &
                "max_depth = 1000.0"//NL// &
@@ -2355,7 +2369,7 @@ contains
                "rad_earth = 6.371e6"//NL// &
                'coriolis_scheme = "planetary"'//NL// &
                "[vcoord]"//NL// &
-               'vcoord_type = "'//trim(merge("zstar     ", merge("eulerian_z", "sigma     ", label == "eulz_epbl_mle"), &
+               'vcoord_type = "'//trim(str_merge("zstar     ", str_merge("eulerian_z", "sigma     ", label == "eulz_epbl_mle"), &
                                              label == "diabatic_end"))//'"'//NL// &
                "[ocean.eos]"//NL// &
                'eos = "wright"'//NL// &
@@ -2732,7 +2746,7 @@ contains
                "evp_sub_steps = 30"//NL// &
                "cfl_trunc = 0.01"//NL// &
                "project_ci = true"//NL// &
-               "transport = "//merge("true ", "false", label == "sea_ice_transport")//NL// &
+               "transport = "//str_merge("true ", "false", label == "sea_ice_transport")//NL// &
                "adv_substeps = 2"//NL// &
                "[ocean.ice_ic]"//NL// &
                'conc_config = "uniform"'//NL// &
@@ -2843,7 +2857,7 @@ contains
                "dt_fixed = 900.0"//NL// &
                'start_date = "2000-06-21"'//NL// &
                "[nonhydrostatic]"//NL// &
-               "nz_layers = "//merge("10", "4 ", &
+               "nz_layers = "//str_merge("10", "4 ", &
                                      index(label, "bulk_flux_bl") == 1 .or. label == "fw_mass_thin")//NL// &
                "[ocean.bt]"//NL// &
                "auto_n_inner = true"//NL// &
@@ -2869,7 +2883,7 @@ contains
          nml = nml// &
                "[ocean.forcing]"//NL// &
                "enable_components = true"//NL// &
-               trim(merge('freshwater = "virtual"'//NL, repeat(" ", 23), &
+               trim(str_merge('freshwater = "virtual"'//NL, repeat(" ", 23), &
                           label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw"))// &
                fw_mass_keys(label)// &
                "[ocean.bulk_flux]"//NL// &
@@ -2990,7 +3004,7 @@ contains
                   'vcoord_type = "sigma"'//NL// &
                   "[ocean.topo]"//NL// &
                   'topo_config = "double_drake"'//NL// &
-                  "max_depth = "//trim(merge("100.0 ", "1000.0", label == "bulk_flux_bl_fold"))//NL// &
+                  "max_depth = "//trim(str_merge("100.0 ", "1000.0", label == "bulk_flux_bl_fold"))//NL// &
                   "slope_scale = 0.2"//NL// &
                   "[ocean.bc]"//NL// &
                   'west = "periodic"'//NL// &
@@ -3625,7 +3639,7 @@ contains
          ! pseudo-salt tracer runs the mass step's pseudo-salt mirror.  Both
          ! cases are in the checkpoint/resume leg.
          fw = 'freshwater = "mass"'//NL//'volume_compensation = "'// &
-              trim(merge("uniform_open_ocean", "none              ", label == "cavity_mass_comp"))//'"'//NL
+              trim(str_merge("uniform_open_ocean", "none              ", label == "cavity_mass_comp"))//'"'//NL
          pst = "[ocean.tracers]"//NL// &
                "enable_pseudo_salt = true"//NL
       end if
@@ -4196,7 +4210,7 @@ contains
          tot = [nbad, merge(0, 1, ok)]
          call allreduce(comm, tot, op=MPI_SUM)
          write (tag, '(4a,i0,a)') label, "/", scheme, " negative control, skip bit ", bit, &
-            merge(" (y-only split)", "               ", is > nskip)
+            str_merge(" (y-only split)", "               ", is > nskip)
          if (tot(1) + tot(2) == 0) then
             if (rank == 0) write (*, '(2a)') "FAIL ", trim(tag)//": the run with the exchange skipped is IDENTICAL (not detected)"
             n_fail = n_fail + 1
@@ -4732,7 +4746,7 @@ contains
       if (rank == 0) then
          if (sum(glob) == 0) then
             write (*, '(3a,i0,2a)') "case ", tag, " write/resume: IDENTICAL (", &
-               straight%n, " fields, ", merge("owned cells vs the one-rank reference)", &
+               straight%n, " fields, ", str_merge("owned cells vs the one-rank reference)", &
                                               "ghosts included                      )", present(ref))
          else
             write (*, '(3a,i0,a,i0)') "FAIL ", tag, " write/resume: mismatches=", glob(1), &
@@ -6200,7 +6214,7 @@ contains
                   "nx = 26"//NL// &
                   "ny = 18"//NL// &
                   "nghost = 3"//NL// &
-                  trim(merge("dx = 1.0"//NL//"dy = 1.0"//NL//repeat(" ", 8), "dx = 20000.0"//NL//"dy = 20000.0"//NL, &
+                  trim(str_merge("dx = 1.0"//NL//"dy = 1.0"//NL//repeat(" ", 8), "dx = 20000.0"//NL//"dy = 20000.0"//NL, &
                              index(KNOBS(ik), '"spherical"') > 0))// &
                   "[time]"//NL// &
                   "t_end = 86400.0"//NL// &

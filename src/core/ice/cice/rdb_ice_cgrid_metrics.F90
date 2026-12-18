@@ -307,7 +307,19 @@ contains
 
    subroutine ice_cgrid_metrics_enter_data(this)
       !! Map every component array to the device (`copyin`).
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_cgrid_metrics_t), intent(inout) :: this
+      select type (this)
+      type is (ice_cgrid_metrics_t)
+         call ice_cgrid_metrics_enter_data_impl(this)
+      end select
+   end subroutine ice_cgrid_metrics_enter_data
+
+   subroutine ice_cgrid_metrics_enter_data_impl(this)
+      !! Non-polymorphic body of `ice_cgrid_metrics_enter_data`.
+      type(ice_cgrid_metrics_t), intent(inout) :: this
       !$acc enter data copyin(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
       !$acc enter data copyin(this%uarea, this%earea, this%narea, this%earear, this%narear)
       !$acc enter data copyin(this%HTE, this%HTN)
@@ -315,10 +327,22 @@ contains
       !$acc enter data copyin(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
       !$acc enter data copyin(this%epm, this%npm, this%uvm)
       this%mapped = .true.
-   end subroutine ice_cgrid_metrics_enter_data
+   end subroutine ice_cgrid_metrics_enter_data_impl
 
    subroutine ice_cgrid_metrics_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(ice_cgrid_metrics_t), intent(inout) :: this
+      select type (this)
+      type is (ice_cgrid_metrics_t)
+         call ice_cgrid_metrics_exit_data_impl(this)
+      end select
+   end subroutine ice_cgrid_metrics_exit_data
+
+   subroutine ice_cgrid_metrics_exit_data_impl(this)
+      !! Non-polymorphic body of `ice_cgrid_metrics_exit_data`.
+      type(ice_cgrid_metrics_t), intent(inout) :: this
       !$acc exit data delete(this%dxE, this%dyE, this%dxN, this%dyN, this%dxU, this%dyU)
       !$acc exit data delete(this%uarea, this%earea, this%narea, this%earear, this%narear)
       !$acc exit data delete(this%HTE, this%HTN)
@@ -326,7 +350,7 @@ contains
       !$acc exit data delete(this%ratiodxN, this%ratiodxNr, this%ratiodyE, this%ratiodyEr)
       !$acc exit data delete(this%epm, this%npm, this%uvm)
       this%mapped = .false.
-   end subroutine ice_cgrid_metrics_exit_data
+   end subroutine ice_cgrid_metrics_exit_data_impl
 
    subroutine ice_halo_faces(grid, bc, u, v, device_resident, negate)
       !! One seam refresh of the ice face pair `(u, v)` = `(u_ice, v_ice)`: duplicate -> exchange -> wrap

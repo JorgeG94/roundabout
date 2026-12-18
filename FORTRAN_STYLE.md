@@ -484,8 +484,13 @@ end do
 - **Never wrap a `do concurrent` kernel in `associate` over a derived-type
   component.** Under `-qopenmp`, ifx 2025/2026 reads such a name as zero
   inside the loop body (it once deleted the whole Coriolis term), and NVHPC
-  has a sibling failure with `!$omp target`. Spell the component out, or pass
-  it to an explicit-shape `*_impl` dummy.
+  has a sibling failure with `!$omp target`. Pass the component to an
+  explicit-shape `*_impl` dummy. A raw `metrics%f_corner(i, j)` in the loop is
+  correct but slow on ifx offload (per-launch cost grows with the parent's
+  mapped components), and crashes AMD flang.
+- This is a compiler-bug workaround, not a style preference: once ifx reads
+  `associate` names correctly, `associate` is the form to return to. The
+  conditions and measurements are in `docs/codebase/GOTCHAS.md`.
 
 ```fortran
 ! Bad - ifx reads f_corner as 0 inside the loop
@@ -495,10 +500,18 @@ associate (f => metrics%f_corner)
    end do
 end associate
 
-! Good
-do concurrent (j = 2:ny, i = 2:nx)
-   q(i, j) = metrics%f_corner(i, j)*...
-end do
+! Good - flat impl with explicit-shape dummies
+call q_impl(nx, ny, metrics%f_corner, q)
+...
+pure subroutine q_impl(nx, ny, f_corner, q)
+   integer, intent(in) :: nx, ny
+   real(wp), intent(in) :: f_corner(nx + 1, ny + 1)
+   real(wp), intent(inout) :: q(nx + 1, ny + 1)
+   integer :: i, j
+   do concurrent (j = 2:ny, i = 2:nx)
+      q(i, j) = f_corner(i, j)*...
+   end do
+end subroutine q_impl
 ```
 
 ### Documentation

@@ -115,7 +115,7 @@ contains
       type(ocean_vertical_advection_t), intent(in) :: this
       type(multilayer_state_t), intent(inout) :: ms
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       logical :: enforce_bed
 
       nx = grid%nx_total
@@ -123,16 +123,28 @@ contains
       nz = ms%nz_ml
       enforce_bed = this%enforce_bed_bc
 
+      call vadv_w_impl(nx, ny, nz, enforce_bed, ms%flux_h_layer, ms%w_interface)
+   end subroutine compute_w_from_continuity
+
+   pure subroutine vadv_w_impl(nx, ny, nz, enforce_bed, flux_h_layer, w_interface)
+      !! Flat explicit-shape impl of `compute_w_from_continuity` (ifx re-maps a parent object on
+      !! every launch of a loop indexing its components).
+      integer, intent(in) :: nx, ny, nz
+      logical, intent(in) :: enforce_bed
+      real(wp), intent(in) :: flux_h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: w_interface(nx, ny, nz + 1)
+      integer :: i, j, k
+
       do concurrent(j=1:ny, i=1:nx)
          if (enforce_bed) then
-            ms%w_interface(i, j, 1) = 0.0_wp
+            w_interface(i, j, 1) = 0.0_wp
          end if
          do k = 1, nz
-            ms%w_interface(i, j, k + 1) = ms%w_interface(i, j, k) - &
-                                          ms%flux_h_layer(i, j, k)
+            w_interface(i, j, k + 1) = w_interface(i, j, k) - &
+                                       flux_h_layer(i, j, k)
          end do
       end do
-   end subroutine compute_w_from_continuity
+   end subroutine vadv_w_impl
 
    subroutine tracer_advect_vertical(grid, this, ms, dt, active)
       !! First-order upwind-in-z vertical advection of every registered tracer, then `h_layer` is

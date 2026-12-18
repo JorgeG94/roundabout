@@ -131,22 +131,46 @@ contains
 
    subroutine recon_enter_data(this)
       !! Map the component arrays once (`copyin`: the host zeros).
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_recon_t), intent(inout) :: this
+      select type (this)
+      type is (remap_recon_t)
+         call recon_enter_data_impl(this)
+      end select
+   end subroutine recon_enter_data
+
+   subroutine recon_enter_data_impl(this)
+      !! Non-polymorphic body of `recon_enter_data`.
+      type(remap_recon_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%mmask, this%tmask)
       !$acc enter data copyin(this%mc, this%mx, this%my)
       !$acc enter data copyin(this%tc, this%tx, this%ty)
       this%mapped = .true.
-   end subroutine recon_enter_data
+   end subroutine recon_enter_data_impl
 
    subroutine recon_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(remap_recon_t), intent(inout) :: this
+      select type (this)
+      type is (remap_recon_t)
+         call recon_exit_data_impl(this)
+      end select
+   end subroutine recon_exit_data
+
+   subroutine recon_exit_data_impl(this)
+      !! Non-polymorphic body of `recon_exit_data`.
+      type(remap_recon_t), intent(inout) :: this
       if (.not. this%mapped) return
       !$acc exit data delete(this%mmask, this%tmask)
       !$acc exit data delete(this%mc, this%mx, this%my)
       !$acc exit data delete(this%tc, this%tx, this%ty)
       this%mapped = .false.
-   end subroutine recon_exit_data
+   end subroutine recon_exit_data_impl
 
    subroutine recon_destroy(this)
       class(remap_recon_t), intent(inout) :: this

@@ -756,7 +756,12 @@ contains
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
       character(len=8) :: rs
+      character(len=:), allocatable :: df_line
       write (rs, '(i0)') ratio
+      ! Not merge(): ifx 2026.1/2026.2 -fopenmp-targets=spir64 ICEs (#5623) on a
+      ! character merge() with a concatenated argument.
+      df_line = ""
+      if (.not. dfirst) df_line = "diabatic_first = false"//NL
       nml = "[sim]"//NL// &
             'sim_type = "ocean"'//NL// &
             "[grid]"//NL// &
@@ -791,7 +796,7 @@ contains
             "hmix_fixed = 20.0"//NL// &
             "dt_therm_ratio = 4"//NL// &
             "dt_tracer_advect_ratio = "//trim(rs)//NL// &
-            trim(merge("                       ", "diabatic_first = false"//NL, dfirst))// &
+            df_line// &
             "[vcoord]"//NL// &
             'vcoord_type = "sigma"'//NL// &
             "[ocean.bt]"//NL// &

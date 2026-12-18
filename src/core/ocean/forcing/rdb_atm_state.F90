@@ -195,7 +195,19 @@ contains
    ! ======================================================================
 
    subroutine atm_state_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(atm_state_t), intent(inout) :: this
+      select type (this)
+      type is (atm_state_t)
+         call atm_state_enter_data_impl(this)
+      end select
+   end subroutine atm_state_enter_data
+
+   subroutine atm_state_enter_data_impl(this)
+      !! Non-polymorphic body of `atm_state_enter_data`.
+      type(atm_state_t), intent(inout) :: this
       if (.not. this%enable) return
       !$acc enter data copyin(this%tas, this%huss, this%uas, this%vas, this%psl)
       !$acc enter data copyin(this%rlds, this%prra, this%prsn, this%rsds)
@@ -205,10 +217,22 @@ contains
       call this%wb%enter_data()
       call this%wc%enter_data()
       this%on_device = .true.
-   end subroutine atm_state_enter_data
+   end subroutine atm_state_enter_data_impl
 
    subroutine atm_state_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(atm_state_t), intent(inout) :: this
+      select type (this)
+      type is (atm_state_t)
+         call atm_state_exit_data_impl(this)
+      end select
+   end subroutine atm_state_exit_data
+
+   subroutine atm_state_exit_data_impl(this)
+      !! Non-polymorphic body of `atm_state_exit_data`.
+      type(atm_state_t), intent(inout) :: this
       if (.not. this%enable) return
       call this%wb%exit_data()
       call this%wc%exit_data()
@@ -218,7 +242,7 @@ contains
       !$acc exit data delete(this%rsds_rec, this%cosz, this%cosz_mean)
       !$acc exit data delete(this%rsds_alt, this%rsds_step)
       this%on_device = .false.
-   end subroutine atm_state_exit_data
+   end subroutine atm_state_exit_data_impl
 
    pure function atm_state_bytes(this) result(nbytes)
       !! Device-resident footprint: the nine field arrays, both window

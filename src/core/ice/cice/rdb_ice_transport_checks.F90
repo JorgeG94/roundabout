@@ -142,24 +142,48 @@ contains
    end subroutine check_ws_init
 
    subroutine check_ws_enter_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(transport_check_workspace_t), intent(inout) :: this
+      select type (this)
+      type is (transport_check_workspace_t)
+         call check_ws_enter_data_impl(this)
+      end select
+   end subroutine check_ws_enter_data
+
+   subroutine check_ws_enter_data_impl(this)
+      !! Non-polymorphic body of `check_ws_enter_data`.
+      type(transport_check_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%rows, this%tot)
       if (this%has_bounds) then
          !$acc enter data copyin(this%tmin, this%tmax)
       end if
       this%mapped = .true.
-   end subroutine check_ws_enter_data
+   end subroutine check_ws_enter_data_impl
 
    subroutine check_ws_exit_data(this)
+      !! Delegates to a non-polymorphic impl so the map parent is the object
+      !! itself, not the `class` descriptor box (ifx keeps that stack box
+      !! mapped, and a later object there fails with "explicit extension").
       class(transport_check_workspace_t), intent(inout) :: this
+      select type (this)
+      type is (transport_check_workspace_t)
+         call check_ws_exit_data_impl(this)
+      end select
+   end subroutine check_ws_exit_data
+
+   subroutine check_ws_exit_data_impl(this)
+      !! Non-polymorphic body of `check_ws_exit_data`.
+      type(transport_check_workspace_t), intent(inout) :: this
       if (.not. this%mapped) return
       if (this%has_bounds) then
          !$acc exit data delete(this%tmin, this%tmax)
       end if
       !$acc exit data delete(this%rows, this%tot)
       this%mapped = .false.
-   end subroutine check_ws_exit_data
+   end subroutine check_ws_exit_data_impl
 
    pure function check_ws_bytes(this) result(b)
       !! Bytes of the scratch (host copy; the device mirror is the same size).

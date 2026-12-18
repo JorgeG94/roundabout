@@ -609,9 +609,7 @@ contains
       type(continuity_t), intent(inout) :: this
       type(barotropic_state_t), intent(inout) :: bs
 
-      integer :: i, j, nx, ny
-      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, v, h_face
-      real(wp) :: hm2, hm1, h0, hp1, hp2
+      integer :: nx, ny, nzf
       logical :: do_pos
       real(wp) :: h_min_pos
 
@@ -619,6 +617,34 @@ contains
       ny = grid%ny_total
       do_pos = this%use_ppm_limit_pos
       h_min_pos = this%h_min
+
+      ! The PPM edge buffers are sized `nz_ml` (or 1); only layer 1 is used here.
+      nzf = size(this%h_face_left_x%data, 3)
+      call cfb_fluxes_impl(nx, ny, nzf, do_pos, h_min_pos, bs%h, metrics%wet_T, bs%u_face_x, bs%v_face_y, &
+                           metrics%dy_cu, metrics%dx_cv, metrics%iareaT, this%h_face_left_x%data, &
+                           this%h_face_right_x%data, this%h_face_left_y%data, this%h_face_right_y%data, &
+                           bs%mass_flux_x, bs%mass_flux_y, bs%flux_h)
+   end subroutine continuity_compute_fluxes_barotropic
+
+   pure subroutine cfb_fluxes_impl(nx, ny, nzf, do_pos, h_min_pos, h, wet_T, u_face_x, v_face_y, dy_cu, &
+                                   dx_cv, iareaT, h_face_left_x, h_face_right_x, h_face_left_y, &
+                                   h_face_right_y, mass_flux_x, mass_flux_y, flux_h)
+      !! Flat explicit-shape impl of `continuity_compute_fluxes_barotropic`: indexing
+      !! `bs%`/`this%`/`metrics%` in the loops made ifx re-map the parents every
+      !! launch.  `nzf` is the edge buffers' layer count; layer 1 is written.
+      integer, intent(in) :: nx, ny, nzf
+      logical, intent(in) :: do_pos
+      real(wp), intent(in) :: h_min_pos
+      real(wp), intent(in) :: h(nx, ny), wet_T(nx, ny), iareaT(nx, ny)
+      real(wp), intent(in) :: u_face_x(nx + 1, ny), v_face_y(nx, ny + 1)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1)
+      real(wp), intent(inout) :: h_face_left_x(nx + 1, ny, nzf), h_face_right_x(nx + 1, ny, nzf)
+      real(wp), intent(inout) :: h_face_left_y(nx, ny + 1, nzf), h_face_right_y(nx, ny + 1, nzf)
+      real(wp), intent(inout) :: mass_flux_x(nx + 1, ny), mass_flux_y(nx, ny + 1)
+      real(wp), intent(inout) :: flux_h(nx, ny)
+      integer :: i, j
+      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, v, h_face
+      real(wp) :: hm2, hm1, h0, hp1, hp2
 
       ! ============================================================
       ! X-DIRECTION reconstruction (5-point stencil per cell)
@@ -629,23 +655,23 @@ contains
                hm2, hm1, h0, hp1, hp2)
          ! Mirror-h: replace a LAND neighbour's held floor-h with the
          ! local cell's so the parabola sees a reflected coast (C2).
-         h0 = bs%h(i, j)
-         hm1 = ppm_mirror_h(bs%h(i - 1, j), h0, metrics%wet_T(i - 1, j))
-         hp1 = ppm_mirror_h(bs%h(i + 1, j), h0, metrics%wet_T(i + 1, j))
-         hm2 = ppm_mirror_h(bs%h(i - 2, j), hm1, metrics%wet_T(i - 2, j))
-         hp2 = ppm_mirror_h(bs%h(i + 2, j), hp1, metrics%wet_T(i + 2, j))
+         h0 = h(i, j)
+         hm1 = ppm_mirror_h(h(i - 1, j), h0, wet_T(i - 1, j))
+         hp1 = ppm_mirror_h(h(i + 1, j), h0, wet_T(i + 1, j))
+         hm2 = ppm_mirror_h(h(i - 2, j), hm1, wet_T(i - 2, j))
+         hp2 = ppm_mirror_h(h(i + 2, j), hp1, wet_T(i + 2, j))
          call ppm_limited_slope(hm2, hm1, h0, dh_m1)
          call ppm_limited_slope(hm1, h0, hp1, dh_0)
          call ppm_limited_slope(h0, hp1, hp2, dh_p1)
          ! Slope-flatten: zero the centre slope if the 3-cell stencil
          ! touches land (as MOM6 does); bit-identical for all-wet (×1).
-         dh_0 = dh_0*metrics%wet_T(i - 1, j)*metrics%wet_T(i, j)*metrics%wet_T(i + 1, j)
+         dh_0 = dh_0*wet_T(i - 1, j)*wet_T(i, j)*wet_T(i + 1, j)
          h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
          h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
          call ppm_cell_limiter(h0, h_left, h_right)
          if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         this%h_face_right_x%data(i, j, 1) = h_left
-         this%h_face_left_x%data(i + 1, j, 1) = h_right
+         h_face_right_x(i, j, 1) = h_left
+         h_face_left_x(i + 1, j, 1) = h_right
       end do
       ! Boundary cells (i = 1, 2, nx-1, nx): 1st-order — h_face_*
       ! at the four border faces (1, 2, nx, nx+1) just take the
@@ -653,38 +679,38 @@ contains
       ! walls (mass_flux forced to 0); face 2 and face nx use a
       ! one-sided downwind reconstruction equivalent to 1st-order.
       do concurrent(j=1:ny)
-         this%h_face_left_x%data(1, j, 1) = bs%h(1, j)
-         this%h_face_right_x%data(1, j, 1) = bs%h(1, j)
-         this%h_face_left_x%data(2, j, 1) = bs%h(1, j)
-         this%h_face_right_x%data(2, j, 1) = bs%h(2, j)
+         h_face_left_x(1, j, 1) = h(1, j)
+         h_face_right_x(1, j, 1) = h(1, j)
+         h_face_left_x(2, j, 1) = h(1, j)
+         h_face_right_x(2, j, 1) = h(2, j)
          ! Face 3: cell 2's right edge (h_face_left at face 3) falls
          ! back to 1st order — its 5-point PPM stencil needs cell 0.
          ! Same for cell 2's left-edge contribution at face 3
          ! (h_face_right at face 3).
-         this%h_face_left_x%data(3, j, 1) = bs%h(2, j)
-         this%h_face_right_x%data(3, j, 1) = bs%h(2, j)
+         h_face_left_x(3, j, 1) = h(2, j)
+         h_face_right_x(3, j, 1) = h(2, j)
          ! Face nx-1: mirror of face 3.
-         this%h_face_right_x%data(nx - 1, j, 1) = bs%h(nx - 1, j)
-         this%h_face_left_x%data(nx, j, 1) = bs%h(nx - 1, j)
-         this%h_face_right_x%data(nx, j, 1) = bs%h(nx, j)
-         this%h_face_left_x%data(nx + 1, j, 1) = bs%h(nx, j)
-         this%h_face_right_x%data(nx + 1, j, 1) = bs%h(nx, j)
+         h_face_right_x(nx - 1, j, 1) = h(nx - 1, j)
+         h_face_left_x(nx, j, 1) = h(nx - 1, j)
+         h_face_right_x(nx, j, 1) = h(nx, j)
+         h_face_left_x(nx + 1, j, 1) = h(nx, j)
+         h_face_right_x(nx + 1, j, 1) = h(nx, j)
       end do
 
       ! X-direction face transport (upwind pick from h_face_left/right_x).
       ! uh = u·h_face·dy_cu(i,j) [m³/s] — face-width-weighted (design §2).
       do concurrent(j=1:ny, i=2:nx) local(u, h_face)
-         u = bs%u_face_x(i, j)
+         u = u_face_x(i, j)
          if (u >= 0.0_wp) then
-            h_face = this%h_face_left_x%data(i, j, 1)
+            h_face = h_face_left_x(i, j, 1)
          else
-            h_face = this%h_face_right_x%data(i, j, 1)
+            h_face = h_face_right_x(i, j, 1)
          end if
-         bs%mass_flux_x(i, j) = u*h_face*metrics%dy_cu(i, j)
+         mass_flux_x(i, j) = u*h_face*dy_cu(i, j)
       end do
       do concurrent(j=1:ny)
-         bs%mass_flux_x(1, j) = 0.0_wp
-         bs%mass_flux_x(nx + 1, j) = 0.0_wp
+         mass_flux_x(1, j) = 0.0_wp
+         mass_flux_x(nx + 1, j) = 0.0_wp
       end do
 
       ! ============================================================
@@ -693,59 +719,59 @@ contains
       do concurrent(j=3:ny - 2, i=1:nx) &
          local(dh_m1, dh_0, dh_p1, h_left, h_right, &
                hm2, hm1, h0, hp1, hp2)
-         h0 = bs%h(i, j)
-         hm1 = ppm_mirror_h(bs%h(i, j - 1), h0, metrics%wet_T(i, j - 1))
-         hp1 = ppm_mirror_h(bs%h(i, j + 1), h0, metrics%wet_T(i, j + 1))
-         hm2 = ppm_mirror_h(bs%h(i, j - 2), hm1, metrics%wet_T(i, j - 2))
-         hp2 = ppm_mirror_h(bs%h(i, j + 2), hp1, metrics%wet_T(i, j + 2))
+         h0 = h(i, j)
+         hm1 = ppm_mirror_h(h(i, j - 1), h0, wet_T(i, j - 1))
+         hp1 = ppm_mirror_h(h(i, j + 1), h0, wet_T(i, j + 1))
+         hm2 = ppm_mirror_h(h(i, j - 2), hm1, wet_T(i, j - 2))
+         hp2 = ppm_mirror_h(h(i, j + 2), hp1, wet_T(i, j + 2))
          call ppm_limited_slope(hm2, hm1, h0, dh_m1)
          call ppm_limited_slope(hm1, h0, hp1, dh_0)
          call ppm_limited_slope(h0, hp1, hp2, dh_p1)
-         dh_0 = dh_0*metrics%wet_T(i, j - 1)*metrics%wet_T(i, j)*metrics%wet_T(i, j + 1)
+         dh_0 = dh_0*wet_T(i, j - 1)*wet_T(i, j)*wet_T(i, j + 1)
          h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
          h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
          call ppm_cell_limiter(h0, h_left, h_right)
          if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         this%h_face_right_y%data(i, j, 1) = h_left
-         this%h_face_left_y%data(i, j + 1, 1) = h_right
+         h_face_right_y(i, j, 1) = h_left
+         h_face_left_y(i, j + 1, 1) = h_right
       end do
       do concurrent(i=1:nx)
-         this%h_face_left_y%data(i, 1, 1) = bs%h(i, 1)
-         this%h_face_right_y%data(i, 1, 1) = bs%h(i, 1)
-         this%h_face_left_y%data(i, 2, 1) = bs%h(i, 1)
-         this%h_face_right_y%data(i, 2, 1) = bs%h(i, 2)
-         this%h_face_left_y%data(i, 3, 1) = bs%h(i, 2)
-         this%h_face_right_y%data(i, 3, 1) = bs%h(i, 2)
-         this%h_face_right_y%data(i, ny - 1, 1) = bs%h(i, ny - 1)
-         this%h_face_left_y%data(i, ny, 1) = bs%h(i, ny - 1)
-         this%h_face_right_y%data(i, ny, 1) = bs%h(i, ny)
-         this%h_face_left_y%data(i, ny + 1, 1) = bs%h(i, ny)
-         this%h_face_right_y%data(i, ny + 1, 1) = bs%h(i, ny)
+         h_face_left_y(i, 1, 1) = h(i, 1)
+         h_face_right_y(i, 1, 1) = h(i, 1)
+         h_face_left_y(i, 2, 1) = h(i, 1)
+         h_face_right_y(i, 2, 1) = h(i, 2)
+         h_face_left_y(i, 3, 1) = h(i, 2)
+         h_face_right_y(i, 3, 1) = h(i, 2)
+         h_face_right_y(i, ny - 1, 1) = h(i, ny - 1)
+         h_face_left_y(i, ny, 1) = h(i, ny - 1)
+         h_face_right_y(i, ny, 1) = h(i, ny)
+         h_face_left_y(i, ny + 1, 1) = h(i, ny)
+         h_face_right_y(i, ny + 1, 1) = h(i, ny)
       end do
 
       do concurrent(j=2:ny, i=1:nx) local(v, h_face)
-         v = bs%v_face_y(i, j)
+         v = v_face_y(i, j)
          if (v >= 0.0_wp) then
-            h_face = this%h_face_left_y%data(i, j, 1)
+            h_face = h_face_left_y(i, j, 1)
          else
-            h_face = this%h_face_right_y%data(i, j, 1)
+            h_face = h_face_right_y(i, j, 1)
          end if
-         bs%mass_flux_y(i, j) = v*h_face*metrics%dx_cv(i, j)
+         mass_flux_y(i, j) = v*h_face*dx_cv(i, j)
       end do
       do concurrent(i=1:nx)
-         bs%mass_flux_y(i, 1) = 0.0_wp
-         bs%mass_flux_y(i, ny + 1) = 0.0_wp
+         mass_flux_y(i, 1) = 0.0_wp
+         mass_flux_y(i, ny + 1) = 0.0_wp
       end do
 
       ! ============================================================
       ! Cell-centred flux divergence (transport divergence · iareaT)
       ! ============================================================
       do concurrent(j=1:ny, i=1:nx)
-         bs%flux_h(i, j) = &
-            ((bs%mass_flux_x(i + 1, j) - bs%mass_flux_x(i, j)) + &
-             (bs%mass_flux_y(i, j + 1) - bs%mass_flux_y(i, j)))*metrics%iareaT(i, j)
+         flux_h(i, j) = &
+            ((mass_flux_x(i + 1, j) - mass_flux_x(i, j)) + &
+             (mass_flux_y(i, j + 1) - mass_flux_y(i, j)))*iareaT(i, j)
       end do
-   end subroutine continuity_compute_fluxes_barotropic
+   end subroutine cfb_fluxes_impl
 
    pure subroutine continuity_apply_fluxes_barotropic(bs, dt)
       !! Forward-Euler step: h <- h - dt * flux_h.  The full
@@ -755,15 +781,27 @@ contains
       !! Gaussian-hump, and mass-conservation tests.
       type(barotropic_state_t), intent(inout) :: bs
       real(wp), intent(in) :: dt
-      integer :: i, j, nx, ny
+      integer :: nx, ny
 
       nx = size(bs%h, 1)
       ny = size(bs%h, 2)
 
-      do concurrent(j=1:ny, i=1:nx)
-         bs%h(i, j) = bs%h(i, j) - dt*bs%flux_h(i, j)
-      end do
+      call cab_apply_impl(nx, ny, dt, bs%h, bs%flux_h)
    end subroutine continuity_apply_fluxes_barotropic
+
+   pure subroutine cab_apply_impl(nx, ny, dt, h, flux_h)
+      !! Flat explicit-shape impl of `continuity_apply_fluxes_barotropic`:
+      !! indexing `bs%` in the loop made ifx re-map the parent every launch.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: flux_h(nx, ny)
+      real(wp), intent(inout) :: h(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         h(i, j) = h(i, j) - dt*flux_h(i, j)
+      end do
+   end subroutine cab_apply_impl
 
    pure subroutine continuity_compute_fluxes(grid, metrics, this, ms)
       !! **Test-only** (no production caller): unsplit reference path, the
@@ -779,9 +817,7 @@ contains
       type(continuity_t), intent(inout) :: this
       type(multilayer_state_t), intent(inout) :: ms
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, v, h_face
-      real(wp) :: hm2, hm1, h0, hp1, hp2
+      integer :: nx, ny, nz
       logical :: do_pos
       real(wp) :: h_min_pos
 
@@ -791,180 +827,219 @@ contains
       do_pos = this%use_ppm_limit_pos
       h_min_pos = this%h_min
 
-      ! ============================================================
-      ! X-DIRECTION reconstruction (5-point stencil per cell)
-      ! ============================================================
-      do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
-         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
-         ! Mirror-h at land neighbours (C2); bit-identical for all-wet.
-         h0 = ms%h_layer(i, j, k)
-         hm1 = ppm_mirror_h(ms%h_layer(i - 1, j, k), h0, metrics%wet_T(i - 1, j))
-         hp1 = ppm_mirror_h(ms%h_layer(i + 1, j, k), h0, metrics%wet_T(i + 1, j))
-         hm2 = ppm_mirror_h(ms%h_layer(i - 2, j, k), hm1, metrics%wet_T(i - 2, j))
-         hp2 = ppm_mirror_h(ms%h_layer(i + 2, j, k), hp1, metrics%wet_T(i + 2, j))
-         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
-         call ppm_limited_slope(hm1, h0, hp1, dh_0)
-         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
-         dh_0 = dh_0*metrics%wet_T(i - 1, j)*metrics%wet_T(i, j)*metrics%wet_T(i + 1, j)
-         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
-         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
-         call ppm_cell_limiter(h0, h_left, h_right)
-         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         this%h_face_right_x%data(i, j, k) = h_left
-         this%h_face_left_x%data(i + 1, j, k) = h_right
-      end do
-      ! Boundary cells: 1st-order fallback
-      do concurrent(k=1:nz, j=1:ny)
-         this%h_face_left_x%data(1, j, k) = ms%h_layer(1, j, k)
-         this%h_face_right_x%data(1, j, k) = ms%h_layer(1, j, k)
-         this%h_face_left_x%data(2, j, k) = ms%h_layer(1, j, k)
-         this%h_face_right_x%data(2, j, k) = ms%h_layer(2, j, k)
-         ! Face 3: cell 2's right edge falls back to 1st order (its
-         ! 5-point stencil needs cell 0); cell 3's left edge is set
-         ! by the interior loop above.
-         this%h_face_left_x%data(3, j, k) = ms%h_layer(2, j, k)
-         this%h_face_right_x%data(3, j, k) = ms%h_layer(2, j, k)
-         ! Face nx-1: mirror of face 3.  Cell nx-1's left edge falls
-         ! back to 1st order; cell nx-2's right edge came from the
-         ! interior loop.
-         this%h_face_right_x%data(nx - 1, j, k) = ms%h_layer(nx - 1, j, k)
-         this%h_face_left_x%data(nx, j, k) = ms%h_layer(nx - 1, j, k)
-         this%h_face_right_x%data(nx, j, k) = ms%h_layer(nx, j, k)
-         this%h_face_left_x%data(nx + 1, j, k) = ms%h_layer(nx, j, k)
-         this%h_face_right_x%data(nx + 1, j, k) = ms%h_layer(nx, j, k)
-      end do
-
-      ! X-direction face transport (upwind pick) — width-weighted dy_cu
-      do concurrent(k=1:nz, j=1:ny, i=2:nx) local(u, h_face)
-         u = ms%u_face_x_layer(i, j, k)
-         if (u >= 0.0_wp) then
-            h_face = this%h_face_left_x%data(i, j, k)
-         else
-            h_face = this%h_face_right_x%data(i, j, k)
-         end if
-         ms%mass_flux_x_layer(i, j, k) = u*h_face*metrics%dy_cu(i, j)
-      end do
-      do concurrent(k=1:nz, j=1:ny)
-         ms%mass_flux_x_layer(1, j, k) = 0.0_wp
-         ms%mass_flux_x_layer(nx + 1, j, k) = 0.0_wp
-      end do
-      ! Physical wall zeroing — see `continuity_zonal_flux` for the
-      ! full rationale.  Must mirror the split form's wall closure or
-      ! `test_split_zonal_only_matches_unsplit` breaks.
-      do concurrent(k=1:nz, j=1:ny)
-         ms%mass_flux_x_layer(grid%nghost + 1, j, k) = 0.0_wp
-         ms%mass_flux_x_layer(grid%nghost + grid%nx_phys + 1, j, k) = 0.0_wp
-      end do
+      call ccf_x_impl(nx, ny, nz, grid%nghost, grid%nx_phys, do_pos, h_min_pos, ms%h_layer, metrics%wet_T, &
+                      ms%u_face_x_layer, metrics%dy_cu, this%h_face_left_x%data, this%h_face_right_x%data, &
+                      ms%mass_flux_x_layer)
 
       ! ---- Porous barriers (Adcroft 2013) ----
       ! Narrow layer transport by the face's OPEN-AREA fraction.  Host-side gate:
       ! knob off means no kernel launch, so the path is byte-identical.  Runs
       ! AFTER wall zeroing and BEFORE the barotropic renormalisation, which must
       ! see the narrowed transports.
-      ! Written INLINE, not via `porous_narrow_3d`: passing `ms%mass_flux_*_layer`
-      ! as `intent(inout)` makes nvfortran treat it as escaping and pessimises
-      ! every `do concurrent` here.
       if (metrics%use_porous) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-            ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
-                                            metrics%por_face_area_u(i, j, k)
-         end do
+         call cont_narrow_x_impl(nx, ny, nz, metrics%por_face_area_u, ms%mass_flux_x_layer)
       end if
 
       ! ---- z-level closed faces: see the composition rule on
       ! `ocean_metrics_t%open_v`.  A SEPARATE pass, not composed into
       ! `por_face_area_u`: the two gates are independent and the porous
       ! fraction is refreshed per outer step while this mask is static.
-      ! Inline for the same escaping-array reason as the porous pass.
       if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-            ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
-                                            metrics%open_u(i, j, k)
-         end do
+         call cont_narrow_x_impl(nx, ny, nz, metrics%open_u, ms%mass_flux_x_layer)
       end if
+
+      call ccf_y_impl(nx, ny, nz, grid%nghost, grid%ny_phys, do_pos, h_min_pos, ms%h_layer, metrics%wet_T, &
+                      ms%v_face_y_layer, metrics%dx_cv, this%h_face_left_y%data, this%h_face_right_y%data, &
+                      ms%mass_flux_y_layer)
+
+      ! ---- Porous barriers: see the zonal twin ----
+      if (metrics%use_porous) then
+         call cont_narrow_y_impl(nx, ny, nz, metrics%por_face_area_v, ms%mass_flux_y_layer)
+      end if
+
+      ! ---- z-level closed faces: see the zonal twin ----
+      if (metrics%use_closed_faces) then
+         call cont_narrow_y_impl(nx, ny, nz, metrics%open_v, ms%mass_flux_y_layer)
+      end if
+
+      call ccf_div_impl(nx, ny, nz, ms%mass_flux_x_layer, ms%mass_flux_y_layer, metrics%iareaT, &
+                        ms%flux_h_layer)
+   end subroutine continuity_compute_fluxes
+
+   pure subroutine ccf_x_impl(nx, ny, nz, nghost, nx_phys, do_pos, h_min_pos, h_layer, wet_T, u_face_x_layer, dy_cu, &
+                              h_face_left_x, h_face_right_x, mass_flux_x_layer)
+      !! Flat explicit-shape impl of `continuity_compute_fluxes`: the zonal PPM edges,
+      !! upwind flux and wall zeroing.  Indexing `this%`/`ms%`/`metrics%` in the loops
+      !! made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, nx_phys
+      logical, intent(in) :: do_pos
+      real(wp), intent(in) :: h_min_pos
+      real(wp), intent(in) :: h_layer(nx, ny, nz), wet_T(nx, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz), dy_cu(nx + 1, ny)
+      real(wp), intent(inout) :: h_face_left_x(nx + 1, ny, nz), h_face_right_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: mass_flux_x_layer(nx + 1, ny, nz)
+      integer :: i, j, k
+      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, h_face
+      real(wp) :: hm2, hm1, h0, hp1, hp2
+
+      ! ============================================================
+      ! X-DIRECTION reconstruction (5-point stencil per cell)
+      ! ============================================================
+      do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
+         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
+         ! Mirror-h at land neighbours (C2); bit-identical for all-wet.
+         h0 = h_layer(i, j, k)
+         hm1 = ppm_mirror_h(h_layer(i - 1, j, k), h0, wet_T(i - 1, j))
+         hp1 = ppm_mirror_h(h_layer(i + 1, j, k), h0, wet_T(i + 1, j))
+         hm2 = ppm_mirror_h(h_layer(i - 2, j, k), hm1, wet_T(i - 2, j))
+         hp2 = ppm_mirror_h(h_layer(i + 2, j, k), hp1, wet_T(i + 2, j))
+         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
+         call ppm_limited_slope(hm1, h0, hp1, dh_0)
+         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
+         dh_0 = dh_0*wet_T(i - 1, j)*wet_T(i, j)*wet_T(i + 1, j)
+         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
+         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
+         call ppm_cell_limiter(h0, h_left, h_right)
+         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
+         h_face_right_x(i, j, k) = h_left
+         h_face_left_x(i + 1, j, k) = h_right
+      end do
+      ! Boundary cells: 1st-order fallback
+      do concurrent(k=1:nz, j=1:ny)
+         h_face_left_x(1, j, k) = h_layer(1, j, k)
+         h_face_right_x(1, j, k) = h_layer(1, j, k)
+         h_face_left_x(2, j, k) = h_layer(1, j, k)
+         h_face_right_x(2, j, k) = h_layer(2, j, k)
+         ! Face 3: cell 2's right edge falls back to 1st order (its
+         ! 5-point stencil needs cell 0); cell 3's left edge is set
+         ! by the interior loop above.
+         h_face_left_x(3, j, k) = h_layer(2, j, k)
+         h_face_right_x(3, j, k) = h_layer(2, j, k)
+         ! Face nx-1: mirror of face 3.  Cell nx-1's left edge falls
+         ! back to 1st order; cell nx-2's right edge came from the
+         ! interior loop.
+         h_face_right_x(nx - 1, j, k) = h_layer(nx - 1, j, k)
+         h_face_left_x(nx, j, k) = h_layer(nx - 1, j, k)
+         h_face_right_x(nx, j, k) = h_layer(nx, j, k)
+         h_face_left_x(nx + 1, j, k) = h_layer(nx, j, k)
+         h_face_right_x(nx + 1, j, k) = h_layer(nx, j, k)
+      end do
+
+      ! X-direction face transport (upwind pick) — width-weighted dy_cu
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) local(u, h_face)
+         u = u_face_x_layer(i, j, k)
+         if (u >= 0.0_wp) then
+            h_face = h_face_left_x(i, j, k)
+         else
+            h_face = h_face_right_x(i, j, k)
+         end if
+         mass_flux_x_layer(i, j, k) = u*h_face*dy_cu(i, j)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         mass_flux_x_layer(1, j, k) = 0.0_wp
+         mass_flux_x_layer(nx + 1, j, k) = 0.0_wp
+      end do
+      ! Physical wall zeroing — see `continuity_zonal_flux` for the
+      ! full rationale.  Must mirror the split form's wall closure or
+      ! `test_split_zonal_only_matches_unsplit` breaks.
+      do concurrent(k=1:nz, j=1:ny)
+         mass_flux_x_layer(nghost + 1, j, k) = 0.0_wp
+         mass_flux_x_layer(nghost + nx_phys + 1, j, k) = 0.0_wp
+      end do
+   end subroutine ccf_x_impl
+
+   pure subroutine ccf_y_impl(nx, ny, nz, nghost, ny_phys, do_pos, h_min_pos, h_layer, wet_T, v_face_y_layer, dx_cv, &
+                              h_face_left_y, h_face_right_y, mass_flux_y_layer)
+      !! Flat explicit-shape impl of `continuity_compute_fluxes`: the meridional PPM edges,
+      !! upwind flux and wall zeroing.  Indexing `this%`/`ms%`/`metrics%` in the loops
+      !! made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, ny_phys
+      logical, intent(in) :: do_pos
+      real(wp), intent(in) :: h_min_pos
+      real(wp), intent(in) :: h_layer(nx, ny, nz), wet_T(nx, ny)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz), dx_cv(nx, ny + 1)
+      real(wp), intent(inout) :: h_face_left_y(nx, ny + 1, nz), h_face_right_y(nx, ny + 1, nz)
+      real(wp), intent(inout) :: mass_flux_y_layer(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, v, h_face
+      real(wp) :: hm2, hm1, h0, hp1, hp2
 
       ! ============================================================
       ! Y-DIRECTION reconstruction
       ! ============================================================
       do concurrent(k=1:nz, j=3:ny - 2, i=1:nx) &
          local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
-         h0 = ms%h_layer(i, j, k)
-         hm1 = ppm_mirror_h(ms%h_layer(i, j - 1, k), h0, metrics%wet_T(i, j - 1))
-         hp1 = ppm_mirror_h(ms%h_layer(i, j + 1, k), h0, metrics%wet_T(i, j + 1))
-         hm2 = ppm_mirror_h(ms%h_layer(i, j - 2, k), hm1, metrics%wet_T(i, j - 2))
-         hp2 = ppm_mirror_h(ms%h_layer(i, j + 2, k), hp1, metrics%wet_T(i, j + 2))
+         h0 = h_layer(i, j, k)
+         hm1 = ppm_mirror_h(h_layer(i, j - 1, k), h0, wet_T(i, j - 1))
+         hp1 = ppm_mirror_h(h_layer(i, j + 1, k), h0, wet_T(i, j + 1))
+         hm2 = ppm_mirror_h(h_layer(i, j - 2, k), hm1, wet_T(i, j - 2))
+         hp2 = ppm_mirror_h(h_layer(i, j + 2, k), hp1, wet_T(i, j + 2))
          call ppm_limited_slope(hm2, hm1, h0, dh_m1)
          call ppm_limited_slope(hm1, h0, hp1, dh_0)
          call ppm_limited_slope(h0, hp1, hp2, dh_p1)
-         dh_0 = dh_0*metrics%wet_T(i, j - 1)*metrics%wet_T(i, j)*metrics%wet_T(i, j + 1)
+         dh_0 = dh_0*wet_T(i, j - 1)*wet_T(i, j)*wet_T(i, j + 1)
          h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
          h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
          call ppm_cell_limiter(h0, h_left, h_right)
          if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         this%h_face_right_y%data(i, j, k) = h_left
-         this%h_face_left_y%data(i, j + 1, k) = h_right
+         h_face_right_y(i, j, k) = h_left
+         h_face_left_y(i, j + 1, k) = h_right
       end do
       do concurrent(k=1:nz, i=1:nx)
-         this%h_face_left_y%data(i, 1, k) = ms%h_layer(i, 1, k)
-         this%h_face_right_y%data(i, 1, k) = ms%h_layer(i, 1, k)
-         this%h_face_left_y%data(i, 2, k) = ms%h_layer(i, 1, k)
-         this%h_face_right_y%data(i, 2, k) = ms%h_layer(i, 2, k)
-         this%h_face_left_y%data(i, 3, k) = ms%h_layer(i, 2, k)
-         this%h_face_right_y%data(i, 3, k) = ms%h_layer(i, 2, k)
-         this%h_face_right_y%data(i, ny - 1, k) = ms%h_layer(i, ny - 1, k)
-         this%h_face_left_y%data(i, ny, k) = ms%h_layer(i, ny - 1, k)
-         this%h_face_right_y%data(i, ny, k) = ms%h_layer(i, ny, k)
-         this%h_face_left_y%data(i, ny + 1, k) = ms%h_layer(i, ny, k)
-         this%h_face_right_y%data(i, ny + 1, k) = ms%h_layer(i, ny, k)
+         h_face_left_y(i, 1, k) = h_layer(i, 1, k)
+         h_face_right_y(i, 1, k) = h_layer(i, 1, k)
+         h_face_left_y(i, 2, k) = h_layer(i, 1, k)
+         h_face_right_y(i, 2, k) = h_layer(i, 2, k)
+         h_face_left_y(i, 3, k) = h_layer(i, 2, k)
+         h_face_right_y(i, 3, k) = h_layer(i, 2, k)
+         h_face_right_y(i, ny - 1, k) = h_layer(i, ny - 1, k)
+         h_face_left_y(i, ny, k) = h_layer(i, ny - 1, k)
+         h_face_right_y(i, ny, k) = h_layer(i, ny, k)
+         h_face_left_y(i, ny + 1, k) = h_layer(i, ny, k)
+         h_face_right_y(i, ny + 1, k) = h_layer(i, ny, k)
       end do
 
       do concurrent(k=1:nz, j=2:ny, i=1:nx) local(v, h_face)
-         v = ms%v_face_y_layer(i, j, k)
+         v = v_face_y_layer(i, j, k)
          if (v >= 0.0_wp) then
-            h_face = this%h_face_left_y%data(i, j, k)
+            h_face = h_face_left_y(i, j, k)
          else
-            h_face = this%h_face_right_y%data(i, j, k)
+            h_face = h_face_right_y(i, j, k)
          end if
-         ms%mass_flux_y_layer(i, j, k) = v*h_face*metrics%dx_cv(i, j)
+         mass_flux_y_layer(i, j, k) = v*h_face*dx_cv(i, j)
       end do
       do concurrent(k=1:nz, i=1:nx)
-         ms%mass_flux_y_layer(i, 1, k) = 0.0_wp
-         ms%mass_flux_y_layer(i, ny + 1, k) = 0.0_wp
+         mass_flux_y_layer(i, 1, k) = 0.0_wp
+         mass_flux_y_layer(i, ny + 1, k) = 0.0_wp
       end do
       ! Physical wall zeroing — mirrors split form's
       ! `continuity_meridional_flux`.
       do concurrent(k=1:nz, i=1:nx)
-         ms%mass_flux_y_layer(i, grid%nghost + 1, k) = 0.0_wp
-         ms%mass_flux_y_layer(i, grid%nghost + grid%ny_phys + 1, k) = 0.0_wp
+         mass_flux_y_layer(i, nghost + 1, k) = 0.0_wp
+         mass_flux_y_layer(i, nghost + ny_phys + 1, k) = 0.0_wp
       end do
+   end subroutine ccf_y_impl
 
-      ! ---- Porous barriers: see the zonal twin (incl. why it is inline) ----
-      if (metrics%use_porous) then
-         do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-            ms%mass_flux_y_layer(i, j, k) = ms%mass_flux_y_layer(i, j, k)* &
-                                            metrics%por_face_area_v(i, j, k)
-         end do
-      end if
-
-      ! ---- z-level closed faces: see the zonal twin ----
-      if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-            ms%mass_flux_y_layer(i, j, k) = ms%mass_flux_y_layer(i, j, k)* &
-                                            metrics%open_v(i, j, k)
-         end do
-      end if
+   pure subroutine ccf_div_impl(nx, ny, nz, mass_flux_x_layer, mass_flux_y_layer, iareaT, flux_h_layer)
+      !! Flat explicit-shape impl of `continuity_compute_fluxes`: the per-layer flux
+      !! divergence.  Indexing `ms%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: mass_flux_x_layer(nx + 1, ny, nz), mass_flux_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(inout) :: flux_h_layer(nx, ny, nz)
+      integer :: i, j, k
 
       ! ============================================================
       ! Per-layer flux divergence (transport divergence · iareaT)
       ! ============================================================
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
-         ms%flux_h_layer(i, j, k) = &
-            ((ms%mass_flux_x_layer(i + 1, j, k) - &
-              ms%mass_flux_x_layer(i, j, k)) + &
-             (ms%mass_flux_y_layer(i, j + 1, k) - &
-              ms%mass_flux_y_layer(i, j, k)))*metrics%iareaT(i, j)
+         flux_h_layer(i, j, k) = &
+            ((mass_flux_x_layer(i + 1, j, k) - &
+              mass_flux_x_layer(i, j, k)) + &
+             (mass_flux_y_layer(i, j + 1, k) - &
+              mass_flux_y_layer(i, j, k)))*iareaT(i, j)
       end do
-   end subroutine continuity_compute_fluxes
+   end subroutine ccf_div_impl
 
    pure subroutine continuity_apply_fluxes(ms, dt, h_min)
       !! **Test-only** (no production caller): unsplit apply, paired with
@@ -981,7 +1056,7 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in), optional :: h_min
          !! Minimum-thickness floor (m). 0 or absent ⇒ off ⇒ bit-identical.
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       real(wp) :: h_min_use
 
       h_min_use = 0.0_wp
@@ -991,20 +1066,32 @@ contains
       ny = size(ms%h_layer, 2)
       nz = size(ms%h_layer, 3)
 
+      call caf_apply_impl(nx, ny, nz, dt, h_min_use, ms%flux_h_layer, ms%h_layer, ms%mass_budget_continuity)
+   end subroutine continuity_apply_fluxes
+
+   pure subroutine caf_apply_impl(nx, ny, nz, dt, h_min_use, flux_h_layer, h_layer, mass_budget_continuity)
+      !! Flat explicit-shape impl of `continuity_apply_fluxes` (unsplit h-update):
+      !! indexing `ms%` in the loops made ifx re-map the parent every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt, h_min_use
+      real(wp), intent(in) :: flux_h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz), mass_budget_continuity(nx, ny, nz)
+      integer :: i, j, k
+
       if (h_min_use > 0.0_wp) then
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            ms%h_layer(i, j, k) = max(ms%h_layer(i, j, k) - dt*ms%flux_h_layer(i, j, k), h_min_use)
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*ms%flux_h_layer(i, j, k)
+            h_layer(i, j, k) = max(h_layer(i, j, k) - dt*flux_h_layer(i, j, k), h_min_use)
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*flux_h_layer(i, j, k)
          end do
       else
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            ms%h_layer(i, j, k) = ms%h_layer(i, j, k) - dt*ms%flux_h_layer(i, j, k)
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*ms%flux_h_layer(i, j, k)
+            h_layer(i, j, k) = h_layer(i, j, k) - dt*flux_h_layer(i, j, k)
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*flux_h_layer(i, j, k)
          end do
       end if
-   end subroutine continuity_apply_fluxes
+   end subroutine caf_apply_impl
 
    pure subroutine continuity_zonal_flux(grid, metrics, this, ms, dt, uhbt, bc, &
                                          visc_rem, u_cor)
@@ -1042,11 +1129,8 @@ contains
          !! Forwarded MOM6 `u_cor` destination — a SEPARATE time-mean field,
          !! never the prognostic.  Absent ⇒ flux-only, bit-identical.
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       integer :: bc_w_tag, bc_e_tag
-      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, h_face
-      real(wp) :: hm2, hm1, h0, hp1, hp2
-      real(wp) :: cfl_d, curv3_d, dh_d
       logical :: do_pos, do_volcfl, do_pd
       logical :: has_w_flux, has_e_flux, renorm_skip_walls
       real(wp) :: h_min_pos, two_h_lim
@@ -1063,86 +1147,7 @@ contains
       do_pd = this%positive_definite
       two_h_lim = 2.0_wp*this%h_lim
 
-      do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
-         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
-         h0 = ms%h_layer(i, j, k)
-         hm1 = ppm_mirror_h(ms%h_layer(i - 1, j, k), h0, metrics%wet_T(i - 1, j))
-         hp1 = ppm_mirror_h(ms%h_layer(i + 1, j, k), h0, metrics%wet_T(i + 1, j))
-         hm2 = ppm_mirror_h(ms%h_layer(i - 2, j, k), hm1, metrics%wet_T(i - 2, j))
-         hp2 = ppm_mirror_h(ms%h_layer(i + 2, j, k), hp1, metrics%wet_T(i + 2, j))
-         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
-         call ppm_limited_slope(hm1, h0, hp1, dh_0)
-         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
-         dh_0 = dh_0*metrics%wet_T(i - 1, j)*metrics%wet_T(i, j)*metrics%wet_T(i + 1, j)
-         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
-         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
-         call ppm_cell_limiter(h0, h_left, h_right)
-         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         if (do_pd) then
-            h_left = max(h_left, two_h_lim)
-            h_right = max(h_right, two_h_lim)
-         end if
-         this%h_face_right_x%data(i, j, k) = h_left
-         this%h_face_left_x%data(i + 1, j, k) = h_right
-      end do
-      do concurrent(k=1:nz, j=1:ny)
-         this%h_face_left_x%data(1, j, k) = ms%h_layer(1, j, k)
-         this%h_face_right_x%data(1, j, k) = ms%h_layer(1, j, k)
-         this%h_face_left_x%data(2, j, k) = ms%h_layer(1, j, k)
-         this%h_face_right_x%data(2, j, k) = ms%h_layer(2, j, k)
-         ! Face 3: cell 2's right edge falls back to 1st order (its
-         ! 5-point stencil needs cell 0); cell 3's left edge is set
-         ! by the interior loop above.
-         this%h_face_left_x%data(3, j, k) = ms%h_layer(2, j, k)
-         this%h_face_right_x%data(3, j, k) = ms%h_layer(2, j, k)
-         ! Face nx-1: mirror of face 3.  Cell nx-1's left edge falls
-         ! back to 1st order; cell nx-2's right edge came from the
-         ! interior loop.
-         this%h_face_right_x%data(nx - 1, j, k) = ms%h_layer(nx - 1, j, k)
-         this%h_face_left_x%data(nx, j, k) = ms%h_layer(nx - 1, j, k)
-         this%h_face_right_x%data(nx, j, k) = ms%h_layer(nx, j, k)
-         this%h_face_left_x%data(nx + 1, j, k) = ms%h_layer(nx, j, k)
-         this%h_face_right_x%data(nx + 1, j, k) = ms%h_layer(nx, j, k)
-      end do
-
-      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
-         local(u, h_face, cfl_d, curv3_d, dh_d)
-         u = ms%u_face_x_layer(i, j, k)
-         if (u >= 0.0_wp) then
-            ! Donor = cell i-1; downwind (east) edge = h_face_left_x(i).
-            h_face = this%h_face_left_x%data(i, j, k)
-            if (do_volcfl) then
-               ! Swept-oriented donor edge diff dh = h_L - h_R (west-east).
-               dh_d = this%h_face_right_x%data(i - 1, j, k) - h_face
-               curv3_d = this%h_face_right_x%data(i - 1, j, k) + h_face &
-                         - 2.0_wp*ms%h_layer(i - 1, j, k)
-               cfl_d = u*dt*metrics%dy_cu(i, j)*metrics%iareaT(i - 1, j)
-               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
-            end if
-         else
-            ! Donor = cell i; downwind (west) edge = h_face_right_x(i).
-            h_face = this%h_face_right_x%data(i, j, k)
-            if (do_volcfl) then
-               ! Swept-oriented donor edge diff dh = h_R - h_L (east-west).
-               dh_d = this%h_face_left_x%data(i + 1, j, k) - h_face
-               curv3_d = h_face + this%h_face_left_x%data(i + 1, j, k) &
-                         - 2.0_wp*ms%h_layer(i, j, k)
-               cfl_d = (-u)*dt*metrics%dy_cu(i, j)*metrics%iareaT(i, j)
-               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
-            end if
-         end if
-         ms%mass_flux_x_layer(i, j, k) = u*h_face*metrics%dy_cu(i, j)
-      end do
-      do concurrent(k=1:nz, j=1:ny)
-         ms%mass_flux_x_layer(1, j, k) = 0.0_wp
-         ms%mass_flux_x_layer(nx + 1, j, k) = 0.0_wp
-      end do
-      ! Zero the PHYSICAL wall faces (not just the array edges): the slow-path
-      ! apply kernels do not hold u_face_x = 0 at the interior boundary, so a
-      ! small `u^{stage}_wall` would let the PPM scheme leak tracer mass into
-      ! ghost cells.  Mirrors MOM6's `mask2dCu`.  Under MPI the gate reads
-      ! bc%has_west / has_east, so a subdomain seam is never hard-zeroed.
-      !
+      ! Wall-face tags for the physical-wall zeroing in `czf_flux_impl`.
       ! OBC dispatch: non-WALL edges keep the computed flux; the caller must
       ! supply matching `uhbt` there.
       bc_w_tag = OBC_WALL
@@ -1157,24 +1162,19 @@ contains
          has_w_flux = bc%has_west
          has_e_flux = bc%has_east
       end if
-      do concurrent(k=1:nz, j=1:ny)
-         if (bc_w_tag == OBC_WALL .and. has_w_flux) ms%mass_flux_x_layer(grid%nghost + 1, j, k) = 0.0_wp
-         if (bc_e_tag == OBC_WALL .and. has_e_flux) ms%mass_flux_x_layer(grid%nghost + grid%nx_phys + 1, j, k) = 0.0_wp
-      end do
+      call czf_flux_impl(nx, ny, nz, grid%nghost, grid%nx_phys, dt, do_pos, do_volcfl, do_pd, &
+                         h_min_pos, two_h_lim, bc_w_tag, bc_e_tag, has_w_flux, has_e_flux, &
+                         ms%h_layer, metrics%wet_T, ms%u_face_x_layer, metrics%dy_cu, metrics%iareaT, &
+                         this%h_face_left_x%data, this%h_face_right_x%data, ms%mass_flux_x_layer)
 
       ! ---- Porous barriers (Adcroft 2013) ----
       ! Narrow the layer transport by the face's OPEN-AREA fraction.  Host-side
       ! gate: knob off means no kernel launch, so the path is byte-identical.
       ! Runs AFTER wall zeroing and BEFORE the barotropic renormalisation, which
-      ! must see the narrowed transports.
-      ! Written INLINE, not via `porous_narrow_3d`: passing `ms%mass_flux_*_layer`
-      ! as `intent(inout)` makes nvfortran treat it as escaping and pessimises
-      ! every `do concurrent` here.
+      ! must see the narrowed transports.  A flat impl in this module, not
+      ! `porous_narrow_3d`, like every other kernel here.
       if (metrics%use_porous) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-            ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
-                                            metrics%por_face_area_u(i, j, k)
-         end do
+         call cont_narrow_x_impl(nx, ny, nz, metrics%por_face_area_u, ms%mass_flux_x_layer)
       end if
 
       ! ---- z-level closed faces: see the composition rule on
@@ -1182,10 +1182,7 @@ contains
       ! renormaliser must distribute `uhbt` over the OPEN layers ONLY, so
       ! it takes the SAME mask as a weight (`use_open`/`open` below).
       if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-            ms%mass_flux_x_layer(i, j, k) = ms%mass_flux_x_layer(i, j, k)* &
-                                            metrics%open_u(i, j, k)
-         end do
+         call cont_narrow_x_impl(nx, ny, nz, metrics%open_u, ms%mass_flux_x_layer)
       end if
 
       ! ---- MOM6-style transport constraint ----
@@ -1245,6 +1242,126 @@ contains
          end if
       end if
    end subroutine continuity_zonal_flux
+
+   pure subroutine czf_flux_impl(nx, ny, nz, nghost, nx_phys, dt, do_pos, do_volcfl, do_pd, &
+                                 h_min_pos, two_h_lim, bc_w_tag, bc_e_tag, has_w_flux, has_e_flux, &
+                                 h_layer, wet_T, u_face_x_layer, dy_cu, iareaT, &
+                                 h_face_left_x, h_face_right_x, mass_flux_x_layer)
+      !! Flat explicit-shape impl of `continuity_zonal_flux`: PPM edges, upwind
+      !! east-face flux, array-edge and physical-wall zeroing.  Indexing `this%`/
+      !! `ms%`/`metrics%` in the loops made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, nx_phys
+      real(wp), intent(in) :: dt, h_min_pos, two_h_lim
+      logical, intent(in) :: do_pos, do_volcfl, do_pd, has_w_flux, has_e_flux
+      integer, intent(in) :: bc_w_tag, bc_e_tag
+      real(wp), intent(in) :: h_layer(nx, ny, nz), wet_T(nx, ny), iareaT(nx, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz), dy_cu(nx + 1, ny)
+      real(wp), intent(inout) :: h_face_left_x(nx + 1, ny, nz), h_face_right_x(nx + 1, ny, nz)
+      real(wp), intent(inout) :: mass_flux_x_layer(nx + 1, ny, nz)
+      integer :: i, j, k
+      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, u, h_face
+      real(wp) :: hm2, hm1, h0, hp1, hp2
+      real(wp) :: cfl_d, curv3_d, dh_d
+
+      do concurrent(k=1:nz, j=1:ny, i=3:nx - 2) &
+         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
+         h0 = h_layer(i, j, k)
+         hm1 = ppm_mirror_h(h_layer(i - 1, j, k), h0, wet_T(i - 1, j))
+         hp1 = ppm_mirror_h(h_layer(i + 1, j, k), h0, wet_T(i + 1, j))
+         hm2 = ppm_mirror_h(h_layer(i - 2, j, k), hm1, wet_T(i - 2, j))
+         hp2 = ppm_mirror_h(h_layer(i + 2, j, k), hp1, wet_T(i + 2, j))
+         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
+         call ppm_limited_slope(hm1, h0, hp1, dh_0)
+         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
+         dh_0 = dh_0*wet_T(i - 1, j)*wet_T(i, j)*wet_T(i + 1, j)
+         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
+         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
+         call ppm_cell_limiter(h0, h_left, h_right)
+         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
+         if (do_pd) then
+            h_left = max(h_left, two_h_lim)
+            h_right = max(h_right, two_h_lim)
+         end if
+         h_face_right_x(i, j, k) = h_left
+         h_face_left_x(i + 1, j, k) = h_right
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         h_face_left_x(1, j, k) = h_layer(1, j, k)
+         h_face_right_x(1, j, k) = h_layer(1, j, k)
+         h_face_left_x(2, j, k) = h_layer(1, j, k)
+         h_face_right_x(2, j, k) = h_layer(2, j, k)
+         ! Face 3: cell 2's right edge falls back to 1st order (its
+         ! 5-point stencil needs cell 0); cell 3's left edge is set
+         ! by the interior loop above.
+         h_face_left_x(3, j, k) = h_layer(2, j, k)
+         h_face_right_x(3, j, k) = h_layer(2, j, k)
+         ! Face nx-1: mirror of face 3.  Cell nx-1's left edge falls
+         ! back to 1st order; cell nx-2's right edge came from the
+         ! interior loop.
+         h_face_right_x(nx - 1, j, k) = h_layer(nx - 1, j, k)
+         h_face_left_x(nx, j, k) = h_layer(nx - 1, j, k)
+         h_face_right_x(nx, j, k) = h_layer(nx, j, k)
+         h_face_left_x(nx + 1, j, k) = h_layer(nx, j, k)
+         h_face_right_x(nx + 1, j, k) = h_layer(nx, j, k)
+      end do
+
+      do concurrent(k=1:nz, j=1:ny, i=2:nx) &
+         local(u, h_face, cfl_d, curv3_d, dh_d)
+         u = u_face_x_layer(i, j, k)
+         if (u >= 0.0_wp) then
+            ! Donor = cell i-1; downwind (east) edge = h_face_left_x(i).
+            h_face = h_face_left_x(i, j, k)
+            if (do_volcfl) then
+               ! Swept-oriented donor edge diff dh = h_L - h_R (west-east).
+               dh_d = h_face_right_x(i - 1, j, k) - h_face
+               curv3_d = h_face_right_x(i - 1, j, k) + h_face &
+                         - 2.0_wp*h_layer(i - 1, j, k)
+               cfl_d = u*dt*dy_cu(i, j)*iareaT(i - 1, j)
+               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
+            end if
+         else
+            ! Donor = cell i; downwind (west) edge = h_face_right_x(i).
+            h_face = h_face_right_x(i, j, k)
+            if (do_volcfl) then
+               ! Swept-oriented donor edge diff dh = h_R - h_L (east-west).
+               dh_d = h_face_left_x(i + 1, j, k) - h_face
+               curv3_d = h_face + h_face_left_x(i + 1, j, k) &
+                         - 2.0_wp*h_layer(i, j, k)
+               cfl_d = (-u)*dt*dy_cu(i, j)*iareaT(i, j)
+               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
+            end if
+         end if
+         mass_flux_x_layer(i, j, k) = u*h_face*dy_cu(i, j)
+      end do
+      do concurrent(k=1:nz, j=1:ny)
+         mass_flux_x_layer(1, j, k) = 0.0_wp
+         mass_flux_x_layer(nx + 1, j, k) = 0.0_wp
+      end do
+      ! Zero the PHYSICAL wall faces (not just the array edges): the slow-path
+      ! apply kernels do not hold u_face_x = 0 at the interior boundary, so a
+      ! small `u^{stage}_wall` would let the PPM scheme leak tracer mass into
+      ! ghost cells.  Mirrors MOM6's `mask2dCu`.  Under MPI the gate reads
+      ! bc%has_west / has_east, so a subdomain seam is never hard-zeroed.
+      do concurrent(k=1:nz, j=1:ny)
+         if (bc_w_tag == OBC_WALL .and. has_w_flux) mass_flux_x_layer(nghost + 1, j, k) = 0.0_wp
+         if (bc_e_tag == OBC_WALL .and. has_e_flux) mass_flux_x_layer(nghost + nx_phys + 1, j, k) = 0.0_wp
+      end do
+   end subroutine czf_flux_impl
+
+   pure subroutine cont_narrow_x_impl(nx, ny, nz, fac, mass_flux_x_layer)
+      !! East-face porous / closed-face narrowing for `continuity_zonal_flux` and
+      !! `continuity_compute_fluxes`: `fac` is `por_face_area_u` or `open_u`, passed
+      !! only when its knob is on (off, it is the `(1,1,1)` placeholder).
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: fac(nx + 1, ny, nz)
+      real(wp), intent(inout) :: mass_flux_x_layer(nx + 1, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
+         mass_flux_x_layer(i, j, k) = mass_flux_x_layer(i, j, k)* &
+                                      fac(i, j, k)
+      end do
+   end subroutine cont_narrow_x_impl
 
    pure subroutine renormalise_zonal_flux_to_uhbt(grid, metrics, this, ms, uhbt, dt, skip_walls, &
                                                   has_west, has_east, visc_rem, u_cor, &
@@ -1325,11 +1442,7 @@ contains
          !! `use_open = .false.` callers pass a device-present array, not the
          !! `(1,1,1)` placeholder; the call sites hand over `h_face_right_x`.
 
-      integer :: i, j, k, nx, ny, nz, iter
-      real(wp) :: h_face, sum_flux, sum_h, du, target, w, wk
-      real(wp) :: flux0_k, u0_k
-      real(wp) :: u_lim, du_hi, du_lo, vr_k, du_k
-      real(wp) :: b_lo, b_hi, du_new
+      integer :: nx, ny, nz
       integer :: maxit
       logical :: consistent
       logical :: skip_w, has_w, has_e, use_vr, upd_u
@@ -1354,6 +1467,54 @@ contains
       maxit = RENORM_MAXIT
       if (consistent) maxit = RENORM_MAXIT_CONSISTENT
 
+      ! Branch on presence instead of forwarding an absent assumed-shape array into the
+      ! impl's explicit-shape optional dummy (see `pd_limit_zonal_impl`'s call site).
+      if (use_vr) then
+         call rzf_newton_impl(nx, ny, nz, grid%nghost, grid%nx_phys, dt, skip_w, has_w, has_e, use_vr, upd_u, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, uhbt, &
+                              metrics%dy_cu, metrics%idxCu, ms%u_face_x_layer, this%h_face_left_x%data, &
+                              this%h_face_right_x%data, por, open_f, ms%mass_flux_x_layer, &
+                              visc_rem=visc_rem, u_cor=u_cor)
+      else if (upd_u) then
+         call rzf_newton_impl(nx, ny, nz, grid%nghost, grid%nx_phys, dt, skip_w, has_w, has_e, use_vr, upd_u, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, uhbt, &
+                              metrics%dy_cu, metrics%idxCu, ms%u_face_x_layer, this%h_face_left_x%data, &
+                              this%h_face_right_x%data, por, open_f, ms%mass_flux_x_layer, &
+                              u_cor=u_cor)
+      else
+         call rzf_newton_impl(nx, ny, nz, grid%nghost, grid%nx_phys, dt, skip_w, has_w, has_e, use_vr, upd_u, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, uhbt, &
+                              metrics%dy_cu, metrics%idxCu, ms%u_face_x_layer, this%h_face_left_x%data, &
+                              this%h_face_right_x%data, por, open_f, ms%mass_flux_x_layer)
+      end if
+   end subroutine renormalise_zonal_flux_to_uhbt
+
+   pure subroutine rzf_newton_impl(nx, ny, nz, nghost, nx_phys, dt, skip_w, has_w, has_e, use_vr, upd_u, &
+                                   consistent, maxit, renorm_legacy_single_step, use_por, use_open, uhbt, &
+                                   dy_cu, idxCu, u_face_x_layer, h_face_left_x, h_face_right_x, por, open_f, &
+                                   mass_flux_x_layer, visc_rem, u_cor)
+      !! Flat explicit-shape impl of `renormalise_zonal_flux_to_uhbt`: the per-face
+      !! Newton (or legacy single-step) zonal renormalisation.  Indexing `this%`/
+      !! `ms%`/`metrics%` in the loop made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, nx_phys, maxit
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: skip_w, has_w, has_e, use_vr, upd_u, consistent
+      logical, intent(in) :: renorm_legacy_single_step, use_por, use_open
+      real(wp), intent(in) :: uhbt(nx + 1, ny), dy_cu(nx + 1, ny), idxCu(nx + 1, ny)
+      real(wp), intent(in) :: u_face_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in) :: h_face_left_x(nx + 1, ny, nz), h_face_right_x(nx + 1, ny, nz)
+      real(wp), intent(in) :: por(nx + 1, ny, nz), open_f(nx + 1, ny, nz)
+      real(wp), intent(inout) :: mass_flux_x_layer(nx + 1, ny, nz)
+      real(wp), intent(in), optional :: visc_rem(nx + 1, ny, nz)
+         !! Indexed only when `use_vr` (the shim passes it then).
+      real(wp), intent(inout), optional :: u_cor(nx + 1, ny, nz)
+         !! Indexed only when `upd_u` (the shim passes it then).
+      integer :: i, j, k, iter
+      real(wp) :: h_face, sum_flux, sum_h, du, target, w, wk
+      real(wp) :: flux0_k, u0_k
+      real(wp) :: u_lim, du_hi, du_lo, vr_k, du_k
+      real(wp) :: b_lo, b_hi, du_new
+
       ! Skip the array-edge faces (i=1, i=nx+1) and, unless skip_walls
       ! is false (periodic) or the edge is an MPI seam (has_* false),
       ! the two physical walls.
@@ -1363,27 +1524,27 @@ contains
          ! Bypass physical walls when requested (mass_flux already 0 there
          ! for wall BCs; for periodic, real transport is present).
          if (skip_w .and. &
-             ((i == grid%nghost + 1 .and. has_w) .or. &
-              (i == grid%nghost + grid%nx_phys + 1 .and. has_e))) cycle
-         w = metrics%dy_cu(i, j)
+             ((i == nghost + 1 .and. has_w) .or. &
+              (i == nghost + nx_phys + 1 .and. has_e))) cycle
+         w = dy_cu(i, j)
          target = uhbt(i, j)
          ! Legacy single-step form (wet/dry composition — see the
          ! `renorm_legacy_single_step` docstring): one linear correction
          ! with donors picked at the uncorrected velocity, bit-identical
          ! to the pre-Newton renormalisation.
-         if (this%renorm_legacy_single_step) then
+         if (renorm_legacy_single_step) then
             sum_flux = 0.0_wp
             sum_h = 0.0_wp
             do k = 1, nz
-               u0_k = ms%u_face_x_layer(i, j, k)
-               flux0_k = ms%mass_flux_x_layer(i, j, k)
+               u0_k = u_face_x_layer(i, j, k)
+               flux0_k = mass_flux_x_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                if (u0_k >= 0.0_wp) then
-                  h_face = this%h_face_left_x%data(i, j, k)
+                  h_face = h_face_left_x(i, j, k)
                else
-                  h_face = this%h_face_right_x%data(i, j, k)
+                  h_face = h_face_right_x(i, j, k)
                end if
                sum_flux = sum_flux + flux0_k
                sum_h = sum_h + h_face*wk
@@ -1391,17 +1552,17 @@ contains
             if (sum_h > 0.0_wp) then
                du = (target - sum_flux)/sum_h
                do k = 1, nz
-                  u0_k = ms%u_face_x_layer(i, j, k)
-                  flux0_k = ms%mass_flux_x_layer(i, j, k)
+                  u0_k = u_face_x_layer(i, j, k)
+                  flux0_k = mass_flux_x_layer(i, j, k)
                   wk = w
                   if (use_por) wk = w*por(i, j, k)
                   if (use_open) wk = wk*open_f(i, j, k)
                   if (u0_k >= 0.0_wp) then
-                     h_face = this%h_face_left_x%data(i, j, k)
+                     h_face = h_face_left_x(i, j, k)
                   else
-                     h_face = this%h_face_right_x%data(i, j, k)
+                     h_face = h_face_right_x(i, j, k)
                   end if
-                  ms%mass_flux_x_layer(i, j, k) = flux0_k + du*h_face*wk
+                  mass_flux_x_layer(i, j, k) = flux0_k + du*h_face*wk
                end do
             end if
             cycle
@@ -1416,11 +1577,11 @@ contains
          ! On a wet face `dt*idxCu` is far above `H_DIV_EPS`, so the result is
          ! bit-identical.  `max` not `+`: an additive guard perturbs the last bit
          ! when `dt/dxCu` nears `1e-16/1e-20`.
-         u_lim = RENORM_CFL/max(dt*metrics%idxCu(i, j), H_DIV_EPS)
+         u_lim = RENORM_CFL/max(dt*idxCu(i, j), H_DIV_EPS)
          du_hi = huge(1.0_wp)
          du_lo = -huge(1.0_wp)
          do k = 1, nz
-            u0_k = ms%u_face_x_layer(i, j, k)
+            u0_k = u_face_x_layer(i, j, k)
             if (use_vr) then
                ! Layer increment is `du·γ_k`, so the CFL bound on `du` is
                ! divided by γ_k.  A layer the implicit friction has fully
@@ -1451,17 +1612,17 @@ contains
             sum_flux = 0.0_wp
             sum_h = 0.0_wp
             do k = 1, nz
-               u0_k = ms%u_face_x_layer(i, j, k)
-               flux0_k = ms%mass_flux_x_layer(i, j, k)
+               u0_k = u_face_x_layer(i, j, k)
+               flux0_k = mass_flux_x_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                du_k = du
                if (use_vr) du_k = du*visc_rem(i, j, k)
                if (u0_k + du_k >= 0.0_wp) then
-                  h_face = this%h_face_left_x%data(i, j, k)
+                  h_face = h_face_left_x(i, j, k)
                else
-                  h_face = this%h_face_right_x%data(i, j, k)
+                  h_face = h_face_right_x(i, j, k)
                end if
                ! `consistent`: a layer whose donor FLIPPED under the
                ! correction carries the flux of its corrected velocity
@@ -1502,22 +1663,22 @@ contains
          end do
          if (sum_h > 0.0_wp) then
             do k = 1, nz
-               u0_k = ms%u_face_x_layer(i, j, k)
-               flux0_k = ms%mass_flux_x_layer(i, j, k)
+               u0_k = u_face_x_layer(i, j, k)
+               flux0_k = mass_flux_x_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                du_k = du
                if (use_vr) du_k = du*visc_rem(i, j, k)
                if (u0_k + du_k >= 0.0_wp) then
-                  h_face = this%h_face_left_x%data(i, j, k)
+                  h_face = h_face_left_x(i, j, k)
                else
-                  h_face = this%h_face_right_x%data(i, j, k)
+                  h_face = h_face_right_x(i, j, k)
                end if
                if (consistent .and. ((u0_k + du_k >= 0.0_wp) .neqv. (u0_k >= 0.0_wp))) then
-                  ms%mass_flux_x_layer(i, j, k) = (u0_k + du_k)*h_face*wk
+                  mass_flux_x_layer(i, j, k) = (u0_k + du_k)*h_face*wk
                else
-                  ms%mass_flux_x_layer(i, j, k) = flux0_k + du_k*h_face*wk
+                  mass_flux_x_layer(i, j, k) = flux0_k + du_k*h_face*wk
                end if
                ! MOM6 `u_cor(I,j,k) = u(I,j,k) + du(I)*visc_rem(I,k)`.
                ! Writing this makes the renormalisation the SOLE barotropic
@@ -1527,7 +1688,7 @@ contains
             end do
          end if
       end do
-   end subroutine renormalise_zonal_flux_to_uhbt
+   end subroutine rzf_newton_impl
 
    pure subroutine continuity_meridional_flux(grid, metrics, this, ms, dt, vhbt, bc, &
                                               visc_rem, v_cor)
@@ -1556,11 +1717,8 @@ contains
       real(wp), intent(inout), optional :: v_cor(:, :, :)
          !! Forwarded MOM6 `v_cor` destination — separate time-mean field.
 
-      integer :: i, j, k, nx, ny, nz
+      integer :: nx, ny, nz
       integer :: bc_s_tag, bc_n_tag
-      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, v, h_face
-      real(wp) :: hm2, hm1, h0, hp1, hp2
-      real(wp) :: cfl_d, curv3_d, dh_d
       logical :: do_pos, do_volcfl, do_pd
       logical :: has_s_flux, has_n_flux, renorm_skip_walls
       real(wp) :: h_min_pos, two_h_lim
@@ -1577,81 +1735,8 @@ contains
       do_pd = this%positive_definite
       two_h_lim = 2.0_wp*this%h_lim
 
-      do concurrent(k=1:nz, j=3:ny - 2, i=1:nx) &
-         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
-         h0 = ms%h_layer(i, j, k)
-         hm1 = ppm_mirror_h(ms%h_layer(i, j - 1, k), h0, metrics%wet_T(i, j - 1))
-         hp1 = ppm_mirror_h(ms%h_layer(i, j + 1, k), h0, metrics%wet_T(i, j + 1))
-         hm2 = ppm_mirror_h(ms%h_layer(i, j - 2, k), hm1, metrics%wet_T(i, j - 2))
-         hp2 = ppm_mirror_h(ms%h_layer(i, j + 2, k), hp1, metrics%wet_T(i, j + 2))
-         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
-         call ppm_limited_slope(hm1, h0, hp1, dh_0)
-         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
-         dh_0 = dh_0*metrics%wet_T(i, j - 1)*metrics%wet_T(i, j)*metrics%wet_T(i, j + 1)
-         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
-         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
-         call ppm_cell_limiter(h0, h_left, h_right)
-         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
-         if (do_pd) then
-            h_left = max(h_left, two_h_lim)
-            h_right = max(h_right, two_h_lim)
-         end if
-         this%h_face_right_y%data(i, j, k) = h_left
-         this%h_face_left_y%data(i, j + 1, k) = h_right
-      end do
-      do concurrent(k=1:nz, i=1:nx)
-         this%h_face_left_y%data(i, 1, k) = ms%h_layer(i, 1, k)
-         this%h_face_right_y%data(i, 1, k) = ms%h_layer(i, 1, k)
-         this%h_face_left_y%data(i, 2, k) = ms%h_layer(i, 1, k)
-         this%h_face_right_y%data(i, 2, k) = ms%h_layer(i, 2, k)
-         this%h_face_left_y%data(i, 3, k) = ms%h_layer(i, 2, k)
-         this%h_face_right_y%data(i, 3, k) = ms%h_layer(i, 2, k)
-         this%h_face_right_y%data(i, ny - 1, k) = ms%h_layer(i, ny - 1, k)
-         this%h_face_left_y%data(i, ny, k) = ms%h_layer(i, ny - 1, k)
-         this%h_face_right_y%data(i, ny, k) = ms%h_layer(i, ny, k)
-         this%h_face_left_y%data(i, ny + 1, k) = ms%h_layer(i, ny, k)
-         this%h_face_right_y%data(i, ny + 1, k) = ms%h_layer(i, ny, k)
-      end do
-
-      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
-         local(v, h_face, cfl_d, curv3_d, dh_d)
-         v = ms%v_face_y_layer(i, j, k)
-         if (v >= 0.0_wp) then
-            ! Donor = cell j-1; downwind (north) edge = h_face_left_y(j).
-            h_face = this%h_face_left_y%data(i, j, k)
-            if (do_volcfl) then
-               ! Swept-oriented donor edge diff dh = h_S - h_N (south-north).
-               dh_d = this%h_face_right_y%data(i, j - 1, k) - h_face
-               curv3_d = this%h_face_right_y%data(i, j - 1, k) + h_face &
-                         - 2.0_wp*ms%h_layer(i, j - 1, k)
-               cfl_d = v*dt*metrics%dx_cv(i, j)*metrics%iareaT(i, j - 1)
-               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
-            end if
-         else
-            ! Donor = cell j; downwind (south) edge = h_face_right_y(j).
-            h_face = this%h_face_right_y%data(i, j, k)
-            if (do_volcfl) then
-               ! Swept-oriented donor edge diff dh = h_N - h_S (north-south).
-               dh_d = this%h_face_left_y%data(i, j + 1, k) - h_face
-               curv3_d = h_face + this%h_face_left_y%data(i, j + 1, k) &
-                         - 2.0_wp*ms%h_layer(i, j, k)
-               cfl_d = (-v)*dt*metrics%dx_cv(i, j)*metrics%iareaT(i, j)
-               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
-            end if
-         end if
-         ms%mass_flux_y_layer(i, j, k) = v*h_face*metrics%dx_cv(i, j)
-      end do
-      do concurrent(k=1:nz, i=1:nx)
-         ms%mass_flux_y_layer(i, 1, k) = 0.0_wp
-         ms%mass_flux_y_layer(i, ny + 1, k) = 0.0_wp
-      end do
-      ! Physical wall zeroing — see `continuity_zonal_flux` for the
-      ! detailed rationale.  Without this, v_face_y at the physical
-      ! south/north walls picks up Coriolis / wind contributions and
-      ! the PPM transport leaks tracer through to ghost cells.
+      ! Wall-face tags for the physical-wall zeroing in `cmf_flux_impl`.
       ! OBC dispatch matches the zonal helper — see header.
-      ! Under MPI decomposition bc%has_south / bc%has_north gates the
-      ! zeroing so a subdomain seam face is left for the halo exchange.
       bc_s_tag = OBC_WALL
       bc_n_tag = OBC_WALL
       ! Physical-edge flags: default .true. => single-rank bit-identical
@@ -1664,25 +1749,19 @@ contains
          has_s_flux = bc%has_south
          has_n_flux = bc%has_north
       end if
-      do concurrent(k=1:nz, i=1:nx)
-         if (bc_s_tag == OBC_WALL .and. has_s_flux) ms%mass_flux_y_layer(i, grid%nghost + 1, k) = 0.0_wp
-         if (bc_n_tag == OBC_WALL .and. has_n_flux) ms%mass_flux_y_layer(i, grid%nghost + grid%ny_phys + 1, k) = 0.0_wp
-      end do
+      call cmf_flux_impl(nx, ny, nz, grid%nghost, grid%ny_phys, dt, do_pos, do_volcfl, do_pd, &
+                         h_min_pos, two_h_lim, bc_s_tag, bc_n_tag, has_s_flux, has_n_flux, &
+                         ms%h_layer, metrics%wet_T, ms%v_face_y_layer, metrics%dx_cv, metrics%iareaT, &
+                         this%h_face_left_y%data, this%h_face_right_y%data, ms%mass_flux_y_layer)
 
-      ! ---- Porous barriers: see the zonal twin (incl. why it is inline) ----
+      ! ---- Porous barriers: see the zonal twin ----
       if (metrics%use_porous) then
-         do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-            ms%mass_flux_y_layer(i, j, k) = ms%mass_flux_y_layer(i, j, k)* &
-                                            metrics%por_face_area_v(i, j, k)
-         end do
+         call cont_narrow_y_impl(nx, ny, nz, metrics%por_face_area_v, ms%mass_flux_y_layer)
       end if
 
       ! ---- z-level closed faces: see the zonal twin ----
       if (metrics%use_closed_faces) then
-         do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-            ms%mass_flux_y_layer(i, j, k) = ms%mass_flux_y_layer(i, j, k)* &
-                                            metrics%open_v(i, j, k)
-         end do
+         call cont_narrow_y_impl(nx, ny, nz, metrics%open_v, ms%mass_flux_y_layer)
       end if
 
       ! MOM6-style transport constraint — see continuity_zonal_flux
@@ -1731,6 +1810,121 @@ contains
          end if
       end if
    end subroutine continuity_meridional_flux
+
+   pure subroutine cmf_flux_impl(nx, ny, nz, nghost, ny_phys, dt, do_pos, do_volcfl, do_pd, &
+                                 h_min_pos, two_h_lim, bc_s_tag, bc_n_tag, has_s_flux, has_n_flux, &
+                                 h_layer, wet_T, v_face_y_layer, dx_cv, iareaT, &
+                                 h_face_left_y, h_face_right_y, mass_flux_y_layer)
+      !! Flat explicit-shape impl of `continuity_meridional_flux`: PPM edges, upwind
+      !! north-face flux, array-edge and physical-wall zeroing.  Indexing `this%`/
+      !! `ms%`/`metrics%` in the loops made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, ny_phys
+      real(wp), intent(in) :: dt, h_min_pos, two_h_lim
+      logical, intent(in) :: do_pos, do_volcfl, do_pd, has_s_flux, has_n_flux
+      integer, intent(in) :: bc_s_tag, bc_n_tag
+      real(wp), intent(in) :: h_layer(nx, ny, nz), wet_T(nx, ny), iareaT(nx, ny)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz), dx_cv(nx, ny + 1)
+      real(wp), intent(inout) :: h_face_left_y(nx, ny + 1, nz), h_face_right_y(nx, ny + 1, nz)
+      real(wp), intent(inout) :: mass_flux_y_layer(nx, ny + 1, nz)
+      integer :: i, j, k
+      real(wp) :: dh_m1, dh_0, dh_p1, h_left, h_right, v, h_face
+      real(wp) :: hm2, hm1, h0, hp1, hp2
+      real(wp) :: cfl_d, curv3_d, dh_d
+
+      do concurrent(k=1:nz, j=3:ny - 2, i=1:nx) &
+         local(dh_m1, dh_0, dh_p1, h_left, h_right, hm2, hm1, h0, hp1, hp2)
+         h0 = h_layer(i, j, k)
+         hm1 = ppm_mirror_h(h_layer(i, j - 1, k), h0, wet_T(i, j - 1))
+         hp1 = ppm_mirror_h(h_layer(i, j + 1, k), h0, wet_T(i, j + 1))
+         hm2 = ppm_mirror_h(h_layer(i, j - 2, k), hm1, wet_T(i, j - 2))
+         hp2 = ppm_mirror_h(h_layer(i, j + 2, k), hp1, wet_T(i, j + 2))
+         call ppm_limited_slope(hm2, hm1, h0, dh_m1)
+         call ppm_limited_slope(hm1, h0, hp1, dh_0)
+         call ppm_limited_slope(h0, hp1, hp2, dh_p1)
+         dh_0 = dh_0*wet_T(i, j - 1)*wet_T(i, j)*wet_T(i, j + 1)
+         h_left = 0.5_wp*(hm1 + h0) - (dh_0 - dh_m1)/6.0_wp
+         h_right = 0.5_wp*(h0 + hp1) - (dh_p1 - dh_0)/6.0_wp
+         call ppm_cell_limiter(h0, h_left, h_right)
+         if (do_pos) call ppm_limit_pos(h0, h_left, h_right, h_min_pos)
+         if (do_pd) then
+            h_left = max(h_left, two_h_lim)
+            h_right = max(h_right, two_h_lim)
+         end if
+         h_face_right_y(i, j, k) = h_left
+         h_face_left_y(i, j + 1, k) = h_right
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         h_face_left_y(i, 1, k) = h_layer(i, 1, k)
+         h_face_right_y(i, 1, k) = h_layer(i, 1, k)
+         h_face_left_y(i, 2, k) = h_layer(i, 1, k)
+         h_face_right_y(i, 2, k) = h_layer(i, 2, k)
+         h_face_left_y(i, 3, k) = h_layer(i, 2, k)
+         h_face_right_y(i, 3, k) = h_layer(i, 2, k)
+         h_face_right_y(i, ny - 1, k) = h_layer(i, ny - 1, k)
+         h_face_left_y(i, ny, k) = h_layer(i, ny - 1, k)
+         h_face_right_y(i, ny, k) = h_layer(i, ny, k)
+         h_face_left_y(i, ny + 1, k) = h_layer(i, ny, k)
+         h_face_right_y(i, ny + 1, k) = h_layer(i, ny, k)
+      end do
+
+      do concurrent(k=1:nz, j=2:ny, i=1:nx) &
+         local(v, h_face, cfl_d, curv3_d, dh_d)
+         v = v_face_y_layer(i, j, k)
+         if (v >= 0.0_wp) then
+            ! Donor = cell j-1; downwind (north) edge = h_face_left_y(j).
+            h_face = h_face_left_y(i, j, k)
+            if (do_volcfl) then
+               ! Swept-oriented donor edge diff dh = h_S - h_N (south-north).
+               dh_d = h_face_right_y(i, j - 1, k) - h_face
+               curv3_d = h_face_right_y(i, j - 1, k) + h_face &
+                         - 2.0_wp*h_layer(i, j - 1, k)
+               cfl_d = v*dt*dx_cv(i, j)*iareaT(i, j - 1)
+               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
+            end if
+         else
+            ! Donor = cell j; downwind (south) edge = h_face_right_y(j).
+            h_face = h_face_right_y(i, j, k)
+            if (do_volcfl) then
+               ! Swept-oriented donor edge diff dh = h_N - h_S (north-south).
+               dh_d = h_face_left_y(i, j + 1, k) - h_face
+               curv3_d = h_face + h_face_left_y(i, j + 1, k) &
+                         - 2.0_wp*h_layer(i, j, k)
+               cfl_d = (-v)*dt*dx_cv(i, j)*iareaT(i, j)
+               h_face = volcfl_face(h_face, dh_d, curv3_d, cfl_d)
+            end if
+         end if
+         mass_flux_y_layer(i, j, k) = v*h_face*dx_cv(i, j)
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         mass_flux_y_layer(i, 1, k) = 0.0_wp
+         mass_flux_y_layer(i, ny + 1, k) = 0.0_wp
+      end do
+      ! Physical wall zeroing — see `continuity_zonal_flux` for the
+      ! detailed rationale.  Without this, v_face_y at the physical
+      ! south/north walls picks up Coriolis / wind contributions and
+      ! the PPM transport leaks tracer through to ghost cells.
+      ! Under MPI decomposition bc%has_south / bc%has_north gates the
+      ! zeroing so a subdomain seam face is left for the halo exchange.
+      do concurrent(k=1:nz, i=1:nx)
+         if (bc_s_tag == OBC_WALL .and. has_s_flux) mass_flux_y_layer(i, nghost + 1, k) = 0.0_wp
+         if (bc_n_tag == OBC_WALL .and. has_n_flux) mass_flux_y_layer(i, nghost + ny_phys + 1, k) = 0.0_wp
+      end do
+   end subroutine cmf_flux_impl
+
+   pure subroutine cont_narrow_y_impl(nx, ny, nz, fac, mass_flux_y_layer)
+      !! North-face twin of `cont_narrow_x_impl`, for `continuity_meridional_flux` and
+      !! `continuity_compute_fluxes`: `fac` is `por_face_area_v` or `open_v`, passed
+      !! only when its knob is on.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: fac(nx, ny + 1, nz)
+      real(wp), intent(inout) :: mass_flux_y_layer(nx, ny + 1, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
+         mass_flux_y_layer(i, j, k) = mass_flux_y_layer(i, j, k)* &
+                                      fac(i, j, k)
+      end do
+   end subroutine cont_narrow_y_impl
 
    pure subroutine renormalise_meridional_flux_to_vhbt(grid, metrics, this, ms, vhbt, dt, skip_walls, &
                                                        has_south, has_north, visc_rem, v_cor, &
@@ -1791,11 +1985,7 @@ contains
          !! Knob-off callers pass `h_face_right_y` as the inert stand-in
          !! (never the `(1,1,1)` placeholder).
 
-      integer :: i, j, k, nx, ny, nz, iter
-      real(wp) :: h_face, sum_flux, sum_h, dv, target, w, wk
-      real(wp) :: flux0_k, v0_k
-      real(wp) :: v_lim, dv_hi, dv_lo, vr_k, dv_k
-      real(wp) :: b_lo, b_hi, dv_new
+      integer :: nx, ny, nz
       integer :: maxit
       logical :: consistent
       logical :: skip_w, has_s, has_n, use_vr, upd_v
@@ -1816,29 +2006,77 @@ contains
       maxit = RENORM_MAXIT
       if (consistent) maxit = RENORM_MAXIT_CONSISTENT
 
+      ! Branch on presence instead of forwarding an absent assumed-shape array into the
+      ! impl's explicit-shape optional dummy (see `pd_limit_zonal_impl`'s call site).
+      if (use_vr) then
+         call rmf_newton_impl(nx, ny, nz, grid%nghost, grid%ny_phys, dt, skip_w, has_s, has_n, use_vr, upd_v, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, vhbt, &
+                              metrics%dx_cv, metrics%idyCv, ms%v_face_y_layer, this%h_face_left_y%data, &
+                              this%h_face_right_y%data, por, open_f, ms%mass_flux_y_layer, &
+                              visc_rem=visc_rem, v_cor=v_cor)
+      else if (upd_v) then
+         call rmf_newton_impl(nx, ny, nz, grid%nghost, grid%ny_phys, dt, skip_w, has_s, has_n, use_vr, upd_v, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, vhbt, &
+                              metrics%dx_cv, metrics%idyCv, ms%v_face_y_layer, this%h_face_left_y%data, &
+                              this%h_face_right_y%data, por, open_f, ms%mass_flux_y_layer, &
+                              v_cor=v_cor)
+      else
+         call rmf_newton_impl(nx, ny, nz, grid%nghost, grid%ny_phys, dt, skip_w, has_s, has_n, use_vr, upd_v, &
+                              consistent, maxit, this%renorm_legacy_single_step, use_por, use_open, vhbt, &
+                              metrics%dx_cv, metrics%idyCv, ms%v_face_y_layer, this%h_face_left_y%data, &
+                              this%h_face_right_y%data, por, open_f, ms%mass_flux_y_layer)
+      end if
+   end subroutine renormalise_meridional_flux_to_vhbt
+
+   pure subroutine rmf_newton_impl(nx, ny, nz, nghost, ny_phys, dt, skip_w, has_s, has_n, use_vr, upd_v, &
+                                   consistent, maxit, renorm_legacy_single_step, use_por, use_open, vhbt, &
+                                   dx_cv, idyCv, v_face_y_layer, h_face_left_y, h_face_right_y, por, open_f, &
+                                   mass_flux_y_layer, visc_rem, v_cor)
+      !! Flat explicit-shape impl of `renormalise_meridional_flux_to_vhbt`: the per-face
+      !! Newton (or legacy single-step) meridional renormalisation.  Indexing `this%`/
+      !! `ms%`/`metrics%` in the loop made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, ny_phys, maxit
+      real(wp), intent(in) :: dt
+      logical, intent(in) :: skip_w, has_s, has_n, use_vr, upd_v, consistent
+      logical, intent(in) :: renorm_legacy_single_step, use_por, use_open
+      real(wp), intent(in) :: vhbt(nx, ny + 1), dx_cv(nx, ny + 1), idyCv(nx, ny + 1)
+      real(wp), intent(in) :: v_face_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in) :: h_face_left_y(nx, ny + 1, nz), h_face_right_y(nx, ny + 1, nz)
+      real(wp), intent(in) :: por(nx, ny + 1, nz), open_f(nx, ny + 1, nz)
+      real(wp), intent(inout) :: mass_flux_y_layer(nx, ny + 1, nz)
+      real(wp), intent(in), optional :: visc_rem(nx, ny + 1, nz)
+         !! Indexed only when `use_vr` (the shim passes it then).
+      real(wp), intent(inout), optional :: v_cor(nx, ny + 1, nz)
+         !! Indexed only when `upd_v` (the shim passes it then).
+      integer :: i, j, k, iter
+      real(wp) :: h_face, sum_flux, sum_h, dv, target, w, wk
+      real(wp) :: flux0_k, v0_k
+      real(wp) :: v_lim, dv_hi, dv_lo, vr_k, dv_k
+      real(wp) :: b_lo, b_hi, dv_new
+
       do concurrent(j=2:ny, i=1:nx) &
          local(k, iter, h_face, sum_flux, sum_h, dv, target, w, wk, flux0_k, v0_k, v_lim, dv_hi, dv_lo, &
                vr_k, dv_k, b_lo, b_hi, dv_new)
          if (skip_w .and. &
-             ((j == grid%nghost + 1 .and. has_s) .or. &
-              (j == grid%nghost + grid%ny_phys + 1 .and. has_n))) cycle
-         w = metrics%dx_cv(i, j)
+             ((j == nghost + 1 .and. has_s) .or. &
+              (j == nghost + ny_phys + 1 .and. has_n))) cycle
+         w = dx_cv(i, j)
          target = vhbt(i, j)
          ! Legacy single-step form (wet/dry composition — mirror of the
          ! zonal branch; see `renorm_legacy_single_step`).
-         if (this%renorm_legacy_single_step) then
+         if (renorm_legacy_single_step) then
             sum_flux = 0.0_wp
             sum_h = 0.0_wp
             do k = 1, nz
-               v0_k = ms%v_face_y_layer(i, j, k)
-               flux0_k = ms%mass_flux_y_layer(i, j, k)
+               v0_k = v_face_y_layer(i, j, k)
+               flux0_k = mass_flux_y_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                if (v0_k >= 0.0_wp) then
-                  h_face = this%h_face_left_y%data(i, j, k)
+                  h_face = h_face_left_y(i, j, k)
                else
-                  h_face = this%h_face_right_y%data(i, j, k)
+                  h_face = h_face_right_y(i, j, k)
                end if
                sum_flux = sum_flux + flux0_k
                sum_h = sum_h + h_face*wk
@@ -1846,17 +2084,17 @@ contains
             if (sum_h > 0.0_wp) then
                dv = (target - sum_flux)/sum_h
                do k = 1, nz
-                  v0_k = ms%v_face_y_layer(i, j, k)
-                  flux0_k = ms%mass_flux_y_layer(i, j, k)
+                  v0_k = v_face_y_layer(i, j, k)
+                  flux0_k = mass_flux_y_layer(i, j, k)
                   wk = w
                   if (use_por) wk = w*por(i, j, k)
                   if (use_open) wk = wk*open_f(i, j, k)
                   if (v0_k >= 0.0_wp) then
-                     h_face = this%h_face_left_y%data(i, j, k)
+                     h_face = h_face_left_y(i, j, k)
                   else
-                     h_face = this%h_face_right_y%data(i, j, k)
+                     h_face = h_face_right_y(i, j, k)
                   end if
-                  ms%mass_flux_y_layer(i, j, k) = flux0_k + dv*h_face*wk
+                  mass_flux_y_layer(i, j, k) = flux0_k + dv*h_face*wk
                end do
             end if
             cycle
@@ -1864,11 +2102,11 @@ contains
          ! CFL bracket, mirror of the zonal routine — including its
          ! land-face 1/0 guard: `idyCv` is zeroed at `wet_v == 0` by
          ! `metrics_apply_land_mask`, exactly as `idxCu` is at `wet_u == 0`.
-         v_lim = RENORM_CFL/max(dt*metrics%idyCv(i, j), H_DIV_EPS)
+         v_lim = RENORM_CFL/max(dt*idyCv(i, j), H_DIV_EPS)
          dv_hi = huge(1.0_wp)
          dv_lo = -huge(1.0_wp)
          do k = 1, nz
-            v0_k = ms%v_face_y_layer(i, j, k)
+            v0_k = v_face_y_layer(i, j, k)
             if (use_vr) then
                vr_k = visc_rem(i, j, k)
                if (vr_k > RENORM_VR_MIN) then
@@ -1892,17 +2130,17 @@ contains
             sum_flux = 0.0_wp
             sum_h = 0.0_wp
             do k = 1, nz
-               v0_k = ms%v_face_y_layer(i, j, k)
-               flux0_k = ms%mass_flux_y_layer(i, j, k)
+               v0_k = v_face_y_layer(i, j, k)
+               flux0_k = mass_flux_y_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                dv_k = dv
                if (use_vr) dv_k = dv*visc_rem(i, j, k)
                if (v0_k + dv_k >= 0.0_wp) then
-                  h_face = this%h_face_left_y%data(i, j, k)
+                  h_face = h_face_left_y(i, j, k)
                else
-                  h_face = this%h_face_right_y%data(i, j, k)
+                  h_face = h_face_right_y(i, j, k)
                end if
                ! `consistent`: a layer whose donor FLIPPED under the
                ! correction carries the flux of its corrected velocity
@@ -1943,29 +2181,29 @@ contains
          end do
          if (sum_h > 0.0_wp) then
             do k = 1, nz
-               v0_k = ms%v_face_y_layer(i, j, k)
-               flux0_k = ms%mass_flux_y_layer(i, j, k)
+               v0_k = v_face_y_layer(i, j, k)
+               flux0_k = mass_flux_y_layer(i, j, k)
                wk = w
                if (use_por) wk = w*por(i, j, k)
                if (use_open) wk = wk*open_f(i, j, k)
                dv_k = dv
                if (use_vr) dv_k = dv*visc_rem(i, j, k)
                if (v0_k + dv_k >= 0.0_wp) then
-                  h_face = this%h_face_left_y%data(i, j, k)
+                  h_face = h_face_left_y(i, j, k)
                else
-                  h_face = this%h_face_right_y%data(i, j, k)
+                  h_face = h_face_right_y(i, j, k)
                end if
                if (consistent .and. ((v0_k + dv_k >= 0.0_wp) .neqv. (v0_k >= 0.0_wp))) then
-                  ms%mass_flux_y_layer(i, j, k) = (v0_k + dv_k)*h_face*wk
+                  mass_flux_y_layer(i, j, k) = (v0_k + dv_k)*h_face*wk
                else
-                  ms%mass_flux_y_layer(i, j, k) = flux0_k + dv_k*h_face*wk
+                  mass_flux_y_layer(i, j, k) = flux0_k + dv_k*h_face*wk
                end if
                ! MOM6 `v_cor = v + dv·visc_rem` — see the zonal twin.
                if (upd_v) v_cor(i, j, k) = v0_k + dv_k
             end do
          end if
       end do
-   end subroutine renormalise_meridional_flux_to_vhbt
+   end subroutine rmf_newton_impl
 
    pure subroutine continuity_apply_zonal(grid, metrics, ms, dt, h_min)
       !! Apply the zonal (x-flux) thickness update:
@@ -1985,8 +2223,8 @@ contains
       real(wp), intent(in), optional :: h_min
          !! Minimum-thickness floor (m). 0 or absent ⇒ off ⇒ bit-identical.
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: div_x, h_min_use
+      integer :: nx, ny, nz
+      real(wp) :: h_min_use
 
       h_min_use = 0.0_wp
       if (present(h_min)) h_min_use = h_min
@@ -1995,26 +2233,43 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
+      call caz_apply_impl(nx, ny, nz, dt, h_min_use, metrics%iareaT, ms%mass_flux_x_layer, ms%flux_h_layer, &
+                          ms%h_layer, ms%mass_budget_continuity)
+   end subroutine continuity_apply_zonal
+
+   pure subroutine caz_apply_impl(nx, ny, nz, dt, h_min_use, iareaT, mass_flux_x_layer, flux_h_layer, &
+                                  h_layer, mass_budget_continuity)
+      !! Flat explicit-shape impl of `continuity_apply_zonal` (the x-divergence
+      !! h-update): indexing `ms%`/`metrics%` in the loops made ifx re-map the
+      !! parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt, h_min_use
+      real(wp), intent(in) :: iareaT(nx, ny), mass_flux_x_layer(nx + 1, ny, nz)
+      real(wp), intent(inout) :: flux_h_layer(nx, ny, nz), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: mass_budget_continuity(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: div_x
+
       if (h_min_use > 0.0_wp) then
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            div_x = (ms%mass_flux_x_layer(i + 1, j, k) - &
-                     ms%mass_flux_x_layer(i, j, k))*metrics%iareaT(i, j)
-            ms%flux_h_layer(i, j, k) = div_x
-            ms%h_layer(i, j, k) = max(ms%h_layer(i, j, k) - dt*div_x, h_min_use)
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*div_x
+            div_x = (mass_flux_x_layer(i + 1, j, k) - &
+                     mass_flux_x_layer(i, j, k))*iareaT(i, j)
+            flux_h_layer(i, j, k) = div_x
+            h_layer(i, j, k) = max(h_layer(i, j, k) - dt*div_x, h_min_use)
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*div_x
          end do
       else
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            div_x = (ms%mass_flux_x_layer(i + 1, j, k) - &
-                     ms%mass_flux_x_layer(i, j, k))*metrics%iareaT(i, j)
-            ms%flux_h_layer(i, j, k) = div_x
-            ms%h_layer(i, j, k) = ms%h_layer(i, j, k) - dt*div_x
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*div_x
+            div_x = (mass_flux_x_layer(i + 1, j, k) - &
+                     mass_flux_x_layer(i, j, k))*iareaT(i, j)
+            flux_h_layer(i, j, k) = div_x
+            h_layer(i, j, k) = h_layer(i, j, k) - dt*div_x
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*div_x
          end do
       end if
-   end subroutine continuity_apply_zonal
+   end subroutine caz_apply_impl
 
    pure subroutine continuity_apply_meridional(grid, metrics, ms, dt, h_min)
       !! Apply the meridional (y-flux) thickness update on top of the
@@ -2033,8 +2288,8 @@ contains
       real(wp), intent(in), optional :: h_min
          !! Minimum-thickness floor (m). 0 or absent ⇒ off ⇒ bit-identical.
 
-      integer :: i, j, k, nx, ny, nz
-      real(wp) :: div_y, h_min_use
+      integer :: nx, ny, nz
+      real(wp) :: h_min_use
 
       h_min_use = 0.0_wp
       if (present(h_min)) h_min_use = h_min
@@ -2043,26 +2298,43 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
 
+      call cam_apply_impl(nx, ny, nz, dt, h_min_use, metrics%iareaT, ms%mass_flux_y_layer, ms%flux_h_layer, &
+                          ms%h_layer, ms%mass_budget_continuity)
+   end subroutine continuity_apply_meridional
+
+   pure subroutine cam_apply_impl(nx, ny, nz, dt, h_min_use, iareaT, mass_flux_y_layer, flux_h_layer, &
+                                  h_layer, mass_budget_continuity)
+      !! Flat explicit-shape impl of `continuity_apply_meridional` (the y-divergence
+      !! h-update): indexing `ms%`/`metrics%` in the loops made ifx re-map the
+      !! parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt, h_min_use
+      real(wp), intent(in) :: iareaT(nx, ny), mass_flux_y_layer(nx, ny + 1, nz)
+      real(wp), intent(inout) :: flux_h_layer(nx, ny, nz), h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: mass_budget_continuity(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: div_y
+
       if (h_min_use > 0.0_wp) then
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            div_y = (ms%mass_flux_y_layer(i, j + 1, k) - &
-                     ms%mass_flux_y_layer(i, j, k))*metrics%iareaT(i, j)
-            ms%flux_h_layer(i, j, k) = ms%flux_h_layer(i, j, k) + div_y
-            ms%h_layer(i, j, k) = max(ms%h_layer(i, j, k) - dt*div_y, h_min_use)
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*div_y
+            div_y = (mass_flux_y_layer(i, j + 1, k) - &
+                     mass_flux_y_layer(i, j, k))*iareaT(i, j)
+            flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            h_layer(i, j, k) = max(h_layer(i, j, k) - dt*div_y, h_min_use)
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*div_y
          end do
       else
          do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            div_y = (ms%mass_flux_y_layer(i, j + 1, k) - &
-                     ms%mass_flux_y_layer(i, j, k))*metrics%iareaT(i, j)
-            ms%flux_h_layer(i, j, k) = ms%flux_h_layer(i, j, k) + div_y
-            ms%h_layer(i, j, k) = ms%h_layer(i, j, k) - dt*div_y
-            ms%mass_budget_continuity(i, j, k) = &
-               ms%mass_budget_continuity(i, j, k) - dt*div_y
+            div_y = (mass_flux_y_layer(i, j + 1, k) - &
+                     mass_flux_y_layer(i, j, k))*iareaT(i, j)
+            flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + div_y
+            h_layer(i, j, k) = h_layer(i, j, k) - dt*div_y
+            mass_budget_continuity(i, j, k) = &
+               mass_budget_continuity(i, j, k) - dt*div_y
          end do
       end if
-   end subroutine continuity_apply_meridional
+   end subroutine cam_apply_impl
 
    subroutine continuity_step_split(grid, metrics, this, ms, dt)
       !! **Test-only** (no production caller): continuity-only split wrapper;
@@ -2136,9 +2408,9 @@ contains
                if (allocated(bc%west%clamped_tracer)) then
                   if (it <= size(bc%west%clamped_tracer)) then
                      clamped_tr = bc%west%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, i=1:grid%nghost)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  1, grid%nghost, 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2146,10 +2418,9 @@ contains
                if (allocated(bc%east%clamped_tracer)) then
                   if (it <= size(bc%east%clamped_tracer)) then
                      clamped_tr = bc%east%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, j=1:grid%ny_total, &
-                                   i=grid%nghost + grid%nx_phys + 1:grid%nx_total)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                              grid%nghost + grid%nx_phys + 1, grid%nx_total, 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2235,9 +2506,9 @@ contains
                if (allocated(bc%south%clamped_tracer)) then
                   if (it <= size(bc%south%clamped_tracer)) then
                      clamped_tr = bc%south%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, j=1:grid%nghost)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                                  1, grid%nx_total, 1, grid%nghost, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2245,10 +2516,9 @@ contains
                if (allocated(bc%north%clamped_tracer)) then
                   if (it <= size(bc%north%clamped_tracer)) then
                      clamped_tr = bc%north%clamped_tracer(it)
-                     do concurrent(k=1:ms%nz_ml, i=1:grid%nx_total, &
-                                   j=grid%nghost + grid%ny_phys + 1:grid%ny_total)
-                        ms%tracers(it)%c(i, j, k) = clamped_tr
-                     end do
+                     call clamp_tracer_block_impl(size(ms%tracers(it)%c, 1), size(ms%tracers(it)%c, 2), &
+                                                  size(ms%tracers(it)%c, 3), ms%tracers(it)%c, &
+                                              1, grid%nx_total, grid%nghost + grid%ny_phys + 1, grid%ny_total, ms%nz_ml, clamped_tr)
                   end if
                end if
             end if
@@ -2358,7 +2628,6 @@ contains
       logical :: per_x, per_y, do_mle_fold, fold_wall, do_adv
       integer :: nx, ny, nz, nx_phys, ny_phys, nghost
       integer :: mode
-      integer :: ii, jj, kk
       integer :: bc_w_tag, bc_e_tag, bc_s_tag, bc_n_tag
       real(wp) :: h_min_use, acc_w
 
@@ -2452,10 +2721,7 @@ contains
             if (.not. bc%has_west) bc_w_tag = OBC_PERIODIC
             if (.not. bc%has_east) bc_e_tag = OBC_PERIODIC
          end if
-         do concurrent(kk=1:nz, jj=1:ny)
-            if (bc_w_tag == OBC_WALL) ms%mass_flux_x_layer(nghost + 1, jj, kk) = 0.0_wp
-            if (bc_e_tag == OBC_WALL) ms%mass_flux_x_layer(nghost + nx_phys + 1, jj, kk) = 0.0_wp
-         end do
+         call ctss_wall_x_impl(nx, ny, nz, nghost, nx_phys, bc_w_tag, bc_e_tag, ms%mass_flux_x_layer)
       end if
       ! P2 positive-definite outflux limiter (zonal): scale the OUTGOING
       ! east-face mass fluxes so no donor drains below h_lim.  Applied to the
@@ -2587,10 +2853,7 @@ contains
             if (.not. bc%has_south) bc_s_tag = OBC_PERIODIC
             if (.not. bc%has_north) bc_n_tag = OBC_PERIODIC
          end if
-         do concurrent(kk=1:nz, ii=1:nx)
-            if (bc_s_tag == OBC_WALL) ms%mass_flux_y_layer(ii, nghost + 1, kk) = 0.0_wp
-            if (bc_n_tag == OBC_WALL) ms%mass_flux_y_layer(ii, nghost + ny_phys + 1, kk) = 0.0_wp
-         end do
+         call ctss_wall_y_impl(nx, ny, nz, nghost, ny_phys, bc_s_tag, bc_n_tag, ms%mass_flux_y_layer)
       end if
       ! P2 positive-definite outflux limiter (meridional): mirror of the zonal
       ! pass, on the post-zonal-apply h* availability.  Same D3 single-source
@@ -2658,6 +2921,32 @@ contains
       this%n_limited_total = this%n_limited_total + this%n_limited_step
    end subroutine continuity_tracer_step_split
 
+   pure subroutine ctss_wall_x_impl(nx, ny, nz, nghost, nx_phys, bc_w_tag, bc_e_tag, mass_flux_x_layer)
+      !! Flat explicit-shape impl of `continuity_tracer_step_split`: re-close the east-face
+      !! physical walls after the MLE fold.  Indexing `ms%` made ifx re-map it every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, nx_phys, bc_w_tag, bc_e_tag
+      real(wp), intent(inout) :: mass_flux_x_layer(nx + 1, ny, nz)
+      integer :: jj, kk
+
+      do concurrent(kk=1:nz, jj=1:ny)
+         if (bc_w_tag == OBC_WALL) mass_flux_x_layer(nghost + 1, jj, kk) = 0.0_wp
+         if (bc_e_tag == OBC_WALL) mass_flux_x_layer(nghost + nx_phys + 1, jj, kk) = 0.0_wp
+      end do
+   end subroutine ctss_wall_x_impl
+
+   pure subroutine ctss_wall_y_impl(nx, ny, nz, nghost, ny_phys, bc_s_tag, bc_n_tag, mass_flux_y_layer)
+      !! Flat explicit-shape impl of `continuity_tracer_step_split`: re-close the north-face
+      !! physical walls after the MLE fold.  Indexing `ms%` made ifx re-map it every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, ny_phys, bc_s_tag, bc_n_tag
+      real(wp), intent(inout) :: mass_flux_y_layer(nx, ny + 1, nz)
+      integer :: ii, kk
+
+      do concurrent(kk=1:nz, ii=1:nx)
+         if (bc_s_tag == OBC_WALL) mass_flux_y_layer(ii, nghost + 1, kk) = 0.0_wp
+         if (bc_n_tag == OBC_WALL) mass_flux_y_layer(ii, nghost + ny_phys + 1, kk) = 0.0_wp
+      end do
+   end subroutine ctss_wall_y_impl
+
    subroutine continuity_gm_apply(grid, metrics, this, ms, gm, dt, budget_w, tracer_mode, bc, &
                                   set_flux_h)
       !! Gent-McWilliams thickness diffusion as its own sequential operator: moves
@@ -2688,10 +2977,8 @@ contains
          !! Leave the bolus divergence in `ms%flux_h_layer` (eulerian_z).
 
       integer :: nx, ny, nz, nx_phys, ny_phys, nghost, it
-      integer :: i, j, k
       integer :: tag_w, tag_e, tag_s, tag_n
       logical :: keep_w, keep_e, keep_s, keep_n, per_x, per_y, want_flux_h
-      real(wp) :: div
 
       if (.not. gm%is_init) return
       if (.not. gm%enable) return
@@ -2730,14 +3017,8 @@ contains
       keep_e = tag_e == OBC_PERIODIC .or. tag_e == OBC_TRIPOLAR_FOLD
       keep_s = tag_s == OBC_PERIODIC .or. tag_s == OBC_TRIPOLAR_FOLD
       keep_n = tag_n == OBC_PERIODIC .or. tag_n == OBC_TRIPOLAR_FOLD
-      do concurrent(k=1:nz, j=1:ny)
-         if (.not. keep_w) gm%uhD(nghost + 1, j, k) = 0.0_wp
-         if (.not. keep_e) gm%uhD(nghost + nx_phys + 1, j, k) = 0.0_wp
-      end do
-      do concurrent(k=1:nz, i=1:nx)
-         if (.not. keep_s) gm%vhD(i, nghost + 1, k) = 0.0_wp
-         if (.not. keep_n) gm%vhD(i, nghost + ny_phys + 1, k) = 0.0_wp
-      end do
+      call cgm_edge_impl(nx, ny, nz, nghost, nx_phys, ny_phys, keep_w, keep_e, keep_s, keep_n, &
+                         gm%uhD, gm%vhD)
       ! Tripolar fold-line projection (see `continuity_tracer_step_split`):
       ! the duplicated fold-line face must carry ONE antisymmetric flux so
       ! what leaves (i,nj) north is exactly what enters (ni+1-i,nj).
@@ -2749,25 +3030,18 @@ contains
       ! ---- x half: tracers at h^n, then h^n -> h*.
       if (tracer_mode == TR_MODE_ACCUMULATE) then
          call tracer_window_latch(this, ms, nx, ny, nz, .false.)
-         do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
-            this%uhtr(i, j, k) = this%uhtr(i, j, k) + gm%uhD(i, j, k)*dt
-         end do
+         call cgm_acc_x_impl(nx, ny, nz, dt, gm%uhD, this%uhtr)
       else
          ! Shared `h⁻ → h⁺` pair: snapshot h⁻, update h, advect with the pair.
          call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
       end if
-      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div)
-         div = (gm%uhD(i + 1, j, k) - gm%uhD(i, j, k))*metrics%iareaT(i, j)
-         ms%h_layer(i, j, k) = ms%h_layer(i, j, k) - dt*div
-      end do
+      call cgm_h_x_impl(nx, ny, nz, dt, gm%uhD, metrics%iareaT, ms%h_layer)
       if (tracer_mode /= TR_MODE_ACCUMULATE) then
          call gm_tracer_advect_x(grid, metrics, this, ms, gm%uhD, dt, budget_w, &
                                  this%h_pair_prev%data, ms%h_layer)
       end if
       if (want_flux_h) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            ms%flux_h_layer(i, j, k) = (gm%uhD(i + 1, j, k) - gm%uhD(i, j, k))*metrics%iareaT(i, j)
-         end do
+         call cgm_fh_x_impl(nx, ny, nz, gm%uhD, metrics%iareaT, ms%flux_h_layer)
       end if
 
       ! ---- Mid-split seam refresh (the meridional PPM reads h / tracer
@@ -2799,25 +3073,17 @@ contains
 
       ! ---- y half: tracers at h*, then h* -> h^{n+1}.
       if (tracer_mode == TR_MODE_ACCUMULATE) then
-         do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
-            this%vhtr(i, j, k) = this%vhtr(i, j, k) + gm%vhD(i, j, k)*dt
-         end do
+         call cgm_acc_y_impl(nx, ny, nz, dt, gm%vhD, this%vhtr)
       else
          call drain_copy_3d(nx, ny, nz, ms%h_layer, this%h_pair_prev%data)
       end if
-      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div)
-         div = (gm%vhD(i, j + 1, k) - gm%vhD(i, j, k))*metrics%iareaT(i, j)
-         ms%h_layer(i, j, k) = ms%h_layer(i, j, k) - dt*div
-      end do
+      call cgm_h_y_impl(nx, ny, nz, dt, gm%vhD, metrics%iareaT, ms%h_layer)
       if (tracer_mode /= TR_MODE_ACCUMULATE) then
          call gm_tracer_advect_y(grid, metrics, this, ms, gm%vhD, dt, budget_w, &
                                  this%h_pair_prev%data, ms%h_layer)
       end if
       if (want_flux_h) then
-         do concurrent(k=1:nz, j=1:ny, i=1:nx)
-            ms%flux_h_layer(i, j, k) = ms%flux_h_layer(i, j, k) + &
-                                       (gm%vhD(i, j + 1, k) - gm%vhD(i, j, k))*metrics%iareaT(i, j)
-         end do
+         call cgm_fh_y_impl(nx, ny, nz, gm%vhD, metrics%iareaT, ms%flux_h_layer)
       end if
 
       ! ---- Windowed mode: re-weight the held concentration onto the new h
@@ -2827,6 +3093,115 @@ contains
          call tracer_window_hold(this, ms, nx, ny, nz, budget_w)
       end if
    end subroutine continuity_gm_apply
+
+   pure subroutine cgm_edge_impl(nx, ny, nz, nghost, nx_phys, ny_phys, keep_w, keep_e, keep_s, keep_n, uhD, vhD)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: close `uhD`/`vhD` on the non-periodic, non-fold edges.
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz, nghost, nx_phys, ny_phys
+      logical, intent(in) :: keep_w, keep_e, keep_s, keep_n
+      real(wp), intent(inout) :: uhD(nx + 1, ny, nz), vhD(nx, ny + 1, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny)
+         if (.not. keep_w) uhD(nghost + 1, j, k) = 0.0_wp
+         if (.not. keep_e) uhD(nghost + nx_phys + 1, j, k) = 0.0_wp
+      end do
+      do concurrent(k=1:nz, i=1:nx)
+         if (.not. keep_s) vhD(i, nghost + 1, k) = 0.0_wp
+         if (.not. keep_n) vhD(i, nghost + ny_phys + 1, k) = 0.0_wp
+      end do
+   end subroutine cgm_edge_impl
+
+   pure subroutine cgm_acc_x_impl(nx, ny, nz, dt, uhD, uhtr)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: add `uhD·dt` to the window accumulator `uhtr`.
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: uhD(nx + 1, ny, nz)
+      real(wp), intent(inout) :: uhtr(nx + 1, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx + 1)
+         uhtr(i, j, k) = uhtr(i, j, k) + uhD(i, j, k)*dt
+      end do
+   end subroutine cgm_acc_x_impl
+
+   pure subroutine cgm_h_x_impl(nx, ny, nz, dt, uhD, iareaT, h_layer)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: the x-half thickness update.
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: uhD(nx + 1, ny, nz)
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: div
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div)
+         div = (uhD(i + 1, j, k) - uhD(i, j, k))*iareaT(i, j)
+         h_layer(i, j, k) = h_layer(i, j, k) - dt*div
+      end do
+   end subroutine cgm_h_x_impl
+
+   pure subroutine cgm_fh_x_impl(nx, ny, nz, uhD, iareaT, flux_h_layer)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: the x-half bolus divergence (`set_flux_h`).
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: uhD(nx + 1, ny, nz)
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(inout) :: flux_h_layer(nx, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         flux_h_layer(i, j, k) = (uhD(i + 1, j, k) - uhD(i, j, k))*iareaT(i, j)
+      end do
+   end subroutine cgm_fh_x_impl
+
+   pure subroutine cgm_acc_y_impl(nx, ny, nz, dt, vhD, vhtr)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: add `vhD·dt` to the window accumulator `vhtr`.
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: vhD(nx, ny + 1, nz)
+      real(wp), intent(inout) :: vhtr(nx, ny + 1, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny + 1, i=1:nx)
+         vhtr(i, j, k) = vhtr(i, j, k) + vhD(i, j, k)*dt
+      end do
+   end subroutine cgm_acc_y_impl
+
+   pure subroutine cgm_h_y_impl(nx, ny, nz, dt, vhD, iareaT, h_layer)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: the y-half thickness update.
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: dt
+      real(wp), intent(in) :: vhD(nx, ny + 1, nz)
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(inout) :: h_layer(nx, ny, nz)
+      integer :: i, j, k
+      real(wp) :: div
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx) local(div)
+         div = (vhD(i, j + 1, k) - vhD(i, j, k))*iareaT(i, j)
+         h_layer(i, j, k) = h_layer(i, j, k) - dt*div
+      end do
+   end subroutine cgm_h_y_impl
+
+   pure subroutine cgm_fh_y_impl(nx, ny, nz, vhD, iareaT, flux_h_layer)
+      !! Flat explicit-shape impl of `continuity_gm_apply`: add the y-half bolus divergence (`set_flux_h`).
+      !! Indexing `gm%`/`ms%`/`this%`/`metrics%` made ifx re-map the parents every launch.
+      integer, intent(in) :: nx, ny, nz
+      real(wp), intent(in) :: vhD(nx, ny + 1, nz)
+      real(wp), intent(in) :: iareaT(nx, ny)
+      real(wp), intent(inout) :: flux_h_layer(nx, ny, nz)
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+         flux_h_layer(i, j, k) = flux_h_layer(i, j, k) + &
+                                 (vhD(i, j + 1, k) - vhD(i, j, k))*iareaT(i, j)
+      end do
+   end subroutine cgm_fh_y_impl
 
    pure subroutine gm_tracer_advect_x(grid, metrics, this, ms, uflux, dt, budget_w, h_before, h_after)
       !! Zonal PPM tracer advection of every horizontally-advected tracer by
@@ -5656,5 +6031,19 @@ contains
    end function continuity_bytes
 
 #include "rdb_tracer_conc.inc"
+
+   pure subroutine clamp_tracer_block_impl(nxt, nyt, nzt, c, i0, i1, j0, j1, nz, v)
+      !! Set `c(i0:i1, j0:j1, 1:nz) = v`: the clamped-OBC ghost-strip fill.
+      !! Flat explicit-shape impl: written inline over `ms%tracers(it)%c`,
+      !! the `do concurrent` crashed ifx 2026.1's spir64 offload (ICE #5633).
+      integer, intent(in) :: nxt, nyt, nzt, i0, i1, j0, j1, nz
+      real(wp), intent(inout) :: c(nxt, nyt, nzt)
+      real(wp), intent(in) :: v
+      integer :: i, j, k
+
+      do concurrent(k=1:nz, j=j0:j1, i=i0:i1)
+         c(i, j, k) = v
+      end do
+   end subroutine clamp_tracer_block_impl
 
 end module rdb_continuity
