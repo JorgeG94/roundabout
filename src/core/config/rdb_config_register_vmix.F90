@@ -56,6 +56,10 @@ contains
       pl => cfg%ocean%kshear%longest_first
       call g%add(nml_logical("longest_first", pl, "Schedule columns longest-first (previous call's cost) "// &
                              "so expensive columns do not form the kernel tail; bitwise"))
+      pl => cfg%ocean%kshear%diag_counters
+      call g%add(nml_logical("diag_counters", pl, "Per-column iteration counters (Picard iterations, substeps, "// &
+                             "step-search trials, cap hits, min Ri) for the ks_* diagnostics and an "// &
+                             "end-of-run summary; measurement only, bitwise"))
       pl => cfg%ocean%kshear%load_balance
       call g%add(nml_logical("load_balance", pl, "Cross-rank load balancing: heavy ranks ship whole rows of "// &
                              "columns to light ones (plan from the previous call's costs); bitwise"))

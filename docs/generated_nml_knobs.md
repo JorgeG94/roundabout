@@ -195,6 +195,7 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `max_inner_it` | `50` |  | Inner Picard iteration cap |
 | `max_substep_it` | `13` |  | Outer adaptive-substep iteration cap |
 | `longest_first` | `false` |  | Schedule columns longest-first (previous call's cost) so expensive columns do not form the kernel tail; bitwise |
+| `diag_counters` | `false` |  | Per-column iteration counters (Picard iterations, substeps, step-search trials, cap hits, min Ri) for the ks_* diagnostics and an end-of-run summary; measurement only, bitwise |
 | `load_balance` | `false` |  | Cross-rank load balancing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise |
 | `load_balance_log` | `false` |  | DEV: compute and log the cross-rank kappa-shear load-balance plan each call (nothing moves) |
 | `load_balance_selftest_rows` | `0` |  | DEV: round-trip the first N owned rows per rank through the packed-record (load-balancing) path on the same rank; 0 = off |

@@ -16,7 +16,8 @@ module test_ocean_kappa_shear
                                     kappa_shear_compute, &
                                     kappa_shear_merge_into_kv_kt, &
                                     kappa_shear_vertex_scatter, &
-                                    ks_gather_corner, ks_greedy_plan
+                                    ks_gather_corner, ks_greedy_plan, KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, &
+                                    KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, KC_RIMIN, KC_HIST1, KC_NSRC, KC_NWEAK
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_vdiff, only: ocean_vdiff_t, vdiff_apply_momentum
    use rdb_eos, only: EOS_VARIANT_LINEAR
@@ -54,6 +55,7 @@ contains
                   new_unittest("kshear_self_limiting", test_self_limiting), &
                   new_unittest("kshear_merge_arm", test_merge), &
                   new_unittest("kshear_nwork_invariance", test_nwork_invariance), &
+                  new_unittest("kshear_counters", test_counters), &
                   new_unittest("kshear_deep_column", test_deep_column), &
                   new_unittest("kshear_vertex_eq_column", test_vertex_eq_column), &
                   new_unittest("kshear_vertex_isolated_wet_cell", &
@@ -829,6 +831,98 @@ contains
       call ks%destroy()
       call ms%destroy()
    end subroutine test_nwork_invariance
+
+   ! ------------------------------------------------------------------
+   ! Run counters (`diag_counters`): inert when off, sensible when on
+   ! ------------------------------------------------------------------
+
+   subroutine test_counters(error)
+      !! The same sheared domain solved with `diag_counters` off and on: `kd_int`/`tke_int` agree
+      !! BITWISE (the counters only read), and the counters are unallocated when off.  When on, a
+      !! sheared (Ri_min < 1/4) column records calls, an active solve, >= 1 iteration, >= 1 substep and
+      !! a minimum Ri below the critical value; the histogram holds one entry per inner solve and
+      !! its total never exceeds the iterations; a dry column is never counted; a resting stratified
+      !! domain is solved but never active.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_off, ks_on
+      integer, parameter :: NZ = 24
+      real(wp), parameter :: DZ = 5.0_wp, DT = 1800.0_wp
+      real(wp), allocatable :: kd_off(:, :, :), tke_off(:, :, :)
+      integer :: nx, ny, ip, jp
+      real(wp) :: nh
+      checks: block
+         call make_grid(grid, 6, 5)
+         nx = grid%nx_total
+         ny = grid%ny_total
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_shear_column(ms, NZ, DZ, 0.5_wp, 60.0_wp, 15.0_wp, 3.0e-5_wp)
+         ms%wet_mask(3, 3) = 0.0_wp
+
+         call setup_ks(ks_off, grid, NZ)
+         call check(error,.not. allocated(ks_off%ks_cnt), "counters: not allocated when off")
+         if (allocated(error)) exit checks
+         call kappa_shear_compute(grid, ks_off, ms, DT)
+         kd_off = ks_off%kd_int
+         tke_off = ks_off%tke_int
+
+         ks_on%diag_counters = .true.
+         call setup_ks(ks_on, grid, NZ)
+         call check(error, allocated(ks_on%ks_cnt), "counters: allocated when on")
+         if (allocated(error)) exit checks
+         call kappa_shear_compute(grid, ks_on, ms, DT)
+         call check(error, all(ks_on%kd_int == kd_off) .and. all(ks_on%tke_int == tke_off), &
+                    "counters: kd_int/tke_int must be bitwise identical with the counters on")
+         if (allocated(error)) exit checks
+
+         ip = 2
+         jp = 2
+         call check(error, ks_on%ks_cnt(KC_CALLS, ip, jp) == 1.0_wp, "counters: one call recorded")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_ACTIVE, ip, jp) == 1.0_wp, "counters: the sheared column is active")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_ITERS_SUM, ip, jp) >= 1.0_wp .and. &
+                    ks_on%ks_cnt(KC_ITERS_MAX, ip, jp) == ks_on%ks_cnt(KC_ITERS_SUM, ip, jp), &
+                    "counters: iterations counted, max == sum after one call")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_SUB_SUM, ip, jp) >= 1.0_wp .and. ks_on%ks_cnt(KC_TRIALS, ip, jp) >= 0.0_wp, &
+                    "counters: substeps counted")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_RIMIN, ip, jp) < ks_on%ri_crit .and. ks_on%ks_cnt(KC_RIMIN, ip, jp) >= 0.0_wp, &
+                    "counters: min Ri at entry of a sheared column is below critical")
+         if (allocated(error)) exit checks
+         nh = sum(ks_on%ks_cnt(KC_HIST1:KC_HIST1 + 5, ip, jp))
+         call check(error, nh >= 1.0_wp .and. nh <= ks_on%ks_cnt(KC_ITERS_SUM, ip, jp), &
+                    "counters: one histogram entry per inner solve, never more than the iterations")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_CALLS, 3, 3) == 0.0_wp .and. ks_on%ks_cnt(KC_ITERS_SUM, 3, 3) == 0.0_wp, &
+                    "counters: a dry column is never counted")
+         if (allocated(error)) exit checks
+         call check(error, ks_on%ks_cnt(KC_NSRC, ip, jp) >= 1.0_wp .and. &
+                    ks_on%ks_cnt(KC_NWEAK, ip, jp) <= ks_on%ks_cnt(KC_NSRC, ip, jp), &
+                    "counters: source interfaces counted, weak ones a subset")
+         if (allocated(error)) exit checks
+
+         ! A second call accumulates (sum doubles for an unchanged state, max does not).
+         nh = ks_on%ks_cnt(KC_ITERS_SUM, ip, jp)
+         call kappa_shear_compute(grid, ks_on, ms, DT)
+         call check(error, ks_on%ks_cnt(KC_CALLS, ip, jp) == 2.0_wp .and. &
+                    ks_on%ks_cnt(KC_ITERS_SUM, ip, jp) > nh, "counters: accumulate over calls")
+         if (allocated(error)) exit checks
+
+         ! Resting stratified domain: solved, never active.
+         call setup_stable_column(ms, NZ, DZ, 20.0_wp, 0.05_wp)
+         ks_on%ks_cnt = 0.0_wp
+         call kappa_shear_compute(grid, ks_on, ms, DT)
+         call check(error, ks_on%ks_cnt(KC_CALLS, ip, jp) == 1.0_wp .and. ks_on%ks_cnt(KC_ACTIVE, ip, jp) == 0.0_wp .and. &
+                    ks_on%ks_cnt(KC_ITERS_SUM, ip, jp) == 0.0_wp, "counters: a resting column is solved but not active")
+      end block checks
+      call ks_on%destroy()
+      call ks_off%destroy()
+      call ms%destroy()
+   end subroutine test_counters
 
    subroutine test_deep_column(error)
       !! 200 layers -- past the old 128-layer compile-time cap the kernel's

@@ -1751,6 +1751,14 @@ contains
                            "nothing merges without massless_merge")
          has_error = .true.
       end if
+      if (cfg%ocean%kshear%diag_counters .and. &
+          (cfg%ocean%kshear%at_vertex .or. cfg%ocean%kshear%load_balance .or. &
+           cfg%ocean%kshear%load_balance_selftest_rows > 0)) then
+         call logger%error("[ocean.kappa_shear] diag_counters=true counts the cell-centred local "// &
+                           "solve only: it is not supported with at_vertex, load_balance or "// &
+                           "load_balance_selftest_rows")
+         has_error = .true.
+      end if
       if (cfg%ocean%kshear%load_balance .and. cfg%ocean%kshear%load_balance_selftest_rows > 0) then
          call logger%error("[ocean.kappa_shear] load_balance=true and "// &
                            "load_balance_selftest_rows > 0 are mutually exclusive: the "// &
