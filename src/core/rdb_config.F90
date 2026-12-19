@@ -2053,6 +2053,18 @@ module rdb_config
          !! Inner Picard iteration cap (JHL08).
       integer :: max_substep_it = 13
          !! Outer adaptive-substep iteration cap (JHL08).
+      integer :: dt_refine_trials = 5
+         !! Refinement trials of the adaptive time-step search after its halving pass (the
+         !! reference scheme runs 5).  0 accepts the halving result widened by the unresolved
+         !! bracket; fewer trials means fewer projected-state evaluations per substep.
+      logical :: active_window = .false.
+         !! Sweep only the ACTIVE PATCHES of the column in the Picard TKE/kappa solves (the
+         !! interfaces with a shear source or a live seed, each widened by `active_window_margin`,
+         !! each patch solved separately) instead of the whole live column.  Same equations, not
+         !! bitwise the full sweep: kappa is 0 and TKE its floor outside the windows.
+      integer :: active_window_margin = 3
+         !! Interfaces added on each side of an active patch (and by which a window grows when
+         !! its end still carries kappa).  Inert unless `active_window`.
       logical :: longest_first = .false.
          !! Hand columns to the GPU workers in descending order of the previous call's cost
          !! (LPT scheduling), so the most expensive columns start first and do not form the

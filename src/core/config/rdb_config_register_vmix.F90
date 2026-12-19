@@ -53,6 +53,16 @@ contains
       call g%add(nml_int("max_inner_it", pi, "Inner Picard iteration cap", min=1))
       pi => cfg%ocean%kshear%max_substep_it
       call g%add(nml_int("max_substep_it", pi, "Outer adaptive-substep iteration cap", min=1))
+      pi => cfg%ocean%kshear%dt_refine_trials
+      call g%add(nml_int("dt_refine_trials", pi, "Refinement trials of the adaptive time-step search after "// &
+                         "its halving pass (5 = reference scheme)", min=0))
+      pl => cfg%ocean%kshear%active_window
+      call g%add(nml_logical("active_window", pl, "Picard sweeps over the active patches (source or live "// &
+                             "seed, widened by active_window_margin) instead of the whole live column; "// &
+                             "not bitwise the full sweep"))
+      pi => cfg%ocean%kshear%active_window_margin
+      call g%add(nml_int("active_window_margin", pi, "Interfaces added on each side of an active patch "// &
+                         "(inert unless active_window)", min=1))
       pl => cfg%ocean%kshear%longest_first
       call g%add(nml_logical("longest_first", pl, "Schedule columns longest-first (previous call's cost) "// &
                              "so expensive columns do not form the kernel tail; bitwise"))

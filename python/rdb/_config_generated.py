@@ -1038,6 +1038,34 @@ class OceanKappaShear(Group):
         vmin=1,
     )
 
+    dt_refine_trials = Int(
+        'dt_refine_trials',
+        doc='Refinement trials of the adaptive time-step search after its halving pass (5 = reference scheme)',
+        units='',
+        required=False,
+        default=5,
+        has_min=True,
+        vmin=0,
+    )
+
+    active_window = Bool(
+        'active_window',
+        doc='Picard sweeps over the active patches (source or live seed, widened by active_window_margin) instead of the whole live column; not bitwise the full sweep',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    active_window_margin = Int(
+        'active_window_margin',
+        doc='Interfaces added on each side of an active patch (inert unless active_window)',
+        units='',
+        required=False,
+        default=3,
+        has_min=True,
+        vmin=1,
+    )
+
     longest_first = Bool(
         'longest_first',
         doc="Schedule columns longest-first (previous call's cost) so expensive columns do not form the kernel tail; bitwise",
@@ -8384,4 +8412,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 918
+N_KNOBS = 921
