@@ -38,6 +38,8 @@
                                     this%lambda, this%kappa_0, this%kappa_seed, &
                                     this%kappa_trunc, this%tke_bg, this%tol_err, &
                                     this%max_inner_it, this%max_substep_it, &
+                                    this%dt_refine_trials, this%active_window, &
+                                    this%active_window_margin, &
                                     this%src_max_chg, this%vel_underflow, &
                                     this%restrictive_tol, this%eos, &
                                     ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
@@ -73,6 +75,8 @@
                                     this%lambda, this%kappa_0, this%kappa_seed, &
                                     this%kappa_trunc, this%tke_bg, this%tol_err, &
                                     this%max_inner_it, this%max_substep_it, &
+                                    this%dt_refine_trials, this%active_window, &
+                                    this%active_window_margin, &
                                     this%src_max_chg, this%vel_underflow, &
                                     this%restrictive_tol, this%eos, &
                                     ws(lane, S_H_SD, 1, blk), ws(lane, S_U_SD, 1, blk), &

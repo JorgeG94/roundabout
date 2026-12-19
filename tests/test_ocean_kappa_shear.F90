@@ -17,7 +17,8 @@ module test_ocean_kappa_shear
                                     kappa_shear_merge_into_kv_kt, &
                                     kappa_shear_vertex_scatter, &
                                     ks_gather_corner, ks_greedy_plan, KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, &
-                                    KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, KC_RIMIN, KC_HIST1, KC_NSRC, KC_NWEAK
+                                    KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, KC_RIMIN, KC_HIST1, KC_NSRC, KC_NWEAK, &
+                                    KC_ACT_KE
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_vdiff, only: ocean_vdiff_t, vdiff_apply_momentum
    use rdb_eos, only: EOS_VARIANT_LINEAR
@@ -56,6 +57,9 @@ contains
                   new_unittest("kshear_merge_arm", test_merge), &
                   new_unittest("kshear_nwork_invariance", test_nwork_invariance), &
                   new_unittest("kshear_counters", test_counters), &
+                  new_unittest("kshear_less_work_knobs_off", test_less_work_off), &
+                  new_unittest("kshear_dt_refine_trials", test_dt_refine_trials), &
+                  new_unittest("kshear_active_window", test_active_window), &
                   new_unittest("kshear_deep_column", test_deep_column), &
                   new_unittest("kshear_vertex_eq_column", test_vertex_eq_column), &
                   new_unittest("kshear_vertex_isolated_wet_cell", &
@@ -923,6 +927,176 @@ contains
       call ks_off%destroy()
       call ms%destroy()
    end subroutine test_counters
+
+   subroutine setup_two_patch_column(ms, nz, dz, z1, w1, du1, z2, w2, du2, strat_n2)
+      !! Two separated shear layers (a surface mixed-layer base at depth `z1`, a deep jet at `z2`)
+      !! with a quiescent, stratified gap between them: the `u(z)` is a sum of two tanh steps,
+      !! so Ri < 1/4 at both and the interfaces in between carry no source.  Bottom-up fill.
+      type(multilayer_state_t), intent(inout) :: ms
+      integer, intent(in) :: nz
+      real(wp), intent(in) :: dz, z1, w1, du1, z2, w2, du2, strat_n2
+      integer :: k
+      real(wp) :: z_sd, t_k, u_k, dt_per_m
+      dt_per_m = strat_n2*RHO0_KS/(GRAVITY_KS*ALPHA_LIN_KS)
+      ms%h_layer = dz
+      ms%u_face_x_layer = 0.0_wp
+      ms%v_face_y_layer = 0.0_wp
+      do k = 1, nz
+         z_sd = (real(nz - k, wp) + 0.5_wp)*dz
+         t_k = 20.0_wp - dt_per_m*z_sd
+         u_k = du1*tanh((z1 - z_sd)/w1) + du2*tanh((z2 - z_sd)/w2)
+         ms%tracers(ms%idx_temperature)%c(:, :, k) = t_k
+         ms%tracers(ms%idx_salinity)%c(:, :, k) = 35.0_wp
+         ms%u_face_x_layer(:, :, k) = u_k
+      end do
+   end subroutine setup_two_patch_column
+
+   subroutine test_less_work_off(error)
+      !! The default knobs (`dt_refine_trials = 5`, `active_window = false`) and their EXPLICIT
+      !! spelling solve a sheared two-patch domain bitwise identically, and the default values
+      !! are what the knobs say they are.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_a, ks_b
+      integer, parameter :: NZ = 60
+      real(wp), parameter :: DZ = 5.0_wp, DT = 3600.0_wp
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_two_patch_column(ms, NZ, DZ, 40.0_wp, 5.0_wp, 0.35_wp, 200.0_wp, 5.0_wp, 0.15_wp, 1.0e-4_wp)
+         call setup_ks(ks_a, grid, NZ)
+         call check(error, ks_a%dt_refine_trials == 5 .and. .not. ks_a%active_window .and. &
+                    ks_a%active_window_margin == 3, "less-work knobs default to the reference scheme")
+         if (allocated(error)) exit checks
+         call kappa_shear_compute(grid, ks_a, ms, DT)
+         ks_b%dt_refine_trials = 5
+         ks_b%active_window = .false.
+         ks_b%active_window_margin = 3
+         call setup_ks(ks_b, grid, NZ)
+         call kappa_shear_compute(grid, ks_b, ms, DT)
+         call check(error, maxval(ks_a%kd_int) > 0.0_wp, "two-patch column is active")
+         if (allocated(error)) exit checks
+         call check(error, all(ks_a%kd_int == ks_b%kd_int) .and. all(ks_a%tke_int == ks_b%tke_int), &
+                    "explicit default knobs: kd_int/tke_int bitwise identical")
+      end block checks
+      call ks_a%destroy()
+      call ks_b%destroy()
+      call ms%destroy()
+   end subroutine test_less_work_off
+
+   subroutine test_dt_refine_trials(error)
+      !! `dt_refine_trials = 0` runs strictly fewer projected-state trials than 5, stays finite
+      !! and non-negative, and lands within a factor of 2 of the reference kd_int integral; `5`
+      !! is the reference (bitwise, checked in `kshear_less_work_knobs_off`).
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_a, ks_b
+      integer, parameter :: NZ = 60
+      real(wp), parameter :: DZ = 5.0_wp, DT = 3600.0_wp
+      real(wp) :: ia, ib
+      integer :: ip, jp
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_two_patch_column(ms, NZ, DZ, 40.0_wp, 5.0_wp, 0.35_wp, 200.0_wp, 5.0_wp, 0.15_wp, 1.0e-4_wp)
+         ks_a%diag_counters = .true.
+         call setup_ks(ks_a, grid, NZ)
+         call kappa_shear_compute(grid, ks_a, ms, DT)
+         ks_b%diag_counters = .true.
+         ks_b%dt_refine_trials = 0
+         call setup_ks(ks_b, grid, NZ)
+         call kappa_shear_compute(grid, ks_b, ms, DT)
+         ip = 3
+         jp = 3
+         call check(error, ks_b%ks_cnt(KC_TRIALS, ip, jp) < ks_a%ks_cnt(KC_TRIALS, ip, jp), &
+                    "dt_refine_trials = 0: fewer step-search trials")
+         if (allocated(error)) exit checks
+         call check(error, all(ieee_is_finite(ks_b%kd_int)) .and. minval(ks_b%kd_int) >= 0.0_wp, &
+                    "dt_refine_trials = 0: finite, non-negative kd_int")
+         if (allocated(error)) exit checks
+         ia = sum(ks_a%kd_int(ip, jp, :))
+         ib = sum(ks_b%kd_int(ip, jp, :))
+         call check(error, ia > 0.0_wp .and. ib > 0.5_wp*ia .and. ib < 2.0_wp*ia, &
+                    "dt_refine_trials = 0: kd_int integral within a factor 2 of the reference")
+      end block checks
+      call ks_a%destroy()
+      call ks_b%destroy()
+      call ms%destroy()
+   end subroutine test_dt_refine_trials
+
+   subroutine test_active_window(error)
+      !! `active_window` on a column with TWO separated patches (surface shear layer and a deep
+      !! jet, a dead stratified gap between): kd_int/tke_int stay within a stated tolerance of
+      !! the full-column sweep (relative L2 of kd_int < 5 %, max |dkd| < 15 % of the peak), are
+      !! exactly 0 / the TKE floor in the gap and at the ends, the sweep extent the counters
+      !! book drops, and a wider margin does not move the answer beyond the same tolerance.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_a, ks_b, ks_c
+      integer, parameter :: NZ = 60
+      real(wp), parameter :: DZ = 5.0_wp, DT = 3600.0_wp
+      real(wp) :: l2, mx, pk, dtke
+      integer :: ip, jp, k, kgap_lo, kgap_hi
+      checks: block
+         call make_grid(grid, 4, 4)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_two_patch_column(ms, NZ, DZ, 40.0_wp, 5.0_wp, 0.35_wp, 200.0_wp, 5.0_wp, 0.15_wp, 1.0e-4_wp)
+         ks_a%diag_counters = .true.
+         call setup_ks(ks_a, grid, NZ)
+         call kappa_shear_compute(grid, ks_a, ms, DT)
+         ks_b%diag_counters = .true.
+         ks_b%active_window = .true.
+         call setup_ks(ks_b, grid, NZ)
+         call kappa_shear_compute(grid, ks_b, ms, DT)
+         ks_c%active_window = .true.
+         ks_c%active_window_margin = 6
+         call setup_ks(ks_c, grid, NZ)
+         call kappa_shear_compute(grid, ks_c, ms, DT)
+         ip = 3
+         jp = 3
+         pk = maxval(ks_a%kd_int(ip, jp, :))
+         call check(error, pk > 0.0_wp, "active_window: the full sweep mixes")
+         if (allocated(error)) exit checks
+         call check(error, all(ieee_is_finite(ks_b%kd_int)) .and. all(ieee_is_finite(ks_b%tke_int)) .and. &
+                    minval(ks_b%kd_int) >= 0.0_wp, "active_window: finite, non-negative")
+         if (allocated(error)) exit checks
+         l2 = sqrt(sum((ks_b%kd_int(ip, jp, :) - ks_a%kd_int(ip, jp, :))**2)/ &
+                   sum(ks_a%kd_int(ip, jp, :)**2))
+         mx = maxval(abs(ks_b%kd_int(ip, jp, :) - ks_a%kd_int(ip, jp, :)))
+         call check(error, l2 < 0.05_wp .and. mx < 0.15_wp*pk, &
+                    "active_window: kd_int within tolerance of the full sweep")
+         if (allocated(error)) exit checks
+         ! the gap between the jet (K = 21) and the surface layer (K = 53; kd_int is exactly 0 for K = 29..41), well clear of both
+         kgap_lo = 30
+         kgap_hi = 40
+         do k = kgap_lo, kgap_hi
+            call check(error, ks_b%kd_int(ip, jp, k) == 0.0_wp .and. ks_a%kd_int(ip, jp, k) == 0.0_wp, &
+                       "active_window: no mixing in the dead gap, windowed or not")
+            if (allocated(error)) exit checks
+         end do
+         dtke = maxval(abs(ks_b%tke_int(ip, jp, :) - ks_a%tke_int(ip, jp, :)))/maxval(ks_a%tke_int(ip, jp, :))
+         call check(error, dtke < 0.15_wp, "active_window: tke_int within tolerance of the full sweep")
+         if (allocated(error)) exit checks
+         call check(error, ks_b%kd_int(ip, jp, 1) == 0.0_wp .and. ks_b%kd_int(ip, jp, NZ + 1) == 0.0_wp, &
+                    "active_window: bed and surface kd_int exactly 0")
+         if (allocated(error)) exit checks
+         call check(error, ks_b%ks_cnt(KC_ACT_KE, ip, jp) < ks_a%ks_cnt(KC_ACT_KE, ip, jp), &
+                    "active_window: fewer interfaces swept than the full column")
+         if (allocated(error)) exit checks
+         l2 = sqrt(sum((ks_c%kd_int(ip, jp, :) - ks_b%kd_int(ip, jp, :))**2)/sum(ks_b%kd_int(ip, jp, :)**2))
+         call check(error, l2 < 0.05_wp, "active_window: margin 6 vs 3 within tolerance")
+      end block checks
+      call ks_a%destroy()
+      call ks_b%destroy()
+      call ks_c%destroy()
+      call ms%destroy()
+   end subroutine test_active_window
 
    subroutine test_deep_column(error)
       !! 200 layers -- past the old 128-layer compile-time cap the kernel's

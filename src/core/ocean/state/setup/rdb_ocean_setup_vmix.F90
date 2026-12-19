@@ -724,6 +724,9 @@ contains
          ks%tol_err = kcfg%tol_err
          ks%max_inner_it = kcfg%max_inner_it
          ks%max_substep_it = kcfg%max_substep_it
+         ks%dt_refine_trials = kcfg%dt_refine_trials
+         ks%active_window = kcfg%active_window
+         ks%active_window_margin = kcfg%active_window_margin
          ks%src_max_chg = kcfg%src_max_chg
          ks%prandtl_turb = kcfg%prandtl_turb
          ks%vel_underflow = kcfg%vel_underflow
@@ -782,6 +785,14 @@ contains
          end if
          if (ks%max_substep_it < 1) then
             call fail("[ocean.kappa_shear]: max_substep_it must be >= 1", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+         if (ks%dt_refine_trials < 0) then
+            call fail("[ocean.kappa_shear]: dt_refine_trials must be >= 0", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+         if (ks%active_window_margin < 1) then
+            call fail("[ocean.kappa_shear]: active_window_margin must be >= 1", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
          if (ks%kappa_0 <= 0.0_wp) then

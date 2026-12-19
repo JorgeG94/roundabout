@@ -194,6 +194,9 @@ JHL08 shear-driven interior turbulence (kappa-shear).
 | `tol_err` | `0.1` |  | Picard convergence tolerance |
 | `max_inner_it` | `50` |  | Inner Picard iteration cap |
 | `max_substep_it` | `13` |  | Outer adaptive-substep iteration cap |
+| `dt_refine_trials` | `5` |  | Refinement trials of the adaptive time-step search after its halving pass (5 = reference scheme) |
+| `active_window` | `false` |  | Picard sweeps over the active patches (source or live seed, widened by active_window_margin) instead of the whole live column; not bitwise the full sweep |
+| `active_window_margin` | `3` |  | Interfaces added on each side of an active patch (inert unless active_window) |
 | `longest_first` | `false` |  | Schedule columns longest-first (previous call's cost) so expensive columns do not form the kernel tail; bitwise |
 | `diag_counters` | `false` |  | Per-column iteration counters (Picard iterations, substeps, step-search trials, cap hits, min Ri) for the ks_* diagnostics and an end-of-run summary; measurement only, bitwise |
 | `load_balance` | `false` |  | Cross-rank load balancing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise |

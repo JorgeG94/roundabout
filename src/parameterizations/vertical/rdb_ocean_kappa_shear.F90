@@ -186,7 +186,8 @@ module rdb_ocean_kappa_shear
    ! array, each `nz_ws + 1` long. The slot sits inside the level index, so all slots of a
    ! lane at one level are one base plus a compile-time offset (FORTRAN_STYLE.md). Helpers
    ! take a slot as `x(KS_LD, nz + 1)`; helpers with scratch take `wsl(KS_WL, KS_NSLOT, nzw)`.
-   ! Slots are disjoint, so no helper aliases another's array.
+   ! Slots are disjoint within one call, so no helper aliases another's array; the few
+   ! aliases between slots (end of the list) are across calls only.
    ! -- column kernels: gathered column, precomputed geometry, result
    real(wp), parameter :: KS_MASSLESS_DZ_FACTOR = 0.1_wp
       !! MOM6 KAPPA_SHEAR_ELIM_MASSLESS: `massless_dz_mom6` merges layers thinner than
@@ -216,56 +217,62 @@ module rdb_ocean_kappa_shear
    integer, parameter :: S_TOL_MAX = 21
    integer, parameter :: S_TOL_MIN_A = 22
    integer, parameter :: S_TOL_CHG_A = 23
-   integer, parameter :: S_U_PR = 24
-   integer, parameter :: S_V_PR = 25
-   integer, parameter :: S_T_PR = 26
-   integer, parameter :: S_S_PR = 27
-   integer, parameter :: S_C1_PR = 28
-   integer, parameter :: S_N2_PR = 29
-   integer, parameter :: S_S2_PR = 30
    ! -- ks_solve_column
-   integer, parameter :: S_U_C = 31
-   integer, parameter :: S_V_C = 32
-   integer, parameter :: S_T_C = 33
-   integer, parameter :: S_S_C = 34
-   integer, parameter :: S_DBUOY_T = 35
-   integer, parameter :: S_DBUOY_S = 36
-   integer, parameter :: S_E1 = 37
-   integer, parameter :: S_KAPPA = 38
-   integer, parameter :: S_K_Q = 39
-   integer, parameter :: S_N2 = 40
-   integer, parameter :: S_S2 = 41
-   integer, parameter :: S_TKE = 42
-   integer, parameter :: S_KSRC = 43
-   integer, parameter :: S_TKEDEC = 44
-   integer, parameter :: S_AQ = 45
-   integer, parameter :: S_DQ = 46
-   integer, parameter :: S_CQ = 47
-   integer, parameter :: S_DK = 48
-   integer, parameter :: S_CK = 49
-   integer, parameter :: S_ILD2 = 50
-   integer, parameter :: S_CQSAV = 51
-   integer, parameter :: S_U_PS = 52
-   integer, parameter :: S_V_PS = 53
-   integer, parameter :: S_T_PS = 54
-   integer, parameter :: S_S_PS = 55
-   integer, parameter :: S_C1_PS = 56
-   integer, parameter :: S_N2P = 57
-   integer, parameter :: S_S2P = 58
-   integer, parameter :: S_N2C = 59
-   integer, parameter :: S_S2C = 60
-   integer, parameter :: S_KAPPA_OUT = 61
-   integer, parameter :: S_KQ_TMP = 62
-   integer, parameter :: S_TKE_PRED = 63
-   integer, parameter :: S_KAPPA_PRED = 64
-   integer, parameter :: S_KAPPA_MID = 65
-   integer, parameter :: S_TKE_FIN = 66
-   integer, parameter :: S_KAPPA_PRED2 = 67
-   integer, parameter :: S_LOCAL_SRC_AVG = 68
-   integer, parameter :: S_KAPPA_SRC = 69
-   integer, parameter :: S_LOCAL_SRC = 70
-   integer, parameter :: KS_NSLOT = 70
+   integer, parameter :: S_U_C = 24
+   integer, parameter :: S_V_C = 25
+   integer, parameter :: S_T_C = 26
+   integer, parameter :: S_S_C = 27
+   integer, parameter :: S_DBUOY_T = 28
+   integer, parameter :: S_DBUOY_S = 29
+   integer, parameter :: S_E1 = 30
+   integer, parameter :: S_KAPPA = 31
+   integer, parameter :: S_K_Q = 32
+   integer, parameter :: S_N2 = 33
+   integer, parameter :: S_S2 = 34
+   integer, parameter :: S_TKE = 35
+   integer, parameter :: S_KSRC = 36
+   integer, parameter :: S_TKEDEC = 37
+   integer, parameter :: S_AQ = 38
+   integer, parameter :: S_DQ = 39
+   integer, parameter :: S_CQ = 40
+   integer, parameter :: S_DK = 41
+   integer, parameter :: S_CK = 42
+   integer, parameter :: S_ILD2 = 43
+   integer, parameter :: S_U_PS = 44
+   integer, parameter :: S_V_PS = 45
+   integer, parameter :: S_T_PS = 46
+   integer, parameter :: S_S_PS = 47
+   integer, parameter :: S_C1_PS = 48
+   integer, parameter :: S_N2P = 49
+   integer, parameter :: S_S2P = 50
+   integer, parameter :: S_KAPPA_OUT = 51
+   integer, parameter :: S_KQ_TMP = 52
+   integer, parameter :: S_KAPPA_PRED = 53
+   integer, parameter :: S_KAPPA_MID = 54
+   integer, parameter :: S_TKE_FIN = 55
+   integer, parameter :: S_LOCAL_SRC_AVG = 56
+   integer, parameter :: S_KAPPA_SRC = 57
+   integer, parameter :: S_LOCAL_SRC = 58
+   ! -- aliases: scratch whose live ranges never overlap the target (checked per use:
+   !    trial projected state -> predictor/corrector outputs, corrector N2/S2 -> predictor,
+   !    the setup-only pre-step coefficient -> the Picard TKE scratch, the corrector kappa ->
+   !    the predictor kappa once the mid kappa is formed, the predictor TKE -> the first-call TKE)
+   integer, parameter :: S_U_PR = S_U_PS
+   integer, parameter :: S_V_PR = S_V_PS
+   integer, parameter :: S_T_PR = S_T_PS
+   integer, parameter :: S_S_PR = S_S_PS
+   integer, parameter :: S_C1_PR = S_C1_PS
+   integer, parameter :: S_N2_PR = S_N2P
+   integer, parameter :: S_S2_PR = S_S2P
+   integer, parameter :: S_N2C = S_N2P
+   integer, parameter :: S_S2C = S_S2P
+   integer, parameter :: S_CQSAV = S_AQ
+   integer, parameter :: S_KAPPA_PRED2 = S_KAPPA_PRED
+   integer, parameter :: S_TKE_PRED = S_TKE
+   integer, parameter :: KS_NSLOT = 58
       !! Number of real workspace slots.
+   integer, parameter :: KS_MAXWIN = 8
+      !! Most active windows `active_window` solves separately (further patches merge into the last).
    integer, parameter :: KS_LD = KS_WL*KS_NSLOT
       !! Distance between consecutive levels of one slot of one lane in `ws` (the slot
       !! sits inside the level index): the leading dimension of every per-slot dummy.
@@ -323,6 +330,12 @@ module rdb_ocean_kappa_shear
          !! Inner Picard iteration cap (MAX_RINO_IT).
       integer :: max_substep_it = 13
          !! Outer adaptive substep cap (MAX_KAPPA_SHEAR_IT).
+      integer :: dt_refine_trials = 5
+         !! Refinement trials of the time-step search (5 = reference).
+      logical :: active_window = .false.
+         !! Active-patch Picard sweeps (see `ks_find_kappa_tke`).  Default off.
+      integer :: active_window_margin = 3
+         !! Margin, in interfaces, of an active window.
       real(wp) :: src_max_chg = 10.0_wp
          !! Adaptive-dt source-change tolerance band.
       real(wp) :: prandtl_turb = 1.0_wp
@@ -1645,15 +1658,17 @@ contains
                           this%eos, this%rho0, this%ri_crit, this%shearmix_rate, this%fri_curvature, &
                           this%c_n, this%c_s, this%lambda, this%kappa_0, this%kappa_seed, &
                           this%kappa_trunc, this%tke_bg, this%tol_err, this%max_inner_it, &
-                          this%max_substep_it, this%src_max_chg, this%vel_underflow, this%restrictive_tol, &
-                          this%lz_rescale)
+                          this%max_substep_it, this%dt_refine_trials, this%active_window, &
+                          this%active_window_margin, this%src_max_chg, this%vel_underflow, &
+                          this%restrictive_tol, this%lz_rescale)
    end subroutine kappa_shear_vertex_kernel
 
    pure subroutine ks_vertex_impl(nx, ny, nz, dt, nzw, nblk, nwork, ncol, merge_on, h_merge, ws, iws, &
                                   ctr, h_layer, u_face, v_face, hT, hS, wet_t, wet_u, wet_v, f_corner, &
                                   kd_corner, eos, rho0, ri_crit, shearmix_rate, fri_curvature, c_n, c_s, &
                                   lambda, kappa_0, kappa_seed, kappa_trunc, tke_bg, tol_err, &
-                                  max_inner_it, max_substep_it, src_max_chg, vel_underflow, &
+                                  max_inner_it, max_substep_it, dt_refine_trials, active_window, &
+                                  active_window_margin, src_max_chg, vel_underflow, &
                                   restrictive_tol, lz_rescale)
       !! Flat explicit-shape impl of `kappa_shear_vertex_kernel` (ifx re-maps a parent object on
       !! every launch of a loop indexing its components).  `eos` is a flat POD, passed whole.
@@ -1696,6 +1711,12 @@ contains
       real(wp), intent(in) :: tol_err
       integer, intent(in) :: max_inner_it
       integer, intent(in) :: max_substep_it
+      integer, intent(in) :: dt_refine_trials
+         !! `dt_refine_trials` (see the type component).
+      logical, intent(in) :: active_window
+         !! `active_window` (see the type component).
+      integer, intent(in) :: active_window_margin
+         !! `active_window_margin` (see the type component).
       real(wp), intent(in) :: src_max_chg
       real(wp), intent(in) :: vel_underflow
       logical, intent(in) :: restrictive_tol
@@ -1812,6 +1833,8 @@ contains
                                           lambda, kappa_0, kappa_seed, &
                                           kappa_trunc, tke_bg, tol_err, &
                                           max_inner_it, max_substep_it, &
+                                          dt_refine_trials, active_window, &
+                                          active_window_margin, &
                                           src_max_chg, vel_underflow, &
                                           restrictive_tol, eos, &
                                           ws(lane, S_HC, 1, blk), ws(lane, S_UC, 1, blk), &
@@ -1842,6 +1865,8 @@ contains
                                           lambda, kappa_0, kappa_seed, &
                                           kappa_trunc, tke_bg, tol_err, &
                                           max_inner_it, max_substep_it, &
+                                          dt_refine_trials, active_window, &
+                                          active_window_margin, &
                                           src_max_chg, vel_underflow, &
                                           restrictive_tol, eos, &
                                           ws(lane, S_H_SD, 1, blk), &
@@ -1939,16 +1964,23 @@ contains
       end if
    end function ks_src_func
 
-   pure subroutine ks_projected_state(nz, dt_now, ks, ke, vel_underflow, &
+   pure subroutine ks_projected_state(nz, dt_now, ks_in, ke_in, ko_lo, ko_hi, full_state, multi, &
+                                      vel_underflow, &
                                       dbuoy_t, dbuoy_s, h_sd, idz_int_s, &
                                       u0, v0, t0, s0, kappa_ps, &
                                       u_o, v_o, t_o, s_o, c1_o, n2_o, s2_o)
       !! Mix (u0,v0,T0,S0) implicitly with `kappa_ps` over `dt_now`, restricted to the layer
-      !! band [ks,ke], and recompute N^2/S^2 at interfaces (band edges blend mixed inside /
+      !! band [ks_in,ke_in], and recompute N^2/S^2 at interfaces (band edges blend mixed inside /
       !! original outside).  Backward-Euler tridiagonal; no-slip for u,v iff the band reaches
       !! the bed (ke==nz), insulating T,S.  N^2 floored at 0.
+      !! `ko_lo..ko_hi`: interfaces whose N^2/S^2 the caller reads; `full_state`: the caller also
+      !! reads the mixed u,v,T,S of EVERY layer.  Without it the outside-band copies and the c1
+      !! fill are skipped (bitwise the same values where read).  `multi` (`active_window`) mixes
+      !! each run of interfaces with `kappa_ps > 0` as its own band (the dead gaps decouple the
+      !! layers: the same solve up to rounding, not bitwise).
       !$acc routine seq
-      integer, intent(in) :: nz, ks, ke
+      integer, intent(in) :: nz, ks_in, ke_in, ko_lo, ko_hi
+      logical, intent(in) :: full_state, multi
       real(wp), intent(in) :: dt_now, vel_underflow
       real(wp), intent(in) :: dbuoy_t(KS_LD, nz + 1), dbuoy_s(KS_LD, nz + 1)
       real(wp), intent(in) :: h_sd(KS_LD, nz + 1), idz_int_s(KS_LD, nz + 1)
@@ -1957,97 +1989,130 @@ contains
       real(wp), intent(out) :: u_o(KS_LD, nz + 1), v_o(KS_LD, nz + 1), t_o(KS_LD, nz + 1), s_o(KS_LD, nz + 1)
       real(wp), intent(out) :: c1_o(KS_LD, nz + 1), n2_o(KS_LD, nz + 1), s2_o(KS_LD, nz + 1)
 
-      integer :: k, kk
+      integer :: k, kk, ks, ke, ic
       real(wp) :: a_b, a_a, b1, b1nz, d1, bd1
       real(wp) :: ua, ub, va, vb, ta, tb, sa, sb, n2v
 
-      do k = 1, nz
-         u_o(1, k) = u0(1, k)
-         v_o(1, k) = v0(1, k)
-         t_o(1, k) = t0(1, k)
-         s_o(1, k) = s0(1, k)
-      end do
-      do k = 1, nz + 1
-         c1_o(1, k) = 0.0_wp
-      end do
-
-      if (ks <= ke .and. dt_now > 0.0_wp) then
-         ! Forward sweep (top layer ks).
-         a_b = dt_now*kappa_ps(1, ks + 1)*idz_int_s(1, ks + 1)
-         b1 = 1.0_wp/(h_sd(1, ks) + a_b)
-         c1_o(1, ks + 1) = a_b*b1
-         d1 = h_sd(1, ks)*b1
-         u_o(1, ks) = b1*h_sd(1, ks)*u0(1, ks)
-         v_o(1, ks) = b1*h_sd(1, ks)*v0(1, ks)
-         t_o(1, ks) = b1*h_sd(1, ks)*t0(1, ks)
-         s_o(1, ks) = b1*h_sd(1, ks)*s0(1, ks)
-
-         do k = ks + 1, ke - 1
-            a_a = a_b
-            a_b = dt_now*kappa_ps(1, k + 1)*idz_int_s(1, k + 1)
-            bd1 = h_sd(1, k) + d1*a_a
-            b1 = 1.0_wp/(bd1 + a_b)
-            c1_o(1, k + 1) = a_b*b1
-            d1 = bd1*b1
-            u_o(1, k) = b1*(h_sd(1, k)*u0(1, k) + a_a*u_o(1, k - 1))
-            v_o(1, k) = b1*(h_sd(1, k)*v0(1, k) + a_a*v_o(1, k - 1))
-            t_o(1, k) = b1*(h_sd(1, k)*t0(1, k) + a_a*t_o(1, k - 1))
-            s_o(1, k) = b1*(h_sd(1, k)*s0(1, k) + a_a*s_o(1, k - 1))
-         end do
-
-         ! Bottom layer of the band (ke).
-         a_a = a_b
-         if (ke > ks) then
-            b1 = 1.0_wp/(h_sd(1, ke) + d1*a_a)
-            t_o(1, ke) = b1*(h_sd(1, ke)*t0(1, ke) + a_a*t_o(1, ke - 1))
-            s_o(1, ke) = b1*(h_sd(1, ke)*s0(1, ke) + a_a*s_o(1, ke - 1))
-            if (ke == nz) then
-               b1nz = 1.0_wp/((h_sd(1, ke) + d1*a_a) + &
-                              dt_now*kappa_ps(1, nz + 1)*idz_int_s(1, nz + 1))
-            else
-               b1nz = b1
-            end if
-            u_o(1, ke) = b1nz*(h_sd(1, ke)*u0(1, ke) + a_a*u_o(1, ke - 1))
-            v_o(1, ke) = b1nz*(h_sd(1, ke)*v0(1, ke) + a_a*v_o(1, ke - 1))
-         else
-            b1 = 1.0_wp/(h_sd(1, ke) + a_a)
-            t_o(1, ke) = b1*h_sd(1, ke)*t0(1, ke)
-            s_o(1, ke) = b1*h_sd(1, ke)*s0(1, ke)
-            if (ke == nz) then
-               b1nz = 1.0_wp/(h_sd(1, ke) + a_a + &
-                              dt_now*kappa_ps(1, nz + 1)*idz_int_s(1, nz + 1))
-            else
-               b1nz = b1
-            end if
-            u_o(1, ke) = b1nz*h_sd(1, ke)*u0(1, ke)
-            v_o(1, ke) = b1nz*h_sd(1, ke)*v0(1, ke)
-         end if
-         if (abs(u_o(1, ke)) < vel_underflow) u_o(1, ke) = 0.0_wp
-         if (abs(v_o(1, ke)) < vel_underflow) v_o(1, ke) = 0.0_wp
-
-         ! Back-substitution upward.
-         do k = ke - 1, ks, -1
-            u_o(1, k) = u_o(1, k) + c1_o(1, k + 1)*u_o(1, k + 1)
-            v_o(1, k) = v_o(1, k) + c1_o(1, k + 1)*v_o(1, k + 1)
-            t_o(1, k) = t_o(1, k) + c1_o(1, k + 1)*t_o(1, k + 1)
-            s_o(1, k) = s_o(1, k) + c1_o(1, k + 1)*s_o(1, k + 1)
-            if (abs(u_o(1, k)) < vel_underflow) u_o(1, k) = 0.0_wp
-            if (abs(v_o(1, k)) < vel_underflow) v_o(1, k) = 0.0_wp
-         end do
-      else
+      if (full_state) then
          do k = 1, nz
-            if (abs(u_o(1, k)) < vel_underflow) u_o(1, k) = 0.0_wp
-            if (abs(v_o(1, k)) < vel_underflow) v_o(1, k) = 0.0_wp
+            u_o(1, k) = u0(1, k)
+            v_o(1, k) = v0(1, k)
+            t_o(1, k) = t0(1, k)
+            s_o(1, k) = s0(1, k)
+         end do
+         do k = 1, nz + 1
+            c1_o(1, k) = 0.0_wp
+         end do
+      else if (multi) then
+         ! Only the layers that feed N^2/S^2 on ko_lo..ko_hi are read back.
+         do k = max(1, ko_lo - 1), min(nz, ko_hi)
+            u_o(1, k) = u0(1, k)
+            v_o(1, k) = v0(1, k)
+            t_o(1, k) = t0(1, k)
+            s_o(1, k) = s0(1, k)
          end do
       end if
+
+      ic = 2
+      do
+         if (multi) then
+            ! Next run of interfaces with kappa > 0: layers ks..ke.
+            if (dt_now <= 0.0_wp) exit
+            do while (ic <= nz)
+               if (kappa_ps(1, ic) > 0.0_wp) exit
+               ic = ic + 1
+            end do
+            if (ic > nz) exit
+            ks = ic - 1
+            do while (ic <= nz)
+               if (.not. (kappa_ps(1, ic) > 0.0_wp)) exit
+               ic = ic + 1
+            end do
+            ke = ic - 1
+         else
+            ks = ks_in
+            ke = ke_in
+         end if
+
+         if (ks <= ke .and. dt_now > 0.0_wp) then
+            ! Forward sweep (top layer ks).
+            a_b = dt_now*kappa_ps(1, ks + 1)*idz_int_s(1, ks + 1)
+            b1 = 1.0_wp/(h_sd(1, ks) + a_b)
+            c1_o(1, ks + 1) = a_b*b1
+            d1 = h_sd(1, ks)*b1
+            u_o(1, ks) = b1*h_sd(1, ks)*u0(1, ks)
+            v_o(1, ks) = b1*h_sd(1, ks)*v0(1, ks)
+            t_o(1, ks) = b1*h_sd(1, ks)*t0(1, ks)
+            s_o(1, ks) = b1*h_sd(1, ks)*s0(1, ks)
+
+            do k = ks + 1, ke - 1
+               a_a = a_b
+               a_b = dt_now*kappa_ps(1, k + 1)*idz_int_s(1, k + 1)
+               bd1 = h_sd(1, k) + d1*a_a
+               b1 = 1.0_wp/(bd1 + a_b)
+               c1_o(1, k + 1) = a_b*b1
+               d1 = bd1*b1
+               u_o(1, k) = b1*(h_sd(1, k)*u0(1, k) + a_a*u_o(1, k - 1))
+               v_o(1, k) = b1*(h_sd(1, k)*v0(1, k) + a_a*v_o(1, k - 1))
+               t_o(1, k) = b1*(h_sd(1, k)*t0(1, k) + a_a*t_o(1, k - 1))
+               s_o(1, k) = b1*(h_sd(1, k)*s0(1, k) + a_a*s_o(1, k - 1))
+            end do
+
+            ! Bottom layer of the band (ke).
+            a_a = a_b
+            if (ke > ks) then
+               b1 = 1.0_wp/(h_sd(1, ke) + d1*a_a)
+               t_o(1, ke) = b1*(h_sd(1, ke)*t0(1, ke) + a_a*t_o(1, ke - 1))
+               s_o(1, ke) = b1*(h_sd(1, ke)*s0(1, ke) + a_a*s_o(1, ke - 1))
+               if (ke == nz) then
+                  b1nz = 1.0_wp/((h_sd(1, ke) + d1*a_a) + &
+                                 dt_now*kappa_ps(1, nz + 1)*idz_int_s(1, nz + 1))
+               else
+                  b1nz = b1
+               end if
+               u_o(1, ke) = b1nz*(h_sd(1, ke)*u0(1, ke) + a_a*u_o(1, ke - 1))
+               v_o(1, ke) = b1nz*(h_sd(1, ke)*v0(1, ke) + a_a*v_o(1, ke - 1))
+            else
+               b1 = 1.0_wp/(h_sd(1, ke) + a_a)
+               t_o(1, ke) = b1*h_sd(1, ke)*t0(1, ke)
+               s_o(1, ke) = b1*h_sd(1, ke)*s0(1, ke)
+               if (ke == nz) then
+                  b1nz = 1.0_wp/(h_sd(1, ke) + a_a + &
+                                 dt_now*kappa_ps(1, nz + 1)*idz_int_s(1, nz + 1))
+               else
+                  b1nz = b1
+               end if
+               u_o(1, ke) = b1nz*h_sd(1, ke)*u0(1, ke)
+               v_o(1, ke) = b1nz*h_sd(1, ke)*v0(1, ke)
+            end if
+            if (abs(u_o(1, ke)) < vel_underflow) u_o(1, ke) = 0.0_wp
+            if (abs(v_o(1, ke)) < vel_underflow) v_o(1, ke) = 0.0_wp
+
+            ! Back-substitution upward.
+            do k = ke - 1, ks, -1
+               u_o(1, k) = u_o(1, k) + c1_o(1, k + 1)*u_o(1, k + 1)
+               v_o(1, k) = v_o(1, k) + c1_o(1, k + 1)*v_o(1, k + 1)
+               t_o(1, k) = t_o(1, k) + c1_o(1, k + 1)*t_o(1, k + 1)
+               s_o(1, k) = s_o(1, k) + c1_o(1, k + 1)*s_o(1, k + 1)
+               if (abs(u_o(1, k)) < vel_underflow) u_o(1, k) = 0.0_wp
+               if (abs(v_o(1, k)) < vel_underflow) v_o(1, k) = 0.0_wp
+            end do
+         else if (full_state) then
+            do k = 1, nz
+               if (abs(u_o(1, k)) < vel_underflow) u_o(1, k) = 0.0_wp
+               if (abs(v_o(1, k)) < vel_underflow) v_o(1, k) = 0.0_wp
+            end do
+         end if
+         if (.not. multi) exit
+      end do
 
       ! N^2, S^2 — mixed inside the band, original values outside.
       n2_o(1, 1) = 0.0_wp
       n2_o(1, nz + 1) = 0.0_wp
       s2_o(1, 1) = 0.0_wp
       s2_o(1, nz + 1) = 0.0_wp
-      do kk = 2, nz
-         if (kk - 1 >= ks .and. kk - 1 <= ke) then
+      do kk = max(2, ko_lo), min(nz, ko_hi)
+         if (multi .or. (kk - 1 >= ks_in .and. kk - 1 <= ke_in)) then
             ua = u_o(1, kk - 1)
             va = v_o(1, kk - 1)
             ta = t_o(1, kk - 1)
@@ -2058,7 +2123,7 @@ contains
             ta = t0(1, kk - 1)
             sa = s0(1, kk - 1)
          end if
-         if (kk >= ks .and. kk <= ke) then
+         if (multi .or. (kk >= ks_in .and. kk <= ke_in)) then
             ub = u_o(1, kk)
             vb = v_o(1, kk)
             tb = t_o(1, kk)
@@ -2080,6 +2145,7 @@ contains
                                      ri_crit, shearmix_rate, fri_curvature, &
                                      c_n2, c_s2, ilambda2, kappa_0, &
                                      kappa_trunc, tke_bg, tol_err, max_inner_it, &
+                                     use_window, margin, &
                                      n2_in, s2_in, kappa_seed, k_q_io, &
                                      idz_s, hint_s, il2_s, e1_s, &
                                      tke_o, kappa_o, &
@@ -2089,8 +2155,15 @@ contains
       !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
       !! supplied by the caller to avoid double-allocating per-thread stack.
+      !!
+      !! `use_window` (`active_window`) sweeps only the ACTIVE PATCHES: runs of interfaces with a
+      !! source or a live seed, widened by `margin`, merged where they touch, each solved to
+      !! convergence on its own (kappa = 0 and TKE floor just outside; a window whose end still
+      !! carries kappa grows by `margin`).  Outside: kappa = 0, `k_q_io` = 0, TKE = `tke_min`.
+      !! Not bitwise the full sweep.  `n_it` gains the LARGEST per-window count.
       !$acc routine seq
-      integer, intent(in) :: nz, max_inner_it
+      integer, intent(in) :: nz, max_inner_it, margin
+      logical, intent(in) :: use_window
       integer, intent(inout) :: n_it
          !! Running count of Picard iterations (the column's cost proxy; write-only).
       real(wp), intent(inout) :: act(4)
@@ -2108,12 +2181,10 @@ contains
       real(wp), intent(inout) :: aq_sc(KS_LD, nz + 1), dq_sc(KS_LD, nz + 1), cq_sc(KS_LD, nz + 1)
       real(wp), intent(inout) :: dk_sc(KS_LD, nz + 1), ck_sc(KS_LD, nz + 1), ild2_sc(KS_LD, nz + 1)
 
-      integer :: kk, k, k2, it
-      integer :: ks_src, ke_src, ks_kap, ke_kap, ks_kp, ke_kp, ke_tke
-      integer :: ks_new, ke_new, k_lo, k_hi
-      real(wp) :: cqc_l, ckc_l, bqd1_l, bq_l, tsrc_l, raw_l, dnom_l
-      real(wp) :: bkd1_l, bk_l, trv, tr2v, lhs_l, rhs_l
-      logical :: conv
+      integer :: k, kk, ks_src, ke_src, nwin, iw, r0, r1, wa, wb, it0, it_max, lim_lo, lim_hi, tail_hi
+      integer :: ks_w, ke_w
+      integer :: win_a(KS_MAXWIN), win_b(KS_MAXWIN)
+      logical :: in_run, on
 
       ks_src = nz + 2
       ke_src = 0
@@ -2137,45 +2208,224 @@ contains
          return
       end if
 
-      do kk = 2, nz
-         tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+      if (.not. use_window) then
+         do kk = 2, nz
+            tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+         end do
+
+         tke_o(1, 1) = tke_bg
+         do kk = 2, nz
+            if (kappa_seed(1, kk) > 0.0_wp .and. k_q_io(1, kk) > 0.0_wp) then
+               tke_o(1, kk) = kappa_seed(1, kk)/k_q_io(1, kk)
+            else
+               tke_o(1, kk) = tke_min
+            end if
+         end do
+         tke_o(1, nz + 1) = tke_min
+
+         do kk = 1, nz + 1
+            kappa_o(1, kk) = kappa_seed(1, kk)
+         end do
+         kappa_o(1, 1) = 0.0_wp
+         kappa_o(1, nz + 1) = 0.0_wp
+
+         wa = 2
+         wb = nz
+         call ks_picard_window(nz, wa, wb, 2, nz, nz + 1, ks_src, ke_src, 0, 1.0_wp, &
+                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
+                               max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
+                               tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
+                               dk_sc, ck_sc, ild2_sc, it0, act)
+         n_it = n_it + it0
+         return
+      end if
+
+      ! ---- Active windows: runs of (source or live seed), widened by `margin`, merged where
+      ! they come within one interface of each other (two windows share at most the single
+      ! zero interface between them).
+      nwin = 0
+      in_run = .false.
+      r0 = 0
+      do kk = 2, nz + 1
+         on = .false.
+         if (kk <= nz) on = ksrc_sc(1, kk) > 0.0_wp .or. &
+                            (kappa_seed(1, kk) > 0.0_wp .and. k_q_io(1, kk) > 0.0_wp)
+         if (on) then
+            if (.not. in_run) r0 = kk
+            in_run = .true.
+         else if (in_run) then
+            in_run = .false.
+            r1 = kk - 1
+            wa = max(2, r0 - margin)
+            wb = min(nz, r1 + margin)
+            if (nwin > 0) then
+               if (wa <= win_b(nwin) + 2 .or. nwin == KS_MAXWIN) then
+                  win_b(nwin) = max(win_b(nwin), wb)
+                  cycle
+               end if
+            end if
+            nwin = nwin + 1
+            win_a(nwin) = wa
+            win_b(nwin) = wb
+         end if
       end do
 
+      ! Initial state: rest values everywhere, then the seeds inside the windows; the seed of
+      ! the TKE reads `k_q_io`, which is cleared outside the windows only afterwards.
       tke_o(1, 1) = tke_bg
+      do kk = 2, nz + 1
+         tke_o(1, kk) = tke_min
+      end do
+      do kk = 1, nz + 1
+         kappa_o(1, kk) = 0.0_wp
+      end do
+      do iw = 1, nwin
+         call ks_win_seed(win_a(iw), win_b(iw), nz, tke_min, c_n2, c_s2, &
+                          n2_in, s2_in, kappa_seed, k_q_io, tke_o, kappa_o, tkedec_sc)
+      end do
+      kk = 1
+      do iw = 1, nwin
+         do k = kk, win_a(iw) - 1
+            k_q_io(1, k) = 0.0_wp
+         end do
+         kk = win_b(iw) + 1
+      end do
+      do k = kk, nz + 1
+         k_q_io(1, k) = 0.0_wp
+      end do
+
+      it_max = 0
+      do iw = 1, nwin
+         wa = win_a(iw)
+         wb = win_b(iw)
+         lim_lo = 2
+         if (iw > 1) lim_lo = win_b(iw - 1) + 2
+         lim_hi = nz
+         tail_hi = nz + 1
+         if (iw < nwin) then
+            lim_hi = win_a(iw + 1) - 2
+            tail_hi = win_a(iw + 1) - 1
+         end if
+         ks_w = nz + 2
+         ke_w = 0
+         do kk = wa, wb
+            if (ksrc_sc(1, kk) > 0.0_wp) then
+               if (ks_w > kk) ks_w = kk
+               ke_w = kk
+            end if
+         end do
+         call ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_w, ke_w, margin, &
+                               1.0_wp/real(nwin, wp), &
+                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
+                               max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
+                               tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
+                               dk_sc, ck_sc, ild2_sc, it0, act)
+         it_max = max(it_max, it0)
+         win_a(iw) = wa
+         win_b(iw) = wb
+      end do
+      n_it = n_it + it_max
+
+      ! The caller reads 1/L_d^2 on every interface (adaptive-dt source bands): fill the
+      ! interfaces outside the windows from the same formula at the rest TKE.
       do kk = 2, nz
+         if (tke_o(1, kk) > 0.0_wp) then
+            ild2_sc(1, kk) = (n2_in(1, kk)*ilambda2 + f2_val)/tke_o(1, kk) + il2_s(1, kk)
+         else
+            ild2_sc(1, kk) = 1.0e30_wp
+         end if
+      end do
+   end subroutine ks_find_kappa_tke
+
+   pure subroutine ks_win_seed(wa, wb, nz, tke_min, c_n2, c_s2, n2_in, s2_in, kappa_seed, &
+                               k_q_io, tke_o, kappa_o, tkedec_sc)
+      !! Seed one active window `wa..wb` (interfaces): kappa from the caller's seed, TKE from
+      !! the seed over its mixing coefficient (else `tke_min`), and the TKE decay rate (also on
+      !! the interface below, where the TKE tail starts).
+      !$acc routine seq
+      integer, intent(in) :: wa, wb, nz
+      real(wp), intent(in) :: tke_min, c_n2, c_s2
+      real(wp), intent(in) :: n2_in(KS_LD, nz + 1), s2_in(KS_LD, nz + 1)
+      real(wp), intent(in) :: kappa_seed(KS_LD, nz + 1), k_q_io(KS_LD, nz + 1)
+      real(wp), intent(inout) :: tke_o(KS_LD, nz + 1), kappa_o(KS_LD, nz + 1), tkedec_sc(KS_LD, nz + 1)
+      integer :: kk
+      do kk = wa, min(wb + 1, nz)
+         tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+      end do
+      do kk = wa, wb
+         kappa_o(1, kk) = kappa_seed(1, kk)
          if (kappa_seed(1, kk) > 0.0_wp .and. k_q_io(1, kk) > 0.0_wp) then
             tke_o(1, kk) = kappa_seed(1, kk)/k_q_io(1, kk)
          else
             tke_o(1, kk) = tke_min
          end if
       end do
-      tke_o(1, nz + 1) = tke_min
+   end subroutine ks_win_seed
 
-      do kk = 1, nz + 1
-         kappa_o(1, kk) = kappa_seed(1, kk)
-      end do
-      kappa_o(1, 1) = 0.0_wp
-      kappa_o(1, nz + 1) = 0.0_wp
+   pure subroutine ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_src, ke_src, margin, actw, &
+                                    tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                                    c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
+                                    max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
+                                    tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
+                                    dk_sc, ck_sc, ild2_sc, n_it, act)
+      !! The Picard iteration of `ks_find_kappa_tke` over the interfaces `wa..wb` (the whole
+      !! column is `2..nz`), with kappa = 0 and the TKE at its rest value on interface `wa-1` and
+      !! just below `wb`.  `margin > 0` lets the window grow by `margin` interfaces (never past
+      !! `lim_lo`/`lim_hi`) whenever its end interface carries kappa; `wa`/`wb` return the
+      !! final window.  The TKE tail below the deepest active interface runs no further than
+      !! `tail_hi`.  `ks_src`/`ke_src` bound the source interfaces of THIS window.  `actw` weights
+      !! the whole-column count of the `act` extent sums (1/number of windows).  `n_it` returns
+      !! this window's iteration count.  Whole column + `margin = 0` is bitwise the original
+      !! single-sweep solve.
+      !$acc routine seq
+      integer, intent(in) :: nz, lim_lo, lim_hi, tail_hi, ks_src, ke_src, margin, max_inner_it
+      integer, intent(inout) :: wa, wb
+      integer, intent(out) :: n_it
+      real(wp), intent(in) :: actw
+      real(wp), intent(inout) :: act(4)
+      real(wp), intent(in) :: tke_min, f2_val
+      real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
+      real(wp), intent(in) :: c_n2, c_s2, ilambda2, kappa_0
+      real(wp), intent(in) :: kappa_trunc, tke_bg, tol_err
+      real(wp), intent(in) :: n2_in(KS_LD, nz + 1), s2_in(KS_LD, nz + 1)
+      real(wp), intent(inout) :: k_q_io(KS_LD, nz + 1)
+      real(wp), intent(in) :: idz_s(KS_LD, nz + 1), hint_s(KS_LD, nz + 1), il2_s(KS_LD, nz + 1), e1_s(KS_LD, nz + 1)
+      real(wp), intent(inout) :: tke_o(KS_LD, nz + 1), kappa_o(KS_LD, nz + 1)
+      real(wp), intent(in) :: ksrc_sc(KS_LD, nz + 1)
+      real(wp), intent(inout) :: tkedec_sc(KS_LD, nz + 1)
+      real(wp), intent(inout) :: aq_sc(KS_LD, nz + 1), dq_sc(KS_LD, nz + 1), cq_sc(KS_LD, nz + 1)
+      real(wp), intent(inout) :: dk_sc(KS_LD, nz + 1), ck_sc(KS_LD, nz + 1), ild2_sc(KS_LD, nz + 1)
 
-      ks_kap = 2
-      ke_kap = nz
-      ks_kp = 2
-      ke_kp = nz
+      integer :: kk, k, k2, it, kb, wn
+      integer :: ks_kap, ke_kap, ks_kp, ke_kp, ke_tke
+      integer :: ks_new, ke_new, k_lo, k_hi
+      real(wp) :: cqc_l, ckc_l, bqd1_l, bq_l, tsrc_l, raw_l, dnom_l
+      real(wp) :: bkd1_l, bk_l, trv, tr2v, lhs_l, rhs_l
+      logical :: conv, grew
+
+      n_it = 0
+      ks_kap = wa
+      ke_kap = wb
+      ks_kp = wa
+      ke_kp = wb
 
       do it = 1, max_inner_it
          n_it = n_it + 1
          ! (a) TKE tridiagonal sweep.  ke_tke is an INTERFACE index (1..nz+1; bed = nz+1), so the
          ! clamp is nz+1 and the bed Dirichlet branch fires at ke_tke == nz+1.
          ke_tke = min(max(ke_kap, ke_kp) + 1, nz + 1)
-         do k = 1, min(ke_tke, nz)
+         kb = wa - 1
+         do k = kb, min(ke_tke, nz)
             aq_sc(1, k) = (0.5_wp*(kappa_o(1, k) + kappa_o(1, k + 1)) + kappa_0)*idz_s(1, k)
          end do
 
-         dq_sc(1, 1) = -tke_o(1, 1)
-         tke_o(1, 1) = tke_bg
-         cq_sc(1, 2) = 0.0_wp
+         dq_sc(1, kb) = -tke_o(1, kb)
+         if (kb == 1) tke_o(1, 1) = tke_bg
+         cq_sc(1, wa) = 0.0_wp
          cqc_l = 1.0_wp
-         do kk = 2, ke_tke - 1
+         do kk = wa, ke_tke - 1
             dq_sc(1, kk) = -tke_o(1, kk)
             tsrc_l = (kappa_o(1, kk) + kappa_0)*s2_in(1, kk) + tke_bg*tkedec_sc(1, kk)
             bqd1_l = hint_s(1, kk)*(tkedec_sc(1, kk) + n2_in(1, kk)*k_q_io(1, kk)) + &
@@ -2206,14 +2456,14 @@ contains
                tke_o(1, kk) = max(raw_l, tke_min)
             end if
             dq_sc(1, kk) = tke_o(1, kk) + dq_sc(1, kk)
-            do k2 = ke_tke + 1, nz + 1
+            do k2 = ke_tke + 1, tail_hi
                dq_sc(1, k2) = e1_s(1, k2)*dq_sc(1, k2 - 1)
                tke_o(1, k2) = max(tke_o(1, k2) + dq_sc(1, k2), tke_min)
                if (abs(dq_sc(1, k2)) < 1.0e-16_wp*tke_o(1, k2)) exit
             end do
          end if
 
-         do kk = ke_tke - 1, 1, -1
+         do kk = ke_tke - 1, kb, -1
             tke_o(1, kk) = max(tke_o(1, kk) + cq_sc(1, kk + 1)*tke_o(1, kk + 1), tke_min)
             dq_sc(1, kk) = tke_o(1, kk) + dq_sc(1, kk)
          end do
@@ -2221,7 +2471,7 @@ contains
          ! (b) kappa tridiagonal sweep with truncation ramp + range track.
          ks_kp = ks_kap
          ke_kp = ke_kap
-         do kk = 2, nz
+         do kk = wa, wb
             if (tke_o(1, kk) > 0.0_wp) then
                ild2_sc(1, kk) = (n2_in(1, kk)*ilambda2 + f2_val)/tke_o(1, kk) + il2_s(1, kk)
             else
@@ -2229,12 +2479,12 @@ contains
             end if
          end do
 
-         dk_sc(1, 1) = 0.0_wp
-         ck_sc(1, 2) = 0.0_wp
+         dk_sc(1, kb) = 0.0_wp
+         ck_sc(1, wa) = 0.0_wp
          ckc_l = 1.0_wp
          ke_new = 0
-         ks_new = nz
-         do kk = 2, nz
+         ks_new = wb
+         do kk = wa, wb
             dk_sc(1, kk) = -kappa_o(1, kk)
             bkd1_l = hint_s(1, kk)*ild2_sc(1, kk) + ckc_l*idz_s(1, kk - 1)
             bk_l = 1.0_wp/(bkd1_l + idz_s(1, kk))
@@ -2271,8 +2521,8 @@ contains
             k_q_io(1, kk) = 0.0_wp
          end do
 
-         ks_new = 2
-         do kk = ke_kap - 1, 2, -1
+         ks_new = wa
+         do kk = ke_kap - 1, wa, -1
             kappa_o(1, kk) = kappa_o(1, kk) + ck_sc(1, kk + 1)*kappa_o(1, kk + 1)
             if (kappa_o(1, kk) <= kappa_trunc) then
                kappa_o(1, kk) = 0.0_wp
@@ -2292,7 +2542,7 @@ contains
             end if
             ks_new = kk
          end do
-         ks_kap = max(ks_new, 2)
+         ks_kap = max(ks_new, wa)
 
          do kk = ks_kp, ks_kap - 2
             if (kk < 2) cycle
@@ -2300,8 +2550,8 @@ contains
             k_q_io(1, kk) = 0.0_wp
          end do
 
-         act(1) = act(1) + real(nz - 1, wp)
-         act(2) = act(2) + real(max(ke_kap - 1, 0), wp)
+         act(1) = act(1) + actw*real(nz - 1, wp)
+         act(2) = act(2) + real(max(ke_kap - wa + 1, 0), wp)
          act(3) = act(3) + real(max(ke_kap - ks_kap + 1, 0), wp)
          do kk = ks_kap, ke_kap
             if (kappa_o(1, kk) > 0.0_wp) act(4) = act(4) + 1.0_wp
@@ -2319,16 +2569,34 @@ contains
                exit
             end if
          end do
-         if (conv) exit
-      end do
 
-      kappa_o(1, 1) = 0.0_wp
-      kappa_o(1, nz + 1) = 0.0_wp
-   end subroutine ks_find_kappa_tke
+         ! (d) Window growth: kappa reached the end of the window, so the patch continues.
+         grew = .false.
+         if (margin > 0) then
+            if (ks_kap == wa .and. wa > lim_lo .and. kappa_o(1, wa) > 0.0_wp) then
+               wn = max(lim_lo, wa - margin)
+               do kk = wn, wa - 1
+                  tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+               end do
+               wa = wn
+               grew = .true.
+            end if
+            if (ke_kap == wb .and. wb < lim_hi .and. kappa_o(1, wb) > 0.0_wp) then
+               wn = min(lim_hi, wb + margin)
+               do kk = wb + 2, min(wn + 1, nz)
+                  tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+               end do
+               wb = wn
+               grew = .true.
+            end if
+         end if
+         if (conv .and. .not. grew) exit
+      end do
+   end subroutine ks_picard_window
 
    pure subroutine ks_adaptive_dt(nzw, wsl, nz, dt_rem, itt_outer, max_substep_it, &
                                   ri_crit, shearmix_rate, fri_curvature, &
-                                  src_max_chg, tol_err, vel_underflow, &
+                                  src_max_chg, tol_err, vel_underflow, n_refine, use_window, &
                                   dbuoy_t, dbuoy_s, &
                                   h_s, u_cur, v_cur, t_cur, s_cur, &
                                   kappa_out_s, kappa_src_s, local_src_s, &
@@ -2342,7 +2610,10 @@ contains
          !! Interface extent of the workspace (`nz_alloc + 1`, not the solve nz).
       real(wp), intent(inout) :: wsl(KS_WL, KS_NSLOT, nzw)
          !! This worker's workspace view, `ws(lane, 1, 1, blk)`.
-      integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap
+      integer, intent(in) :: nz, itt_outer, max_substep_it, ks_kap, ke_kap, n_refine
+      logical, intent(in) :: use_window
+         !! Mix each run of live interfaces as its own band (`active_window`).
+         !! `n_refine`: refinement trials after the halving pass (5 in the reference scheme).
       real(wp), intent(in) :: dt_rem, ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: src_max_chg, tol_err, vel_underflow
       real(wp), intent(in) :: dbuoy_t(KS_LD, nz + 1), dbuoy_s(KS_LD, nz + 1)
@@ -2373,14 +2644,14 @@ contains
       end if
       tol2_l = 2.0_wp*tol_err
 
-      do kk = 1, nz + 1
+      k_lo = max(ks_kap - 1, 2)
+      k_hi = min(ke_kap + 1, nz)
+      ! Only the trial range k_lo..k_hi is ever read.
+      do kk = k_lo, k_hi
          wsl(1, S_TOL_MAX, kk) = kappa_src_s(1, kk) + src_max_chg*local_src_s(1, kk)
          wsl(1, S_TOL_MIN_A, kk) = kappa_src_s(1, kk) - tol_dksrc_low*local_src_s(1, kk)
          wsl(1, S_TOL_CHG_A, kk) = tol2_l*local_src_avg_s(1, kk)
       end do
-
-      k_lo = max(ks_kap - 1, 2)
-      k_hi = min(ke_kap + 1, nz)
       ks_lyr = max(ks_kap - 1, 1)
       ke_lyr = min(ke_kap, nz)
 
@@ -2391,7 +2662,7 @@ contains
       ! Halving pass.
       do ih = 1, max(max_halvings, 1)
          n_trial = n_trial + 1
-         call ks_projected_state(nz, 0.5_wp*dt_tst, ks_lyr, ke_lyr, &
+         call ks_projected_state(nz, 0.5_wp*dt_tst, ks_lyr, ke_lyr, k_lo, k_hi, .false., use_window, &
                                  vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                  idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
                                  s_cur(1, 1), &
@@ -2437,10 +2708,10 @@ contains
       dt_inc = 0.0_wp
       if (dt_tst < dt_rem .and. valid_dt) then
          dt_inc = 0.5_wp*dt_tst
-         do ir = 1, 5
+         do ir = 1, n_refine
             dt_try = dt_tst + dt_inc
             n_trial = n_trial + 1
-            call ks_projected_state(nz, 0.5_wp*dt_try, ks_lyr, ke_lyr, &
+            call ks_projected_state(nz, 0.5_wp*dt_try, ks_lyr, ke_lyr, k_lo, k_hi, .false., use_window, &
                                     vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                     idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
                                     s_cur(1, 1), &
@@ -2483,7 +2754,8 @@ contains
                                    ri_crit, shearmix_rate, fri_curvature, &
                                    c_n, c_s, lambda, kappa_0, kappa_seed_in, &
                                    kappa_trunc, tke_bg, tol_err, max_inner_it, &
-                                   max_substep_it, src_max_chg, vel_underflow, &
+                                   max_substep_it, n_refine, use_window, win_margin, &
+                                   src_max_chg, vel_underflow, &
                                    restrictive, eos, &
                                    h_sd, u_sd, v_sd, t_sd, s_sd, lz_rescale, &
                                    idz_s, idz_int_s, hint_s, il2_s, &
@@ -2509,6 +2781,12 @@ contains
       integer :: n_inner, n_before, n_trial, n_sub
       real(wp) :: act(4)
       integer, intent(in) :: nz, max_inner_it, max_substep_it
+      integer, intent(in) :: n_refine
+         !! Refinement trials of the time-step search (`dt_refine_trials`).
+      logical, intent(in) :: use_window
+         !! Active-window Picard sweeps (`active_window`).
+      integer, intent(in) :: win_margin
+         !! Window margin in interfaces (`active_window_margin`).
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: c_n, c_s, lambda, kappa_0, kappa_seed_in
@@ -2799,25 +3077,20 @@ contains
                wsl(1, S_ILD2, kk) = 0.0_wp
             end do
          else
-            do kk = 1, nz + 1
-               wsl(1, S_KQ_TMP, kk) = wsl(1, S_K_Q, kk)
-            end do
             n_before = n_inner
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, S_N2, 1), wsl(1, S_S2, 1), &
+                                   tol_err, max_inner_it, use_window, win_margin, &
+                                   wsl(1, S_N2, 1), wsl(1, S_S2, 1), &
                                    wsl(1, S_KAPPA, 1), &
-                                   wsl(1, S_KQ_TMP, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
+                                   wsl(1, S_K_Q, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
                                    wsl(1, S_E1, 1), wsl(1, S_TKE, 1), &
                                    wsl(1, S_KAPPA_OUT, 1), wsl(1, S_KSRC, 1), wsl(1, S_TKEDEC, 1), &
                                    wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), wsl(1, S_CQ, 1), &
                                    wsl(1, S_DK, 1), &
                                    wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner, act)
             call ks_tally(stats, n_inner - n_before, max_inner_it)
-            do kk = 1, nz + 1
-               wsl(1, S_K_Q, kk) = wsl(1, S_KQ_TMP, kk)
-            end do
          end if
 
          ! local_src for the adaptive-dt bands: the K_src term, the kappa_0 background-change
@@ -2859,7 +3132,7 @@ contains
          else
             call ks_adaptive_dt(nzw, wsl, nz, dt_rem, io, max_substep_it, ri_crit, &
                                 shearmix_rate, fri_curvature, src_max_chg, &
-                                tol_err, vel_underflow, wsl(1, S_DBUOY_T, 1), &
+                                tol_err, vel_underflow, n_refine, use_window, wsl(1, S_DBUOY_T, 1), &
                                 wsl(1, S_DBUOY_S, 1), &
                                 h_sd(1, 1), wsl(1, S_U_C, 1), wsl(1, S_V_C, 1), &
                                 wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), wsl(1, S_KAPPA_OUT, 1), &
@@ -2883,7 +3156,7 @@ contains
             ! Predictor.
             ks_ps = max(ks_kap - 1, 1)
             ke_ps = min(ke_kap, nz)
-            call ks_projected_state(nz, dt_now, ks_ps, ke_ps, vel_underflow, &
+            call ks_projected_state(nz, dt_now, ks_ps, ke_ps, 2, nz, .false., use_window, vel_underflow, &
                                     wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
                                     idz_int_s(1, 1), wsl(1, S_U_C, 1), &
                                     wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &
@@ -2897,7 +3170,8 @@ contains
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, S_N2P, 1), wsl(1, S_S2P, 1), &
+                                   tol_err, max_inner_it, use_window, win_margin, &
+                                   wsl(1, S_N2P, 1), wsl(1, S_S2P, 1), &
                                    wsl(1, S_KAPPA_OUT, 1), &
                                    wsl(1, S_KQ_TMP, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
                                    wsl(1, S_E1, 1), wsl(1, S_TKE_PRED, 1), &
@@ -2921,7 +3195,7 @@ contains
             ke_ps = min(ke_mid, nz)
 
             ! Corrector (real K_Q now).
-            call ks_projected_state(nz, dt_now, ks_ps, ke_ps, vel_underflow, &
+            call ks_projected_state(nz, dt_now, ks_ps, ke_ps, 2, nz, .false., use_window, vel_underflow, &
                                     wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
                                     idz_int_s(1, 1), wsl(1, S_U_C, 1), &
                                     wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &
@@ -2932,7 +3206,8 @@ contains
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
-                                   tol_err, max_inner_it, wsl(1, S_N2C, 1), wsl(1, S_S2C, 1), &
+                                   tol_err, max_inner_it, use_window, win_margin, &
+                                   wsl(1, S_N2C, 1), wsl(1, S_S2C, 1), &
                                    wsl(1, S_KAPPA_OUT, 1), &
                                    wsl(1, S_K_Q, 1), idz_s(1, 1), hint_s(1, 1), il2_s(1, 1), &
                                    wsl(1, S_E1, 1), wsl(1, S_TKE_FIN, 1), &
@@ -2958,7 +3233,7 @@ contains
                   wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + &
                                                     wsl(1, S_KAPPA_PRED2, kk))
                end do
-               call ks_projected_state(nz, dt_now, 1, nz, vel_underflow, &
+               call ks_projected_state(nz, dt_now, 1, nz, 2, nz, .true., use_window, vel_underflow, &
                                        wsl(1, S_DBUOY_T, 1), wsl(1, S_DBUOY_S, 1), h_sd(1, 1), &
                                        idz_int_s(1, 1), wsl(1, S_U_C, 1), &
                                        wsl(1, S_V_C, 1), wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), &

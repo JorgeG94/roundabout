@@ -245,11 +245,11 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(218) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(219) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
-                                                 "obc_sponge_east", "closures", "closures_lb", "file_readers", &
+                                                 "obc_sponge_east", "closures", "closures_lb", "closures_win", "file_readers", &
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
@@ -619,7 +619,7 @@ contains
       !! The input of one case on a px x py process grid.
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
-      character(len=:), allocatable :: nml
+      character(len=:), allocatable :: nml, ks_extra
       character(len=*), parameter :: NL = new_line("a")
       character(len=16) :: spx, spy, snx, sny, sng, snz
       character(len=:), allocatable :: common, bt_extra, bt_head, ice_dyn, hv_extra, drain_extra, sph_bc
@@ -2345,7 +2345,7 @@ contains
                   "khtr = 2.0e6"//NL// &
                   "check_diffusive_cfl = true"//NL
          end if
-      case ("spherical", "closures", "closures_lb", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
+      case ("spherical", "closures", "closures_lb", "closures_win", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
             "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal")
@@ -2409,10 +2409,14 @@ contains
                      'north = "wall"'//NL
          end if
          nml = nml//sph_bc
-         if (label == "closures") then
-            ! diag_counters: the kappa-shear run counters and their end-of-run collectives
+         if (label == "closures" .or. label == "closures_win") then
+            ! closures: diag_counters, the kappa-shear run counters and their end-of-run collectives
             ! (`counters_report`, from engine_exit_data) on every rank count; diagnostic only, so
             ! the fields stay bitwise the serial run.
+            ! closures_win: the same set with the kappa-shear active-window Picard sweeps and two
+            ! step-search refinement trials (column-local, so decomposition-exact like the rest).
+            ks_extra = "diag_counters = true"//NL
+            if (label == "closures_win") ks_extra = "active_window = true"//NL//"dt_refine_trials = 2"//NL
             nml = nml// &
                   "[ocean.vmix]"//NL// &
                   "use_kpp = false"//NL// &
@@ -2430,8 +2434,7 @@ contains
                   "enable = true"//NL// &
                   "khtr = 100.0"//NL// &
                   "[ocean.kappa_shear]"//NL// &
-                  "enable = true"//NL// &
-                  "diag_counters = true"//NL// &
+                  "enable = true"//NL//ks_extra// &
                   "[ocean.tidal_mixing]"//NL// &
                   "enable = true"//NL// &
                   "e_uniform = 1.0e-3"//NL// &
@@ -5443,7 +5446,7 @@ contains
       !! under the fold]); the AUTO gate is vacuous without them.
       character(len=*), intent(in) :: label
       auto_must_be_wide = label == "island_basin" .or. label == "spherical" .or. label == "tripolar" .or. &
-                          label == "periodic_channel_zstar" .or. label == "closures" .or. label == "closures_lb" .or. &
+          label == "periodic_channel_zstar" .or. label == "closures" .or. label == "closures_lb" .or. label == "closures_win" .or. &
                           label == "eulz_periodic"
    end function auto_must_be_wide
 
