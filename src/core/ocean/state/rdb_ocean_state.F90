@@ -720,6 +720,7 @@ contains
       this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%kshear%longest_first = cfg%ocean%kshear%longest_first
+      this%kshear%diag_counters = cfg%ocean%kshear%diag_counters
       this%vmix_tidal%enable = cfg%ocean%tidal_mixing%enable
       this%vdiff%bbl_mix%enable = cfg%ocean%bbl_mixing%enable
       this%slopes%enable = cfg%ocean%slopes%enable
@@ -818,6 +819,7 @@ contains
       this%kshear%load_balance_log = cfg%ocean%kshear%load_balance_log
       this%kshear%load_balance = cfg%ocean%kshear%load_balance
       this%kshear%longest_first = cfg%ocean%kshear%longest_first
+      this%kshear%diag_counters = cfg%ocean%kshear%diag_counters
       this%slopes%enable = cfg%ocean%slopes%enable
       this%slopes%kd_smooth = cfg%ocean%slopes%kd_smooth
       this%slopes%min_dz_for_n2 = cfg%ocean%slopes%min_dz_for_n2
@@ -1151,6 +1153,7 @@ contains
       if (state%vmix_tidal%enable) call state%vmix_tidal%exit_data()
       call profiler_stop("xd_vmix_tidal")
       call profiler_start("xd_kshear", nvtx_only=.true.)
+      if (state%kshear%enable .and. state%kshear%diag_counters) call state%kshear%counters_report()
       if (state%kshear%enable) call state%kshear%exit_data()
       call profiler_stop("xd_kshear")
       call profiler_start("xd_wavespeed", nvtx_only=.true.)

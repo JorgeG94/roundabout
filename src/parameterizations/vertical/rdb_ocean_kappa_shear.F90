@@ -81,7 +81,7 @@ module rdb_ocean_kappa_shear
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
-   use rdb_halo, only: halo_allreduce_sum_vec
+   use rdb_halo, only: halo_allreduce_sum_vec, halo_allreduce_max, halo_allreduce_min
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_profiler, only: profiler_start, profiler_stop
@@ -113,6 +113,58 @@ module rdb_ocean_kappa_shear
       !! Public only for the unit-test suite (`test_ocean_kappa_shear`), which pins the
       !! load-balance pairing on synthetic loads; a single rank never forms a transfer.
 #endif
+   public :: KS_NCNT, KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_SUB_MAX, &
+             KC_TRIALS, KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_RISUM, KC_RICNT, KC_HIST1, KC_NSRC, KC_NWEAK
+
+   ! Per-column run counters (`[ocean.kappa_shear] diag_counters`), planes of `ks_cnt(KS_NCNT, nx, ny)`.
+   ! A "call" is one column solve (one thermo-cadence kernel launch); a "find" is one inner Picard
+   ! solve (`ks_find_kappa_tke`: 1 initial + predictor + corrector per outer substep).
+   integer, parameter :: KC_CALLS = 1
+      !! Column solves of wet columns.
+   integer, parameter :: KC_ACTIVE = 2
+      !! ... of which ran at least one inner Picard solve (some interface had a source).
+   integer, parameter :: KC_ITERS_SUM = 3
+      !! Total inner Picard iterations.
+   integer, parameter :: KC_ITERS_MAX = 4
+      !! Largest per-call inner iteration total.
+   integer, parameter :: KC_SUB_SUM = 5
+      !! Total outer substeps.
+   integer, parameter :: KC_SUB_MAX = 6
+      !! Largest per-call substep count.
+   integer, parameter :: KC_TRIALS = 7
+      !! Time-step-search trials (projected-state evaluations of `ks_adaptive_dt`).
+   integer, parameter :: KC_CAP_INNER = 8
+      !! Inner solves that used all `max_inner_it` iterations (includes a convergence on the last).
+   integer, parameter :: KC_CAP_SUB = 9
+      !! Calls that used all `max_substep_it` outer substeps.
+   integer, parameter :: KC_RIMIN = 10
+      !! Minimum over the run of the per-call minimum Ri at entry (1e30 until set).
+   integer, parameter :: KC_RISUM = 11
+      !! Sum of the per-call minimum Ri at entry (divide by `KC_RICNT`).
+   integer, parameter :: KC_RICNT = 12
+      !! Calls with a finite minimum Ri (some interface with nonzero shear).
+   integer, parameter :: KC_HIST1 = 13
+      !! First of six per-inner-solve iteration-count histogram planes: 1-2, 3-5, 6-10, 11-20, 21..cap-1, cap.
+   integer, parameter :: KC_NSRC = 19
+      !! Sum over calls of the interfaces with a shear source at entry (Ri < `ri_crit`).
+   integer, parameter :: KC_NWEAK = 20
+      !! Sum over calls of the weakly unstable interfaces at entry (`ri_crit/2 <= Ri < ri_crit`): the
+      !! marginal ones, whose source is small.
+   integer, parameter :: KS_NCNT = 20
+      !! Planes of `ks_cnt`.
+   integer, parameter :: KS_NSTAT = 14
+      !! Per-call statistics a column solve returns: iterations, substeps, trials, inner cap hits,
+      !! substep cap flag, min Ri at entry, six histogram counts, source and weak-source interface counts.
+   integer, parameter :: ST_ITERS = 1
+   integer, parameter :: ST_SUB = 2
+   integer, parameter :: ST_TRIALS = 3
+   integer, parameter :: ST_CAP_INNER = 4
+   integer, parameter :: ST_CAP_SUB = 5
+   integer, parameter :: ST_RIMIN = 6
+   integer, parameter :: ST_HIST1 = 7
+   integer, parameter :: ST_NSRC = 13
+   integer, parameter :: ST_NWEAK = 14
+   real(wp), parameter :: KS_RI_UNSET = 1.0e30_wp
 
    ! Column workspace slots. Every per-column array lives in
    ! `ws(KS_WL, KS_NSLOT, nz_ws + 1, nblk)`, a view of `rdb_column_pool`, one slot per
@@ -277,6 +329,13 @@ module rdb_ocean_kappa_shear
       integer, allocatable :: ks_perm(:)
          !! Column visiting order of the kernel's local slots, (nx*ny); identity until the first
          !! longest-first rebuild.  Always allocated (the kernel reads it on every build).
+      logical :: diag_counters = .false.
+         !! Run counters on (latched before `init`: it allocates `ks_cnt`).  Default off.
+      real(wp), allocatable :: ks_cnt(:, :, :)
+         !! `(KS_NCNT, nx, ny)` per-column counters (`KC_*`), accumulated over the run; allocated only
+         !! when `diag_counters`.  Device-resident, written by the column kernel (one thread per column).
+      integer :: ks_ng = 0, ks_nxp = 0, ks_nyp = 0
+         !! Ghost width and owned extents, kept for the end-of-run summary.
       logical :: load_balance = .false.
          !! Cross-rank load balancing on (latched before `init`: it sizes the record buffers).
       integer :: ks_nsolve = 0
@@ -402,6 +461,7 @@ module rdb_ocean_kappa_shear
       procedure, non_overridable :: set_f_centre => ocean_kappa_shear_set_f_centre
       procedure, non_overridable :: set_f_corner => ocean_kappa_shear_set_f_corner
       procedure, non_overridable :: bytes => ocean_kappa_shear_bytes
+      procedure, non_overridable :: counters_report => ocean_kappa_shear_counters_report
    end type ocean_kappa_shear_t
 
 contains
@@ -427,6 +487,13 @@ contains
       allocate (this%kd_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%tke_int(nx, ny, nz + 1), source=0.0_wp)
       allocate (this%ks_export(nx, ny), source=0)
+      this%ks_ng = grid%nghost
+      this%ks_nxp = grid%nx_phys
+      this%ks_nyp = grid%ny_phys
+      if (this%diag_counters) then
+         allocate (this%ks_cnt(KS_NCNT, nx, ny), source=0.0_wp)
+         this%ks_cnt(KC_RIMIN, :, :) = KS_RI_UNSET
+      end if
       allocate (this%ks_cost(nx, ny))
       call alloc_fill(this%ks_cost, 0.0_wp)
       allocate (this%ks_perm(nx*ny))
@@ -502,6 +569,7 @@ contains
       if (allocated(this%tke_int)) deallocate (this%tke_int)
       if (allocated(this%ks_export)) deallocate (this%ks_export)
       if (allocated(this%ks_cost)) deallocate (this%ks_cost)
+      if (allocated(this%ks_cnt)) deallocate (this%ks_cnt)
       if (allocated(this%ks_perm)) deallocate (this%ks_perm)
       if (allocated(this%ks_rowc)) deallocate (this%ks_rowc)
       if (allocated(this%ks_tr_to)) deallocate (this%ks_tr_to, this%ks_tr_jlo, this%ks_tr_jhi, this%ks_seg0, &
@@ -542,6 +610,9 @@ contains
          call device_fill(this%ks_cost, 0.0_wp)
          call device_fill(this%ks_rowc, 0.0_wp)
       end if
+      if (allocated(this%ks_cnt)) then
+         !$acc enter data copyin(this%ks_cnt)
+      end if
       if (allocated(this%ks_ri)) then
          !$acc enter data copyin(this%ks_ri, this%ks_rj) create(this%ks_rin, this%ks_rout)
       end if
@@ -574,6 +645,9 @@ contains
       end if
       if (allocated(this%ks_export)) then
          !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
+      end if
+      if (allocated(this%ks_cnt)) then
+         !$acc exit data delete(this%ks_cnt)
       end if
       if (allocated(this%ks_ri)) then
          !$acc exit data delete(this%ks_ri, this%ks_rj, this%ks_rin, this%ks_rout)
@@ -1246,6 +1320,7 @@ contains
       logical :: merge_on, do_merge, is_rec, solve
       real(wp) :: h_merge
          !! Massless-merge threshold for this call (`ks_merge_threshold`).
+      real(wp) :: cstat(KS_NSTAT)
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -1277,7 +1352,7 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve, n_out, lslot, cidx)
+         local(i, j, slot, lane, blk, k, kg, nzc, f2_val, hk, do_merge, itc, r, is_rec, solve, n_out, lslot, cidx, cstat)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
@@ -1350,6 +1425,30 @@ contains
             n_out = 0
             if (solve) then
 #include "rdb_ocean_kappa_shear_column_core.inc"
+            end if
+
+            if (this%diag_counters .and. solve .and. .not. is_rec) then
+               ! One thread owns column (i, j): plain read-modify-write, no atomics.
+               this%ks_cnt(KC_CALLS, i, j) = this%ks_cnt(KC_CALLS, i, j) + 1.0_wp
+               if (cstat(ST_ITERS) > 0.0_wp) this%ks_cnt(KC_ACTIVE, i, j) = this%ks_cnt(KC_ACTIVE, i, j) + 1.0_wp
+               this%ks_cnt(KC_ITERS_SUM, i, j) = this%ks_cnt(KC_ITERS_SUM, i, j) + cstat(ST_ITERS)
+               this%ks_cnt(KC_ITERS_MAX, i, j) = max(this%ks_cnt(KC_ITERS_MAX, i, j), cstat(ST_ITERS))
+               this%ks_cnt(KC_SUB_SUM, i, j) = this%ks_cnt(KC_SUB_SUM, i, j) + cstat(ST_SUB)
+               this%ks_cnt(KC_SUB_MAX, i, j) = max(this%ks_cnt(KC_SUB_MAX, i, j), cstat(ST_SUB))
+               this%ks_cnt(KC_TRIALS, i, j) = this%ks_cnt(KC_TRIALS, i, j) + cstat(ST_TRIALS)
+               this%ks_cnt(KC_CAP_INNER, i, j) = this%ks_cnt(KC_CAP_INNER, i, j) + cstat(ST_CAP_INNER)
+               this%ks_cnt(KC_CAP_SUB, i, j) = this%ks_cnt(KC_CAP_SUB, i, j) + cstat(ST_CAP_SUB)
+               if (cstat(ST_RIMIN) < 0.5_wp*KS_RI_UNSET) then
+                  this%ks_cnt(KC_RIMIN, i, j) = min(this%ks_cnt(KC_RIMIN, i, j), cstat(ST_RIMIN))
+                  this%ks_cnt(KC_RISUM, i, j) = this%ks_cnt(KC_RISUM, i, j) + cstat(ST_RIMIN)
+                  this%ks_cnt(KC_RICNT, i, j) = this%ks_cnt(KC_RICNT, i, j) + 1.0_wp
+               end if
+               this%ks_cnt(KC_NSRC, i, j) = this%ks_cnt(KC_NSRC, i, j) + cstat(ST_NSRC)
+               this%ks_cnt(KC_NWEAK, i, j) = this%ks_cnt(KC_NWEAK, i, j) + cstat(ST_NWEAK)
+               !$acc loop seq
+               do k = 1, 6
+                  this%ks_cnt(KC_HIST1 + k - 1, i, j) = this%ks_cnt(KC_HIST1 + k - 1, i, j) + cstat(ST_HIST1 + k - 1)
+               end do
             end if
 
             if (is_rec) then
@@ -1585,6 +1684,8 @@ contains
       real(wp), intent(in) :: lz_rescale
 
       integer :: ic, jc, k, kg, nzc
+      real(wp) :: cstat(KS_NSTAT)
+         !! Per-call run statistics from `ks_solve_column`; the corner solve does not count them.
       integer :: w, slot, lane, blk, itc, n_out
       real(wp) :: f2_val
       logical :: do_merge, col_ok
@@ -1603,7 +1704,7 @@ contains
          ctr(w) = 0
       end do
       do concurrent(w=1:nwork) &
-         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok, itc, n_out)
+         local(ic, jc, slot, lane, blk, k, kg, nzc, f2_val, do_merge, col_ok, itc, n_out, cstat)
          lane = mod(w - 1, KS_WL) + 1
          blk = (w - 1)/KS_WL + 1
          !$acc loop seq
@@ -1702,7 +1803,7 @@ contains
                                           ws(lane, S_HINT_S, 1, blk), &
                                           ws(lane, S_IL2_S, 1, blk), &
                                           ws(lane, S_KAPPA_C, 1, blk), &
-                                          ws(lane, S_TKE_C, 1, blk), n_out)
+                                          ws(lane, S_TKE_C, 1, blk), n_out, cstat)
                      call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
                                                iws(lane, 1, blk), ws(lane, S_KF, 1, blk), &
                                                nz, ws(lane, S_KAPPA_AVG_SD, 1, blk))
@@ -1734,7 +1835,7 @@ contains
                                           ws(lane, S_HINT_S, 1, blk), &
                                           ws(lane, S_IL2_S, 1, blk), &
                                           ws(lane, S_KAPPA_AVG_SD, 1, blk), &
-                                          ws(lane, S_TKE_AVG_SD, 1, blk), n_out)
+                                          ws(lane, S_TKE_AVG_SD, 1, blk), n_out, cstat)
                   end if
                end if
             end if
@@ -2204,7 +2305,7 @@ contains
                                   h_s, u_cur, v_cur, t_cur, s_cur, &
                                   kappa_out_s, kappa_src_s, local_src_s, &
                                   local_src_avg_s, ks_kap, ke_kap, &
-                                  idz_int_s, restrictive, dt_now_r)
+                                  idz_int_s, restrictive, dt_now_r, n_trial)
       !! Largest dt_test <= dt_rem such that, after mixing for 0.5*dt_test with `kappa_out_s`, the
       !! regenerated source stays within the tolerance bands of the accepted-state source: a
       !! halving pass followed by a 5-step refinement pass.
@@ -2229,6 +2330,8 @@ contains
          !! refinement pass keeps the wider band throughout, both as in MOM6.
       real(wp), intent(out) :: dt_now_r
          !! The chosen substep (s).
+      integer, intent(inout) :: n_trial
+         !! Running count of projected-state evaluations (halving + refinement trials).
 
       integer :: kk, k_lo, k_hi, ih, ir, max_halvings, ks_lyr, ke_lyr
       real(wp) :: dt_tst, dt_inc, dt_try, idtt, tol_dksrc_low
@@ -2259,6 +2362,7 @@ contains
 
       ! Halving pass.
       do ih = 1, max(max_halvings, 1)
+         n_trial = n_trial + 1
          call ks_projected_state(nz, 0.5_wp*dt_tst, ks_lyr, ke_lyr, &
                                  vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                  idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
@@ -2307,6 +2411,7 @@ contains
          dt_inc = 0.5_wp*dt_tst
          do ir = 1, 5
             dt_try = dt_tst + dt_inc
+            n_trial = n_trial + 1
             call ks_projected_state(nz, 0.5_wp*dt_try, ks_lyr, ke_lyr, &
                                     vel_underflow, dbuoy_t(1, 1), dbuoy_s(1, 1), h_s(1, 1), &
                                     idz_int_s(1, 1), u_cur(1, 1), v_cur(1, 1), t_cur(1, 1), &
@@ -2354,7 +2459,7 @@ contains
                                    restrictive, eos, &
                                    h_sd, u_sd, v_sd, t_sd, s_sd, lz_rescale, &
                                    idz_s, idz_int_s, hint_s, il2_s, &
-                                   kappa_avg_sd, tke_avg_sd, n_outer)
+                                   kappa_avg_sd, tke_avg_sd, n_outer, stats)
       !! Full JHL08 column solve in surface-down indices: the thickness grids, background
       !! kappa_0 pre-step (no-slip bed for u,v; insulating T,S), frozen interface buoyancy
       !! derivatives, e1 tail recursion, then the adaptive predictor-corrector outer loop
@@ -2370,7 +2475,10 @@ contains
       integer, intent(out) :: n_outer
          !! The column's cost proxy for the load-balance plan: (Picard iterations + outer
          !! substeps) x layers solved.  Write-only.
-      integer :: n_inner
+      real(wp), intent(out) :: stats(KS_NSTAT)
+         !! This solve's run counters (`ST_*`): inner iterations, outer substeps, step-search trials,
+         !! inner solves at the cap, substep-cap flag, min Ri at entry, iteration histogram.  Write-only.
+      integer :: n_inner, n_before, n_trial, n_sub
       integer, intent(in) :: nz, max_inner_it, max_substep_it
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
@@ -2606,6 +2714,18 @@ contains
 
       n_outer = 0
       n_inner = 0
+      n_trial = 0
+      stats(:) = 0.0_wp
+      stats(ST_RIMIN) = KS_RI_UNSET
+      do kk = 2, nz
+         if (wsl(1, S_S2, kk) > 0.0_wp) then
+            stats(ST_RIMIN) = min(stats(ST_RIMIN), wsl(1, S_N2, kk)/wsl(1, S_S2, kk))
+            if (wsl(1, S_N2, kk) < ri_crit*wsl(1, S_S2, kk)) then
+               stats(ST_NSRC) = stats(ST_NSRC) + 1.0_wp
+               if (wsl(1, S_N2, kk) >= 0.5_wp*ri_crit*wsl(1, S_S2, kk)) stats(ST_NWEAK) = stats(ST_NWEAK) + 1.0_wp
+            end if
+         end if
+      end do
       ! ---- Adaptive outer substepping ----
       do io = 1, max_substep_it
          n_outer = io
@@ -2652,6 +2772,7 @@ contains
             do kk = 1, nz + 1
                wsl(1, S_KQ_TMP, kk) = wsl(1, S_K_Q, kk)
             end do
+            n_before = n_inner
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
@@ -2663,6 +2784,7 @@ contains
                                    wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), wsl(1, S_CQ, 1), &
                                    wsl(1, S_DK, 1), &
                                    wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+            call ks_tally(stats, n_inner - n_before, max_inner_it)
             do kk = 1, nz + 1
                wsl(1, S_K_Q, kk) = wsl(1, S_KQ_TMP, kk)
             end do
@@ -2713,7 +2835,7 @@ contains
                                 wsl(1, S_T_C, 1), wsl(1, S_S_C, 1), wsl(1, S_KAPPA_OUT, 1), &
                                 wsl(1, S_KAPPA_SRC, 1), wsl(1, S_LOCAL_SRC, 1), &
                                 wsl(1, S_LOCAL_SRC_AVG, 1), &
-                                ks_kap, ke_kap, idz_int_s(1, 1), restrictive, dt_now)
+                                ks_kap, ke_kap, idz_int_s(1, 1), restrictive, dt_now, n_trial)
          end if
          do kk = 2, nz
             wsl(1, S_LOCAL_SRC_AVG, kk) = wsl(1, S_LOCAL_SRC_AVG, kk) + &
@@ -2741,6 +2863,7 @@ contains
             do kk = 1, nz + 1
                wsl(1, S_KQ_TMP, kk) = wsl(1, S_K_Q, kk)
             end do
+            n_before = n_inner
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
@@ -2752,6 +2875,7 @@ contains
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
                                    wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+            call ks_tally(stats, n_inner - n_before, max_inner_it)
             do kk = 1, nz + 1
                wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + wsl(1, S_KAPPA_PRED, kk))
             end do
@@ -2774,6 +2898,7 @@ contains
                                     wsl(1, S_KAPPA_MID, 1), wsl(1, S_U_PS, 1), wsl(1, S_V_PS, 1), &
                                     wsl(1, S_T_PS, 1), wsl(1, S_S_PS, 1), wsl(1, S_C1_PS, 1), &
                                     wsl(1, S_N2C, 1), wsl(1, S_S2C, 1))
+            n_before = n_inner
             call ks_find_kappa_tke(nz, tke_min, f2_val, ri_crit, &
                                    shearmix_rate, fri_curvature, c_n2, c_s2, &
                                    ilambda2, kappa_0, kappa_trunc, tke_bg, &
@@ -2785,6 +2910,7 @@ contains
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
                                    wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+            call ks_tally(stats, n_inner - n_before, max_inner_it)
             dt_rem = dt_rem - dt_now
             do kk = 1, nz + 1
                kappa_avg_sd(1, kk) = kappa_avg_sd(1, kk) + &
@@ -2824,6 +2950,11 @@ contains
 
       kappa_avg_sd(1, 1) = 0.0_wp
       kappa_avg_sd(1, nz + 1) = 0.0_wp
+      n_sub = n_outer
+      stats(ST_ITERS) = real(n_inner, wp)
+      stats(ST_SUB) = real(n_sub, wp)
+      stats(ST_TRIALS) = real(n_trial, wp)
+      if (n_sub == max_substep_it) stats(ST_CAP_SUB) = 1.0_wp
       n_outer = (n_inner + n_outer)*nz
    end subroutine ks_solve_column
 
@@ -2842,6 +2973,33 @@ contains
          h_merge = max(H_VANISHED, KS_MASSLESS_DZ_FACTOR*sqrt(max(dt*this%kappa_0, 0.0_wp)))
       end if
    end function ks_merge_threshold
+
+   pure subroutine ks_tally(stats, n_it, max_inner_it)
+      !! Book one inner Picard solve of `n_it` iterations (0 = it returned early, no source) into
+      !! the per-call counters: histogram bucket 1-2 / 3-5 / 6-10 / 11-20 / 21..cap-1 / cap, and
+      !! the cap-hit count (a solve that used all `max_inner_it` iterations; one that converged
+      !! exactly on the last counts too).
+      !$acc routine seq
+      real(wp), intent(inout) :: stats(KS_NSTAT)
+      integer, intent(in) :: n_it, max_inner_it
+      integer :: b
+      if (n_it <= 0) return
+      if (n_it >= max_inner_it) then
+         b = 6
+         stats(ST_CAP_INNER) = stats(ST_CAP_INNER) + 1.0_wp
+      else if (n_it <= 2) then
+         b = 1
+      else if (n_it <= 5) then
+         b = 2
+      else if (n_it <= 10) then
+         b = 3
+      else if (n_it <= 20) then
+         b = 4
+      else
+         b = 5
+      end if
+      stats(ST_HIST1 + b - 1) = stats(ST_HIST1 + b - 1) + 1.0_wp
+   end subroutine ks_tally
 
    pure function ks_ws_real(this) result(n)
       !! Real elements of the column workspace `(KS_WL, KS_NSLOT, ws_nzw, ws_nblk)`.
@@ -2870,6 +3028,7 @@ contains
                + arr_bytes(this%kd_corner) &
                + arr_bytes(this%ks_export) &
                + arr_bytes(this%ks_cost) &
+               + arr_bytes(this%ks_cnt) &
                + arr_bytes(this%ks_perm) &
                + arr_bytes(this%ks_rowc) &
                + arr_bytes(this%ks_tr_to) &
@@ -2884,6 +3043,65 @@ contains
                + arr_bytes(this%ks_rin) &
                + arr_bytes(this%ks_rout)
    end function ocean_kappa_shear_bytes
+
+   subroutine ocean_kappa_shear_counters_report(this)
+      !! End-of-run summary of the `diag_counters` counters, reduced over the compute ranks (every
+      !! rank must call it) and logged on rank 0: column-call totals, the active fraction, mean
+      !! iterations / substeps / step-search trials per active call, cap-hit counts, and the
+      !! histogram of inner-solve iteration counts.  Owned cells only; ghost columns are skipped.
+      class(ocean_kappa_shear_t), intent(inout) :: this
+      real(wp) :: loc(KS_NCNT), glob(KS_NCNT), mx(2), gmx(2)
+      real(wp) :: rmin, grmin
+      integer :: i, j, ng, k
+      real(wp) :: nact, nsolve, nfind
+      character(len=200) :: line
+
+      if (.not. allocated(this%ks_cnt)) return
+      !$acc update self(this%ks_cnt)
+      ng = this%ks_ng
+      loc = 0.0_wp
+      mx = 0.0_wp
+      rmin = KS_RI_UNSET
+      do j = ng + 1, ng + this%ks_nyp
+         do i = ng + 1, ng + this%ks_nxp
+            do k = 1, KS_NCNT
+               if (k == KC_ITERS_MAX .or. k == KC_SUB_MAX .or. k == KC_RIMIN) cycle
+               loc(k) = loc(k) + this%ks_cnt(k, i, j)
+            end do
+            mx(1) = max(mx(1), this%ks_cnt(KC_ITERS_MAX, i, j))
+            mx(2) = max(mx(2), this%ks_cnt(KC_SUB_MAX, i, j))
+            rmin = min(rmin, this%ks_cnt(KC_RIMIN, i, j))
+         end do
+      end do
+      call halo_allreduce_sum_vec(loc, glob, KS_NCNT)
+      call halo_allreduce_max(mx(1), gmx(1))
+      call halo_allreduce_max(mx(2), gmx(2))
+      call halo_allreduce_min(rmin, grmin)
+      if (comm_env_compute_rank() /= 0) return
+
+      nsolve = glob(KC_CALLS)
+      nact = glob(KC_ACTIVE)
+      nfind = sum(glob(KC_HIST1:KC_HIST1 + 5))
+      call logger%info("kappa-shear counters: column solves "//to_string(nint(nsolve))//", active "// &
+                       to_string(nint(nact)))
+      if (nact > 0.0_wp) then
+         write (line, "(a,f6.2,a,f8.2,a,f7.2,a,f7.2,a,f9.2)") "  active fraction ", 100.0_wp*nact/max(nsolve, 1.0_wp), &
+            " %; per active call: iterations ", glob(KC_ITERS_SUM)/nact, ", substeps ", glob(KC_SUB_SUM)/nact, &
+            ", search trials ", glob(KC_TRIALS)/nact, ", mean min Ri ", glob(KC_RISUM)/max(glob(KC_RICNT), 1.0_wp)
+         call logger%info(trim(line))
+      end if
+      write (line, "(a,i0,a,i0,a,i0,a,i0)") "  max iterations in one call ", nint(gmx(1)), ", max substeps ", nint(gmx(2)), &
+         "; inner solves at cap ", nint(glob(KC_CAP_INNER)), ", calls at substep cap ", nint(glob(KC_CAP_SUB))
+      call logger%info(trim(line))
+      write (line, "(a,es10.3,a,f7.2,a,f7.2)") "  min Ri at entry (whole run) ", grmin, &
+         "; interfaces per active call with a source ", glob(KC_NSRC)/max(nact, 1.0_wp), &
+         ", weak (Ri >= ri_crit/2) ", glob(KC_NWEAK)/max(nact, 1.0_wp)
+      call logger%info(trim(line))
+  write (line, "(a,i0,a)") "  inner solves: ", nint(nfind), "; iterations per solve 1-2 / 3-5 / 6-10 / 11-20 / 21..cap-1 / cap (%):"
+      call logger%info(trim(line))
+      write (line, "(6f9.3)") (100.0_wp*glob(KC_HIST1 + k - 1)/max(nfind, 1.0_wp), k=1, 6)
+      call logger%info(trim(line))
+   end subroutine ocean_kappa_shear_counters_report
 
 #include "rdb_teos10_ct.inc"
 #include "rdb_eos_specvol_derivs.inc"

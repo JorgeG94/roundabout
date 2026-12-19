@@ -2057,6 +2057,11 @@ module rdb_config
          !! Hand columns to the GPU workers in descending order of the previous call's cost
          !! (LPT scheduling), so the most expensive columns start first and do not form the
          !! kernel's tail.  Order-independent per column: bitwise identical.
+      logical :: diag_counters = .false.
+         !! Per-column iteration counters (inner Picard iterations, substeps, time-step-search
+         !! trials, cap hits, min Ri at entry), accumulated over the run into 2-D fields for the
+         !! `ks_*` diagnostics plus a rank-0 summary at the end of the run.  Measurement only:
+         !! the solution is bitwise unchanged.  Needs the cell-centred, non-load-balanced solve.
       logical :: load_balance = .false.
          !! Cross-rank kappa-shear load balancing: every call executes the plan made from the
          !! previous call's per-column costs (heavy ranks ship whole rows of columns to light

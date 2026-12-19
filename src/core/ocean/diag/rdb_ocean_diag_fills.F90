@@ -18,6 +18,8 @@ module rdb_ocean_diag_fills
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
+                                    KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
                              DIAG_OP_MAX, DIAG_OP_MIN, DIAG_OP_UNSET, &
                              diag_spec_t, diag_remap_proc, diag_fill_proc, &
@@ -130,7 +132,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 61
+   integer, parameter :: N_CANONICAL_DIAGS = 72
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -149,7 +151,10 @@ module rdb_ocean_diag_fills
                                     "dvidtd", "daidtt", "daidtd", "albsni", "fswabs_ai", "fswthru_ai", &
                                     "flwup_ai", "fsens_ai", "flat_ai", "fhocn_ai", "fresh_ai", &
                                     "fsalt_ai", "evap_ai", "evapi_ai", "evaps_ai", "melts", "fswdn_ai", &
-                                    "net_fw", "evap", "lprec", "fprec", "fw_passdown", "SST", "SSS"]
+                                    "net_fw", "evap", "lprec", "fprec", "fw_passdown", "SST", "SSS", &
+                                    "ks_calls", "ks_active_calls", "ks_iters_sum", "ks_iters_max", &
+                                    "ks_substeps_sum", "ks_trials_sum", "ks_cap_hits", "ks_cap_substeps", &
+                                    "ks_minri", "ks_src_ifaces", "ks_weak_ifaces"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -2216,6 +2221,143 @@ contains
       end select
    end subroutine fill_kd_kshear
 
+   subroutine register_ks_counter(state, specs, dcoord, dtout, name, fill, long_name)
+      !! Register one kappa-shear run-counter diagnostic, only when named in `diags` (opt-in).
+      type(ocean_state_t), intent(inout), target :: state
+      type(diag_spec_t), intent(in), optional :: specs(:)
+      integer, intent(in) :: dcoord
+      real(wp), intent(in) :: dtout
+      character(len=*), intent(in) :: name, long_name
+      procedure(diag_fill_proc) :: fill
+      if (.not. spec_requested(specs, name)) return
+      call register_one_canonical(state, specs, dcoord, dtout, name, "1", fill, 1, DIAG_OP_INSTANT, long_name)
+   end subroutine register_ks_counter
+
+   subroutine fill_ks_calls(state_handle, buf)
+      !! Kappa-shear column solves so far (counter plane `KC_CALLS`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_CALLS, 0, buf)
+      end select
+   end subroutine fill_ks_calls
+
+   subroutine fill_ks_active(state_handle, buf)
+      !! Kappa-shear column solves that ran an inner solve (`KC_ACTIVE`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_ACTIVE, 0, buf)
+      end select
+   end subroutine fill_ks_active
+
+   subroutine fill_ks_iters_sum(state_handle, buf)
+      !! Total inner Picard iterations (`KC_ITERS_SUM`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_ITERS_SUM, 0, buf)
+      end select
+   end subroutine fill_ks_iters_sum
+
+   subroutine fill_ks_iters_max(state_handle, buf)
+      !! Largest per-call inner iteration total (`KC_ITERS_MAX`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_ITERS_MAX, 0, buf)
+      end select
+   end subroutine fill_ks_iters_max
+
+   subroutine fill_ks_sub_sum(state_handle, buf)
+      !! Total outer substeps (`KC_SUB_SUM`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_SUB_SUM, 0, buf)
+      end select
+   end subroutine fill_ks_sub_sum
+
+   subroutine fill_ks_trials(state_handle, buf)
+      !! Total time-step-search trials (`KC_TRIALS`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_TRIALS, 0, buf)
+      end select
+   end subroutine fill_ks_trials
+
+   subroutine fill_ks_cap_inner(state_handle, buf)
+      !! Inner solves that used all `max_inner_it` iterations (`KC_CAP_INNER`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_CAP_INNER, 0, buf)
+      end select
+   end subroutine fill_ks_cap_inner
+
+   subroutine fill_ks_cap_sub(state_handle, buf)
+      !! Calls that used all `max_substep_it` substeps (`KC_CAP_SUB`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_CAP_SUB, 0, buf)
+      end select
+   end subroutine fill_ks_cap_sub
+
+   subroutine fill_ks_minri(state_handle, buf)
+      !! Minimum Richardson number at entry over the run (`KC_RIMIN`; 1e30 = never set).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_RIMIN, 0, buf)
+      end select
+   end subroutine fill_ks_minri
+
+   subroutine fill_ks_nsrc(state_handle, buf)
+      !! Interfaces with a shear source at entry, summed over calls (`KC_NSRC`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_NSRC, 0, buf)
+      end select
+   end subroutine fill_ks_nsrc
+
+   subroutine fill_ks_nweak(state_handle, buf)
+      !! Weakly unstable interfaces at entry, summed over calls (`KC_NWEAK`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_ks_plane_impl(state%kshear%ks_cnt, KC_NWEAK, 0, buf)
+      end select
+   end subroutine fill_ks_nweak
+
+   pure subroutine fill_ks_plane_impl(cnt, kc, kc2, buf)
+      ! assumed-shape-ok: diag fill, cadence-bounded
+      real(wp), intent(in) :: cnt(:, :, :)
+      integer, intent(in) :: kc, kc2
+         !! Plane to emit; `kc2 > 0` adds a second plane.
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      integer :: i, j, nx, ny
+      nx = size(buf, 1)
+      ny = size(buf, 2)
+      do concurrent(j=1:ny, i=1:nx)
+         buf(i, j, 1) = cnt(kc, i, j)
+         if (kc2 > 0) buf(i, j, 1) = buf(i, j, 1) + cnt(kc2, i, j)
+      end do
+   end subroutine fill_ks_plane_impl
+
    subroutine fill_kd_tidal(state_handle, buf)
       !! Internal-tide interface diffusivity (m^2/s).  Buffer is
       !! layer-shaped (nx, ny, nz); we emit the value at the BOTTOM
@@ -2363,6 +2505,31 @@ contains
          call register_one_canonical(state, specs, dcoord, dtout, "Kd_KSHEAR", "m2 s-1", &
                                      fill_kd_kshear, nz, DIAG_OP_MEAN, &
                                      "kappa_shear_diffusivity_at_layer_bottom_interface")
+      end if
+      if (state%kshear%enable .and. state%kshear%diag_counters) then
+         ! Opt-in run counters (cumulative since the start of the run; instantaneous at each output).
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_calls", fill_ks_calls, &
+                                  "kappa_shear_column_solves")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_active_calls", fill_ks_active, &
+                                  "kappa_shear_column_solves_with_a_shear_source")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_iters_sum", fill_ks_iters_sum, &
+                                  "kappa_shear_inner_picard_iterations")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_iters_max", fill_ks_iters_max, &
+                                  "kappa_shear_max_inner_iterations_in_one_call")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_substeps_sum", fill_ks_sub_sum, &
+                                  "kappa_shear_outer_substeps")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_trials_sum", fill_ks_trials, &
+                                  "kappa_shear_time_step_search_trials")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_cap_hits", fill_ks_cap_inner, &
+                                  "kappa_shear_inner_solves_at_the_iteration_cap")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_cap_substeps", fill_ks_cap_sub, &
+                                  "kappa_shear_calls_at_the_substep_cap")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_minri", fill_ks_minri, &
+                                  "kappa_shear_minimum_richardson_number_at_entry")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_src_ifaces", fill_ks_nsrc, &
+                                  "kappa_shear_interfaces_with_a_shear_source_summed_over_calls")
+         call register_ks_counter(state, specs, dcoord, dtout, "ks_weak_ifaces", fill_ks_nweak, &
+                                  "kappa_shear_weakly_unstable_interfaces_summed_over_calls")
       end if
       if (state%vmix_tidal%enable) then
          call register_one_canonical(state, specs, dcoord, dtout, "Kd_TIDAL", "m2 s-1", &
@@ -2682,6 +2849,9 @@ contains
          hint = "[ocean.epbl] enable"
       case ("Kd_KSHEAR")
          hint = "[ocean.kappa_shear] enable"
+      case ("ks_calls", "ks_active_calls", "ks_iters_sum", "ks_iters_max", "ks_substeps_sum", &
+            "ks_trials_sum", "ks_cap_hits", "ks_cap_substeps", "ks_minri", "ks_src_ifaces", "ks_weak_ifaces")
+         hint = "[ocean.kappa_shear] enable + diag_counters"
       case ("Kd_TIDAL")
          hint = "[ocean.tidal_mixing] enable"
       case ("Kd_BBL")

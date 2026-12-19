@@ -2,7 +2,7 @@
 ! (one source text => the same arithmetic on whichever rank solves the column).
 ! In: ws(lane, S_H_SD/U/V/T/S_SD, 1:nz, blk) surface-down, f2_val, merge_on, h_merge (merge
 ! threshold, m: H_VANISHED or ks_merge_threshold).
-! Out: ws(lane, S_KAPPA_AVG_SD / S_TKE_AVG_SD, 1:nz+1, blk), n_out (outer substeps).
+! Out: ws(lane, S_KAPPA_AVG_SD / S_TKE_AVG_SD, 1:nz+1, blk), n_out (cost proxy), cstat (run counters).
             do_merge = .false.
             if (merge_on) then
                !$acc loop seq
@@ -48,7 +48,7 @@
                                     ws(lane, S_HINT_S, 1, blk), &
                                     ws(lane, S_IL2_S, 1, blk), &
                                     ws(lane, S_KAPPA_C, 1, blk), &
-                                    ws(lane, S_TKE_C, 1, blk), n_out)
+                                    ws(lane, S_TKE_C, 1, blk), n_out, cstat)
                call massless_interp_back(KS_LD, KS_WL, ws(lane, S_KAPPA_C, 1, blk), &
                                          iws(lane, 1, blk), ws(lane, S_KF, 1, blk), nz, &
                                          ws(lane, S_KAPPA_AVG_SD, 1, blk))
@@ -83,5 +83,5 @@
                                     ws(lane, S_HINT_S, 1, blk), &
                                     ws(lane, S_IL2_S, 1, blk), &
                                     ws(lane, S_KAPPA_AVG_SD, 1, blk), &
-                                    ws(lane, S_TKE_AVG_SD, 1, blk), n_out)
+                                    ws(lane, S_TKE_AVG_SD, 1, blk), n_out, cstat)
             end if

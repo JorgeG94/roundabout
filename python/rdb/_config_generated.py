@@ -1046,6 +1046,14 @@ class OceanKappaShear(Group):
         default=False,
     )
 
+    diag_counters = Bool(
+        'diag_counters',
+        doc='Per-column iteration counters (Picard iterations, substeps, step-search trials, cap hits, min Ri) for the ks_* diagnostics and an end-of-run summary; measurement only, bitwise',
+        units='',
+        required=False,
+        default=False,
+    )
+
     load_balance = Bool(
         'load_balance',
         doc="Cross-rank load balancing: heavy ranks ship whole rows of columns to light ones (plan from the previous call's costs); bitwise",
@@ -8376,4 +8384,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 917
+N_KNOBS = 918
