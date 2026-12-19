@@ -114,7 +114,8 @@ module rdb_ocean_kappa_shear
       !! load-balance pairing on synthetic loads; a single rank never forms a transfer.
 #endif
    public :: KS_NCNT, KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_SUB_MAX, &
-             KC_TRIALS, KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_RISUM, KC_RICNT, KC_HIST1, KC_NSRC, KC_NWEAK
+             KC_TRIALS, KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_RISUM, KC_RICNT, KC_HIST1, KC_NSRC, KC_NWEAK, &
+             KC_ACT_NZ, KC_ACT_KE, KC_ACT_SPAN, KC_ACT_POS
 
    ! Per-column run counters (`[ocean.kappa_shear] diag_counters`), planes of `ks_cnt(KS_NCNT, nx, ny)`.
    ! A "call" is one column solve (one thermo-cadence kernel launch); a "find" is one inner Picard
@@ -150,9 +151,21 @@ module rdb_ocean_kappa_shear
    integer, parameter :: KC_NWEAK = 20
       !! Sum over calls of the weakly unstable interfaces at entry (`ri_crit/2 <= Ri < ri_crit`): the
       !! marginal ones, whose source is small.
-   integer, parameter :: KS_NCNT = 20
+   integer, parameter :: KC_ACT_NZ = 21
+      !! Sum over inner Picard iterations of the interior interfaces of the solved column (`nz - 1`):
+      !! the work of an iteration that sweeps the whole column.
+   integer, parameter :: KC_ACT_KE = 22
+      !! Sum over inner iterations of `ke_kap - 1`: the extent the kappa sweep covers today (from the
+      !! surface to the deepest active interface).
+   integer, parameter :: KC_ACT_SPAN = 23
+      !! Sum over inner iterations of `ke_kap - ks_kap + 1`: one window from the shallowest to the
+      !! deepest active interface.
+   integer, parameter :: KC_ACT_POS = 24
+      !! Sum over inner iterations of the interfaces with `kappa > 0`: the work of a solve restricted
+      !! to the turbulent patches.
+   integer, parameter :: KS_NCNT = 24
       !! Planes of `ks_cnt`.
-   integer, parameter :: KS_NSTAT = 14
+   integer, parameter :: KS_NSTAT = 18
       !! Per-call statistics a column solve returns: iterations, substeps, trials, inner cap hits,
       !! substep cap flag, min Ri at entry, six histogram counts, source and weak-source interface counts.
    integer, parameter :: ST_ITERS = 1
@@ -164,6 +177,8 @@ module rdb_ocean_kappa_shear
    integer, parameter :: ST_HIST1 = 7
    integer, parameter :: ST_NSRC = 13
    integer, parameter :: ST_NWEAK = 14
+   integer, parameter :: ST_ACT1 = 15
+      !! First of four active-extent sums (`KC_ACT_NZ` .. `KC_ACT_POS` order).
    real(wp), parameter :: KS_RI_UNSET = 1.0e30_wp
 
    ! Column workspace slots. Every per-column array lives in
@@ -1446,6 +1461,10 @@ contains
                this%ks_cnt(KC_NSRC, i, j) = this%ks_cnt(KC_NSRC, i, j) + cstat(ST_NSRC)
                this%ks_cnt(KC_NWEAK, i, j) = this%ks_cnt(KC_NWEAK, i, j) + cstat(ST_NWEAK)
                !$acc loop seq
+               do k = 1, 4
+                  this%ks_cnt(KC_ACT_NZ + k - 1, i, j) = this%ks_cnt(KC_ACT_NZ + k - 1, i, j) + cstat(ST_ACT1 + k - 1)
+               end do
+               !$acc loop seq
                do k = 1, 6
                   this%ks_cnt(KC_HIST1 + k - 1, i, j) = this%ks_cnt(KC_HIST1 + k - 1, i, j) + cstat(ST_HIST1 + k - 1)
                end do
@@ -2065,7 +2084,7 @@ contains
                                      idz_s, hint_s, il2_s, e1_s, &
                                      tke_o, kappa_o, &
                                      ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
-                                     dk_sc, ck_sc, ild2_sc, n_it)
+                                     dk_sc, ck_sc, ild2_sc, n_it, act)
       !! The inner Picard solve: alternate a TKE tridiagonal sweep (Dirichlet surface, e1 tail
       !! below the deepest active interface) with a kappa tridiagonal sweep (smooth truncation
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
@@ -2074,6 +2093,8 @@ contains
       integer, intent(in) :: nz, max_inner_it
       integer, intent(inout) :: n_it
          !! Running count of Picard iterations (the column's cost proxy; write-only).
+      real(wp), intent(inout) :: act(4)
+         !! Running active-extent sums over the iterations (`KC_ACT_NZ` .. `KC_ACT_POS`; write-only).
       real(wp), intent(in) :: tke_min, f2_val
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: c_n2, c_s2, ilambda2, kappa_0
@@ -2279,6 +2300,13 @@ contains
             k_q_io(1, kk) = 0.0_wp
          end do
 
+         act(1) = act(1) + real(nz - 1, wp)
+         act(2) = act(2) + real(max(ke_kap - 1, 0), wp)
+         act(3) = act(3) + real(max(ke_kap - ks_kap + 1, 0), wp)
+         do kk = ks_kap, ke_kap
+            if (kappa_o(1, kk) > 0.0_wp) act(4) = act(4) + 1.0_wp
+         end do
+
          ! (c) Picard convergence test.
          k_lo = min(ks_kap, ks_kp)
          k_hi = max(ke_kap, ke_kp)
@@ -2479,6 +2507,7 @@ contains
          !! This solve's run counters (`ST_*`): inner iterations, outer substeps, step-search trials,
          !! inner solves at the cap, substep-cap flag, min Ri at entry, iteration histogram.  Write-only.
       integer :: n_inner, n_before, n_trial, n_sub
+      real(wp) :: act(4)
       integer, intent(in) :: nz, max_inner_it, max_substep_it
       real(wp), intent(in) :: dt, f2_val, rho0
       real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
@@ -2715,6 +2744,7 @@ contains
       n_outer = 0
       n_inner = 0
       n_trial = 0
+      act(:) = 0.0_wp
       stats(:) = 0.0_wp
       stats(ST_RIMIN) = KS_RI_UNSET
       do kk = 2, nz
@@ -2783,7 +2813,7 @@ contains
                                    wsl(1, S_KAPPA_OUT, 1), wsl(1, S_KSRC, 1), wsl(1, S_TKEDEC, 1), &
                                    wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), wsl(1, S_CQ, 1), &
                                    wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner, act)
             call ks_tally(stats, n_inner - n_before, max_inner_it)
             do kk = 1, nz + 1
                wsl(1, S_K_Q, kk) = wsl(1, S_KQ_TMP, kk)
@@ -2874,7 +2904,7 @@ contains
                                    wsl(1, S_KAPPA_PRED, 1), wsl(1, S_KSRC, 1), &
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner, act)
             call ks_tally(stats, n_inner - n_before, max_inner_it)
             do kk = 1, nz + 1
                wsl(1, S_KAPPA_MID, kk) = 0.5_wp*(wsl(1, S_KAPPA_OUT, kk) + wsl(1, S_KAPPA_PRED, kk))
@@ -2909,7 +2939,7 @@ contains
                                    wsl(1, S_KAPPA_PRED2, 1), wsl(1, S_KSRC, 1), &
                                    wsl(1, S_TKEDEC, 1), wsl(1, S_AQ, 1), wsl(1, S_DQ, 1), &
                                    wsl(1, S_CQ, 1), wsl(1, S_DK, 1), &
-                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner)
+                                   wsl(1, S_CK, 1), wsl(1, S_ILD2, 1), n_inner, act)
             call ks_tally(stats, n_inner - n_before, max_inner_it)
             dt_rem = dt_rem - dt_now
             do kk = 1, nz + 1
@@ -2954,6 +2984,7 @@ contains
       stats(ST_ITERS) = real(n_inner, wp)
       stats(ST_SUB) = real(n_sub, wp)
       stats(ST_TRIALS) = real(n_trial, wp)
+      stats(ST_ACT1:ST_ACT1 + 3) = act(:)
       if (n_sub == max_substep_it) stats(ST_CAP_SUB) = 1.0_wp
       n_outer = (n_inner + n_outer)*nz
    end subroutine ks_solve_column
@@ -3096,6 +3127,10 @@ contains
       write (line, "(a,es10.3,a,f7.2,a,f7.2)") "  min Ri at entry (whole run) ", grmin, &
          "; interfaces per active call with a source ", glob(KC_NSRC)/max(nact, 1.0_wp), &
          ", weak (Ri >= ri_crit/2) ", glob(KC_NWEAK)/max(nact, 1.0_wp)
+      call logger%info(trim(line))
+      write (line, "(a,3f8.4)") "  work per iteration / (nz-1): sweep extent ke, one window ks..ke, kappa>0 only ", &
+         glob(KC_ACT_KE)/max(glob(KC_ACT_NZ), 1.0_wp), glob(KC_ACT_SPAN)/max(glob(KC_ACT_NZ), 1.0_wp), &
+         glob(KC_ACT_POS)/max(glob(KC_ACT_NZ), 1.0_wp)
       call logger%info(trim(line))
   write (line, "(a,i0,a)") "  inner solves: ", nint(nfind), "; iterations per solve 1-2 / 3-5 / 6-10 / 11-20 / 21..cap-1 / cap (%):"
       call logger%info(trim(line))
