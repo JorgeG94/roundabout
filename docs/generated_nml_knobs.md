@@ -1170,6 +1170,8 @@ Initial-condition overlay + EOS reference state.
 | `eady_T_ref` | `10.0` | degC | Eady IC reference temperature at z=0,y=y_mid |
 | `eady_pert_amp` | `0.001` | degC | Eady IC symmetry-breaking perturbation amplitude |
 | `eady_pert_seed` | `12345` |  | RNG seed for the Eady IC perturbation |
+| `perturb_temp_amp` | `0.0` | K | Cold-start temperature perturbation amplitude on wet live cells (global-index hash, decomposition independent; 0 = off) |
+| `perturb_seed` | `0` |  | Seed of the perturb_temp_amp hash |
 | `ga_eta_amp` | `1.0` | m | Geostrophic-adjustment IC: SSH-bump amplitude |
 | `ga_length_scale` | `50000.0` | m | Geostrophic-adjustment IC: SSH-bump e-folding scale |
 | `ga_x_center` | `-1.0` | m | Geostrophic-adjustment IC: bump x-centre (<0 = auto) |

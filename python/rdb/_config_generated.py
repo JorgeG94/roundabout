@@ -6789,6 +6789,22 @@ class OceanIc(Group):
         default=12345,
     )
 
+    perturb_temp_amp = Real(
+        'perturb_temp_amp',
+        doc='Cold-start temperature perturbation amplitude on wet live cells (global-index hash, decomposition independent; 0 = off)',
+        units='K',
+        required=False,
+        default=0.0,
+    )
+
+    perturb_seed = Int(
+        'perturb_seed',
+        doc='Seed of the perturb_temp_amp hash',
+        units='',
+        required=False,
+        default=0,
+    )
+
     ga_eta_amp = Real(
         'ga_eta_amp',
         doc='Geostrophic-adjustment IC: SSH-bump amplitude',
@@ -8412,4 +8428,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 921
+N_KNOBS = 923
