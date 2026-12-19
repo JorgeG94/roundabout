@@ -3089,6 +3089,13 @@ module rdb_config
          !! seeded into the Eady IC to break symmetry.
       integer :: eady_pert_seed = 12345
          !! RNG seed for the Eady IC perturbation.
+      real(wp) :: perturb_temp_amp = 0.0_wp
+         !! Cold-start temperature perturbation amplitude (K), any IC: each wet, live cell gets
+         !! `amp * r(i_global, j_global, k, perturb_seed)`, `r` in (-1, 1) a pure integer hash of
+         !! the GLOBAL indices (identical on any decomposition and on CPU/GPU). `0` (default) =
+         !! off, bit-identical. Builds ensemble members that differ only by round-off-sized noise.
+      integer :: perturb_seed = 0
+         !! Seed of the `perturb_temp_amp` hash (different seeds give independent fields).
       real(wp) :: ga_eta_amp = 1.0_wp
          !! Geostrophic-adjustment IC: amplitude (m) of the Gaussian
          !! SSH bump.

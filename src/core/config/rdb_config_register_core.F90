@@ -836,6 +836,12 @@ contains
                           units="degC"))
       pi => cfg%ocean%ic%eady_pert_seed
       call g%add(nml_int("eady_pert_seed", pi, "RNG seed for the Eady IC perturbation"))
+      pr => cfg%ocean%ic%perturb_temp_amp
+      call g%add(nml_real("perturb_temp_amp", pr, &
+                          "Cold-start temperature perturbation amplitude on wet live cells "// &
+                          "(global-index hash, decomposition independent; 0 = off)", units="K"))
+      pi => cfg%ocean%ic%perturb_seed
+      call g%add(nml_int("perturb_seed", pi, "Seed of the perturb_temp_amp hash"))
       pr => cfg%ocean%ic%ga_eta_amp
       call g%add(nml_real("ga_eta_amp", pr, "Geostrophic-adjustment IC: SSH-bump amplitude", units="m"))
       pr => cfg%ocean%ic%ga_length_scale

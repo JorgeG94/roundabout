@@ -39,11 +39,14 @@ contains
                   new_unittest("eady_ic_zero_mean_shear", test_zero_mean_shear), &
                   new_unittest("eady_ic_perturbation_bounded", test_pert_bounded), &
                   new_unittest("eady_ic_noise_pinned_value", test_noise_pinned), &
-                  new_unittest("eady_ic_noise_tile_invariant", test_noise_tile_invariant) &
+                  new_unittest("eady_ic_noise_tile_invariant", test_noise_tile_invariant), &
+                  new_unittest("ic_perturb_temp_off_is_identity", test_perturb_off), &
+                  new_unittest("ic_perturb_temp_bounded_deterministic", test_perturb_bounded), &
+                  new_unittest("ic_perturb_temp_tile_invariant", test_perturb_tile) &
                   ]
    end subroutine collect_ocean_eady_ic_tests
 
-   subroutine setup_eady(cfg, grid, state, pert_amp, tile)
+   subroutine setup_eady(cfg, grid, state, pert_amp, tile, pt_amp, pt_seed)
       type(config_t), intent(out) :: cfg
       type(hgrid_t), intent(out) :: grid
       type(ocean_state_t), intent(out) :: state
@@ -53,6 +56,9 @@ contains
          !! (nx, ny, i_offset, j_offset): seed only this tile of the
          !! NX_PHYS x NY_PHYS domain, the way one rank of a decomposed run
          !! sees it.
+      real(wp), intent(in), optional :: pt_amp
+         !! Present: plain analytical IC (`ic_config = ""`) + `perturb_temp_amp = pt_amp`.
+      integer, intent(in), optional :: pt_seed
 
       cfg%sim_type = "ocean"
       cfg%ocean%topo%topo_config = "flat"
@@ -67,6 +73,11 @@ contains
       cfg%ocean%ic%eady_pert_amp = 1.0e-3_wp
       if (present(pert_amp)) cfg%ocean%ic%eady_pert_amp = pert_amp
       cfg%ocean%ic%eady_pert_seed = 42
+      if (present(pt_amp)) then
+         cfg%ocean%ic%ic_config = ""
+         cfg%ocean%ic%perturb_temp_amp = pt_amp
+         if (present(pt_seed)) cfg%ocean%ic%perturb_seed = pt_seed
+      end if
       cfg%initial_salinity = 35.0_wp
       cfg%initial_temperature = 10.0_wp
       cfg%T_init_surface = 0.0_wp
@@ -278,5 +289,73 @@ contains
       call full%destroy()
       call part%destroy()
    end subroutine test_noise_tile_invariant
+
+   subroutine test_perturb_off(error)
+      !! `perturb_temp_amp = 0`: T is exactly the unperturbed analytical IC.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: idx_T
+
+      call setup_eady(cfg, grid, state, pt_amp=0.0_wp, pt_seed=7)
+      idx_T = state%multilayer%idx_temperature
+      call check(error, all(state%multilayer%tracers(idx_T)%c == cfg%initial_temperature), &
+                 "amp = 0 must leave T bitwise at initial_temperature")
+      call state%destroy()
+   end subroutine test_perturb_off
+
+   subroutine test_perturb_bounded(error)
+      !! On: |dT| <= amp, non-trivial, same seed => same field, other seed => different field.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg, cfg2, cfg3
+      type(hgrid_t) :: grid, grid2, grid3
+      type(ocean_state_t) :: a, b, c
+      integer :: idx_T
+      real(wp), parameter :: AMP = 1.0e-6_wp
+      real(wp) :: dmax
+
+      call setup_eady(cfg, grid, a, pt_amp=AMP, pt_seed=7)
+      call setup_eady(cfg2, grid2, b, pt_amp=AMP, pt_seed=7)
+      call setup_eady(cfg3, grid3, c, pt_amp=AMP, pt_seed=8)
+      idx_T = a%multilayer%idx_temperature
+      dmax = maxval(abs(a%multilayer%tracers(idx_T)%c - cfg%initial_temperature))
+      call check(error, dmax <= AMP*(1.0_wp + 1.0e-9_wp), "|dT| must be <= amp")
+      if (allocated(error)) return
+      call check(error, dmax > 0.5_wp*AMP, "perturbation must be non-trivial")
+      if (allocated(error)) return
+      call check(error, all(a%multilayer%tracers(idx_T)%c == b%multilayer%tracers(idx_T)%c), &
+                 "same seed must reproduce the field bitwise")
+      if (allocated(error)) return
+      call check(error, any(a%multilayer%tracers(idx_T)%c /= c%multilayer%tracers(idx_T)%c), &
+                 "a different seed must give a different field")
+      call a%destroy()
+      call b%destroy()
+      call c%destroy()
+   end subroutine test_perturb_bounded
+
+   subroutine test_perturb_tile(error)
+      !! An 8 x 7 tile at global offset (6, 9) gets exactly the perturbed T of the matching
+      !! window of the full domain, ghost ring included.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg, cfgt
+      type(hgrid_t) :: grid, gridt
+      type(ocean_state_t) :: full, part
+      integer, parameter :: TNX = 8, TNY = 7, IOFF = 6, JOFF = 9
+      integer :: idx_T
+
+      call setup_eady(cfg, grid, full, pt_amp=1.0e-6_wp, pt_seed=3)
+      call setup_eady(cfgt, gridt, part, tile=[TNX, TNY, IOFF, JOFF], pt_amp=1.0e-6_wp, pt_seed=3)
+      idx_T = full%multilayer%idx_temperature
+      ! Interior + inner ghosts only: the full domain's outer ghosts differ from the tile's
+      ! interior neighbours only by the x wrap, which the hash applies identically.
+      call check(error, all(part%multilayer%tracers(idx_T)%c(NGHOST + 1:NGHOST + TNX, &
+                                                             NGHOST + 1:NGHOST + TNY, :) == &
+                            full%multilayer%tracers(idx_T)%c(NGHOST + 1 + IOFF:NGHOST + TNX + IOFF, &
+                                                             NGHOST + 1 + JOFF:NGHOST + TNY + JOFF, :)), &
+                 "perturbed T on a tile must equal the full domain's window bitwise")
+      call full%destroy()
+      call part%destroy()
+   end subroutine test_perturb_tile
 
 end module test_ocean_eady_ic

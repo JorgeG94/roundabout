@@ -568,6 +568,10 @@ contains
          if (trim(cfg%ocean%ic%ic_config) == "balanced_vortex") then
             call validate_balanced_vortex(cfg, has_error)
          end if
+         if (cfg%ocean%ic%perturb_temp_amp < 0.0_wp) then
+            call logger%error("ocean_ic: perturb_temp_amp must be >= 0")
+            has_error = .true.
+         end if
          if (trim(cfg%ocean%topo%topo_config) == "file" .and. &
              len_trim(cfg%bathymetry_file) == 0) then
             call logger%error("topo_config = 'file' requires bathymetry_file "// &

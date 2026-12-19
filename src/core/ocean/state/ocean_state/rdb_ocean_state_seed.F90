@@ -580,6 +580,10 @@ contains
 #endif
       end if
 
+      ! Cold-start temperature perturbation (ensemble builder): after every T write above, on
+      ! the host, before enter_data. Off (amp = 0) leaves T untouched.
+      if (cfg%ocean%ic%perturb_temp_amp > 0.0_wp) call seed_temp_perturbation(state, grid, cfg)
+
       ! Pseudo-salt seed — MUST run after every write to salinity's initial
       ! condition above (analytical IC, the eady/geostrophic/baroclinic-jet
       ! overlays, and critically the z-file overlay, which OVERWRITES any
@@ -886,6 +890,35 @@ contains
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine seed_eady_ic
+
+   subroutine seed_temp_perturbation(state, grid, cfg)
+      !! `T += perturb_temp_amp * (2u - 1)`, `u = eady_noise_unit(perturb_seed, i_glob, j_glob, k)`,
+      !! on wet cells with a live layer (`h_layer > H_VANISHED`). Pure function of the global
+      !! indices (x wrapped into 1..nx_global), so any tile layout gives the same field.
+      !! Plain host loops: runs before `enter_data`, which maps the result.
+      type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+
+      integer :: i, j, k, ng, i_glob, j_glob, idx_T
+
+      idx_T = state%multilayer%idx_temperature
+      if (idx_T <= 0) return
+      ng = grid%nghost
+      do k = 1, state%multilayer%nz_ml
+         do j = 1, size(state%multilayer%h_layer, 2)
+            j_glob = j - ng + grid%j_offset_global
+            do i = 1, size(state%multilayer%h_layer, 1)
+               if (state%multilayer%wet_mask(i, j) <= 0.5_wp) cycle
+               if (.not. (state%multilayer%h_layer(i, j, k) > H_VANISHED)) cycle
+               i_glob = modulo(i - ng + grid%i_offset_global - 1, grid%nx_global) + 1
+               state%multilayer%tracers(idx_T)%c(i, j, k) = &
+                  state%multilayer%tracers(idx_T)%c(i, j, k) + cfg%ocean%ic%perturb_temp_amp* &
+                  (2.0_wp*eady_noise_unit(cfg%ocean%ic%perturb_seed, i_glob, j_glob, k) - 1.0_wp)
+            end do
+         end do
+      end do
+   end subroutine seed_temp_perturbation
 
    pure function eady_noise_unit(seed, i, j, k) result(u)
       !! Uniform deviate in (0, 1) as a pure function of (seed, i, j, k): the
