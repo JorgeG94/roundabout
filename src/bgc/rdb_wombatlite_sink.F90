@@ -16,9 +16,9 @@ module rdb_wombatlite_sink
    !! The bed is the first live layer from the bed (`rdb_vl_first_live_up`, per column per call; `k_bot` is
    !! not used); fillers are transparent to sinking. Where the description and the reference differ, the
    !! reference is followed and noted at the code.
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
-   use rdb_safe_math, only: safe_pow, safe_tanh
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    use rdb_wombatlite_types, only: wl_params_t, WL_NAN
    use rdb_wombatlite_carbonate, only: wl_carbonate_cell
@@ -40,12 +40,25 @@ module rdb_wombatlite_sink
       !! Oxygen:carbon of remineralisation (reference value; the description says 172/122).
    real(wp), parameter :: WL_DENIT_MAX = 0.9_wp*94.0_wp/122.0_wp
       !! Upper limit of the nitrate-consuming share of the remineralised carbon.
+   real(wp), parameter :: WL_WDET_DEPTH = 5000.0_wp
+      !! Depth (m) of `zw` over which the detritus speed is pulled linearly toward `wdetmax` (reached there,
+      !! exceeded below it): hard-coded in the reference.
+   real(wp), parameter :: WL_SED_FE_FLOOR_DEPTH = 200.0_wp
+      !! Bed depth (m, `zw` of the bed layer) up to which (inclusive) the sediment iron pool is floored at
+      !! `detfesedfloor` (the eco module's `WL_DFE_DEPTH` is the same depth for the dissolved iron).
+   real(wp), parameter :: WL_RATIO_ANOXIC = 1.0e30_wp
+      !! Stand-in for the carbon-rain-to-oxygen ratio of the iron burial where the bed oxygen is <= 0 (no
+      !! oxygen): `tanh` of it is 1, so the iron burial fraction is `ffeburymin`.
+
+   ! Position-independent pow/tanh (`rdb_sm_*`): constants here, bodies in `contains`.
+#include "rdb_safe_math_consts.inc"
 
 contains
 
    subroutine wl_sink_speed_impl(nx, ny, nz, p, h, phy, det, caco3, zw, wdet)
       !! Detritus speed `wdetbio*max(0, phy_surface - phybiot)**0.21` (mmol C m-3 of the first live layer from the
-      !! top), plus up to 10 m/day with the CaCO3 share, pulled linearly toward `wdetmax` over 5000 m of `zw`.
+      !! top), plus up to 10 m/day with the CaCO3 share, pulled linearly toward `wdetmax` over 5000 m of `zw`
+      !! (`wdetmax` at 5000 m, MORE than `wdetmax` below it, as the reference).
       !! Detrital iron sinks with the detritus, CaCO3 at `wcaco3/wdetbio` of it.
       !! Sinking speed of the detritus of every live layer (m s-1, positive down; 0 in dead layers; NaN
       !! where an input is not finite). `zw` is the lower-interface depth of the light sweep. The
@@ -63,9 +76,9 @@ contains
          phys = phy(i, j, kt)*1.0e3_wp*p%Rho_0
          base = phys - p%phybiot
          w0 = 0.0_wp
-         if (base > 0.0_wp) w0 = p%wdetbio*safe_pow(base, 0.21_wp)
+         if (base > 0.0_wp) w0 = p%wdetbio*rdb_sm_pow(base, 0.21_wp)
          do k = 1, nz
-            if (h(i, j, k) > H_VANISHED) then
+            if (rdb_vl_is_live(h(i, j, k))) then
                ! Non-finite pools: no clamp (a `max`/`min` would launder a NaN under -fast); the
                ! result is flagged NaN below.
                tot = 0.0_wp
@@ -78,7 +91,7 @@ contains
                end if
                wk = w0 + WL_BALLAST*frac
                ! a non-finite `zw` makes `wk` NaN here and is flagged below (it is in the finite test)
-               wk = wk + max(0.0_wp, zw(i, j, k)/5000.0_wp*(p%wdetmax - wk))
+               wk = wk + max(0.0_wp, zw(i, j, k)/WL_WDET_DEPTH*(p%wdetmax - wk))
                if (.not. (ieee_is_finite(phys) .and. ieee_is_finite(wk) .and. ieee_is_finite(tot) .and. &
                           ieee_is_finite(zw(i, j, k)))) wk = WL_NAN
                wdet(i, j, k) = wk
@@ -135,7 +148,7 @@ contains
          rhs_prev = 0.0_wp
          ! ---- forward elimination over the live layers, bed first ----
          do k = 1, nz
-            if (h(i, j, k) > H_VANISHED) then
+            if (rdb_vl_is_live(h(i, j, k))) then
                hk = h(i, j, k)
                sk = 0.0_wp
                ! The interface below a layer carries the speed of the layer BELOW it (the one that
@@ -155,13 +168,13 @@ contains
                sn = 0.0_wp
                kn = k + 1
                if (kn <= nz) then
-                  if (h(i, j, kn) > H_VANISHED) then
+                  if (rdb_vl_is_live(h(i, j, kn))) then
                      hn = h(i, j, kn)
                      alpha = dt*kappa(i, j, kn)/(hk*rdb_ft_face_thick(hk, hn, use_harmonic))
                   end if
                end if
                do while (kn <= nz)
-                  if (h(i, j, kn) > H_VANISHED) exit
+                  if (rdb_vl_is_live(h(i, j, kn))) exit
                   kn = kn + 1
                end do
                if (kn <= nz) then
@@ -185,7 +198,7 @@ contains
          ! ---- back substitution, surface first ----
          c_next = 0.0_wp
          do k = nz, 1, -1
-            if (h(i, j, k) > H_VANISHED) then
+            if (rdb_vl_is_live(h(i, j, k))) then
                c(i, j, k) = rhs(i, j, k) - cp(i, j, k)*c_next
                c_next = c(i, j, k)
             end if
@@ -231,7 +244,7 @@ contains
                                           r_oc, r_oa, r_al, r_pco2, fac, o2m, no3m, good, fl_new)
          bad(i, j) = 0.0_wp
          kb = rdb_vl_first_live_up(nx, ny, nz, h, i, j, 1)
-         if (h(i, j, kb) > H_VANISHED) then
+         if (rdb_vl_is_live(h(i, j, kb))) then
             ! bottom-water means over the lowest `bottom_thickness` metres of live water
             acc = 0.0_wp
             st = 0.0_wp
@@ -241,7 +254,7 @@ contains
             sd = 0.0_wp
             sa = 0.0_wp
             do k = kb, nz
-               if (h(i, j, k) > H_VANISHED) then
+               if (rdb_vl_is_live(h(i, j, k))) then
                   wk = min(h(i, j, k), p%bottom_thickness - acc)
                   if (wk <= 0.0_wp) exit
                   st = st + wk*temp(i, j, k)
@@ -262,7 +275,7 @@ contains
             aavg = sa/acc
             depth = zw(i, j, kb)
             ! iron floor of the pool in shallow columns (written back and booked in `fe_floor`)
-            if (depth <= 200.0_wp) then
+            if (depth <= WL_SED_FE_FLOOR_DEPTH) then
                if (ieee_is_finite(detfe_sed(i, j))) then
                   fl_new = max(detfe_sed(i, j), flr)
                   fe_floor(i, j) = fe_floor(i, j) + (fl_new - detfe_sed(i, j))
@@ -270,7 +283,7 @@ contains
                end if
             end if
             ! temperature factor, remineralised amounts (mol m-2 over dt) and rates
-            ft = safe_pow(p%bbioh, tavg)
+            ft = rdb_sm_pow(p%bbioh, tavg)
             rate_c = WL_NAN
             if (ieee_is_finite(ft)) rate_c = min(1.0_wp, dt*p%detlrem_sed*ft)
             amt_c = rate_c*det_sed(i, j)
@@ -282,7 +295,7 @@ contains
             if (p%do_benthic_denitrification) then
                o2m = oavg*1.0e3_wp*p%Rho_0
                no3m = navg*1.0e3_wp*p%Rho_0
-               frdn = 0.083_wp + 0.21_wp*safe_pow(0.98_wp, o2m - no3m)
+               frdn = 0.083_wp + 0.21_wp*rdb_sm_pow(0.98_wp, o2m - no3m)
                if (ieee_is_finite(frdn)) then
                   frdn = min(WL_DENIT_MAX, frdn)
                else
@@ -309,7 +322,7 @@ contains
             omsed = r_oc
             fac = WL_NAN
             if (ieee_is_finite(omsed)) fac = max(1.0_wp - p%omegamax_sed, 1.0_wp - omsed)
-            dcal = p%caco3lrem_sed*ft*safe_pow(fac, 4.5_wp)
+            dcal = p%caco3lrem_sed*ft*rdb_sm_pow(fac, 4.5_wp)
             amt_ca = WL_NAN
             if (ieee_is_finite(dcal)) amt_ca = min(1.0_wp, dt*dcal)*caco3_sed(i, j)
             dcal = amt_ca/dt
@@ -349,7 +362,10 @@ contains
       !! al. 2007; the reference's units); of iron `ffeburymin + (max-min)*(1 - tanh(f/O2))`, O2 in mmol m-3.
       !! What left the bed layer this step (`dep_*`, mol m-2): the buried share goes to the ledgers, the
       !! rest to the sediment pools. Without `do_burial` nothing is buried. `o2` is the oxygen of the
-      !! first live layer from the bed (mmol m-3 = `o2 * 1e3 * Rho_0`).
+      !! first live layer from the bed (mmol m-3 = `o2 * 1e3 * Rho_0`), as the caller has it: after the
+      !! sediment fluxes and the diffusion solve. The reference reads the bottom-water oxygen before them
+      !! (`sedo2`); that is the whole of the iron-pool difference to the reference (`test_wombatlite_sink`,
+      !! `ORACLE_RTOL_FE`).
       integer, intent(in) :: nx, ny, nz
       type(wl_params_t), intent(in) :: p
       real(wp), intent(in) :: dt
@@ -362,7 +378,7 @@ contains
 
       do concurrent(j=1:ny, i=1:nx) local(kb, forg, fbury, ffe, o2m, ratio)
          kb = rdb_vl_first_live_up(nx, ny, nz, h, i, j, 1)
-         if (h(i, j, kb) > H_VANISHED) then
+         if (rdb_vl_is_live(h(i, j, kb))) then
             fbury = 0.0_wp
             ffe = 0.0_wp
             if (p%do_burial) then
@@ -375,9 +391,9 @@ contains
                else if (o2m > 0.0_wp) then
                   ratio = forg/o2m
                else
-                  ratio = 1.0e30_wp
+                  ratio = WL_RATIO_ANOXIC
                end if
-               ffe = p%ffeburymin + (p%ffeburymax - p%ffeburymin)*(1.0_wp - safe_tanh(ratio))
+               ffe = p%ffeburymin + (p%ffeburymax - p%ffeburymin)*(1.0_wp - rdb_sm_tanh(ratio))
             end if
             bury_c(i, j) = bury_c(i, j) + dep_det(i, j)*fbury
             bury_fe(i, j) = bury_fe(i, j) + dep_detfe(i, j)*ffe
@@ -392,5 +408,8 @@ contains
 #include "rdb_vanished_layer.inc"
 #include "rdb_tracer_conc.inc"
 #include "rdb_face_thick.inc"
+#include "rdb_safe_math_core.inc"
+#include "rdb_safe_math_pow.inc"
+#include "rdb_safe_math_hyp.inc"
 
 end module rdb_wombatlite_sink

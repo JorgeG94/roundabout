@@ -1046,7 +1046,7 @@ contains
    end subroutine register_ocean_tracers
 
    module subroutine register_ocean_wombatlite(cfg, schema)
-      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package and its closed-column source step.
+      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package, its source step and the sinking, sediment and burial.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1055,7 +1055,8 @@ contains
       character(len=:), pointer :: ps
 
       g%name = "ocean_wombatlite"
-      g%doc = "WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step."
+      g%doc = "WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step and the "// &
+              "particle sinking with the sediment pools and burial (no gas exchange or external inputs yet)."
       pl => cfg%ocean%wombatlite%enable
       call g%add(nml_logical("enable", pl, &
                              "Register the 13 WOMBAT-lite tracers"))

@@ -1,4 +1,4 @@
-!! WOMBAT-lite tracer registration, initial condition and the light + ecosystem source step.
+!! WOMBAT-lite tracer registration, initial condition, the light + ecosystem source step and the sinking shim.
 module rdb_wombatlite
    !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description)
    !! as passive tracers and seeds them. Same contract and call sites as the pseudo-salt and load
@@ -14,18 +14,17 @@ module rdb_wombatlite
    !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them (the
    !! biogeochemistry targets the EPBL configuration).
    !!
-   !! `ocean_wombatlite_source` is the source-minus-sink step (no gas exchange or external inputs yet),
-   !! called by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with `dt = therm_dt`:
-   !! from `apply_deferred_thermo` (after the ideal-age source) when the thermo applies are deferred, else
-   !! from the `pred_corr` corrector stage (`ssp_rk2` and the unsplit solver are refused at configure). In
-   !! order: light sweep and carbonate system from the START-of-step pools, `nint(dt/dt_npzd)` ecosystem
-   !! sub-steps with both held fixed, dFe floor. `sinking`: see `rdb_wombatlite_sink`.
-   !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the
-   !! source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
-   !! Manizza et al., 2005) of `sf%sw_net` where the reference sums its bands below 710 nm; the
-   !! boundary-layer depth is `epbl%mld`, else the KPP depth (neither: refused at configure). Adapted
-   !! from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
-   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! `ocean_wombatlite_source` is the source-minus-sink step (no gas exchange or external inputs yet), called
+   !! by `rdb_ocean_dyn` EXACTLY ONCE per thermo interval with `dt = therm_dt`: from `apply_deferred_thermo`
+   !! (after the ideal-age source) when the thermo applies are deferred, else from the `pred_corr` corrector
+   !! stage (`ssp_rk2` and the unsplit solver are refused at configure). In order: light sweep and carbonate
+   !! system from the START-of-step pools, `nint(dt/dt_npzd)` ecosystem sub-steps with both held fixed, dFe
+   !! floor. `sinking`: see `rdb_wombatlite_sink`. Differences from the reference (OM3): dead layers
+   !! (`h <= H_VANISHED`) are not computed; the source sees the thicknesses AFTER the fresh-water mass step;
+   !! visible PAR is `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net` where the reference sums its
+   !! bands below 710 nm; the boundary-layer depth is `epbl%mld`, else the KPP depth (neither: refused at
+   !! configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0,
+   !! see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
    use rdb_grid, only: hgrid_t
@@ -154,15 +153,16 @@ contains
    end subroutine ocean_wombatlite_seed
 
    subroutine ocean_wombatlite_source(grid, ms, wl, dt, sf, epbl, vmix)
-      !! One light + ecosystem source step of the closed column (see the module header), with
-      !! `dt` the thermo interval (`therm_dt`). No-op unless `wl%sources`. Host shim over flat
-      !! kernels (outer-shim + flat-impl); nothing is allocated here. Visible PAR is `SW_VIS_FRAC * sf%sw_net` when the shortwave component set is on and
-      !! `sw_source = "q_sw"`, else the column is dark. The boundary-layer depth is `epbl%mld` under
-      !! EPBL, the KPP depth under KPP; with neither the shim stops (configure refuses it first). A
-      !! failed carbonate solve stops EVERY rank (global
-      !! reduction of the owned-cell failure count). Boundary-layer depth timing: in-stage (`dt_therm_ratio = 1`) this call precedes the
-      !! step's mixing coefficients, so the depth is the PREVIOUS step's; on the deferred path the
-      !! coefficients come first and the depth is current.
+      !! One light + ecosystem source step (see the module header) over the thermo interval `dt` (`therm_dt`);
+      !! no-op unless `wl%sources`. Host shim over flat kernels (outer-shim + flat-impl); allocates nothing.
+      !! Visible PAR is `SW_VIS_FRAC * sf%sw_net` with the shortwave component set on and `sw_source = "q_sw"`,
+      !! else the column is dark. The boundary-layer depth is `epbl%mld` (EPBL) or the KPP depth; with neither
+      !! the shim stops (configure refuses it first). In-stage (`dt_therm_ratio = 1`) this call precedes the
+      !! step's mixing coefficients, so that depth is the PREVIOUS step's; deferred, it is current. With
+      !! `wl%sinking` it also sets `wl%wsink` from the end-of-step pools, floors sediment iron in columns at most
+      !! 200 m deep (booked in `wl%fe_sed_floor`), remineralises the three sediment pools into the first live
+      !! layer from the bed (no3, o2, dic, alk, fe) before `ocean_wombatlite_sink`'s diffusion solve. A failed
+      !! carbonate solve (any owned cell) or pore-water solve (any owned column) stops EVERY rank (global count).
       type(hgrid_t), intent(in) :: grid
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_wombatlite_t), intent(inout) :: wl
@@ -292,7 +292,6 @@ contains
       type(ocean_vmix_t), intent(in) :: vmix
       integer :: nx, ny, nz
       real(wp) :: kscalar
-      ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
 
       if (.not. wl%sinking) return
       if (any(wl%idx <= 0) .or. .not. allocated(wl%wsink)) then

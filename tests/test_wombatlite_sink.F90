@@ -20,6 +20,7 @@
 !!     through `init_from_config` (non-default values, so a latch ahead of `wl_params_default()` is caught).
 !!   * restart of the sediment pools: `tests/test_ocean_restart_engine.F90`, cases `wl_sink*`.
 module test_wombatlite_sink
+   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
@@ -58,11 +59,13 @@ module test_wombatlite_sink
       !! (measured below 1e-15, bound 1e-13).
    real(wp), parameter :: ORACLE_RTOL_FE = 1.0e-9_wp
       !! The iron sediment pool (measured 4.5e-10, against 1e-16 for the carbon pool and 6e-16 for every tracer).
-      !! The error sits in the shallow columns (17-51 m) where the 30 umol m-2 floor binds and the pool is
-      !! the floor minus a ~8e-8 remineralisation, so the absolute error (~3e-14 mol m-2) is ~4e-7 of the
-      !! flux. Its origin is NOT isolated: the burial fraction's tanh (intrinsic instead of `safe_tanh`) and the
-      !! oxygen it reads (before the step, after the remineralisation, after the diffusion) were each tried and
-      !! none brings it below 4.5e-10.
+      !! Not round-off: a known difference of the port. The iron burial fraction reads the oxygen of the bed
+      !! layer AFTER the step (after the sediment remineralisation and the diffusion solve, `wl_bury_impl`); the
+      !! reference reads `sedo2`, the bottom-water oxygen after the ecosystem step and BEFORE the sediment
+      !! fluxes. Passing the bed-layer oxygen saved just before `wl_sed_remin_impl` to `wl_bury_impl` makes
+      !! the iron pool of all 15 records agree exactly (checked by hand on gfortran). The gap grows with the
+      !! deposited iron and with shallowness (largest in the 17-51 m columns): ~1e-6 of the retained deposit
+      !! there, 1e-15 of the pool in the 2 km columns. Listed in `docs/CAPABILITIES_AND_LIMITATIONS.md`.
    real(wp), parameter :: ORACLE_RTOL_CARB = 1.0e-8_wp
       !! `caco3`, `dic`, `alk` and the CaCO3 pool, which depend on the saturation state of the pore water and of
       !! the bottom water: the dissolution rate goes as `(1 - Omega)**4.5`, so the ~1e-10 difference of our
@@ -276,8 +279,9 @@ contains
 
    subroutine test_speed_law(error)
       !! The sinking-speed law on a two-layer column, one live: phytoplankton below the threshold gives no
-      !! base speed, the depth term pulls toward `wdetmax` linearly over 5000 m, CaCO3 ballast adds up to
-      !! 10 m/day, and above the threshold the base speed follows `wdetbio (phy - phybiot)**0.21`.
+      !! base speed, the depth term pulls toward `wdetmax` linearly over 5000 m (it is the speed AT 5000 m, not
+      !! a cap: deeper layers exceed it, as the reference), CaCO3 ballast adds up to 10 m/day, and above the
+      !! threshold the base speed follows `wdetbio (phy - phybiot)**0.21`.
       type(error_type), allocatable, intent(out) :: error
       type(wl_params_t) :: p
       real(wp) :: h(1, 1, 3), phy(1, 1, 3), det(1, 1, 3), caco3(1, 1, 3), zw(1, 1, 3), w(1, 1, 3), expect
@@ -296,7 +300,7 @@ contains
       !$acc end data
       call check(error, w(1, 1, 1) == 0.0_wp, "a vanished filler does not sink")
       if (allocated(error)) return
-      call check(error, abs(w(1, 1, 2) - p%wdetmax) <= 1.0e-15_wp*p%wdetmax, "5000 m: the terminal speed")
+      call check(error, abs(w(1, 1, 2) - p%wdetmax) <= 1.0e-15_wp*p%wdetmax, "5000 m: wdetmax")
       if (allocated(error)) return
       call check(error, abs(w(1, 1, 3) - 0.5_wp*p%wdetmax) <= 1.0e-15_wp*p%wdetmax, "2500 m: half way from 0")
       if (allocated(error)) return
@@ -945,7 +949,7 @@ contains
       type(multilayer_state_t) :: ms
       type(ocean_vdiff_t) :: vd
       type(ocean_vmix_t) :: vmix
-      integer(kind=8) :: b_src, b_sink, n3, n2
+      integer(int64) :: b_src, b_sink, n3, n2, n4, wpb
 
       call grid%init(4, 3, 2, 1.0_wp, 1.0_wp)
       ms%nz_ml = 3
@@ -964,15 +968,17 @@ contains
       wl%sinking = .true.
       call wl%alloc(grid, 3)
       b_sink = wl%bytes()
-      n3 = int(grid%nx_total*grid%ny_total*3, 8)
-      n2 = int(grid%nx_total*grid%ny_total, 8)
+      n2 = int(grid%nx_total, int64)*int(grid%ny_total, int64)
+      n3 = 3_int64*n2
+      n4 = 4_int64*n2
+      wpb = int(storage_size(1.0_wp)/8, int64)
       call check(error, allocated(wl%det_sediment) .and. allocated(wl%wsink), "sinking fields exist with sinking on")
       if (allocated(error)) return
-      call check(error, b_sink - b_src == 8_8*(3_8*n3 + int(grid%nx_total*grid%ny_total*4, 8) + 10_8*n2), &
+      call check(error, b_sink - b_src == wpb*(3_int64*n3 + n4 + 10_int64*n2), &
                  "bytes() must count the sinking fields (3 + 1 3-D, 10 2-D)")
       if (allocated(error)) return
       call wl%destroy()
-      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%det_sediment), "destroy releases the pools")
+      call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%det_sediment), "destroy releases the pools")
    end subroutine test_slot_off
 
 #ifndef RDB_NO_NETCDF
@@ -1122,7 +1128,7 @@ contains
       !! sediment pools and burial ledgers, and the sediment carbon alone.
       type(ocean_engine_t), intent(inout) :: e
       real(wp), intent(out) :: c_tot, a_tot, sed_tot
-      integer :: it, n, i, j, k, ng, nx, ny
+      integer :: n, i, j, k, ng, nx, ny
       real(wp) :: hh
 
       associate (ms => e%state%multilayer, wl => e%state%wombatlite)
@@ -1153,7 +1159,6 @@ contains
                sed_tot = sed_tot + e%state%metrics%areaT(i, j)*wl%det_sediment(i, j)
             end do
          end do
-         it = 0
       end associate
    end subroutine engine_totals
 
@@ -1165,7 +1170,7 @@ contains
       logical, intent(out) :: ok
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
-      real(wp) :: t, dum
+      real(wp) :: t
       integer :: ierr, n
       logical, save :: comm_inited = .false.
 
@@ -1207,7 +1212,6 @@ contains
                                            e%grid%nghost + 1:e%grid%ny_total - e%grid%nghost))
       ncalls = e%state%wombatlite%n_source_calls
       nsink = e%state%wombatlite%n_sink_calls
-      dum = 0.0_wp
       call engine_exit_data(e)
       call engine_teardown(e)
       ok = .true.
