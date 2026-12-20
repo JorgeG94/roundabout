@@ -1,6 +1,7 @@
 !! Massless-layer merge column helper (ocean dyn-core, D4).
 module rdb_massless
-   !! Pure column helpers that merge vanished (sub-`H_VANISHED`) layers into a "massive" grid
+   !! Pure column helpers that merge layers thinner than a threshold (`H_VANISHED`, or the
+   !! kappa-shear `massless_dz_mom6` thickness) into a "massive" grid
    !! (`nzc <= nz`) so the column solver never divides by a vanished thickness: thickness-weighted
    !! means onto the merged grid, and the inverse interpolation back to the original interfaces.
    !! Reference: Jackson, Hallberg & Legg (2008), JPO 38, 1033.
@@ -48,7 +49,7 @@ contains
       real(wp), intent(in) :: h(ld, nz)
          !! Local surface-down layer thicknesses (m), >= 0.
       real(wp), intent(in) :: h_min
-         !! Merge threshold (H_VANISHED).
+         !! Merge threshold (m): H_VANISHED, or the kappa-shear `ks_merge_threshold`.
       integer, intent(out) :: nzc
          !! Number of merged massive layers (<= nz).
       real(wp), intent(out) :: hc(ld, nz)

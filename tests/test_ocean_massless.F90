@@ -546,6 +546,9 @@ contains
          end do
          call check(error, kmax > 0.0_wp, "the sheared column must mix (else this proves nothing)")
          if (allocated(error)) exit checks
+         call check(error, dmax > 0.0_wp, &
+                    "the narrower band must change the answer on this column (else the knob is dead)")
+         if (allocated(error)) exit checks
          call check(error, dmax <= 0.5_wp*kmax, &
                     "restrictive and default bands must agree to within half the peak kd")
       end block checks

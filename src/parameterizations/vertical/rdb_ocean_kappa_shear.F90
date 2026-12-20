@@ -121,6 +121,9 @@ module rdb_ocean_kappa_shear
    ! take a slot as `x(KS_LD, nz + 1)`; helpers with scratch take `wsl(KS_WL, KS_NSLOT, nzw)`.
    ! Slots are disjoint, so no helper aliases another's array.
    ! -- column kernels: gathered column, precomputed geometry, result
+   real(wp), parameter :: KS_MASSLESS_DZ_FACTOR = 0.1_wp
+      !! MOM6 KAPPA_SHEAR_ELIM_MASSLESS: `massless_dz_mom6` merges layers thinner than
+      !! KS_MASSLESS_DZ_FACTOR*sqrt(dt*kappa_0) (dimensionless).
    integer, parameter :: S_H_SD = 1
    integer, parameter :: S_U_SD = 2
    integer, parameter :: S_V_SD = 3
@@ -1206,7 +1209,8 @@ contains
       !! (`__NVCOMPILER_OPENACC_GPU`), else `w, w + nwork, ...`, serially in surface-down order,
       !! in its lane of the warp-blocked workspace `ws` (`KS_NSLOT`). Column `c` is cell
       !! `(mod(c-1,nx)+1, (c-1)/nx+1)`. Pipeline: gather (flip to surface-down; `h` floored,
-      !! `u,v` averaged to centre), massless merge (only for columns with a vanished layer),
+      !! `u,v` averaged to centre), massless merge (only for columns with a layer thinner than the
+      !! merge threshold `ks_merge_threshold`),
       !! Picard (kappa,Q) predictor-corrector substepping, scatter (flip back; `kd_int` zero at
       !! bed, surface and in dry columns).
       type(hgrid_t), intent(in) :: grid
@@ -1650,7 +1654,8 @@ contains
 
                if (col_ok) then
                   ! ---- Identity precheck: merge only when the knob is on AND the corner column
-                  ! carries a vanished layer.
+                  ! carries a layer thinner than the merge threshold (H_VANISHED, or
+                  ! ks_merge_threshold with massless_dz_mom6).
                   do_merge = .false.
                   if (merge_on) then
                      !$acc loop seq
@@ -2218,9 +2223,10 @@ contains
       real(wp), intent(in) :: local_src_s(KS_LD, nz + 1), local_src_avg_s(KS_LD, nz + 1)
       real(wp), intent(in) :: idz_int_s(KS_LD, nz + 1)
       logical, intent(in) :: restrictive
-         !! MOM6 `USE_RESTRICTIVE_TOLERANCE_CHECK`: the halving pass accepts a trial source only
-         !! inside the NARROWER band (`min` of the upper bounds, `max` of the lower). The
-         !! refinement pass keeps the wider band in both cases, as MOM6 does.
+         !! MOM6 `USE_RESTRICTIVE_TOLERANCE_CHECK`: at unstable interfaces (Ri < ri_crit) the
+         !! halving pass accepts a trial source only inside the NARROWER band (`min` of the upper
+         !! bounds, `max` of the lower). Stable interfaces keep the wider lower bound, and the
+         !! refinement pass keeps the wider band throughout, both as in MOM6.
       real(wp), intent(out) :: dt_now_r
          !! The chosen substep (s).
 
@@ -2832,7 +2838,9 @@ contains
          !! The kappa-shear call's (thermo) step (s).
       real(wp) :: h_merge
       h_merge = H_VANISHED
-      if (this%massless_dz_mom6) h_merge = max(H_VANISHED, 0.1_wp*sqrt(max(dt*this%kappa_0, 0.0_wp)))
+      if (this%massless_dz_mom6) then
+         h_merge = max(H_VANISHED, KS_MASSLESS_DZ_FACTOR*sqrt(max(dt*this%kappa_0, 0.0_wp)))
+      end if
    end function ks_merge_threshold
 
    pure function ks_ws_real(this) result(n)
