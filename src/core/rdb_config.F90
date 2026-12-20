@@ -1061,8 +1061,8 @@ module rdb_config
          !! NetCDF file of the dust iron flux on the model grid, `dust_var(x, y, t)` in mol Fe m-2 s-1 (positive into
          !! the ocean), a monthly climatology on a 365-day year (Hamilton et al., 2020); blank = no dust. Needs
          !! `sources` and a NetCDF build. Read in calendar-year cyclic mode with `[time] start_date`, else plain
-         !! 365-day cyclic. The file axis is one year of records with CF time units: stamps inside [0, 365 d) are used
-         !! as they are, any other year is mapped onto the 365-day year through the reference date.
+         !! 365-day cyclic. The file axis is one year of records with CF time units: every stamp is mapped onto the
+         !! 365-day year through the reference date (stamps inside [0, 365 d) too).
       character(len=64) :: dust_var = "SFe"
          !! Variable name of the dust iron flux in `dust_file`.
       real(wp) :: dust_factor = 1.0_wp

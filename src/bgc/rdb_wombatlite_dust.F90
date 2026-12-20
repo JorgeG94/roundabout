@@ -8,10 +8,10 @@ module rdb_wombatlite_dust
    !! **Time.** With `[time] start_date` the field is read in the calendar-year cyclic mode of the reader
    !! (`clim_start_date`): the 12 monthly records of a 365-day year are matched to the calendar month by month,
    !! so a leap year does not slip them (only February is stretched, `calendar_clim365_time`). Without `start_date`
-   !! it is the plain cyclic 365-day period. Either way the file axis is ONE year of records with CF time `units`:
-   !! stamps in [0, 365 d) are used as they are, any other year (e.g. "days since 1900-01-01", records in 2000) is
-   !! mapped onto the 365-day year through the reference date; two years, or no units, are refused (see the
-   !! `ocean_data_input` docstring).
+   !! it is the plain cyclic 365-day period. Either way the file axis is ONE year of records with CF time `units`,
+   !! every stamp mapped onto the 365-day year through the reference date (e.g. "days since 1900-01-01" with the
+   !! records in 2000, or "days since 2001-07-01" with stamps from 15.5 d); two years, or no units, are refused (see
+   !! the `ocean_data_input` docstring).
    !!
    !! **Sign.** The file's flux is positive INTO the ocean; OM3's data-table factor of -1.0 cancels the reference
    !! framework's own -1.0, so the net is `+SFe`. `dust_factor` is the NET multiplier, default +1.0.
@@ -36,6 +36,7 @@ module rdb_wombatlite_dust
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_error_ring, only: fail
    use pic_logger, only: global_logger
+   use pic_strings, only: to_string
    implicit none
    private
 
@@ -84,7 +85,8 @@ contains
          error stop "wombatlite_dust_configure: dust registration failed"
       end if
       call global_logger%info("WOMBATlite:       dust iron from "//trim(cfg%ocean%wombatlite%dust_file)//" ("// &
-                              trim(cfg%ocean%wombatlite%dust_var)//"), factor, under ice: "// &
+                              trim(cfg%ocean%wombatlite%dust_var)//"), factor "//to_string(wl%dust_factor)// &
+                              " (net, +1 = +SFe into the ocean), under ice: "// &
                               trim(cfg%ocean%wombatlite%dust_under_ice))
    end subroutine wombatlite_dust_configure
 

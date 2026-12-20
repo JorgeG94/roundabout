@@ -1,16 +1,14 @@
 !! The shared time-varying NetCDF input reader.
 module rdb_ocean_data_input
-   !! Generic, decomposition-aware, device-resident reader for time-varying NetCDF fields
-   !! `field(x, y[, z], t)`. Owns the file handles, the time axis, the bracket bookkeeping, the H->D
-   !! motion (only when the bracket advances) and the linear-in-time blend kernel. Owns NO field
-   !! names or state slots: a consumer registers `(file, variable, destination)` via
-   !! `ocean_data_input_register_2d/_3d` and gets back an opaque `id`.
+   !! Generic, decomposition-aware, device-resident reader for time-varying NetCDF fields `field(x, y[, z], t)`.
+   !! Owns the file handles, the time axis, the bracket bookkeeping, the H->D motion (only when the bracket
+   !! advances) and the linear-in-time blend kernel. Owns NO field names or state slots: a consumer registers
+   !! `(file, variable, destination)` via `ocean_data_input_register_2d/_3d` and gets back an opaque `id`.
    !!
    !! **The binding seam:**
    !!
-   !!   * The reader never touches state. It blends into the caller's own MAPPED, explicit-shape,
-   !!     WHOLE array at `(dest_i0, dest_j0)`; passing a section would force a host copy and detach
-   !!     from the device map.
+   !!   * The reader never touches state. It blends into the caller's own MAPPED, explicit-shape, WHOLE array at
+   !!     `(dest_i0, dest_j0)`; passing a section would force a host copy and detach from the device map.
    !!   * The consumer owns the halo exchange and the k orientation: a z axis is read AS STORED.
    !!   * Out-of-range time aborts (`DATA_OOR_ERROR`) unless the field opts into `DATA_OOR_CLAMP`.
    !!   * No horizontal interpolation (files are pre-regridded), no vertical remap, no calendar, except the
@@ -18,13 +16,15 @@ module rdb_ocean_data_input
    !!     period in seconds; `DATA_TIME_STATIC` reads record 1 once.
    !!   * Calendar-year cyclic mode (`clim_start_date` on `register_2d`): a 365-day-year 2-D climatology is read
    !!     against the model CALENDAR (`calendar_clim365_time`: month-anchored, a leap February stretched, 1 March =
-   !!     day 59.0 every year). The file axis is ONE year with CF time `units` (or an explicit `t_scale`): inside
-   !!     [0, 365 d) it is used as stamped, else mapped onto the 365-day year through its reference date (plain fold
-   !!     for `calendar = noleap`), rotated to start at its earliest record, and refused unless strictly increasing.
-   !!     `clim_axis` gives a plain cyclic registration the same axis rule. Absent: the old path.
+   !!     day 59.0 every year). The file axis is ONE year with CF time `units` (or an explicit `t_scale`): with
+   !!     units every stamp, inside [0, 365 d) or not, is mapped onto the 365-day year through the reference date
+   !!     (plain fold for `calendar = noleap`; the identity for 1 January 00:00 of a non-leap year), rotated to
+   !!     start at its earliest record, and refused unless strictly increasing; with an explicit `t_scale` (no
+   !!     reference date) it is used as stamped and must lie inside [0, 365 d). Missing or unknown units are
+   !!     refused. `clim_axis` gives a plain cyclic registration (`time_mode = "cyclic"`, `cycle_period` = 365 d,
+   !!     else refused) the same axis rule. Absent: the old path.
    !!
-   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`. A horizontal-dimension mismatch
-   !! aborts rather than silently transposing.
+   !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`; a horizontal-dimension mismatch aborts (no transpose).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -570,8 +570,8 @@ contains
       !! for the run.  See the module docstring for the destination-offset contract.
       !! `clim_start_date` (date of model `t = 0`, "YYYY-MM-DD[ hh:mm:ss]") selects the calendar-year cyclic
       !! mode of the module docstring (`time_mode` absent or `"cyclic"`, `cycle_period` absent).
-      !! `clim_axis` gives a plain cyclic registration (`time_mode = "cyclic"`, `cycle_period`) the same file-axis
-      !! rule, with no calendar map of the query time.
+      !! `clim_axis` gives a plain cyclic registration (`time_mode = "cyclic"`, `cycle_period` = 365 d, else refused)
+      !! the same file-axis rule, with no calendar map of the query time.
       !!
       !! `nx_extra`/`ny_extra` (default 0) widen this rank's slab by that many values in x/y, for C-grid FACE
       !! fields: the trailing face is OWNED by this rank (west/south-owns-the-seam), so no exchange can supply
@@ -1051,7 +1051,8 @@ contains
          !! Calendar-year cyclic mode (2-D `register_2d` only; see the module docstring).
       logical, intent(in), optional :: clim_axis
          !! Read the file axis as ONE climatological year (units and calendar handling of the module docstring)
-         !! without the calendar-year query map: the plain-cyclic twin of `clim_start_date`.
+         !! without the calendar-year query map: the plain-cyclic twin of `clim_start_date`. Needs `time_mode =
+         !! "cyclic"` and `cycle_period = CLIM365_YEAR_SECONDS` on a 2-D field, else the registration is refused.
       integer, intent(out), optional :: ierr
          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
          !! failure when present; absent => `error stop`.
@@ -1105,10 +1106,20 @@ contains
       end if
 
       if (present(clim_axis)) then
-         if (clim_axis .and. (is_3d .or. .not. (present(time_mode) .and. present(cycle_period)))) then
-            call fail("ocean_data_input: '"//trim(var)//"' clim_axis is a 2-D option of a cyclic registration "// &
-                      "(time_mode = 'cyclic' with cycle_period)", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
+         if (clim_axis) then
+            ! The axis is folded onto ONE 365-day year: a linear search, or a cyclic one with another period, would
+            ! read the folded axis wrongly (a negative bracket gap, weight 0) with no message.
+            clim_ok = .not. is_3d .and. present(time_mode) .and. present(cycle_period)
+            if (clim_ok) then
+               clim_ok = data_input_time_mode_from_string(time_mode) == DATA_TIME_CYCLIC .and. &
+                         cycle_period == CLIM365_YEAR_SECONDS
+            end if
+            if (.not. clim_ok) then
+               call fail("ocean_data_input: '"//trim(var)//"' clim_axis is a 2-D option of a cyclic registration "// &
+                         "with the 365-day period (time_mode = 'cyclic', cycle_period = 31536000 s)", &
+                         ierr, OCEAN_STATUS_ERR_SETUP)
+               return
+            end if
          end if
       end if
 
@@ -1293,22 +1304,19 @@ contains
             fld%t_axis = fld%t_axis*t_scale_eff
 
             if (clim_axis_mode) then
-               ! The climatology is ONE 365-day year (after `t_offset`). An axis already inside [0, 365 d) is used as
-               ! stamped. Otherwise (the usual CF file: "days since 1900-01-01" with the records in some year) each
-               ! stamp is mapped onto the 365-day year through the file's reference date: the model calendar's
+               ! The climatology is ONE 365-day year (after `t_offset`). With CF units (the reference date is known)
+               ! every stamp is mapped onto the 365-day year through it, wherever it lies: the model calendar's
                ! month-anchored map for a Gregorian file (`calendar_clim365_time`), a plain fold into the year for a
-               ! `noleap` / `365_day` one. The mapped axis must then be strictly increasing once rotated to start at
-               ! its earliest record (`rec_shift`), i.e. exactly one year of distinct records: two years of records,
-               ! or two records on the same calendar day, are refused.
+               ! `noleap` / `365_day` one. An axis inside [0, 365 d) is NOT taken as stamped: counted from 1 July, or
+               ! from 1 January of a leap year, it would be read months or a day off. For a non-leap reference year
+               ! from 1 January 00:00 the map is the identity, and a stamp it maps to itself is left untouched
+               ! (bitwise). The mapped axis must then be strictly increasing once rotated to start at its earliest
+               ! record (`rec_shift`), i.e. exactly one year of distinct records: two years of records, or two
+               ! records on the same calendar day, are refused. An explicit `t_scale` has no reference date: the axis
+               ! is used as stamped and must lie inside [0, 365 d).
                t_lo = minval(fld%t_axis) - fld%t_offset
                t_hi = maxval(fld%t_axis) - fld%t_offset
-               if (.not. (t_lo >= 0.0_wp .and. t_hi < CLIM365_YEAR_SECONDS)) then
-                  if (.not. have_epoch) then
-                     bad_msg = "needs the time axis (after t_offset) inside [0, 365 d) = [0, 31536000) s "// &
-                               "when t_scale is given (no reference date); it spans ["// &
-                               to_string(t_lo)//", "//to_string(t_hi)//"] s"
-                     exit clim_chk
-                  end if
+               if (have_epoch) then
                   noleap = .false.
                   call nc_get_att_text(ncid, tvarid, "calendar", cal_str, cal_ok)
                   if (cal_ok) then
@@ -1321,7 +1329,7 @@ contains
                      else
                         call calendar_clim365_time(fld%t_axis(k) - fld%t_offset, file_epoch, t_map)
                      end if
-                     fld%t_axis(k) = t_map + fld%t_offset
+                     if (t_map /= fld%t_axis(k) - fld%t_offset) fld%t_axis(k) = t_map + fld%t_offset
                   end do
                   shift = minloc(fld%t_axis, 1) - 1
                   if (shift > 0) then
@@ -1335,6 +1343,11 @@ contains
                         exit clim_chk
                      end if
                   end do
+               else if (.not. (t_lo >= 0.0_wp .and. t_hi < CLIM365_YEAR_SECONDS)) then
+                  bad_msg = "needs the time axis (after t_offset) inside [0, 365 d) = [0, 31536000) s "// &
+                            "when t_scale is given (no reference date); it spans ["// &
+                            to_string(t_lo)//", "//to_string(t_hi)//"] s"
+                  exit clim_chk
                end if
             end if
          end block clim_chk
