@@ -4088,9 +4088,10 @@ contains
    end subroutine validate_config
 
    subroutine wombatlite_validate(cfg, has_error)
-      !! Configure-time envelope of `[ocean.wombatlite] sources`. Every refusal names its reason: a
-      !! silent composition here would be a wrong answer, not a crash. Each reason is logged and
-      !! pushed to the error ring (`test_wombatlite_eco :: test_refusals` reads it back).
+      !! Configure-time envelope of `[ocean.wombatlite] sources` and `gas_exchange`. Every refusal names
+      !! its reason: a silent composition here would be a wrong answer, not a crash. Each reason is
+      !! logged and pushed to the error ring (`test_wombatlite_eco :: test_refusals` and, for the gas
+      !! exchange, `test_wombatlite_gasex :: test_refusals` read it back).
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
 
@@ -4100,33 +4101,27 @@ contains
          has_error = .true.
       end if
       if (cfg%ocean%wombatlite%gas_exchange .and. .not. cfg%ocean%wombatlite%sources) then
-         call logger%error("[ocean.wombatlite] gas_exchange = true requires sources = true "// &
-                           "(the flux uses the surface carbonate solve of the source step)")
-         has_error = .true.
+         call refuse("[ocean.wombatlite] gas_exchange = true requires sources = true "// &
+                     "(the flux uses the surface carbonate solve of the source step)")
       end if
       if (cfg%ocean%wombatlite%gas_exchange) then
          if (cfg%ocean%wombatlite%wind_const < 0.0_wp .and. .not. cfg%ocean%bulk_flux%enable) then
-            call logger%error("[ocean.wombatlite] gas_exchange = true needs a wind: enable the bulk forcing "// &
-                              "([ocean.atm_forcing] + [ocean.bulk_flux]), which also supplies the ice fraction "// &
-                              "and the sea-level pressure (the test-only wind_const >= 0 is the other source)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] gas_exchange = true needs a wind: enable the bulk forcing "// &
+                        "([ocean.atm_forcing] + [ocean.bulk_flux]), which also supplies the ice fraction "// &
+                        "and the sea-level pressure (the test-only wind_const >= 0 is the other source)")
          end if
          if (.not. (cfg%ocean%wombatlite%xco2 >= 0.0_wp .and. cfg%ocean%wombatlite%xco2 <= 1.0_wp)) then
-            call logger%error("[ocean.wombatlite] xco2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] xco2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
          end if
          if (.not. (cfg%ocean%wombatlite%xo2 >= 0.0_wp .and. cfg%ocean%wombatlite%xo2 <= 1.0_wp)) then
-            call logger%error("[ocean.wombatlite] xo2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] xo2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
          end if
          if (.not. (cfg%ocean%wombatlite%pa_per_atm > 0.0_wp)) then
-            call logger%error("[ocean.wombatlite] pa_per_atm (Pa per atmosphere) must be > 0")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] pa_per_atm (Pa per atmosphere) must be > 0")
          end if
          if (cfg%ocean%wombatlite%wind_const >= 0.0_wp .and. (cfg%ocean%bulk_flux%enable .or. cfg%ocean%ice%enable)) then
-            call logger%error("[ocean.wombatlite] wind_const (test only) is refused with the bulk forcing or sea ice: "// &
-                              "it would silently ignore the real wind and the ice cover")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] wind_const (test only) is refused with the bulk forcing or sea ice: "// &
+                        "it would silently ignore the real wind and the ice cover")
          end if
       end if
       if (.not. cfg%ocean%wombatlite%sources) return

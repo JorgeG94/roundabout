@@ -1,4 +1,5 @@
-!! WOMBAT-lite tracer registration, initial condition, the light + ecosystem source step and the sinking shim.
+!! WOMBAT-lite tracer registration, initial condition, the light + ecosystem source step, the air-sea gas
+!! exchange shims and the sinking shim.
 module rdb_wombatlite
    !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description)
    !! as passive tracers and seeds them. Same contract and call sites as the pseudo-salt and load
@@ -15,15 +16,16 @@ module rdb_wombatlite
    !! when the thermo applies are deferred, else from the `pred_corr` corrector stage (`ssp_rk2` and the
    !! unsplit solver are refused). In order: light sweep and carbonate system from the START-of-step
    !! pools, the air-sea gas fluxes from the same surface state (`gas_exchange`), `nint(dt/dt_npzd)`
-   !! ecosystem sub-steps with both held fixed, dFe floor, sinking speeds and sediment (`sinking`), and
-   !! last the gas deposit into the first live layer. Law, timing, interval-mean inputs and the parity differences
-   !! (thin-layer cap, pressure and O2 constants): `rdb_wombatlite_gasex`; its wind, ice and pressure:
-   !! `ocean_wombatlite_gas_inputs` (needs the NetCDF build, which has the bulk forcing; without it only the
-   !! test-only constant wind exists). Differences from the reference (OM3): dead layers
-   !! (`h <= H_VANISHED`) are not computed; the source sees the thicknesses AFTER the fresh-water mass step; visible PAR is
-   !! `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`,
-   !! else the KPP depth (neither: refused at configure). Adapted from WOMBAT-lite (Buchanan et al.,
-   !! CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! ecosystem sub-steps with both held fixed, dFe floor, sinking speeds and sediment (`sinking`, see
+   !! `rdb_wombatlite_sink`), and last the gas deposit into the first live layer. Law, timing,
+   !! interval-mean inputs and the parity differences (thin-layer cap, pressure and O2 constants):
+   !! `rdb_wombatlite_gasex`; its wind, ice and pressure: `ocean_wombatlite_gas_inputs` (needs the NetCDF
+   !! build, which has the bulk forcing; without it only the test-only constant wind exists).
+   !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the source
+   !! sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42, Manizza
+   !! et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`, else the KPP depth (neither:
+   !! refused at configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI
+   !! GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
@@ -287,11 +289,17 @@ contains
          end if
          call wl_gasex_count_capped(nx, ny, ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, wl%gx_capped, nfail)
          call halo_allreduce_sum_i8(int(nfail, int64), ncap_glob)
+         ! The first call that caps is logged at info level, every later one at debug level: thin coastal top
+         ! layers can cap in every interval of a long run.
          if (ncap_glob > 0_int64) then
-            wl%n_capped = wl%n_capped + ncap_glob
             write (cap_msg, "(a,i0,a,i0,a)") "WOMBATlite: gas exchange: the thin-layer cap limited the piston velocity in ", &
-               ncap_glob, " cell(s) this call (", wl%n_capped, " cell-calls so far)"
-            call global_logger%info(trim(cap_msg))
+               ncap_glob, " cell(s) this call (", wl%n_capped + ncap_glob, " cell-calls so far)"
+            if (wl%n_capped == 0_int64) then
+               call global_logger%info(trim(cap_msg)//"; later calls are logged at debug level")
+            else
+               call global_logger%debug(trim(cap_msg))
+            end if
+            wl%n_capped = wl%n_capped + ncap_glob
          end if
       end if
 

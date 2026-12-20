@@ -12,12 +12,13 @@ module rdb_wombatlite_types
    !! Device data exists only with `sources` on (`[ocean.wombatlite] sources`): the light and
    !! carbonate work fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`,
    !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`), scratch
-   !! recomputed every source call. With `sources` off the slot is a few host integers, `bytes` 0. `sinking` (needs `sources`) adds the
-   !! sinking speed, the solve scratch, the three sediment pools and the burial and iron-floor
-   !! ledgers (2-D, restart state). `gas_exchange` (needs `sources`) adds 2-D fields: the per-step
-   !! inputs (wind speed squared, open-water fraction, sea-level pressure), the two interval-mean
-   !! accumulators of the thermo window (restart state, with their window counters), and the CO2 / O2
-   !! fluxes, applied piston velocities and cap flag of the last source call (scratch).
+   !! recomputed every source call. With `sources` off the slot is a few host integers, `bytes` 0.
+   !! `sinking` (needs `sources`) adds the sinking speed and the solve scratch, and the three sediment
+   !! pools and the burial and iron-floor ledgers (2-D, restart state). `gas_exchange` (needs
+   !! `sources`) adds 2-D fields: the per-step inputs (wind speed squared, open-water fraction,
+   !! sea-level pressure), the two interval-mean accumulators of the thermo window (restart state,
+   !! with their window counters), and the CO2 / O2 fluxes, applied piston velocities and cap flag of
+   !! the last source call (scratch).
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).

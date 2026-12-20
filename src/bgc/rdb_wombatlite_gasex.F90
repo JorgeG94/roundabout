@@ -1,33 +1,33 @@
 !! WOMBAT-lite air-sea gas exchange of CO2 (into `dic`) and O2 (into `o2`): column kernels.
 module rdb_wombatlite_gasex
-   !! Wiring (which tracers, `csurf = c Rho_0`, `alpha` from the carbonate solve, O2 solubility per atm of
-   !! O2, timing) adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers,
-   !! CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt). The LAW is published science, from the papers:
-   !! flux `F = kw (alpha p_air p_atm - csurf)` (OCMIP-2: Najjar & Orr 1999), positive INTO the ocean,
-   !! `p_air = xCO2` or `xO2`; piston velocity `kw = (1 - ice) 0.31/3.6e5 u10^2 sqrt(660/Sc)` m s-1
-   !! (Wanninkhof 1992); Schmidt numbers of CO2 and O2 in seawater (Wanninkhof 2014, Table 1); O2
-   !! solubility (Garcia & Gordon 1992, Eq. 8, combined fit, T in 0..40 degC, S in 0..42) in mol m-3 with
-   !! their molar volume 22.3916 dm3 mol-1, divided by 0.20946 so `alpha` is per atm of O2; CO2
-   !! `alpha = CO2*/pCO2` and `csurf = CO2*` of the surface layer's carbonate solve, times `Rho_0` = 1035
-   !! (constant, not the in-situ density; OM3 parity).
+   !! Wiring (which tracers, `csurf = c Rho_0`, `alpha` from the carbonate solve, O2 solubility per atm of O2,
+   !! timing) adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
+   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt). The LAW is published science, from the papers: flux
+   !! `F = kw (alpha p_air p_atm - csurf)` (OCMIP-2: Najjar & Orr 1999), positive INTO the ocean, `p_air = xCO2` or
+   !! `xO2`; piston velocity `kw = (1 - ice) 0.31/3.6e5 u10^2 sqrt(660/Sc)` m s-1 (Wanninkhof 1992); Schmidt numbers
+   !! of CO2 and O2 in seawater (Wanninkhof 2014, Table 1); O2 solubility (Garcia & Gordon 1992, Eq. 8, combined fit,
+   !! T in 0..40 degC, S in 0..42) in mol m-3 with their molar volume 22.3916 dm3 mol-1, divided by 0.20946 so
+   !! `alpha` is per atm of O2; CO2 `alpha = CO2*/pCO2` and `csurf = CO2*` of the surface layer's carbonate solve,
+   !! times `Rho_0` = 1035 (constant, not the in-situ density; OM3 parity).
    !! Two phases around the ecosystem step (`ocean_wombatlite_source`): `wl_gasex_flux_impl` evaluates `alpha`,
    !! `csurf`, `Sc`, `kw` and both fluxes from the START-of-call surface state; `wl_gasex_deposit_impl` adds
    !! `F dt/Rho_0` to `dic` / `o2` of the first live layer after the source step (`rdb_conc_add_source`, explicit,
    !! before the implicit vertical solve; the reference puts it in the top row of that solve). The surface
    !! chemistry is re-derived every call; the reference reuses call `n-1`'s CO2 `alpha`/`csurf` (state one interval
-   !! older) and its O2 ones (end of `n-1`). Inputs are interval means over the steps of the thermo window, as OM3 couples them: within a window `alpha`,
-   !! `csurf` and `Sc` are fixed, so the flux is linear in `openw u10sq` and `openw u10sq patm`, and those two 2-D
-   !! quantities are accumulated every step (`wl_gasex_accumulate_impl`, the running mean `acc <- acc + (x - acc) w`,
-   !! `w = dt/(t_acc + dt)` of `rdb_ice_flux_avg`, bitwise the direct value at thermo ratio 1) and handed to the
-   !! flux by `wl_gasex_effective_impl`. The accumulators are restart state. `u10sq` (m2 s-2), `openw` (`1 - ice`)
-   !! and `patm` (atm) per owned cell come from `ocean_wombatlite_gas_inputs`.
+   !! older) and its O2 ones (end of `n-1`). Inputs are interval means over the steps of the thermo window, as OM3
+   !! couples them: within a window `alpha`, `csurf` and `Sc` are fixed, so the flux is linear in `openw u10sq` and
+   !! `openw u10sq patm`, and those two 2-D quantities are accumulated every step (`wl_gasex_accumulate_impl`, the
+   !! running mean of `rdb_ice_flux_avg`) and handed to the flux by `wl_gasex_effective_impl`; they are restart state.
+   !! `u10sq` (m2 s-2), `openw` (`1 - ice`) and `patm` (atm) per owned cell come from `ocean_wombatlite_gas_inputs`.
    !! Deliberate parity differences, each documented where it lives: the thin-layer cap (`wl_piston_cap`), the
-   !! Pa -> atm conversion (`pa_per_atm`, default the standard atmosphere), the O2 mole fraction (`WL_XO2_SOL`), the 0.31 coefficient with Wanninkhof
-   !! (2014) Schmidt numbers (`WL_PISTON_A`). No live layer: zero flux. Non-finite input or failed solve: NaN flux
-   !! (flagged by `wl_gasex_count_nonfinite`). Owned cells only, transcendentals via `rdb_safe_math`.
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   !! Pa -> atm conversion (`pa_per_atm`, default the standard atmosphere), the O2 mole fraction (`WL_XO2_SOL`),
+   !! the 0.31 coefficient with Wanninkhof (2014) Schmidt numbers (`WL_PISTON_A`). No live layer: zero flux.
+   !! Non-finite input or failed solve: NaN flux (flagged by `wl_gasex_count_nonfinite`). Owned cells only.
+   !! Transcendentals are the position-independent `rdb_sm_*` bodies of `rdb_safe_math_core.inc` / `_trig.inc`,
+   !! included here as in the other WOMBAT-lite kernel modules; `sqrt` is the IEEE-exact intrinsic.
+   use, intrinsic :: iso_fortran_env, only: int64
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
-   use rdb_safe_math, only: safe_exp, safe_log, safe_sqrt, safe_sin, safe_cos
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    use rdb_wombatlite_types, only: WL_NAN
    use rdb_wombatlite_carbonate, only: wl_carbonate_cell
@@ -64,6 +64,25 @@ module rdb_wombatlite_gasex
       !! Garcia & Gordon (1992) Table 1, `B0..B3`.
    real(wp), parameter :: WL_GG_C0 = -4.88682e-7_wp
       !! Garcia & Gordon (1992) Table 1, `C0`.
+   real(wp), parameter :: WL_GG_T_MIN = 0.0_wp, WL_GG_T_MAX = 40.0_wp
+      !! Temperature range (degC) of the Garcia & Gordon fit; the solubility clips `t` to it.
+   real(wp), parameter :: WL_GG_S_MIN = 0.0_wp, WL_GG_S_MAX = 42.0_wp
+      !! Salinity range of the Garcia & Gordon fit; the solubility clips `s` to it.
+   real(wp), parameter :: WL_T0_K = 273.15_wp
+      !! 0 degC in K.
+   real(wp), parameter :: WL_T25_K = 298.15_wp
+      !! 25 degC in K, the numerator of the scaled temperature `Ts = ln((298.15 - t)/(273.15 + t))`.
+   real(wp), parameter :: WL_SC_REF = 660.0_wp
+      !! Reference Schmidt number of the Wanninkhof (1992) law (CO2 in seawater at 20 degC), dimensionless.
+   real(wp), parameter :: WL_SC_FLOOR = 1.0_wp
+      !! Floor of the Schmidt number in the piston velocity (dimensionless): a polynomial outside its range must
+      !! not divide by a non-positive number.
+   real(wp), parameter :: WL_N2P = 16.0_wp
+      !! Nitrogen:phosphorus of the organic matter (mol N mol-1 P): phosphate is `no3/16`, as in the source step.
+
+   ! Position-independent exp/log/sin/cos (`rdb_sm_*`): constants here, bodies in `contains`. NaN is the include's
+   ! `SM_NAN`.
+#include "rdb_safe_math_consts.inc"
 
 contains
 
@@ -97,12 +116,12 @@ contains
          alpha = WL_NAN
          return
       end if
-      tt = min(max(t, 0.0_wp), 40.0_wp)
-      ss = min(max(s, 0.0_wp), 42.0_wp)
-      ts = safe_log((298.15_wp - tt)/(273.15_wp + tt))
+      tt = min(max(t, WL_GG_T_MIN), WL_GG_T_MAX)
+      ss = min(max(s, WL_GG_S_MIN), WL_GG_S_MAX)
+      ts = rdb_sm_log((WL_T25_K - tt)/(WL_T0_K + tt))
       lnc = WL_GG_A(0) + ts*(WL_GG_A(1) + ts*(WL_GG_A(2) + ts*(WL_GG_A(3) + ts*(WL_GG_A(4) + ts*WL_GG_A(5))))) &
             + ss*(WL_GG_B(0) + ts*(WL_GG_B(1) + ts*(WL_GG_B(2) + ts*WL_GG_B(3)))) + WL_GG_C0*ss*ss
-      alpha = safe_exp(lnc)*WL_O2_ML_TO_MOL/WL_XO2_SOL
+      alpha = rdb_sm_exp(lnc)*WL_O2_ML_TO_MOL/WL_XO2_SOL
    end function wl_o2_solubility
 
    pure function wl_piston_velocity(u10sq, openw, sc) result(kw)
@@ -116,8 +135,8 @@ contains
          kw = WL_NAN
          return
       end if
-      scf = max(sc, 1.0_wp)
-      kw = openw*WL_PISTON_A*u10sq*safe_sqrt(660.0_wp/scf)
+      scf = max(sc, WL_SC_FLOOR)
+      kw = openw*WL_PISTON_A*u10sq*sqrt(WL_SC_REF/scf)
    end function wl_piston_velocity
 
    pure function wl_piston_cap(kw, h, dt) result(kc)
@@ -179,14 +198,14 @@ contains
       do concurrent(j=js:je, i=is:ie) local(k, kt, nit, tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, &
                                             r_pco2, kc, ko, kca, koa, f_c, f_o, hcol, h_eff, good)
          kt = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
-         if (h(i, j, kt) > H_VANISHED) then
+         if (rdb_vl_is_live(h(i, j, kt))) then
             tt = temp(i, j, kt)
             ss = salt(i, j, kt)
             if (convert) then
                tt = pt_from_ct(ss, tt)
                ss = sp_from_sr(ss)
             end if
-            phos = no3(i, j, kt)/16.0_wp
+            phos = no3(i, j, kt)/WL_N2P
             if (.not. ieee_is_finite(phos)) then
                phos = WL_NAN
             else if (phos < 0.0_wp) then
@@ -197,7 +216,7 @@ contains
             ! The water the deposit is mixed into: the boundary layer, within the live column.
             hcol = 0.0_wp
             do k = 1, nz
-               if (h(i, j, k) > H_VANISHED) hcol = hcol + h(i, j, k)
+               if (rdb_vl_is_live(h(i, j, k))) hcol = hcol + h(i, j, k)
             end do
             h_eff = h(i, j, kt)
             if (ieee_is_finite(hbl(i, j))) then
@@ -281,7 +300,7 @@ contains
    subroutine wl_gasex_accumulate_impl(nx, ny, is, ie, js, je, w, u10sq, openw, patm, a_wo, a_wop)
       !! Fold one step's inputs into the window means of the owned cells, one launch: `a <- a + (x - a) w` for
       !! `x = openw u10sq` and `x = openw u10sq patm`, `w = dt/(t_acc + dt)` (the caller advances `t_acc`). At
-      !! `w = 1` into zeroed means the result is `x` itself. Non-finite inputs propagate.
+      !! `w = 1` into zeroed means the result is `x` itself, bitwise (thermo ratio 1). Non-finite inputs propagate.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: w
       real(wp), intent(in) :: u10sq(nx, ny), openw(nx, ny), patm(nx, ny)
@@ -343,8 +362,8 @@ contains
          jj = ng + j
          kt = rdb_vl_first_live(nx, ny, nz, h, ii, jj, k_top(ii, jj))
          if (wet_t(ii, jj) > 0.5_wp) then
-            ca = safe_cos(angle_dx(ii, jj))
-            sa = safe_sin(angle_dx(ii, jj))
+            ca = rdb_sm_cos(angle_dx(ii, jj))
+            sa = rdb_sm_sin(angle_dx(ii, jj))
             ug = ca*uas(ii, jj) + sa*vas(ii, jj)
             vg = -sa*uas(ii, jj) + ca*vas(ii, jj)
             uc = 0.0_wp
@@ -366,5 +385,7 @@ contains
 
 #include "rdb_vanished_layer.inc"
 #include "rdb_tracer_conc.inc"
+#include "rdb_safe_math_core.inc"
+#include "rdb_safe_math_trig.inc"
 
 end module rdb_wombatlite_gasex

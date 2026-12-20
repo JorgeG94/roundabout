@@ -5055,7 +5055,7 @@ class OceanWombatlite(Group):
 
     gas_exchange = Bool(
         'gas_exchange',
-        doc='Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, sea-level pressure)',
+        doc='Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, sea-level pressure) unless the test-only wind_const >= 0',
         units='',
         required=False,
         default=False,
@@ -5097,7 +5097,7 @@ class OceanWombatlite(Group):
 
     wind_const = Real(
         'wind_const',
-        doc='TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; negative = off (wind from the bulk forcing)',
+        doc='TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; negative = off (wind from the bulk forcing); refused with the bulk forcing or sea ice',
         units='m s-1',
         required=False,
         default=-1.0,
