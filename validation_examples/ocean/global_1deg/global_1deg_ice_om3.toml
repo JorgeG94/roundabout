@@ -166,6 +166,13 @@ z_fixed_profile        = "tanh"
 z_fixed_dz_top         = 2.0
 z_fixed_tanh_center    = 0.5
 z_fixed_tanh_width     = 0.25
+# Partial-step face closure (Adcroft, Hill & Marshall 1997): the faces
+# below the shallower bed of a step are closed.  Left open, deep water
+# entered a 9.5 m shoal cell beside 457-931 m columns on the Antarctic
+# shelf through the faces below its bed, built a 15 m sea-surface head
+# across the cliff over ~200 days and drove the sea ice past its 10 m/s
+# velocity guard on day 544.
+zfixed_closed_faces    = true
 
 [ocean.topo]
 topo_config    = "file"
@@ -275,6 +282,17 @@ nilyr     = 4
 hfreeze   = 10.0
 transport = true
 dynamics  = true
+# OM3's BOUND_SALINITY: the CICE-port ice books its salt at
+# ice_ref_salinity (4 ppt) whatever the salinity of the water it grows
+# from, so at a river mouth fresher than that its growth asks for more
+# salt than the surface layer holds.  Without the floor the Kara Sea
+# river-mouth cell (37,290) went negative on day 685, its freezing point
+# rose above 0 and the basal growth stopped the run (ICE_ERR_TBOT).  The
+# floor must be > 0 (OM3's MIN_SALINITY is 0): at S = 0 the linear
+# freezing point is 0 and the same bit fires; the salt the floor adds is
+# not booked in the console salt budget.
+bound_salinity = true
+min_salinity   = 0.01
 
 [ocean.ice_thermo]
 update_ocn_f = true

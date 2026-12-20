@@ -321,6 +321,20 @@ contains
       end if
       cst = ice_constants(ice_constants_set_from_name(cfg%ocean%ice%constants_set))
       zref = cst%zref
+      ! ---- ocean salinity floor vs the basal freezing point ----
+      ! The Bitz-Lipscomb basal growth enthalpy divides by the basal temperature `Tbot = Tf =
+      ! -depressT*sss` (Bitz and Lipscomb 1999, eq. for the brine-pocket enthalpy), so the column
+      ! refuses `Tbot > -puny` (`ICE_ERR_TBOT`). OM3's `BOUND_SALINITY` floor is the guard against an
+      ! ice salt flux at `ice_ref_salinity` that the water cannot supply, but a floor whose freezing
+      ! point is not below `-puny` (OM3's `MIN_SALINITY = 0`) still stops the run on that bit.
+      if (ice_scheme_is_cice(cfg) .and. cfg%ocean%ice%bound_salinity .and. &
+          trim(adjustl(cfg%ocean%ice_thermo%tfrz_option)) == "linear_salt") then
+         if (.not. (cst%depressT*cfg%ocean%ice%min_salinity > cst%puny)) then
+            call add_msg(msgs, n, "[ocean.ice] bound_salinity needs min_salinity > 0 (e.g. 0.01) with "// &
+                         "tfrz_option='linear_salt': at S = 0 the freezing point is 0 and the column stops "// &
+                         "on ICE_ERR_TBOT (basal growth enthalpy divides by Tbot)")
+         end if
+      end if
       if (.not. (cfg%ocean%ice_atm%iceruf > 0.0_wp .and. cfg%ocean%ice_atm%iceruf < zref)) then
          write (szref, "(g0)") zref
          call add_msg(msgs, n, "[ocean.ice_atm] iceruf must be > 0 and below the "// &

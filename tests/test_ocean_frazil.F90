@@ -31,6 +31,12 @@ module test_ocean_frazil
    use rdb_ice_state, only: ocean_sea_ice_t
    use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
    use rdb_ocean_surface_flux, only: bound_salinity_top_impl
+   use, intrinsic :: iso_fortran_env, only: int32
+   use rdb_ice_errors, only: ICE_ERR_TBOT
+   use rdb_ice_params, only: ice_constants_t, ice_constants, ICE_CONSTANTS_ICEPACK, ice_q_from_T, &
+                             ICE_TFRZ_LINEAR_SALT
+   use rdb_ice_import_ocean, only: ice_import_ocean_impl
+   use rdb_ice_thickness, only: ice_thickness_changes
    implicit none
    private
 
@@ -68,6 +74,7 @@ contains
                   new_unittest("frazil_column_no_absorber_hands_off", test_col_no_absorber), &
                   new_unittest("frazil_column_reclaim_branches", test_col_reclaim), &
                   new_unittest("frazil_bound_salinity", test_bound_salinity), &
+                  new_unittest("bound_salinity_fresh_column_ice_growth", test_bound_fresh_growth), &
                   new_unittest("frazil_top_vanished_first_live", test_top_vanished) &
                   ]
    end subroutine collect_ocean_frazil_tests
@@ -710,5 +717,102 @@ contains
       if (allocated(error)) return
       call check(error, c(3, 2, NK) == -8.0_wp, "dry column untouched")
    end subroutine test_bound_salinity
+
+   subroutine test_bound_fresh_growth(error)
+      !! The year-2 abort of the 1-degree OM3 case (Kara Sea river-mouth cell): congelation books
+      !! its salt at `ice_ref_salinity` (4 ppt), whatever the salinity of the water it grows from.
+      !! Over a 2 m surface layer at 0.3 psu, 0.25 m of growth asks for more salt than the layer
+      !! holds, the layer goes NEGATIVE, the ice import's linear freezing point `-depressT*S` goes
+      !! above 0 and the next basal growth stops on `ICE_ERR_TBOT`.  The OM3 floor
+      !! (`bound_salinity`) at a positive `min_salinity` keeps the freezing point below `-puny` and
+      !! the column grows; a floor at exactly 0 does not (the configure check refuses it).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NK = 2
+      real(wp), parameter :: H_TOP = 2.0_wp, S0 = 0.3_wp, DH = 0.25_wp, DT_T = 7200.0_wp
+      real(wp), parameter :: SREF = 4.0_wp, RHO0 = 1035.0_wp, SMIN = 0.01_wp
+      type(ice_constants_t) :: ci
+      real(wp) :: fsalt, ds, tf_unbounded, tf_zero, tf_floor
+      integer(int32) :: ierr
+
+      ci = ice_constants(ICE_CONSTANTS_ICEPACK)
+      ! the congelation salt hand-off of `rdb_ice_therm1` [kg m-2 s-1], then its concentration change
+      fsalt = -ci%rhoi*DH*SREF*0.001_wp/DT_T
+      ds = 1000.0_wp*fsalt*DT_T/(RHO0*H_TOP)
+      call check(error, S0 + ds < 0.0_wp, "the salt request exceeds what the fresh layer holds")
+      if (allocated(error)) return
+
+      tf_unbounded = import_tf(S0 + ds, .false., 0.0_wp)
+      tf_zero = import_tf(S0 + ds, .true., 0.0_wp)
+      tf_floor = import_tf(S0 + ds, .true., SMIN)
+      call check(error, tf_unbounded > 0.0_wp, "unbounded: the freezing point goes above 0")
+      if (allocated(error)) return
+      call check(error, abs(tf_floor + ci%depressT*SMIN) < 1.0e-15_wp, "floored: Tf = -depressT*min_salinity")
+      if (allocated(error)) return
+
+      ierr = grow(tf_unbounded)
+      call check(error, iand(ierr, ICE_ERR_TBOT) /= 0_int32, "unbounded: the basal growth stops on TBOT")
+      if (allocated(error)) return
+      ierr = grow(tf_zero)
+      call check(error, iand(ierr, ICE_ERR_TBOT) /= 0_int32, "a floor at S = 0 still stops on TBOT")
+      if (allocated(error)) return
+      ierr = grow(tf_floor)
+      call check(error, ierr == 0_int32, "a positive floor: the column grows without an error bit")
+   contains
+      function import_tf(s_top, bound, s_min) result(tf)
+         !! Apply the floor (or not) to the 1x1 column, then read `Tf` through the ice import kernel.
+         real(wp), intent(in) :: s_top, s_min
+         logical, intent(in) :: bound
+         real(wp) :: tf
+         real(wp) :: c_t(1, 1, NK), c_s(1, 1, NK), h(1, 1, NK), wet(1, 1), frz(1, 1), zero2(1, 1)
+         real(wp) :: sst(1, 1), sss(1, 1), sss_o(1, 1), tfa(1, 1), frzo(1, 1)
+         integer :: kt(1, 1)
+         integer(int32) :: ie(1, 1)
+         c_t = -0.2_wp
+         c_s(1, 1, 1) = S0
+         c_s(1, 1, NK) = s_top
+         h = H_TOP
+         wet = 1.0_wp
+         kt = NK
+         frz = 0.0_wp
+         zero2 = 0.0_wp
+         ie = 0_int32
+         !$acc enter data copyin(c_t, c_s, h, wet, kt, frz, zero2, ie) create(sst, sss, sss_o, tfa, frzo)
+         if (bound) call bound_salinity_top_impl(c_s, h, wet, s_min, kt, NK, 1, 1)
+         call ice_import_ocean_impl(c_t, c_s, h, wet, kt, frz, .false., ci%depressT, ci%Tocnfrz, &
+                                    ICE_TFRZ_LINEAR_SALT, 0.0_wp, 0, NK, 1, 1, sst, sss, sss_o, tfa, frzo, ie, &
+                                    .false., zero2, 0.0_wp, 1.0_wp, zero2, 0.0_wp)
+         !$acc update self(tfa)
+         !$acc exit data delete(c_t, c_s, h, wet, kt, frz, zero2, ie, sst, sss, sss_o, tfa, frzo)
+         tf = tfa(1, 1)
+      end function import_tf
+
+      function grow(tbot) result(ie)
+         !! One basal-growth step of a 0.5 m, 4-layer brine column at `Tbot = tbot`.
+         real(wp), intent(in) :: tbot
+         integer(int32) :: ie
+         real(wp) :: hin, hilyr, hsn, hslyr, zqin(4), zqsn(1)
+         real(wp) :: meltt, melts, meltb, congel, snoice, dsnow, hsn_new, fhocnn, evapn, evapsn, evapin, efinal
+         integer :: k
+         hin = 0.5_wp
+         hilyr = hin/4.0_wp
+         hsn = 0.0_wp
+         hslyr = 0.0_wp
+         do k = 1, 4
+            zqin(k) = ice_q_from_T(-5.0_wp, 3.2_wp, ci, .true.)
+         end do
+         zqsn = -ci%rhos*ci%Lfresh
+         meltt = 0.0_wp
+         melts = 0.0_wp
+         meltb = 0.0_wp
+         congel = 0.0_wp
+         snoice = 0.0_wp
+         dsnow = 0.0_wp
+         ie = 0_int32
+         ! a conductive flux out of the base: congelation
+         call ice_thickness_changes(4, 1, ci, .true., DT_T, tbot, 0.0_wp, 0.0_wp, 0.0_wp, 0.0_wp, -20.0_wp, &
+                                    0.0_wp, 3.2_wp, hin, hilyr, hsn, hslyr, zqin, zqsn, meltt, melts, meltb, &
+                                    congel, snoice, dsnow, hsn_new, fhocnn, evapn, evapsn, evapin, efinal, ie)
+      end function grow
+   end subroutine test_bound_fresh_growth
 
 end module test_ocean_frazil
