@@ -1096,6 +1096,12 @@ First measured: a 30-day run on one V100 with the SYNTHETIC runoff files of Sec.
 finite, budgets at round-off, about 8 minutes (taken at `dt_therm_ratio = 2`, before the
 shortwave window could straddle the radiation interval).
 
+**Multi-year runs: `om3_1deg.toml`.** The same physics and input files, self-contained, with
+every knob a multi-year run needs written out explicitly (also where it is the code default).
+Its header lists each one with the abort it removes, where that abort hit and the commit of
+the fix: the bed-shortwave floor (day 104), closed z* faces (day 544), the salinity floor
+(day 685), rigid sea ice and grounded ice (year 4).
+
 ### 9.1 Two-year run with real forcing (2026-12-13)
 
 Run and reported by the `rdb-dynamo` session, 2026-12-13, on one GH200, at `beta`
