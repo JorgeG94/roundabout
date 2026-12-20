@@ -331,10 +331,8 @@ End to end it:
 
 1. **Builds a coverage binary** in `build_cov/` with the existing
    `-DRDB_ENABLE_COVERAGE=ON` option (gfortran `-O0 -g --coverage`, GPU + MPI
-   off). Reuses an existing `build_cov/rdb` unless `--rebuild`. **Do not add
-   `-DCMAKE_BUILD_TYPE=Debug`** — the coverage flags already force `-O0 -g`, and
-   Debug's `-fcheck=bounds` trips a latent out-of-bounds in `profiler_report`
-   (`rdb_profiler.F90`) at exit, crashing every otherwise-clean case.
+   off). Reuses an existing `build_cov/rdb` unless `--rebuild`. There is no need
+   to add `-DCMAKE_BUILD_TYPE=Debug`: the coverage flags already force `-O0 -g`.
 2. **Runs the ocean manifest corpus SERIALLY** against it (reusing
    `run_regression.run_case`'s temp-nml patch + output isolation) so the `.gcda`
    counters accumulate. Counters are zeroed once up front.
