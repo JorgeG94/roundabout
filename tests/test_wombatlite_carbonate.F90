@@ -7,6 +7,8 @@
 !!     m10 / l10 / dg / Pinsitu / Tpot); see that file's header. Compared at `WL_ORACLE_RTOL`.
 !!   * Lee et al. (2010): total boron 432.6 umol/kg at S = 35. Dickson et al. (2007), Guide
 !!     Chap. 5: total sulfate 0.02824 and fluoride 6.83e-5 mol/kg at S = 35.
+!!   * Check values of the constants at S = 35, 25 degC (Guide ch. 5, Weiss 1974, Dickson 1990,
+!!     Millero 1995, Mucci 1983) and Millero's (2010) total-scale K1/K2 fit: `test_check_values`.
 !!   * mocsy documentation Table 2 (Orr & Epitalon 2015), surface row: pH 8.0546, pCO2 382.8
 !!     uatm, CO3 104.2 umol/kg, omega_c 2.49 at T = 2, S = 35, alk = 2295, DIC = 2154 umol/kg.
 !!     The table uses K1/K2 of Lueker et al. (2000), the solver here Millero (2010), so it is a
@@ -30,7 +32,7 @@ module test_wombatlite_carbonate
       !! Constant silicate OM3 passes (`sio2_surf`), mol/kg.
    real(wp), parameter :: WL_ORACLE_RTOL(7) = [1.0e-11_wp, 1.5e-9_wp, 1.5e-9_wp, 1.5e-9_wp, 1.5e-9_wp, 1.0e-12_wp, 1.5e-9_wp]
       !! Relative tolerance per output (htotal, co3, omega_c, omega_a, pco2, alpha, co2star) against
-      !! the reference dataset. Measured on the nvfortran CPU build (independent pH solver):
+      !! the reference dataset. Measured on the nvfortran and gfortran 15 CPU builds:
       !! 4.7e-13, 1.5e-10, 1.5e-10, 1.5e-10, 1.5e-10, 1.0e-14, 1.5e-10; each set ~10x above that
       !! (alpha ~100x) for the FMA-contracting GPU host code. The 1.5e-10 outputs scale with the
       !! condition of the worst reference cell (floored alkalinity/DIC), where the tiny [H+]
@@ -42,6 +44,12 @@ module test_wombatlite_carbonate
       !! equation and the one in its speciation (measured 3e-7 here; the reference has the same).
    real(wp), parameter :: WL_ALK_RESID_RTOL = 1.0e-9_wp
       !! Alkalinity-equation residual allowed at the solved [H+], relative to the alkalinity.
+   real(wp), parameter :: M95_SWS_MINUS_TOTAL = 0.015_wp
+      !! Constant-term difference of the Millero (1995) seawater-scale and the Guide's total-scale
+      !! forms of Kw, K1p, K2p, K3p and Ksi (ln units).
+   real(wp), parameter :: WL_M10_PK_TOL = 0.002_wp
+      !! Agreement of the converted seawater-scale and the total-scale Millero (2010) pK fits: above
+      !! their measured 0.0011 disagreement, below the 0.0097 a scale error would cause.
    real(wp), parameter :: SENTINEL = -777.0_wp
    character(len=*), parameter :: DATA_FILE = "wombatlite_carbonate_reference.txt"
 
@@ -51,6 +59,7 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("carbonate_total_salts_lee_dickson", test_totals), &
+                  new_unittest("carbonate_constants_check_values", test_check_values), &
                   new_unittest("carbonate_surface_vs_mocsy_table2", test_table2), &
                   new_unittest("carbonate_reference_dataset", test_reference_dataset), &
                   new_unittest("carbonate_speciation_sums_to_dic", test_speciation_sum), &
@@ -90,6 +99,81 @@ contains
       if (allocated(error)) return
       call check(error, abs(ptot - 1.0_wp) < 1.0e-12_wp, "total pressure at the surface is 1 atm")
    end subroutine test_totals
+
+   subroutine test_check_values(error)
+      !! Each constant at S = 35, t = 25 degC, 0 dbar against its published check value, to half a
+      !! unit in the value's last printed digit. Kw, K1p-K3p, Ksi: the Guide's values are for its
+      !! total-scale forms, whose constant term is 0.015 below the Millero (1995) seawater-scale forms
+      !! the module evaluates (148.9652 vs 148.9802, 115.525 vs 115.540, ...); the module instead
+      !! converts with the in-situ `sws2total` (Dickson & Riley KF), as mocsy does, so each is
+      !! asserted at the offset `0.015 + ln(sws2total)` (-0.0073 here), kept for OM3 parity.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: tis, tk, tkf, ptot, k0, k1, k2, kb, kw, ks, kf, kspc, kspa, k1p, k2p, k3p, ksi, st, ft, bt
+      real(wp) :: off, pk1_tot, pk2_tot
+      logical :: ok
+      character(len=200) :: msg
+      call wl_carbonate_constants(25.0_wp, 35.0_wp, 0.0_wp, tis, tk, tkf, ptot, k0, k1, k2, kb, kw, ks, kf, &
+                                  kspc, kspa, k1p, k2p, k3p, ksi, st, ft, bt, ok)
+      call check(error, ok, "constants evaluated")
+      if (allocated(error)) return
+      off = M95_SWS_MINUS_TOTAL + log((1.0_wp + st/ks)/(1.0_wp + st/ks + ft*(1.0_wp + st/ks)/kf))
+      write (msg, '(a,f9.6)') "check values: SWS-fit offset 0.015 + ln(sws2total) = ", off
+      call global_logger%info(trim(msg))
+      ! Weiss (1974), Dickson (1990) KB (total) and KS (free; MQ_KS_C771 moves it by -1.6e-5 only).
+      call check(error, abs(log(k0) - (-3.5617_wp)) <= 0.5e-4_wp, "ln K0 = -3.5617 (Weiss 1974)")
+      if (allocated(error)) return
+      call check(error, abs(log(kb) - (-19.7964_wp)) <= 0.5e-4_wp, "ln KB = -19.7964 (Dickson 1990)")
+      if (allocated(error)) return
+      call check(error, abs(log(ks) - (-2.30_wp)) <= 0.5e-2_wp, "ln KS = -2.30 (Dickson 1990, free scale)")
+      if (allocated(error)) return
+      call check(error, abs(log(kw) - (-30.434_wp + off)) <= 0.5e-3_wp, "ln Kw = -30.434 + offset (Millero 1995)")
+      if (allocated(error)) return
+      call check(error, abs(log(k1p) - (-3.71_wp + off)) <= 0.5e-2_wp, "ln K1P = -3.71 + offset (Millero 1995)")
+      if (allocated(error)) return
+      call check(error, abs(log(k2p) - (-13.727_wp + off)) <= 0.5e-3_wp, "ln K2P = -13.727 + offset (Millero 1995)")
+      if (allocated(error)) return
+      call check(error, abs(log(k3p) - (-20.24_wp + off)) <= 0.5e-2_wp, "ln K3P = -20.24 + offset (Millero 1995)")
+      if (allocated(error)) return
+      call check(error, abs(log(ksi) - (-21.61_wp + off)) <= 0.5e-2_wp, "ln KSi = -21.61 + offset (Millero 1995)")
+      if (allocated(error)) return
+      ! Mucci (1983) as tabulated by Zeebe & Wolf-Gladrow (2001, App. A): 4.27e-7 and 6.48e-7.
+      call check(error, abs(kspc - 4.27e-7_wp) <= 0.005e-7_wp, "Ksp calcite = 4.27e-7 (Mucci 1983)")
+      if (allocated(error)) return
+      call check(error, abs(kspa - 6.48e-7_wp) <= 0.005e-7_wp, "Ksp aragonite = 6.48e-7 (Mucci 1983)")
+      if (allocated(error)) return
+      ! K1, K2: the module's seawater-scale Millero (2010) set, converted, against Millero's own
+      ! total-scale fit (no single-point check value printed). The fits agree to 0.0005 / 0.0011
+      ! here; a missing or doubled SWS -> total conversion would shift pK by log10(sws2total) =
+      ! 0.0097, so WL_M10_PK_TOL pins the scale.
+      pk1_tot = millero2010_total_pk(1, tk, 35.0_wp)
+      pk2_tot = millero2010_total_pk(2, tk, 35.0_wp)
+      write (msg, '(a,2f9.5,a,2f9.5)') "check values: pK1, pK2 ", -log10(k1), -log10(k2), &
+         "; Millero 2010 total-scale fit ", pk1_tot, pk2_tot
+      call global_logger%info(trim(msg))
+      call check(error, abs(-log10(k1) - pk1_tot) <= WL_M10_PK_TOL, "pK1 matches the Millero (2010) total-scale fit")
+      if (allocated(error)) return
+      call check(error, abs(-log10(k2) - pk2_tot) <= WL_M10_PK_TOL, "pK2 matches the Millero (2010) total-scale fit")
+   end subroutine test_check_values
+
+   pure function millero2010_total_pk(n, tk, s) result(pk)
+      !! pK1 (`n` = 1) or pK2 (`n` = 2) of Millero (2010, Mar. Freshw. Res. 61, 139-142) with the
+      !! TOTAL-scale coefficients, at `tk` (K) and salinity `s`.
+      integer, intent(in) :: n
+      real(wp), intent(in) :: tk, s
+      real(wp) :: pk
+      real(wp) :: sq, lt
+      sq = sqrt(s)
+      lt = log(tk)
+      if (n == 1) then
+         pk = -126.34048_wp + 6320.813_wp/tk + 19.568224_wp*lt &
+              + (13.4051_wp*sq + 0.03185_wp*s - 5.218e-5_wp*s*s) &
+              + (-531.095_wp*sq - 5.7031_wp*s)/tk + (-2.0663_wp*sq)*lt
+      else
+         pk = -90.18333_wp + 5143.692_wp/tk + 14.613358_wp*lt &
+              + (21.5724_wp*sq + 0.1212_wp*s - 3.714e-4_wp*s*s) &
+              + (-798.292_wp*sq - 18.951_wp*s)/tk + (-3.403_wp*sq)*lt
+      end if
+   end function millero2010_total_pk
 
    subroutine test_table2(error)
       type(error_type), allocatable, intent(out) :: error
@@ -425,13 +509,13 @@ contains
       call check(error, nfail, 0, "no failures on a physical field")
    end subroutine test_field
 
-   logical function values_agree(x, y)
+   logical function values_agree(x, y) result(agree)
       !! Bitwise on the host build; device kernels may contract FMAs, so 1e-13 there.
       real(wp), intent(in) :: x, y
 #ifdef RDB_GPU_OFFLOAD
-      values_agree = abs(x - y) <= 1.0e-13_wp*abs(y)
+      agree = abs(x - y) <= 1.0e-13_wp*abs(y)
 #else
-      values_agree = x == y
+      agree = x == y
 #endif
    end function values_agree
 

@@ -11,6 +11,20 @@
 # extremes (T -2..35, S 0.1..42, DIC 5e-5..2.4e-3 incl. alk > DIC and floored values, depth 0..6000 m).
 # Cells where the 4 mol/kg ceiling leaves no physical root are left out.
 #
+# Provenance: GFDL generic tracers, ACCESS-NRI fork, commit 4d926d1 (CITATION.cff version
+# 2026.10.000): generic_tracers/FMS_ocmip2_co2calc.F90 with its mocsy_nml defaults
+# (boron_formulation 'l10', dissociation_constants 'm10', hf_equilibrium_constant 'dg', epsln 1e-10,
+# minimum_temperature -2, maximum_salinity 200, max_species_value 4, every guard and
+# sal_floor_based_on_alk on). The mocsy revision it linked, the OM3 configuration revision and the
+# generator driver were NOT recorded and are not committed.
+# To regenerate: for each data row, call FMS_ocmip2_co2calc on a 1 x 1 domain (isc=iec=jsc=jec=1,
+# mask 1) with co2_calc = 'mocsy' and t_in = T, s_in = S, dic_in = max(0, DIC), pt_in = max(0, NO3/16),
+# sit_in = 35e-3/1035 (WOMBATlite sio2_surf), ta_in = max(0, alk), zt = depth, any htotallo/htotalhi
+# (mocsy ignores them), requesting htotal, co3_ion, omega_calc, omega_arag, pCO2surf, alpha and co2star.
+# This is the call generic_WOMBATlite.F90 makes per layer. Columns 1-6 below are those inputs (no
+# row has a negative DIC, alk or NO3, so the max(0, .) are no-ops); columns 7-13 are the outputs, with
+# htotal = 10**(-pH) as the wrapper returns it.
+#
 # Columns: T [degC, potential]  S  DIC [mol/kg]  alk [mol/kg]  NO3 [mol/kg]  depth [m] |
 #          htotal [mol/kg, total scale]  CO3 [mol/kg]  omega_calcite  omega_aragonite  pCO2 [uatm]
 #          alpha = CO2*/(pCO2 1e-6) [mol/kg/atm]  CO2* [mol/kg]
