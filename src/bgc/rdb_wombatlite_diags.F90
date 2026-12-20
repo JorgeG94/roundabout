@@ -34,7 +34,8 @@ module rdb_wombatlite_diags
              WLD_DETFE_SEDIMENT, WLD_CACO3_SEDIMENT
    public :: WL_DIAG_NAME, WL_DIAG_UNITS, WL_DIAG_LONG, WL_DIAG_NEEDS, WL_DIAG_SLAB, WL_DIAG_NDIM
    public :: WL_NEEDS_SOURCES, WL_NEEDS_SINKING, WL_NEEDS_GAS
-   public :: wl_diag_scan, wl_diag_index, wl_diag_needs_name
+   public :: N_WL_TRACER_NAME, WL_TRACER_NAME
+   public :: wl_diag_scan, wl_name_scan, wl_diag_index, wl_diag_needs_name
 
    integer, parameter :: N_WL_DIAG = 32
       !! Number of WOMBAT-lite diagnostics beyond the 13 tracers.
@@ -187,6 +188,15 @@ module rdb_wombatlite_diags
                          2, 2, 2, 2, 2, 2, 2, 2]
       !! 3 for a layered field, 2 for a surface / column field.
 
+   integer, parameter :: N_WL_TRACER_NAME = 13
+      !! Number of WOMBAT-lite tracers (`rdb_wombatlite_types :: WL_NTRACER`).
+   character(len=8), parameter :: WL_TRACER_NAME(N_WL_TRACER_NAME) = [character(len=8) :: &
+                                                                      "no3", "phy", "phyfe", "o2", "zoo", "zoofe", &
+                                                                      "det", "detfe", "caco3", "dic", "alk", "fe", "pchl"]
+      !! The 13 tracer names as the registry registers them (and as `[ocean.diag] diags` names them), for the
+      !! configuration validator, which cannot see the kernel-side `rdb_wombatlite_types :: WL_NAME`. The two
+      !! lists are pinned equal by `test_wombatlite_diags :: test_catalogue`.
+
 contains
 
    pure function wl_diag_index(name) result(n)
@@ -217,17 +227,26 @@ contains
    end function wl_diag_needs_name
 
    pure subroutine wl_diag_scan(spec, want)
-      !! Which catalogue diagnostics the `[ocean.diag] diags` string `spec` requests: `want(i)` is true when the
-      !! FIRST entry that names `WL_DIAG_NAME(i)` (exact case) has no `:`-separated attribute reading `off`
-      !! (case-insensitive); a later entry for the same name is ignored, as the registry's
-      !! `resolve_canonical_spec` does (`test_wombatlite_diags :: test_scan` pins the two together). Entries are
-      !! separated by commas and/or blanks; other attributes are ignored here (their syntax is checked by the
-      !! diagnostic manager's own parser, `parse_diag_spec`).
+      !! Which catalogue diagnostics the `[ocean.diag] diags` string `spec` requests: `wl_name_scan` over
+      !! `WL_DIAG_NAME` (`test_wombatlite_diags :: test_scan` pins it to the registry's first-entry rule).
       character(len=*), intent(in) :: spec
       logical, intent(out) :: want(N_WL_DIAG)
-      integer :: i, j, n, c, m
+
+      call wl_name_scan(spec, WL_DIAG_NAME, want)
+   end subroutine wl_diag_scan
+
+   pure subroutine wl_name_scan(spec, names, want)
+      !! Which of `names` the `[ocean.diag] diags` string `spec` requests: `want(i)` is true when the FIRST entry
+      !! that names `names(i)` (exact case) has no `:`-separated attribute reading `off` (case-insensitive); a later
+      !! entry for the same name is ignored, as the registry's `resolve_canonical_spec` does. Entries are separated
+      !! by commas and/or blanks; other attributes are ignored here (their syntax is checked by the diagnostic
+      !! manager's own parser, `parse_diag_spec`).
+      character(len=*), intent(in) :: spec
+      character(len=*), intent(in) :: names(:)
+      logical, intent(out) :: want(size(names))
+      integer :: i, j, n, c, m, q
       logical :: off
-      logical :: seen(N_WL_DIAG)
+      logical :: seen(size(names))
       character(len=len(spec)) :: tok
 
       want = .false.
@@ -250,14 +269,20 @@ contains
          off = .false.
          if (c > 0) off = has_off_attr(tok(c + 1:m))
          if (c == 0) c = m + 1
-         m = wl_diag_index(tok(1:c - 1))
+         m = 0
+         do q = 1, size(names)
+            if (trim(names(q)) == tok(1:c - 1)) then
+               m = q
+               exit
+            end if
+         end do
          if (m > 0) then
             if (.not. seen(m)) want(m) = .not. off
             seen(m) = .true.
          end if
          i = j + 1
       end do
-   end subroutine wl_diag_scan
+   end subroutine wl_name_scan
 
    pure function has_off_attr(attrs) result(yes)
       !! True when one of the `:`-separated fields of `attrs` reads `off` in any case.

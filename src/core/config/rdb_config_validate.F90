@@ -2,7 +2,7 @@ submodule(rdb_config) rdb_config_validate
    !! validate_config and its helper predicates.
    use rdb_safe_math, only: safe_exp
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_DIAG_NAME, WL_DIAG_NEEDS, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
-                                   wl_diag_scan, wl_diag_needs_name
+                                   wl_diag_scan, wl_diag_needs_name, N_WL_TRACER_NAME, WL_TRACER_NAME, wl_name_scan
    use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
                                XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    implicit none
@@ -4092,7 +4092,7 @@ contains
    subroutine wombatlite_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.wombatlite] sources`, `gas_exchange`, the external inputs
       !! (`runoff_loads`, `virtual_flux`, `co2_file`, `dust_file`), the uniform initial condition (DIC and
-      !! alkalinity > 0 with `sources`) and the WOMBAT-lite diagnostics named in `[ocean.diag] diags`. Every
+      !! alkalinity > 0 with `sources`) and the WOMBAT-lite tracers and diagnostics named in `[ocean.diag] diags`. Every
       !! refusal names its reason: a silent composition here would be a wrong answer, not a crash. Each reason is
       !! logged and pushed to the error ring (`test_wombatlite_eco :: test_refusals`, for the gas exchange
       !! `test_wombatlite_gasex :: test_refusals`, for the inputs `test_wombatlite_inputs :: test_refusals`, for
@@ -4101,9 +4101,20 @@ contains
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
       logical :: want(N_WL_DIAG)
+      logical :: want_tr(N_WL_TRACER_NAME)
       logical :: part_on
       integer :: i
 
+      ! The 13 tracers are registered (canonical, so nameable in `diags`) only with the package on: naming one with it
+      ! off is refused, like the 32 fields below, rather than leaving a run with no tracer output and one warning.
+      call wl_name_scan(cfg%ocean%diag%diags, WL_TRACER_NAME, want_tr)
+      if (.not. cfg%ocean%wombatlite%enable) then
+         do i = 1, N_WL_TRACER_NAME
+            if (.not. want_tr(i)) cycle
+            call refuse("[ocean.diag] diags names the WOMBAT-lite tracer '"//trim(WL_TRACER_NAME(i))// &
+                        "', which needs [ocean.wombatlite] enable = true")
+         end do
+      end if
       ! A WOMBAT-lite diagnostic named in `[ocean.diag] diags` needs the part of the package that computes it:
       ! refused here rather than answered with a plane of zeros (every reason is logged).
       call wl_diag_scan(cfg%ocean%diag%diags, want)
