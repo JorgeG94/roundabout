@@ -225,16 +225,18 @@ contains
       call r%rw%init(nx, ny, ncat, tab%ntrace, ierr)
       allocate (r%hm(nx, ny))
       r%hm = 1.0_wp
+      ! Map r's own array before its sub-objects: ifx maps a component's whole
+      ! parent, and mapping r%hm after r%ws is an "explicit extension".
+      !$acc enter data copyin(r%hm)
       call r%ws%enter_data()
       call r%rw%enter_data()
-      !$acc enter data copyin(r%hm)
    end subroutine rig_init
 
    subroutine rig_destroy(r)
       type(rig_t), intent(inout) :: r
-      !$acc exit data delete(r%hm)
       call r%rw%destroy()
       call r%ws%destroy()
+      !$acc exit data delete(r%hm)
       if (allocated(r%hm)) deallocate (r%hm)
    end subroutine rig_destroy
 

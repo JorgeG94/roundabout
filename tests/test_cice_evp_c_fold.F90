@@ -182,7 +182,6 @@ contains
 
    subroutine ft_map(ft)
       type(ft_t), intent(inout) :: ft
-      call ft%w%enter_data()
       !$acc enter data copyin(ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
       !$acc enter data copyin(ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
       !$acc enter data copyin(ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
@@ -190,11 +189,15 @@ contains
       !$acc enter data copyin(ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
       !$acc enter data copyin(ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
       !$acc enter data copyin(ft%p)
+      ! Map the sub-object after ft's own arrays: ifx maps a component's whole
+      ! parent, and mapping ft's arrays after ft%w is an "explicit extension".
+      call ft%w%enter_data()
       ft%mapped = .true.
    end subroutine ft_map
 
    subroutine ft_unmap(ft)
       type(ft_t), intent(inout) :: ft
+      call ft%w%exit_data()
       !$acc exit data delete(ft%dxE, ft%dyE, ft%dxN, ft%dyN, ft%dxU, ft%dyU, ft%dxT, ft%dyT)
       !$acc exit data delete(ft%uarea, ft%tarea, ft%tarear, ft%earea, ft%narea, ft%earear, ft%narear)
       !$acc exit data delete(ft%rdxN, ft%rdxNr, ft%rdyE, ft%rdyEr, ft%epm, ft%npm, ft%uvm, ft%hm)
@@ -202,7 +205,6 @@ contains
       !$acc exit data delete(ft%fcorE, ft%fcorN, ft%strairxE, ft%strairyN, ft%ss_tltxE, ft%ss_tltyN)
       !$acc exit data delete(ft%uocnE, ft%vocnE, ft%uocnN, ft%vocnN, ft%u, ft%v, ft%ice_err)
       !$acc exit data delete(ft%p)
-      call ft%w%exit_data()
       ft%mapped = .false.
    end subroutine ft_unmap
 

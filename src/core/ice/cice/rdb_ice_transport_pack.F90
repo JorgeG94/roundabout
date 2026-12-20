@@ -325,6 +325,10 @@ contains
       type(transport_workspace_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
       !$acc enter data copyin(this%tab)
+      ! ifx maps a component's parent object as a whole; when that parent
+      ! (e.g. a caller's state on the stack) is already present, the copyin
+      ! above only bumps a refcount and leaves the device table stale.
+      !$acc update device(this%tab)
       if (.not. this%pooled) then
          !$acc enter data copyin(this%aim, this%trm)
       end if
