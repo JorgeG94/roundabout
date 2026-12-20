@@ -815,13 +815,14 @@ contains
    end subroutine configure_ocean_closed_faces
 
    module subroutine refuse_open_zfixed_staircase(ocean_state, grid, ierr)
-      !! The `zfixed_closed_faces = .false.` leg of `configure_ocean_closed_faces`: refuse
-      !! `vcoord_type = "z_fixed"` with OPEN staircase faces over a STEPPED bed. A face where the
-      !! two columns' bed falls in different nominal layers pairs a live layer with a bed filler;
-      !! left open, the pressure gradient across that step drives flow from rest whatever the filler
-      !! thickness, so this fails loud. A flat or step-free bed is accepted untouched, as is every
-      !! other coordinate. Top-side (ice-draft) steps are not counted. MPI: each rank counts its
-      !! OWNED faces off the ghost-filled `bt_H_ref` / `z_top`, summed over the compute
+      !! The `zfixed_closed_faces = .false.` leg of `configure_ocean_closed_faces`. Over a STEPPED bed (a
+      !! wet face whose columns' bed lies in different nominal layers, so an open face pairs a live layer
+      !! with a bed filler): `z_fixed` is REFUSED (the step drives flow from rest within steps); `zstar`,
+      !! whose `eta = 0` target is `z_fixed`'s, WARNS: there the flow through the faces below the shallower
+      !! bed fills the shallow column from below and the head across a cliff grows over months (1-degree
+      !! OM3 case: 15 m across a 9.5 m / 931 m Antarctic cliff, then a fatal sea-ice velocity on day 544).
+      !! A step-free bed and every other coordinate are untouched; ice-draft steps are not counted. MPI:
+      !! each rank counts its OWNED faces off the ghost-filled `bt_H_ref` / `z_top`, summed over the compute
       !! communicator, so all ranks decide alike; early returns are rank-uniform.
       type(ocean_state_t), intent(in) :: ocean_state
       type(hgrid_t), intent(in) :: grid
@@ -833,7 +834,8 @@ contains
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. ocean_state%multilayer%is_init) return
-      if (ocean_state%vcoord%coord_type /= VCOORD_Z_FIXED) return
+      if (ocean_state%vcoord%coord_type /= VCOORD_Z_FIXED .and. &
+          ocean_state%vcoord%coord_type /= VCOORD_ZSTAR) return
       if (ocean_state%vcoord%z_fixed_h_ref <= 0.0_wp) return
       if (.not. ocean_state%dyn%bt_work%is_init) return
 
@@ -863,6 +865,20 @@ contains
       steps_local = real(n_local, wp)
       call halo_allreduce_sum(steps_local, steps_global)
       if (steps_global < 0.5_wp) return
+
+      if (ocean_state%vcoord%coord_type == VCOORD_ZSTAR) then
+         call logger%warning("[vcoord] vcoord_type='zstar' with zfixed_closed_faces = false "// &
+                             "over a stepped bed: "//to_string(nint(steps_global))// &
+                             " wet faces join columns whose bed lies in different nominal "// &
+                             "layers, and each open face pairs a live layer with a bed filler.  "// &
+                             "The flow through those faces below the shallower bed is not "// &
+                             "damped: at a cliff it fills the shallow column from below and "// &
+                             "builds a sea-surface head that grows for months (measured: 15 m "// &
+                             "across a 9.5 m / 931 m cliff of the 1-degree global grid, then a "// &
+                             "fatal sea-ice velocity).  Set [vcoord] zfixed_closed_faces = true "// &
+                             "for a realistic bathymetry")
+         return
+      end if
 
       call fail("[vcoord] zfixed_closed_faces = false is refused with "// &
                 "vcoord_type='z_fixed' over a stepped bed: "// &
