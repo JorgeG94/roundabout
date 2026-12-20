@@ -21,10 +21,11 @@
 !!     the CO2 flux, the source runs once per interval with the gas exchange on both thermo paths, knobs reach the
 !!     slot, refusals. Restart: `tests/test_ocean_restart_engine.F90`, cases `wl_gasex*`.
 module test_wombatlite_gasex
+   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use pic_logger, only: global_logger
-   use rdb_constants, only: wp, H_VANISHED
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_NO3, &
                                    WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, &
@@ -50,6 +51,7 @@ module test_wombatlite_gasex
                                engine_step_finalize, engine_exit_data, engine_teardown
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
 #endif
    implicit none
    private
@@ -661,7 +663,9 @@ contains
       pa = 0.9885_wp
       awo = 0.0_wp
       awop = 0.0_wp
+      !$acc data copyin(u2, ow, pa) copy(awo, awop)
       call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, DT/(0.0_wp + DT), u2, ow, pa, awo, awop)
+      !$acc end data
       call check(error, all(awo == ow*u2) .and. all(awop == ow*u2*pa), "ratio 1: the means are the direct values, bitwise")
       if (allocated(error)) return
       ! ratio 4, constant
@@ -670,10 +674,13 @@ contains
       tacc = 0.0_wp
       do n_ = 1, N
          w = DT/(tacc + DT)
+         !$acc data copyin(u2, ow, pa) copy(awo, awop)
          call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, w, u2, ow, pa, awo, awop)
+         !$acc end data
          tacc = tacc + DT
       end do
-     call check(error, all(awo == ow*u2) .and. all(awop == ow*u2*pa), "ratio 4, constant inputs: the mean is the constant, bitwise")
+      call check(error, all(awo == ow*u2) .and. all(awop == ow*u2*pa), &
+                 "ratio 4, constant inputs: the mean is the constant, bitwise")
       if (allocated(error)) return
       ! ratio 4, varying
       wnd = [4.0_wp, 9.0_wp, 12.0_wp, 6.0_wp]
@@ -690,23 +697,31 @@ contains
          ow = 1.0_wp - ice(n_)
          pa = pr(n_)
          w = DT/(tacc + DT)
+         !$acc data copyin(u2, ow, pa) copy(awo, awop)
          call wl_gasex_accumulate_impl(NX, NY, 1, NX, 1, NY, w, u2, ow, pa, awo, awop)
+         !$acc end data
          tacc = tacc + DT
          sd = 0.0_wp
          so = 0.0_wp
          kc = 0.0_wp
          ko = 0.0_wp
+         !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, u2, ow, pa, hbl) copy(sd, so, kc, ko, cap)
          call wl_gasex_flux_impl(NX, NY, 1, 1, 1, 1, 1, DT, RHO0, 1.2e-3_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                                  no3, dic, alk, o2, u2, ow, pa, hbl, sd, so, kc, ko, cap)
+         !$acc end data
          fsum_c = fsum_c + sd(1, 1)
          fsum_o = fsum_o + so(1, 1)
          fmax = max(fmax, abs(sd(1, 1)), abs(so(1, 1)))
       end do
+      !$acc data copyin(awo, awop) copy(eu, eo, ep)
       call wl_gasex_effective_impl(NX, NY, 1, 1, 1, 1, awo, awop, eu, eo, ep)
+      !$acc end data
       sd = 0.0_wp
       so = 0.0_wp
+      !$acc data copyin(h, zw, t, s, no3, dic, alk, o2, ktop, eu, eo, ep, hbl) copy(sd, so, kc, ko, cap)
       call wl_gasex_flux_impl(NX, NY, 1, 1, 1, 1, 1, DT, RHO0, 1.2e-3_wp, 0.21_wp, .false., SIL_SURF, h, ktop, zw, t, s, &
                               no3, dic, alk, o2, eu, eo, ep, hbl, sd, so, kc, ko, cap)
+      !$acc end data
       call check(error, abs(sd(1, 1) - fsum_c/real(N, wp)) <= 1.0e-12_wp*fmax, "the CO2 flux of the mean inputs is the mean flux")
       if (allocated(error)) return
       call check(error, abs(so(1, 1) - fsum_o/real(N, wp)) <= 1.0e-12_wp*fmax, "the O2 flux of the mean inputs is the mean flux")
@@ -714,7 +729,9 @@ contains
       ! a window with no open-water wind: patm falls back to 1, zero flux
       awo = 0.0_wp
       awop = 0.0_wp
+      !$acc data copyin(awo, awop) copy(eu, eo, ep)
       call wl_gasex_effective_impl(NX, NY, 1, 1, 1, 1, awo, awop, eu, eo, ep)
+      !$acc end data
       call check(error, eu(1, 1) == 0.0_wp .and. eo(1, 1) == 1.0_wp .and. ep(1, 1) == 1.0_wp, "empty window: no wind, patm = 1")
    end subroutine test_interval_mean
 
@@ -1081,7 +1098,7 @@ contains
       type(atm_state_t) :: atm
       type(bulk_forcing_t) :: bulk
 #endif
-      integer(kind=8) :: b0, b1, n2
+      integer(int64) :: b0, b1, n2, wpb
 
       call grid%init(4, 3, 2, 1.0_wp, 1.0_wp)
       ms%nz_ml = 3
@@ -1103,24 +1120,29 @@ contains
       wl%wind_const = 6.0_wp
       call wl%alloc(grid, 3)
       b1 = wl%bytes()
-      n2 = int(grid%nx_total*grid%ny_total, 8)
+      n2 = int(grid%nx_total, int64)*int(grid%ny_total, int64)
+      wpb = int(storage_size(1.0_wp)/8, int64)
       call check(error, allocated(wl%stf_dic) .and. allocated(wl%kw_o2) .and. allocated(wl%gx_patm), &
                  "gas fields exist with gas exchange on")
       if (allocated(error)) return
-      call check(error, b1 - b0 == 8_8*10_8*n2, "bytes() must count the ten 2-D gas fields")
+      call check(error, b1 - b0 == wpb*10_int64*n2, "bytes() must count the ten 2-D gas fields")
       if (allocated(error)) return
       call check(error, all(wl%gx_u10sq == 36.0_wp) .and. all(wl%gx_openw == 1.0_wp) .and. all(wl%gx_patm == 1.0_wp), &
                  "constant-wind defaults: u10^2 = wind_const^2, open water, 1 atm")
       if (allocated(error)) return
+      ! The accumulate kernel runs on the device copies: map the slot, read the means back, unmap.
+      call wl%enter_data()
       call ocean_wombatlite_gas_accumulate(grid, wl, 600.0_wp)
       call ocean_wombatlite_gas_accumulate(grid, wl, 600.0_wp)
+      !$acc update self(wl%gx_acc_wo, wl%gx_acc_wop)
+      call wl%exit_data()
       call check(error, wl%gx_n_acc == 2.0_wp .and. wl%gx_t_acc == 1200.0_wp, "two steps folded into the window")
       if (allocated(error)) return
       call check(error, wl%gx_acc_wo(3, 3) == 36.0_wp .and. wl%gx_acc_wop(3, 3) == 36.0_wp .and. &
                  wl%gx_acc_wo(1, 1) == 0.0_wp, "the constant-wind window mean is the constant (owned cells only)")
       if (allocated(error)) return
       call wl%destroy()
-      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%stf_dic) .and. .not. wl%gas_exchange, &
+      call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%stf_dic) .and. .not. wl%gas_exchange, &
                  "destroy releases the gas fields and resets the knobs")
    end subroutine test_slot_off
 
@@ -1388,65 +1410,72 @@ contains
    end subroutine test_knob_plumbing
 
    subroutine test_refusals(error)
-      !! `gas_exchange` is refused without `sources`, without a wind (no bulk forcing and no `wind_const`), and the
-      !! test-only `wind_const` is refused with sea ice; the plain case is accepted.
+      !! Every refusal of the gas exchange (`wombatlite_validate`) fires on its own trigger and names its reason in
+      !! the error ring: no `sources`, no wind (no bulk forcing and no `wind_const`), `xco2` / `xo2` outside [0, 1],
+      !! `pa_per_atm <= 0`, and the test-only `wind_const` with sea ice or with the bulk forcing. The plain case (a
+      !! constant wind, no bulk forcing, no ice) is accepted.
       type(error_type), allocatable, intent(out) :: error
-      type(config_t) :: cfg
-      integer :: ierr
+      type(config_t) :: base, cfg
+      integer, parameter :: NCASE = 10
+      character(len=*), parameter :: REASON(NCASE) = [character(len=64) :: &
+                                                      "gas_exchange = true requires sources = true", &
+                                                      "gas_exchange = true needs a wind", &
+                                                      "xco2 is a mole fraction", &
+                                                      "xco2 is a mole fraction", &
+                                                      "xo2 is a mole fraction", &
+                                                      "xo2 is a mole fraction", &
+                                                      "pa_per_atm (Pa per atmosphere) must be > 0", &
+                                                      "pa_per_atm (Pa per atmosphere) must be > 0", &
+                                                      "wind_const (test only) is refused", &
+                                                      "wind_const (test only) is refused"]
+      integer :: ierr, n, ic
+      logical :: found
 
-      call read_config_from_toml_string(gas_nml(1, .true., ""), cfg, ierr=ierr)
+      call read_config_from_toml_string(gas_nml(1, .true., ""), base, ierr=ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "baseline config must read")
       if (allocated(error)) return
-      call validate_config(cfg, ierr)
+      call validate_config(base, ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "baseline config must validate")
       if (allocated(error)) return
 
-      cfg%ocean%wombatlite%wind_const = -1.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "gas exchange with no wind source must be refused")
-      if (allocated(error)) return
-
-      cfg%ocean%wombatlite%wind_const = 9.0_wp
-      cfg%ocean%wombatlite%sources = .false.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "gas exchange without sources must be refused")
-      if (allocated(error)) return
-
-      cfg%ocean%wombatlite%sources = .true.
-      cfg%ocean%wombatlite%xco2 = -1.0e-6_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a negative xco2 must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%xco2 = 1.5_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "an xco2 above 1 must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%xco2 = 284.3e-6_wp
-      cfg%ocean%wombatlite%xo2 = 1.2_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "an xo2 above 1 must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%xo2 = -0.1_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a negative xo2 must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%xo2 = 0.21_wp
-      cfg%ocean%wombatlite%pa_per_atm = 0.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "pa_per_atm = 0 must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%pa_per_atm = -101325.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a negative pa_per_atm must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%pa_per_atm = 101325.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr, OCEAN_STATUS_OK, "the repaired config validates again")
-      if (allocated(error)) return
-
-      cfg%ocean%ice%enable = .true.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "wind_const with sea ice must be refused")
+      do ic = 1, NCASE
+         cfg = base
+         select case (ic)
+         case (1)
+            cfg%ocean%wombatlite%sources = .false.
+         case (2)
+            cfg%ocean%wombatlite%wind_const = -1.0_wp
+         case (3)
+            cfg%ocean%wombatlite%xco2 = -1.0e-6_wp
+         case (4)
+            cfg%ocean%wombatlite%xco2 = 1.5_wp
+         case (5)
+            cfg%ocean%wombatlite%xo2 = 1.2_wp
+         case (6)
+            cfg%ocean%wombatlite%xo2 = -0.1_wp
+         case (7)
+            cfg%ocean%wombatlite%pa_per_atm = 0.0_wp
+         case (8)
+            cfg%ocean%wombatlite%pa_per_atm = -101325.0_wp
+         case (9)
+            cfg%ocean%ice%enable = .true.
+         case (10)
+            cfg%ocean%bulk_flux%enable = .true.
+         end select
+         call error_ring_clear()
+         call validate_config(cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "must be refused: "//trim(REASON(ic)))
+         if (allocated(error)) return
+         found = .false.
+         do n = 0, error_ring_count() - 1
+            if (index(error_ring_get(n), "[ocean.wombatlite]") > 0 .and. &
+                index(error_ring_get(n), trim(REASON(ic))) > 0) then
+               found = .true.
+            end if
+         end do
+         call check(error, found, "the refusal must name its reason: "//trim(REASON(ic)))
+         if (allocated(error)) return
+      end do
    end subroutine test_refusals
 #endif
 

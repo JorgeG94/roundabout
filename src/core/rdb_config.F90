@@ -986,9 +986,10 @@ module rdb_config
       !! WOMBAT-lite ocean biogeochemistry (Buchanan et al., 2025): the 13 prognostic tracers
       !! `no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl` (mol kg-1). They are
       !! registered, seeded, transported, checkpointed and output; with `sources` the light and
-      !! ecosystem source-minus-sink step acts on them (air-sea CO2 / O2 exchange with `gas_exchange`;
-      !! with `sinking` detritus, detrital iron and CaCO3 sink into the sediment pools, which
-      !! remineralise into the bottom water and are partly buried; no other external inputs yet).
+      !! ecosystem source-minus-sink step acts on them. `sinking` adds the sinking of detritus,
+      !! detrital iron and CaCO3 into the sediment pools, which remineralise into the bottom water
+      !! and are partly buried; `gas_exchange` adds the air-sea CO2 / O2 exchange (no other external
+      !! inputs yet).
       logical :: enable = .false.
          !! Register the 13 WOMBAT-lite tracers as passive tracers. Default off => nothing is
          !! registered or allocated => every existing input is bit-identical.

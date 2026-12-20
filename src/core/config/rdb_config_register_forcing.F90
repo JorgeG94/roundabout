@@ -1046,7 +1046,8 @@ contains
    end subroutine register_ocean_tracers
 
    module subroutine register_ocean_wombatlite(cfg, schema)
-      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package, its source step and the sinking, sediment and burial.
+      !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package, its source step, the sinking, sediment and burial,
+      !! and the air-sea gas exchange.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -1078,7 +1079,7 @@ contains
                              "Air-sea CO2 (into dic) and O2 (into o2) exchange: Wanninkhof (1992) piston velocity, "// &
                              "Wanninkhof (2014) Schmidt numbers, Garcia & Gordon (1992) O2 solubility, the carbonate "// &
                              "solve of the surface layer for CO2. Needs sources and the bulk forcing (wind, ice, "// &
-                             "sea-level pressure)"))
+                             "sea-level pressure) unless the test-only wind_const >= 0"))
       pr => cfg%ocean%wombatlite%xco2
       call g%add(nml_real("xco2", pr, "Atmospheric CO2 mole fraction (constant; gas_exchange)", &
                           units="mol mol-1", min=0.0_wp, max=1.0_wp))
@@ -1093,7 +1094,8 @@ contains
       pr => cfg%ocean%wombatlite%wind_const
       call g%add(nml_real("wind_const", pr, &
                           "TEST ONLY: constant 10 m wind speed for gas_exchange without bulk forcing; "// &
-                          "negative = off (wind from the bulk forcing)", units="m s-1"))
+                          "negative = off (wind from the bulk forcing); refused with the bulk forcing or sea ice", &
+                          units="m s-1"))
       pl => cfg%ocean%wombatlite%do_burial
       call g%add(nml_logical("do_burial", pl, "Permanently bury part of what reaches the sediment (Dunne et al. 2007)"))
       pl => cfg%ocean%wombatlite%do_benthic_denitrification
