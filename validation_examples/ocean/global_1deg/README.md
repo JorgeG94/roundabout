@@ -1092,7 +1092,8 @@ the atmosphere-driven fluxes of its dynamic steps (the "Surface flux at `dt_ther
 evaluated per 1800 s step, and a step that straddles the 3-hourly radiation interval edge takes
 its flux from both records, so the energy of every radiation interval is still delivered exactly.
 
-First measured: a 30-day run on one V100 with the SYNTHETIC runoff files of Sec. 8 --
+First measured (partial-step faces open; `zfixed_closed_faces` was turned on afterwards, #408):
+a 30-day run on one V100 with the SYNTHETIC runoff files of Sec. 8 --
 finite, budgets at round-off, about 8 minutes (taken at `dt_therm_ratio = 2`, before the
 shortwave window could straddle the radiation interval).
 
@@ -1102,7 +1103,8 @@ Run and reported by the `rdb-dynamo` session, 2026-12-13, on one GH200, at `beta
 `6d6b2ce27` (which carries the bed-shortwave fix, `[ocean.thermo] sw_bed_absorb_minthick`
 at its 1 m default; see below).
 
-**Configuration.** This input: EPBL + kappa-shear, `dt_fixed = 1800`, `dt_therm_ratio = 4`,
+**Configuration.** This input as it was at the commit below, with the partial-step faces open
+(`zfixed_closed_faces` was turned on afterwards, #408): EPBL + kappa-shear, `dt_fixed = 1800`, `dt_therm_ratio = 4`,
 `diabatic_first = false`, `freshwater = "mass"` with the ice load. Repeat-year forcing,
 JRA55-do RYF 1991 from the ESGF source of Sec. 8.1, with real liquid and frozen runoff
 (the calving south of the grid folded in by the workaround of Sec. 8.1). Weak sea-surface
