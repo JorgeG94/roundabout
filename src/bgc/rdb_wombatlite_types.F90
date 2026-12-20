@@ -190,7 +190,8 @@ module rdb_wombatlite_types
       real(wp) :: wdetbio
          !! Detritus sinking speed per (mmol C m-3)**0.21 of surface phytoplankton above `phybiot` (m s-1).
       real(wp) :: wdetmax
-         !! Terminal detritus sinking speed reached at 5000 m (m s-1).
+         !! Detritus sinking speed reached at 5000 m of depth (m s-1). Not a cap: the linear pull toward it
+         !! continues below 5000 m, so deeper layers sink faster than `wdetmax` (as the reference).
       real(wp) :: wcaco3
          !! CaCO3 sinking speed per surface phytoplankton as `wdetbio` is for detritus (m s-1): CaCO3 sinks at
          !! the detritus speed times `wcaco3/wdetbio`.
@@ -266,7 +267,8 @@ module rdb_wombatlite_types
          !! Visible PAR entering the ocean (W m-2) of this call: `SW_VIS_FRAC * sw_net`, 0 when the
          !! model has no shortwave component (dark).
       real(wp), allocatable :: hbl(:, :)
-         !! Boundary-layer depth (m) of this call: the EPBL depth, else the KPP depth, else 0.
+         !! Boundary-layer depth (m) of this call: the EPBL depth, else the KPP depth (`sources` without
+         !! either is refused at configure).
       real(wp), allocatable :: wsink(:, :, :)
          !! Detritus (= detrital iron) sinking speed of each live layer (m s-1, positive down), set by the
          !! source step; CaCO3 sinks at `wsink * wcaco3/wdetbio`. Sinking only.

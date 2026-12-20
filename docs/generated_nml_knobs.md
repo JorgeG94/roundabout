@@ -869,7 +869,7 @@ Prognostic-tracer registry switches.
 
 ### [ocean.wombatlite]
 
-WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem source step.
+WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step and the particle sinking with the sediment pools and burial (no gas exchange or external inputs yet).
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
