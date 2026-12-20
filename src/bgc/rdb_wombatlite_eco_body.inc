@@ -277,20 +277,21 @@
 
 #ifdef WL_ECO_DIAG
          ! ---- diagnostics of this sub-step (the rates the tendencies below use)
-         dgc(WL_DG_PHY_MU) = mu
-         dgc(WL_DG_PHY_LPAR) = lpar
-         dgc(WL_DG_PHY_LNIT) = lnit
-         dgc(WL_DG_PHY_LFER) = lfer
-         dgc(WL_DG_PHYGROW) = phygrow
-         dgc(WL_DG_PHYMORL) = phymorl
-         dgc(WL_DG_PCHL_MU) = pchl_mu
-         dgc(WL_DG_ZOOEPS) = 0.0_wp
-         if (graz_on) dgc(WL_DG_ZOOEPS) = xzoo/(zv1 + zv2)
-         dgc(WL_DG_ZOOGRAZPHY) = grazphy
-         dgc(WL_DG_ZOOGRAZDET) = grazdet
-         dgc(WL_DG_PIC2POC) = pic2poc
-         dgc(WL_DG_NPP3D) = dgc(WL_DG_NPP3D) + d*phygrow
-         dgc(WL_DG_ZSP3D) = dgc(WL_DG_ZSP3D) + d*p%zooCingest*p%zooCassim*(grazphy + grazdet)
+         dgc(WLD_PHY_MU) = mu
+         dgc(WLD_PHY_LPAR) = lpar
+         dgc(WLD_PHY_LNIT) = lnit
+         dgc(WLD_PHY_LFER) = lfer
+         dgc(WLD_PHYGROW) = phygrow
+         dgc(WLD_PHYMORL) = phymorl
+         dgc(WLD_PCHL_MU) = pchl_mu
+         dgc(WLD_ZOOEPS) = 0.0_wp
+         if (graz_on) dgc(WLD_ZOOEPS) = xzoo/(zv1 + zv2)
+         dgc(WLD_ZOOGRAZPHY) = grazphy
+         dgc(WLD_ZOOGRAZDET) = grazdet
+         dgc(WLD_PIC2POC) = pic2poc
+         dgc(WLD_NPP3D) = dgc(WLD_NPP3D) + d*phygrow
+         ! The reference's own formula (OM3 parity): equal to `assiphy + assidet` up to rounding.
+         dgc(WLD_ZSP3D) = dgc(WLD_ZSP3D) + d*p%zooCingest*p%zooCassim*(grazphy + grazdet)
 #endif
 
          ! ---- tendencies, pool by pool in the fixed order
@@ -302,7 +303,7 @@
          x(WL_PHY) = z2 + z1/(1.0_wp + d*k_loss)
          phymorq = k_loss*x(WL_PHY)
 #ifdef WL_ECO_DIAG
-         dgc(WL_DG_PHYMORQ) = phymorq
+         dgc(WLD_PHYMORQ) = phymorq
 #endif
          x(WL_PCHL) = x(WL_PCHL) + d*(pchl_mu - phymorl*phy_chlc - phymorq*phy_chlc - grazphy*phy_chlc)
          nfix_dt = nfix_dt + d*nitrfix
@@ -325,7 +326,7 @@
          x(WL_DET) = z2 + z1/(1.0_wp + d*k_loss)
          detremi = k_loss*x(WL_DET)
 #ifdef WL_ECO_DIAG
-         dgc(WL_DG_DETREMI) = detremi
+         dgc(WLD_DETREMI) = detremi
 #endif
 
          x(WL_NO3) = x(WL_NO3) + d*16.0_wp/122.0_wp*(detremi + zoomorl + excrphy + excrdet + phymorl - phygrow)
@@ -338,10 +339,10 @@
          fecoag = k_coag*x(WL_FE) - coag_off
          dfeupt = k_dfeupt*x(WL_FE)
 #ifdef WL_ECO_DIAG
-         dgc(WL_DG_PHY_DFEUPT) = dfeupt
-         dgc(WL_DG_FESOURCES) = dgc(WL_DG_FESOURCES) + d*(detremi*det_fe2c + zoomorl*zoo_fe2c + excrphyfe &
+         dgc(WLD_PHY_DFEUPT) = dfeupt
+         dgc(WLD_FESOURCES) = dgc(WLD_FESOURCES) + d*(detremi*det_fe2c + zoomorl*zoo_fe2c + excrphyfe &
                                                           + excrdetfe + phymorl*phy_fe2c)
-         dgc(WL_DG_FESINKS) = dgc(WL_DG_FESINKS) + d*(dfeupt + fescaven + fecoag)
+         dgc(WLD_FESINKS) = dgc(WLD_FESINKS) + d*(dfeupt + fescaven + fecoag)
 #endif
 
          x(WL_PHYFE) = x(WL_PHYFE) + d*(dfeupt - phymorl*phy_fe2c - phymorq*phy_fe2c - grazphy*phy_fe2c)
@@ -366,10 +367,10 @@
       end do
 #ifdef WL_ECO_DIAG
       ! The sub-step sums of the reference, as a mean rate over the call.
-      dgc(WL_DG_NPP3D) = dgc(WL_DG_NPP3D)/(real(nsub, wp)*d)
-      dgc(WL_DG_ZSP3D) = dgc(WL_DG_ZSP3D)/(real(nsub, wp)*d)
-      dgc(WL_DG_FESOURCES) = dgc(WL_DG_FESOURCES)/(real(nsub, wp)*d)
-      dgc(WL_DG_FESINKS) = dgc(WL_DG_FESINKS)/(real(nsub, wp)*d)
+      dgc(WLD_NPP3D) = dgc(WLD_NPP3D)/(real(nsub, wp)*d)
+      dgc(WLD_ZSP3D) = dgc(WLD_ZSP3D)/(real(nsub, wp)*d)
+      dgc(WLD_FESOURCES) = dgc(WLD_FESOURCES)/(real(nsub, wp)*d)
+      dgc(WLD_FESINKS) = dgc(WLD_FESINKS)/(real(nsub, wp)*d)
 #endif
    end subroutine WL_ECO_CELL_NAME
 
@@ -452,24 +453,24 @@
             fe(i, j, k) = xc(WL_FE)
             pchl(i, j, k) = xc(WL_PCHL)
 #ifdef WL_ECO_DIAG
-            if (dgm%npp3d > 0) dg(i, j, k, dgm%npp3d) = dgc(WL_DG_NPP3D)
-            if (dgm%zsp3d > 0) dg(i, j, k, dgm%zsp3d) = dgc(WL_DG_ZSP3D)
-            if (dgm%phy_mu > 0) dg(i, j, k, dgm%phy_mu) = dgc(WL_DG_PHY_MU)
-            if (dgm%pchl_mu > 0) dg(i, j, k, dgm%pchl_mu) = dgc(WL_DG_PCHL_MU)
-            if (dgm%phygrow > 0) dg(i, j, k, dgm%phygrow) = dgc(WL_DG_PHYGROW)
-            if (dgm%phymorl > 0) dg(i, j, k, dgm%phymorl) = dgc(WL_DG_PHYMORL)
-            if (dgm%phymorq > 0) dg(i, j, k, dgm%phymorq) = dgc(WL_DG_PHYMORQ)
-            if (dgm%phy_lpar > 0) dg(i, j, k, dgm%phy_lpar) = dgc(WL_DG_PHY_LPAR)
-            if (dgm%phy_lnit > 0) dg(i, j, k, dgm%phy_lnit) = dgc(WL_DG_PHY_LNIT)
-            if (dgm%phy_lfer > 0) dg(i, j, k, dgm%phy_lfer) = dgc(WL_DG_PHY_LFER)
-            if (dgm%phy_dfeupt > 0) dg(i, j, k, dgm%phy_dfeupt) = dgc(WL_DG_PHY_DFEUPT)
-            if (dgm%zooeps > 0) dg(i, j, k, dgm%zooeps) = dgc(WL_DG_ZOOEPS)
-            if (dgm%zoograzphy > 0) dg(i, j, k, dgm%zoograzphy) = dgc(WL_DG_ZOOGRAZPHY)
-            if (dgm%zoograzdet > 0) dg(i, j, k, dgm%zoograzdet) = dgc(WL_DG_ZOOGRAZDET)
-            if (dgm%detremi > 0) dg(i, j, k, dgm%detremi) = dgc(WL_DG_DETREMI)
-            if (dgm%pic2poc > 0) dg(i, j, k, dgm%pic2poc) = dgc(WL_DG_PIC2POC)
-            if (dgm%fesources > 0) dg(i, j, k, dgm%fesources) = dgc(WL_DG_FESOURCES)
-            if (dgm%fesinks > 0) dg(i, j, k, dgm%fesinks) = dgc(WL_DG_FESINKS)
+            if (dgm%npp3d > 0) dg(i, j, k, dgm%npp3d) = dgc(WLD_NPP3D)
+            if (dgm%zsp3d > 0) dg(i, j, k, dgm%zsp3d) = dgc(WLD_ZSP3D)
+            if (dgm%phy_mu > 0) dg(i, j, k, dgm%phy_mu) = dgc(WLD_PHY_MU)
+            if (dgm%pchl_mu > 0) dg(i, j, k, dgm%pchl_mu) = dgc(WLD_PCHL_MU)
+            if (dgm%phygrow > 0) dg(i, j, k, dgm%phygrow) = dgc(WLD_PHYGROW)
+            if (dgm%phymorl > 0) dg(i, j, k, dgm%phymorl) = dgc(WLD_PHYMORL)
+            if (dgm%phymorq > 0) dg(i, j, k, dgm%phymorq) = dgc(WLD_PHYMORQ)
+            if (dgm%phy_lpar > 0) dg(i, j, k, dgm%phy_lpar) = dgc(WLD_PHY_LPAR)
+            if (dgm%phy_lnit > 0) dg(i, j, k, dgm%phy_lnit) = dgc(WLD_PHY_LNIT)
+            if (dgm%phy_lfer > 0) dg(i, j, k, dgm%phy_lfer) = dgc(WLD_PHY_LFER)
+            if (dgm%phy_dfeupt > 0) dg(i, j, k, dgm%phy_dfeupt) = dgc(WLD_PHY_DFEUPT)
+            if (dgm%zooeps > 0) dg(i, j, k, dgm%zooeps) = dgc(WLD_ZOOEPS)
+            if (dgm%zoograzphy > 0) dg(i, j, k, dgm%zoograzphy) = dgc(WLD_ZOOGRAZPHY)
+            if (dgm%zoograzdet > 0) dg(i, j, k, dgm%zoograzdet) = dgc(WLD_ZOOGRAZDET)
+            if (dgm%detremi > 0) dg(i, j, k, dgm%detremi) = dgc(WLD_DETREMI)
+            if (dgm%pic2poc > 0) dg(i, j, k, dgm%pic2poc) = dgc(WLD_PIC2POC)
+            if (dgm%fesources > 0) dg(i, j, k, dgm%fesources) = dgc(WLD_FESOURCES)
+            if (dgm%fesinks > 0) dg(i, j, k, dgm%fesinks) = dgc(WLD_FESINKS)
 #endif
          end if
       end do

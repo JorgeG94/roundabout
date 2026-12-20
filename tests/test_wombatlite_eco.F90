@@ -957,8 +957,8 @@ contains
       if (allocated(error)) return
       wpb = int(storage_size(1.0_wp)/8, int64)
       n2 = int(grid%nx_total, int64)*int(grid%ny_total, int64)
-      call check(error, b_on == wpb*(9_int64*n2*3_int64 + 3_int64*n2), &
-                 "bytes() must count the work fields and the one-slot diagnostics slab")
+      call check(error, b_on == wpb*(8_int64*n2*3_int64 + 3_int64*n2), &
+                 "bytes() must count the work fields (no diagnostics slab when no rate is requested)")
       if (allocated(error)) return
       call wl%destroy()
       call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%zw), "destroy must release the work fields")

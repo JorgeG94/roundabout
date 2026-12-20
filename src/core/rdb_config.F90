@@ -1124,9 +1124,11 @@ module rdb_config
       real(wp) :: ic_uniform_caco3 = 0.0_wp
          !! Uniform initial calcium carbonate (mol kg-1) for `ic_source = "uniform"`.
       real(wp) :: ic_uniform_dic = 0.0_wp
-         !! Uniform initial dissolved inorganic carbon (mol kg-1) for `ic_source = "uniform"`.
+         !! Uniform initial dissolved inorganic carbon (mol kg-1) for `ic_source = "uniform"`. Must be > 0 with
+         !! `sources = true` (refused at configure: the carbonate solve fails on a zero or negative DIC).
       real(wp) :: ic_uniform_alk = 0.0_wp
-         !! Uniform initial alkalinity (mol kg-1) for `ic_source = "uniform"`.
+         !! Uniform initial alkalinity (mol kg-1) for `ic_source = "uniform"`. Must be > 0 with `sources = true`
+         !! (refused at configure: the carbonate solve fails on a zero or negative alkalinity).
       real(wp) :: ic_uniform_fe = 0.0_wp
          !! Uniform initial dissolved iron (mol kg-1) for `ic_source = "uniform"`.
       real(wp) :: ic_uniform_pchl = 0.0_wp

@@ -921,8 +921,8 @@ WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the 
 | `ic_uniform_det` | `0.0` | mol kg-1 | Uniform initial detrital carbon (ic_source = uniform) |
 | `ic_uniform_detfe` | `0.0` | mol kg-1 | Uniform initial detrital iron (ic_source = uniform) |
 | `ic_uniform_caco3` | `0.0` | mol kg-1 | Uniform initial calcium carbonate (ic_source = uniform) |
-| `ic_uniform_dic` | `0.0` | mol kg-1 | Uniform initial dissolved inorganic carbon (ic_source = uniform) |
-| `ic_uniform_alk` | `0.0` | mol kg-1 | Uniform initial alkalinity (ic_source = uniform) |
+| `ic_uniform_dic` | `0.0` | mol kg-1 | Uniform initial dissolved inorganic carbon (ic_source = uniform; must be > 0 with sources = true) |
+| `ic_uniform_alk` | `0.0` | mol kg-1 | Uniform initial alkalinity (ic_source = uniform; must be > 0 with sources = true) |
 | `ic_uniform_fe` | `0.0` | mol kg-1 | Uniform initial dissolved iron (ic_source = uniform) |
 | `ic_uniform_pchl` | `0.0` | mol kg-1 | Uniform initial phytoplankton chlorophyll (ic_source = uniform) |
 

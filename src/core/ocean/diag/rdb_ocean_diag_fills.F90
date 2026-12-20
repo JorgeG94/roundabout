@@ -478,43 +478,46 @@ contains
                call fill_zero_impl(buf)
                return
             end if
-            call fill_wl_slab_impl(state%multilayer%h_layer, state%wombatlite%dg, &
+            call fill_wl_slab_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                                   size(state%multilayer%h_layer, 3), size(state%wombatlite%dg, 4), size(buf, 1), &
+                                   size(buf, 2), size(buf, 3), state%multilayer%h_layer, state%wombatlite%dg, &
                                    state%wombatlite%dg_slot(WL_DIAG_SLAB(idx)), buf)
             return
          end if
-         select case (trim(WL_DIAG_NAME(idx)))
-         case ("htotal")
+         select case (idx)
+         case (WLD_HTOTAL)
             call fill_wl_field3(state, state%wombatlite%htotal, 1.0_wp, buf)
-         case ("omega_cal")
+         case (WLD_OMEGA_CAL)
             call fill_wl_field3(state, state%wombatlite%omega_c, 1.0_wp, buf)
-         case ("omega_ara")
+         case (WLD_OMEGA_ARA)
             call fill_wl_field3(state, state%wombatlite%omega_a, 1.0_wp, buf)
-         case ("radbio")
+         case (WLD_RADBIO)
             call fill_wl_field3(state, state%wombatlite%radbio, 1.0_wp, buf)
-         case ("det_vmove")
+         case (WLD_DET_VMOVE)
             call fill_wl_field3(state, state%wombatlite%wsink, 1.0_wp, buf)
-         case ("caco3_vmove")
+         case (WLD_CACO3_VMOVE)
             call fill_wl_field3(state, state%wombatlite%wsink, state%wombatlite%p%wcaco3/state%wombatlite%p%wdetbio, buf)
-         case ("pco2")
+         case (WLD_PCO2)
             call fill_wl_field2(state, state%wombatlite%pco2_s, qnan, buf)
-         case ("dic_stf")
+         case (WLD_DIC_STF)
             ! OM3's `dic` surface flux: the gas flux plus what the framework adds to `stf` (the runoff
             ! load and the virtual flux), which the port holds as the load flux `ld_dic`.
             call fill_wl_field2(state, state%wombatlite%stf_dic, qnan, buf)
             if (allocated(state%wombatlite%ld_dic) .and. allocated(state%wombatlite%stf_dic)) then
-               call fill_wl_add2_impl(state%wombatlite%ld_dic, buf)
+               call fill_wl_add2_impl(size(state%wombatlite%ld_dic, 1), size(state%wombatlite%ld_dic, 2), &
+                                      size(buf, 1), size(buf, 2), size(buf, 3), state%wombatlite%ld_dic, buf)
             end if
-         case ("o2_stf")
+         case (WLD_O2_STF)
             call fill_wl_field2(state, state%wombatlite%stf_o2, qnan, buf)
-         case ("dic_csurf")
+         case (WLD_DIC_CSURF)
             call fill_wl_field2(state, state%wombatlite%csurf_s, qnan, buf)
-         case ("zeuphot")
+         case (WLD_ZEUPHOT)
             call fill_wl_field2(state, state%wombatlite%zeuphot, qnan, buf)
-         case ("det_sediment")
+         case (WLD_DET_SEDIMENT)
             call fill_wl_field2(state, state%wombatlite%det_sediment, qnan, buf)
-         case ("detfe_sediment")
+         case (WLD_DETFE_SEDIMENT)
             call fill_wl_field2(state, state%wombatlite%detfe_sediment, qnan, buf)
-         case ("caco3_sediment")
+         case (WLD_CACO3_SEDIMENT)
             call fill_wl_field2(state, state%wombatlite%caco3_sediment, qnan, buf)
          case default
             call fill_zero_impl(buf)
@@ -532,7 +535,9 @@ contains
          call fill_zero_impl(buf)
          return
       end if
-      call fill_wl_field3_impl(state%multilayer%h_layer, field, factor, buf)
+      call fill_wl_field3_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
+                               size(state%multilayer%h_layer, 3), size(buf, 1), size(buf, 2), size(buf, 3), &
+                               state%multilayer%h_layer, field, factor, buf)
    end subroutine fill_wl_field3
 
    subroutine fill_wl_field2(state, field, qnan, buf)
@@ -546,24 +551,24 @@ contains
          return
       end if
       call fill_wl_field2_impl(size(state%multilayer%h_layer, 1), size(state%multilayer%h_layer, 2), &
-                               state%multilayer%nz_ml, state%multilayer%h_layer, state%multilayer%k_top, &
-                               field, qnan, buf)
+                               state%multilayer%nz_ml, size(buf, 1), size(buf, 2), size(buf, 3), &
+                               state%multilayer%h_layer, state%multilayer%k_top, field, qnan, buf)
    end subroutine fill_wl_field2
 
-   pure subroutine fill_wl_slab_impl(h_layer, dg, slot, buf)
-      !! `buf = dg(:, :, :, slot)` on live layers, NaN elsewhere.
-      ! assumed-shape-ok: diag fill -- fires once per output frame (cadence-bounded).
-      real(wp), intent(in)    :: h_layer(:, :, :)
-      real(wp), intent(in)    :: dg(:, :, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      integer, intent(in)     :: slot
-      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      integer :: i, j, k, nx, ny, nz
+   pure subroutine fill_wl_slab_impl(nx, ny, nz, nslot, bx, by, bz, h_layer, dg, slot, buf)
+      !! `buf = dg(:, :, :, slot)` on live layers, NaN elsewhere (over the extents `buf` and the state share).
+      integer, intent(in) :: nx, ny, nz, nslot, bx, by, bz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: dg(nx, ny, nz, nslot)
+      integer, intent(in) :: slot
+      real(wp), intent(inout) :: buf(bx, by, bz)
+      integer :: i, j, k, mx, my, mz
       real(wp) :: qnan
-      nx = min(size(buf, 1), size(h_layer, 1), size(dg, 1))
-      ny = min(size(buf, 2), size(h_layer, 2), size(dg, 2))
-      nz = min(size(buf, 3), size(h_layer, 3), size(dg, 3))
+      mx = min(bx, nx)
+      my = min(by, ny)
+      mz = min(bz, nz)
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+      do concurrent(k=1:mz, j=1:my, i=1:mx)
          if (rdb_vl_is_live(h_layer(i, j, k))) then
             buf(i, j, k) = dg(i, j, k, slot)
          else
@@ -572,20 +577,20 @@ contains
       end do
    end subroutine fill_wl_slab_impl
 
-   pure subroutine fill_wl_field3_impl(h_layer, c, factor, buf)
-      !! `buf = factor c` on live layers, NaN elsewhere.
-      ! assumed-shape-ok: diag fill -- fires once per output frame (cadence-bounded).
-      real(wp), intent(in)    :: h_layer(:, :, :)
-      real(wp), intent(in)    :: c(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      real(wp), intent(in)    :: factor
-      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      integer :: i, j, k, nx, ny, nz
+   pure subroutine fill_wl_field3_impl(nx, ny, nz, bx, by, bz, h_layer, c, factor, buf)
+      !! `buf = factor c` on live layers, NaN elsewhere (over the extents `buf` and the state share).
+      integer, intent(in) :: nx, ny, nz, bx, by, bz
+      real(wp), intent(in) :: h_layer(nx, ny, nz)
+      real(wp), intent(in) :: c(nx, ny, nz)
+      real(wp), intent(in) :: factor
+      real(wp), intent(inout) :: buf(bx, by, bz)
+      integer :: i, j, k, mx, my, mz
       real(wp) :: qnan
-      nx = min(size(buf, 1), size(h_layer, 1), size(c, 1))
-      ny = min(size(buf, 2), size(h_layer, 2), size(c, 2))
-      nz = min(size(buf, 3), size(h_layer, 3), size(c, 3))
+      mx = min(bx, nx)
+      my = min(by, ny)
+      mz = min(bz, nz)
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
-      do concurrent(k=1:nz, j=1:ny, i=1:nx)
+      do concurrent(k=1:mz, j=1:my, i=1:mx)
          if (rdb_vl_is_live(h_layer(i, j, k))) then
             buf(i, j, k) = factor*c(i, j, k)
          else
@@ -594,31 +599,32 @@ contains
       end do
    end subroutine fill_wl_field3_impl
 
-   pure subroutine fill_wl_add2_impl(field, buf)
+   pure subroutine fill_wl_add2_impl(nx, ny, bx, by, bz, field, buf)
       !! `buf(i,j,1) += field(i,j)` (a NaN sentinel stays NaN).
-      real(wp), intent(in)    :: field(:, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      integer :: i, j, nxl, nyl
-      nxl = min(size(field, 1), size(buf, 1))
-      nyl = min(size(field, 2), size(buf, 2))
-      do concurrent(j=1:nyl, i=1:nxl)
+      integer, intent(in) :: nx, ny, bx, by, bz
+      real(wp), intent(in) :: field(nx, ny)
+      real(wp), intent(inout) :: buf(bx, by, bz)
+      integer :: i, j, mx, my
+      mx = min(bx, nx)
+      my = min(by, ny)
+      do concurrent(j=1:my, i=1:mx)
          buf(i, j, 1) = buf(i, j, 1) + field(i, j)
       end do
    end subroutine fill_wl_add2_impl
 
-   pure subroutine fill_wl_field2_impl(nx, ny, nz, h_layer, k_top, field, qnan, buf)
+   pure subroutine fill_wl_field2_impl(nx, ny, nz, bx, by, bz, h_layer, k_top, field, qnan, buf)
       !! `buf(i,j,1) = field(i,j)` where the column has live water at or below `k_top` (the first live layer, the
       !! surface-fill rule), the NaN sentinel where it has none.
-      integer, intent(in) :: nx, ny, nz
+      integer, intent(in) :: nx, ny, nz, bx, by, bz
       real(wp), intent(in) :: h_layer(nx, ny, nz)
       integer, intent(in) :: k_top(nx, ny)
       real(wp), intent(in) :: field(nx, ny)
       real(wp), intent(in) :: qnan
-      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill -- cadence-bounded
-      integer :: i, j, k, nxl, nyl
-      nxl = min(nx, size(buf, 1))
-      nyl = min(ny, size(buf, 2))
-      do concurrent(j=1:nyl, i=1:nxl) local(k)
+      real(wp), intent(inout) :: buf(bx, by, bz)
+      integer :: i, j, k, mx, my
+      mx = min(bx, nx)
+      my = min(by, ny)
+      do concurrent(j=1:my, i=1:mx) local(k)
          k = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          if (rdb_vl_is_live(h_layer(i, j, k))) then
             buf(i, j, 1) = field(i, j)
@@ -646,7 +652,7 @@ contains
          yes = .true.
       end select
       if (yes .and. WL_DIAG_SLAB(i) > 0) yes = state%wombatlite%dg_slot(WL_DIAG_SLAB(i)) > 0
-      if (yes .and. (trim(WL_DIAG_NAME(i)) == "pco2" .or. trim(WL_DIAG_NAME(i)) == "dic_csurf")) then
+      if (yes .and. (i == WLD_PCO2 .or. i == WLD_DIC_CSURF)) then
          yes = state%wombatlite%diag_surf
       end if
    end function wl_diag_available
@@ -881,69 +887,69 @@ contains
       procedure(diag_fill_proc), pointer, intent(out) :: fill
       fill => null()
       select case (i)
-      case (1)
+      case (WLD_NPP3D)
          fill => fill_wld_npp3d
-      case (2)
+      case (WLD_ZSP3D)
          fill => fill_wld_zsp3d
-      case (3)
+      case (WLD_PHY_MU)
          fill => fill_wld_phy_mu
-      case (4)
+      case (WLD_PCHL_MU)
          fill => fill_wld_pchl_mu
-      case (5)
+      case (WLD_PHYGROW)
          fill => fill_wld_phygrow
-      case (6)
+      case (WLD_PHYMORL)
          fill => fill_wld_phymorl
-      case (7)
+      case (WLD_PHYMORQ)
          fill => fill_wld_phymorq
-      case (8)
+      case (WLD_PHY_LPAR)
          fill => fill_wld_phy_lpar
-      case (9)
+      case (WLD_PHY_LNIT)
          fill => fill_wld_phy_lnit
-      case (10)
+      case (WLD_PHY_LFER)
          fill => fill_wld_phy_lfer
-      case (11)
+      case (WLD_PHY_DFEUPT)
          fill => fill_wld_phy_dfeupt
-      case (12)
+      case (WLD_ZOOEPS)
          fill => fill_wld_zooeps
-      case (13)
+      case (WLD_ZOOGRAZPHY)
          fill => fill_wld_zoograzphy
-      case (14)
+      case (WLD_ZOOGRAZDET)
          fill => fill_wld_zoograzdet
-      case (15)
+      case (WLD_DETREMI)
          fill => fill_wld_detremi
-      case (16)
+      case (WLD_PIC2POC)
          fill => fill_wld_pic2poc
-      case (17)
+      case (WLD_FESOURCES)
          fill => fill_wld_fesources
-      case (18)
+      case (WLD_FESINKS)
          fill => fill_wld_fesinks
-      case (19)
+      case (WLD_HTOTAL)
          fill => fill_wld_htotal
-      case (20)
+      case (WLD_OMEGA_CAL)
          fill => fill_wld_omega_cal
-      case (21)
+      case (WLD_OMEGA_ARA)
          fill => fill_wld_omega_ara
-      case (22)
+      case (WLD_RADBIO)
          fill => fill_wld_radbio
-      case (23)
+      case (WLD_DET_VMOVE)
          fill => fill_wld_det_vmove
-      case (24)
+      case (WLD_CACO3_VMOVE)
          fill => fill_wld_caco3_vmove
-      case (25)
+      case (WLD_PCO2)
          fill => fill_wld_pco2
-      case (26)
+      case (WLD_DIC_STF)
          fill => fill_wld_dic_stf
-      case (27)
+      case (WLD_O2_STF)
          fill => fill_wld_o2_stf
-      case (28)
+      case (WLD_DIC_CSURF)
          fill => fill_wld_dic_csurf
-      case (29)
+      case (WLD_ZEUPHOT)
          fill => fill_wld_zeuphot
-      case (30)
+      case (WLD_DET_SEDIMENT)
          fill => fill_wld_det_sediment
-      case (31)
+      case (WLD_DETFE_SEDIMENT)
          fill => fill_wld_detfe_sediment
-      case (32)
+      case (WLD_CACO3_SEDIMENT)
          fill => fill_wld_caco3_sediment
       case default
          fill => null()

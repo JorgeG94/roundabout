@@ -1230,10 +1230,12 @@ contains
       call g%add(nml_real("ic_uniform_caco3", pr, "Uniform initial calcium carbonate (ic_source = uniform)", &
                           units="mol kg-1", min=0.0_wp))
       pr => cfg%ocean%wombatlite%ic_uniform_dic
-      call g%add(nml_real("ic_uniform_dic", pr, "Uniform initial dissolved inorganic carbon (ic_source = uniform)", &
+      call g%add(nml_real("ic_uniform_dic", pr, "Uniform initial dissolved inorganic carbon (ic_source = uniform; "// &
+                          "must be > 0 with sources = true)", &
                           units="mol kg-1", min=0.0_wp))
       pr => cfg%ocean%wombatlite%ic_uniform_alk
-      call g%add(nml_real("ic_uniform_alk", pr, "Uniform initial alkalinity (ic_source = uniform)", &
+      call g%add(nml_real("ic_uniform_alk", pr, "Uniform initial alkalinity (ic_source = uniform; must be > 0 "// &
+                          "with sources = true)", &
                           units="mol kg-1", min=0.0_wp))
       pr => cfg%ocean%wombatlite%ic_uniform_fe
       call g%add(nml_real("ic_uniform_fe", pr, "Uniform initial dissolved iron (ic_source = uniform)", &
