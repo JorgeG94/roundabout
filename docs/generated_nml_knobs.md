@@ -894,7 +894,7 @@ WOMBAT-lite biogeochemistry: 13 tracers, the light + ecosystem source step, the 
 | `virtual_flux_scale` | `1.0` |  | Factor on the virtual fluxes (virtual_flux). 1 takes the restoring flux in g m-2 s-1; the unit OM3 passes (g or kg, a factor 1000) is unverified |
 | `co2_file` | `""` |  | NetCDF file of an atmospheric CO2 time series (gas_exchange); blank = the constant xco2. Needs [time] start_date; linear in absolute time, at the middle of the forcing window each source call consumes |
 | `co2_var` | `"co2"` |  | Variable name of the CO2 series in co2_file |
-| `co2_scale` | `1.0e-6` |  | Multiplier from the file values to mol mol-1 (1e-6 for ppm) |
+| `co2_scale` | `1.0e-6` |  | Multiplier from the file values to mol mol-1 (1e-6 for ppm, 1 for mol mol-1); a scaled record outside [1e-5, 1e-2] mol mol-1 (10 to 10000 ppm) is refused |
 | `co2_oor` | `"refuse"` |  | Run span outside the CO2 table: refuse = fail at configure, hold = use the end values |
 | `do_burial` | `true` |  | Permanently bury part of what reaches the sediment (Dunne et al. 2007) |
 | `do_benthic_denitrification` | `true` |  | Benthic denitrification in the sediment remineralisation (Bohlen et al. 2012) |

@@ -25,9 +25,6 @@ module rdb_wombatlite_types
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
-   !!
-   !! `wl_params_t`: the biological parameters (OM3 values from `wl_params_default`), a flat POD passed
-   !! by value to the kernels, never built in device code.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -96,7 +93,8 @@ module rdb_wombatlite_types
       !! (Buchanan et al., 2025, model description, "Parameter set and default values"; the two
       !! entries that table lacks, `Rho_0` and `dt_npzd`, are the reference configuration's).
       !! Plain scalars only, NO default initialisers (safe `intent(in)` / by-value into device
-      !! code, as `ice_params_t`): the OM3 values are set by `wl_params_default`.
+      !! code, as `ice_params_t`): the OM3 values are set by `wl_params_default`. A flat POD passed
+      !! by value to the kernels, never built in device code.
       real(wp) :: Rho_0
          !! Reference density (kg m-3) converting mol kg-1 to mmol m-3 inside the biology. OM3
          !! parity (the description's table does not list it).
@@ -383,7 +381,9 @@ module rdb_wombatlite_types
          !! (`acc <- acc + (x - acc) w`). Restart state (optional). Allocated with the loads; used by `runoff_loads`.
       real(wp), allocatable :: vf_restore(:, :)
          !! Salinity-restoring salt flux (g m-2 s-1, after the net-zero adjustment) of the latest restoring apply:
-         !! the ONE writer is `rdb_ocean_sss_restore :: ocean_sss_restore_apply`. Scratch. `virtual_flux` only.
+         !! the ONE writer is `rdb_ocean_sss_restore :: ocean_sss_restore_apply`, called with it only when
+         !! `virtual_flux` is on. Scratch. Allocated with the loads (an input of the flux kernel); with
+         !! `runoff_loads` alone it is never written and stays 0.
       real(wp), allocatable :: ld_no3(:, :)
          !! Runoff + virtual `no3` flux of the last source call (mol m-2 s-1, positive into the ocean). Loads only.
       real(wp), allocatable :: ld_det(:, :)
@@ -518,7 +518,8 @@ contains
          allocate (this%ld_det(nx, ny), source=0.0_wp)
          allocate (this%ld_dic(nx, ny), source=0.0_wp)
          allocate (this%ld_alk(nx, ny), source=0.0_wp)
-         ! Both inputs of the flux kernel exist whichever switch is on (the unused one stays 0).
+         ! Both inputs of the flux kernel exist whichever switch is on (the unused one stays 0: `vf_restore` is
+         ! exported into only with `virtual_flux`, `ld_acc_lr` is folded only with `runoff_loads`).
          allocate (this%ld_acc_lr(nx, ny), source=0.0_wp)
          allocate (this%vf_restore(nx, ny), source=0.0_wp)
       end if

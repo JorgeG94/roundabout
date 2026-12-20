@@ -5229,7 +5229,7 @@ class OceanWombatlite(Group):
 
     co2_scale = Real(
         'co2_scale',
-        doc='Multiplier from the file values to mol mol-1 (1e-6 for ppm)',
+        doc='Multiplier from the file values to mol mol-1 (1e-6 for ppm, 1 for mol mol-1); a scaled record outside [1e-5, 1e-2] mol mol-1 (10 to 10000 ppm) is refused',
         units='',
         required=False,
         default=1e-06,

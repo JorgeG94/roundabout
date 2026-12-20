@@ -18,6 +18,7 @@
 !!     refusals. Restart: `tests/test_ocean_restart_engine.F90` case `wl_loads*`; decomposition: `wl_loads*` in
 !!     `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
 module test_wombatlite_inputs
+   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -41,6 +42,7 @@ module test_wombatlite_inputs
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
                                engine_step_finalize, engine_exit_data, engine_teardown
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
 #endif
    implicit none
    private
@@ -533,7 +535,7 @@ contains
       type(hgrid_t) :: grid
       type(ocean_wombatlite_t) :: wl
       type(ocean_surface_flux_t) :: sf
-      integer(kind=8) :: b0, b1, n2
+      integer(int64) :: b0, b1, n2
 
       call grid%init(5, 4, 2, 1.0_wp, 1.0_wp)
       call wl%init()
@@ -550,11 +552,11 @@ contains
       wl%virtual_flux = .true.
       call wl%alloc(grid, 3)
       b1 = wl%bytes()
-      n2 = int(grid%nx_total*grid%ny_total, 8)
+      n2 = int(grid%nx_total*grid%ny_total, int64)
       call check(error, allocated(wl%ld_no3) .and. allocated(wl%ld_det) .and. allocated(wl%ld_dic) .and. &
                  allocated(wl%ld_alk) .and. allocated(wl%ld_acc_lr) .and. allocated(wl%vf_restore), "the six fields exist")
       if (allocated(error)) return
-      call check(error, b1 - b0 == 8_8*6_8*n2, "bytes() counts the six 2-D load fields")
+      call check(error, b1 - b0 == int(storage_size(0.0_wp)/8, int64)*6_int64*n2, "bytes() counts the six 2-D load fields")
       if (allocated(error)) return
       allocate (sf%lrunoff(grid%nx_total, grid%ny_total), source=2.0e-5_wp)
       ! The accumulation kernel runs on the device of a GPU build (`mem:separate`): map the two arrays it touches.
@@ -578,7 +580,7 @@ contains
       !$acc exit data delete(sf%lrunoff, wl%ld_acc_lr)
       if (allocated(error)) return
       call wl%destroy()
-      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%ld_no3) .and. .not. wl%runoff_loads, &
+      call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%ld_no3) .and. .not. wl%runoff_loads, &
                  "destroy releases the fields and resets the knobs")
    end subroutine test_slot
 
@@ -749,6 +751,29 @@ contains
       call nc_close(ncid)
    end subroutine write_co2_file
 
+   subroutine write_co2_file_rec(path, same_dim)
+      !! A CO2 series (ppm) over a dimension `rec` that has no coordinate variable, and a `time` variable (days since
+      !! 1999-07-01) over `rec` itself (`same_dim`) or over another dimension `t2` of the same length.
+      character(len=*), intent(in) :: path
+      logical, intent(in) :: same_dim
+      integer :: ncid, drec, dt2, v1, v2, ierr
+
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "rec", 3, drec)
+      call nc_def_dim(ncid, "t2", 3, dt2)
+      if (same_dim) then
+         call rdb_def_var_1d(ncid, "time", drec, v1)
+      else
+         call rdb_def_var_1d(ncid, "time", dt2, v1)
+      end if
+      call rdb_def_var_1d(ncid, "co2", drec, v2)
+      call nc_put_att(ncid, v1, "units", "days since 1999-07-01")
+      call nc_enddef(ncid)
+      call rdb_put_var_1d(ncid, v1, [0.0_wp, 366.0_wp, 731.0_wp])
+      ierr = nf90_put_var(ncid, v2, [370.0_wp, 380.0_wp, 392.0_wp])
+      call nc_close(ncid)
+   end subroutine write_co2_file_rec
+
    subroutine remove_file(path)
       character(len=*), intent(in) :: path
       integer :: u, ios
@@ -761,8 +786,10 @@ contains
       !! A synthetic series (days since 1999-07-01, ppm, three records) read at configure: the stored axis is seconds
       !! since the start date (a leap year in between), the values are scaled to mol mol-1; a run inside the table
       !! is accepted, one that leaves it is refused with `co2_oor = "refuse"` and accepted with `"hold"`; a missing
-      !! variable, a bad unit and a time calendar that is not proleptic Gregorian (noleap, 360_day) are refused, an
-      !! absent calendar is the CF default; without `co2_file` nothing is read.
+      !! variable, values outside the plausible window after `co2_scale` (ppm read as mol mol-1 and the reverse), a
+      !! fallback `time` variable on another dimension, a bad unit and a time calendar that is not proleptic
+      !! Gregorian (noleap, 360_day) are refused, an absent calendar is the CF default; without `co2_file` nothing is
+      !! read.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       type(ocean_wombatlite_t) :: wl
@@ -833,8 +860,46 @@ contains
       call wl%init()
       wl%gas_exchange = .true.
       call wombatlite_co2_configure(cfg, wl, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "values above 1 after co2_scale are refused (ppm without the 1e-6)")
+      call check(error, ierr /= OCEAN_STATUS_OK, "a ppm file read with co2_scale = 1 is refused (above 1e-2 mol mol-1)")
       if (allocated(error)) return
+      ! The reverse mix-up: a file already in mol mol-1 read with the ppm default 1e-6 lands near 3e-10 mol mol-1.
+      cfg%ocean%wombatlite%co2_scale = 1.0e-6_wp
+      call remove_file(F)
+      call write_co2_file(F, "days since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0e-6_wp, 380.0e-6_wp, 392.0e-6_wp])
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. .not. allocated(wl%co2_t), &
+                 "a mol mol-1 file read with co2_scale = 1e-6 is refused (below 1e-5 mol mol-1)")
+      if (allocated(error)) return
+      cfg%ocean%wombatlite%co2_scale = 1.0_wp
+      call wl%destroy()
+      call wl%init()
+      wl%gas_exchange = .true.
+      call wombatlite_co2_configure(cfg, wl, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK .and. allocated(wl%co2_v), "the same file with co2_scale = 1 is accepted")
+      if (allocated(error)) return
+      call check(error, wl%co2_v(2) == 380.0e-6_wp, "co2_scale = 1 keeps the mol mol-1 values")
+      if (allocated(error)) return
+      ! The fallback `time` variable: accepted on the dimension of co2_var, refused on another one.
+      cfg%ocean%wombatlite%co2_scale = 1.0e-6_wp
+      do k = 1, 2
+         call remove_file(F)
+         call write_co2_file_rec(F, k == 1)
+         call wl%destroy()
+         call wl%init()
+         wl%gas_exchange = .true.
+         call wombatlite_co2_configure(cfg, wl, ierr)
+         if (k == 1) then
+            call check(error, ierr == OCEAN_STATUS_OK .and. allocated(wl%co2_t), &
+                       "a fallback time variable on the dimension of co2_var is accepted")
+         else
+            call check(error, ierr /= OCEAN_STATUS_OK .and. .not. allocated(wl%co2_t), &
+                       "a fallback time variable on another dimension is refused")
+         end if
+         if (allocated(error)) return
+      end do
       call remove_file(F)
       call write_co2_file(F, "parsecs since 1999-07-01", [0.0_wp, 366.0_wp, 731.0_wp], [370.0_wp, 380.0_wp, 392.0_wp])
       cfg%ocean%wombatlite%co2_scale = 1.0e-6_wp
@@ -914,68 +979,90 @@ contains
    end subroutine test_knobs
 
    subroutine test_refusals(error)
-      !! `runoff_loads` without `sources`, without `freshwater = "mass"`, without a runoff file; `virtual_flux` without
-      !! `sources`, without the file restoring, with a non-positive `sal_global`; `co2_file` without `gas_exchange`,
-      !! without `start_date`; the plain loads case is accepted.
+      !! Every refusal of the inputs (`wombatlite_validate`) fires on its own trigger and names its reason in the error
+      !! ring: `runoff_loads` without `sources`, without `freshwater = "mass"`, without a runoff file; `virtual_flux`
+      !! without `sources`, without the file restoring, with a non-positive `sal_global`; `co2_file` without
+      !! `gas_exchange`, without `start_date`, with a blank `co2_var`. The plain loads case and the plain CO2-series
+      !! case are accepted.
       type(error_type), allocatable, intent(out) :: error
-      type(config_t) :: cfg
-      integer :: ierr
+      type(config_t) :: base, cfg
+      integer, parameter :: NCASE = 9
+      character(len=*), parameter :: REASON(NCASE) = [character(len=64) :: &
+                                                      "runoff_loads = true requires sources = true", &
+                                                      "runoff_loads = true requires [ocean.forcing] freshwater", &
+                                                      "runoff_loads = true needs a liquid-runoff source", &
+                                                      "virtual_flux = true requires sources = true", &
+                                                      "virtual_flux = true needs the file salinity restoring", &
+                                                      "sal_global must be positive", &
+                                                      "co2_file needs gas_exchange = true", &
+                                                      "co2_file needs [time] start_date", &
+                                                      "co2_file is set but co2_var is blank"]
+      integer :: ierr, n, ic
+      logical :: found
 
       call write_input_files()
-      call read_config_from_toml_string(base_nml("runoff_loads = true"//NL//"virtual_flux = true"//NL, ""), cfg, ierr=ierr)
+      call read_config_from_toml_string(base_nml("runoff_loads = true"//NL//"virtual_flux = true"//NL, ""), base, &
+                                        ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "baseline config must read")
       if (allocated(error)) return
-      call validate_config(cfg, ierr)
+      call validate_config(base, ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "baseline config must validate")
       if (allocated(error)) return
-
-      cfg%ocean%wombatlite%sources = .false.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "loads without sources must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%sources = .true.
-
-      cfg%ocean%forcing%freshwater = "virtual"
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "runoff loads without freshwater = mass must be refused")
-      if (allocated(error)) return
-      cfg%ocean%forcing%freshwater = "mass"
-
-      cfg%ocean%dataovr%lrunoff%file = ""
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "runoff loads without an lrunoff source must be refused")
-      if (allocated(error)) return
-      cfg%ocean%dataovr%lrunoff%file = "wl_inputs_runoff.nc"
-
-      cfg%ocean%wombatlite%runoff_loads = .false.
-      cfg%ocean%restore%sss_file = ""
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "virtual fluxes without the file restoring must be refused")
-      if (allocated(error)) return
-      cfg%ocean%restore%sss_file = "wl_inputs_sss.nc"
-
-      cfg%ocean%wombatlite%sal_global = 0.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a zero sal_global must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%sal_global = 34.6_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr == OCEAN_STATUS_OK, "the repaired config validates again")
-      if (allocated(error)) return
-
+      ! The CO2-series baseline: a constant wind (no bulk forcing, no ice) and a start date.
+      cfg = base
       cfg%ocean%wombatlite%co2_file = "x.nc"
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "co2_file without gas_exchange (and start_date) must be refused")
-      if (allocated(error)) return
       cfg%ocean%wombatlite%gas_exchange = .true.
       cfg%ocean%wombatlite%wind_const = 5.0_wp
-      cfg%start_date = ""
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "co2_file without [time] start_date must be refused")
-      if (allocated(error)) return
       cfg%start_date = "2000-01-01"
       call validate_config(cfg, ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "co2_file with gas_exchange and start_date validates")
+      if (allocated(error)) return
+
+      do ic = 1, NCASE
+         cfg = base
+         if (ic >= 7) then
+            cfg%ocean%wombatlite%co2_file = "x.nc"
+            cfg%ocean%wombatlite%gas_exchange = .true.
+            cfg%ocean%wombatlite%wind_const = 5.0_wp
+            cfg%start_date = "2000-01-01"
+         end if
+         select case (ic)
+         case (1)
+            cfg%ocean%wombatlite%virtual_flux = .false.
+            cfg%ocean%wombatlite%sources = .false.
+         case (2)
+            cfg%ocean%forcing%freshwater = "virtual"
+         case (3)
+            cfg%ocean%dataovr%lrunoff%file = ""
+         case (4)
+            cfg%ocean%wombatlite%runoff_loads = .false.
+            cfg%ocean%wombatlite%sources = .false.
+         case (5)
+            cfg%ocean%wombatlite%runoff_loads = .false.
+            cfg%ocean%restore%sss_file = ""
+         case (6)
+            cfg%ocean%wombatlite%sal_global = 0.0_wp
+         case (7)
+            cfg%ocean%wombatlite%gas_exchange = .false.
+         case (8)
+            cfg%start_date = ""
+         case (9)
+            cfg%ocean%wombatlite%co2_var = ""
+         end select
+         call error_ring_clear()
+         call validate_config(cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "must be refused: "//trim(REASON(ic)))
+         if (allocated(error)) return
+         found = .false.
+         do n = 0, error_ring_count() - 1
+            if (index(error_ring_get(n), "[ocean.wombatlite]") > 0 .and. &
+                index(error_ring_get(n), trim(REASON(ic))) > 0) then
+               found = .true.
+            end if
+         end do
+         call check(error, found, "the refusal must name its reason: "//trim(REASON(ic)))
+         if (allocated(error)) return
+      end do
       call remove_input_files()
    end subroutine test_refusals
 
@@ -1030,7 +1117,7 @@ contains
    end subroutine carbon_total
 
    subroutine run_engine(nml, nsteps, c0, c1, flux_c, net_c, abs_c, ncalls, same_virtual, ok, other1, dcol, dep_abs, &
-                         t_read, x_read)
+                         t_read, x_read, vf_abs)
       !! Step the engine; return the carbon inventory before and after, the time integral of the carbon load
       !! (`ld_dic + ld_det`, mol, summed after every source call: flux x area x `therm_dt`), the integral of `ld_dic`
       !! alone and of its absolute value per call (for the net-zero check), the number of source calls, and whether
@@ -1048,6 +1135,8 @@ contains
          !! The time integral of `|ld_dic| x area` over the run (mol): the `dic` deposited, counted without sign.
       real(wp), intent(out), optional :: t_read(:), x_read(:)
          !! Per source call: the time the CO2 series was read at, and the value applied (with `co2_file`).
+      real(wp), intent(out), optional :: vf_abs
+         !! The largest `|vf_restore|` over the owned cells seen at any source call (0 when it is never exported).
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       real(wp) :: t, sdic, sabs, dsum
@@ -1067,6 +1156,7 @@ contains
       if (present(dep_abs)) dep_abs = 0.0_wp
       if (present(t_read)) t_read = -1.0_wp
       if (present(x_read)) x_read = -1.0_wp
+      if (present(vf_abs)) vf_abs = 0.0_wp
       if (.not. comm_inited) then
          call comm_env_init()
          call comm_env_setup_roles(.false.)
@@ -1110,6 +1200,7 @@ contains
                         if (wl%virtual_flux .and. .not. wl%runoff_loads) then
                            if (wl%ld_dic(i, j) /= wl%v_dic*wl%vf_restore(i, j)) same_virtual = .false.
                         end if
+                        if (present(vf_abs)) vf_abs = max(vf_abs, abs(wl%vf_restore(i, j)))
                      end do
                   end do
                   net_c = max(net_c, abs(sdic))
@@ -1157,9 +1248,10 @@ contains
       !! the carbon loads (transport, remap, diffusion, the fresh-water mass step and the ecosystem conserve content),
       !! in-stage at ratio 1 and on the deferred path at ratio 4; runoff alone, virtual fluxes alone and both. The
       !! virtual `dic` flux of the virtual-only run integrates to zero at every call and is bitwise the restoring flux
-      !! times its multiplier; one source call per thermo interval.
+      !! times its multiplier; one source call per thermo interval. With runoff loads alone the (active) file restoring
+      !! exports nothing: `vf_restore` stays 0; with `virtual_flux` it is written.
       type(error_type), allocatable, intent(out) :: error
-      real(wp) :: c0, c1, fc, netc, absc, c1b, fb, netb, absb, dep_on, dl1
+      real(wp) :: c0, c1, fc, netc, absc, c1b, fb, netb, absb, dep_on, dl1, vfa
       real(wp) :: dcol_on(24, 16), dcol_off(24, 16)
       integer :: nc, pass, ncb
       logical :: ok, same, sameb, okb
@@ -1169,21 +1261,29 @@ contains
       do pass = 1, 6
          select case (pass)
          case (1)
-            call run_engine(loads_nml(1, .true., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok)
+            call run_engine(loads_nml(1, .true., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok, vf_abs=vfa)
          case (2)
-            call run_engine(loads_nml(4, .false., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok)
+            call run_engine(loads_nml(4, .false., RUN), 12, c0, c1, fc, netc, absc, nc, same, ok, vf_abs=vfa)
          case (3)
-            call run_engine(loads_nml(1, .true., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on)
+            call run_engine(loads_nml(1, .true., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on, &
+                            vf_abs=vfa)
          case (4)
-            call run_engine(loads_nml(4, .false., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on)
+            call run_engine(loads_nml(4, .false., VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, dcol=dcol_on, dep_abs=dep_on, &
+                            vf_abs=vfa)
          case (5)
-            call run_engine(loads_nml(1, .true., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok)
+            call run_engine(loads_nml(1, .true., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, vf_abs=vfa)
          case default
-            call run_engine(loads_nml(4, .false., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok)
+            call run_engine(loads_nml(4, .false., RUN//VIR), 12, c0, c1, fc, netc, absc, nc, same, ok, vf_abs=vfa)
          end select
          call check(error, ok, "engine run failed")
          if (allocated(error)) exit
          call check(error, nc, merge(12, 3, mod(pass, 2) == 1), "one source call per thermo interval")
+         if (allocated(error)) exit
+         if (pass <= 2) then
+            call check(error, vfa == 0.0_wp, "runoff loads alone: the restoring flux is not exported")
+         else
+            call check(error, vfa > 0.0_wp, "virtual_flux: the restoring flux is exported")
+         end if
          if (allocated(error)) exit
          if (pass <= 2 .or. pass >= 5) then
             call check(error, fc > 0.0_wp .and. abs(fc) > 1.0e-9_wp*abs(c0), "the runoff carbon load is not vacuous")

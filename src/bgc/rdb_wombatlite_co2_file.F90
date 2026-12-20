@@ -3,10 +3,12 @@ module rdb_wombatlite_co2_file
    !! Reads `[ocean.wombatlite] co2_file` (a 1-D series, CF time axis "<unit> since <date>") on the host at
    !! configure, converts the axis to seconds since `[time] start_date` through `rdb_calendar` (stamp-agnostic: the
    !! records may sit on 1 January or mid-year, `rdb_wombatlite_inputs :: wl_co2_interp` interpolates linearly in
-   !! absolute time), scales the values by `co2_scale` to a mole fraction and stores both in the WOMBAT-lite slot
-   !! (`co2_t`, `co2_v`). Every rank reads the same small file. The run span is `[0, t_end]` seconds since
-   !! `start_date`: the driver's clock starts at the restart time and stops at the ABSOLUTE `t_end`, so a restarted run
-   !! stays inside the span checked here. `co2_oor = "refuse"` fails when the span leaves the table, `"hold"` clamps.
+   !! absolute time), scales the values by `co2_scale` to a mole fraction, refuses any record outside the plausible
+   !! atmospheric window `[XCO2_FILE_MIN, XCO2_FILE_MAX]` (10 to 10 000 ppm, which catches `co2_scale` set for the
+   !! wrong unit) and stores both in the WOMBAT-lite slot (`co2_t`, `co2_v`). Every rank reads the same small file.
+   !! The run span is `[0, t_end]` seconds since `start_date`: the driver's clock starts at the restart time and stops
+   !! at the ABSOLUTE `t_end`, so a restarted run stays inside the span checked here. `co2_oor = "refuse"` fails when
+   !! the span leaves the table, `"hold"` clamps.
    !! NetCDF builds only (`RDB_ENABLE_NETCDF`).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
@@ -25,18 +27,28 @@ module rdb_wombatlite_co2_file
 
    public :: wombatlite_co2_configure
 
+   real(wp), parameter :: XCO2_FILE_MIN = 1.0e-5_wp
+      !! Smallest plausible atmospheric CO2 mole fraction of a `co2_file` record after `co2_scale` (mol mol-1,
+      !! 10 ppm). A file already in mol mol-1 read with the ppm default `co2_scale = 1e-6` lands near 3e-10 and is
+      !! refused here instead of running with an atmosphere that has almost no CO2.
+   real(wp), parameter :: XCO2_FILE_MAX = 1.0e-2_wp
+      !! Largest plausible atmospheric CO2 mole fraction of a `co2_file` record after `co2_scale` (mol mol-1,
+      !! 10 000 ppm). A ppm file read with `co2_scale = 1` lands near 400 and is refused here.
+
 contains
 
    subroutine wombatlite_co2_configure(cfg, wl, ierr)
       !! Read the series into `wl%co2_t` / `wl%co2_v` and check the run span. No-op without `co2_file` or without
       !! `gas_exchange` on the slot. `ierr` is set (and the message logged) on a missing file or variable, a bad time
-      !! axis, a value outside [0, 1] after scaling, or a span outside the table with `co2_oor = "refuse"`.
+      !! axis (none, or not 1-D over the dimension of `co2_var`), a value outside the plausible atmospheric window
+      !! `[XCO2_FILE_MIN, XCO2_FILE_MAX]` after scaling (the usual `co2_scale` mistake, ppm against mol mol-1, in
+      !! either direction), or a span outside the table with `co2_oor = "refuse"`.
       type(config_t), intent(in) :: cfg
       type(ocean_wombatlite_t), intent(inout) :: wl
       integer, intent(out), optional :: ierr
       integer, parameter :: MAXDIM = 8
-      integer :: dimids(MAXDIM)
-      integer :: ncid, varid, tvarid, nd, n, st, k, nerr
+      integer :: dimids(MAXDIM), tdimids(MAXDIM)
+      integer :: ncid, varid, tvarid, nd, tnd, n, st, k, nerr
       character(len=64) :: dname
       character(len=:), allocatable :: units, calname
       real(wp), allocatable :: raw(:), tt(:), vv(:)
@@ -73,6 +85,17 @@ contains
          call nc_close(ncid)
          call fail("wombatlite_co2_configure: co2_file has no time coordinate variable for co2_var", &
                    ierr, OCEAN_STATUS_ERR_IO)
+         return
+      end if
+      ! The fallback `time` variable must lie on the dimension of `co2_var`: one on another dimension would be read
+      ! silently as the first `n` values of the wrong axis.
+      st = nf90_inquire_variable(ncid, tvarid, ndims=tnd, dimids=tdimids)
+      ok = st == nf90_noerr .and. tnd == 1
+      if (ok) ok = tdimids(1) == dimids(1)
+      if (.not. ok) then
+         call nc_close(ncid)
+         call fail("wombatlite_co2_configure: the time variable of co2_file must be 1-D over the dimension '"// &
+                   trim(dname)//"' of co2_var", ierr, OCEAN_STATUS_ERR_IO)
          return
       end if
       call nc_get_att_text(ncid, tvarid, "units", units, ok)
@@ -119,9 +142,12 @@ contains
       end do
       vv = vv*cfg%ocean%wombatlite%co2_scale
       do k = 1, n
-         if (.not. (ieee_is_finite(vv(k)) .and. vv(k) >= 0.0_wp .and. vv(k) <= 1.0_wp)) then
-            call fail("wombatlite_co2_configure: record "//to_string(k)//" of co2_var is not a mole fraction in "// &
-                      "[0, 1] after co2_scale (check co2_scale: 1e-6 for ppm)", ierr, OCEAN_STATUS_ERR_SETUP)
+         if (.not. (ieee_is_finite(vv(k)) .and. vv(k) >= XCO2_FILE_MIN .and. vv(k) <= XCO2_FILE_MAX)) then
+            call fail("wombatlite_co2_configure: record "//to_string(k)//" of co2_var is "//to_string(vv(k))// &
+                      " mol mol-1 after co2_scale = "//to_string(cfg%ocean%wombatlite%co2_scale)// &
+                      ", outside the plausible atmospheric window ["//to_string(XCO2_FILE_MIN)//", "// &
+                      to_string(XCO2_FILE_MAX)//"] mol mol-1 (10 to 10000 ppm): check co2_scale "// &
+                      "(1e-6 for a file in ppm, 1 for a file in mol mol-1)", ierr, OCEAN_STATUS_ERR_SETUP)
             return
          end if
       end do

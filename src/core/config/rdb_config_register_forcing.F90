@@ -1138,7 +1138,9 @@ contains
       ps => cfg%ocean%wombatlite%co2_var
       call g%add(nml_string("co2_var", ps, "Variable name of the CO2 series in co2_file"))
       pr => cfg%ocean%wombatlite%co2_scale
-      call g%add(nml_real("co2_scale", pr, "Multiplier from the file values to mol mol-1 (1e-6 for ppm)", min=0.0_wp))
+      call g%add(nml_real("co2_scale", pr, &
+                          "Multiplier from the file values to mol mol-1 (1e-6 for ppm, 1 for mol mol-1); a scaled "// &
+                          "record outside [1e-5, 1e-2] mol mol-1 (10 to 10000 ppm) is refused", min=0.0_wp))
       ps => cfg%ocean%wombatlite%co2_oor
       call g%add(nml_enum("co2_oor", ps, &
                           "Run span outside the CO2 table: refuse = fail at configure, hold = use the end values", &

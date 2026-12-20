@@ -1,33 +1,30 @@
 !! WOMBAT-lite tracer registration, initial condition, the light + ecosystem source step, the air-sea gas
 !! exchange shims and the sinking shim.
 module rdb_wombatlite
-   !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description)
-   !! as passive tracers and seeds them. Same contract and call sites as the pseudo-salt and load
-   !! tracers (`docs/howto/add_passive_tracer.md`): register after `multilayer%init` and before
-   !! `ocean_bc_state_init` sizes `bc%n_tracers`, seed after the last write to the salinity /
-   !! temperature initial condition and before `enter_data`. With `sources` off there is no source
-   !! term: a copy of salinity as the initial condition stays bitwise equal to salinity through
-   !! advection, remap and diffusion (`tests/test_ocean_wombatlite_registry.F90`). They ride the
-   !! registry, so they are checkpointed automatically; they are NOT in the budget ledger
+   !! Registers the 13 WOMBAT-lite tracers (Buchanan et al., 2025, WOMBAT-lite model description) as passive tracers
+   !! and seeds them. Same contract and call sites as the pseudo-salt and load tracers
+   !! (`docs/howto/add_passive_tracer.md`): register after `multilayer%init` and before `ocean_bc_state_init` sizes
+   !! `bc%n_tracers`, seed after the last write to the salinity / temperature initial condition and before
+   !! `enter_data`. With `sources` off there is no source term: a copy of salinity as the initial condition stays
+   !! bitwise equal to salinity through advection, remap and diffusion (`tests/test_ocean_wombatlite_registry.F90`).
+   !! They ride the registry, so they are checkpointed automatically; they are NOT in the budget ledger
    !! (`budget_id = NONE`) and KPP's non-local transport is not applied to them.
    !!
-   !! `ocean_wombatlite_source` is the source-minus-sink step, called by `rdb_ocean_dyn` EXACTLY ONCE
-   !! per thermo interval with `dt = therm_dt`: from `apply_deferred_thermo` (after the ideal-age source)
-   !! when the thermo applies are deferred, else from the `pred_corr` corrector stage (`ssp_rk2` and the
-   !! unsplit solver are refused). In order: light sweep and carbonate system from the START-of-step
-   !! pools, the air-sea gas fluxes from the same surface state (`gas_exchange`), `nint(dt/dt_npzd)`
-   !! ecosystem sub-steps with both held fixed, dFe floor, sinking speeds and sediment (`sinking`, see
-   !! `rdb_wombatlite_sink`), the gas deposit into the first live layer, and last (`runoff_loads`,
-   !! `virtual_flux`) the load deposit of `rdb_wombatlite_inputs`. With `co2_file` the series value at the
-   !! middle of the forcing window the call consumes replaces the constant `xco2`. Law, timing,
-   !! interval-mean inputs and the parity differences (thin-layer cap, pressure and O2 constants):
-   !! `rdb_wombatlite_gasex`; its wind, ice and pressure: `ocean_wombatlite_gas_inputs` (needs the NetCDF
-   !! build, which has the bulk forcing; without it only the test-only constant wind exists).
-   !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the source
-   !! sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42, Manizza
-   !! et al., 2005) of `sf%sw_net`; the boundary-layer depth is `epbl%mld`, else the KPP depth (neither:
-   !! refused at configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI
-   !! GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
+   !! `ocean_wombatlite_source` is the source-minus-sink step, called by `rdb_ocean_dyn` EXACTLY ONCE per thermo
+   !! interval with `dt = therm_dt`: from `apply_deferred_thermo` (after the ideal-age source) when the thermo
+   !! applies are deferred, else from the `pred_corr` corrector stage (`ssp_rk2` and the unsplit solver are
+   !! refused). In order: light sweep and carbonate system from the START-of-step pools, the air-sea gas fluxes from
+   !! the same surface state (`gas_exchange`), `nint(dt/dt_npzd)` ecosystem sub-steps with both held fixed, dFe
+   !! floor, sinking speeds and sediment (`sinking`, see `rdb_wombatlite_sink`), the gas deposit into the first live
+   !! layer, and last (`runoff_loads`, `virtual_flux`) the load deposit of `rdb_wombatlite_inputs`. With `co2_file`
+   !! the series value at the middle of the forcing window the call consumes replaces the constant `xco2`. Law,
+   !! timing, interval-mean inputs and the parity differences (thin-layer cap, pressure and O2 constants):
+   !! `rdb_wombatlite_gasex`; its wind, ice and pressure: `ocean_wombatlite_gas_inputs`. Differences from the
+   !! reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the source sees the thicknesses AFTER the
+   !! fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42, Manizza et al., 2005) of `sf%sw_net`; the
+   !! boundary-layer depth is `epbl%mld`, else the KPP depth (neither: refused at configure). Adapted from
+   !! WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
+   !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
@@ -484,7 +481,8 @@ contains
       !! open-water fraction `bulk%open_water` (the ice fraction every other ocean consumer uses, set by the sea-ice
       !! slot when `[ocean.ice] enable`, else 1) and the sea-level pressure in atm. Owned cells only. `dt` is the outer
       !! step. No-op unless `gas_exchange`. In the constant-wind test mode (`wind_const >= 0`) the inputs stay at their
-      !! allocation values but are still folded into the window, so that path exercises the same state.
+      !! allocation values but are still folded into the window, so that path exercises the same state. Needs the
+      !! NetCDF build, which has the bulk forcing; without it only the test-only constant wind exists.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(atm_state_t), intent(in) :: atm
