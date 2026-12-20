@@ -45,8 +45,8 @@
 # STATUS (2026-12-20): --validate-only accepted; 60 days from the cold start at
 # dt = 3600 s on one V100 with ALL the OM3 switches above: finite, En 5.23E-04 m2/s2,
 # MaxCFL 0.073, 12.5 s per simulated day (no bisection needed).  Run with
-# SYNTHETIC tideamp.nc / bottom_roughness.nc / chl_globcolour_monthly_clim.nc /
-# salt_sfc_restore.nc (the real files were not at hand).  NOT multi-year
+# SYNTHETIC tideamp / roughness / chlorophyll / SSS files; not rerun with the
+# real input files listed below (the 125-level input was).  NOT multi-year
 # verified.
 #
 # VERTICAL GRID: OM3's grid is INPUT/ocean_vgrid.nc (75 levels, interfaces =
@@ -63,9 +63,9 @@
 # the knob): ROQUET_RHO + USE_CONTEMP_ABSSAL (cons_abs) + TFREEZE_FORM =
 # TEOS_POLY + C_P = 3992; WOA IC converted theta/SP -> CT/SA on read
 # ([ocean.zinit] input_convention = "pot_prac"); VAR_PEN_SW (Manizza 2005,
-# 3 bands, INPUT/chl_globcolour_monthly_clim.nc); RESTORE_SALINITY (FLUXCONST
+# 3 bands, INPUT/seawifs_1998-2006_smoothed_2X.nc); RESTORE_SALINITY (FLUXCONST
 # = 0.11, MAX_DELTA_SRESTORE = 0.5, net-zero by scaling, INPUT/salt_sfc_restore.nc,
-# variable asalt); FRAZIL + PRESSURE_DEPENDENT_FRAZIL + RECLAIM_FRAZIL;
+# variable salt, WOA13 practical); FRAZIL + PRESSURE_DEPENDENT_FRAZIL + RECLAIM_FRAZIL;
 # REMAPPING_SCHEME = PPM_H4; TRACER_ADVECTION_SCHEME = PPM:H3;
 # USE_IDEAL_AGE_TRACER; ice_in kcatbound = 0, ustar_min = 5e-4, highfreq,
 # albicev/albicei/albsnowv/albsnowi = 0.86/0.44/0.98/0.70, ahmax = 0.1,
@@ -73,9 +73,15 @@
 # tfrz_option = "linear_salt" as in OM3's ice_in; the config converts at the
 # ice boundary and accepts it with the TEOS ocean freezing point.
 #
-# STILL SYNTHETIC / OFF: MASS_WEIGHT_IN_PRESSURE_GRADIENT (above).
-# The 60-day run below used SYNTHETIC chlorophyll and SSS-restore files
-# (smooth latitude functions on the model grid), not OM3's.
+# STILL OFF: MASS_WEIGHT_IN_PRESSURE_GRADIENT (above).
+# INPUT FILES (MOM6 OM_1deg set, already on this 360x320 grid, except the SSS
+# target): tidal_amplitude.nc (tideamp), topog.nc (h2), the SeaWiFS 1998-2006
+# monthly chlorophyll climatology (chl_a), and salt_sfc_restore.nc built from
+# the WOA13 monthly surface salinity by tools/woa_sss_to_model.py:
+#   python3 tools/woa_sss_to_model.py INPUT/ocean_hgrid.nc \
+#       woa13_decav_s_monthly_fulldepth_01.nc INPUT/salt_sfc_restore.nc
+# These are OM4/OM_1deg-class data, not OM3's own files, which are on OM3's
+# grid.
 #
 # NOT IMPLEMENTED: BOUND_BT_CORRECTION
 # NOT IMPLEMENTED: BT_PROJECT_VELOCITY
@@ -351,18 +357,19 @@ renorm_consistent_flux = true
 # climatology as a salt FLUX (SRESTORE_AS_SFLUX = True).
 #   FLUXCONST = 0.11 m/day               piston_s
 #   SALT_RESTORE_FILE                    sss_file (model grid, monthly, cyclic)
-#   SALT_RESTORE_VARIABLE = asalt        sss_var  (ABSOLUTE salinity: the model
-#                                        convention under cons_abs, hence
-#                                        sss_convention = "model")
+#   SALT_RESTORE_VARIABLE = asalt        sss_var  (OM3's file is ABSOLUTE
+#                                        salinity; the WOA13 target here is
+#                                        PRACTICAL, converted to SA on read:
+#                                        sss_convention = "practical")
 #   MAX_DELTA_SRESTORE = 0.5             max_delta_sss
 #   ADJUST_NET_SRESTORE_BY_SCALING       sss_adjust_net_zero + sss_adjust_by_scaling
 # OM3 restores no SST.
 enable_restore_salt   = true
 piston_s              = 0.11
 sss_file              = "INPUT/salt_sfc_restore.nc"
-sss_var               = "asalt"
+sss_var               = "salt"
 sss_as_sflux          = true
-sss_convention        = "model"
+sss_convention        = "practical"
 sss_time_cyclic       = true
 sss_cycle_period      = 3.1536e7
 max_delta_sss         = 0.5
@@ -391,7 +398,8 @@ c_p              = 3992.0
 # "q_sw"` tells the shortwave-penetration deposition kernel + both
 # boundary-layer schemes to read it (PLAN_C2c.md S6).
 sw_source      = "q_sw"
-# OM3 VAR_PEN_SW = True, PEN_SW_NBANDS = 3, CHL_FILE, CHL_VARNAME = CHL:
+# OM3 VAR_PEN_SW = True, PEN_SW_NBANDS = 3, CHL_FILE, CHL_VARNAME = CHL (here
+# the MOM6 OM_1deg SeaWiFS climatology, variable chl_a):
 # the chlorophyll-dependent N-band penetrating shortwave of Manizza et al.
 # (2005) (MOM6's own default coefficients, which are the code defaults here).
 # The scheme band-absorbs the WHOLE shortwave, so sw_pen_frac must stay 0
@@ -400,8 +408,8 @@ sw_source      = "q_sw"
 # the model grid, in mg m-3.
 sw_scheme      = "manizza05"
 sw_nbands      = 3
-sw_chl_file    = "INPUT/chl_globcolour_monthly_clim.nc"
-sw_chl_var     = "CHL"
+sw_chl_file    = "INPUT/seawifs_1998-2006_smoothed_2X.nc"
+sw_chl_var     = "chl_a"
 # SURVIVAL (6d6b2ce27).  Shortwave that reaches the bed is absorbed over at
 # least 1 m of live water (MOM6 PEN_SW_ABSORB_MINTHICK; the code default,
 # written out).  Deposited into sub-metre z* bed slivers it heated them to
@@ -492,15 +500,16 @@ kappa_0      = 1.5e-5
 # 6.28319e-4, KAPPA_H2_FACTOR = 0.84, INT_TIDE_DECAY_SCALE = 300.3003 (= the
 # Polzin minimum decay scale), KD_MAX = 0.1 with energy reinjection,
 # SIMPLE_TKE_TO_KD (the polzin / reinject / lump / mean_interfaces set below).
-# The two files are INPUT/tideamp.nc and INPUT/bottom_roughness.nc.
+# The two files are MOM6 OM_1deg's tidal_amplitude.nc (tideamp, m/s) and
+# topog.nc (h2, sub-grid topography variance, m2), both on this grid.
 enable                   = true
 profile                  = "polzin"
 e_compute                = true
 tideamp_source           = "file"
-tideamp_file             = "INPUT/tideamp.nc"
+tideamp_file             = "INPUT/tidal_amplitude.nc"
 tideamp_var              = "tideamp"
 h2_source                = "file"
-h2_file                  = "INPUT/bottom_roughness.nc"
+h2_file                  = "INPUT/topog.nc"
 h2_var                   = "h2"
 kappa_itides             = 6.28319e-4
 kappa_h2                 = 0.84
