@@ -47,6 +47,7 @@ contains
                   new_unittest("structure_refusals", test_structure_refusals), &
                   new_unittest("structure_limits", test_structure_limits), &
                   new_unittest("unsupported_option_refusals", test_option_refusals), &
+                  new_unittest("bound_salinity_floor_below_freezing", test_bound_salinity_floor), &
                   new_unittest("ahmax_nonpositive_refused", test_ahmax), &
                   new_unittest("all_reasons_reported", test_all_reasons), &
                   new_unittest("constants_sets_select", test_constants_sets), &
@@ -364,6 +365,35 @@ contains
                           "semi_implicit_Tsfc = true"//new_line('a'), &
                           "semi_implicit_Tsfc", error)
    end subroutine test_option_refusals
+
+   subroutine test_bound_salinity_floor(error)
+      !! `bound_salinity` with a floor at S = 0 (the default `min_salinity`, OM3's `MIN_SALINITY`)
+      !! is refused under scheme='cice' + linear_salt: the floored column's freezing point is 0,
+      !! which the basal growth refuses (`ICE_ERR_TBOT`).  A positive floor is accepted, and so is
+      !! the zero floor with a salinity-independent freezing point.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      character(len=*), parameter :: ICE = "[ocean.ice]"//new_line('a')//"enable = true"//new_line('a')// &
+                                     'scheme = "cice"'//new_line('a')//"bound_salinity = true"//new_line('a')
+      character(len=*), parameter :: NEEDLE = "bound_salinity needs min_salinity > 0"
+
+      call expect_refusal(ICE, NEEDLE, error)
+      if (allocated(error)) return
+      call expect_refusal(ICE//"min_salinity = 1.0e-12"//new_line('a'), NEEDLE, error)
+      if (allocated(error)) return
+      call parse(ICE//"min_salinity = 0.01"//new_line('a'), cfg, error)
+      if (allocated(error)) return
+      call check(error,.not. has_msg(cfg, NEEDLE), "min_salinity = 0.01 is accepted")
+      if (allocated(error)) return
+      call parse(ICE//"[ocean.ice_thermo]"//new_line('a')//'tfrz_option = "minus1p8"'//new_line('a'), cfg, error)
+      if (allocated(error)) return
+      call check(error,.not. has_msg(cfg, NEEDLE), "a constant freezing point needs no positive floor")
+      if (allocated(error)) return
+      call parse("[ocean.ice]"//new_line('a')//"enable = true"//new_line('a')//'scheme = "cice"'//new_line('a'), &
+                 cfg, error)
+      if (allocated(error)) return
+      call check(error,.not. has_msg(cfg, NEEDLE), "no floor requested: nothing to refuse")
+   end subroutine test_bound_salinity_floor
 
    subroutine test_ahmax(error)
       type(error_type), allocatable, intent(out) :: error
