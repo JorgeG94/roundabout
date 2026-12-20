@@ -108,3 +108,10 @@
    real(wp), parameter :: SM_ERFC_C_Q(0:5) = [ &
       1.0_wp, 25.91986504803799107_wp, 226.1241802321382579_wp, &
       802.2984884770494318_wp, 1100.222105092567517_wp, 428.3053107970796418_wp ]
+#if defined(__NVCOMPILER) && defined(_OPENMP)
+   ! nvfortran's OpenMP offload (-mp=gpu) keeps a parameter array that a loop indexes as a module
+   ! variable, and refuses it in a `declare target` procedure unless the array is itself declared
+   ! target (NVFORTRAN-S-1079). OpenACC, gfortran, ifx and amdflang need no such line.
+   !$omp declare target(SM_EXP_C, SM_LOG_C, SM_SIN_C, SM_COS_C, SM_ATAN_C, SM_ERF_C, SM_CBRT_C)
+   !$omp declare target(SM_ERFC_A_P, SM_ERFC_A_Q, SM_ERFC_B_P, SM_ERFC_B_Q, SM_ERFC_C_P, SM_ERFC_C_Q)
+#endif
