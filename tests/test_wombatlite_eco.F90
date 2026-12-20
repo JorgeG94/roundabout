@@ -13,15 +13,15 @@
 !!   * a counter: the source runs once per thermo interval on both the deferred and the in-stage
 !!     paths of `pred_corr` (NetCDF builds, through the engine).
 module test_wombatlite_eco
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
-   use pic_logger, only: global_logger
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
-   use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_NO3, WL_PHY, &
+   use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, WL_NTRACER, WL_NO3, WL_PHY, &
                                    WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, &
                                    WL_ALK, WL_FE, WL_PCHL
-   use rdb_wombatlite_light, only: wl_light_impl, wl_light_optical_depth
+   use rdb_wombatlite_light, only: wl_light_impl, wl_light_optical_depth, wl_par0_impl
    use rdb_wombatlite_eco, only: wl_eco_cell, wl_eco_impl, wl_dfe_floor_impl, wl_nsub
    use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_cell, wl_carbonate_count_nonfinite, &
                                        WL_MAX_ITER
@@ -98,7 +98,8 @@ contains
                   new_unittest("eco_dead_layers_untouched", test_dead_layers), &
                   new_unittest("eco_bottom_up_equals_top_down", test_flip_twin), &
                   new_unittest("eco_carbonate_ts_convert", test_ts_convert), &
-                  new_unittest("eco_slot_off_is_inert", test_slot_off) &
+                  new_unittest("eco_slot_off_is_inert", test_slot_off), &
+                  new_unittest("eco_nonfinite_inputs_stay_nan", test_nonfinite) &
 #ifndef RDB_NO_NETCDF
                   , new_unittest("eco_source_once_per_thermo_interval", test_counter) &
                   , new_unittest("eco_source_refusals", test_refusals) &
@@ -935,7 +936,7 @@ contains
       type(hgrid_t) :: grid
       type(ocean_wombatlite_t) :: wl
       type(multilayer_state_t) :: ms
-      integer(kind=8) :: b_on
+      integer(int64) :: b_on, wpb, n2
 
       call grid%init(4, 3, 2, 1.0_wp, 1.0_wp)
       ms%nz_ml = 3
@@ -944,7 +945,7 @@ contains
       call wl%alloc(grid, 3)
       call check(error,.not. allocated(wl%zw), "work fields must not exist with sources off")
       if (allocated(error)) return
-      call check(error, wl%bytes() == 0_8, "bytes() must be 0 with sources off")
+      call check(error, wl%bytes() == 0_int64, "bytes() must be 0 with sources off")
       if (allocated(error)) return
       call ocean_wombatlite_source(grid, ms, wl, 7200.0_wp)
       call check(error, wl%n_source_calls == 0, "the shim must not count a call with sources off")
@@ -954,12 +955,123 @@ contains
       b_on = wl%bytes()
       call check(error, allocated(wl%zw) .and. allocated(wl%par0), "work fields must exist with sources on")
       if (allocated(error)) return
-      call check(error, b_on == 8_8*(8_8*int(grid%nx_total*grid%ny_total*3, 8) + 3_8*int(grid%nx_total*grid%ny_total, 8)), &
+      wpb = int(storage_size(1.0_wp)/8, int64)
+      n2 = int(grid%nx_total, int64)*int(grid%ny_total, int64)
+      call check(error, b_on == wpb*(8_int64*n2*3_int64 + 3_int64*n2), &
                  "bytes() must count the work fields")
       if (allocated(error)) return
       call wl%destroy()
-      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%zw), "destroy must release the work fields")
+      call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%zw), "destroy must release the work fields")
    end subroutine test_slot_off
+
+   ! ------------------------------------------------------------------
+   ! Non-finite inputs stay non-finite (the NaN-preserving guards)
+   ! ------------------------------------------------------------------
+
+   subroutine test_nonfinite(error)
+      !! The NaN-preserving guards, each of which a plain clamp would defeat: a NaN shortwave gives a
+      !! NaN `par0` (not 0) and a NaN layer-mean PAR on every live layer below it; a NaN nitrate makes
+      !! the phosphate floor pass the NaN on, so that cell's `htotal` is non-finite and
+      !! `wl_carbonate_count_nonfinite` counts exactly 1; a NaN in any one of the 13 pools makes the
+      !! cell leave with all 13 pools (and both conservation terms) NaN.
+      type(error_type), allocatable, intent(out) :: error
+      type(wl_variant_t), allocatable :: var(:)
+      type(wl_params_t) :: p
+      real(wp) :: qnan, sw(2, 1), par0(2, 1), par1(1, 1), hbl(1, 1), zeuph(1, 1)
+      real(wp) :: x(WL_NTRACER), nfix, leak, dtsb
+      real(wp), allocatable :: h(:, :, :), t(:, :, :), s(:, :, :), no3(:, :, :), dic(:, :, :), alk(:, :, :)
+      real(wp), allocatable :: pchl(:, :, :), det(:, :, :), caco3(:, :, :), zw(:, :, :), rb(:, :, :), rm(:, :, :)
+      real(wp), allocatable :: hp(:, :, :), co2(:, :, :), co3(:, :, :), oc(:, :, :), oa(:, :, :)
+      integer :: ierr, ir, nz, k, kbad, m, nfail, nsub
+      logical :: ok
+
+      call load_oracle(var, ierr)
+      call check(error, ierr, 0, "oracle data file not found (set RDB_SOURCE_DIR)")
+      if (allocated(error)) return
+      p = var(1)%p
+      qnan = ieee_value(1.0_wp, ieee_quiet_nan)
+      ir = 1
+      do while (var(1)%rec(ir)%par0 <= 0.0_wp)
+         ir = ir + 1
+      end do
+      associate (r => var(1)%rec(ir))
+         nz = r%nlive
+         allocate (h(1, 1, nz), t(1, 1, nz), s(1, 1, nz), no3(1, 1, nz), dic(1, 1, nz), alk(1, 1, nz))
+         allocate (pchl(1, 1, nz), det(1, 1, nz), caco3(1, 1, nz), zw(1, 1, nz), rb(1, 1, nz), rm(1, 1, nz))
+         allocate (hp(1, 1, nz), co2(1, 1, nz), co3(1, 1, nz), oc(1, 1, nz), oa(1, 1, nz))
+         do k = 1, nz
+            h(1, 1, k) = r%dz(k)
+            t(1, 1, k) = r%temp(k)
+            s(1, 1, k) = r%salt(k)
+            no3(1, 1, k) = r%x0(WL_NO3, k)
+            dic(1, 1, k) = r%x0(WL_DIC, k)
+            alk(1, 1, k) = r%x0(WL_ALK, k)
+            pchl(1, 1, k) = r%x0(WL_PCHL, k)
+            det(1, 1, k) = r%x0(WL_DET, k)
+            caco3(1, 1, k) = r%x0(WL_CACO3, k)
+            zw(1, 1, k) = sum(r%dz(k:nz))
+         end do
+         hbl = r%hbl
+
+         ! (1) NaN shortwave: par0 NaN (the finite neighbour is unaffected), then NaN light.
+         sw(1, 1) = qnan
+         sw(2, 1) = 100.0_wp
+         par0 = -1.0_wp
+         !$acc data copyin(sw) copy(par0)
+         call wl_par0_impl(2, 1, 0.42_wp, sw, par0)
+         !$acc end data
+         call check(error, ieee_is_nan(par0(1, 1)), "a NaN shortwave must give a NaN par0, not 0")
+         if (allocated(error)) return
+         call check(error, par0(2, 1) == 0.42_wp*100.0_wp, "a finite shortwave must give vis*sw")
+         if (allocated(error)) return
+         par1 = par0(1, 1)
+         rb = 0.0_wp
+         rm = 0.0_wp
+         zeuph = 0.0_wp
+         !$acc data copyin(h, pchl, det, caco3, par1, hbl) copy(zw, rb, rm, zeuph)
+         call wl_light_impl(1, 1, nz, p%Rho_0, h, pchl, det, caco3, par1, hbl, zw, rb, rm, zeuph)
+         !$acc end data
+         call check(error, all(ieee_is_nan(rb(1, 1, :))), "a NaN par0 must give a NaN radbio on every live layer")
+         if (allocated(error)) return
+
+         ! (2) NaN nitrate in one cell: that cell's htotal is non-finite and counted once.
+         kbad = max(1, nz/2)
+         no3(1, 1, kbad) = qnan
+         hp = 0.0_wp
+         co2 = 0.0_wp
+         co3 = 0.0_wp
+         oc = 0.0_wp
+         oa = 0.0_wp
+         nfail = -1
+         !$acc data copyin(h, t, s, no3, dic, alk, zw) copy(hp, co2, co3, oc, oa)
+         call wl_carbonate_eco_impl(1, 1, nz, h, t, s, no3, dic, alk, SIL_SURF, zw, .false., hp, co2, co3, oc, oa)
+         call wl_carbonate_count_nonfinite(1, 1, nz, 1, 1, 1, 1, h, hp, nfail)
+         !$acc end data
+         call check(error,.not. ieee_is_finite(hp(1, 1, kbad)), "a NaN nitrate must give a non-finite htotal")
+         if (allocated(error)) return
+         call check(error, nfail, 1, "wl_carbonate_count_nonfinite must count the one failed cell")
+         if (allocated(error)) return
+
+         ! (3) A NaN in any one pool: all 13 pools leave NaN. The unpoisoned cell is the control.
+         k = nz
+         nsub = wl_nsub(var(1)%dt, p%dt_npzd)
+         dtsb = var(1)%dt/real(nsub, wp)
+         do m = 0, WL_NTRACER
+            x = r%x0(:, k)
+            if (m > 0) x(m) = qnan
+            call wl_eco_cell(p, dtsb, nsub, r%temp(k), r%salt(k), (r%dz(k) <= r%hbl), r%rad(1, k), r%rad(3, k), &
+                             r%carb(1, k), r%carb(2, k), r%carb(3, k), r%carb(4, k), r%carb(5, k), x, nfix, leak)
+            if (m == 0) then
+               ok = all(ieee_is_finite(x)) .and. ieee_is_finite(nfix) .and. ieee_is_finite(leak)
+               call check(error, ok, "the unpoisoned control cell must stay finite")
+            else
+               ok = all(ieee_is_nan(x)) .and. ieee_is_nan(nfix) .and. ieee_is_nan(leak)
+               call check(error, ok, "a NaN pool must leave all 13 pools NaN")
+            end if
+            if (allocated(error)) return
+         end do
+      end associate
+   end subroutine test_nonfinite
 
 #ifndef RDB_NO_NETCDF
    ! ------------------------------------------------------------------
@@ -1139,39 +1251,76 @@ contains
    end subroutine test_counter
 
    subroutine test_refusals(error)
-      !! The source step is refused (validate_config) under `ssp_rk2` and under an ice-shelf cavity
-      !! (the carbonate pressure would count depth from the ice base); the plain case is accepted.
+      !! Every refusal of the source step (`wombatlite_validate`) fires on its own trigger and names
+      !! its reason: no `enable`, `ssp_rk2`, the unsplit solver, no thermodynamics, no q_sw shortwave
+      !! component, an ice-shelf cavity (the carbonate pressure would count depth from the ice base)
+      !! and no boundary-layer depth (neither EPBL nor KPP). The plain case is accepted, and EPBL
+      !! without KPP is accepted too.
       type(error_type), allocatable, intent(out) :: error
-      type(config_t) :: cfg
+      type(config_t) :: base, cfg
       character(len=:), allocatable :: nml
-      integer :: ierr, n
+      character(len=*), parameter :: REASON(7) = [character(len=64) :: &
+                                                  "sources = true requires enable = true", &
+                                                  "split_scheme = 'pred_corr'", &
+                                                  "requires the split-explicit solver", &
+                                                  "enable_thermodynamics = true", &
+                                                  "requires the shortwave component", &
+                                                  "is refused with an ice-shelf cavity", &
+                                                  "requires a boundary-layer depth"]
+      integer :: ierr, n, ic
       logical :: found
 
       nml = counter_nml(1, .true., 1)
-      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      call read_config_from_toml_string(nml, base, ierr=ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "baseline config must read")
       if (allocated(error)) return
-      call validate_config(cfg, ierr)
+      call validate_config(base, ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "baseline config must validate")
       if (allocated(error)) return
 
+      do ic = 1, size(REASON)
+         cfg = base
+         select case (ic)
+         case (1)
+            cfg%ocean%wombatlite%enable = .false.
+         case (2)
+            cfg%ocean%bt%split_scheme = "ssp_rk2"
+         case (3)
+            cfg%ocean%bt%auto_n_inner = .false.
+            cfg%ocean%bt%n_inner = 0
+         case (4)
+            cfg%ocean%thermo%enable_thermodynamics = .false.
+         case (5)
+            cfg%ocean%forcing%enable_components = .false.
+         case (6)
+            cfg%ocean%cavity_dyn%enable = .true.
+         case (7)
+            cfg%ocean%vmix%use_kpp = .false.
+         end select
+         call error_ring_clear()
+         call validate_config(cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "must be refused: "//trim(REASON(ic)))
+         if (allocated(error)) return
+         found = .false.
+         do n = 0, error_ring_count() - 1
+            if (index(error_ring_get(n), "[ocean.wombatlite]") > 0 .and. &
+                index(error_ring_get(n), trim(REASON(ic))) > 0) found = .true.
+         end do
+         call check(error, found, "the refusal must name its reason: "//trim(REASON(ic)))
+         if (allocated(error)) return
+      end do
+
+      ! A boundary-layer depth from EPBL alone (KPP off) is enough.
+      cfg = base
+      cfg%ocean%vmix%use_kpp = .false.
+      cfg%ocean%epbl%enable = .true.
       call error_ring_clear()
-      cfg%ocean%cavity_dyn%enable = .true.
       call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "sources with an ice-shelf cavity must be refused")
-      if (allocated(error)) return
       found = .false.
       do n = 0, error_ring_count() - 1
-         if (index(error_ring_get(n), "[ocean.wombatlite] sources = true is refused with an ice-shelf cavity") > 0) &
-            found = .true.
+         if (index(error_ring_get(n), "requires a boundary-layer depth") > 0) found = .true.
       end do
-      call check(error, found, "the refusal must name the cavity reason")
-      if (allocated(error)) return
-
-      cfg%ocean%cavity_dyn%enable = .false.
-      cfg%ocean%bt%split_scheme = "ssp_rk2"
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "sources under ssp_rk2 must be refused")
+      call check(error,.not. found, "EPBL alone must satisfy the boundary-layer depth requirement")
    end subroutine test_refusals
 #endif
 

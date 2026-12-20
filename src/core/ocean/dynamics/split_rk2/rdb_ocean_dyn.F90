@@ -2873,15 +2873,15 @@ contains
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
-      type(ocean_wombatlite_t), intent(inout), optional :: wl
-         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
-         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
-         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
          !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
          !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
          !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
          !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
          !! `vdiff_apply_momentum`.
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
+         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
+         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF (and,
          !! in slice 2, the other geometry-aware kernels).
@@ -4381,15 +4381,15 @@ contains
       real(wp), intent(in), optional :: ice_uref_u(grid%nx_total + 1, grid%ny_total)
       real(wp), intent(in), optional :: ice_lam_v(grid%nx_total, grid%ny_total + 1)
       real(wp), intent(in), optional :: ice_uref_v(grid%nx_total, grid%ny_total + 1)
-      type(ocean_wombatlite_t), intent(inout), optional :: wl
-         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
-         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
-         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
          !! Implicit ice-ocean drag (`ocean_sea_ice_t%dync%lam_u` ...): rate `lambda` [m/s] and
          !! the reference ocean velocity on the faces, all four or none, forwarded verbatim to
          !! `vdiff_apply_momentum`'s surface-row fold.  Absent (or an unallocated actual) =>
          !! bit-identical.  EXPLICIT SHAPE on every frame, for the reason written out on
          !! `vdiff_apply_momentum`.
+      type(ocean_wombatlite_t), intent(inout), optional :: wl
+         !! WOMBAT-lite slot: its light + ecosystem source step runs once per thermo interval
+         !! (`sources`), from `apply_deferred_thermo` when the thermo applies are deferred, else from
+         !! the corrector stage next to the ideal-age source. Absent / `sources` off: nothing.
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics — forwarded to the PGF (and,
          !! in slice 2, the other geometry-aware kernels).

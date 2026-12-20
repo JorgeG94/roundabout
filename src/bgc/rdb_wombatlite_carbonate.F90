@@ -710,7 +710,7 @@ contains
 
       do concurrent(k=1:nz, j=ja:jb, i=ia:ib) local(r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, &
                                                     r_al, r_pco2, nit, good)
-         if (h_layer(i, j, k) > H_VANISHED) then
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
             call wl_carbonate_cell(temp(i, j, k), salt(i, j, k), dic(i, j, k), alk(i, j, k), &
                                    phos(i, j, k), sil, depth(i, j, k), r_h, r_co2, r_hco3, &
                                    r_co3, r_oc, r_oa, r_al, r_pco2, nit, good)
@@ -777,7 +777,7 @@ contains
 
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, &
                                                   tt, ss, phos, nit, good)
-         if (h_layer(i, j, k) > H_VANISHED) then
+         if (rdb_vl_is_live(h_layer(i, j, k))) then
             tt = temp(i, j, k)
             ss = salt(i, j, k)
             if (convert) then
@@ -818,12 +818,14 @@ contains
       do k = 1, nz
          do j = js, je
             do i = is, ie
-               if (h_layer(i, j, k) > H_VANISHED) then
+               if (rdb_vl_is_live(h_layer(i, j, k))) then
                   if (.not. ieee_is_finite(htotal(i, j, k))) nfail = nfail + 1
                end if
             end do
          end do
       end do
    end subroutine wl_carbonate_count_nonfinite
+
+#include "rdb_vanished_layer.inc"
 
 end module rdb_wombatlite_carbonate

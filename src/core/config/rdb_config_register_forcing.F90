@@ -1063,7 +1063,10 @@ contains
       call g%add(nml_logical("sources", pl, &
                              "Apply the light + ecosystem source-minus-sink step once per thermo interval "// &
                              "(closed column: no gas exchange, sinking, sediment or external inputs yet). "// &
-                             "Needs enable, split_scheme = pred_corr and the q_sw shortwave component"))
+                             "Needs enable, split_scheme = pred_corr on the split solver, "// &
+                             "enable_thermodynamics, the q_sw shortwave component and a boundary-layer "// &
+                             "depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf "// &
+                             "cavity (cavity_dyn enable)"))
       ps => cfg%ocean%wombatlite%carbonate_ts
       call g%add(nml_enum("carbonate_ts", ps, &
                           "T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted "// &
