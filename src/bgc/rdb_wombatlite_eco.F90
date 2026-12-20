@@ -27,10 +27,23 @@ module rdb_wombatlite_eco
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, H_VANISHED
    use rdb_safe_math, only: safe_exp, safe_log, safe_pow, safe_tanh
+#ifdef LFORTRAN_PASSING
+   use rdb_wombatlite_types, only: wl_params_t, WL_NAN, WL_NO3, WL_PHY, WL_PHYFE, WL_O2, &
+                                   WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, &
+                                   WL_PCHL
+#else
    use rdb_wombatlite_types, only: wl_params_t, WL_NAN, WL_NTRACER, WL_NO3, WL_PHY, WL_PHYFE, WL_O2, &
                                    WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, &
                                    WL_PCHL
+#endif
    implicit none
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WL_NTRACER = 13
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape dummy bound
+      !! inside a PURE call becomes an impure getter): `rdb_wombatlite_types :: WL_NTRACER`, the
+      !! `x` bound of `wl_eco_cell`. Keep in sync (=13).
+#endif
    private
 
    public :: wl_eco_cell
@@ -403,7 +416,7 @@ contains
       real(wp) :: nfix, leak
 
       do concurrent(k=1:nz, j=1:ny, i=1:nx) local(xc, nfix, leak)
-         if (h(i, j, k) > H_VANISHED) then
+         if (rdb_vl_is_live(h(i, j, k))) then
             xc(WL_NO3) = no3(i, j, k)
             xc(WL_PHY) = phy(i, j, k)
             xc(WL_PHYFE) = phyfe(i, j, k)
@@ -452,16 +465,18 @@ contains
       do concurrent(j=1:ny, i=1:nx) local(k, depth)
          depth = 0.0_wp
          do k = 1, nz
-            if (h(i, j, k) > H_VANISHED) depth = depth + h(i, j, k)
+            if (rdb_vl_is_live(h(i, j, k))) depth = depth + h(i, j, k)
          end do
          if (depth > WL_DFE_DEPTH) then
             do k = 1, nz
-               if (h(i, j, k) > H_VANISHED) then
+               if (rdb_vl_is_live(h(i, j, k))) then
                   if (ieee_is_finite(fe(i, j, k))) fe(i, j, k) = max(fe(i, j, k), flr)
                end if
             end do
          end if
       end do
    end subroutine wl_dfe_floor_impl
+
+#include "rdb_vanished_layer.inc"
 
 end module rdb_wombatlite_eco

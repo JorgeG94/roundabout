@@ -7,11 +7,19 @@ module rdb_wombatlite_chl_table
    !! Diffuse attenuation coefficient `Kd` (m-1) of pure water plus chlorophyll for the blue, green
    !! and red bands of the WOMBAT-lite light model, on 61 rows spaced 20 per decade in
    !! `log10(chlorophyll)` from 0.01 to 10 mg m-3 (row `n` is chlorophyll `10**((n-41)/20)`).
-   !! The values are Table 2 of Morel & Maritorena (2001, J. Geophys. Res. 106, 7163-7180) as used by
-   !! the WOMBAT-lite reference configuration (Buchanan et al., 2025, model description): it is the
-   !! table of that configuration, rounded as the reference rounds it (three or five digits), not a
-   !! regeneration from the fitted `Kw + chi C^e` law, which reproduces it only to ~1e-3. Parity with
-   !! that configuration needs these numbers verbatim.
+   !!
+   !! Origin: the 61 x 3 attenuation columns of the `zbgr` table in
+   !! `generic_tracers/generic_WOMBATlite.F90` of ACCESS-NRI GFDL-generic-tracers at commit 4d926d1
+   !! (`zbgr(2:4, 1:61)`), copied verbatim: every value checked equal to that file, digit for digit.
+   !! That source comments the table only as "Attenuation coefficients for blue, green and red
+   !! light" and cites no paper. It is NOT Table 2 of Morel & Maritorena (2001), which gives
+   !! per-wavelength `Kw`, `chi` and `e`, not a three-band `Kd` table. The table very likely is the
+   !! three-band (RGB) table of NEMO/PISCES (`zrgb`, Lengaigne et al., 2007, Clim. Dyn. 28,
+   !! 503-516, a band average of Morel & Maritorena, 2001): its first row 0.01618 / 0.07464 / 0.378
+   !! is, from memory, NEMO's first row. That provenance is UNVERIFIED: nobody has compared the
+   !! table with the NEMO source. Whether a table WOMBAT-lite likely took from NEMO (CeCILL licence)
+   !! may be carried here is a maintainer decision still open (`NOTICE`). The values must stay
+   !! verbatim for parity with the WOMBAT-lite reference configuration.
    !!
    !! Column 1 blue (450 nm class), 2 green (550 nm class), 3 red (650 nm class). The row index is
    !! `nint(41 + 20 log10(chl))` with chl clipped to 0.05..10 mg m-3 (`rdb_wombatlite_light`).

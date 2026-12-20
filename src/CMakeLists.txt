@@ -338,8 +338,8 @@ set(KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite.F90
     # WOMBATlite carbonate-chemistry solver ported from mocsy.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_carbonate.F90
-    # WOMBATlite light (column sweep + the Morel & Maritorena attenuation table)
-    # and the cell-local ecosystem source step.
+    # WOMBATlite light (column sweep + the three-band chlorophyll attenuation
+    # table) and the cell-local ecosystem source step.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_chl_table.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_light.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_eco.F90

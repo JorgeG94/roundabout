@@ -4,8 +4,8 @@ module rdb_wombatlite_light
    !! see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    !! Visible light for the WOMBAT-lite ecosystem (Buchanan et al., 2025, model description,
    !! "Light"): the PAR entering the ocean, split evenly into a blue, a green and a red band, is
-   !! attenuated down each column by pure water plus chlorophyll (the `rdb_wombatlite_chl_table`
-   !! lookup of Morel & Maritorena, 2001), detritus (Dutkiewicz et al., 2015) and CaCO3
+   !! attenuated down each column by pure water plus chlorophyll (the reference's three-band table
+   !! `rdb_wombatlite_chl_table`, provenance there), detritus (Dutkiewicz et al., 2015) and CaCO3
    !! (Soja-Wozniak et al., 2019). The layer-mean PAR is the integral of the exponential across the
    !! layer (Baird et al., 2020, eq. 19); the mixed-layer mean averages it over the layers whose
    !! LOWER interface lies at or above the boundary-layer depth.
@@ -166,7 +166,7 @@ contains
          q2 = 0.0_wp
          q3 = 0.0_wp
          do k = nz, 1, -1
-            if (.not. (h(i, j, k) > H_VANISHED)) cycle
+            if (.not. rdb_vl_is_live(h(i, j, k))) cycle
             dz = h(i, j, k)
             zsum = zsum + dz
             zw(i, j, k) = zsum
@@ -217,7 +217,7 @@ contains
          zeuphot(i, j) = ze
          mldmean = mld_sum*(1.0_wp/(mld_z + WL_EPSI))
          do k = nz, 1, -1
-            if (.not. (h(i, j, k) > H_VANISHED)) cycle
+            if (.not. rdb_vl_is_live(h(i, j, k))) cycle
             if (zw(i, j, k) <= hb) then
                radmld(i, j, k) = mldmean
             else
@@ -226,5 +226,7 @@ contains
          end do
       end do
    end subroutine wl_light_impl
+
+#include "rdb_vanished_layer.inc"
 
 end module rdb_wombatlite_light

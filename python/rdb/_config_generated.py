@@ -5039,7 +5039,7 @@ class OceanWombatlite(Group):
 
     sources = Bool(
         'sources',
-        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr and the q_sw shortwave component',
+        doc='Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable)',
         units='',
         required=False,
         default=False,

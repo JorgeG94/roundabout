@@ -874,7 +874,7 @@ WOMBAT-lite biogeochemistry: 13 tracers and the closed-column light + ecosystem 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Register the 13 WOMBAT-lite tracers |
-| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr and the q_sw shortwave component |
+| `sources` | `false` |  | Apply the light + ecosystem source-minus-sink step once per thermo interval (closed column: no gas exchange, sinking, sediment or external inputs yet). Needs enable, split_scheme = pred_corr on the split solver, enable_thermodynamics, the q_sw shortwave component and a boundary-layer depth (epbl enable, or use_kpp with use_closure); refused with an ice-shelf cavity (cavity_dyn enable) |
 | `carbonate_ts` | `"as_is"` |  | T/S seen by the carbonate chemistry: as_is = the model's T/S unconverted (OM3 parity); convert = CT -> potential T and SA -> practical S first (only differs under ts_convention = cons_abs) |
 | `dt_npzd` | `900.0` | s | Ecosystem sub-step: a source call runs max(1, nint(dt/dt_npzd)) sub-steps |
 | `do_caco3_dynamics` | `true` |  | Dynamic CaCO3 production and dissolution (off: static PIC:POC and rate) |

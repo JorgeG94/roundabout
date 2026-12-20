@@ -993,9 +993,11 @@ module rdb_config
          !! registered or allocated => every existing input is bit-identical.
       logical :: sources = .false.
          !! Apply the light + ecosystem source step once per thermo interval. Requires `enable`,
-         !! `[ocean.bt] split_scheme = "pred_corr"` on the split solver, and the shortwave component
-         !! (`[ocean.forcing] enable_components` with `[ocean.thermo] sw_source = "q_sw"`). Default
-         !! off => bit-identical.
+         !! `[ocean.bt] split_scheme = "pred_corr"` on the split solver, `[ocean.thermo]
+         !! enable_thermodynamics`, the shortwave component (`[ocean.forcing] enable_components`
+         !! with `[ocean.thermo] sw_source = "q_sw"`) and a boundary-layer depth (`[ocean.epbl]
+         !! enable`, or `[ocean.vmix] use_kpp` with `use_closure`). Refused with an ice-shelf cavity
+         !! (`[ocean.cavity_dyn] enable`). Default off => bit-identical.
       character(len=16) :: carbonate_ts = "as_is"
          !! T/S the carbonate chemistry sees. `"as_is"` (default, OM3 parity): the model's T and S
          !! unconverted. `"convert"`: under `[ocean.eos] ts_convention = "cons_abs"` turn

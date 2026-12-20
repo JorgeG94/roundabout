@@ -22,8 +22,8 @@ module rdb_wombatlite
    !! Differences from the reference (OM3): dead layers (`h <= H_VANISHED`) are not computed; the
    !! source sees the thicknesses AFTER the fresh-water mass step; visible PAR is `SW_VIS_FRAC` (0.42,
    !! Manizza et al., 2005) of `sf%sw_net` where the reference sums its bands below 710 nm; the
-   !! boundary-layer depth is `epbl%mld`, else the KPP depth, else 0. The source step is adapted from
-   !! WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
+   !! boundary-layer depth is `epbl%mld`, else the KPP depth (neither: refused at configure). Adapted
+   !! from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see
    !! LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
@@ -131,7 +131,8 @@ contains
       !! `dt` the thermo interval (`therm_dt`). No-op unless `wl%sources`. Host shim over flat
       !! kernels (outer-shim + flat-impl); nothing is allocated here. Visible PAR is `SW_VIS_FRAC * sf%sw_net` when the shortwave component set is on and
       !! `sw_source = "q_sw"`, else the column is dark. The boundary-layer depth is `epbl%mld` under
-      !! EPBL, the KPP depth under KPP, else 0. A failed carbonate solve stops EVERY rank (global
+      !! EPBL, the KPP depth under KPP; with neither the shim stops (configure refuses it first). A
+      !! failed carbonate solve stops EVERY rank (global
       !! reduction of the owned-cell failure count). Boundary-layer depth timing: in-stage (`dt_therm_ratio = 1`) this call precedes the
       !! step's mixing coefficients, so the depth is the PREVIOUS step's; on the deferred path the
       !! coefficients come first and the depth is current.
@@ -146,7 +147,6 @@ contains
       real(wp) :: nfail_glob
       logical :: have_sw, have_hbl_epbl, have_hbl_kpp
       real(wp) :: dtsb
-      ! assumed-shape-ok: the outer shim passes plain allocatables to explicit-shape `_impl` kernels
 
       if (.not. wl%sources) return
       if (any(wl%idx <= 0) .or. .not. allocated(wl%zw)) then
@@ -181,7 +181,12 @@ contains
       else if (have_hbl_kpp) then
          call wl_copy2d_impl(nx, ny, vmix%bl_depth, wl%hbl)
       else
-         call wl_fill2d_impl(nx, ny, 0.0_wp, wl%hbl)
+         ! Backstop of the `wombatlite_validate` refusal, for a caller that bypassed it: a depth of
+         ! 0 would silently put every layer below the mixed layer.
+         call error_ring_push("ocean_wombatlite_source: no boundary-layer depth (neither EPBL nor KPP)")
+         call global_logger%error("ocean_wombatlite_source: sources need a boundary-layer depth, from "// &
+                                  "[ocean.epbl] enable or [ocean.vmix] use_kpp; neither is active")
+         error stop "ocean_wombatlite_source: no boundary-layer depth (neither EPBL nor KPP)"
       end if
 
       ! Light and carbonate system from the START-of-step pools, held over the sub-steps.
