@@ -145,12 +145,12 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 
 Two schemes ship: the SIS2-derived one and the CICE6/Icepack port (`[ocean.ice] scheme = "cice"`, the OM3 configuration; see `CAPABILITIES_AND_LIMITATIONS.md`). Ridging ships in the CICE port (Lipscomb et al. 2007); the SIS2-derived scheme keeps its `compress_ice` fallback. The CICE and Icepack sources used as the reference sit beside this repository (`../CICE`, with Icepack in `../CICE/icepack`).
 
+Two differences from OM3 are design choices, not gaps: the ice runs on the ocean's C-grid (C-grid EVP; Bouillon et al. 2013), so nothing is remapped or regridded between the two components, where OM3 runs the B-grid EVP; and the ice steps once per ocean step, as OM3 does (it couples at the ocean `DT`, 3600 s at 1 degree and 900 s at 25 km). The target is OM3-quality physics and climatology (overturning, water-mass ages, sea-ice extent and volume), not a replica of OM3.
+
 **Not ported from CICE6 / Icepack.** Each row is refused at configure, or absent, today. "OM3" says whether ACCESS-OM3 uses the piece.
 
 | Item | OM3 | Note |
 |---|---|---|
-| `[M]` **B-grid EVP** (`grid_ice = 'B'`) | yes | OM3 runs the B-grid EVP; the port ships the C-grid EVP only (Hunke and Dukowicz 1997; Bouillon et al. 2013). The answers differ by discretisation. *Validate:* ice drift and deformation statistics against the OM3 B-grid run. |
-| `[M]` **Ice time step shorter than the ocean step** | yes | OM3 couples every 900 s; the port steps the ice once per outer ocean step (`ndtd = 1`, ice dt = ocean dt, 1800-3600 s in the 1-degree inputs). Sub-stepping the ice inside one ocean step is not implemented. |
 | `[M]` **Seabed stress / landfast ice** (Lemieux et al. 2016) | no | Grounded ice exerts no stress on the bed. The year-4 work on the 1-degree OM3-type case needed a grounded-ice cap on the ocean side (`[ocean.psurf] ice_load_min_column`); the physical treatment is this term. |
 | `[M]` **Mushy-layer thermodynamics** (`ktherm = 2`; Turner, Hunke and Bitz 2013) | no | With it: prognostic salinity, gravity drainage, flushing, flooding, one-step congelation. Refused. |
 | `[M]` **Delta-Eddington and SNICAR-AD shortwave** (Briegleb and Light 2007; Dang et al. 2019) | no | CCSM3 only. Prerequisite for melt ponds. Refused. |
