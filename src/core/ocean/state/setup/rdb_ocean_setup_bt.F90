@@ -116,6 +116,15 @@ contains
          nx = grid%nx_total
          ny = grid%ny_total
          call p_surf_configure(ps, nx, ny)
+         ocean_state%dyn%bt_work%rigid_ice = pcfg%rigid_ice
+         ocean_state%dyn%bt_work%rigid_mass0 = pcfg%rigid_ice_mass
+         ocean_state%dyn%bt_work%rigid_kv_rho = pcfg%rigid_ice_kv/pcfg%rigid_ice_density
+         ocean_state%dyn%bt_work%rigid_length = pcfg%rigid_ice_length
+         ocean_state%dyn%bt_work%rigid_const = pcfg%rigid_ice_const
+         if (pcfg%rigid_ice .and. compute_rank == 0) then
+            call logger%info("Surface pressure: rigid sea ice ON (dynamic surface pressure in the "// &
+                             "barotropic substeps; rigid mass "//to_string(pcfg%rigid_ice_mass)//" kg/m^2)")
+         end if
 
          if (compute_rank == 0) then
             call logger%info("Surface pressure: inverse-barometer PGF enabled "// &
