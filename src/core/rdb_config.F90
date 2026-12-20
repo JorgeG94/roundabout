@@ -2085,16 +2085,16 @@ module rdb_config
          !! 0.1*sqrt(dt*kappa_0)` (KAPPA_SHEAR_ELIM_MASSLESS) instead of only the vanished
          !! (< H_VANISHED) ones. Default off (bit-identical).
       logical :: restrictive_tolerance_check = .false.
-         !! MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK: the adaptive-substep halving pass accepts a
-         !! trial source only inside the NARROWER of the two tolerance bands (min/max swapped).
-         !! Default off (bit-identical: the wider band, MOM6's default).
+         !! MOM6 USE_RESTRICTIVE_TOLERANCE_CHECK: at unstable interfaces the adaptive-substep
+         !! halving pass accepts a trial source only inside the NARROWER of the two tolerance
+         !! bands (min/max swapped); stable interfaces and the refinement pass keep the wider
+         !! band, as in MOM6. Default off (bit-identical: the wider band, MOM6's default).
       logical :: at_vertex = .false.
          !! Solve the JHL08 columns at C-grid CORNERS (vorticity points)
          !! from the native face velocities, then average the corner Kd
-         !! back to tracer points (MOM6 VERTEX_SHEAR — the OM5-class
-         !! production setting).  Default off ⇒ bit-identical.  v1 scope
-         !! is Kd only: Kv stays `prandtl_turb * kd_int` at cell centres
-         !! (the corner->face viscosity seam is a follow-up PR).
+         !! back to tracer points and the corner Kv onto the velocity faces
+         !! (MOM6 VERTEX_SHEAR — the OM5-class production setting).
+         !! Default off ⇒ bit-identical.
       logical :: vertex_geometric_mean = .false.
          !! Geometric (vs arithmetic) mean in the corner->centre Kd
          !! average (MOM6 VERTEX_SHEAR_GEOMETRIC_MEAN).  Pair with

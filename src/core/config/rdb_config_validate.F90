@@ -1745,6 +1745,12 @@ contains
                            "vertex solve never runs it")
          has_error = .true.
       end if
+      if (cfg%ocean%kshear%massless_dz_mom6 .and. .not. cfg%ocean%kshear%massless_merge) then
+         call logger%error("[ocean.kappa_shear] massless_dz_mom6=true requires "// &
+                           "massless_merge=true: it only sets the merge threshold, and "// &
+                           "nothing merges without massless_merge")
+         has_error = .true.
+      end if
       if (cfg%ocean%kshear%load_balance .and. cfg%ocean%kshear%load_balance_selftest_rows > 0) then
          call logger%error("[ocean.kappa_shear] load_balance=true and "// &
                            "load_balance_selftest_rows > 0 are mutually exclusive: the "// &

@@ -487,6 +487,7 @@ contains
       !! would be a silent no-op, and with `load_balance_selftest_rows > 0` the self-test would
       !! be silently skipped, so `validate_config` refuses both.  The control (balancing alone)
       !! is accepted, so each refusal is that rule and nothing else.
+      !! Also `massless_dz_mom6` without `massless_merge`, which would set a threshold nothing reads.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr
@@ -509,6 +510,19 @@ contains
       call validate_config(cfg, ierr=ierr)
       call check(error, ierr /= OCEAN_STATUS_OK, &
                  "load_balance with load_balance_selftest_rows > 0 must be refused")
+      if (allocated(error)) return
+
+      ! massless_dz_mom6 only sets the merge threshold: refused without massless_merge.
+      call read_config_from_toml_string(SIM_GRID//"[ocean.kappa_shear]"//NL//"enable = true"//NL// &
+                                        "massless_dz_mom6 = true"//NL, cfg, ierr=ierr)
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, "massless_dz_mom6 without massless_merge must be refused")
+      if (allocated(error)) return
+      call read_config_from_toml_string(SIM_GRID//"[ocean.kappa_shear]"//NL//"enable = true"//NL// &
+                                        "massless_merge = true"//NL//"massless_dz_mom6 = true"//NL, &
+                                        cfg, ierr=ierr)
+      call validate_config(cfg, ierr=ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "massless_dz_mom6 with massless_merge must be accepted")
    end subroutine test_kshear_load_balance_refused
 
    subroutine test_chapman_bt_halo_refused(error)

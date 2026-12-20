@@ -1,6 +1,7 @@
 ! Kappa-shear column core, shared by the local column kernel and the migrated-record kernel
 ! (one source text => the same arithmetic on whichever rank solves the column).
-! In: ws(lane, S_H_SD/U/V/T/S_SD, 1:nz, blk) surface-down, f2_val, merge_on.
+! In: ws(lane, S_H_SD/U/V/T/S_SD, 1:nz, blk) surface-down, f2_val, merge_on, h_merge (merge
+! threshold, m: H_VANISHED or ks_merge_threshold).
 ! Out: ws(lane, S_KAPPA_AVG_SD / S_TKE_AVG_SD, 1:nz+1, blk), n_out (outer substeps).
             do_merge = .false.
             if (merge_on) then
