@@ -67,14 +67,15 @@ contains
       !! Seed every registered WOMBAT-lite tracer over the full array shape, ghosts included.
       !! `ic_source = "salinity"` / `"temperature"` copies that tracer's field (land and filler
       !! cells included, as `ocean_load_tracers_seed`); `"uniform"` writes the `ic_uniform_<name>`
-      !! value into every LIVE layer and leaves land and vanished layers at 0. No-op when none is
-      !! registered (knob off). Run after the last write to the salinity / temperature initial
+      !! value on every layer, vanished fillers included, as `seed_tracer_uniform_impl` does, so a
+      !! filler that re-inflates starts from the uniform value. `ocean_state_seed_land_cells`
+      !! zeroes land afterwards. No-op when none is registered (knob off). Run after the last write to the salinity / temperature initial
       !! condition and before `enter_data`.
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_wombatlite_t), intent(in) :: wl
       type(ocean_wombatlite_config_t), intent(in) :: cfg
       real(wp) :: v(WL_NTRACER)
-      integer :: n, it, i, j, k, src
+      integer :: n, it, src
 
       if (all(wl%idx <= 0)) return
       select case (trim(cfg%ic_source))
@@ -90,14 +91,7 @@ contains
          do n = 1, WL_NTRACER
             it = wl%idx(n)
             if (it <= 0) cycle
-            ms%tracers(it)%c = 0.0_wp
-            do k = 1, size(ms%h_layer, 3)
-               do j = 1, size(ms%h_layer, 2)
-                  do i = 1, size(ms%h_layer, 1)
-                     if (rdb_vl_is_live(ms%h_layer(i, j, k))) ms%tracers(it)%c(i, j, k) = v(n)
-                  end do
-               end do
-            end do
+            ms%tracers(it)%c = v(n)
          end do
       case default
          ! Unreachable: `ic_source` is a schema enum; leave the tracers as allocated (0).

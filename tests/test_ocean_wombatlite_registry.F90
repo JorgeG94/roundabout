@@ -18,6 +18,7 @@
 !!   * `wombatlite_tracks_temperature_through_dyn_step` and `wombatlite_restart_bit_exact`
 !!     (NetCDF builds): the full `ocean_dyn_step_split` path, then a checkpoint / resume of the 13.
 module test_ocean_wombatlite_registry
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
@@ -25,7 +26,7 @@ module test_ocean_wombatlite_registry
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_NONE
    use rdb_wombatlite_types, only: ocean_wombatlite_t, WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
-                                   WL_NO3, WL_PCHL, WL_DIC
+                                   WL_NO3, WL_O2, WL_PCHL, WL_DIC
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init
    use rdb_continuity, only: continuity_t, continuity_tracer_step_split
@@ -155,7 +156,7 @@ contains
          if (allocated(error)) exit checks
          call check(error, all(ms%tracers(ms%idx_salinity)%c == s0), "seed must not touch S when off")
          if (allocated(error)) exit checks
-         call check(error, wl%bytes() == 0_8, "an off slot owns no device memory")
+         call check(error, wl%bytes() == 0_int64, "an off slot owns no device memory")
          if (allocated(error)) exit checks
 
          call make_grid(grid2, 4, 4)
@@ -279,12 +280,12 @@ contains
          wcfg%ic_uniform_pchl = 1.0e-8_wp
          call ocean_wombatlite_seed(ms, wl, wcfg)
          call check(error, ms%tracers(wl%idx(WL_NO3))%c(2, 2, 1) == 5.0e-6_wp .and. &
-                    ms%tracers(wl%idx(4))%c(2, 2, 3) == 2.0e-4_wp .and. &
+                    ms%tracers(wl%idx(WL_O2))%c(2, 2, 3) == 2.0e-4_wp .and. &
                     ms%tracers(wl%idx(WL_PCHL))%c(5, 5, 2) == 1.0e-8_wp, "uniform value on live cells")
          if (allocated(error)) exit checks
-         call check(error, ms%tracers(wl%idx(WL_NO3))%c(3, 3, 1) == 0.0_wp .and. &
-                    ms%tracers(wl%idx(WL_NO3))%c(4, 4, 2) == 0.0_wp, &
-                    "land and vanished layers must stay 0")
+         ! Vanished fillers carry the uniform value too (ocean_state_seed_land_cells zeroes land later).
+         call check(error, all(ms%tracers(wl%idx(WL_NO3))%c == 5.0e-6_wp), &
+                    "uniform must be uniform in the stored array, vanished fillers included")
          if (allocated(error)) exit checks
          call check(error, all(ms%tracers(wl%idx(WL_DIC))%c == 0.0_wp), "an unset uniform value is 0")
       end block checks

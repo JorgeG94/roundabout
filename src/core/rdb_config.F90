@@ -994,7 +994,7 @@ module rdb_config
          !! Initial condition of every WOMBAT-lite tracer. `"salinity"` / `"temperature"`: a copy of
          !! that tracer's field (a transport check: each tracer must keep tracking its source;
          !! `"temperature"` gives structure when salinity is uniform). `"uniform"`: the per-tracer
-         !! `ic_uniform_<name>` value on every wet cell (the default: all zero unless set, so a
+         !! `ic_uniform_<name>` value on every layer of every wet column, vanished fillers included (the default: all zero unless set, so a
          !! biogeochemistry run never starts from a copy of salinity by accident).
       real(wp) :: ic_uniform_no3 = 0.0_wp
          !! Uniform initial nitrate (mol kg-1) for `ic_source = "uniform"`.
