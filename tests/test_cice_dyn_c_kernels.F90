@@ -86,9 +86,6 @@ contains
       integer :: nx, ny
 
       call fx%grid%init(NXP, NYP, NG, DLON, DLAT)
-      call make_spherical_metrics(fx%m, fx%grid, 0.0_wp, 40.0_wp, DLON, DLAT, REARTH)
-      call ocean_bc_state_init(fx%bc, fx%grid, nz_ml=0, n_tracers=0)
-      call fx%cm%init(fx%grid, fx%m, fx%bc)
       nx = fx%grid%nx_total
       ny = fx%grid%ny_total
       fx%nx = nx
@@ -110,15 +107,22 @@ contains
       allocate (fx%fcorE(nx, ny), fx%fcorN(nx, ny), fx%strairxE(nx, ny), fx%strairyN(nx, ny), source=0.0_wp)
       allocate (fx%ss_tltxE(nx, ny), fx%ss_tltyN(nx, ny), source=0.0_wp)
       allocate (fx%uocnE(nx, ny), fx%vocnE(nx, ny), fx%uocnN(nx, ny), fx%vocnN(nx, ny), source=0.0_wp)
-   end subroutine fx_build
-
-   subroutine fx_map(fx)
-      type(fx_t), intent(inout) :: fx
-      call fx%cm%enter_data()
+      ! Map fx's own arrays BEFORE building fx%m (whose builder maps the whole
+      ! metrics object): ifx maps a component's whole parent, and mapping
+      ! fx's arrays after its sub-object is an "explicit extension".
       !$acc enter data copyin(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
       !$acc enter data copyin(fx%aice, fx%tau_a_x, fx%tau_a_y)
       !$acc enter data copyin(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
       !$acc enter data copyin(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
+      call make_spherical_metrics(fx%m, fx%grid, 0.0_wp, 40.0_wp, DLON, DLAT, REARTH)
+      call ocean_bc_state_init(fx%bc, fx%grid, nz_ml=0, n_tracers=0)
+      call fx%cm%init(fx%grid, fx%m, fx%bc)
+   end subroutine fx_build
+
+   subroutine fx_map(fx)
+      type(fx_t), intent(inout) :: fx
+      ! fx's own arrays were mapped in fx_build, before fx%m and fx%cm.
+      call fx%cm%enter_data()
    end subroutine fx_map
 
    subroutine fx_push(fx)
@@ -142,13 +146,13 @@ contains
 
    subroutine fx_destroy(fx)
       type(fx_t), intent(inout) :: fx
+      call fx%cm%exit_data()
+      call fx%cm%destroy()
+      call destroy_cartesian_metrics(fx%m)
       !$acc exit data delete(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
       !$acc exit data delete(fx%aice, fx%tau_a_x, fx%tau_a_y)
       !$acc exit data delete(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
       !$acc exit data delete(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
-      call fx%cm%exit_data()
-      call fx%cm%destroy()
-      call destroy_cartesian_metrics(fx%m)
    end subroutine fx_destroy
 
    function frac(s) result(r)
@@ -684,10 +688,14 @@ contains
    end subroutine test_handoff
 
    subroutine fx_destroy_partial(fx)
-      !! `test_handoff` never maps the `fx` arrays; only the metric set.
+      !! `test_handoff` never maps `fx%cm`; fx_build mapped the `fx` arrays.
       type(fx_t), intent(inout) :: fx
       call fx%cm%destroy()
       call destroy_cartesian_metrics(fx%m)
+      !$acc exit data delete(fx%h_layer, fx%u_x, fx%v_y, fx%k_top_u, fx%k_top_v, fx%f_corner, fx%ssh)
+      !$acc exit data delete(fx%aice, fx%tau_a_x, fx%tau_a_y)
+      !$acc exit data delete(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
+      !$acc exit data delete(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN)
    end subroutine fx_destroy_partial
 
 end module test_cice_dyn_c_kernels

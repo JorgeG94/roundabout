@@ -178,8 +178,12 @@ contains
    end subroutine world_unmap
 
    subroutine world_push(w)
-      !! Host values of every array to the device.
+      !! Host values of every array to the device.  The parameter bundle too: the
+      !! tests set knobs in it after the map, and under OpenMP (ifx) w%Sswabsn maps
+      !! the whole of w first, so the copyin of w%cice%p finds it present and
+      !! copies nothing.
       type(world_t), intent(inout) :: w
+      !$acc update device(w%cice%p)
       !$acc update device(w%work%uatm, w%work%vatm, w%work%wind, w%work%potT, w%work%Qa, w%work%rhoa, w%work%flw) &
       !$acc& device(w%work%fsnow, w%work%uvel, w%work%vvel, w%work%Tf, w%work%sst, w%work%frzmlt, w%work%tau_x) &
       !$acc& device(w%work%tau_y, w%work%strair_x_T, w%work%strair_y_T, w%work%fbot, w%work%rside, w%work%wlat) &

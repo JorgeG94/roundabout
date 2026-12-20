@@ -837,7 +837,6 @@ contains
       !! mapped only `if (this%transport)`.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
-      if (this%cice%is_init) call this%cice%enter_data()
       !$acc enter data copyin(this%frazil_heat, this%heat_budget_frazil)
       if (allocated(this%melt_potential)) then
          !$acc enter data copyin(this%melt_potential, this%frzmlt)
@@ -864,12 +863,6 @@ contains
       !$acc enter data copyin(this%fxoc, this%fyoc)
       !$acc enter data copyin(this%tau_ocn_x, this%tau_ocn_y)
       ! tau_ocn_valid: NEVER mapped (host-only, register_scalar contract).
-      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%enter_data()
-      if (this%dync%enable) call this%dync%enter_data()
-      ! Derived aggregates: (re)built on the device from the state just
-      ! mapped, so a cold start, a warm restart read and a test that seeds
-      ! the host arrays before mapping all start with consistent aggregates.
-      call ice_aggregates_fill(this)
       if (this%transport .and. .not. this%scheme_cice) then
          !$acc enter data create(this%mca_ice, this%mca_snow)
          !$acc enter data create(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)
@@ -878,6 +871,16 @@ contains
          !$acc enter data create(this%uhtot_work, this%vhtot_work)
          !$acc enter data create(this%tr_flux_x_work, this%tr_flux_y_work)
       end if
+      ! The sub-objects go last: ifx maps a component's whole parent, so
+      ! mapping one of this%'s own arrays after this%cice (or another
+      ! sub-object) is an "explicit extension" of the mapped region.
+      if (this%cice%is_init) call this%cice%enter_data()
+      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%enter_data()
+      if (this%dync%enable) call this%dync%enter_data()
+      ! Derived aggregates: (re)built on the device from the state just
+      ! mapped, so a cold start, a warm restart read and a test that seeds
+      ! the host arrays before mapping all start with consistent aggregates.
+      call ice_aggregates_fill(this)
    end subroutine ocean_sea_ice_enter_data_impl
 
    subroutine ocean_sea_ice_exit_data(this)
@@ -898,7 +901,10 @@ contains
       !! workspace is `delete`, gated like the map. `tau_ocn_valid` is never mapped.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return
+      ! Sub-objects first, the reverse of the map order.
       if (this%cice%is_init) call this%cice%exit_data()
+      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%exit_data()
+      if (this%dync%enable) call this%dync%exit_data()
       !$acc exit data copyout(this%frazil_heat)
       !$acc exit data delete(this%heat_budget_frazil)
       !$acc exit data delete(this%aice, this%vice, this%vsno, this%aice0)
@@ -925,8 +931,6 @@ contains
       !$acc exit data delete(this%tau_a_x, this%tau_a_y)
       !$acc exit data copyout(this%fxoc, this%fyoc)
       !$acc exit data copyout(this%tau_ocn_x, this%tau_ocn_y)
-      if (this%dynamics .and. .not. this%dync%enable) call this%evp_ws%exit_data()
-      if (this%dync%enable) call this%dync%exit_data()
       if (this%transport .and. .not. this%scheme_cice) then
          !$acc exit data delete(this%mca_ice, this%mca_snow)
          !$acc exit data delete(this%uh_ice, this%vh_ice, this%uh_snow, this%vh_snow)

@@ -235,7 +235,6 @@ contains
    subroutine fx_map(fx)
       !! Map every array to the device (current host values).
       type(fx_t), intent(inout) :: fx
-      call fx%w%enter_data()
       !$acc enter data copyin(fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
       !$acc enter data copyin(fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
       !$acc enter data copyin(fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
@@ -243,11 +242,15 @@ contains
       !$acc enter data copyin(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
       !$acc enter data copyin(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
       !$acc enter data copyin(fx%p)
+      ! Map the sub-object after fx's own arrays: ifx maps a component's whole
+      ! parent, and mapping fx's arrays after fx%w is an "explicit extension".
+      call fx%w%enter_data()
       fx%mapped = .true.
    end subroutine fx_map
 
    subroutine fx_unmap(fx)
       type(fx_t), intent(inout) :: fx
+      call fx%w%exit_data()
       !$acc exit data delete(fx%dxE, fx%dyE, fx%dxN, fx%dyN, fx%dxU, fx%dyU, fx%dxT, fx%dyT)
       !$acc exit data delete(fx%uarea, fx%tarea, fx%tarear, fx%earea, fx%narea, fx%earear, fx%narear)
       !$acc exit data delete(fx%rdxN, fx%rdxNr, fx%rdyE, fx%rdyEr, fx%epm, fx%npm, fx%uvm, fx%hm)
@@ -255,7 +258,6 @@ contains
       !$acc exit data delete(fx%fcorE, fx%fcorN, fx%strairxE, fx%strairyN, fx%ss_tltxE, fx%ss_tltyN)
       !$acc exit data delete(fx%uocnE, fx%vocnE, fx%uocnN, fx%vocnN, fx%u, fx%v, fx%ice_err)
       !$acc exit data delete(fx%p)
-      call fx%w%exit_data()
       fx%mapped = .false.
    end subroutine fx_unmap
 
