@@ -1720,6 +1720,51 @@ contains
             has_error = .true.
          end if
       end if
+      ! Grounded ice: a per-cell cap on the load that reaches `p_surf`.
+      if (.not. (cfg%ocean%psurf%ice_load_min_column >= 0.0_wp)) then
+         call logger%error("[ocean.psurf] ice_load_min_column must be >= 0")
+         has_error = .true.
+      else if (cfg%ocean%psurf%ice_load_min_column > 0.0_wp .and. .not. cfg%ocean%psurf%ice_load) then
+         call logger%error("[ocean.psurf] ice_load_min_column > 0 requires ice_load=true "// &
+                           "(it caps the ice weight on the surface pressure)")
+         has_error = .true.
+      end if
+      ! Rigid sea ice: a dynamic surface pressure inside the barotropic substeps, from the load mass
+      ! `p_surf/g`.  It needs the seam (`enable`).  The wet/dry fast loop (Pass 1w) and the wide-halo
+      ! march-in (`bt_halo > 0`, whose wide clones carry no copy of the coefficient) are unproven.
+      if (cfg%ocean%psurf%rigid_ice) then
+         if (.not. cfg%ocean%psurf%enable) then
+            call logger%error("[ocean.psurf] rigid_ice=true requires enable=true "// &
+                              "(the load mass is p_surf/g)")
+            has_error = .true.
+         end if
+         if (cfg%ocean%wetdry%enable) then
+            call logger%error("[ocean.psurf] rigid_ice=true is not supported with "// &
+                              "[ocean.wetdry] enable (unproven in the wet/dry fast loop)")
+            has_error = .true.
+         end if
+         if (cfg%ocean%bt%bt_halo > 0) then
+            call logger%error("[ocean.psurf] rigid_ice=true is mutually exclusive with "// &
+                              "[ocean.bt] bt_halo > 0 (the wide-halo clones carry no copy of "// &
+                              "the rigidity coefficient)")
+            has_error = .true.
+         end if
+         if (.not. (cfg%ocean%psurf%rigid_ice_mass >= 0.0_wp)) then
+            call logger%error("[ocean.psurf] rigid_ice_mass must be >= 0")
+            has_error = .true.
+         end if
+         if (.not. (cfg%ocean%psurf%rigid_ice_kv > 0.0_wp .and. cfg%ocean%psurf%rigid_ice_density > 0.0_wp &
+                    .and. cfg%ocean%psurf%rigid_ice_length > 0.0_wp)) then
+            call logger%error("[ocean.psurf] rigid_ice_kv, rigid_ice_density and rigid_ice_length "// &
+                              "must be > 0")
+            has_error = .true.
+         end if
+         if (.not. (cfg%ocean%psurf%rigid_ice_const > 0.0_wp .and. cfg%ocean%psurf%rigid_ice_const <= 1.0_wp)) then
+            call logger%error("[ocean.psurf] rigid_ice_const must be in (0, 1] (a fraction of the "// &
+                              "substep stability limit)")
+            has_error = .true.
+         end if
+      end if
       ! The atmosphere's pressure joins `p_surf` only on request (`atm_load`): the bulk forcing's
       ! `psl` is the one writer of `p_surf_atm`, so without it the knob would add a uniform seed.
       if (cfg%ocean%psurf%atm_load) then
@@ -4512,7 +4557,7 @@ contains
       !! NOT covered by a passing bitwise `bth*` / `bthx*` case of
       !! `test_ocean_decomp_bitid_mpi` resolves AUTO to 0.  Reports whether ANY
       !! exclusion is active and names the first one (for the AUTO resolution
-      !! log).  When none is active, `reason` is "".  The first five also
+      !! log).  When none is active, `reason` is "".  The first six also
       !! refuse an EXPLICIT `bt_halo > 0` in `validate_config`; the rest are
       !! only "unproven", so an explicit width is honoured there.
       use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_WALL, OBC_OPEN, OBC_TIDAL, &
@@ -4534,6 +4579,8 @@ contains
          reason = "chapman [ocean.bc] edge"
       else if (cfg%ocean%cavity_dyn%enable) then
          reason = "cavity_dyn enable"
+      else if (cfg%ocean%psurf%rigid_ice) then
+         reason = "[ocean.psurf] rigid_ice"
       else if (cfg%ocean%bt%inhalo_march) then
          reason = "inhalo_march"
       else if (bt_dtbt_is_set(cfg%ocean%bt) .and. cfg%ocean%bt%dtbt_reset_period >= 0.0_wp) then

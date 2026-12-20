@@ -84,6 +84,36 @@ contains
       call g%add(nml_real("p_surf_const", pr, &
                           "Uniform atmospheric surface pressure (Pa) seeded "// &
                           "into p_surf_atm (uniform => provably inert)"))
+      pr => cfg%ocean%psurf%ice_load_min_column
+      call g%add(nml_real("ice_load_min_column", pr, &
+                          "[m] Grounded ice: the ice weight that would press a column's resting "// &
+                          "depth below this water thickness is carried by the seabed (the load in "// &
+                          "p_surf is capped at rho0*g*max(H_ref - value, 0)); 0 = no cap; requires "// &
+                          "ice_load when > 0"))
+      pl => cfg%ocean%psurf%rigid_ice
+      call g%add(nml_logical("rigid_ice", pl, &
+                             "Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): "// &
+                             "under a load heavier than rigid_ice_mass a dynamic surface pressure "// &
+                             "c*(eta_new - eta_old) damps the barotropic substeps; load mass = "// &
+                             "p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0)"))
+      pr => cfg%ocean%psurf%rigid_ice_mass
+      call g%add(nml_real("rigid_ice_mass", pr, &
+                          "[kg/m2] Load mass above which the ice is rigid (MOM6 SEA_ICE_RIGID_MASS; "// &
+                          "OM3 sets 100); >= 0"))
+      pr => cfg%ocean%psurf%rigid_ice_kv
+      call g%add(nml_real("rigid_ice_kv", pr, &
+                          "[m2/s] Ice viscosity of the rigidity (MOM6 KV_SEA_ICE); > 0"))
+      pr => cfg%ocean%psurf%rigid_ice_density
+      call g%add(nml_real("rigid_ice_density", pr, &
+                          "[kg/m3] Ice density of the rigidity (MOM6 DENSITY_SEA_ICE); > 0"))
+      pr => cfg%ocean%psurf%rigid_ice_length
+      call g%add(nml_real("rigid_ice_length", pr, &
+                          "[m] Length at which the rigidity damps like a Laplacian "// &
+                          "(MOM6 ICE_LENGTH_DYN_PSURF); > 0"))
+      pr => cfg%ocean%psurf%rigid_ice_const
+      call g%add(nml_real("rigid_ice_const", pr, &
+                          "Fraction of the substep stability limit the coefficient may reach "// &
+                          "(MOM6 CONST_DYN_PSURF); in (0, 1]"))
 
       call schema%add_group(g)
    end subroutine register_ocean_psurf

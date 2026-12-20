@@ -39,7 +39,7 @@ module rdb_ocean_engine
    use rdb_ocean_periodic, only: ocean_periodic_wrap_state, ocean_periodic_wrap_centre_2d
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
    use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
-   use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup
+   use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
    use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
                                        ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
                                        OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL
@@ -48,7 +48,8 @@ module rdb_ocean_engine
    use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
    use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, &
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, ocean_surface_flux_set_ice_ground, &
+                                     ocean_surface_flux_ice_load_floating, &
                                      ocean_surface_flux_refresh_sw_net, &
                                      ocean_surface_flux_accumulate, &
                                      ocean_surface_flux_apply_interval_mean, &
@@ -201,6 +202,8 @@ module rdb_ocean_engine
          !! True between `engine_enter_data` and `engine_exit_data`.
       logical :: ice_load_balance_ic = .false.
          !! `[ocean.psurf] ice_load_balance_ic` as latched at setup (cold start only).
+      real(wp) :: ice_load_min_column = 0.0_wp
+         !! `[ocean.psurf] ice_load_min_column` as latched at setup (grounded-ice cap; 0 = off).
       logical :: warm_restart = .false.
          !! Latched by `engine_setup`: the prognostic state came from a
          !! checkpoint, ghosts included, so no setup pass may re-derive its
@@ -725,6 +728,7 @@ contains
       call engine%state%surface_flux%set_ice_load(cfg%ocean%psurf%ice_load)
       call engine%state%surface_flux%set_atm_load(cfg%ocean%psurf%atm_load)
       engine%ice_load_balance_ic = cfg%ocean%psurf%ice_load_balance_ic
+      engine%ice_load_min_column = cfg%ocean%psurf%ice_load_min_column
       ! `freshwater = "mass"` latched HERE as well (idempotent, re-latched after the constant
       ! seed below): the restart registry reads `fw_mass` to register the carried `fw_net` /
       ! `Q_salt_tracer` snapshot, and the registry is built before the seed runs.
@@ -2211,15 +2215,29 @@ contains
       !! restart (`engine%warm_restart`): its layers are already balanced, or are the user's.
       type(ocean_engine_t), intent(inout) :: engine
       integer :: nx, ny, nz
+      real(wp), allocatable :: p_float(:, :)
       if (.not. engine%state%surface_flux%ice_load) return
+      ! Grounded ice (`[ocean.psurf] ice_load_min_column`): the static cap on the floated load, from the
+      ! barotropic reference depth, before the first assembly of `p_surf`.
+      if (engine%ice_load_min_column > 0.0_wp) then
+         call ocean_surface_flux_set_ice_ground(engine%state%surface_flux, engine%state%dyn%bt_work%bt_H_ref, &
+                                                engine%state%eos%rho0, engine%state%dyn%bt_work%g_bt, &
+                                                engine%ice_load_min_column)
+      end if
       if (engine%state%surface_flux%p_ice_valid < 0.5_wp) call engine_ice_load_refresh(engine)
       if (engine%ice_load_balance_ic .and. .not. engine%warm_restart) then
          nx = engine%grid%nx_total
          ny = engine%grid%ny_total
          nz = size(engine%state%multilayer%h_layer, 3)
+         ! the water lowered is the FLOATED load (a grounded excess sits on the bed)
+         allocate (p_float(nx, ny))
+         !$acc enter data create(p_float)
+         call ocean_surface_flux_ice_load_floating(engine%state%surface_flux, p_float)
          call p_surf_balance_ic_impl(nx, ny, nz, 1.0_wp/(engine%state%eos%rho0*engine%state%dyn%bt_work%g_bt), &
-                                     engine%state%surface_flux%p_ice_load, engine%state%multilayer%wet_mask, &
+                                     p_float, engine%state%multilayer%wet_mask, &
                                      engine%state%multilayer%h_layer)
+         !$acc exit data delete(p_float)
+         deallocate (p_float)
       end if
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
    end subroutine engine_ice_load_start
@@ -2650,6 +2668,7 @@ contains
       if (engine%diag_enabled) call close_stream(engine%state%diag)
 #endif
       call chapman_workspace_cleanup()
+      call barotropic_rigid_ice_cleanup()
       call ocean_halo_destroy()
       call ocean_fold_exchange_destroy()
       call engine%geo%destroy()

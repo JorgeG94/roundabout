@@ -245,7 +245,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(218) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(220) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -307,6 +307,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "fw_mass_deferred_nowin", "fw_mass_thin", "runoff_mass", &
                                                  "runoff_mass_fold", "runoff_river", "runoff_river_fold", &
                                                  "cice_ice_fw_mass", "cice_ice_fw_mass_fold", "cice_ice_fw_mass_led", &
+                                                 "cice_ice_fwm_rigid", "cice_ice_fwm_rigid_fold", &
                                                  "cice_ice_fw_mass_bfold", "cice_ice_bulk_cz", &
                                                  "cice_ice_bulk_cz_fold", "cice_ice_bulk_cz_s", &
                                                  "cice_ice_bulk_cz_s_fold", "sea_ice+w2", "sea_ice+w4", &
@@ -3315,7 +3316,8 @@ contains
                            'conc_config = "latitudes"'//NL//"h_ice = 1.0"//NL//"conc = 0.7"//NL// &
                            "arctic_edge = 59.0"//NL)
       end if
-      if (lbl == "cice_ice_fw_mass" .or. lbl == "cice_ice_fw_mass_fold") then
+      if (lbl == "cice_ice_fw_mass" .or. lbl == "cice_ice_fw_mass_fold" .or. lbl == "cice_ice_fwm_rigid" .or. &
+          lbl == "cice_ice_fwm_rigid_fold") then
          ! Real fresh-water mass with the sea ice's weight on the surface pressure (`freshwater = 'mass'`,
          ! `[ocean.psurf] ice_load`): the ice's water leaves and enters the layers as volume (`seaice_melt` ->
          ! `fw_net` -> the mass step, ratio 2: the in-stage thermo path) and its weight rides the `eta_forcing`
@@ -3329,7 +3331,17 @@ contains
                            "enable = true"//NL// &
                            "ice_load = true"//NL)
       end if
-      if (index(lbl, "cice_ice_fold") == 1 .or. lbl == "cice_ice_fw_mass_fold") then
+      if (lbl == "cice_ice_fwm_rigid" .or. lbl == "cice_ice_fwm_rigid_fold") then
+         ! Rigid sea ice (`rigid_ice`: the dynamic surface pressure of the barotropic substeps reads eta and its
+         ! substep-start copy in the first ghost ring, and its coefficient the load mass two rings out) and
+         ! grounded ice (`ice_load_min_column`).  On the channel the cap binds over the seamount (columns
+         ! shallower than 999.5 m float no ice at all), so both of its branches cross the seams.
+         call replace_once(nml, "ice_load = true"//NL, "ice_load = true"//NL// &
+                           "rigid_ice = true"//NL// &
+                           "rigid_ice_mass = 100.0"//NL// &
+                           "ice_load_min_column = "//merge("999.5", "  2.0", lbl == "cice_ice_fwm_rigid")//NL)
+      end if
+      if (index(lbl, "cice_ice_fold") == 1 .or. lbl == "cice_ice_fw_mass_fold" .or. lbl == "cice_ice_fwm_rigid_fold") then
          ! the tripolar cap of `sea_ice_fold` (59N-83N, phi_join 74N, double-Drake land reaching the fold line, closed by
          ! the north fold; 30 x 24, so 2x1 is 15|15 and 4x1 is 8/8/7/7) under the CICE-port ice: stage B
          call replace_once(nml, "[grid]"//new_line("a")// &
@@ -4132,7 +4144,7 @@ contains
             n_fail = n_fail + 1
          end if
       end if
-      if (index(label, "cice_ice_fw_mass") == 1) then
+      if (index(label, "cice_ice_fw_mass") == 1 .or. index(label, "cice_ice_fwm_rigid") == 1) then
          ! the water and the weight must have moved: a case whose load or fw_net stays zero proves nothing
          amax = 0.0_wp
          vmax = 0.0_wp
@@ -5042,7 +5054,8 @@ contains
                          label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. &
                          index(label, "cice_ice_fold") == 1 .or. label == "cice_ice_bulk_fold" .or. &
                          label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
-                         label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold"
+                         label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
+                         label == "cice_ice_fwm_rigid_fold"
    end function is_ice_fold_case
 
    subroutine check_ice_seam(ref, tag)
@@ -5112,7 +5125,8 @@ contains
       seam_y = [10, 6, 11, 15]
       if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. label == "cice_ice_fold" .or. label == "cice_ice_fold_led" .or. &
           label == "cice_ice_bulk_fold" .or. label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
-          label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold") then
+          label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
+          label == "cice_ice_fwm_rigid_fold") then
          ! the cap grid is 30 x 24
          seam_x = [16, 9, 17, 24]
          seam_y = [13, 7, 13, 19]

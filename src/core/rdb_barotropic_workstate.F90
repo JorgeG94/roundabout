@@ -179,6 +179,18 @@ module rdb_barotropic_workstate
          !! MOM6's. `bebt = 0` => `ubt_trans = ubt^n` (neutral forward-backward Euler). Set via
          !! `[ocean.bt] bebt`.
 
+      logical :: rigid_ice = .false.
+         !! `[ocean.psurf] rigid_ice`: the fast loop adds the dynamic surface pressure of rigid sea
+         !! ice, `rig_c (eta_new - eta_old)`, to its eta gradient (module `rdb_barotropic_substep`,
+         !! which holds the per-cell mass and coefficient). `.false.` = bit-identical.
+      real(wp) :: rigid_mass0 = 1000.0_wp
+         !! `[ocean.psurf] rigid_ice_mass` [kg/m2].
+      real(wp) :: rigid_kv_rho = 1.0e9_wp/900.0_wp
+         !! `rigid_ice_kv / rigid_ice_density` [m5 kg-1 s-1].
+      real(wp) :: rigid_length = 1.0e4_wp
+         !! `[ocean.psurf] rigid_ice_length` [m].
+      real(wp) :: rigid_const = 0.9_wp
+         !! `[ocean.psurf] rigid_ice_const`.
       logical :: substep_zeta_ke = .true.
          !! Live `(zeta_bt+f)*v - grad KE` in the fast loop (default). `.false.` = MOM6-parity
          !! planetary-only substeps; the `subtract_fast_cor_ref` reference reduces to `f*vbar` to

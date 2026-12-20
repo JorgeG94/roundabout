@@ -145,7 +145,8 @@ contains
                   new_unittest("psurf_ice_only_seam", test_psurf_ice_only), &
                   new_unittest("psurf_atm_load_ice", test_psurf_atm_load_ice), &
                   new_unittest("psurf_atm_load_ib", test_psurf_atm_load_ib), &
-                  new_unittest("ice_load_restart_exact", test_ice_load_restart) &
+                  new_unittest("ice_load_restart_exact", test_ice_load_restart), &
+                  new_unittest("rigid_ice_damps_load_wave", test_rigid_ice_damps_load_wave) &
                   ]
       ! Dev filter: `RDB_CICE_CLOSURE_ONLY=<substring>` keeps the cases whose name contains it.
       call get_environment_variable("RDB_CICE_CLOSURE_ONLY", only)
@@ -1914,6 +1915,125 @@ contains
       call check(error, (dep_bt/100.0_wp)*ICE_SPEED_OBS < 1.0e-3_wp*u_bt, &
                  "the drift's bound (d/H) v is three orders below the residual: the drift is not the residual")
    end subroutine test_ice_load_drift
+
+   function rigid_nml(rigid) result(nml)
+      !! A closed spherical basin of 16 x 12 cells (1 x 0.25 degrees at 74-77N, about 28 km), 100 m deep,
+      !! three sigma layers, under a loose pack of thick ice (concentration 0.6, 20 m: a load of about
+      !! 18 m of water) with real fresh-water mass, the ice weight on the surface pressure, remap
+      !! transport and a 20 m/s wind, at `dt = 1800 s`.  The ice transport moves part of the barotropic
+      !! mass (the load) once per outer step while the grid-scale gravity wave has a period shorter than
+      !! the step: without damping the coupled load / sea-surface mode grows exponentially.  `rigid`:
+      !! `[ocean.psurf] rigid_ice` with OM3's rigid mass (100 kg/m2).
+      logical, intent(in) :: rigid
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = "[sim]"//NL//'sim_type = "ocean"'//NL// &
+            "[time]"//NL//"t_end = 864000.0"//NL//"dt_fixed = 1800.0"//NL// &
+            "[nonhydrostatic]"//NL//"nz_layers = 3"//NL// &
+            "[ocean.diag]"//NL//"enabled = false"//NL// &
+            "[tracer]"//NL//"initial_temperature = -1.80"//NL//"initial_salinity = 34.0"//NL// &
+            "T_init_surface = -1.80"//NL//"T_init_bottom = -1.80"//NL// &
+            "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
+            "[ocean.hvisc]"//NL//"nu_h = 200.0"//NL// &
+            "[grid]"//NL//"nx = 16"//NL//"ny = 12"//NL//"nghost = 3"//NL//"dx = 1.0"//NL//"dy = 0.25"//NL// &
+            "[ocean.grid]"//NL//'grid_config = "spherical"'//NL//"lon_west = 20.0"//NL//"lat_south = 74.0"//NL// &
+            "rad_earth = 6.371e6"//NL//'coriolis_scheme = "planetary"'//NL// &
+            "[physics]"//NL//"wind_stress_x = 0.0"//NL//"wind_stress_y = 0.0"//NL// &
+            "[vcoord]"//NL//'vcoord_type = "sigma"'//NL// &
+            "[ocean.topo]"//NL//'topo_config = "flat"'//NL//"max_depth = 100.0"//NL// &
+            "[ocean.thermo]"//NL//"enable_thermodynamics = true"//NL// &
+            "[ocean.forcing]"//NL//"enable_components = true"//NL//'freshwater = "mass"'//NL// &
+            "[ocean.vmix]"//NL//"dt_therm_ratio = 4"//NL// &
+            "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "cice"'//NL//"ncat = 5"//NL//"nilyr = 4"//NL// &
+            "hfreeze = 10.0"//NL//"dynamics = true"//NL//"transport = true"//NL// &
+            "[ocean.ice_thermo]"//NL//"update_ocn_f = true"//NL// &
+            "[ocean.ice_ridge]"//NL//"kstrength = 0"//NL// &
+            "[ocean.ice_ic]"//NL//'conc_config = "uniform"'//NL//"h_ice = 20.0"//NL//"conc = 0.6"//NL// &
+            "h_snow = 0.0"//NL//"t_ice = -8.0"//NL// &
+            "[ocean.ice_atm]"//NL//"uni_tas = 250.0"//NL//"uni_rlds = 150.0"//NL//"uni_uas = 20.0"//NL// &
+            "uni_vas = 3.0"//NL// &
+            "[ocean.bc]"//NL//'west = "wall"'//NL//'east = "wall"'//NL//'south = "wall"'//NL//'north = "wall"'//NL// &
+            "[output]"//NL//"output_to_file = false"//NL// &
+            "[ocean.psurf]"//NL//"enable = true"//NL//"ice_load = true"//NL
+      if (rigid) nml = nml//"rigid_ice = true"//NL//"rigid_ice_mass = 100.0"//NL
+   end function rigid_nml
+
+   subroutine rigid_run(error, rigid, nsteps, a_early, a_late)
+      !! `a_early` / `a_late`: the largest 2-dt oscillation `|h(n+1) - 2 h(n) + h(n-1)|/4` of the column
+      !! thickness (m; the sea surface, the bed being flat) over the owned cells and the steps `<= 20` /
+      !! `> nsteps - 12`.
+      type(error_type), allocatable, intent(out) :: error
+      logical, intent(in) :: rigid
+      integer, intent(in) :: nsteps
+      real(wp), intent(out) :: a_early, a_late
+      real(wp), parameter :: DT_R = 1800.0_wp
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp), allocatable :: h0(:, :), h1(:, :), h2(:, :)
+      real(wp) :: t, a
+      integer :: n, is, ie, js, je, ierr
+      logical :: ok
+
+      a_early = 0.0_wp
+      a_late = 0.0_wp
+      call make_engine(engine, cfg, rigid_nml(rigid), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) return
+      is = engine%grid%nghost + 1
+      ie = engine%grid%nghost + engine%grid%nx_phys
+      js = engine%grid%nghost + 1
+      je = engine%grid%nghost + engine%grid%ny_phys
+      t = 0.0_wp
+      do n = 1, nsteps
+         call engine_step(engine, DT_R, t, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "ocean step ran")
+         if (allocated(error)) exit
+         call engine_step_ice(engine, cfg, DT_R, t, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "ice step ran")
+         if (allocated(error)) exit
+         call engine_step_finalize(engine, DT_R, t, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "step finalize ran")
+         if (allocated(error)) exit
+         t = t + DT_R
+         !$acc update self(engine%state%multilayer%h_layer)
+         if (allocated(h1)) h0 = h1
+         if (allocated(h2)) h1 = h2
+         h2 = sum(engine%state%multilayer%h_layer(is:ie, js:je, :), dim=3)
+         if (n >= 3) then
+            a = 0.25_wp*maxval(abs(h2 - 2.0_wp*h1 + h0))
+            if (n <= 20) a_early = max(a_early, a)
+            if (n > nsteps - 12) a_late = max(a_late, a)
+         end if
+      end do
+      call finish_engine(engine)
+   end subroutine rigid_run
+
+   subroutine test_rigid_ice_damps_load_wave(error)
+      !! The year-4 TRANSPORT_NEG_AREA aborts of the 1-degree OM3 case, in a small basin: under thick ice
+      !! the load / sea-surface mode grows (the ice transport moves the load explicitly once per outer
+      !! step, faster than the barotropic gravity wave allows), the ice is driven to and fro at metres per
+      !! second and a divergent step finally exports more area than a cell holds.  WITHOUT rigid ice the
+      !! 2-dt oscillation of the sea surface grows from centimetres to more than 0.3 m within 64 steps (it
+      !! reaches TRANSPORT_NEG_AREA near step 100); WITH it (MOM6 USE_RIGID_SEA_ICE +
+      !! DYNAMIC_SURFACE_PRESSURE, OM3's settings) it stays below 5 cm.  Measured (nvfortran CPU): 0.021 ->
+      !! 1.30 m without, 0.017 -> 0.013 m with.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: e_off, l_off, e_on, l_on
+      integer, parameter :: NSTEPS = 64
+
+      call rigid_run(error, .false., NSTEPS, e_off, l_off)
+      if (allocated(error)) return
+      call rigid_run(error, .true., NSTEPS, e_on, l_on)
+      if (allocated(error)) return
+      write (output_unit, "(a)") "  rigid_ice_damps_load_wave: max 2-dt sea-surface oscillation (m), steps 3-20 and the last 12"
+      write (output_unit, "(a,2es11.3)") "    without rigid ice: ", e_off, l_off
+      write (output_unit, "(a,2es11.3)") "    with rigid ice:    ", e_on, l_on
+      call check(error, l_off > 0.3_wp .and. l_off > 10.0_wp*e_off, &
+                 "without rigid ice the load / sea-surface mode grows (the configuration reproduces the instability)")
+      if (allocated(error)) return
+      call check(error, l_on < 0.05_wp, "with rigid ice the 2-dt sea-surface oscillation stays below 5 cm")
+   end subroutine test_rigid_ice_damps_load_wave
 
    subroutine test_ice_load_follows_drift(error)
       !! The carried ice load takes the drift on the step the transport moves it; its

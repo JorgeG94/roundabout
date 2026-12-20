@@ -59,6 +59,7 @@ module rdb_ocean_surface_flux
    public :: ocean_surface_flux_apply_ice_load, ocean_surface_flux_ice_load_impl
    public :: ocean_surface_flux_ice_drift_begin, ocean_surface_flux_ice_drift_end
    public :: ocean_surface_flux_assemble_p_surf
+   public :: ocean_surface_flux_set_ice_ground, ocean_surface_flux_ice_load_floating
    public :: parse_surface_freshwater
    public :: SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID
 
@@ -520,6 +521,12 @@ module rdb_ocean_surface_flux
          !! oscillation grows until a cell empties. Allocated only under `ice_load`. `p_surf = (seed
          !! or p_surf_atm) + p_ice_load` is the full overwrite. Carried between steps: restart state
          !! (`sf_p_ice_load`, `sf_p_ice_valid`).
+      real(wp), allocatable :: p_ice_cap(:, :)
+         !! `[ocean.psurf] ice_load_min_column > 0` (grounded ice): the largest ice load [Pa] the
+         !! column can float, `rho0 g_bt max(H_ref - h_min, 0)`, static, ghosts included.  The
+         !! assembly adds `min(p_ice_load, p_ice_cap)` to `p_surf`: the weight beyond it is carried by
+         !! the seabed.  `p_ice_load` keeps the full weight.  Allocated (and mapped) only with the knob
+         !! by `ocean_surface_flux_set_ice_ground`.
       real(wp), allocatable :: ice_mass_pre(:, :)
          !! Scratch of the drift update (kg/m2): `rho_i*vice + rho_s*vsno` summed over the
          !! categories, taken just before the ice transport (`ocean_surface_flux_ice_drift_begin`)
@@ -718,6 +725,10 @@ contains
       end if
       if (allocated(this%ice_mass_pre)) then
          !$acc exit data delete(this%ice_mass_pre)
+      end if
+      if (allocated(this%p_ice_cap)) then
+         !$acc exit data delete(this%p_ice_cap)
+         deallocate (this%p_ice_cap)
       end if
       if (allocated(this%p_ice_load)) then
          !$acc exit data delete(this%p_ice_load)
@@ -2123,7 +2134,7 @@ contains
                + arr_bytes(this%fw_net) + arr_bytes(this%Q_salt_tracer) &
                + arr_bytes(this%runoff) &
                + arr_bytes(this%p_surf_atm) + arr_bytes(this%p_surf) &
-               + arr_bytes(this%p_ice_load) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum)
+               + arr_bytes(this%p_ice_load) + arr_bytes(this%p_ice_cap) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum)
    end function ocean_surface_flux_bytes
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)
@@ -2271,8 +2282,69 @@ contains
       else
          call ocean_surface_flux_p_surf_const_impl(nx, ny, sf%p_surf_seed, sf%p_surf)
       end if
-      if (sf%ice_load) call ocean_surface_flux_p_surf_add_impl(nx, ny, sf%p_ice_load, sf%p_surf)
+      if (sf%ice_load) then
+         if (allocated(sf%p_ice_cap)) then
+            call ocean_surface_flux_p_surf_add_capped_impl(nx, ny, sf%p_ice_load, sf%p_ice_cap, sf%p_surf)
+         else
+            call ocean_surface_flux_p_surf_add_impl(nx, ny, sf%p_ice_load, sf%p_surf)
+         end if
+      end if
    end subroutine ocean_surface_flux_assemble_p_surf
+
+   subroutine ocean_surface_flux_set_ice_ground(sf, h_ref, rho0, g, h_min)
+      !! `[ocean.psurf] ice_load_min_column = h_min > 0` (grounded ice): build and map the static cap
+      !! `p_ice_cap = rho0 g max(h_ref - h_min, 0)` [Pa] over the full array (the reference depth's
+      !! ghosts are valid, so the cap is decomposition-independent).  Host, once, after the slot is
+      !! mapped; `h_ref` is a host array.  Re-entry replaces the cap.
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      real(wp), intent(in) :: h_ref(:, :)  ! assumed-shape-ok: setup-time host loop, once per run
+      real(wp), intent(in) :: rho0, g, h_min
+
+      if (allocated(sf%p_ice_cap)) then
+         !$acc exit data delete(sf%p_ice_cap)
+         deallocate (sf%p_ice_cap)
+      end if
+      allocate (sf%p_ice_cap(size(h_ref, 1), size(h_ref, 2)))
+      sf%p_ice_cap = rho0*g*max(h_ref - h_min, 0.0_wp)
+      !$acc enter data copyin(sf%p_ice_cap)
+   end subroutine ocean_surface_flux_set_ice_ground
+
+   subroutine ocean_surface_flux_ice_load_floating(sf, p_float)
+      !! The part of the carried ice load the water floats: `min(p_ice_load, p_ice_cap)` under the
+      !! grounded-ice cap, else `p_ice_load` [Pa], full array, on the device.  Read by the cold-start
+      !! balance (`ice_load_balance_ic`).
+      type(ocean_surface_flux_t), intent(in) :: sf
+      real(wp), intent(inout) :: p_float(:, :)  ! assumed-shape-ok: setup-time, once per run
+      integer :: nx, ny
+
+      nx = size(sf%p_ice_load, 1)
+      ny = size(sf%p_ice_load, 2)
+      if (allocated(sf%p_ice_cap)) then
+         call ocean_surface_flux_p_float_impl(nx, ny, sf%p_ice_load, sf%p_ice_cap, p_float)
+      else
+         call ocean_surface_flux_p_float_impl(nx, ny, sf%p_ice_load, sf%p_ice_load, p_float)
+      end if
+   end subroutine ocean_surface_flux_ice_load_floating
+
+   pure subroutine ocean_surface_flux_p_float_impl(nx, ny, p_ice, p_cap, p_float)
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: p_ice(nx, ny), p_cap(nx, ny)
+      real(wp), intent(inout) :: p_float(nx, ny)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         p_float(i, j) = min(p_ice(i, j), p_cap(i, j))
+      end do
+   end subroutine ocean_surface_flux_p_float_impl
+
+   pure subroutine ocean_surface_flux_p_surf_add_capped_impl(nx, ny, p_ice, p_cap, p_surf)
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: p_ice(nx, ny), p_cap(nx, ny)
+      real(wp), intent(inout) :: p_surf(nx, ny)
+      integer :: i, j
+      do concurrent(j=1:ny, i=1:nx)
+         p_surf(i, j) = p_surf(i, j) + min(p_ice(i, j), p_cap(i, j))
+      end do
+   end subroutine ocean_surface_flux_p_surf_add_capped_impl
 
    pure subroutine ocean_surface_flux_p_surf_copy_impl(nx, ny, p_atm, p_surf)
       integer, intent(in) :: nx, ny
