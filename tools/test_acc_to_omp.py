@@ -469,6 +469,50 @@ def test_inc_translated_and_depured_in_place(tmp_path):
 # `python3 -m unittest` collects through this hook (pytest ignores it), so the
 # suite runs where pytest is not installed, as the pre-commit hook does.
 
+_PARENT_SRC = """\
+   subroutine foo_enter_data_impl(this)
+      type(foo_t), intent(inout) :: this
+      if (.not. this%is_init) return
+      !$omp target enter data map(to: this%a, this%b)
+      !$omp target enter data map(alloc: this%c)
+   end subroutine foo_enter_data_impl
+   subroutine foo_exit_data_impl(this)
+      type(foo_t), intent(inout) :: this
+      !$omp target exit data map(delete: this%a, this%b, this%c)
+   end subroutine foo_exit_data_impl
+   subroutine bar_enter_data_impl(this)
+      type(bar_t), intent(inout) :: this
+      !$omp target enter data map(to: this%a)
+   end subroutine bar_enter_data_impl
+"""
+
+
+def test_map_parent_first_inserts_whole_map_and_release():
+    out, n = acc_to_omp.map_parent_first(_PARENT_SRC.splitlines(keepends=True))
+    text = "".join(out)
+    assert n == 2
+    lines = text.splitlines()
+    guard = lines.index("      if (.not. this%is_init) return")
+    whole = lines.index("      !$omp target enter data map(to: this)")
+    first_member = next(i for i, l in enumerate(lines) if "map(to: this%a, this%b)" in l)
+    assert guard < whole < first_member
+    release = lines.index("      !$omp target exit data map(release: this)")
+    assert lines[release + 1].strip() == "end subroutine foo_exit_data_impl"
+
+
+def test_map_parent_first_skips_single_member_map():
+    out, _ = acc_to_omp.map_parent_first(_PARENT_SRC.splitlines(keepends=True))
+    bar = "".join(out).split("subroutine bar_enter_data_impl")[1]
+    assert "map(to: this)\n" not in bar
+
+
+def test_map_parent_first_is_idempotent():
+    once, _ = acc_to_omp.map_parent_first(_PARENT_SRC.splitlines(keepends=True))
+    twice, n = acc_to_omp.map_parent_first(once)
+    assert n == 0
+    assert "".join(twice).count("map(release: this)") == 1
+
+
 def load_tests(loader, standard_tests, pattern):
     import inspect
     import tempfile

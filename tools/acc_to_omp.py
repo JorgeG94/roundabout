@@ -40,6 +40,11 @@ Tree-wide, after translation (`depure_pass`):
 Files: `*.F90`, `*.f90` and `*.inc` (the `#include`d procedure bodies of
 src/shared_module_utilities/, translated and de-pured like their includers).
 
+GPU target, after translation (`map_parent_first`): an `*enter_data*(this)`
+  routine with two or more `this%...` member maps gets `map(to: this)` first, and
+  its `*exit_data*(this)` pair a closing `map(release: this)` (libomptarget refuses
+  to extend a partially mapped struct).
+
 Left untouched:
   do concurrent loops
   !$omp directives that already exist
@@ -585,6 +590,108 @@ def drop_bare_target_data(lines: list[str]) -> tuple[list[str], int]:
     return out, n
 
 
+ENTER_HEAD_RE = re.compile(
+    r"^\s*(?:(?:pure|impure|recursive|module)\s+)*subroutine\s+(\w*enter_data\w*)\s*\(\s*(\w+)\s*\)",
+    re.IGNORECASE)
+END_SUB_RE = re.compile(r"^\s*end\s+subroutine\b", re.IGNORECASE)
+DECL_RE = re.compile(
+    r"^\s*(?:use\b|implicit\b|(?:type|class|integer|real|logical|character|complex|procedure)"
+    r"\b[^!]*::)", re.IGNORECASE)
+GUARD_RETURN_RE = re.compile(r"^\s*if\s*\(.*\)\s*return\s*(?:!.*)?$", re.IGNORECASE)
+
+
+def map_parent_first(lines: list[str]) -> tuple[list[str], int]:
+    """Map the whole derived-type dummy before its members (GPU target only).
+
+    An `*enter_data*(this)` routine maps `this%a`, then `this%b`, ... in separate
+    directives.  For each, the compiler also maps the span of `this` holding those
+    members' descriptors.  When `this` is not already inside a mapped parent (a
+    test's standalone object, unlike the driver's whole-mapped `state`), the first
+    directive maps a short span of `this` and a later one needs a longer span:
+    libomptarget (AMD flang) aborts with "explicit extension not allowed", where
+    NVHPC/ifx tolerate it.  Mapping `this` whole first makes every later member map
+    a subset.  The paired `*exit_data*(this)` routine gets `map(release: this)` just
+    before `end subroutine` (a release, so an enclosing parent mapping is kept).
+
+    Applied to routines with two or more member-map directives and no whole map of
+    the dummy already.  The new map goes after the declarations and any leading
+    `if (...) return` guards, so it is unconditional within the routine.
+    """
+    out = list(lines)
+    n = 0
+    enters: dict[str, str] = {}
+    i = 0
+    while i < len(out):
+        m = ENTER_HEAD_RE.match(out[i])
+        if not m:
+            i += 1
+            continue
+        name, arg = m.group(1), m.group(2)
+        member = re.compile(rf"\b{arg}\s*%", re.IGNORECASE)
+        whole = re.compile(rf"map\s*\(\s*(?:to|alloc|tofrom)\s*:\s*{arg}\s*\)", re.IGNORECASE)
+        j = i
+        while j + 1 < len(out) and out[j].rstrip().endswith("&"):
+            j += 1
+        k = j + 1
+        end = k
+        while end < len(out) and not END_SUB_RE.match(out[end]):
+            end += 1
+        body = out[k:end]
+        n_member = sum(1 for idx, b in enumerate(body)
+                       if OMP_DIR.match(b) and re.search(r"target\s+enter\s+data", b, re.I)
+                       and _block_mentions(body, idx, member))
+        if n_member >= 2 and not any(whole.search(b) for b in body):
+            p = k
+            while p < end:
+                t = out[p]
+                code = t.strip()
+                if (not code or (code.startswith("!") and not OMP_DIR.match(t))
+                        or DECL_RE.match(t) or GUARD_RETURN_RE.match(t)):
+                    p += 1
+                    while p < end and out[p - 1].rstrip().endswith("&"):
+                        p += 1
+                    continue
+                break
+            indent = re.match(r"^(\s*)", out[p]).group(1) or "      "
+            out[p:p] = [
+                f"{indent}! [acc->omp] map the parent first: libomptarget refuses to extend\n",
+                f"{indent}! a partially mapped struct (see map_parent_first in acc_to_omp.py).\n",
+                f"{indent}!$omp target enter data map(to: {arg})\n",
+            ]
+            n += 1
+            enters[name.lower().replace("enter_data", "exit_data")] = arg
+            end += 3
+        i = end + 1
+    if enters:
+        i = 0
+        while i < len(out):
+            m = re.match(r"^\s*(?:(?:pure|impure|recursive|module)\s+)*subroutine\s+(\w+)\s*\(\s*(\w+)\s*\)",
+                         out[i], re.IGNORECASE)
+            if m and m.group(1).lower() in enters and m.group(2).lower() == enters[m.group(1).lower()].lower():
+                end = i + 1
+                while end < len(out) and not END_SUB_RE.match(out[end]):
+                    end += 1
+                indent = re.match(r"^(\s*)", out[end]).group(1) + "   "
+                out[end:end] = [f"{indent}!$omp target exit data map(release: {m.group(2)})\n"]
+                n += 1
+                i = end + 2
+                continue
+            i += 1
+    return out, n
+
+
+def _block_mentions(body: list[str], idx: int, pat: re.Pattern) -> bool:
+    """True when the directive starting at body[idx] (with its `!$omp&` lines) matches pat."""
+    j = idx
+    while True:
+        if pat.search(body[j]):
+            return True
+        if j + 1 < len(body) and re.match(r"^\s*!\$omp&", body[j + 1], re.I):
+            j += 1
+            continue
+        return False
+
+
 def dedup_declare_target(lines: list[str]) -> tuple[list[str], int]:
     """Collapse a run of identical bare `!$omp declare target` directives to one.
 
@@ -1011,6 +1118,11 @@ def translate_file(path: Path, stats: Counter, warnings: list[str],
     if n_dedup:
         stats["declare_target_deduped"] += n_dedup
         changed += n_dedup
+    if target == "gpu":
+        out, n_parent = map_parent_first(out)
+        if n_parent:
+            stats["parent_mapped_first"] += n_parent
+            changed += n_parent
     return changed, out
 
 
