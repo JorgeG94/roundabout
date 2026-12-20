@@ -910,6 +910,7 @@ contains
          !$acc             ms_b%tracers(ms_b%idx_salinity)%c, &
          !$acc             ms_a%h_layer, ms_b%h_layer)
          call metrics%exit_data()
+         !$acc exit data delete(metrics)
          call ct_a%exit_data(); call ct_b%exit_data()
          call ms_a%exit_data(); call ms_b%exit_data()
          !$acc exit data delete(ms_a, ms_b, ct_a, ct_b, metrics)

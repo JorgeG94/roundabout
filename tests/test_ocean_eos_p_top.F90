@@ -570,6 +570,7 @@ contains
       call ms%exit_data()
       !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, psurf, sf)
       call metrics%exit_data()
+      !$acc exit data delete(metrics)
 
       call check(error, all(rho_out == rho_out), "rho_out is NaN")
 

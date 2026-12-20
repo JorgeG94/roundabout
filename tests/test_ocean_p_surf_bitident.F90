@@ -192,6 +192,7 @@ contains
       call ms%exit_data()
       !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn, psurf)
       call metrics%exit_data()
+      !$acc exit data delete(metrics)
 
       call check(error, all(eta_out == eta_out), "eta_out is NaN")
 
