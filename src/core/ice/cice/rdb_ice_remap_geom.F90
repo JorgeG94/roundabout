@@ -75,6 +75,11 @@ module rdb_ice_remap_geom
    integer, parameter :: NLABEL = 6, NEDGE_KIND = 2
    integer, parameter :: SH_I(NLABEL, NEDGE_KIND) = reshape([-1, 1, -1, 1, 0, 0, 1, 1, 0, 0, 1, 0], [NLABEL, NEDGE_KIND])
    integer, parameter :: SH_J(NLABEL, NEDGE_KIND) = reshape([1, 1, 0, 0, 1, 0, 1, -1, 1, -1, 0, 0], [NLABEL, NEDGE_KIND])
+#if defined(__NVCOMPILER) && defined(_OPENMP)
+   ! nvfortran -mp=gpu: a loop-indexed parameter array read in a `declare target` procedure must be
+   ! declared target itself (NVFORTRAN-S-1079; see rdb_safe_math_consts.inc).
+   !$omp declare target(SRC_CODE, SH_I, SH_J)
+#endif
 
    type :: remap_geom_workspace_t
       !! Persistent geometry buffers (see the module docstring for the
