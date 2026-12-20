@@ -21,6 +21,7 @@ module rdb_wombatlite_inputs
    !!     carries it. Net-zero restoring makes each virtual flux integrate to zero (a global redistribution).
    !!   * the atmospheric CO2 series (`wl_co2_interp`): linear in absolute time, read once per source call at the
    !!     middle of the forcing window it consumes (the gas-input window) from a host table (`rdb_wombatlite_co2_file`); the scalar replaces `xco2`.
+   !!
    !! Owned cells only; a layer at or below `H_VANISHED` refuses the deposit (`rdb_conc_add_source`), and a column
    !! with no live water is skipped by `rdb_vl_first_live`. Dust iron (`dust_file`): `rdb_wombatlite_dust`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite

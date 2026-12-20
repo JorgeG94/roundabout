@@ -1150,8 +1150,8 @@ contains
                             "NetCDF file of the dust iron flux on the model grid (mol Fe m-2 s-1, positive into the "// &
                             "ocean; a monthly climatology on a 365-day year, Hamilton et al. 2020); blank = no dust. "// &
                             "Needs sources and a NetCDF build; calendar-year cyclic with [time] start_date, else "// &
-                            "365-day cyclic; the file axis is one year of records with CF time units (stamps in "// &
-                            "[0, 365 d) as they are, any other year mapped through the reference date)"))
+                            "365-day cyclic; the file axis is one year of records with CF time units, every stamp "// &
+                            "mapped onto the 365-day year through the reference date"))
       ps => cfg%ocean%wombatlite%dust_var
       call g%add(nml_string("dust_var", ps, "Variable name of the dust iron flux in dust_file"))
       pr => cfg%ocean%wombatlite%dust_factor

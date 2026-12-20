@@ -29,8 +29,14 @@ module rdb_calendar
    public :: calendar_ryf_wrap_time
    public :: calendar_clim365_time, calendar_noleap_clim365_time, CLIM365_YEAR_SECONDS
 
-   real(wp), parameter :: CLIM365_YEAR_SECONDS = 365.0_wp*86400.0_wp
-      !! Length of the climatological year `calendar_clim365_time` maps onto (a 365-day, no-leap year).
+   real(wp), parameter :: SEC_PER_DAY = 86400.0_wp
+      !! Seconds per day (s day-1), for the climatology maps.
+   real(wp), parameter :: SEC_PER_HOUR = 3600.0_wp
+      !! Seconds per hour (s h-1).
+   real(wp), parameter :: SEC_PER_MIN = 60.0_wp
+      !! Seconds per minute (s min-1).
+   real(wp), parameter :: CLIM365_YEAR_SECONDS = 365.0_wp*SEC_PER_DAY
+      !! Length of the climatological year `calendar_clim365_time` maps onto (a 365-day, no-leap year, s).
 
    integer, parameter :: N_MONTHS = 12
    integer, parameter :: MDAYS_365(N_MONTHS) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
@@ -308,10 +314,10 @@ contains
       call seconds_to_date(t, epoch, dt)
       m = dt%m
       start_days = sum(MDAYS_365(1:m - 1))
-      into = real(dt%d - 1, wp)*86400.0_wp + real(dt%h, wp)*3600.0_wp + real(dt%mi, wp)*60.0_wp + dt%s
-      len_model = real(days_in_month(dt%y, m), wp)*86400.0_wp
-      len365 = real(MDAYS_365(m), wp)*86400.0_wp
-      t_clim = real(start_days, wp)*86400.0_wp + into*(len365/len_model)
+      into = real(dt%d - 1, wp)*SEC_PER_DAY + real(dt%h, wp)*SEC_PER_HOUR + real(dt%mi, wp)*SEC_PER_MIN + dt%s
+      len_model = real(days_in_month(dt%y, m), wp)*SEC_PER_DAY
+      len365 = real(MDAYS_365(m), wp)*SEC_PER_DAY
+      t_clim = real(start_days, wp)*SEC_PER_DAY + into*(len365/len_model)
    end subroutine calendar_clim365_time
 
    pure subroutine calendar_noleap_clim365_time(t, epoch, t_clim)
@@ -323,8 +329,8 @@ contains
       real(wp), intent(out) :: t_clim
       real(wp) :: start
 
-      start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, wp)*86400.0_wp &
-              + real(epoch%h, wp)*3600.0_wp + real(epoch%mi, wp)*60.0_wp + epoch%s
+      start = real(sum(MDAYS_365(1:epoch%m - 1)) + epoch%d - 1, wp)*SEC_PER_DAY &
+              + real(epoch%h, wp)*SEC_PER_HOUR + real(epoch%mi, wp)*SEC_PER_MIN + epoch%s
       t_clim = modulo(start + t, CLIM365_YEAR_SECONDS)
    end subroutine calendar_noleap_clim365_time
 

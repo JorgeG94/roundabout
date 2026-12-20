@@ -38,6 +38,7 @@ module test_wombatlite_inputs
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
 #ifndef RDB_NO_NETCDF
    use netcdf, only: nf90_put_var
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, nc_enddef, rdb_def_var_1d, &
@@ -49,7 +50,6 @@ module test_wombatlite_inputs
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
                                engine_step_finalize, engine_exit_data, engine_teardown
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
-   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
 #endif
    implicit none
    private
@@ -732,7 +732,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_wombatlite_t) :: wl
-      integer(kind=8) :: b0, b1, n2
+      integer(int64) :: b0, b1, n2
 
       call grid%init(5, 4, 2, 1.0_wp, 1.0_wp)
       call wl%init()
@@ -748,13 +748,13 @@ contains
       wl%dust = .true.
       call wl%alloc(grid, 3)
       b1 = wl%bytes()
-      n2 = int(grid%nx_total*grid%ny_total, 8)
+      n2 = int(grid%nx_total*grid%ny_total, int64)
       call check(error, allocated(wl%dust_raw) .and. allocated(wl%dust_acc) .and. allocated(wl%ld_fe), "the three fields exist")
       if (allocated(error)) return
-      call check(error, b1 - b0 == 8_8*3_8*n2, "bytes() counts the three 2-D dust fields")
+      call check(error, b1 - b0 == int(storage_size(0.0_wp)/8, int64)*3_int64*n2, "bytes() counts the three 2-D dust fields")
       if (allocated(error)) return
       call wl%destroy()
-      call check(error, wl%bytes() == 0_8 .and. .not. allocated(wl%dust_acc) .and. .not. wl%dust .and. &
+      call check(error, wl%bytes() == 0_int64 .and. .not. allocated(wl%dust_acc) .and. .not. wl%dust .and. &
                  wl%dust_factor == 1.0_wp, "destroy releases the fields and resets the knobs")
    end subroutine test_dust_slot
 
@@ -836,48 +836,71 @@ contains
    end function dust_nml
 
    subroutine test_dust_refusals(error)
-      !! `dust_file` without `sources`, with an unknown `dust_under_ice`, with `open_water` and no bulk forcing, with a
-      !! blank `dust_var`, and (NetCDF-off builds) at all; a plain `dust_file` is accepted in a NetCDF build.
+      !! Every dust refusal of `wombatlite_validate` fires on its own trigger and names its reason in the error ring:
+      !! `dust_file` without `sources`, with a blank `dust_var`, with an unknown `dust_under_ice`, with `"open_water"`
+      !! and no bulk forcing, and in a NetCDF-off build at all (there every case also carries that reason). A plain
+      !! `dust_file` is accepted in a NetCDF build.
       type(error_type), allocatable, intent(out) :: error
-      type(config_t) :: cfg
-      integer :: ierr
+      type(config_t) :: base, cfg
+      integer, parameter :: NCASE = 4
+      character(len=*), parameter :: REASON(NCASE) = [character(len=64) :: &
+                                                      "dust_file requires sources = true", &
+                                                      "dust_file is set but dust_var is blank", &
+                                                      "dust_under_ice must be 'full' or 'open_water'", &
+                                                      'dust_under_ice = "open_water" needs the bulk forcing']
+      integer :: ierr, ic
 
-      call read_config_from_toml_string(dust_nml('dust_file = "x.nc"'//NL, "", "2000-01-01"), cfg, ierr=ierr)
+      call read_config_from_toml_string(dust_nml('dust_file = "x.nc"'//NL, "", "2000-01-01"), base, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "the dust input must parse")
       if (allocated(error)) return
-      call validate_config(cfg, ierr)
 #ifdef RDB_NO_NETCDF
-      call check(error, ierr /= OCEAN_STATUS_OK, "dust_file in a NetCDF-off build must be refused")
+      call check(error, refused_with(base, "dust_file needs a NetCDF build"), &
+                 "dust_file in a NetCDF-off build must be refused, naming the reason")
       if (allocated(error)) return
+      cfg = base
       cfg%ocean%wombatlite%dust_file = ""
       call validate_config(cfg, ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "without dust_file the same input validates")
+      if (allocated(error)) return
 #else
+      call validate_config(base, ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "a plain dust_file validates")
       if (allocated(error)) return
-      cfg%ocean%wombatlite%sources = .false.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "dust_file without sources must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%sources = .true.
-      cfg%ocean%wombatlite%dust_under_ice = "bogus"
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "an unknown dust_under_ice must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%dust_under_ice = "open_water"
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "open_water without the bulk forcing must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%dust_under_ice = "full"
-      cfg%ocean%wombatlite%dust_var = ""
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a blank dust_var must be refused")
-      if (allocated(error)) return
-      cfg%ocean%wombatlite%dust_var = "SFe"
-      call validate_config(cfg, ierr)
-      call check(error, ierr == OCEAN_STATUS_OK, "the repaired config validates again")
 #endif
+      do ic = 1, NCASE
+         cfg = base
+         select case (ic)
+         case (1)
+            cfg%ocean%wombatlite%sources = .false.
+         case (2)
+            cfg%ocean%wombatlite%dust_var = ""
+         case (3)
+            cfg%ocean%wombatlite%dust_under_ice = "bogus"
+         case (4)
+            cfg%ocean%wombatlite%dust_under_ice = "open_water"
+         end select
+         call check(error, refused_with(cfg, trim(REASON(ic))), "must be refused, naming the reason: "//trim(REASON(ic)))
+         if (allocated(error)) return
+      end do
    end subroutine test_dust_refusals
+
+   function refused_with(cfg, reason) result(found)
+      !! `validate_config` refuses `cfg` and one entry of the error ring holds `[ocean.wombatlite]` and `reason`.
+      type(config_t), intent(in) :: cfg
+      character(len=*), intent(in) :: reason
+      logical :: found
+      integer :: ierr, n
+
+      call error_ring_clear()
+      call validate_config(cfg, ierr)
+      found = .false.
+      if (ierr == OCEAN_STATUS_OK) return
+      do n = 0, error_ring_count() - 1
+         if (index(error_ring_get(n), "[ocean.wombatlite]") > 0 .and. index(error_ring_get(n), reason) > 0) then
+            found = .true.
+         end if
+      end do
+   end function refused_with
 
 #ifndef RDB_NO_NETCDF
    ! ------------------------------------------------------------------

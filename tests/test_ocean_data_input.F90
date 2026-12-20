@@ -1406,7 +1406,16 @@ contains
                                         cycle_period=1.0e7_wp, clim_start_date="2000-01-01", ierr=ierr)
       call check(error, ierr /= 0 .and. reader%nfields == 0, "calendar mode fixes the period at 365 days")
       if (allocated(error)) return
-      ! after four refusals a good registration still gets slot 1
+      ! clim_axis folds the axis onto ONE 365-day year: only with the cyclic mode and the 365-day period
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="linear", &
+                                        cycle_period=CLIM365_YEAR_SECONDS, clim_axis=.true., ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "clim_axis needs the cyclic time mode")
+      if (allocated(error)) return
+      call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, time_mode="cyclic", &
+                                        cycle_period=366.0_wp*86400.0_wp, clim_axis=.true., ierr=ierr)
+      call check(error, ierr /= 0 .and. reader%nfields == 0, "clim_axis needs the 365-day period")
+      if (allocated(error)) return
+      ! after the refusals a good registration still gets slot 1
       call ocean_data_input_register_2d(reader, FOK, "field", grid, NX, NY, 1, 1, id, clim_start_date="2000-01-01", &
                                         ierr=ierr)
       call check(error, ierr == 0 .and. id == 1 .and. reader%nfields == 1, "a valid registration follows the refusals")
@@ -1499,13 +1508,17 @@ contains
    subroutine test_calendar_year_axes(error)
       !! A monthly file stamped in a calendar year (CF "days|hours since <date>", the usual layout) reads the same
       !! records at the same model dates as the [0, 365 d) file; a wrapped (July-start) file is rotated; a noleap
-      !! file is folded; a two-year file is refused.
+      !! file is folded; a two-year file is refused. Stamps that already lie inside [0, 365 d) are still read through
+      !! the reference date: a July-start file counted from 1 July (Gregorian and noleap) and a leap-year file
+      !! counted from 1 January 2000.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = 3, NY = 2
       character(len=*), parameter :: FX = "test_data_input_climcal_x.nc"
-      real(wp) :: f(NX, NY, 12), tref(12), fr(NX, NY, 12)
+      real(wp) :: f(NX, NY, 12), tref(12), fr(NX, NY, 12), t12(12)
+      real(wp), parameter :: DAY = 86400.0_wp
       integer, parameter :: ROT(12) = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6]
-      integer :: m
+      type(date_t) :: e_jul
+      integer :: m, y
 
       ! the 1900 / leap-year case, on a leap clock and on a non-leap one
       call stamped_file(FX, 2000, 1900, 86400.0_wp, "days since 1900-01-01 00:00:00")
@@ -1535,6 +1548,34 @@ contains
       ! two years of records
       call stamped_file(FX, 2000, 1900, 86400.0_wp, "days since 1900-01-01 00:00:00", two_years=.true.)
       call compare_clim_files(error, FX, "two years", "2000-01-01", "2000-01-01", 1)
+      if (allocated(error)) return
+      ! Stamps inside [0, 365 d) still go through the reference date. A July-start file counted from 1 July 2001
+      ! (15.5 .. 349 d): its first record is mid-July, not mid-January.
+      call clim_month_file("test_data_input_climcal_scratch.nc", NX, NY, f, tref)
+      e_jul = mk_date(2001, 7, 1, 0, 0, 0.0_wp)
+      do m = 1, 12
+         fr(:, :, m) = f(:, :, ROT(m))
+         y = merge(2001, 2002, m <= 6)
+         t12(m) = (date_to_seconds_since(mk_date(y, ROT(m), 1, 0, 0, 0.0_wp), e_jul) &
+                   + 0.5_wp*real(days_of(y, ROT(m)), wp)*DAY)/DAY
+      end do
+      call write_2d_time_file(FX, NX, NY, 12, t12, fr, tunits="days since 2001-07-01 00:00:00")
+      call compare_clim_files(error, FX, "days since 2001-07-01, stamps in [0, 365 d)", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      ! The noleap twin: the fold adds the day of the year of the reference date.
+      call write_2d_time_file(FX, NX, NY, 12, [(tref(ROT(m))/DAY - 181.0_wp + merge(0.0_wp, 365.0_wp, m <= 6), &
+                                                m=1, 12)], fr, tunits="days since 0001-07-01 00:00:00", &
+                              calendar="noleap")
+      call compare_clim_files(error, FX, "noleap days since 0001-07-01, stamps in [0, 365 d)", "2000-01-01", &
+                              "2000-01-01", 0)
+      if (allocated(error)) return
+      ! A file stamped from 1 January of a leap year (mid-month of 2000, all inside [0, 366 d)): from March on a
+      ! record is a day later than in the 365-day year; the month map puts it back.
+      call stamped_file(FX, 2000, 2000, DAY, "days since 2000-01-01 00:00:00")
+      call compare_clim_files(error, FX, "days since 2000-01-01, stamped 2000", "2000-01-01", "2000-01-01", 0)
+      if (allocated(error)) return
+      call compare_clim_files(error, FX, "days since 2000-01-01, stamped 2000 (non-leap clock)", "2001-01-01", &
+                              "2001-01-01", 0)
    end subroutine test_calendar_year_axes
 
    subroutine test_calendar_year_offset(error)

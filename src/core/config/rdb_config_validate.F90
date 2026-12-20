@@ -4089,10 +4089,11 @@ contains
 
    subroutine wombatlite_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.wombatlite] sources`, `gas_exchange` and the external inputs
-      !! (`runoff_loads`, `virtual_flux`, `co2_file`). Every refusal names its reason: a silent composition
-      !! here would be a wrong answer, not a crash. Each reason is logged and pushed to the error ring
-      !! (`test_wombatlite_eco :: test_refusals`, for the gas exchange `test_wombatlite_gasex :: test_refusals`
-      !! and for the inputs `test_wombatlite_inputs :: test_refusals` read it back).
+      !! (`runoff_loads`, `virtual_flux`, `co2_file`, `dust_file`). Every refusal names its reason: a silent
+      !! composition here would be a wrong answer, not a crash. Each reason is logged and pushed to the error ring
+      !! (`test_wombatlite_eco :: test_refusals`, for the gas exchange `test_wombatlite_gasex :: test_refusals`,
+      !! for the inputs `test_wombatlite_inputs :: test_refusals` and for the dust `test_dust_refusals` read it
+      !! back).
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
 
@@ -4172,31 +4173,26 @@ contains
       end if
       if (len_trim(cfg%ocean%wombatlite%dust_file) > 0) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call logger%error("[ocean.wombatlite] dust_file requires sources = true "// &
-                              "(the dust is deposited by the source step)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] dust_file requires sources = true "// &
+                        "(the dust is deposited by the source step)")
          end if
 #ifdef RDB_NO_NETCDF
-         call logger%error("[ocean.wombatlite] dust_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
-         has_error = .true.
+         call refuse("[ocean.wombatlite] dust_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
 #endif
          if (len_trim(cfg%ocean%wombatlite%dust_var) == 0) then
-            call logger%error("[ocean.wombatlite] dust_file is set but dust_var is blank")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] dust_file is set but dust_var is blank")
          end if
          select case (trim(cfg%ocean%wombatlite%dust_under_ice))
          case ("full")
             continue
          case ("open_water")
             if (.not. cfg%ocean%bulk_flux%enable) then
-               call logger%error('[ocean.wombatlite] dust_under_ice = "open_water" needs the bulk forcing '// &
-                                 "([ocean.bulk_flux] enable): the open-water fraction comes from it")
-               has_error = .true.
+               call refuse('[ocean.wombatlite] dust_under_ice = "open_water" needs the bulk forcing '// &
+                           "([ocean.bulk_flux] enable): the open-water fraction comes from it")
             end if
          case default
-            call logger%error("[ocean.wombatlite] dust_under_ice must be 'full' or 'open_water', got '"// &
-                              trim(cfg%ocean%wombatlite%dust_under_ice)//"'")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] dust_under_ice must be 'full' or 'open_water', got '"// &
+                        trim(cfg%ocean%wombatlite%dust_under_ice)//"'")
          end select
       end if
       if (.not. cfg%ocean%wombatlite%sources) return

@@ -9,21 +9,19 @@ module rdb_wombatlite_types
    !! NONE`), so every registry-driven operator moves them. This slot holds only their registry
    !! positions: a kernel indexes `tracers(wl%idx(WL_NO3))`, never a lookup by name.
    !!
-   !! Device data exists only with `sources` on (`[ocean.wombatlite] sources`): the light and
-   !! carbonate work fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`,
-   !! gated on `sources`, per the memory gating contract in `docs/codebase/CONTRACTS.md`), scratch
-   !! recomputed every source call. With `sources` off the slot is a few host integers, `bytes` 0.
-   !! `sinking` (needs `sources`) adds the sinking speed and the solve scratch, and the three sediment
-   !! pools and the burial and iron-floor ledgers (2-D, restart state). `gas_exchange` (needs
-   !! `sources`) adds 2-D fields: the per-step inputs (wind speed squared, open-water fraction,
-   !! sea-level pressure), the two interval-mean accumulators of the thermo window (restart state,
-   !! with their window counters), and the CO2 / O2 fluxes, applied piston velocities and cap flag of
-   !! the last source call (scratch). `runoff_loads` and `virtual_flux` (need `sources`) add the four
-   !! load fluxes of the last source call (scratch), the runoff window mean (restart state, with its
-   !! window counters) and the exported restoring flux (scratch); the CO2 series (`co2_file`) is two
-   !! small host arrays (`co2_t`, `co2_v`). `dust` (`dust_file`, needs `sources`) adds the blended dust
-   !! flux read from the file (scratch), its window mean (restart state, with its counters) and the
-   !! dust flux of the last source call (scratch).
+   !! Device data exists only with `sources` on (`[ocean.wombatlite] sources`): the light and carbonate work
+   !! fields of the source step (`alloc` / `enter_data` / `exit_data` / `bytes`, gated on `sources`, per the
+   !! memory gating contract in `docs/codebase/CONTRACTS.md`), scratch recomputed every source call. With
+   !! `sources` off the slot is a few host integers, `bytes` 0. `sinking` (needs `sources`) adds the sinking speed
+   !! and the solve scratch, and the three sediment pools and the burial and iron-floor ledgers (2-D, restart
+   !! state). `gas_exchange` (needs `sources`) adds 2-D fields: the per-step inputs (wind speed squared,
+   !! open-water fraction, sea-level pressure), the two interval-mean accumulators of the thermo window (restart
+   !! state, with their window counters), and the CO2 / O2 fluxes, applied piston velocities and cap flag of the
+   !! last source call (scratch). `runoff_loads` and `virtual_flux` (need `sources`) add the four load fluxes of
+   !! the last source call (scratch), the runoff window mean (restart state, with its window counters) and the
+   !! exported restoring flux (scratch); the CO2 series (`co2_file`) is two small host arrays (`co2_t`, `co2_v`).
+   !! `dust` (`dust_file`, needs `sources`) adds the blended dust flux read from the file (scratch), its window
+   !! mean (restart state, with its counters) and the dust flux of the last source call (scratch).
    !!
    !! The sinking, sediment and burial parts and the parameter values are adapted from WOMBAT-lite (Buchanan
    !! et al., CSIRO; ACCESS-NRI GFDL-generic-tracers, CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
