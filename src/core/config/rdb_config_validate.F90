@@ -4088,10 +4088,11 @@ contains
    end subroutine validate_config
 
    subroutine wombatlite_validate(cfg, has_error)
-      !! Configure-time envelope of `[ocean.wombatlite] sources` and `gas_exchange`. Every refusal names
-      !! its reason: a silent composition here would be a wrong answer, not a crash. Each reason is
-      !! logged and pushed to the error ring (`test_wombatlite_eco :: test_refusals` and, for the gas
-      !! exchange, `test_wombatlite_gasex :: test_refusals` read it back).
+      !! Configure-time envelope of `[ocean.wombatlite] sources`, `gas_exchange` and the external inputs
+      !! (`runoff_loads`, `virtual_flux`, `co2_file`). Every refusal names its reason: a silent composition
+      !! here would be a wrong answer, not a crash. Each reason is logged and pushed to the error ring
+      !! (`test_wombatlite_eco :: test_refusals`, for the gas exchange `test_wombatlite_gasex :: test_refusals`
+      !! and for the inputs `test_wombatlite_inputs :: test_refusals` read it back).
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
 
@@ -4126,57 +4127,47 @@ contains
       end if
       if (cfg%ocean%wombatlite%runoff_loads) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call logger%error("[ocean.wombatlite] runoff_loads = true requires sources = true "// &
-                              "(the loads are deposited by the source step)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] runoff_loads = true requires sources = true "// &
+                        "(the loads are deposited by the source step)")
          end if
          if (trim(cfg%ocean%forcing%freshwater) /= "mass") then
-            call logger%error("[ocean.wombatlite] runoff_loads = true requires [ocean.forcing] freshwater = "// &
-                              '"mass": under "virtual" or "none" the runoff water never dilutes the tracers, '// &
-                              "so a load would be a pure source with no matching volume")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] runoff_loads = true requires [ocean.forcing] freshwater = "// &
+                        '"mass": under "virtual" or "none" the runoff water never dilutes the tracers, '// &
+                        "so a load would be a pure source with no matching volume")
          end if
          if (.not. (cfg%ocean%dataovr%enable .and. len_trim(cfg%ocean%dataovr%lrunoff%file) > 0)) then
-            call logger%error("[ocean.wombatlite] runoff_loads = true needs a liquid-runoff source: "// &
-                              "[ocean.dataovr] enable = true with an lrunoff_file")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] runoff_loads = true needs a liquid-runoff source: "// &
+                        "[ocean.dataovr] enable = true with an lrunoff_file")
          end if
       end if
       if (cfg%ocean%wombatlite%virtual_flux) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call logger%error("[ocean.wombatlite] virtual_flux = true requires sources = true "// &
-                              "(the virtual fluxes are deposited by the source step)")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] virtual_flux = true requires sources = true "// &
+                        "(the virtual fluxes are deposited by the source step)")
          end if
          if (len_trim(cfg%ocean%restore%sss_file) == 0 .or. .not. cfg%ocean%restore%enable_restore_salt .or. &
              .not. cfg%ocean%restore%piston_s > 0.0_wp) then
-            call logger%error("[ocean.wombatlite] virtual_flux = true needs the file salinity restoring "// &
-                              "([ocean.restore] enable_restore_salt, piston_s > 0, sss_file): the virtual fluxes "// &
-                              "scale its salt flux")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] virtual_flux = true needs the file salinity restoring "// &
+                        "([ocean.restore] enable_restore_salt, piston_s > 0, sss_file): the virtual fluxes "// &
+                        "scale its salt flux")
          end if
          if (.not. cfg%ocean%wombatlite%sal_global > 0.0_wp) then
-            call logger%error("[ocean.wombatlite] sal_global must be positive")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] sal_global must be positive")
          end if
       end if
       if (len_trim(cfg%ocean%wombatlite%co2_file) > 0) then
          if (.not. cfg%ocean%wombatlite%gas_exchange) then
-            call logger%error("[ocean.wombatlite] co2_file needs gas_exchange = true")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] co2_file needs gas_exchange = true")
          end if
          if (len_trim(cfg%start_date) == 0) then
-            call logger%error("[ocean.wombatlite] co2_file needs [time] start_date: the series is stamped in "// &
-                              "absolute dates")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] co2_file needs [time] start_date: the series is stamped in "// &
+                        "absolute dates")
          end if
 #ifdef RDB_NO_NETCDF
-         call logger%error("[ocean.wombatlite] co2_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
-         has_error = .true.
+         call refuse("[ocean.wombatlite] co2_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
 #endif
          if (len_trim(cfg%ocean%wombatlite%co2_var) == 0) then
-            call logger%error("[ocean.wombatlite] co2_file is set but co2_var is blank")
-            has_error = .true.
+            call refuse("[ocean.wombatlite] co2_file is set but co2_var is blank")
          end if
       end if
       if (.not. cfg%ocean%wombatlite%sources) return

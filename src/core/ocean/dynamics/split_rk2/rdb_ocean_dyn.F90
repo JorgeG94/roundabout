@@ -1311,7 +1311,9 @@ contains
       logical :: export_flux
 
       export_flux = .false.
-      if (present(wl)) export_flux = allocated(wl%vf_restore)
+      ! `vf_restore` is also allocated with `runoff_loads` alone (an input of the flux kernel), but only
+      ! `virtual_flux` reads it: export only then.
+      if (present(wl)) export_flux = wl%virtual_flux .and. allocated(wl%vf_restore)
 
       if (metrics%use_cavity) then
          call ocean_surface_flux_apply_sw_penetration(grid, sf, ms, therm_dt, &

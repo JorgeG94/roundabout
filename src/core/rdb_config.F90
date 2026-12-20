@@ -1008,7 +1008,7 @@ module rdb_config
          !! Garcia & Gordon 1992, OCMIP-2 flux form). Requires `sources`, and the bulk forcing (wind, ice, sea-level
          !! pressure) unless `wind_const >= 0`. Default off => bit-identical.
       real(wp) :: xco2 = 284.3e-6_wp
-         !! Atmospheric CO2 mole fraction (mol mol-1), constant, with `gas_exchange` (a time series comes later).
+         !! Atmospheric CO2 mole fraction (mol mol-1), constant, with `gas_exchange` (`co2_file` replaces it by a series).
       real(wp) :: xo2 = 0.21_wp
          !! Atmospheric O2 mole fraction (mol mol-1), constant, with `gas_exchange`.
       real(wp) :: pa_per_atm = 101325.0_wp
@@ -1052,7 +1052,8 @@ module rdb_config
       character(len=64) :: co2_var = "co2"
          !! Variable name of the CO2 series in `co2_file`.
       real(wp) :: co2_scale = 1.0e-6_wp
-         !! Multiplier taking the file values to a mole fraction (mol mol-1): 1e-6 for ppm.
+         !! Multiplier taking the file values to a mole fraction (mol mol-1): 1e-6 for ppm, 1 for mol mol-1. A scaled
+         !! record outside [1e-5, 1e-2] mol mol-1 (10 to 10 000 ppm) refuses the file, which catches the wrong unit.
       character(len=16) :: co2_oor = "refuse"
          !! Run span (`[time] start_date` to `t_end`) outside the table: `"refuse"` (fail at configure) or `"hold"`
          !! (use the end values).
