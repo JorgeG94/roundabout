@@ -369,6 +369,7 @@ contains
          !$acc update self(bt_work%av_rem_u, bt_work%av_rem_v)
          call bt_work%exit_data()
          call metrics%exit_data()
+         !$acc exit data delete(metrics)
          call ms%exit_data()
 
          call check(error, abs(bt_work%av_rem_u(NGHOST + 2, jp) - av01_host) < 1.0e-12_wp, &

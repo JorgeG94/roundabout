@@ -108,6 +108,7 @@ contains
          !$acc exit data delete(eta_ssh)
          call tides%exit_data()
          call metrics%exit_data()
+         !$acc exit data delete(metrics)
          deallocate (eta_ssh)
          call tides%destroy()
          return
@@ -138,6 +139,7 @@ contains
       !$acc exit data delete(eta_ssh)
       call tides%exit_data()
       call metrics%exit_data()
+      !$acc exit data delete(metrics)
       deallocate (eta_ssh)
       call tides%destroy()
    end subroutine test_sal_direct
@@ -283,6 +285,7 @@ contains
       call ms%exit_data()
       !$acc exit data delete(ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
       call metrics%exit_data()
+      !$acc exit data delete(metrics)
 
       call check(error, rms == rms, "RMS is NaN")
 

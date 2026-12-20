@@ -527,6 +527,17 @@ contains
       !$acc enter data copyin(f_c)
    end subroutine bbl_case
 
+   subroutine bbl_case_unmap(ms, vd, f_c)
+      !! Unmap what `bbl_case` mapped. `f_c` is unmapped through an allocatable dummy, as
+      !! `bbl_case` mapped it: under nvfortran OpenMP offload that map also maps the
+      !! dummy's descriptor, which a delete through the caller's local leaves behind.
+      type(multilayer_state_t), intent(inout) :: ms
+      type(ocean_vdiff_t), intent(inout) :: vd
+      real(wp), allocatable, intent(inout) :: f_c(:, :)
+      !$acc exit data delete(f_c)
+      call map_out(ms, vd)
+   end subroutine bbl_case_unmap
+
    subroutine test_set_bbl_unstratified(error)
       !! MOM6 `set_viscous_BBL`, quadratic law, unstratified, rotating.
       !! Uniform `u0`, `v = 0`, three 100 m layers: the HBBL (10 m) lies in
@@ -562,8 +573,7 @@ contains
       if (.not. allocated(error)) &
          call check(error, abs(vd%kv_bbl_v(i, j + 1) - kv)/kv < 1.0e-12_wp, &
                     "unstratified: kv_bbl_v must use the transverse speed (set_u_at_v)")
-      !$acc exit data delete(f_c)
-      call map_out(ms, vd)
+      call bbl_case_unmap(ms, vd, f_c)
       call vd%destroy()
       call ms%destroy()
    end subroutine test_set_bbl_unstratified
@@ -604,8 +614,7 @@ contains
       if (.not. allocated(error)) &
          call check(error, abs(vd%kv_bbl_u(i, j) - sqrt(CD)*ustar*h_n)/(sqrt(CD)*ustar*h_n) &
                     < 1.0e-10_wp, "stratified: kv_bbl_u /= sqrt(cd)*u*·h_N")
-      !$acc exit data delete(f_c)
-      call map_out(ms, vd)
+      call bbl_case_unmap(ms, vd, f_c)
       call vd%destroy()
       call ms%destroy()
    end subroutine test_set_bbl_stratified
@@ -643,8 +652,7 @@ contains
       call check(error, abs(vd%bbl_thick_u(i, j) - thick)/thick < 1.0e-12_wp .and. &
                  abs(vd%kv_bbl_u(i, j) - kv)/kv < 1.0e-12_wp, &
                  "deep unstratified: bbl_thick_u / kv_bbl_u /= the KW99 rotation limit of 301 m")
-      !$acc exit data delete(f_c)
-      call map_out(ms, vd)
+      call bbl_case_unmap(ms, vd, f_c)
       call vd%destroy()
       call ms%destroy()
       deallocate (f_c)
@@ -665,8 +673,7 @@ contains
       h_n = 100.0_wp*sqrt(ustarsq/dfn)
       call check(error, abs(vd%bbl_thick_u(i, j) - h_n)/h_n < 1.0e-10_wp, &
                  "deep stratified: bbl_thick_u /= h1*sqrt(ustarsq/dfn)")
-      !$acc exit data delete(f_c)
-      call map_out(ms, vd)
+      call bbl_case_unmap(ms, vd, f_c)
       call vd%destroy()
       call ms%destroy()
    end subroutine test_set_bbl_deep
@@ -696,8 +703,7 @@ contains
       vd%K_v_momentum = 0.0_wp
       call vdiff_set_viscous_bbl(grid, vd, ms, eos, f_c)
       call vdiff_apply_momentum(grid, vd, ms, DT, rho0=RHO0)
-      !$acc exit data delete(f_c)
-      call map_out(ms, vd)
+      call bbl_case_unmap(ms, vd, f_c)
       kv = CD*sqrt(U0*U0 + BG*BG)*H
       u_expect = U0/(1.0_wp + DT*kv/(H*0.5_wp*H))
       i = 2 + grid%nghost
