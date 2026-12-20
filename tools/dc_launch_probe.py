@@ -2,7 +2,8 @@
 """dc_launch_probe.py — per-launch cost and correctness of one `do concurrent`
 kernel written four ways, to decide when `associate` can come back.
 
-Writes dc_launch_probe_M.f90: a derived type with M allocatable components,
+Writes <out_dir>/dc_launch_probe_M.f90 (out_dir defaults to tmp_local_artifacts/):
+a derived type with M allocatable components,
 all mapped once; the kernel reads two and writes a third. Forms:
   1 dt     the loop indexes s%out, s%f000, s%fLAST directly
   2 es     explicit-shape dummies (the `*_impl` pattern the code uses)
@@ -11,7 +12,8 @@ all mapped once; the kernel reads two and writes a third. Forms:
 Each prints us/launch and ok=T/F (the answer must be 2.0). Pass a form number
 to the executable to run one form only: on AMD flang `dt` crashes the process.
 
-  python3 tools/dc_launch_probe.py 512
+  python3 tools/dc_launch_probe.py 512 [out_dir]
+  cd tmp_local_artifacts
   ifx -qopenmp -fopenmp-targets=spir64 -fopenmp-target-do-concurrent -O3 \
       dc_launch_probe_512.f90 -o probe            # ifx / PVC
   amdflang -O3 -fopenmp --offload-arch=gfx90a \
@@ -21,8 +23,11 @@ to the executable to run one form only: on AMD flang `dt` crashes the process.
 Results and the conditions for lifting the `associate` ban: the
 `associate` entry in docs/codebase/GOTCHAS.md. Standard library only.
 """
+import os
 import sys
 m = int(sys.argv[1])
+out_dir = sys.argv[2] if len(sys.argv) > 2 else "tmp_local_artifacts"
+os.makedirs(out_dir, exist_ok=True)
 last = f"f{m-1:03d}"
 comps = ", ".join(f"f{i:03d}" for i in range(m))
 L = f"""module dc_probe_m
@@ -130,4 +135,4 @@ contains
   end subroutine
 end program
 """
-open(f"dc_launch_probe_{m}.f90", "w").write(L)
+open(os.path.join(out_dir, f"dc_launch_probe_{m}.f90"), "w").write(L)

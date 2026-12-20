@@ -93,6 +93,8 @@ contains
       select type (this)
       type is (regrid_weights_t)
          call regrid_weights_enter_data_impl(this)
+      class default
+         error stop "regrid_weights_enter_data: unmapped dynamic type"
       end select
    end subroutine regrid_weights_enter_data
 
@@ -111,6 +113,8 @@ contains
       select type (this)
       type is (regrid_weights_t)
          call regrid_weights_exit_data_impl(this)
+      class default
+         error stop "regrid_weights_exit_data: unmapped dynamic type"
       end select
    end subroutine regrid_weights_exit_data
 

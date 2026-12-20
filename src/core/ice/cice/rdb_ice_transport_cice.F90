@@ -304,6 +304,8 @@ contains
       select type (this)
       type is (transport_cice_ws_t)
          call tcw_enter_data_impl(this)
+      class default
+         error stop "tcw_enter_data: unmapped dynamic type"
       end select
    end subroutine tcw_enter_data
 
@@ -331,6 +333,8 @@ contains
       select type (this)
       type is (transport_cice_ws_t)
          call tcw_exit_data_impl(this)
+      class default
+         error stop "tcw_exit_data: unmapped dynamic type"
       end select
    end subroutine tcw_exit_data
 

@@ -138,6 +138,8 @@ contains
       select type (this)
       type is (remap_recon_t)
          call recon_enter_data_impl(this)
+      class default
+         error stop "recon_enter_data: unmapped dynamic type"
       end select
    end subroutine recon_enter_data
 
@@ -159,6 +161,8 @@ contains
       select type (this)
       type is (remap_recon_t)
          call recon_exit_data_impl(this)
+      class default
+         error stop "recon_exit_data: unmapped dynamic type"
       end select
    end subroutine recon_exit_data
 

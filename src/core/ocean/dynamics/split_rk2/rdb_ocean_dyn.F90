@@ -1155,9 +1155,9 @@ contains
       ! schemes take `u_*` from (under a shelf the wind is masked out of `tau`, so
       ! the BL is driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! A flat in-module impl, never a call into another module: a host-gated call
-      ! handing a state array to an external subroutine makes nvfortran pessimise
-      ! every kernel here.
+      ! A flat impl call. It is safe only because this routine holds no inline
+      ! `do concurrent`: a host-gated call handing it a state array pessimises every
+      ! inline kernel in the caller on nvfortran, in-module helper or not (GOTCHAS).
       ! Gated on `td%enable`, not `present(td)`: a disabled slot holds a placeholder.
       ! Placed before `vmix_apply_in_stage` so KPP/EPBL read this stage's stress.
       publish_shelf = .false.
@@ -2296,7 +2296,8 @@ contains
                                      nz, do_clip_cell, dt, cfl_trunc, idxT, idyT, idxCu, idyCv, &
                                      u_face_x_layer, v_face_y_layer, n_u, n_v)
       !! Step 1 CFL count + clip of `apply_velocity_truncation`.  Flat explicit-shape
-      !! impl: indexing ``/`` components makes ifx re-map the parent per launch.
+      !! impl: indexing derived-type components in the loop makes ifx re-map the parent
+      !! per launch.
       integer, intent(in) :: nx_centre, ny_centre, nx_uface, ny_uface, nx_vface, ny_vface, nz
       logical, intent(in) :: do_clip_cell
       real(wp), intent(in) :: dt, cfl_trunc
@@ -3082,8 +3083,8 @@ contains
       ! touch the potential density `ms%rho_layer`.  Refreshed once per outer step.
       ! `ms%p_top = metrics%p_ice_ref + sf%p_surf`: the static ice load plus the
       ! atmospheric load; dropping `p_ice_ref` would unload the column on step 1.
-      ! A cavity without the psurf seam needs no refresh.  A flat in-module impl,
-      ! never an external call (a host-gated one pessimises every kernel here).
+      ! A cavity without the psurf seam needs no refresh.  A flat impl call: safe
+      ! only while this routine holds no inline `do concurrent` (see `run_stage`).
       p_top_live = .false.
       if (psurf_on) then
          if (psurf%in_eos .or. pgf%p_top_in_bc) p_top_live = .true.
@@ -4767,7 +4768,7 @@ contains
       ! take `u_*` from (under a shelf the wind is masked out of `tau`, so the BL is
       ! driven by the ice-ocean stress, `u_*^2 = |tau_top|/rho_0`).
       !
-      ! A flat in-module impl (see the note in `run_stage`), gated on `td%enable`
+      ! A flat impl call (safe only with no inline kernel here; see `run_stage`), gated on `td%enable`
       ! not `present(td)`.  Placed before `vmix_apply_in_stage` so KPP/EPBL read this
       ! stage's stress.
       publish_shelf = .false.
@@ -5069,8 +5070,8 @@ contains
       call profiler_stop("ocean_barotropic_solver")
       ! The ice tilt's time-mean surface height (`[ocean.ice_dyn] tilt_ssh = "bt_mean"`): `bt_eta` is
       ! the time mean of the fast loop here, `bt_eta_end` its end-of-loop value (the snapshot `sum h - b`
-      ! rebuilt later).  A flat in-module impl gated on the allocation, never a call that hands a state
-      ! array to an external routine (that pessimises every `do concurrent` in this routine).  Every
+      ! rebuilt later).  A flat impl call gated on the allocation: safe only while this routine holds no
+      ! inline `do concurrent`, which any call handing it a state array would pessimise.  Every
       ! stage writes it, the LAST stage's value is the one the ice reads: the mean of the step's final
       ! barotropic solve (exact for `pred_corr`, whose corrector spans the full step).
       if (allocated(dyn%bt_work%bt_tilt_shift)) then

@@ -230,6 +230,8 @@ contains
       select type (this)
       type is (remap_flux_workspace_t)
          call flux_ws_enter_data_impl(this)
+      class default
+         error stop "flux_ws_enter_data: unmapped dynamic type"
       end select
    end subroutine flux_ws_enter_data
 
@@ -256,6 +258,8 @@ contains
       select type (this)
       type is (remap_flux_workspace_t)
          call flux_ws_exit_data_impl(this)
+      class default
+         error stop "flux_ws_exit_data: unmapped dynamic type"
       end select
    end subroutine flux_ws_exit_data
 

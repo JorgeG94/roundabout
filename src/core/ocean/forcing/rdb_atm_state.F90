@@ -202,6 +202,8 @@ contains
       select type (this)
       type is (atm_state_t)
          call atm_state_enter_data_impl(this)
+      class default
+         error stop "atm_state_enter_data: unmapped dynamic type"
       end select
    end subroutine atm_state_enter_data
 
@@ -227,6 +229,8 @@ contains
       select type (this)
       type is (atm_state_t)
          call atm_state_exit_data_impl(this)
+      class default
+         error stop "atm_state_exit_data: unmapped dynamic type"
       end select
    end subroutine atm_state_exit_data
 

@@ -307,6 +307,8 @@ contains
       select type (this)
       type is (ice_term_ledger_t)
          call tl_enter_data_impl(this)
+      class default
+         error stop "tl_enter_data: unmapped dynamic type"
       end select
    end subroutine tl_enter_data
 
@@ -326,6 +328,8 @@ contains
       select type (this)
       type is (ice_term_ledger_t)
          call tl_exit_data_impl(this)
+      class default
+         error stop "tl_exit_data: unmapped dynamic type"
       end select
    end subroutine tl_exit_data
 

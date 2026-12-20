@@ -119,6 +119,8 @@ contains
       select type (this)
       type is (remap_recon_batch_t)
          call rb_enter_data_impl(this)
+      class default
+         error stop "rb_enter_data: unmapped dynamic type"
       end select
    end subroutine rb_enter_data
 
@@ -141,6 +143,8 @@ contains
       select type (this)
       type is (remap_recon_batch_t)
          call rb_exit_data_impl(this)
+      class default
+         error stop "rb_exit_data: unmapped dynamic type"
       end select
    end subroutine rb_exit_data
 

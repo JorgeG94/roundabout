@@ -176,6 +176,8 @@ contains
       select type (this)
       type is (ice_cice_run_t)
          call run_enter_data_impl(this)
+      class default
+         error stop "run_enter_data: unmapped dynamic type"
       end select
    end subroutine run_enter_data
 
@@ -204,6 +206,8 @@ contains
       select type (this)
       type is (ice_cice_run_t)
          call run_exit_data_impl(this)
+      class default
+         error stop "run_exit_data: unmapped dynamic type"
       end select
    end subroutine run_exit_data
 

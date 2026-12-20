@@ -122,6 +122,8 @@ contains
       select type (this)
       type is (bulk_forcing_t)
          call bulk_forcing_enter_data_impl(this)
+      class default
+         error stop "bulk_forcing_enter_data: unmapped dynamic type"
       end select
    end subroutine bulk_forcing_enter_data
 
@@ -141,6 +143,8 @@ contains
       select type (this)
       type is (bulk_forcing_t)
          call bulk_forcing_exit_data_impl(this)
+      class default
+         error stop "bulk_forcing_exit_data: unmapped dynamic type"
       end select
    end subroutine bulk_forcing_exit_data
 

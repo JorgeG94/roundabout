@@ -314,6 +314,8 @@ contains
       select type (this)
       type is (ice_cgrid_metrics_t)
          call ice_cgrid_metrics_enter_data_impl(this)
+      class default
+         error stop "ice_cgrid_metrics_enter_data: unmapped dynamic type"
       end select
    end subroutine ice_cgrid_metrics_enter_data
 
@@ -337,6 +339,8 @@ contains
       select type (this)
       type is (ice_cgrid_metrics_t)
          call ice_cgrid_metrics_exit_data_impl(this)
+      class default
+         error stop "ice_cgrid_metrics_exit_data: unmapped dynamic type"
       end select
    end subroutine ice_cgrid_metrics_exit_data
 
