@@ -48,6 +48,7 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 | Mesoscale closures | Isopycnal slopes, GM thickness diffusion, Redi neutral diffusion, VarMix, prognostic MEKE. |
 | Tides (forcing) | Equilibrium body force, scalar SAL, nodal correction (also for OBC_TIDAL), barotropic wave drag. The TPXO validation is still open, see §2. |
 | Sea ice | `src/core/ice/`: Winton thermodynamics, multi-category ITD, ITD-aware transport, C-grid EVP, frazil, ice-ocean couplers. All under `[ocean.ice]` (default off). |
+| Sea ice, CICE6/Icepack port | `[ocean.ice] scheme = "cice"` (the OM3 configuration): BL99 thermodynamics, linear ITD remap, new ice and lateral melt, ridging, C-grid EVP, incremental-remap transport, CCSM3 shortwave, real fresh-water hand-off; bitwise on every rank split, the tripolar fold included. Unported pieces: section 2, Sea ice. |
 | Sea ice on many ranks | Thermo, EVP and stress blend on the ocean decomposition (`84ddefc87`); category transport across ranks and periodic seams (`313a8c0c1`); restart round trip (`9df1c5b90`). |
 | Sea ice under the tripolar fold | Category state (`cc75df88f`) and EVP dynamics (A6, `e1ae86fa7`); multi-rank with the `sea_ice_fold` bit-identity cases (A7, #143). |
 | Windowed tracer advection | `dt_tracer_advect_ratio`; multi-rank and decomposition-bit-identical, tripolar north fold included (`drain_ratio*`, `drain_ratio_fold*` cases). |
@@ -142,9 +143,35 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 
 ### Sea ice
 
+Two schemes ship: the SIS2-derived one and the CICE6/Icepack port (`[ocean.ice] scheme = "cice"`, the OM3 configuration; see `CAPABILITIES_AND_LIMITATIONS.md`). Ridging ships in the CICE port (Lipscomb et al. 2007); the SIS2-derived scheme keeps its `compress_ice` fallback. The CICE and Icepack sources used as the reference sit beside this repository (`../CICE`, with Icepack in `../CICE/icepack`).
+
+**Not ported from CICE6 / Icepack.** Each row is refused at configure, or absent, today. "OM3" says whether ACCESS-OM3 uses the piece.
+
+| Item | OM3 | Note |
+|---|---|---|
+| `[M]` **B-grid EVP** (`grid_ice = 'B'`) | yes | OM3 runs the B-grid EVP; the port ships the C-grid EVP only (Hunke and Dukowicz 1997; Bouillon et al. 2013). The answers differ by discretisation. *Validate:* ice drift and deformation statistics against the OM3 B-grid run. |
+| `[M]` **Ice time step shorter than the ocean step** | yes | OM3 couples every 900 s; the port steps the ice once per outer ocean step (`ndtd = 1`, ice dt = ocean dt, 1800-3600 s in the 1-degree inputs). Sub-stepping the ice inside one ocean step is not implemented. |
+| `[M]` **Seabed stress / landfast ice** (Lemieux et al. 2016) | no | Grounded ice exerts no stress on the bed. The year-4 work on the 1-degree OM3-type case needed a grounded-ice cap on the ocean side (`[ocean.psurf] ice_load_min_column`); the physical treatment is this term. |
+| `[M]` **Mushy-layer thermodynamics** (`ktherm = 2`; Turner, Hunke and Bitz 2013) | no | With it: prognostic salinity, gravity drainage, flushing, flooding, one-step congelation. Refused. |
+| `[M]` **Delta-Eddington and SNICAR-AD shortwave** (Briegleb and Light 2007; Dang et al. 2019) | no | CCSM3 only. Prerequisite for melt ponds. Refused. |
+| `[M]` **Melt ponds** (level: Hunke, Hebert and Lecomte 2013; topo: Flocco and Feltham 2007; sealvl) | no | The CCSM3 melting-albedo ramp stands in. |
+| `[E]` **Form drag** (Tsamados et al. 2014), `atmbndy = 'constant'/'mixed'`, `fbot_xfer_type = 'Cdn_ocn'` | no | Refused; `similarity` and a constant basal transfer coefficient only. |
+| `[E]` **Delta-function ITD** (`kitd = 0`) | no | Linear remap (Lipscomb 2001) only. |
+| `[M]` **Floe-size distribution and wave fracture** (Horvat and Tziperman 2015; Roach et al. 2018) | no | Used only in OM3's wave-coupled (MCW) experiments. |
+| `[M]` **Snow redistribution and metamorphism** (Petty et al. 2018) | no | One bulk snow layer. |
+| `[H]` **Other rheologies**: EAP (anisotropic), implicit VP with FGMRES | no | EVP only. |
+| `[E]` **Age, first-year, level-ice tracers** | no | Not carried. |
+| `[H]` **Aerosols, isotopes, brine and z-BGC** | no | Not carried. |
+| `[E]` **`calc_Tsfc = false`** (surface temperature from a coupled atmosphere) | no | Refused; only matters for an atmosphere-coupled configuration. |
+| `[E]` **CESM physical constants** | open | Whether OM3's build overrides the Icepack constants (`cp_ocn` 3996 against 4218, which moves the basal heat flux by ~5.6 %) is unconfirmed; settle it from an OM3 `ice.log`. |
+
+**Ice-ocean coupling, open after the 1-degree multi-year runs.**
+
 | Item | Note |
 |---|---|
-| `[M]` **Ridging** | `compress_ice` is SIS2's `DO_RIDGING=false` fallback. |
+| `[M]` **Ice-load change inside the barotropic solve** | The ice transport moves the ice weight once per outer step, while the grid-scale barotropic wave period is ~1300 s at 1 degree. Rigid ice (`[ocean.psurf] rigid_ice`, the MOM6 rigid-sea-ice dynamic surface pressure) damps the resulting surface-height mode at the OM3 case's loads (5-15 % of the column) but only delays it at ~20 %. Applying the load tendency inside the barotropic substeps would remove the cause. *Validate:* an idealized heavy-ice basin stays bounded at the ocean step. |
+| `[E]` **Levitating ice with real fresh-water mass** | OM3's 1-degree MOM6 receives no ice weight (`MAX_P_SURF = 0`); roundabout requires the load under `freshwater = "mass"` with sea ice. A levitating option would match that configuration. |
+| `[M]` **Ice thickening in multi-year runs** | Cells above 10 m mean thickness (up to 17 m) appear by year 4 in the 1-degree OM3-type case. Real ridging, or pumping by the now-damped load mode, is unsettled. *Validate:* ice volume and thickness distribution against OM3 and PIOMAS. |
 | `[M]` **Ice-shell / shelf-cavity interface kernel** | Not started. |
 | `[M]` **Polar validation campaign** | Not started. |
 
@@ -302,7 +329,7 @@ This was scoped as an *adaptation of the proven coastal sigma-coordinate NH solv
 <details>
 <summary>Sea ice, detail</summary>
 
-No longer tentative; the ladder was built. `src/core/ice/` ships the Winton enthalpy column thermodynamics, multi-category ITD, ITD-aware transport, C-grid EVP dynamics, frazil, and the ice-ocean salt/heat/stress couplers, all under `[ocean.ice]` (default off, byte-identical). Remaining: ridging, the ice-shell / shelf-cavity interface kernel, and a polar validation campaign.
+No longer tentative; the ladder was built. `src/core/ice/` ships the Winton enthalpy column thermodynamics, multi-category ITD, ITD-aware transport, C-grid EVP dynamics, frazil, and the ice-ocean salt/heat/stress couplers, all under `[ocean.ice]` (default off, byte-identical). The CICE6/Icepack port (`scheme = "cice"`) has since shipped too, with ridging; what of CICE and Icepack is not ported is listed in section 2, Sea ice.
 
 </details>
 
