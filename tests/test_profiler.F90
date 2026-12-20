@@ -341,6 +341,9 @@ contains
          call profiler_start("lvl2")
          call spin_work(dummy)
          call profiler_stop("lvl1")
+         ! lvl2 must clearly outlive lvl1: otherwise a clock tick between the two starts can make
+         ! lvl2's total the shorter one and lvl1's self time positive.
+         call spin_work(dummy)
          call profiler_stop("lvl2")
          call profiler_stop("loop")
          call check(error, profiler_get_self_time("lvl2") > 0.0_wp, &
