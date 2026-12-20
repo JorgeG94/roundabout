@@ -15,7 +15,9 @@
 !!     `ndg` slots when `ndg` are requested, and `bytes()` counts each of them.
 !!   * engine (NetCDF builds): requested or not the 13 tracers are bitwise the same; the registered diagnostics
 !!     carry the catalogue names / units; the fills read the slab / stored fields (device mapping: component arrays
-!!     updated, never the aggregate); with nothing requested the run has no slab; every refusal names its reason.
+!!     updated, never the aggregate); with nothing requested the run has no slab; every refusal names its reason
+!!     (a tracer named in `diags` with the package off included); `diags_tracer_selection`: the 13 tracer names
+!!     take a bare name, an op, a cadence, a vertical coordinate or `:off`.
 module test_wombatlite_diags
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
@@ -27,6 +29,7 @@ module test_wombatlite_diags
                                    WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WL_DIAG_NAME, WL_DIAG_UNITS, WL_DIAG_LONG, WL_DIAG_NEEDS, &
                                    WL_DIAG_SLAB, WL_DIAG_NDIM, wl_diag_scan, wl_diag_index, &
+                                   N_WL_TRACER_NAME, WL_TRACER_NAME, wl_name_scan, &
                                WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, WLD_PHYMORL, WLD_PHYMORQ, WLD_PHY_LPAR, &
                               WLD_PHY_LNIT, WLD_PHY_LFER, WLD_PHY_DFEUPT, WLD_ZOOEPS, WLD_ZOOGRAZPHY, WLD_ZOOGRAZDET, WLD_DETREMI, &
                                    WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS, WLD_HTOTAL, WLD_OMEGA_CAL, WLD_OMEGA_ARA, WLD_RADBIO, &
@@ -77,7 +80,8 @@ contains
 #ifndef RDB_NO_NETCDF
                   , new_unittest("diags_state_unchanged_and_fills", test_engine_unchanged), &
                   new_unittest("diags_registered_names_units", test_engine_registered), &
-                  new_unittest("diags_refusals", test_refusals) &
+                  new_unittest("diags_refusals", test_refusals), &
+                  new_unittest("diags_tracer_selection", test_tracer_selection) &
 #endif
                   ]
    end subroutine collect_wombatlite_diags_tests
@@ -108,6 +112,10 @@ contains
                  "the named indices point at their names")
       if (allocated(error)) return
       call check(error, N_WL_DIAG + WL_NTRACER == NOM3, "13 tracers + the catalogue must be OM3's 45 fields")
+      if (allocated(error)) return
+      call check(error, N_WL_TRACER_NAME == WL_NTRACER, "the validator's tracer list has the 13 tracers")
+      if (allocated(error)) return
+      call check(error, all(WL_TRACER_NAME == WL_NAME), "the validator's tracer names are the registry's, in order")
       if (allocated(error)) return
       do i = 1, NOM3
          n = count(all_names == OM3_NAMES(i))
@@ -173,6 +181,7 @@ contains
    subroutine test_scan(error)
       type(error_type), allocatable, intent(out) :: error
       logical :: want(N_WL_DIAG)
+      logical :: want_tr(N_WL_TRACER_NAME)
 
       call wl_diag_scan("", want)
       call check(error,.not. any(want), "a blank selection requests nothing")
@@ -205,6 +214,14 @@ contains
       if (allocated(error)) return
       call wl_diag_scan("npp3d:off npp3d", want)
       call check(error,.not. want(WLD_NPP3D), "a later entry does not undo an earlier :off")
+      if (allocated(error)) return
+      ! the same rule over the tracer names (the validator's package-off refusal keys on it)
+      call wl_name_scan("no3:max:1d, dic:sigma alk:OFF o2 o2_stf fe:off fe", WL_TRACER_NAME, want_tr)
+      call check(error, want_tr(WL_NO3) .and. want_tr(WL_DIC) .and. want_tr(WL_O2), "named tracers are requests")
+      if (allocated(error)) return
+      call check(error,.not. (want_tr(WL_ALK) .or. want_tr(WL_FE)), "':off' (any case, first entry wins) is not a request")
+      if (allocated(error)) return
+      call check(error, count(want_tr) == 3, "no other tracer is requested ('o2_stf' is not 'o2')")
    end subroutine test_scan
 
    subroutine check_scan_matches_registry(spec, error)
@@ -893,16 +910,16 @@ contains
    end subroutine test_engine_registered
 
    subroutine test_tracer_selection(error)
-      !! The 13 tracer names are canonical, so `[ocean.diag] diags` can name them with a time op, a vertical
-      !! coordinate or `:off` like any other canonical diagnostic (they used to be refused as unknown derived
-      !! names: only the default registration knew them).
+      !! The 13 tracer names are canonical, so `[ocean.diag] diags` can name them bare, with a time op, a cadence,
+      !! a vertical coordinate or `:off` like any other canonical diagnostic (they used to be refused as unknown
+      !! derived names: only the default registration knew them).
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       integer :: ierr, iv
-      logical :: op_ok, vg_ok
+      logical :: op_ok, vg_ok, dt_ok
 
-      call start_engine(diag_nml("", "no3:max dic:sigma alk:off"), e, cfg, ierr)
+      call start_engine(diag_nml("", "no3:max:1d dic:sigma alk:off o2"), e, cfg, ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "engine must start")
       if (allocated(error)) return
       call e%state%diag%set_output_sigma_levels([0.5_wp, 1.0_wp])
@@ -913,15 +930,23 @@ contains
       if (allocated(error)) return
       call check(error,.not. e%state%diag%is_registered("alk"), "alk:off stays out")
       if (allocated(error)) return
+      call check(error, e%state%diag%is_registered("o2"), "a bare tracer name registers")
+      if (allocated(error)) return
       call check(error, e%state%diag%is_registered("pchl"), "an unnamed tracer keeps its default registration")
       if (allocated(error)) return
       op_ok = .false.
       vg_ok = .false.
+      dt_ok = .false.
       do iv = 1, e%state%diag%nvars
-         if (trim(e%state%diag%vars(iv)%name) == "no3") op_ok = e%state%diag%vars(iv)%time_op == DIAG_OP_MAX
+         if (trim(e%state%diag%vars(iv)%name) == "no3") then
+            op_ok = e%state%diag%vars(iv)%time_op == DIAG_OP_MAX
+            dt_ok = abs(e%state%diag%vars(iv)%dt_out - 86400.0_wp) < 1.0e-9_wp
+         end if
          if (trim(e%state%diag%vars(iv)%name) == "dic") vg_ok = e%state%diag%vars(iv)%output_vgrid == DIAG_VGRID_SIGMA
       end do
       call check(error, op_ok, "no3 takes the requested op")
+      if (allocated(error)) return
+      call check(error, dt_ok, "no3 takes the requested cadence (1d)")
       if (allocated(error)) return
       call check(error, vg_ok, "dic takes the requested vgrid")
       if (allocated(error)) return
@@ -965,6 +990,20 @@ contains
       cfg%ocean%wombatlite%sources = .false.
       call check_refused(cfg, "'npp3d', which needs [ocean.wombatlite] sources = true", &
                          "a rate diagnostic without the source step is refused", error)
+      if (allocated(error)) return
+      ! The 13 tracers are canonical names, so with the package off a request would only be warned about (canonical
+      ! but not registered) and the run would write no tracer: refused at configure like the 32 fields.
+      call read_config_from_toml_string(diag_nml("", "temperature no3:mean"), cfg, ierr=ierr)
+      cfg%ocean%wombatlite%enable = .false.
+      cfg%ocean%wombatlite%sources = .false.
+      call check_refused(cfg, "the WOMBAT-lite tracer 'no3', which needs [ocean.wombatlite] enable = true", &
+                         "a WOMBAT-lite tracer in diags with the package off is refused", error)
+      if (allocated(error)) return
+      call read_config_from_toml_string(diag_nml("", "no3:off dic:OFF"), cfg, ierr=ierr)
+      cfg%ocean%wombatlite%enable = .false.
+      cfg%ocean%wombatlite%sources = .false.
+      call validate_config(cfg, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "a tracer named ':off' with the package off is not a request")
    end subroutine test_refusals
 
    subroutine check_refused(cfg, reason, what, error)

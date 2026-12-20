@@ -92,7 +92,7 @@ program test_ocean_decomp_bitid_mpi
       !! `dt_therm_ratio = 2` it lands mid thermo window.
    character(len=*), parameter :: RST_DIR = "bitid_resume_rst"
    real(wp), parameter :: DT = 900.0_wp
-   integer, parameter :: MAXF = 128
+   integer, parameter :: MAXF = 160
    character(len=*), parameter :: SG_FILE = "bitid_supergrid.nc"
    character(len=*), parameter :: SGB_FILE = "bitid_supergrid_bth.nc"
       !! Non-periodic lon-lat supergrid on the `bthx_super_*` grid (written by rank 0).
@@ -688,14 +688,15 @@ contains
       logical :: no_chain
 
       if (label == "wl_full" .or. label == "wl_full_fold" .or. label == "wl_ice" .or. label == "wl_ice_fw") then
-         ! EVERYTHING WOMBAT-lite has, on the deferred OM3 interval order (pred_corr, `diabatic_first = false`): the
+         ! WOMBAT-lite combined, on the deferred OM3 interval order (pred_corr, `diabatic_first = false`): the
          ! light + ecosystem sources (q_sw shortwave, KPP depth), sinking with the sediment pools and burial, air-sea
          ! CO2 / O2 exchange on the prescribed wind and pressure, the virtual no3 / dic / alk fluxes tied to the file
          ! SSS restoring, calendar-mode dust iron, and 11 requested diagnostics. `wl_full`: the lon-lat periodic-x
          ! basin, real fresh-water mass, ramped runoff loads; `wl_full_fold`: the tripolar cap (`px > 1` too; static
          ! runoff, fold-grid SSS and dust files); `wl_ice`: CICE-port ice on the cold basin, no fresh-water mass;
          ! `wl_ice_fw`: the production shape (`cice_ice_fw_mass_bfold`: ice with dynamics, fresh-water mass,
-         ! `ice_load`/`atm_load`, tripolar cap, ratio 8), the ice melt diluting the tracers under the loads.
+         ! `ice_load`/`atm_load`, tripolar cap, ratio 8), the ice melt diluting the tracers under the loads. Not in
+         ! these (nor in any `wl_*` case): `co2_file`, `dust_under_ice = "open_water"`, `carbonate_ts = "convert"`.
          if (label == "wl_full") nml = case_nml("bulk_flux_bl", scheme, px, py)
          if (label == "wl_full_fold") nml = case_nml("bulk_flux_bl_fold", scheme, px, py)
          if (label == "wl_ice") nml = case_nml("cice_ice_bulk_cz", scheme, px, py)
@@ -4519,6 +4520,66 @@ contains
       end do
    end subroutine add_cavity_fields
 
+   subroutine add_wl_outputs(engine, s)
+      !! The WOMBAT-lite outputs the restart registry does not carry, so the requested diagnostics are compared
+      !! (owned cells, bitwise) and not only shown not to perturb the state: every slice of the process-rate slab
+      !! `dg` (allocated only when a rate is requested), the light / carbonate / sinking work fields behind
+      !! `htotal`, `zeuphot`, `det_vmove` / `caco3_vmove`, and the 2-D outputs of the last source call
+      !! (`pco2_s`, `csurf_s`, `stf_dic`, `stf_o2`, `kw_co2`, `kw_o2`, `ld_no3`, `ld_det`, `ld_dic`, `ld_alk`,
+      !! `ld_fe`), each when allocated. Component arrays only are pulled from the device.
+      type(ocean_engine_t), intent(inout), target :: engine
+      type(snap_t), intent(inout) :: s
+      integer :: islot
+      character(len=8) :: num
+
+      if (allocated(engine%state%wombatlite%dg)) then
+         !$acc update self(engine%state%wombatlite%dg)
+         do islot = 1, size(engine%state%wombatlite%dg, 4)
+            write (num, '(i0)') islot
+            s%n = s%n + 1
+            if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
+            s%f(s%n)%tag = "wl:dg"//trim(num)
+            s%f(s%n)%a = engine%state%wombatlite%dg(:, :, :, islot)
+         end do
+      end if
+      if (allocated(engine%state%wombatlite%htotal)) then
+         !$acc update self(engine%state%wombatlite%htotal)
+         s%n = s%n + 1
+         if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
+         s%f(s%n)%tag = "wl:htotal"
+         s%f(s%n)%a = engine%state%wombatlite%htotal
+      end if
+      if (allocated(engine%state%wombatlite%wsink)) then
+         !$acc update self(engine%state%wombatlite%wsink)
+         s%n = s%n + 1
+         if (s%n > MAXF) error stop "test_ocean_decomp_bitid_mpi: raise MAXF"
+         s%f(s%n)%tag = "wl:wsink"
+         s%f(s%n)%a = engine%state%wombatlite%wsink
+      end if
+      call push_wl_2d(s, "wl:zeuphot", engine%state%wombatlite%zeuphot)
+      call push_wl_2d(s, "wl:pco2_s", engine%state%wombatlite%pco2_s)
+      call push_wl_2d(s, "wl:csurf_s", engine%state%wombatlite%csurf_s)
+      call push_wl_2d(s, "wl:stf_dic", engine%state%wombatlite%stf_dic)
+      call push_wl_2d(s, "wl:stf_o2", engine%state%wombatlite%stf_o2)
+      call push_wl_2d(s, "wl:kw_co2", engine%state%wombatlite%kw_co2)
+      call push_wl_2d(s, "wl:kw_o2", engine%state%wombatlite%kw_o2)
+      call push_wl_2d(s, "wl:ld_no3", engine%state%wombatlite%ld_no3)
+      call push_wl_2d(s, "wl:ld_det", engine%state%wombatlite%ld_det)
+      call push_wl_2d(s, "wl:ld_dic", engine%state%wombatlite%ld_dic)
+      call push_wl_2d(s, "wl:ld_alk", engine%state%wombatlite%ld_alk)
+      call push_wl_2d(s, "wl:ld_fe", engine%state%wombatlite%ld_fe)
+   end subroutine add_wl_outputs
+
+   subroutine push_wl_2d(s, tag, a)
+      !! `push_field` of a WOMBAT-lite 2-D output when it is allocated (host copy refreshed from the device first).
+      type(snap_t), intent(inout) :: s
+      character(len=*), intent(in) :: tag
+      real(wp), allocatable, intent(inout) :: a(:, :)
+      if (.not. allocated(a)) return
+      !$acc update self(a)
+      call push_field(s, tag, a)
+   end subroutine push_wl_2d
+
    subroutine add_cice_images(engine, s)
       !! The ghost-inclusive state the ocean step reads from the CICE-port ice (the wind-stress pair the ice
       !! blends, the aggregates, the window fluxes), tagged `img:` so `check_ghost_images` compares the
@@ -5420,6 +5481,7 @@ contains
       end if
       if (engine%state%metrics%use_cavity) call add_cavity_fields(engine, s)
       if (engine%state%icec%is_init) call add_cice_images(engine, s)
+      if (engine%state%wombatlite%sources) call add_wl_outputs(engine, s)
       s%io = engine%grid%i_offset_global
       s%jo = engine%grid%j_offset_global
       s%nxl = engine%grid%nx_phys
