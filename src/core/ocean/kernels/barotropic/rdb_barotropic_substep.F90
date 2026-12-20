@@ -36,7 +36,7 @@ module rdb_barotropic_substep
                              ocean_halo_packed_wide, &
                              ocean_halo_is_decomposed, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
-                             ocean_halo_global_extent
+                             ocean_halo_global_extent, ocean_halo_centre
    use rdb_halo, only: halo_allreduce_sum_vec
    use rdb_ocean_halo_counters, only: oh_count_bt_u_mid, &
                                       oh_count_suppress_on, oh_count_suppress_off
@@ -58,11 +58,22 @@ module rdb_barotropic_substep
    public :: barotropic_substep_nonlinear_interior
    public :: chapman_setup_corner
    public :: chapman_workspace_cleanup
+   public :: barotropic_rigid_ice_set_mass, barotropic_rigid_ice_cleanup, barotropic_rigid_ice_coef_impl
 
    real(wp), allocatable :: ch_lbuf(:)
       !! Chapman edge line at GLOBAL index (device-mapped; host mirror).
    real(wp), allocatable :: ch_gbuf(:)
       !! Chapman edge line after the cross-rank sum (host only).
+
+   ! Rigid sea ice (`[ocean.psurf] rigid_ice`): persistent device workspaces of the fast loop.  With the
+   ! knob off they are a 1 x 1 sentinel that the (untaken) branches of Pass 2b / 2c reference.
+   real(wp), allocatable :: rig_mass(:, :)
+      !! Load mass per unit area `p_surf/g` [kg/m2] of the current outer step, ghosts exchanged.
+   real(wp), allocatable :: rig_c(:, :)
+      !! Dynamic surface-pressure coefficient divided by `g_bt` (dimensionless): the fast loop adds
+      !! `rig_c (eta - eta_old)` to the surface height its pressure gradient reads.
+   real(wp), allocatable :: rig_eo(:, :)
+      !! `bt_eta` at the start of the current substep.
 
    integer, parameter :: WIDE_CYCLE_MARGIN = 1
       !! Substeps of safety left below the proven reach of the wide march-in. One substep
@@ -127,6 +138,108 @@ contains
          m = 1
       end select
    end function bc_fuse_mode
+
+   subroutine rigid_workspace_ensure(nx, ny)
+      !! Allocate and map the rigid-ice workspaces at `(nx, ny)` (zeroed), replacing any of another extent.
+      integer, intent(in) :: nx, ny
+
+      if (allocated(rig_mass)) then
+         if (size(rig_mass, 1) == nx .and. size(rig_mass, 2) == ny) return
+         call barotropic_rigid_ice_cleanup()
+      end if
+      allocate (rig_mass(nx, ny), rig_c(nx, ny), rig_eo(nx, ny))
+      rig_mass = 0.0_wp
+      rig_c = 0.0_wp
+      rig_eo = 0.0_wp
+      !$acc enter data copyin(rig_mass, rig_c, rig_eo)
+   end subroutine rigid_workspace_ensure
+
+   subroutine barotropic_rigid_ice_cleanup()
+      !! Release the rigid-ice workspaces (device mirror first).
+      if (allocated(rig_mass)) then
+         !$acc exit data delete(rig_mass, rig_c, rig_eo)
+         deallocate (rig_mass, rig_c, rig_eo)
+      end if
+   end subroutine barotropic_rigid_ice_cleanup
+
+   subroutine barotropic_rigid_ice_set_mass(nx, ny, p_surf, g_earth)
+      !! Once per outer step, before the barotropic solves: the load mass `p_surf/g_earth` [kg/m2] on
+      !! every cell, then its seam ghosts exchanged (the same treatment as the `eta_forcing` seam built
+      !! from the same `p_surf`), so the coefficient of an owned cell and of its ghost image agree.
+      !! A negative `p_surf` counts as no load.  `p_surf` is device-present.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: p_surf(nx, ny)
+      real(wp), intent(in) :: g_earth
+      integer :: i, j
+      real(wp) :: ig
+
+      call rigid_workspace_ensure(nx, ny)
+      ig = 1.0_wp/g_earth
+      !$acc data present(p_surf, rig_mass)
+      do concurrent(j=1:ny, i=1:nx)
+         rig_mass(i, j) = max(p_surf(i, j), 0.0_wp)*ig
+      end do
+      !$acc end data
+      call ocean_halo_centre(rig_mass, device_resident=.true.)
+   end subroutine barotropic_rigid_ice_set_mass
+
+   subroutine barotropic_rigid_ice_coef_impl(nx, ny, dtbt, g, bebt, mass0, kv_rho, length, cdyn, mass, H_ref, dy_cu, &
+                                             dx_cv, idx_cu, idy_cv, iarea_t, f_corner, c)
+      !! Rigid-ice dynamic surface-pressure coefficient over `g` (dimensionless), per cell; zero on the outer
+      !! ring and where the load is not rigid. MOM6's construction (`USE_RIGID_SEA_ICE` with
+      !! `DYNAMIC_SURFACE_PRESSURE`): a face's rigidity is `kv_rho (m - m0)^2/(m + m0)` on the lighter of its
+      !! two cells' load masses `m` above `m0`; the cell's strength is its four faces' rigidities over
+      !! `length^2 dtbt`, capped at `cdyn (1 - dtbt^2 S)/(dtbt^2 D)`, with `D = (1/A) sum_faces H w/l` and
+      !! `S = (1 + 2 bebt)/2 g D + sum_corners f^2`. `H` is `H_ref` at the face (no free surface: the deeper,
+      !! smaller limit). Sums are symmetric pairs, so the value is invariant under the fold's point
+      !! reflection (an owned cell and its ghost image agree bitwise). All arrays are device-present.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: dtbt, g, bebt, mass0, kv_rho, length, cdyn
+      real(wp), intent(in) :: mass(nx, ny), H_ref(nx, ny)
+      real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1), idx_cu(nx + 1, ny), idy_cv(nx, ny + 1)
+      real(wp), intent(in) :: iarea_t(nx, ny), f_corner(nx + 1, ny + 1)
+      real(wp), intent(inout) :: c(nx, ny)
+      integer :: i, j
+      real(wp) :: mc, rig, hsum, s2, cmax, strength, he, hw, hn, hs
+
+      !$acc data present(mass, H_ref, dy_cu, dx_cv, idx_cu, idy_cv, iarea_t, f_corner, c)
+      do concurrent(j=1:ny, i=1:nx) local(mc, rig, hsum, s2, cmax, strength, he, hw, hn, hs)
+         c(i, j) = 0.0_wp
+         if (i > 1 .and. i < nx .and. j > 1 .and. j < ny) then
+            mc = mass(i, j)
+            rig = (rigid_face_eff(min(mc, mass(i + 1, j)), mass0) + rigid_face_eff(min(mc, mass(i - 1, j)), mass0)) + &
+                  (rigid_face_eff(min(mc, mass(i, j + 1)), mass0) + rigid_face_eff(min(mc, mass(i, j - 1)), mass0))
+            if (rig > 0.0_wp) then
+               he = 0.5_wp*(H_ref(i, j) + H_ref(i + 1, j))
+               hw = 0.5_wp*(H_ref(i, j) + H_ref(i - 1, j))
+               hn = 0.5_wp*(H_ref(i, j) + H_ref(i, j + 1))
+               hs = 0.5_wp*(H_ref(i, j) + H_ref(i, j - 1))
+               hsum = iarea_t(i, j)*((max(he, 0.0_wp)*dy_cu(i + 1, j)*idx_cu(i + 1, j) + &
+                                      max(hw, 0.0_wp)*dy_cu(i, j)*idx_cu(i, j)) + &
+                                     (max(hn, 0.0_wp)*dx_cv(i, j + 1)*idy_cv(i, j + 1) + &
+                                      max(hs, 0.0_wp)*dx_cv(i, j)*idy_cv(i, j)))
+               if (hsum > 0.0_wp) then
+                  s2 = 0.5_wp*(1.0_wp + 2.0_wp*bebt)*g*hsum + &
+                       ((f_corner(i, j)**2 + f_corner(i + 1, j + 1)**2) + (f_corner(i + 1, j)**2 + f_corner(i, j + 1)**2))
+                  cmax = cdyn*max(0.0_wp, 1.0_wp - dtbt*dtbt*s2)/(dtbt*dtbt*hsum)
+                  strength = kv_rho*rig/(length*length*dtbt)
+                  c(i, j) = min(cmax, strength)/g
+               end if
+            end if
+         end if
+      end do
+      !$acc end data
+   end subroutine barotropic_rigid_ice_coef_impl
+
+   pure function rigid_face_eff(m, m0) result(e)
+      !! Effective rigid mass of a face, `(m - m0)^2/(m + m0)` above `m0`, else 0 [kg/m2].
+      !$acc routine seq
+      real(wp), intent(in) :: m, m0
+      real(wp) :: e
+
+      e = 0.0_wp
+      if (m > m0) e = (m - m0)**2/(m + m0)
+   end function rigid_face_eff
 
    subroutine chapman_workspace_ensure(n)
       !! Lazy-allocate the persistent Chapman line buffers (host + device
@@ -707,6 +820,8 @@ contains
       real(wp) :: wd_dry_k, wd_rewet_k
          !! Loop-invariant copies of the bt_work scalars the kernels read (same reason).
       logical :: marchin
+      logical :: rig_on
+         !! `bt_work%rigid_ice`: the rigid-ice dynamic surface pressure is on.
          !! .true. when the wide-halo march-in path is active (bt_halo > 0).
       integer :: num_cycles
          !! Substeps between wide grouped exchanges (bt_halo/2); loop-invariant.
@@ -1075,11 +1190,29 @@ contains
       end do
       !$acc end kernels
 
+      ! Rigid sea ice: the dynamic surface-pressure coefficient of this solve (its stability cap uses
+      ! this solve's dt_inner and bebt).  `barotropic_rigid_ice_set_mass` filled the mass this outer step.
+      rig_on = bt_work%rigid_ice
+      if (rig_on) then
+         if (marchin) error stop "barotropic_substep_nonlinear: rigid_ice with bt_halo > 0 (refused at configure)"
+         if (.not. allocated(rig_mass)) error stop "barotropic_substep_nonlinear: rigid_ice mass not set"
+         if (size(rig_mass, 1) /= nx .or. size(rig_mass, 2) /= ny) then
+            error stop "barotropic_substep_nonlinear: rigid_ice mass has the wrong extent"
+         end if
+         !$acc wait(1)
+         call barotropic_rigid_ice_coef_impl(nx, ny, dt_inner, G, bebt, bt_work%rigid_mass0, bt_work%rigid_kv_rho, &
+                                             bt_work%rigid_length, bt_work%rigid_const, rig_mass, bt_H_ref, dy_cu, &
+                                             dx_cv, idx_cu, idy_cv, iarea_t, f_corner, rig_c)
+      else if (.not. allocated(rig_c)) then
+         call rigid_workspace_ensure(1, 1)
+      end if
       do n = 1, n_steps
          ! Drained by the !$acc wait(1) after the n_steps loop; the `bsn_*_impl`
          ! calls launch on the same async(1) queue.  Explicit present() on the always-mapped promoted arrays drops the
          ! per-launch copy-fallback pre-check (the lazily-mapped bt_work
          ! components / optional eta_forcing keep implicit present_or_copyin).
+         ! the substep's starting height, for the rigid-ice pressure `rig_c (eta_new - eta_old)`
+         if (rig_on) call bsn_rig_eo_impl(nx, ny, bt_eta, rig_eo)
          if (wd_on) then
             ! ---- Pass 1w (wet/dry): positive-definite upwind flux form ----
             ! Replaces the centred Pass 1 when `[ocean.wetdry] enable` (docs/ocean_wetdry_plan.md
@@ -1282,25 +1415,29 @@ contains
                                  tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
                                  bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_u)
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_u, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else if (wd_on) then
             call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
                                  bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_u)
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_u, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else if (tide_on) then
             call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
                                  bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idx_cu, bt_eta, eta_forcing, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_H_ref, uhbt_sum)
+                                 bt_H_ref, uhbt_sum, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else
             call bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, &
                                  bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idx_cu, bt_eta, bt_H_ref, bt_rem_u, force_u, bt_H_ref, &
-                                 bt_H_ref, uhbt_sum)
+                                 bt_H_ref, uhbt_sum, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          end if
          !$acc kernels async(1) &
          !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
@@ -1510,25 +1647,29 @@ contains
                                  tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
                                  bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_v)
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_v, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else if (wd_on) then
             call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
                                  bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_work%wd_wet_dyn, bt_work%wd_open_v)
+                                 bt_work%wd_wet_dyn, bt_work%wd_open_v, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else if (tide_on) then
             call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
                                  bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idy_cv, bt_eta, eta_forcing, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_H_ref, vhbt_sum)
+                                 bt_H_ref, vhbt_sum, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          else
             call bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, &
                                  tide_on, wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, &
                                  bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
                                  idy_cv, bt_eta, bt_H_ref, bt_rem_v, force_v, bt_H_ref, &
-                                 bt_H_ref, vhbt_sum)
+                                 bt_H_ref, vhbt_sum, &
+                                 rig_on, size(rig_c, 1), size(rig_c, 2), rig_c, rig_eo)
          end if
          !$acc kernels async(1) &
          !$acc   present(force_u, force_v, bt_eta, bt_H_ref, bt_eta_new, &
@@ -2308,12 +2449,16 @@ contains
    subroutine bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, tide_on, &
                               wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, bt_ubt, &
                               bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, idx_cu, bt_eta, &
-                              eta_forcing, bt_rem_u, force_u, bt_H_ref, wd_wet_dyn, wd_open_u)
+                              eta_forcing, bt_rem_u, force_u, bt_H_ref, wd_wet_dyn, wd_open_u, rig_on, &
+                              rnx, rny, rig_c, rig_eo)
       !! Pass 2b (u_bt update at interior east faces) of `barotropic_substep_nonlinear`.
       !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
-      integer, intent(in) :: nx, ny, jlo_c, jhi_c, i_w_face, i_e_face
+      integer, intent(in) :: nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, rnx, rny
       real(wp), intent(in) :: bebt, w_nl, G, dt_inner, wd_dry_k, clamped_u_w, clamped_u_e
-      logical, intent(in) :: tide_on, wd_on, uzw, uze, ucw, uce
+      logical, intent(in) :: tide_on, wd_on, uzw, uze, ucw, uce, rig_on
+      real(wp), intent(in) :: rig_c(rnx, rny), rig_eo(rnx, rny)
+         !! Rigid-ice coefficient and the substep's starting height: `(nx, ny)` under `rig_on`,
+         !! the unread 1 x 1 workspace otherwise.
       real(wp), intent(inout) :: bt_ubt(nx + 1, ny), bt_ubt_prev(nx + 1, ny), wd_open_u(nx + 1, ny)
       real(wp), intent(in) :: bt_vbt(nx, ny + 1)
       real(wp), intent(in) :: bt_zeta_corner(nx + 1, ny + 1), f_corner(nx + 1, ny + 1)
@@ -2325,7 +2470,7 @@ contains
 
       !$acc kernels async(1) &
       !$acc   present(bt_ubt, bt_ubt_prev, bt_vbt, bt_zeta_corner, f_corner, bt_ke_centre, &
-      !$acc           idx_cu, bt_eta, bt_rem_u, force_u, bt_H_ref)
+      !$acc           idx_cu, bt_eta, bt_rem_u, force_u, bt_H_ref, rig_c, rig_eo)
       do concurrent(j=1:ny, i=2:nx) &
          local(zeta_at_u, f_at_u, v_at_u, ke_grad_x, d_eta, &
                wet_l, wet_r, zb_l, zb_r, open_f)
@@ -2345,6 +2490,10 @@ contains
          ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idx_cu(i, j)
          d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
          if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
+         ! Rigid sea ice: the dynamic surface pressure (as a height) joins the gradient; it reads
+         ! eta at the points the term above reads, and eta_old there is the same image a substep earlier.
+         if (rig_on) d_eta = d_eta + (rig_c(i, j)*(bt_eta(i, j) - rig_eo(i, j)) &
+                                      - rig_c(i - 1, j)*(bt_eta(i - 1, j) - rig_eo(i - 1, j)))
          ! Multiplicative drag damping (MOM6 bt_rem_u):
          ! ubt_new = bt_rem · (ubt_old + dt·forces).  When the
          ! `bt_substep_drag` knob is off, `bt_rem_u` stays at 1.0
@@ -2391,12 +2540,15 @@ contains
    subroutine bsn_pass2c_impl(nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, bebt, w_nl, G, dt_inner, tide_on, &
                               wd_on, wd_dry_k, vzs, vzn, vcs, vcn, clamped_v_s, clamped_v_n, bt_vbt, &
                               bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, idy_cv, bt_eta, &
-                              eta_forcing, bt_rem_v, force_v, bt_H_ref, wd_wet_dyn, wd_open_v)
+                              eta_forcing, bt_rem_v, force_v, bt_H_ref, wd_wet_dyn, wd_open_v, rig_on, &
+                              rnx, rny, rig_c, rig_eo)
       !! Pass 2c (v_bt update at interior north faces) of `barotropic_substep_nonlinear`.
       !! Flat explicit-shape impl: ifx re-maps a derived-type parent on every launch.
-      integer, intent(in) :: nx, ny, ilo_c, ihi_c, j_s_face, j_n_face
+      integer, intent(in) :: nx, ny, ilo_c, ihi_c, j_s_face, j_n_face, rnx, rny
       real(wp), intent(in) :: bebt, w_nl, G, dt_inner, wd_dry_k, clamped_v_s, clamped_v_n
-      logical, intent(in) :: tide_on, wd_on, vzs, vzn, vcs, vcn
+      logical, intent(in) :: tide_on, wd_on, vzs, vzn, vcs, vcn, rig_on
+      real(wp), intent(in) :: rig_c(rnx, rny), rig_eo(rnx, rny)
+         !! As in `bsn_pass2b_impl`.
       real(wp), intent(inout) :: bt_vbt(nx, ny + 1), bt_vbt_prev(nx, ny + 1), wd_open_v(nx, ny + 1)
       real(wp), intent(in) :: bt_ubt(nx + 1, ny)
       real(wp), intent(in) :: bt_zeta_corner(nx + 1, ny + 1), f_corner(nx + 1, ny + 1)
@@ -2408,7 +2560,7 @@ contains
 
       !$acc kernels async(1) &
       !$acc   present(bt_vbt, bt_vbt_prev, bt_ubt, bt_zeta_corner, f_corner, bt_ke_centre, &
-      !$acc           idy_cv, bt_eta, bt_rem_v, force_v, bt_H_ref)
+      !$acc           idy_cv, bt_eta, bt_rem_v, force_v, bt_H_ref, rig_c, rig_eo)
       do concurrent(j=2:ny, i=1:nx) &
          local(zeta_at_v, f_at_v, u_at_v, ke_grad_y, d_eta, &
                wet_l, wet_r, zb_l, zb_r, open_f)
@@ -2428,6 +2580,8 @@ contains
          ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idy_cv(i, j)
          d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
          if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
+         if (rig_on) d_eta = d_eta + (rig_c(i, j)*(bt_eta(i, j) - rig_eo(i, j)) &
+                                      - rig_c(i, j - 1)*(bt_eta(i, j - 1) - rig_eo(i, j - 1)))
          ! Multiplicative drag damping (MOM6 bt_rem_v).  See u-side
          ! comment above; same no-op-when-knob-off semantics.
          bt_vbt(i, j) = bt_rem_v(i, j)*( &
@@ -2459,6 +2613,21 @@ contains
       end do
       !$acc end kernels
    end subroutine bsn_pass2c_impl
+
+   subroutine bsn_rig_eo_impl(nx, ny, bt_eta, rig_eo)
+      !! Rigid sea ice: store the substep's starting surface height in `rig_eo`, the `eta_old` of
+      !! the dynamic surface pressure `rig_c (eta_new - eta_old)` Pass 2b/2c add.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: bt_eta(nx, ny)
+      real(wp), intent(inout) :: rig_eo(nx, ny)
+      integer :: i, j
+
+      !$acc kernels async(1) present(bt_eta, rig_eo)
+      do concurrent(j=1:ny, i=1:nx)
+         rig_eo(i, j) = bt_eta(i, j)
+      end do
+      !$acc end kernels
+   end subroutine bsn_rig_eo_impl
 
    subroutine barotropic_substep_nonlinear_interior(grid, metrics, bt_work, f_corner, &
                                                     n_steps, dt_inner, bc, t, eta_forcing)

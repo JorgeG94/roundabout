@@ -4,13 +4,13 @@ module rdb_ocean_dyn
    !! inner (barotropic) split-explicit RK2 integrator of the ocean
    !! dynamical core.  Carries the substep ratio `n_inner`, the fast-mode
    !! time-averaging accumulators, and energy/CFL diagnostic slots.
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_barotropic_state, only: barotropic_state_t
    use rdb_barotropic_workstate, only: barotropic_workstate_t, &
                                        barotropic_workstate_enter_data_impl, &
                                        barotropic_workstate_exit_data_impl
-   use rdb_barotropic_substep, only: barotropic_substep_nonlinear_interior
+   use rdb_barotropic_substep, only: barotropic_substep_nonlinear_interior, barotropic_rigid_ice_set_mass
    use rdb_ocean_bt_wide, only: bt_wide_t, bt_wide_substep
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_SPONGE, &
                                        ocean_bc_outer_face_tag
@@ -3076,6 +3076,8 @@ contains
             call p_surf_update_seam(psurf, sf%p_surf, dyn%bt_work%g_bt)
          end if
          call ocean_halo_centre(psurf%eta_seam, device_resident=.true.)
+         ! Rigid sea ice: the load mass of this outer step, which the barotropic solves read.
+         if (dyn%bt_work%rigid_ice) call barotropic_rigid_ice_set_mass(grid%nx_total, grid%ny_total, sf%p_surf, GRAVITY)
       end if
 
       ! E3: `sf%p_surf` also feeds the EOS top-of-column pressure `ms%p_top` when

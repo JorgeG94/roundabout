@@ -2350,6 +2350,62 @@ class OceanPsurf(Group):
         default=0.0,
     )
 
+    ice_load_min_column = Real(
+        'ice_load_min_column',
+        doc="[m] Grounded ice: the ice weight that would press a column's resting depth below this water thickness is carried by the seabed (the load in p_surf is capped at rho0*g*max(H_ref - value, 0)); 0 = no cap; requires ice_load when > 0",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    rigid_ice = Bool(
+        'rigid_ice',
+        doc='Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): under a load heavier than rigid_ice_mass a dynamic surface pressure c*(eta_new - eta_old) damps the barotropic substeps; load mass = p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    rigid_ice_mass = Real(
+        'rigid_ice_mass',
+        doc='[kg/m2] Load mass above which the ice is rigid (MOM6 SEA_ICE_RIGID_MASS; OM3 sets 100); >= 0',
+        units='',
+        required=False,
+        default=1000.0,
+    )
+
+    rigid_ice_kv = Real(
+        'rigid_ice_kv',
+        doc='[m2/s] Ice viscosity of the rigidity (MOM6 KV_SEA_ICE); > 0',
+        units='',
+        required=False,
+        default=1000000000.0,
+    )
+
+    rigid_ice_density = Real(
+        'rigid_ice_density',
+        doc='[kg/m3] Ice density of the rigidity (MOM6 DENSITY_SEA_ICE); > 0',
+        units='',
+        required=False,
+        default=900.0,
+    )
+
+    rigid_ice_length = Real(
+        'rigid_ice_length',
+        doc='[m] Length at which the rigidity damps like a Laplacian (MOM6 ICE_LENGTH_DYN_PSURF); > 0',
+        units='',
+        required=False,
+        default=10000.0,
+    )
+
+    rigid_ice_const = Real(
+        'rigid_ice_const',
+        doc='Fraction of the substep stability limit the coefficient may reach (MOM6 CONST_DYN_PSURF); in (0, 1]',
+        units='',
+        required=False,
+        default=0.9,
+    )
+
 
 class OceanCavityDyn(Group):
     """`[ocean.cavity_dyn]` -- Static ice-shelf cavity geometry: prescribed draft + barotropic datum bt_H_ref = b - z_draft."""
@@ -8436,4 +8492,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 68
-N_KNOBS = 924
+N_KNOBS = 931

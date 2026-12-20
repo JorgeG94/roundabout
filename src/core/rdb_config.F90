@@ -2648,6 +2648,38 @@ module rdb_config
          !! the layers as given.  Never applied on a warm restart (the layers are already
          !! balanced), and decomposition-independent (a local per-column operation on the
          !! seam-exchanged load).  Ignored without `ice_load`.
+      real(wp) :: ice_load_min_column = 0.0_wp
+         !! [m] Grounded ice, with `ice_load`: the ice weight that would press a column's RESTING water
+         !! thickness (the barotropic reference depth `H_ref`) below this value is carried by the
+         !! seabed, not the ocean. The load entering `p_surf` is capped per cell at
+         !! `rho0 g_bt max(H_ref - ice_load_min_column, 0)`; the carried `p_ice_load` keeps the full
+         !! weight. Without it, ridged ice thicker than a shoal is deep (a 9.5 m column under 10 m of
+         !! water-equivalent load) presses the column empty and the fresh-water mass step stops. `0`
+         !! (default) = no cap, bit-identical. Must be >= 0; > 0 requires `ice_load`.
+      logical :: rigid_ice = .false.
+         !! Rigid sea ice (MOM6 `USE_RIGID_SEA_ICE` with `DYNAMIC_SURFACE_PRESSURE`): where the
+         !! surface load is heavy, a non-hydrostatic surface pressure `p_dyn = c (eta_new -
+         !! eta_old)` resists vertical motion of the sea surface inside every barotropic substep,
+         !! which damps the fast barotropic gravity waves under the ice. The load mass is
+         !! `p_surf/g` (the full assembled surface pressure, as in MOM6). The coefficient `c` is
+         !! the ice rigidity (`rigid_ice_kv`, `rigid_ice_density`, `rigid_ice_mass`,
+         !! `rigid_ice_length`) capped at `rigid_ice_const` times the substep's stability limit.
+         !! Without it, an `ice_load` run with ice 5-20 m thick grows a grid-scale
+         !! load-sea-surface oscillation that ends on TRANSPORT_NEG_AREA. Requires `enable`;
+         !! refused with wet/dry and an explicit `[ocean.bt] bt_halo > 0`. Default off.
+      real(wp) :: rigid_ice_mass = 1000.0_wp
+         !! [kg/m2] Load mass per unit area above which the ice is rigid (MOM6
+         !! `SEA_ICE_RIGID_MASS`; OM3 sets 100). Must be >= 0.
+      real(wp) :: rigid_ice_kv = 1.0e9_wp
+         !! [m2/s] Ice viscosity that sets the rigidity (MOM6 `KV_SEA_ICE`). Must be > 0.
+      real(wp) :: rigid_ice_density = 900.0_wp
+         !! [kg/m3] Ice density in the rigidity (MOM6 `DENSITY_SEA_ICE`). Must be > 0.
+      real(wp) :: rigid_ice_length = 1.0e4_wp
+         !! [m] Length at which the rigidity damps like a Laplacian (MOM6 `ICE_LENGTH_DYN_PSURF`).
+         !! Must be > 0.
+      real(wp) :: rigid_ice_const = 0.9_wp
+         !! Fraction of the substep's stability limit the coefficient may reach (MOM6
+         !! `CONST_DYN_PSURF`). Must be in (0, 1].
    end type ocean_psurf_config_t
    type :: ocean_cavity_dyn_config_t
       !! Static ice-shelf cavity GEOMETRY (`[ocean.cavity_dyn]`). A prescribed, time-constant ice
