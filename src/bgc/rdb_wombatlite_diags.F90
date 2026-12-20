@@ -14,8 +14,8 @@ module rdb_wombatlite_diags
    !! Fields the model already keeps (`slab = 0`) are copied out by the fill. The 18 process rates
    !! (`slab = 1 .. WL_NDG`) are published by the ecosystem kernel into the slab `wl%dg(nx, ny, nz,
    !! nslab)`, slot `wl%dg_slot(slab)`, `0` when not requested (the kernel then writes nothing);
-   !! `nslab = max(1, requested)`, always allocated with the work fields, so with nothing requested
-   !! it costs one 3-D array.
+   !! `nslab` = the number requested. The slab is allocated with the work fields only when
+   !! `nslab > 0`, so with nothing requested it costs nothing.
    !!
    !! Conventions (the table is in `docs/REFERENCE.md`): rates are per kg of seawater and per second,
    !! positive magnitudes of the budget terms; `stf` is positive into the ocean; sinking speeds are
@@ -43,37 +43,69 @@ module rdb_wombatlite_diags
    ! Catalogue indices by name, so the fills and the kernels never carry a bare number (the test pins each to
    ! its name in `WL_DIAG_NAME`). The first 18 are the slab ordinals too.
    integer, parameter :: WLD_NPP3D = 1
+      !! Catalogue index and slab ordinal of `npp3d`.
    integer, parameter :: WLD_ZSP3D = 2
+      !! Catalogue index and slab ordinal of `zsp3d`.
    integer, parameter :: WLD_PHY_MU = 3
+      !! Catalogue index and slab ordinal of `phy_mu`.
    integer, parameter :: WLD_PCHL_MU = 4
+      !! Catalogue index and slab ordinal of `pchl_mu`.
    integer, parameter :: WLD_PHYGROW = 5
+      !! Catalogue index and slab ordinal of `phygrow`.
    integer, parameter :: WLD_PHYMORL = 6
+      !! Catalogue index and slab ordinal of `phymorl`.
    integer, parameter :: WLD_PHYMORQ = 7
+      !! Catalogue index and slab ordinal of `phymorq`.
    integer, parameter :: WLD_PHY_LPAR = 8
+      !! Catalogue index and slab ordinal of `phy_lpar`.
    integer, parameter :: WLD_PHY_LNIT = 9
+      !! Catalogue index and slab ordinal of `phy_lnit`.
    integer, parameter :: WLD_PHY_LFER = 10
+      !! Catalogue index and slab ordinal of `phy_lfer`.
    integer, parameter :: WLD_PHY_DFEUPT = 11
+      !! Catalogue index and slab ordinal of `phy_dfeupt`.
    integer, parameter :: WLD_ZOOEPS = 12
+      !! Catalogue index and slab ordinal of `zooeps`.
    integer, parameter :: WLD_ZOOGRAZPHY = 13
+      !! Catalogue index and slab ordinal of `zoograzphy`.
    integer, parameter :: WLD_ZOOGRAZDET = 14
+      !! Catalogue index and slab ordinal of `zoograzdet`.
    integer, parameter :: WLD_DETREMI = 15
+      !! Catalogue index and slab ordinal of `detremi`.
    integer, parameter :: WLD_PIC2POC = 16
+      !! Catalogue index and slab ordinal of `pic2poc`.
    integer, parameter :: WLD_FESOURCES = 17
+      !! Catalogue index and slab ordinal of `fesources`.
    integer, parameter :: WLD_FESINKS = 18
+      !! Catalogue index and slab ordinal of `fesinks`.
    integer, parameter :: WLD_HTOTAL = 19
+      !! Catalogue index of `htotal`.
    integer, parameter :: WLD_OMEGA_CAL = 20
+      !! Catalogue index of `omega_cal`.
    integer, parameter :: WLD_OMEGA_ARA = 21
+      !! Catalogue index of `omega_ara`.
    integer, parameter :: WLD_RADBIO = 22
+      !! Catalogue index of `radbio`.
    integer, parameter :: WLD_DET_VMOVE = 23
+      !! Catalogue index of `det_vmove`.
    integer, parameter :: WLD_CACO3_VMOVE = 24
+      !! Catalogue index of `caco3_vmove`.
    integer, parameter :: WLD_PCO2 = 25
+      !! Catalogue index of `pco2`.
    integer, parameter :: WLD_DIC_STF = 26
+      !! Catalogue index of `dic_stf`.
    integer, parameter :: WLD_O2_STF = 27
+      !! Catalogue index of `o2_stf`.
    integer, parameter :: WLD_DIC_CSURF = 28
+      !! Catalogue index of `dic_csurf`.
    integer, parameter :: WLD_ZEUPHOT = 29
+      !! Catalogue index of `zeuphot`.
    integer, parameter :: WLD_DET_SEDIMENT = 30
+      !! Catalogue index of `det_sediment`.
    integer, parameter :: WLD_DETFE_SEDIMENT = 31
+      !! Catalogue index of `detfe_sediment`.
    integer, parameter :: WLD_CACO3_SEDIMENT = 32
+      !! Catalogue index of `caco3_sediment`.
    integer, parameter :: WL_NEEDS_SOURCES = 1
       !! The diagnostic needs `[ocean.wombatlite] sources`.
    integer, parameter :: WL_NEEDS_SINKING = 2
@@ -133,10 +165,17 @@ module rdb_wombatlite_diags
       !! Long names (the reference's, with the normalisation of the accumulated rates stated).
 
    integer, parameter :: WL_DIAG_NEEDS(N_WL_DIAG) = [ &
-                         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, &
-                         1, 1, 1, 1, 2, 2, &
-                         3, 3, 3, 3, 1, 2, 2, 2]
-      !! The `[ocean.wombatlite]` part a diagnostic needs: `1` sources, `2` sinking, `3` gas_exchange.
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! npp3d .. pchl_mu
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! phygrow .. phy_lpar
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! phy_lnit .. zooeps
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! zoograzphy .. pic2poc
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! fesources, fesinks
+                         WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, WL_NEEDS_SOURCES, &  ! htotal .. radbio
+                         WL_NEEDS_SINKING, WL_NEEDS_SINKING, &  ! det_vmove, caco3_vmove
+                         WL_NEEDS_GAS, WL_NEEDS_GAS, WL_NEEDS_GAS, WL_NEEDS_GAS, &  ! pco2, dic_stf, o2_stf, dic_csurf
+                         WL_NEEDS_SOURCES, &  ! zeuphot
+                         WL_NEEDS_SINKING, WL_NEEDS_SINKING, WL_NEEDS_SINKING]  ! det/detfe/caco3_sediment
+      !! The `[ocean.wombatlite]` part a diagnostic needs (`WL_NEEDS_SOURCES`, `WL_NEEDS_SINKING`, `WL_NEEDS_GAS`).
 
    integer, parameter :: WL_DIAG_SLAB(N_WL_DIAG) = [ &
                          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, &
@@ -178,17 +217,21 @@ contains
    end function wl_diag_needs_name
 
    pure subroutine wl_diag_scan(spec, want)
-      !! Which catalogue diagnostics the `[ocean.diag] diags` string `spec` requests: `want(i)` is true when an
-      !! entry names `WL_DIAG_NAME(i)` and none of that entry's `:`-separated attributes is `off`
-      !! (case-insensitive). Entries are separated by commas and/or blanks; other attributes are ignored here
-      !! (their syntax is checked by the diagnostic manager's own parser).
+      !! Which catalogue diagnostics the `[ocean.diag] diags` string `spec` requests: `want(i)` is true when the
+      !! FIRST entry that names `WL_DIAG_NAME(i)` (exact case) has no `:`-separated attribute reading `off`
+      !! (case-insensitive); a later entry for the same name is ignored, as the registry's
+      !! `resolve_canonical_spec` does (`test_wombatlite_diags :: test_scan` pins the two together). Entries are
+      !! separated by commas and/or blanks; other attributes are ignored here (their syntax is checked by the
+      !! diagnostic manager's own parser, `parse_diag_spec`).
       character(len=*), intent(in) :: spec
       logical, intent(out) :: want(N_WL_DIAG)
       integer :: i, j, n, c, m
       logical :: off
+      logical :: seen(N_WL_DIAG)
       character(len=len(spec)) :: tok
 
       want = .false.
+      seen = .false.
       n = len_trim(spec)
       i = 1
       do while (i <= n)
@@ -207,9 +250,10 @@ contains
          off = .false.
          if (c > 0) off = has_off_attr(tok(c + 1:m))
          if (c == 0) c = m + 1
-         if (.not. off) then
-            m = wl_diag_index(tok(1:c - 1))
-            if (m > 0) want(m) = .true.
+         m = wl_diag_index(tok(1:c - 1))
+         if (m > 0) then
+            if (.not. seen(m)) want(m) = .not. off
+            seen(m) = .true.
          end if
          i = j + 1
       end do

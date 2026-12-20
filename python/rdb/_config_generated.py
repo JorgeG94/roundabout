@@ -5481,7 +5481,7 @@ class OceanWombatlite(Group):
 
     ic_uniform_dic = Real(
         'ic_uniform_dic',
-        doc='Uniform initial dissolved inorganic carbon (ic_source = uniform)',
+        doc='Uniform initial dissolved inorganic carbon (ic_source = uniform; must be > 0 with sources = true)',
         units='mol kg-1',
         required=False,
         default=0.0,
@@ -5491,7 +5491,7 @@ class OceanWombatlite(Group):
 
     ic_uniform_alk = Real(
         'ic_uniform_alk',
-        doc='Uniform initial alkalinity (ic_source = uniform)',
+        doc='Uniform initial alkalinity (ic_source = uniform; must be > 0 with sources = true)',
         units='mol kg-1',
         required=False,
         default=0.0,

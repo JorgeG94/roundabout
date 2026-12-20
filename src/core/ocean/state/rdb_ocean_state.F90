@@ -20,7 +20,7 @@ module rdb_ocean_state
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
    use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
-   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, wl_diag_scan, wl_diag_index
+   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
@@ -712,7 +712,7 @@ contains
          end if
       end do
       wl%ndg = n
-      wl%diag_surf = wl%gas_exchange .and. (want(wl_diag_index("pco2")) .or. want(wl_diag_index("dic_csurf")))
+      wl%diag_surf = wl%gas_exchange .and. (want(WLD_PCO2) .or. want(WLD_DIC_CSURF))
    end subroutine resolve_wombatlite_diag_slots
 
    subroutine ocean_state_init_from_config(this, cfg, grid)

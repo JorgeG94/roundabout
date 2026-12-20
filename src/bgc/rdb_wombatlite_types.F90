@@ -29,18 +29,27 @@ module rdb_wombatlite_types
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
+   use rdb_wombatlite_diags, only: WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, &
+                                   WLD_PHYMORL, WLD_PHYMORQ, WLD_PHY_LPAR, WLD_PHY_LNIT, WLD_PHY_LFER, &
+                                   WLD_PHY_DFEUPT, WLD_ZOOEPS, WLD_ZOOGRAZPHY, WLD_ZOOGRAZDET, WLD_DETREMI, &
+                                   WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS
+#ifndef LFORTRAN_PASSING
    use rdb_wombatlite_diags, only: WL_NDG
+#endif
    implicit none
    private
+
+#ifdef LFORTRAN_PASSING
+   integer, parameter :: WL_NDG = 18
+      !! LFortran 0.64 workaround (an imported parameter used as an explicit-shape dummy bound
+      !! inside a PURE procedure becomes an impure getter): `rdb_wombatlite_diags :: WL_NDG`, the
+      !! `slot` bound of `wl_dgmap_from_slots`. Keep in sync (=18).
+#endif
 
    public :: ocean_wombatlite_t
    public :: wl_params_t
    public :: wl_params_default
    public :: wl_dgmap_t, wl_dgmap_from_slots
-   public :: WL_DG_NPP3D, WL_DG_ZSP3D, WL_DG_PHY_MU, WL_DG_PCHL_MU, WL_DG_PHYGROW, WL_DG_PHYMORL
-   public :: WL_DG_PHYMORQ, WL_DG_PHY_LPAR, WL_DG_PHY_LNIT, WL_DG_PHY_LFER, WL_DG_PHY_DFEUPT
-   public :: WL_DG_ZOOEPS, WL_DG_ZOOGRAZPHY, WL_DG_ZOOGRAZDET, WL_DG_DETREMI, WL_DG_PIC2POC
-   public :: WL_DG_FESOURCES, WL_DG_FESINKS
    public :: WL_NTRACER
    public :: WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE
    public :: WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
@@ -79,43 +88,6 @@ module rdb_wombatlite_types
       !! Slot ordinal of dissolved iron.
    integer, parameter :: WL_PCHL = 13
       !! Slot ordinal of phytoplankton chlorophyll.
-
-   integer, parameter :: WL_DG_NPP3D = 1
-      !! Slab ordinal of `npp3d` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_ZSP3D = 2
-      !! Slab ordinal of `zsp3d` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHY_MU = 3
-      !! Slab ordinal of `phy_mu` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PCHL_MU = 4
-      !! Slab ordinal of `pchl_mu` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHYGROW = 5
-      !! Slab ordinal of `phygrow` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHYMORL = 6
-      !! Slab ordinal of `phymorl` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHYMORQ = 7
-      !! Slab ordinal of `phymorq` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHY_LPAR = 8
-      !! Slab ordinal of `phy_lpar` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHY_LNIT = 9
-      !! Slab ordinal of `phy_lnit` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHY_LFER = 10
-      !! Slab ordinal of `phy_lfer` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PHY_DFEUPT = 11
-      !! Slab ordinal of `phy_dfeupt` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_ZOOEPS = 12
-      !! Slab ordinal of `zooeps` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_ZOOGRAZPHY = 13
-      !! Slab ordinal of `zoograzphy` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_ZOOGRAZDET = 14
-      !! Slab ordinal of `zoograzdet` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_DETREMI = 15
-      !! Slab ordinal of `detremi` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_PIC2POC = 16
-      !! Slab ordinal of `pic2poc` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_FESOURCES = 17
-      !! Slab ordinal of `fesources` (`rdb_wombatlite_diags`).
-   integer, parameter :: WL_DG_FESINKS = 18
-      !! Slab ordinal of `fesinks` (`rdb_wombatlite_diags`).
 
    character(len=8), parameter :: WL_NAME(WL_NTRACER) = [character(len=8) :: &
                                                          "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", &
@@ -400,14 +372,16 @@ module rdb_wombatlite_types
          !! Slab slot of each process-rate diagnostic (`rdb_wombatlite_diags`, slab order); 0 = not requested.
          !! Resolved from `[ocean.diag] diags` before `ocean_state_t%init`. Host data.
       integer :: ndg = 0
-         !! Number of requested slab diagnostics (the slab has `max(1, ndg)` slots).
+         !! Number of requested slab diagnostics (the slab has `ndg` slots; none exists when `ndg = 0`).
       logical :: diag_surf = .false.
          !! `pco2` or `dic_csurf` is requested: the source step re-solves the surface carbonate system into
          !! `pco2_s` / `csurf_s`. Needs `gas_exchange`.
       real(wp), allocatable :: dg(:, :, :, :)
-         !! Diagnostics slab `(nx, ny, nz, max(1, ndg))`: the requested process rates of the last source call
+         !! Diagnostics slab `(nx, ny, nz, ndg)`: the requested process rates of the last source call
          !! (published by the ecosystem kernel; see `rdb_wombatlite_diags`). Allocated with the work fields,
-         !! device-present, zero until the first source call. With `sources`.
+         !! device-present, zero until the first source call, only with `sources` AND `ndg > 0`: with no
+         !! process rate requested it is not allocated (the plain kernel takes no slab and the fill checks
+         !! `allocated`).
       real(wp), allocatable :: pco2_s(:, :)
          !! Surface aqueous pCO2 (uatm) of the surface carbonate solve of the last source call. Only with
          !! `gas_exchange` and `diag_surf`.
@@ -606,24 +580,24 @@ contains
       !! The by-value slot bundle of the kernels from the host slot list (slab order).
       integer, intent(in) :: slot(WL_NDG)
       type(wl_dgmap_t) :: m
-      m%npp3d = slot(WL_DG_NPP3D)
-      m%zsp3d = slot(WL_DG_ZSP3D)
-      m%phy_mu = slot(WL_DG_PHY_MU)
-      m%pchl_mu = slot(WL_DG_PCHL_MU)
-      m%phygrow = slot(WL_DG_PHYGROW)
-      m%phymorl = slot(WL_DG_PHYMORL)
-      m%phymorq = slot(WL_DG_PHYMORQ)
-      m%phy_lpar = slot(WL_DG_PHY_LPAR)
-      m%phy_lnit = slot(WL_DG_PHY_LNIT)
-      m%phy_lfer = slot(WL_DG_PHY_LFER)
-      m%phy_dfeupt = slot(WL_DG_PHY_DFEUPT)
-      m%zooeps = slot(WL_DG_ZOOEPS)
-      m%zoograzphy = slot(WL_DG_ZOOGRAZPHY)
-      m%zoograzdet = slot(WL_DG_ZOOGRAZDET)
-      m%detremi = slot(WL_DG_DETREMI)
-      m%pic2poc = slot(WL_DG_PIC2POC)
-      m%fesources = slot(WL_DG_FESOURCES)
-      m%fesinks = slot(WL_DG_FESINKS)
+      m%npp3d = slot(WLD_NPP3D)
+      m%zsp3d = slot(WLD_ZSP3D)
+      m%phy_mu = slot(WLD_PHY_MU)
+      m%pchl_mu = slot(WLD_PCHL_MU)
+      m%phygrow = slot(WLD_PHYGROW)
+      m%phymorl = slot(WLD_PHYMORL)
+      m%phymorq = slot(WLD_PHYMORQ)
+      m%phy_lpar = slot(WLD_PHY_LPAR)
+      m%phy_lnit = slot(WLD_PHY_LNIT)
+      m%phy_lfer = slot(WLD_PHY_LFER)
+      m%phy_dfeupt = slot(WLD_PHY_DFEUPT)
+      m%zooeps = slot(WLD_ZOOEPS)
+      m%zoograzphy = slot(WLD_ZOOGRAZPHY)
+      m%zoograzdet = slot(WLD_ZOOGRAZDET)
+      m%detremi = slot(WLD_DETREMI)
+      m%pic2poc = slot(WLD_PIC2POC)
+      m%fesources = slot(WLD_FESOURCES)
+      m%fesinks = slot(WLD_FESINKS)
    end function wl_dgmap_from_slots
 
    pure subroutine wombatlite_init(this)
@@ -690,7 +664,9 @@ contains
          allocate (this%kw_co2(nx, ny), source=0.0_wp)
          allocate (this%kw_o2(nx, ny), source=0.0_wp)
       end if
-      allocate (this%dg(nx, ny, nz, max(1, this%ndg)), source=0.0_wp)
+      if (this%ndg > 0) then
+         allocate (this%dg(nx, ny, nz, this%ndg), source=0.0_wp)
+      end if
       if (this%gas_exchange .and. this%diag_surf) then
          allocate (this%pco2_s(nx, ny), source=0.0_wp)
          allocate (this%csurf_s(nx, ny), source=0.0_wp)
@@ -713,7 +689,9 @@ contains
       !! `sources`. Component arrays are mapped one by one, never the aggregate.
       class(ocean_wombatlite_t), intent(inout) :: this
       if (.not. allocated(this%zw)) return
-      !$acc enter data copyin(this%dg)
+      if (allocated(this%dg)) then
+         !$acc enter data copyin(this%dg)
+      end if
       if (allocated(this%pco2_s)) then
          !$acc enter data copyin(this%pco2_s, this%csurf_s)
       end if
@@ -769,7 +747,9 @@ contains
          !$acc&                 this%dep_caco3, this%bury_c, this%bury_fe, this%bury_caco3, &
          !$acc&                 this%fe_sed_floor)
       end if
-      !$acc exit data delete(this%dg)
+      if (allocated(this%dg)) then
+         !$acc exit data delete(this%dg)
+      end if
       if (allocated(this%pco2_s)) then
          !$acc exit data delete(this%pco2_s, this%csurf_s)
       end if

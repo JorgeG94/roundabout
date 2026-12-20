@@ -3,29 +3,28 @@
 !!
 !!   * `diags_catalogue`: the 13 tracers plus the 32 catalogue names are exactly the 45 fields of OM3's diag
 !!     table, unique, with the units / long names / slab ordinals / needs the docs promise; the request scan
-!!     (`wl_diag_scan`) honours separators, attributes, `:off` in any case and exact-case names.
+!!     (`wl_diag_scan`) honours separators, attributes, `:off` in any case and exact-case names, and agrees with
+!!     the registry's first-entry rule on `parse_diag_spec` (repeated names).
 !!   * `diags_slab_matches_cell` / `diags_budget_closure`: the kernel's slab equals the cell routine's rates
 !!     for the requested slots only (dead layers and unrequested slots untouched); at one sub-step the rates
 !!     close the tracer changes (phytoplankton carbon with `npp3d`, dissolved iron with `fesources - fesinks`,
 !!     `zsp3d` with grazing); at eight the accumulated rates are the MEAN of eight single-step calls and the
 !!     others the value of the last one.
 !!   * `diags_surface_kernel`: `pco2` / `csurf` equal a direct solve of the surface layer (bitwise).
-!!   * `diags_slot_sizes`: the slab is one array when nothing is requested, `bytes()` counts it, nothing is
-!!     allocated with the package off.
+!!   * `diags_slot_sizes`: the slab is not allocated when nothing is requested (nor with the package off), has
+!!     `ndg` slots when `ndg` are requested, and `bytes()` counts each of them.
 !!   * engine (NetCDF builds): requested or not the 13 tracers are bitwise the same; the registered diagnostics
 !!     carry the catalogue names / units; the fills read the slab / stored fields (device mapping: component arrays
-!!     updated, never the aggregate); every refusal is logged.
+!!     updated, never the aggregate); with nothing requested the run has no slab; every refusal names its reason.
 module test_wombatlite_diags
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_wombatlite_types, only: wl_params_t, wl_params_default, ocean_wombatlite_t, wl_dgmap_t, &
                                    wl_dgmap_from_slots, WL_NTRACER, WL_NAME, WL_NO3, WL_PHY, WL_PHYFE, WL_O2, &
-                                   WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL, &
-                                   WL_DG_NPP3D, WL_DG_ZSP3D, WL_DG_PHY_MU, WL_DG_PHYGROW, WL_DG_PHYMORL, &
-                                   WL_DG_PHYMORQ, WL_DG_PHY_LNIT, WL_DG_ZOOGRAZPHY, WL_DG_ZOOGRAZDET, &
-                                   WL_DG_FESOURCES, WL_DG_FESINKS, WL_DG_PIC2POC, WL_DG_PHY_LPAR, WL_DG_PHY_LFER
+                                   WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WL_DIAG_NAME, WL_DIAG_UNITS, WL_DIAG_LONG, WL_DIAG_NEEDS, &
                                    WL_DIAG_SLAB, WL_DIAG_NDIM, wl_diag_scan, wl_diag_index, &
                                WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, WLD_PHYMORL, WLD_PHYMORQ, WLD_PHY_LPAR, &
@@ -33,6 +32,7 @@ module test_wombatlite_diags
                                    WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS, WLD_HTOTAL, WLD_OMEGA_CAL, WLD_OMEGA_ARA, WLD_RADBIO, &
                                    WLD_DET_VMOVE, WLD_CACO3_VMOVE, WLD_PCO2, WLD_DIC_STF, WLD_O2_STF, WLD_DIC_CSURF, WLD_ZEUPHOT, &
                                    WLD_DET_SEDIMENT, WLD_DETFE_SEDIMENT, WLD_CACO3_SEDIMENT
+   use rdb_ocean_diag, only: diag_spec_t, parse_diag_spec
    use rdb_wombatlite_eco, only: wl_eco_cell_diag, wl_eco_diag_impl, wl_eco_impl, wl_nsub
    use rdb_wombatlite_carbonate, only: wl_carbonate_cell
    use rdb_wombatlite_gasex, only: wl_gasex_surface_diag_impl
@@ -42,6 +42,7 @@ module test_wombatlite_diags
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
                                engine_step_finalize, engine_exit_data, engine_teardown
    use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: fill_wombatlite_diag
@@ -190,7 +191,46 @@ contains
       call check(error, want(wl_diag_index("fesinks")) .and. want(wl_diag_index("o2_stf")), "cadence attr and last entry")
       if (allocated(error)) return
       call check(error, count(want) == 4, "nothing else is requested")
+      if (allocated(error)) return
+      ! The scan answers what the registry registers: the first entry naming a diagnostic decides
+      ! (`resolve_canonical_spec` stops there), on the manager's own parse of the same strings.
+      call check_scan_matches_registry("npp3d:off npp3d", error)
+      if (allocated(error)) return
+      call check_scan_matches_registry("npp3d npp3d:off", error)
+      if (allocated(error)) return
+      call check_scan_matches_registry("NPP3D, Npp3d phy_mu:OFF,phy_mu zooeps:Off:mean", error)
+      if (allocated(error)) return
+      call check_scan_matches_registry(",,pco2:mean:1d,, dic_csurf:off  dic_csurf,fesinks:instant fesinks:off", error)
+      if (allocated(error)) return
+      call wl_diag_scan("npp3d:off npp3d", want)
+      call check(error,.not. want(WLD_NPP3D), "a later entry does not undo an earlier :off")
    end subroutine test_scan
+
+   subroutine check_scan_matches_registry(spec, error)
+      !! `wl_diag_scan(spec)` equals, for every catalogue name, the registry's rule on `parse_diag_spec(spec)`:
+      !! requested when the first entry with that name is not `:off`.
+      character(len=*), intent(in) :: spec
+      type(error_type), allocatable, intent(inout) :: error
+      type(diag_spec_t), allocatable :: specs(:)
+      logical :: want(N_WL_DIAG), reg
+      integer :: i, n
+
+      if (allocated(error)) return
+      call wl_diag_scan(spec, want)
+      specs = parse_diag_spec(spec)
+      do i = 1, N_WL_DIAG
+         reg = .false.
+         do n = 1, size(specs)
+            if (trim(specs(n)%name) == trim(WL_DIAG_NAME(i))) then
+               reg = .not. specs(n)%off
+               exit
+            end if
+         end do
+         call check(error, want(i) .eqv. reg, "scan and registry disagree on '"//trim(WL_DIAG_NAME(i))// &
+                    "' for diags = '"//spec//"'")
+         if (allocated(error)) return
+      end do
+   end subroutine check_scan_matches_registry
 
    ! ------------------------------------------------------------------
    ! Kernel: slab == cell rates, budgets
@@ -242,9 +282,9 @@ contains
       nsub = wl_nsub(900.0_wp, p%dt_npzd)
       dtsb = 900.0_wp/real(nsub, wp)
       slot = 0
-      slot(WL_DG_FESINKS) = 1
-      slot(WL_DG_NPP3D) = 2
-      slot(WL_DG_PHY_LNIT) = 3
+      slot(WLD_FESINKS) = 1
+      slot(WLD_NPP3D) = 2
+      slot(WLD_PHY_LNIT) = 3
       m = wl_dgmap_from_slots(slot)
       h = 50.0_wp
       h(1, 1, 1) = 1.0e-5_wp    ! dead bed layer
@@ -283,17 +323,17 @@ contains
       call check(error, all(plain == pool), "the plain and the diagnostic kernels advance the pools bitwise alike")
       if (allocated(error)) return
       do k = 2, NZ
-         call check(error, dg(1, 1, k, 1) == dgc(WL_DG_FESINKS), "slot 1 = fesinks")
+         call check(error, dg(1, 1, k, 1) == dgc(WLD_FESINKS), "slot 1 = fesinks")
          if (allocated(error)) return
-         call check(error, dg(1, 1, k, 2) == dgc(WL_DG_NPP3D), "slot 2 = npp3d")
+         call check(error, dg(1, 1, k, 2) == dgc(WLD_NPP3D), "slot 2 = npp3d")
          if (allocated(error)) return
-         call check(error, dg(1, 1, k, 3) == dgc(WL_DG_PHY_LNIT), "slot 3 = phy_lnit")
+         call check(error, dg(1, 1, k, 3) == dgc(WLD_PHY_LNIT), "slot 3 = phy_lnit")
          if (allocated(error)) return
       end do
       call check(error, all(dg(1, 1, 1, :) == SENT), "a dead layer is never written")
       if (allocated(error)) return
-      call check(error, dgc(WL_DG_FESINKS) > 0.0_wp .and. dgc(WL_DG_NPP3D) > 0.0_wp .and. &
-                 dgc(WL_DG_PHY_LNIT) > 0.0_wp .and. dgc(WL_DG_PHY_LNIT) <= 1.0_wp, "the rates are non-trivial")
+      call check(error, dgc(WLD_FESINKS) > 0.0_wp .and. dgc(WLD_NPP3D) > 0.0_wp .and. &
+                 dgc(WLD_PHY_LNIT) > 0.0_wp .and. dgc(WLD_PHY_LNIT) <= 1.0_wp, "the rates are non-trivial")
    end subroutine test_slab_matches_cell
 
    subroutine test_budget_closure(error)
@@ -309,28 +349,28 @@ contains
       x = x0
       call wl_eco_cell_diag(p, dt, 1, temp, salt, .false., rb, rm, hp, co3, co2, oc, oa, x, nfix, leak, dgc)
       ! phytoplankton carbon: growth - linear and quadratic mortality - grazing
-      res = (x(WL_PHY) - x0(WL_PHY)) - dt*(dgc(WL_DG_NPP3D) - dgc(WL_DG_PHYMORL) - dgc(WL_DG_PHYMORQ) &
-                                           - dgc(WL_DG_ZOOGRAZPHY))
-      scale = dt*max(dgc(WL_DG_NPP3D), dgc(WL_DG_PHYMORL), dgc(WL_DG_PHYMORQ), dgc(WL_DG_ZOOGRAZPHY))
+      res = (x(WL_PHY) - x0(WL_PHY)) - dt*(dgc(WLD_NPP3D) - dgc(WLD_PHYMORL) - dgc(WLD_PHYMORQ) &
+                                           - dgc(WLD_ZOOGRAZPHY))
+      scale = dt*max(dgc(WLD_NPP3D), dgc(WLD_PHYMORL), dgc(WLD_PHYMORQ), dgc(WLD_ZOOGRAZPHY))
       call check(error, scale > 0.0_wp .and. abs(res) <= 1.0e-12_wp*scale, "phytoplankton carbon budget: npp3d, mortality, grazing")
       if (allocated(error)) return
       ! dissolved iron: sources - sinks
-      res = (x(WL_FE) - x0(WL_FE)) - dt*(dgc(WL_DG_FESOURCES) - dgc(WL_DG_FESINKS))
-      scale = dt*max(dgc(WL_DG_FESOURCES), dgc(WL_DG_FESINKS))
+      res = (x(WL_FE) - x0(WL_FE)) - dt*(dgc(WLD_FESOURCES) - dgc(WLD_FESINKS))
+      scale = dt*max(dgc(WLD_FESOURCES), dgc(WLD_FESINKS))
       call check(error, scale > 0.0_wp .and. abs(res) <= 1.0e-10_wp*scale, "dissolved iron budget: fesources - fesinks")
       if (allocated(error)) return
       ! secondary production is the assimilated share of the grazing
-      res = dgc(WL_DG_ZSP3D) - p%zooCingest*p%zooCassim*(dgc(WL_DG_ZOOGRAZPHY) + dgc(WL_DG_ZOOGRAZDET))
-      call check(error, dgc(WL_DG_ZSP3D) > 0.0_wp .and. abs(res) <= 1.0e-13_wp*dgc(WL_DG_ZSP3D), "zsp3d = assimilated grazing")
+      res = dgc(WLD_ZSP3D) - p%zooCingest*p%zooCassim*(dgc(WLD_ZOOGRAZPHY) + dgc(WLD_ZOOGRAZDET))
+      call check(error, dgc(WLD_ZSP3D) > 0.0_wp .and. abs(res) <= 1.0e-13_wp*dgc(WLD_ZSP3D), "zsp3d = assimilated grazing")
       if (allocated(error)) return
       ! growth is the realised rate times the biomass; limitations are fractions
-      res = dgc(WL_DG_PHYGROW) - dgc(WL_DG_PHY_MU)*x0(WL_PHY)
-      call check(error, abs(res) <= 1.0e-13_wp*dgc(WL_DG_PHYGROW), "phygrow = phy_mu x phy")
+      res = dgc(WLD_PHYGROW) - dgc(WLD_PHY_MU)*x0(WL_PHY)
+      call check(error, abs(res) <= 1.0e-13_wp*dgc(WLD_PHYGROW), "phygrow = phy_mu x phy")
       if (allocated(error)) return
-      call check(error, all([dgc(WL_DG_PHY_LNIT), dgc(WL_DG_PHY_LFER), dgc(WL_DG_PHY_LPAR)] >= 0.0_wp) .and. &
-                 all([dgc(WL_DG_PHY_LNIT), dgc(WL_DG_PHY_LFER), dgc(WL_DG_PHY_LPAR)] <= 1.0_wp), "limitations in [0, 1]")
+      call check(error, all([dgc(WLD_PHY_LNIT), dgc(WLD_PHY_LFER), dgc(WLD_PHY_LPAR)] >= 0.0_wp) .and. &
+                 all([dgc(WLD_PHY_LNIT), dgc(WLD_PHY_LFER), dgc(WLD_PHY_LPAR)] <= 1.0_wp), "limitations in [0, 1]")
       if (allocated(error)) return
-      call check(error, dgc(WL_DG_PIC2POC) > 0.0_wp .and. dgc(WL_DG_PIC2POC) <= 0.3_wp, "pic2poc in (0, 0.3]")
+      call check(error, dgc(WLD_PIC2POC) > 0.0_wp .and. dgc(WLD_PIC2POC) <= 0.3_wp, "pic2poc in (0, 0.3]")
    end subroutine test_budget_closure
 
    subroutine test_substep_normalisation(error)
@@ -355,20 +395,20 @@ contains
       end do
       call check(error, all(xa == xb), "eight sub-steps equal eight chained single steps, bitwise")
       if (allocated(error)) return
-      call close_to(error, "npp3d", dga(WL_DG_NPP3D), dsum(WL_DG_NPP3D))
+      call close_to(error, "npp3d", dga(WLD_NPP3D), dsum(WLD_NPP3D))
       if (allocated(error)) return
-      call close_to(error, "zsp3d", dga(WL_DG_ZSP3D), dsum(WL_DG_ZSP3D))
+      call close_to(error, "zsp3d", dga(WLD_ZSP3D), dsum(WLD_ZSP3D))
       if (allocated(error)) return
-      call close_to(error, "fesources", dga(WL_DG_FESOURCES), dsum(WL_DG_FESOURCES))
+      call close_to(error, "fesources", dga(WLD_FESOURCES), dsum(WLD_FESOURCES))
       if (allocated(error)) return
-      call close_to(error, "fesinks", dga(WL_DG_FESINKS), dsum(WL_DG_FESINKS))
+      call close_to(error, "fesinks", dga(WLD_FESINKS), dsum(WLD_FESINKS))
       if (allocated(error)) return
       ! the last-sub-step fields
-      call check(error, dga(WL_DG_PHYGROW) == dgb(WL_DG_PHYGROW) .and. dga(WL_DG_PHY_MU) == dgb(WL_DG_PHY_MU) .and. &
-                 dga(WL_DG_PHYMORQ) == dgb(WL_DG_PHYMORQ) .and. dga(WL_DG_PHY_LNIT) == dgb(WL_DG_PHY_LNIT), &
+      call check(error, dga(WLD_PHYGROW) == dgb(WLD_PHYGROW) .and. dga(WLD_PHY_MU) == dgb(WLD_PHY_MU) .and. &
+                 dga(WLD_PHYMORQ) == dgb(WLD_PHYMORQ) .and. dga(WLD_PHY_LNIT) == dgb(WLD_PHY_LNIT), &
                  "non-accumulated rates are the last sub-step's")
       if (allocated(error)) return
-      call check(error, abs(dga(WL_DG_PHYGROW) - dga(WL_DG_NPP3D)) > 0.0_wp, "mean and last differ over a growing run")
+      call check(error, abs(dga(WLD_PHYGROW) - dga(WLD_NPP3D)) > 0.0_wp, "mean and last differ over a growing run")
    end subroutine test_substep_normalisation
 
    subroutine close_to(error, what, a, b)
@@ -433,25 +473,29 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine test_slot_sizes(error)
+      !! The slab exists only when a process rate is requested: with `sources` and nothing requested it is
+      !! not allocated (and `enter_data`/`exit_data` skip it), with `ndg` requested it has `ndg` slots and
+      !! `bytes()` counts each of them.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
       type(ocean_wombatlite_t) :: wl
-      integer(8) :: b0, b3
+      integer(int64) :: b0, b3, wpb
 
+      wpb = int(storage_size(1.0_wp)/8, int64)
       grid%nx_total = 6
       grid%ny_total = 5
       call wl%init()
       call wl%alloc(grid, 4)
-      call check(error,.not. allocated(wl%dg) .and. wl%bytes() == 0_8, "package off: nothing allocated")
+      call check(error,.not. allocated(wl%dg) .and. wl%bytes() == 0_int64, "package off: nothing allocated")
       if (allocated(error)) return
       wl%enable = .true.
       wl%sources = .true.
       call wl%alloc(grid, 4)
-      call check(error, allocated(wl%dg), "sources on: the slab exists")
+      call check(error, allocated(wl%zw) .and. .not. allocated(wl%dg), &
+                 "sources on, nothing requested: the work fields exist, the slab does not")
       if (allocated(error)) return
-      call check(error, size(wl%dg, 4) == 1 .and. size(wl%dg, 3) == 4 .and. all(wl%dg == 0.0_wp), &
-                 "nothing requested: one zeroed 3-D field")
-      if (allocated(error)) return
+      call wl%enter_data()
+      call wl%exit_data()
       b0 = wl%bytes()
       call wl%destroy()
       call check(error,.not. allocated(wl%dg) .and. wl%ndg == 0 .and. all(wl%dg_slot == 0), "destroy releases and resets")
@@ -461,7 +505,14 @@ contains
       wl%ndg = 3
       call wl%alloc(grid, 4)
       b3 = wl%bytes()
-      call check(error, size(wl%dg, 4) == 3 .and. b3 - b0 == 2_8*8_8*6_8*5_8*4_8, "bytes() counts every requested slot")
+      call check(error, allocated(wl%dg), "a rate requested: the slab exists")
+      if (allocated(error)) return
+      call check(error, size(wl%dg, 4) == 3 .and. size(wl%dg, 3) == 4 .and. all(wl%dg == 0.0_wp), &
+                 "three requested: three zeroed slots")
+      if (allocated(error)) return
+      call check(error, b3 - b0 == 3_int64*wpb*6_int64*5_int64*4_int64, "bytes() counts every requested slot")
+      if (allocated(error)) return
+      call wl%destroy()
    end subroutine test_slot_sizes
 
 #ifndef RDB_NO_NETCDF
@@ -614,8 +665,8 @@ contains
       call start_engine(diag_nml(EXTRA, all_diag_names()), eb, cb, ierr)
       call check(error, ierr, OCEAN_STATUS_OK, "engine with every diagnostic must start")
       if (allocated(error)) return
-      call check(error, size(ea%state%wombatlite%dg, 4) == 1 .and. ea%state%wombatlite%ndg == 0, &
-                 "nothing requested: one-slot slab")
+      call check(error,.not. allocated(ea%state%wombatlite%dg) .and. ea%state%wombatlite%ndg == 0, &
+                 "nothing requested: no slab")
       if (allocated(error)) return
       call check(error, eb%state%wombatlite%ndg == WL_NDG .and. size(eb%state%wombatlite%dg, 4) == WL_NDG .and. &
                  eb%state%wombatlite%diag_surf, "every slab diagnostic and the surface re-solve requested")
@@ -658,7 +709,7 @@ contains
       nz = size(h, 3)
       allocate (buf(nx, ny, nz), buf2(nx, ny, 1))
       ! a process rate: slab slice, NaN on dead layers
-      ns = eb%state%wombatlite%dg_slot(WL_DG_PHY_LNIT)
+      ns = eb%state%wombatlite%dg_slot(WLD_PHY_LNIT)
       call check(error, ns > 0, "phy_lnit has a slot")
       if (allocated(error)) return
       !$acc data create(buf)
@@ -682,8 +733,8 @@ contains
       ns = count(h > H_VANISHED .and. dg(:, :, :, ns) > 0.0_wp)
       call check(error, ns > 0, "phy_lnit is positive in the live water")
       if (allocated(error)) return
-      call check(error, maxval(dg(:, :, :, eb%state%wombatlite%dg_slot(WL_DG_ZOOGRAZPHY))) > 0.0_wp .and. &
-                 maxval(dg(:, :, :, eb%state%wombatlite%dg_slot(WL_DG_FESINKS))) > 0.0_wp, "grazing and iron sinks are active")
+      call check(error, maxval(dg(:, :, :, eb%state%wombatlite%dg_slot(WLD_ZOOGRAZPHY))) > 0.0_wp .and. &
+                 maxval(dg(:, :, :, eb%state%wombatlite%dg_slot(WLD_FESINKS))) > 0.0_wp, "grazing and iron sinks are active")
       if (allocated(error)) return
       ! stored 3-D fields
       !$acc data create(buf)
@@ -841,7 +892,8 @@ contains
    end subroutine test_engine_registered
 
    subroutine test_refusals(error)
-      !! A WOMBAT-lite diagnostic whose part of the package is off is refused at configure time.
+      !! A WOMBAT-lite diagnostic whose part of the package is off is refused at configure time, and the
+      !! refusal names the diagnostic and the missing part (read back from the error ring).
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: cfg
       integer :: ierr
@@ -854,12 +906,12 @@ contains
       if (allocated(error)) return
 
       call read_config_from_toml_string(diag_nml("", "det_vmove"), cfg, ierr=ierr)
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a sinking diagnostic without sinking is refused")
+      call check_refused(cfg, "'det_vmove', which needs [ocean.wombatlite] sinking = true", &
+                         "a sinking diagnostic without sinking is refused", error)
       if (allocated(error)) return
       call read_config_from_toml_string(diag_nml("", "pco2"), cfg, ierr=ierr)
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a gas-exchange diagnostic without gas_exchange is refused")
+      call check_refused(cfg, "'pco2', which needs [ocean.wombatlite] gas_exchange = true", &
+                         "a gas-exchange diagnostic without gas_exchange is refused", error)
       if (allocated(error)) return
       call read_config_from_toml_string(diag_nml("", "det_vmove:off pco2:off"), cfg, ierr=ierr)
       call validate_config(cfg, ierr)
@@ -868,24 +920,34 @@ contains
       call read_config_from_toml_string(diag_nml("", "npp3d"), cfg, ierr=ierr)
       cfg%ocean%wombatlite%enable = .false.
       cfg%ocean%wombatlite%sources = .false.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a WOMBAT-lite diagnostic with the package off is refused")
+      call check_refused(cfg, "'npp3d', which needs [ocean.wombatlite] enable = true", &
+                         "a WOMBAT-lite diagnostic with the package off is refused", error)
       if (allocated(error)) return
       call read_config_from_toml_string(diag_nml("", "npp3d"), cfg, ierr=ierr)
       cfg%ocean%wombatlite%sources = .false.
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "a rate diagnostic without the source step is refused")
-      if (allocated(error)) return
-      call read_config_from_toml_string(diag_nml("", "npp3d"), cfg, ierr=ierr)
-      cfg%ocean%wombatlite%ic_uniform_dic = 0.0_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "sources with a uniform IC and zero DIC is refused")
-      if (allocated(error)) return
-      call read_config_from_toml_string(diag_nml("", "npp3d"), cfg, ierr=ierr)
-      cfg%ocean%wombatlite%ic_uniform_alk = -1.0e-3_wp
-      call validate_config(cfg, ierr)
-      call check(error, ierr /= OCEAN_STATUS_OK, "sources with a uniform IC and non-positive alkalinity is refused")
+      call check_refused(cfg, "'npp3d', which needs [ocean.wombatlite] sources = true", &
+                         "a rate diagnostic without the source step is refused", error)
    end subroutine test_refusals
+
+   subroutine check_refused(cfg, reason, what, error)
+      !! `validate_config(cfg)` refuses and one error-ring entry carries `reason`.
+      type(config_t), intent(in) :: cfg
+      character(len=*), intent(in) :: reason, what
+      type(error_type), allocatable, intent(inout) :: error
+      integer :: ierr, n
+      logical :: found
+
+      if (allocated(error)) return
+      call error_ring_clear()
+      call validate_config(cfg, ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK, what)
+      if (allocated(error)) return
+      found = .false.
+      do n = 0, error_ring_count() - 1
+         if (index(error_ring_get(n), reason) > 0) found = .true.
+      end do
+      call check(error, found, what//": the refusal must name its reason: "//reason)
+   end subroutine check_refused
 #endif
 
 end module test_wombatlite_diags

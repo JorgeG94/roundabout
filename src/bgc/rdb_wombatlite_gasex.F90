@@ -191,29 +191,17 @@ contains
       integer, intent(in) :: k_top(nx, ny)
       real(wp), intent(in) :: u10sq(nx, ny), openw(nx, ny), patm(nx, ny), hbl(nx, ny)
       real(wp), intent(inout) :: stf_dic(nx, ny), stf_o2(nx, ny), kw_co2(nx, ny), kw_o2(nx, ny), capped(nx, ny)
-      integer :: i, j, k, kt, nit
-      real(wp) :: tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2
+      integer :: i, j, k, kt
+      real(wp) :: tt, ss, r_co2, r_al, r_pco2
       real(wp) :: kc, ko, kca, koa, f_c, f_o, hcol, h_eff
       logical :: good
 
-      do concurrent(j=js:je, i=is:ie) local(k, kt, nit, tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, &
-                                            r_pco2, kc, ko, kca, koa, f_c, f_o, hcol, h_eff, good)
+      do concurrent(j=js:je, i=is:ie) local(k, kt, tt, ss, r_co2, r_al, r_pco2, kc, ko, kca, koa, f_c, f_o, hcol, &
+                                            h_eff, good)
          kt = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
          if (rdb_vl_is_live(h(i, j, kt))) then
-            tt = temp(i, j, kt)
-            ss = salt(i, j, kt)
-            if (convert) then
-               tt = pt_from_ct(ss, tt)
-               ss = sp_from_sr(ss)
-            end if
-            phos = no3(i, j, kt)/WL_N2P
-            if (.not. ieee_is_finite(phos)) then
-               phos = WL_NAN
-            else if (phos < 0.0_wp) then
-               phos = 0.0_wp
-            end if
-            call wl_carbonate_cell(tt, ss, dic(i, j, kt), alk(i, j, kt), phos, sil, zw(i, j, kt), r_h, r_co2, &
-                                   r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, nit, good)
+            call wl_gasex_surface_solve(convert, sil, temp(i, j, kt), salt(i, j, kt), no3(i, j, kt), dic(i, j, kt), &
+                                        alk(i, j, kt), zw(i, j, kt), tt, ss, r_co2, r_al, r_pco2, good)
             ! The water the deposit is mixed into: the boundary layer, within the live column.
             hcol = 0.0_wp
             do k = 1, nz
@@ -246,12 +234,44 @@ contains
       end do
    end subroutine wl_gasex_flux_impl
 
+   pure subroutine wl_gasex_surface_solve(convert, sil, temp, salt, no3, dic, alk, zw, tt, ss, r_co2, r_al, r_pco2, &
+                                          good)
+      !! The surface carbonate solve of one column, the ONE text both `wl_gasex_flux_impl` and
+      !! `wl_gasex_surface_diag_impl` call, so the diagnostics are the numbers the flux law used: the layer's T/S
+      !! (converted CT -> theta, SA -> SP when `convert`) returned as `tt`, `ss`; phosphate `no3/WL_N2P` floored
+      !! at 0 (a non-finite one stays NaN, never clamped); silicate `sil`; pressure from the lower-interface depth
+      !! `zw` (m). Returns CO2* (`r_co2`, mol kg-1), its solubility (`r_al`, mol kg-1 atm-1), the aqueous pCO2
+      !! (`r_pco2`, uatm) and whether the solve succeeded (`good`).
+      !$acc routine seq
+      logical, intent(in) :: convert
+      real(wp), intent(in) :: sil, temp, salt, no3, dic, alk, zw
+      real(wp), intent(out) :: tt, ss, r_co2, r_al, r_pco2
+      logical, intent(out) :: good
+      integer :: nit
+      real(wp) :: phos, r_h, r_hco3, r_co3, r_oc, r_oa
+
+      tt = temp
+      ss = salt
+      if (convert) then
+         tt = pt_from_ct(ss, tt)
+         ss = sp_from_sr(ss)
+      end if
+      phos = no3/WL_N2P
+      if (.not. ieee_is_finite(phos)) then
+         phos = WL_NAN
+      else if (phos < 0.0_wp) then
+         phos = 0.0_wp
+      end if
+      call wl_carbonate_cell(tt, ss, dic, alk, phos, sil, zw, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, &
+                             nit, good)
+   end subroutine wl_gasex_surface_solve
+
    subroutine wl_gasex_surface_diag_impl(nx, ny, nz, is, ie, js, je, convert, sil, h, k_top, zw, temp, salt, &
                                          no3, dic, alk, pco2, csurf)
       !! The `pco2` and `dic_csurf` diagnostics of the OWNED cells: the surface carbonate solve of
-      !! `wl_gasex_flux_impl` (same layer, same inputs, same solver, so the same numbers) with its aqueous pCO2
-      !! (uatm) and the unscaled CO2* of the flux law, `csurf` (mol kg-1: the framework's `dic_csurf`). A column
-      !! without live water gets 0; a failed solve or non-finite input gives NaN.
+      !! `wl_gasex_flux_impl` (the same layer and the same `wl_gasex_surface_solve` call, so the same numbers) with
+      !! its aqueous pCO2 (uatm) and the unscaled CO2* of the flux law, `csurf` (mol kg-1: the framework's
+      !! `dic_csurf`). A column without live water gets 0; a failed solve or non-finite input gives NaN.
       integer, intent(in) :: nx, ny, nz, is, ie, js, je
       real(wp), intent(in) :: sil
       logical, intent(in) :: convert
@@ -259,28 +279,15 @@ contains
       real(wp), intent(in) :: no3(nx, ny, nz), dic(nx, ny, nz), alk(nx, ny, nz)
       integer, intent(in) :: k_top(nx, ny)
       real(wp), intent(inout) :: pco2(nx, ny), csurf(nx, ny)
-      integer :: i, j, kt, nit
-      real(wp) :: tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2
+      integer :: i, j, kt
+      real(wp) :: tt, ss, r_co2, r_al, r_pco2
       logical :: good
 
-      do concurrent(j=js:je, i=is:ie) local(kt, nit, tt, ss, phos, r_h, r_co2, r_hco3, r_co3, r_oc, r_oa, r_al, &
-                                            r_pco2, good)
+      do concurrent(j=js:je, i=is:ie) local(kt, tt, ss, r_co2, r_al, r_pco2, good)
          kt = rdb_vl_first_live(nx, ny, nz, h, i, j, k_top(i, j))
-         if (h(i, j, kt) > H_VANISHED) then
-            tt = temp(i, j, kt)
-            ss = salt(i, j, kt)
-            if (convert) then
-               tt = pt_from_ct(ss, tt)
-               ss = sp_from_sr(ss)
-            end if
-            phos = no3(i, j, kt)/16.0_wp
-            if (.not. ieee_is_finite(phos)) then
-               phos = WL_NAN
-            else if (phos < 0.0_wp) then
-               phos = 0.0_wp
-            end if
-            call wl_carbonate_cell(tt, ss, dic(i, j, kt), alk(i, j, kt), phos, sil, zw(i, j, kt), r_h, r_co2, &
-                                   r_hco3, r_co3, r_oc, r_oa, r_al, r_pco2, nit, good)
+         if (rdb_vl_is_live(h(i, j, kt))) then
+            call wl_gasex_surface_solve(convert, sil, temp(i, j, kt), salt(i, j, kt), no3(i, j, kt), dic(i, j, kt), &
+                                        alk(i, j, kt), zw(i, j, kt), tt, ss, r_co2, r_al, r_pco2, good)
             if (good) then
                pco2(i, j) = r_pco2
                csurf(i, j) = r_co2

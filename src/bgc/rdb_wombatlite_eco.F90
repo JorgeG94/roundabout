@@ -27,21 +27,19 @@ module rdb_wombatlite_eco
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, H_VANISHED
    use rdb_safe_math, only: safe_exp, safe_log, safe_pow, safe_tanh
+   use rdb_wombatlite_diags, only: WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, WLD_PHYMORL, &
+                                   WLD_PHYMORQ, WLD_PHY_LPAR, WLD_PHY_LNIT, WLD_PHY_LFER, WLD_PHY_DFEUPT, &
+                                   WLD_ZOOEPS, WLD_ZOOGRAZPHY, WLD_ZOOGRAZDET, WLD_DETREMI, WLD_PIC2POC, &
+                                   WLD_FESOURCES, WLD_FESINKS
 #ifdef LFORTRAN_PASSING
    use rdb_wombatlite_types, only: wl_params_t, wl_dgmap_t, WL_NAN, WL_NO3, WL_PHY, WL_PHYFE, WL_O2, &
                                    WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, &
-                                   WL_PCHL, WL_DG_NPP3D, WL_DG_ZSP3D, WL_DG_PHY_MU, WL_DG_PCHL_MU, WL_DG_PHYGROW, &
-                                   WL_DG_PHYMORL, WL_DG_PHYMORQ, WL_DG_PHY_LPAR, WL_DG_PHY_LNIT, WL_DG_PHY_LFER, &
-                                   WL_DG_PHY_DFEUPT, WL_DG_ZOOEPS, WL_DG_ZOOGRAZPHY, WL_DG_ZOOGRAZDET, &
-                                   WL_DG_DETREMI, WL_DG_PIC2POC, WL_DG_FESOURCES, WL_DG_FESINKS
+                                   WL_PCHL
 #else
    use rdb_wombatlite_diags, only: WL_NDG
    use rdb_wombatlite_types, only: wl_params_t, wl_dgmap_t, WL_NAN, WL_NTRACER, WL_NO3, WL_PHY, WL_PHYFE, WL_O2, &
                                    WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, WL_CACO3, WL_DIC, WL_ALK, WL_FE, &
-                                   WL_PCHL, WL_DG_NPP3D, WL_DG_ZSP3D, WL_DG_PHY_MU, WL_DG_PCHL_MU, WL_DG_PHYGROW, &
-                                   WL_DG_PHYMORL, WL_DG_PHYMORQ, WL_DG_PHY_LPAR, WL_DG_PHY_LNIT, WL_DG_PHY_LFER, &
-                                   WL_DG_PHY_DFEUPT, WL_DG_ZOOEPS, WL_DG_ZOOGRAZPHY, WL_DG_ZOOGRAZDET, &
-                                   WL_DG_DETREMI, WL_DG_PIC2POC, WL_DG_FESOURCES, WL_DG_FESINKS
+                                   WL_PCHL
 #endif
    implicit none
 
