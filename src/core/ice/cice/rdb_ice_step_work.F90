@@ -249,6 +249,8 @@ contains
       select type (this)
       type is (ice_step_work_t)
          call work_enter_data_impl(this)
+      class default
+         error stop "work_enter_data: unmapped dynamic type"
       end select
    end subroutine work_enter_data
 
@@ -276,6 +278,8 @@ contains
       select type (this)
       type is (ice_step_work_t)
          call work_exit_data_impl(this)
+      class default
+         error stop "work_exit_data: unmapped dynamic type"
       end select
    end subroutine work_exit_data
 

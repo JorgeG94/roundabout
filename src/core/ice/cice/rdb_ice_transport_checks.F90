@@ -149,6 +149,8 @@ contains
       select type (this)
       type is (transport_check_workspace_t)
          call check_ws_enter_data_impl(this)
+      class default
+         error stop "check_ws_enter_data: unmapped dynamic type"
       end select
    end subroutine check_ws_enter_data
 
@@ -171,6 +173,8 @@ contains
       select type (this)
       type is (transport_check_workspace_t)
          call check_ws_exit_data_impl(this)
+      class default
+         error stop "check_ws_exit_data: unmapped dynamic type"
       end select
    end subroutine check_ws_exit_data
 

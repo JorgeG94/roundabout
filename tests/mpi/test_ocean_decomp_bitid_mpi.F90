@@ -2370,7 +2370,7 @@ contains
                'coriolis_scheme = "planetary"'//NL// &
                "[vcoord]"//NL// &
                'vcoord_type = "'//trim(str_merge("zstar     ", str_merge("eulerian_z", "sigma     ", label == "eulz_epbl_mle"), &
-                                             label == "diabatic_end"))//'"'//NL// &
+                                                 label == "diabatic_end"))//'"'//NL// &
                "[ocean.eos]"//NL// &
                'eos = "wright"'//NL// &
                "[ocean.topo]"//NL// &
@@ -2858,7 +2858,7 @@ contains
                'start_date = "2000-06-21"'//NL// &
                "[nonhydrostatic]"//NL// &
                "nz_layers = "//str_merge("10", "4 ", &
-                                     index(label, "bulk_flux_bl") == 1 .or. label == "fw_mass_thin")//NL// &
+                                         index(label, "bulk_flux_bl") == 1 .or. label == "fw_mass_thin")//NL// &
                "[ocean.bt]"//NL// &
                "auto_n_inner = true"//NL// &
                'split_scheme = "'//scheme//'"'//NL// &
@@ -2884,7 +2884,7 @@ contains
                "[ocean.forcing]"//NL// &
                "enable_components = true"//NL// &
                trim(str_merge('freshwater = "virtual"'//NL, repeat(" ", 23), &
-                          label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw"))// &
+                              label == "bulk_flux_fw" .or. label == "bulk_flux_ice_fw"))// &
                fw_mass_keys(label)// &
                "[ocean.bulk_flux]"//NL// &
                "enable = true"//NL// &
@@ -4747,7 +4747,7 @@ contains
          if (sum(glob) == 0) then
             write (*, '(3a,i0,2a)') "case ", tag, " write/resume: IDENTICAL (", &
                straight%n, " fields, ", str_merge("owned cells vs the one-rank reference)", &
-                                              "ghosts included                      )", present(ref))
+                                                  "ghosts included                      )", present(ref))
          else
             write (*, '(3a,i0,a,i0)') "FAIL ", tag, " write/resume: mismatches=", glob(1), &
                " leg_failures=", glob(2)
@@ -6215,7 +6215,7 @@ contains
                   "ny = 18"//NL// &
                   "nghost = 3"//NL// &
                   trim(str_merge("dx = 1.0"//NL//"dy = 1.0"//NL//repeat(" ", 8), "dx = 20000.0"//NL//"dy = 20000.0"//NL, &
-                             index(KNOBS(ik), '"spherical"') > 0))// &
+                                 index(KNOBS(ik), '"spherical"') > 0))// &
                   "[time]"//NL// &
                   "t_end = 86400.0"//NL// &
                   "dt_fixed = 900.0"//NL// &

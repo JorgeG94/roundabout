@@ -172,6 +172,8 @@ contains
       select type (this)
       type is (remap_geom_workspace_t)
          call workspace_enter_data_impl(this)
+      class default
+         error stop "workspace_enter_data: unmapped dynamic type"
       end select
    end subroutine workspace_enter_data
 
@@ -196,6 +198,8 @@ contains
       select type (this)
       type is (remap_geom_workspace_t)
          call workspace_exit_data_impl(this)
+      class default
+         error stop "workspace_exit_data: unmapped dynamic type"
       end select
    end subroutine workspace_exit_data
 

@@ -156,6 +156,8 @@ contains
       select type (this)
       type is (ocean_bbl_mixing_t)
          call ocean_bbl_mixing_enter_data_impl(this)
+      class default
+         error stop "ocean_bbl_mixing_enter_data: unmapped dynamic type"
       end select
    end subroutine ocean_bbl_mixing_enter_data
 
@@ -184,6 +186,8 @@ contains
       select type (this)
       type is (ocean_bbl_mixing_t)
          call ocean_bbl_mixing_exit_data_impl(this)
+      class default
+         error stop "ocean_bbl_mixing_exit_data: unmapped dynamic type"
       end select
    end subroutine ocean_bbl_mixing_exit_data
 
