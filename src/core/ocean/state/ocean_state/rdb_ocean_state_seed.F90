@@ -580,9 +580,9 @@ contains
 #endif
       end if
 
-      ! Cold-start temperature perturbation (ensemble builder): after every T write above, on
-      ! the host, before enter_data. Off (amp = 0) leaves T untouched.
-      if (cfg%ocean%ic%perturb_temp_amp > 0.0_wp) call seed_temp_perturbation(state, grid, cfg)
+      ! The cold-start temperature perturbation (`perturb_temp_amp`) is not applied here:
+      ! `engine_setup` applies it after the staged initial state, which would otherwise
+      ! overwrite it (`ocean_state_seed_temp_perturbation`).
 
       ! Pseudo-salt seed — MUST run after every write to salinity's initial
       ! condition above (analytical IC, the eady/geostrophic/baroclinic-jet
@@ -891,17 +891,22 @@ contains
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine seed_eady_ic
 
-   subroutine seed_temp_perturbation(state, grid, cfg)
+   module subroutine ocean_state_seed_temp_perturbation(state, grid, cfg)
       !! `T += perturb_temp_amp * (2u - 1)`, `u = eady_noise_unit(perturb_seed, i_glob, j_glob, k)`,
       !! on wet cells with a live layer (`h_layer > H_VANISHED`). Pure function of the global
       !! indices (x wrapped into 1..nx_global), so any tile layout gives the same field.
       !! Plain host loops: runs before `enter_data`, which maps the result.
+      !!
+      !! `engine_setup` calls it after `ocean_state_seed_from_cfg` AND the staged initial state
+      !! (`engine_apply_staged_ic`), so it perturbs whichever temperature the run starts from.
+      !! No-op when `perturb_temp_amp <= 0`.
       type(ocean_state_t), intent(inout) :: state
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
 
       integer :: i, j, k, ng, i_glob, j_glob, idx_T
 
+      if (.not. (cfg%ocean%ic%perturb_temp_amp > 0.0_wp)) return
       idx_T = state%multilayer%idx_temperature
       if (idx_T <= 0) return
       ng = grid%nghost
@@ -918,7 +923,7 @@ contains
             end do
          end do
       end do
-   end subroutine seed_temp_perturbation
+   end subroutine ocean_state_seed_temp_perturbation
 
    pure function eady_noise_unit(seed, i, j, k) result(u)
       !! Uniform deviate in (0, 1) as a pure function of (seed, i, j, k): the

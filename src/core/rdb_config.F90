@@ -3094,6 +3094,7 @@ module rdb_config
          !! `amp * r(i_global, j_global, k, perturb_seed)`, `r` in (-1, 1) a pure integer hash of
          !! the GLOBAL indices (identical on any decomposition and on CPU/GPU). `0` (default) =
          !! off, bit-identical. Builds ensemble members that differ only by round-off-sized noise.
+         !! Applied after the IC seed and any staged initial state (`stage_tracer`/`stage_h`).
       integer :: perturb_seed = 0
          !! Seed of the `perturb_temp_amp` hash (different seeds give independent fields).
       real(wp) :: ga_eta_amp = 1.0_wp

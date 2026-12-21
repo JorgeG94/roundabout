@@ -7,6 +7,8 @@
 !!   (A2) staged S seeds pseudo-salt bit for bit; staging pseudo-salt wins.
 !!   (A4) staged h then T: the concentration read back is the staged one within
 !!        a few ulp, whichever order the caller staged them in.
+!!   (A5) staged T with `perturb_temp_amp > 0`: the perturbation lands on the staged
+!!        field (within the amplitude of it, and not a no-op).
 !!   (F)  h <= 0 on a wet cell, an unknown tracer name and a wrong shape all fail
 !!        loud with their own status code.
 !!   (B)  nothing staged: `ocean_ic_apply_staged` is a no-op (state unchanged).
@@ -42,6 +44,7 @@ contains
                   new_unittest("staged_T_and_u_reach_the_sponge_reference", test_sponge_reference), &
                   new_unittest("staged_S_seeds_pseudo_salt_and_staging_it_wins", test_pseudo_salt), &
                   new_unittest("staged_h_then_T_gives_the_staged_concentration", test_h_then_t), &
+                  new_unittest("staged_T_is_perturbed_by_perturb_temp_amp", test_staged_t_perturbed), &
                   new_unittest("staged_ic_fails_loud", test_fail_loud) &
                   ]
    end subroutine collect_ocean_staged_ic_tests
@@ -311,6 +314,41 @@ contains
                  "unstaged S lost its concentration across a staged h")
       call engine_teardown(engine)
    end subroutine test_h_then_t
+
+   subroutine test_staged_t_perturbed(error)
+      !! `perturb_temp_amp` runs after the staged state: each interior T is within the amplitude
+      !! of the staged value, and the field moved (the perturbation is not overwritten).
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      real(wp), parameter :: AMP = 1.0e-2_wp
+      character(len=*), parameter :: NL = new_line("a")
+      real(wp) :: tc(NX, NY, NZ), d, d_max
+      integer :: ierr, it, i, j, k
+
+      tc = conc_field(8.0_wp, 0.1_wp, 0.03_wp, 1.7_wp)
+      call stage_tracer(engine, "temperature", tc)
+      call setup(engine, cfg, make_nml(.false.)//"[ocean.ic]"//NL// &
+                 "perturb_temp_amp = 1.0e-2"//NL//"perturb_seed = 7"//NL, ierr)
+      call check(error, ierr, OCEAN_STATUS_OK, "setup failed")
+      if (allocated(error)) return
+      it = engine%state%multilayer%idx_temperature
+      d_max = 0.0_wp
+      do k = 1, NZ
+         do j = 1, NY
+            do i = 1, NX
+               d = abs(engine%state%multilayer%tracers(it)%c(NG + i, NG + j, k) - tc(i, j, k))
+               d_max = max(d_max, d)
+            end do
+         end do
+      end do
+      call check(error, d_max <= AMP*(1.0_wp + 1.0e-12_wp), &
+                 "perturbed T is further than perturb_temp_amp from the staged T")
+      if (allocated(error)) return
+      call check(error, d_max > 0.5_wp*AMP, &
+                 "staged T overwrote the perturbation (T is the staged field)")
+      call engine_teardown(engine)
+   end subroutine test_staged_t_perturbed
 
    subroutine test_fail_loud(error)
       type(error_type), allocatable, intent(out) :: error
