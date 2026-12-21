@@ -429,7 +429,7 @@ Atmospheric surface-pressure loading / inverse barometer (PR-17).
 | `ice_load_balance_ic` | `true` |  | Cold start with ice_load: lower the initial sea surface under the ice by (rho_i*vice+rho_s*vsno)/rho_0 so the start is in balance with the load (never on a warm restart) |
 | `p_surf_const` | `0.0` |  | Uniform atmospheric surface pressure (Pa) seeded into p_surf_atm (uniform => provably inert) |
 | `ice_load_min_column` | `0.0` |  | [m] Grounded ice: the ice weight that would press a column's resting depth below this water thickness is carried by the seabed (the load in p_surf is capped at rho0*g*max(H_ref - value, 0)); 0 = no cap; requires ice_load when > 0 |
-| `rigid_ice` | `false` |  | Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): under a load heavier than rigid_ice_mass a dynamic surface pressure c*(eta_new - eta_old) damps the barotropic substeps; load mass = p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0) |
+| `rigid_ice` | `false` |  | Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): under a load heavier than rigid_ice_mass a dynamic surface pressure c*(eta_pred - eta) damps the barotropic substeps; load mass = p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0) |
 | `rigid_ice_mass` | `1000.0` |  | [kg/m2] Load mass above which the ice is rigid (MOM6 SEA_ICE_RIGID_MASS; OM3 sets 100); >= 0 |
 | `rigid_ice_kv` | `1.0e+9` |  | [m2/s] Ice viscosity of the rigidity (MOM6 KV_SEA_ICE); > 0 |
 | `rigid_ice_density` | `900.0` |  | [kg/m3] Ice density of the rigidity (MOM6 DENSITY_SEA_ICE); > 0 |
