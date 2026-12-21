@@ -362,12 +362,16 @@ contains
    subroutine ocean_meke_exit_data_impl(this)
       type(ocean_meke_t), intent(inout) :: this
       if (.not. this%is_init) return
+      ! One exit directive per enter directive: on ifx each also holds a reference on
+      ! `this`, and an unmatched one leaves it mapped over the next stack object.
       !$acc exit data delete(this%baro_hu, this%baro_hv)
       !$acc exit data delete(this%sn_u_ws, this%sn_v_ws)
       !$acc exit data delete(this%u_bbl2, this%ke_diss_ws)
-      !$acc exit data delete(this%mass_ws, this%rd_ws, this%f_centre)
+      !$acc exit data delete(this%mass_ws, this%rd_ws)
+      !$acc exit data delete(this%f_centre)
       !$acc exit data delete(this%uflux, this%vflux, this%del2)
-      !$acc exit data delete(this%bottom_fac2, this%barotr_fac2, this%src)
+      !$acc exit data delete(this%src)
+      !$acc exit data delete(this%bottom_fac2, this%barotr_fac2)
       !$acc exit data delete(this%i_mass, this%depth_tot)
       !$acc exit data delete(this%meke, this%kh_diff, this%le, this%ku)
    end subroutine ocean_meke_exit_data_impl
