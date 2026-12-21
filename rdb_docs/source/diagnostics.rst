@@ -92,6 +92,9 @@ It also includes every canonical field whose feature is switched on:
        enable_thermodynamics`` (default on)
    * - ``atm_tas`` … ``atm_cosz`` (ten fields)
      - ``[ocean.atm_forcing] enable`` (NetCDF build)
+   * - ``no3``, ``phy``, ``phyfe``, ``o2``, ``zoo``, ``zoofe``, ``det``,
+       ``detfe``, ``caco3``, ``dic``, ``alk``, ``fe``, ``pchl``
+     - ``[ocean.wombatlite] enable``
 
 Every other field in the catalogue is **opt-in**: it is written only if you
 name it in ``diags``. That covers the derived fields, the 2-D ``SST`` and
@@ -149,9 +152,11 @@ What happens to each entry:
   Derived fields default to ``instant``. Unless you give attributes, they use
   ``dt_out`` and ``vgrid``.
 * A canonical name whose feature is off is **not** registered. The run goes
-  ahead and logs a warning that names the switch to check.
-* A derived name whose prerequisite is off (the ice-shelf cavity fields) is a
-  **configure-time error**. A plane of missing values could otherwise end up
+  ahead and logs a warning that names the switch to check. The exception is
+  the 13 WOMBAT-lite tracers: naming one with ``[ocean.wombatlite] enable``
+  off is refused at configure.
+* A derived name whose prerequisite is off (the ice-shelf cavity fields, the
+  WOMBAT-lite fields) is a **configure-time error**. A plane of missing values could otherwise end up
   in a figure looking like a real result.
 * An unknown name, or an unknown attribute, stops the run at configure time.
   The error lists the valid names.
@@ -562,6 +567,105 @@ are the prescribed forcing fields copied through as they are, all 2-D.
      - 1
      - Cosine of the solar zenith angle. It stays 0 under
        ``sw_interp = "linear"``, which never computes it.
+
+Biogeochemistry (WOMBAT-lite)
+-----------------------------
+
+With ``[ocean.wombatlite] enable`` the 13 tracers (``no3 phy phyfe o2 zoo
+zoofe det detfe caco3 dic alk fe pchl``, mol kg-1, layer) are canonical: they
+are written by default, and naming one in ``diags`` sets its time operation,
+cadence or grid (``no3:mean dic:z``) or drops it (``:off``).
+
+The 32 further fields of ACCESS-OM3's WOMBAT-lite diagnostic table are
+**opt-in**, under OM3's names and units: each is registered only when ``diags``
+names it, and only when the part of ``[ocean.wombatlite]`` that computes it is
+on; otherwise the name is refused at configure. Rates are per kg of seawater and
+per second, as positive magnitudes of the budget terms.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 16 10 40
+
+   * - Names
+     - Units
+     - Shape
+     - Requires
+   * - ``npp3d``, ``zsp3d``, ``phygrow``, ``phymorl``, ``phymorq``,
+       ``pchl_mu``, ``phy_dfeupt``, ``zoograzphy``, ``zoograzdet``,
+       ``detremi``, ``fesources``, ``fesinks``
+     - mol kg-1 s-1
+     - layer
+     - ``sources``
+   * - ``phy_mu``
+     - s-1
+     - layer
+     - ``sources``
+   * - ``phy_lpar``, ``phy_lnit``, ``phy_lfer``, ``pic2poc``, ``omega_cal``,
+       ``omega_ara``
+     - 1
+     - layer
+     - ``sources``
+   * - ``zooeps``
+     - m6 mmol-2 s-1
+     - layer
+     - ``sources``
+   * - ``htotal``
+     - mol kg-1
+     - layer
+     - ``sources``
+   * - ``radbio``
+     - W m-2
+     - layer
+     - ``sources``
+   * - ``zeuphot``
+     - m
+     - 2-D
+     - ``sources``
+   * - ``det_vmove``, ``caco3_vmove``
+     - m s-1
+     - layer
+     - ``sinking``
+   * - ``det_sediment``, ``detfe_sediment``, ``caco3_sediment``
+     - mol m-2
+     - 2-D
+     - ``sinking``
+   * - ``pco2``
+     - uatm
+     - 2-D
+     - ``gas_exchange``
+   * - ``dic_stf``, ``o2_stf``
+     - mol m-2 s-1
+     - 2-D
+     - ``gas_exchange``
+   * - ``dic_csurf``
+     - mol kg-1
+     - 2-D
+     - ``gas_exchange``
+
+The meaning of each field is in the table of ``docs/REFERENCE.md`` ("WOMBAT-lite
+diagnostics"), and the names, units and long names come from one catalogue,
+``src/bgc/rdb_wombatlite_diags.F90``. Points to keep in mind:
+
+* ``npp3d``, ``zsp3d``, ``fesources`` and ``fesinks`` are the mean rate over the
+  source call; every other rate is the last ecosystem sub-step's value, as OM3
+  sends it. ``htotal``, ``omega_*``, ``radbio`` and ``zeuphot`` are those of the
+  start-of-call light and carbonate solve.
+* ``dic_stf`` is OM3's ``stf``: the air-sea CO2 flux plus the runoff load and the
+  virtual flux when those are on. Fluxes are positive into the ocean and sinking
+  speeds positive downward.
+* With no process rate requested the ecosystem step runs a separately compiled
+  plain kernel and allocates no rate slab, so the diagnostics cost nothing; the
+  model state is bitwise the same either way.
+* The work fields behind these diagnostics are not restart state. With
+  ``dt_therm_ratio > 1``, a ``:mean`` window that contains the first thermo
+  interval after a cold start or a restart averages zeros for the steps before
+  the first source call.
+* A layer or column with no water reads NaN.
+* The files are Roundabout's own: per rank, layers bottom-up, with no ``zl`` or
+  ``e`` coordinate. An OM3 evaluation script needs a merge, a flip of the
+  vertical axis and a rename first.
+
+The physics behind each field is on :doc:`biogeochemistry`.
 
 Derived: ocean state and dynamics
 ---------------------------------

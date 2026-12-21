@@ -1047,7 +1047,7 @@ contains
 
    module subroutine register_ocean_wombatlite(cfg, schema)
       !! `[ocean.wombatlite]`: the WOMBAT-lite tracer package, its source step, the sinking, sediment and burial,
-      !! and the air-sea gas exchange.
+      !! the air-sea gas exchange, the runoff loads and virtual fluxes, the CO2 series and the dust iron.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g

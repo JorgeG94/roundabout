@@ -38,6 +38,26 @@ them.
   C-grid elastic-viscous-plastic rheology and the ice-ocean coupling.
 
 
+WOMBAT-lite and mocsy
+=====================
+
+The ocean biogeochemistry (:doc:`biogeochemistry`) is adapted from
+WOMBAT-lite, the World Ocean Model of Biogeochemistry And Trophic-dynamics in
+its lite form, developed by Pearse Buchanan, Richard Matear and Matthew
+Chamberlain (CSIRO) and described in Buchanan et al. (2025). The code it is
+adapted from is ``generic_tracers/generic_WOMBATlite.F90`` of ACCESS-NRI's
+`GFDL-generic-tracers <https://github.com/ACCESS-NRI/GFDL-generic-tracers>`_
+repository at commit ``4d926d1``. The ecosystem model, its parameter values and
+its numerics are the WOMBAT-lite developers' work; Roundabout's own work is the
+port, and any errors introduced by it are Roundabout's.
+
+The seawater carbonate chemistry is ported from
+`mocsy <https://github.com/jamesorr/mocsy>`_ (Orr and Epitalon 2015) by James
+Orr, reduced to the option set ACCESS-OM3 uses. The pH solver is not ported
+from mocsy: it is an independent implementation from Dickson (1981), Dickson et
+al. (2007) and Munhoven (2013).
+
+
 The physics oracle
 ==================
 
@@ -70,6 +90,22 @@ are not responsible for it. Publications that use the CICE-derived ice are
 asked by the CICE Consortium Distribution Policy to acknowledge it; the
 suggested text is in ``docs/howto/ported_file_header.md``.
 
+Code adapted from WOMBAT-lite is used under the Creative Commons Attribution
+4.0 International licence (CC BY 4.0), the licence declared by the
+GFDL-generic-tracers repository at the commit adapted. The attribution, the
+source and the statement of changes are in
+``LICENSES/CC-BY-4.0-WOMBAT-lite.txt`` and repeated in ``NOTICE``. Code ported
+from mocsy is used under the MIT License, Copyright (c) 2014 jamesorr; the
+licence text is kept in the header of ``src/bgc/rdb_wombatlite_carbonate.F90``
+and in ``LICENSES/MIT-mocsy.txt``. Their use here does not mean that CSIRO,
+ACCESS-NRI or the WOMBAT-lite or mocsy authors endorse Roundabout.
+
+The three-band chlorophyll attenuation table
+(``src/bgc/rdb_wombatlite_chl_table.F90``) is copied from the WOMBAT-lite code,
+which cites no source for it. It is very likely the NEMO/PISCES table
+(Lengaigne et al. 2007; NEMO is CeCILL-licensed), but that is unverified, and
+whether it may be carried here is an open question recorded in ``NOTICE``.
+
 
 References
 ==========
@@ -88,11 +124,17 @@ that use them.
   Model Dev.* 9, 2471-2497, doi:10.5194/gmd-9-2471-2016. (ISOMIP+.)
 * Beckmann, A. and Haidvogel, D. B. (1993): *J. Phys. Oceanogr.* 23,
   1736-1753. (Sigma-coordinate slope criterion.)
+* Buchanan et al. (2025): WOMBAT-lite model description. (Ocean
+  biogeochemistry; the docstrings and ``LICENSES/CC-BY-4.0-WOMBAT-lite.txt``
+  give no further bibliographic detail.)
 * Burchard, H. et al. (2022): *Ocean Modelling* 179, 102119. (Ice-shelf
   cavity fluxes.)
 * Chelton, D. B., deSzoeke, R. A., Schlax, M. G., El Naggar, K. and
   Siwertz, N. (1998): *J. Phys. Oceanogr.* 28, 433-460. (Deformation
   radius.)
+* Dickson (1981): *Mar. Chem.* 10, 309-316. (Total alkalinity.)
+* Dickson et al. (2007): PICES Special Publication 3, chapter 2. (Total
+  alkalinity.)
 * Eady, E. T. (1949): *Tellus* 1, 33-52. (Baroclinic growth rate.)
 * Gill, A. E. (1982): *Atmosphere-Ocean Dynamics*.
 * Hallberg, R. (2013): *Ocean Modelling* 72, 92-103. (Resolution-aware
@@ -100,6 +142,9 @@ that use them.
 * Hallberg, R. and Adcroft, A. (2014): "An order-invariant real-to-integer
   conversion sum." *Parallel Computing* 40(5-6),
   doi:10.1016/j.parco.2014.04.007. (Reproducing sums.)
+* Hamilton et al. (2020): *Global Biogeochem. Cycles* 34,
+  e2019GB006448. (Monthly soluble-iron deposition from dust and other
+  aerosols.)
 * Haney, R. L. (1991): *J. Phys. Oceanogr.* 21, 610-619. (Hydrostatic
   consistency.)
 * Holland, D. M. and Jenkins, A. (1999): *J. Phys. Oceanogr.* 29,
@@ -112,7 +157,12 @@ that use them.
 * McPhee, M. G., Maykut, G. A. and Morison, J. H. (1987): "Dynamics and
   thermodynamics of the ice/upper ocean system in the marginal ice zone of the
   Greenland Sea." *J. Geophys. Res.* 92(C7), 7017-7031.
+* Millero (2010): *Mar. Freshw. Res.* 61, 139-142. (Carbonic-acid
+  dissociation constants K1, K2.)
+* Munhoven (2013): *Geosci. Model Dev.* 6, 1367-1388. (pH solver class.)
 * Murray, R. J. (1996): *J. Comput. Phys.* 126, 251-273. (Tripolar grid.)
+* Orr and Epitalon (2015): *Geosci. Model Dev.* 8, 485-499.
+  (mocsy, the carbonate chemistry.)
 * Reichl, B. G. and Hallberg, R. (2018): *Ocean Modelling* 132. (ePBL.)
 * Roquet, F., Madec, G., McDougall, T. J. and Barker, P. M. (2015):
   "Accurate polynomial expressions for the density and specific volume of
@@ -149,3 +199,15 @@ Laurent (2001); Large et al. (1994); Leith (1968); Lipscomb (2001); Losch
 (1982); Reichl & Li (2019); Sadourny (1975); Shao (2016); Smagorinsky
 (1963); St Laurent et al. (2002); Vreugdenhil & Taylor (2019); White &
 Adcroft (2008); Winton (2000); Wright (1997).
+
+The ocean biogeochemistry (``src/bgc/``) cites Aumont et al. (2015); Baird et
+al. (2020); Bohlen et al. (2012); Bryden (1973); Burchard et al. (2003); Cael
+et al. (2021); CODATA (2006); Dale et al. (2015); Dickson (1990); Dickson &
+Goyet (1994); Dickson & Riley (1979); Dunne et al. (2007); Dutkiewicz et al.
+(2015); Fofonoff & Millard (1983); Garcia & Gordon (1992); Geider et al.
+(1997); Gentleman et al. (2003); Kwon et al. (2024); Lee et al. (2010);
+Lehmann & Bach (2025); Lengaigne et al. (2007); Liu & Millero (2002); Manizza
+et al. (2005); Millero (1995); Mucci (1983); Najjar & Orr (1999); Patankar
+(1980); Paulmier et al. (2009); Riley & Tongudai (1967); Saunders (1981);
+Soja-Wozniak et al. (2019); Tagliabue et al. (2023); UNESCO (1983); Wanninkhof
+(1992, 2014); Weiss (1974); Wickman et al. (2024); Yao & Millero (1995).

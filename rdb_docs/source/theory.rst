@@ -345,6 +345,8 @@ Stating the omissions is as useful as stating the equations:
   :math:`Q_\theta` must be supplied as stress and flux on the model grid;
   the model does not convert from :math:`(U_{10}, T_{\mathrm{air}},
   q_{\mathrm{air}}, \mathrm{SST}, \mathrm{SLP})`.
-* **No biogeochemistry or sediment.** The tracer registry will carry
-  passive tracers, but no source terms beyond the surface/bottom flux set
-  are provided.
+* **Biogeochemistry is an add-on, not part of these equations.** The
+  optional WOMBAT-lite package (:doc:`biogeochemistry`) adds 13 tracers with
+  source terms, a sediment and air-sea gas exchange; with it off, the tracer
+  registry carries passive tracers with no source terms beyond the
+  surface/bottom flux set.
