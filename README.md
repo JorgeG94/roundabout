@@ -91,7 +91,7 @@ against. Deliberate divergences are documented in
 [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md).
 
 **Licensing.** MOM6 and SIS2 are licensed under the Apache License 2.0. The
-code ported/adapted from them is used and modified under that licence: see
+code adapted from them is used and modified under that licence: see
 [`NOTICE`](NOTICE) and [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 Code ported from CICE/Icepack (CICE Consortium) is used and modified under the
 BSD-3-Clause license: see [`NOTICE`](NOTICE) and
