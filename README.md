@@ -32,16 +32,16 @@ author had and pays for. The baseline design is the author's: the
 architecture, the API, the memory model and the parallelism model, all
 designed by Jorge Luis Gálvez Vallejo.
 
-Roundabout makes no claim to be a novel implementation of a general
-circulation model. It is an LLM-driven, human-supervised experiment in
-taking a general circulation model to GPUs.
+Roundabout makes no claim to novel numerical methods. It is a GPU-native
+general circulation model designed from scratch, and an LLM-driven,
+human-supervised experiment in building one.
 
 Basically:
 
-> I (Jorge) acknowledge that no work here is claiming to be novel. It is a
-> GPU migration endeavor, with four aims:
+> I (Jorge) acknowledge that the numerical methods here are not claimed to be
+> novel. It is a GPU ocean model designed from scratch, with four aims:
 >
-> - to explore the role of agents in GPU porting;
+> - to explore the role of agents in writing GPU code;
 > - to show Fortran as a viable, modern language for GPU-accelerated,
 >   portable scientific code;
 > - to provide example codebases in modern Fortran for LFortran compiler
@@ -71,8 +71,9 @@ solver, continuity-PPM, the finite-volume pressure gradient, ALE remapping,
 and the vertical and lateral closures. The sea-ice component follows
 [SIS2](https://github.com/NOAA-GFDL/SIS2): thermodynamics, the
 ice-thickness distribution, category transport, the C-grid EVP rheology and
-the ice-ocean coupling. Roundabout's own work is the port: rewriting those
-methods around `do concurrent` and OpenACC so the same source runs on GPUs
+the ice-ocean coupling. Roundabout's own work is the GPU-native
+design: an architecture built from scratch around `do concurrent` and
+OpenACC, with those methods adapted to it, so the same source runs on GPUs
 and CPUs. Full credit for the numerics goes to the MOM6 and SIS2 developers.
 
 Roundabout is a hobby project, written for fun and as the author's
@@ -105,13 +106,13 @@ module docstrings cite the paper behind each algorithm.
 Since this is a from scratch effort, all parallelism is done through `do concurrent` and
 OpenACC is used for data mapping and movement. A script that translates all OpenACC to
 OpenMP is included for portability to AMD and Intel GPUs. The only OpenACC directives in
-addition to data movement are `asyc` constructs for the barotropic solver to minimize the
+addition to data movement are `async` constructs for the barotropic solver to minimize the
 launch overhead, and `atomic` constructs in an algorithmic innovation to the kappa shear
 parametrisation for better performance.
 
 Because `atomics` are allowed inside `pure` constructs in OpenACC but not under OpenMP
 this optimization is not yet enabled on AMD and Intel GPUs. Additionally, as of Dec. 2026
-the `no wait` OpenMP construct that mirrors `async` has bugs and is not reliable for production
+the `nowait` OpenMP construct that mirrors `async` has bugs and is not reliable for production
 to reduce launch overhead in the barotropic solver.
 
 No vendor-specific extensions — the same source compiles with NVHPC (GPU + multicore), gfortran, and ifx.
