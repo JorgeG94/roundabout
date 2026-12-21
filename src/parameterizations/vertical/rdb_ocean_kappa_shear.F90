@@ -2156,11 +2156,11 @@ contains
       !! ramp + active-range tracking) until the Picard increment converges.  Scratch arrays are
       !! supplied by the caller to avoid double-allocating per-thread stack.
       !!
-      !! `use_window` (`active_window`) sweeps only the ACTIVE PATCHES: runs of interfaces with a
-      !! source or a live seed, widened by `margin`, merged where they touch, each solved to
-      !! convergence on its own (kappa = 0 and TKE floor just outside; a window whose end still
-      !! carries kappa grows by `margin`).  Outside: kappa = 0, `k_q_io` = 0, TKE = `tke_min`.
-      !! Not bitwise the full sweep.  `n_it` gains the LARGEST per-window count.
+      !! `use_window` (`active_window`): only the ACTIVE PATCHES (runs of interfaces with a source
+      !! or a live seed, widened by `margin`), each solved on its own with kappa = 0, `k_q_io` = 0
+      !! and TKE = `tke_min` outside; a window grows by `margin` while its end carries kappa, and
+      !! two that grow into each other are merged and re-solved.  Not bitwise the full sweep.
+      !! `n_it` gains the largest first-pass window count plus every merged re-solve's count.
       !$acc routine seq
       integer, intent(in) :: nz, max_inner_it, margin
       logical, intent(in) :: use_window
@@ -2182,7 +2182,7 @@ contains
       real(wp), intent(inout) :: dk_sc(KS_LD, nz + 1), ck_sc(KS_LD, nz + 1), ild2_sc(KS_LD, nz + 1)
 
       integer :: k, kk, ks_src, ke_src, nwin, iw, r0, r1, wa, wb, it0, it_max, lim_lo, lim_hi, tail_hi
-      integer :: ks_w, ke_w
+      integer :: ks_w, ke_w, it_merge
       integer :: win_a(KS_MAXWIN), win_b(KS_MAXWIN)
       logical :: in_run, on
 
@@ -2326,7 +2326,63 @@ contains
          win_a(iw) = wa
          win_b(iw) = wb
       end do
-      n_it = n_it + it_max
+
+      ! Windows that grew into each other: growth stops one interface short of the neighbour
+      ! (`lim_lo`/`lim_hi` above), so when kappa still reaches the end facing it the patch is
+      ! connected and the kappa = 0 interface between them is an artefact.  Merge the first
+      ! such pair and re-solve the union from the current state (the gap interface starts at
+      ! kappa = 0 and the TKE floor, like a grown margin); repeat until no pair touches.  Each
+      ! merge removes a window, so this ends.
+      it_merge = 0
+      do while (nwin > 1)
+         iw = 0
+         do k = 1, nwin - 1
+            if (win_a(k + 1) <= win_b(k) + 2 .and. &
+                (kappa_o(1, win_b(k)) > 0.0_wp .or. kappa_o(1, win_a(k + 1)) > 0.0_wp)) then
+               iw = k
+               exit
+            end if
+         end do
+         if (iw == 0) exit
+         win_b(iw) = win_b(iw + 1)
+         do k = iw + 1, nwin - 1
+            win_a(k) = win_a(k + 1)
+            win_b(k) = win_b(k + 1)
+         end do
+         nwin = nwin - 1
+         wa = win_a(iw)
+         wb = win_b(iw)
+         do kk = wa, min(wb + 1, nz)
+            tkedec_sc(1, kk) = sqrt(c_n2*n2_in(1, kk) + c_s2*s2_in(1, kk))
+         end do
+         lim_lo = 2
+         if (iw > 1) lim_lo = win_b(iw - 1) + 2
+         lim_hi = nz
+         tail_hi = nz + 1
+         if (iw < nwin) then
+            lim_hi = win_a(iw + 1) - 2
+            tail_hi = win_a(iw + 1) - 1
+         end if
+         ks_w = nz + 2
+         ke_w = 0
+         do kk = wa, wb
+            if (ksrc_sc(1, kk) > 0.0_wp) then
+               if (ks_w > kk) ks_w = kk
+               ke_w = kk
+            end if
+         end do
+         call ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_w, ke_w, margin, &
+                               1.0_wp/real(nwin, wp), &
+                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
+                               max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
+                               tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
+                               dk_sc, ck_sc, ild2_sc, it0, act)
+         it_merge = it_merge + it0
+         win_a(iw) = wa
+         win_b(iw) = wb
+      end do
+      n_it = n_it + it_max + it_merge
 
       ! The caller reads 1/L_d^2 on every interface (adaptive-dt source bands): fill the
       ! interfaces outside the windows from the same formula at the rest TKE.
