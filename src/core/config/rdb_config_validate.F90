@@ -30,7 +30,8 @@ contains
                                        lateral_closure_is_implemented, &
                                        lateral_closure_conflicts_smag_ah, &
                                        has_biharmonic_backstop, &
-                                       leith_biharm_is_inert, LMIX_LEITH_BIHARM
+                                       leith_biharm_is_inert, LMIX_LEITH_BIHARM, &
+                                       harmonic_face_visc_active
       use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
       use rdb_vcoord, only: parse_vcoord_type, vcoord_h_min_is_coherent, &
                             parse_z_fixed_profile, z_fixed_nominal_dz, &
@@ -1091,6 +1092,34 @@ contains
                               "either flow-aware case) — the negative harmonic "// &
                               "backscatter is unstable without one")
             has_error = .true.
+         end if
+         ! `ku_visc_coeff` is MOM6's MEKE_VISCOSITY_COEFF_KU with MOM6's sign, but only its
+         ! positive (added-viscosity) half: a negative value would subtract viscosity with
+         ! `backscatter` off, bypassing the backstop guard above.  Backscatter goes through
+         ! `backscatter = true` with `backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU`.
+         if (cfg%ocean%meke%ku_visc_coeff < 0.0_wp) then
+            call logger%error("[ocean.meke] ku_visc_coeff must be >= 0 (MOM6 "// &
+                              "MEKE_VISCOSITY_COEFF_KU < 0 is backscatter: set backscatter=true "// &
+                              "with backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU)")
+            has_error = .true.
+         end if
+         ! Both MEKE viscosities are filled by `meke_step` and edit the per-face harmonic
+         ! viscosity, so each is silently inert without MEKE or without a face-viscosity path.
+         if (cfg%ocean%meke%backscatter .or. cfg%ocean%meke%ku_visc_coeff > 0.0_wp) then
+            if (.not. cfg%ocean%meke%enable) then
+               call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 require "// &
+                                 "[ocean.meke] enable=true (meke_step fills their viscosity)")
+               has_error = .true.
+            end if
+            if (.not. harmonic_face_visc_active(lateral_closure_code, &
+                                                cfg%ocean%hvisc%kh_vel_scale_live, &
+                                                cfg%ocean%hvisc%kh_sin_lat)) then
+               call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 edit the "// &
+                                 "per-face harmonic viscosity, which the Laplacian reads only "// &
+                                 "with [ocean.hvisc] lateral_closure='leith' or 'smagorinsky', "// &
+                                 "kh_vel_scale_live > 0 or kh_sin_lat > 0")
+               has_error = .true.
+            end if
          end if
 
          ! ---- PR-6 fail-loud dispatch pack ----

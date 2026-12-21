@@ -7,7 +7,7 @@
 !!
 !!  1. ku_closure_form   — backscatter on ⇒ ku = coeff*sqrt(2*E)*Lmix > 0
 !!                         (hand-checked against the grid length scale);
-!!                         off ⇒ ku == 0 exactly (inert).
+!!                         off ⇒ ku == 0; MOM6-sign `ku_visc_coeff` ⇒ ku < 0.
 !!  2. apply_subtracts   — a small ku is subtracted exactly from ah_face
 !!                         (net = A - ku) on interior faces; wall faces and
 !!                         off-state leave ah_face bit-identical.
@@ -91,12 +91,14 @@ contains
    end subroutine setup_gm
 
    !! Run `meke_step` once with a fixed eddy-energy IC, grid-length-only
-   !! mixing length, and the backscatter knobs as given; return the
-   !! cell-centred `ku` + the mixing length `le` + the structure factor.
-   subroutine run_ku_closure(backscatter, coeff, ke_ic, ku_out, le_out, gt2_out)
+   !! mixing length, and the backscatter knobs (plus the MOM6-sign
+   !! `ku_visc_coeff`, 0 when absent) as given; return the cell-centred
+   !! `ku` + the mixing length `le` + the structure factor.
+   subroutine run_ku_closure(backscatter, coeff, ke_ic, ku_out, le_out, gt2_out, ku_visc)
       logical, intent(in) :: backscatter
       real(wp), intent(in) :: coeff, ke_ic
       real(wp), intent(out) :: ku_out, le_out, gt2_out
+      real(wp), intent(in), optional :: ku_visc
       type(hgrid_t) :: grid
       type(multilayer_state_t) :: ms
       type(ocean_metrics_t) :: metrics
@@ -123,6 +125,7 @@ contains
       meke%alpha_grid = 1.0_wp     ! mixing length = grid scale only
       meke%backscatter = backscatter
       meke%visc_coeff_ku = coeff
+      if (present(ku_visc)) meke%ku_visc_coeff = ku_visc
       meke%meke = ke_ic
       call map_in(ms, gm, meke)
       call meke_step(grid, metrics, meke, gm, ms=ms, dt=DT)
@@ -167,7 +170,7 @@ contains
    subroutine test_ku_closure_form(error)
       type(error_type), allocatable, intent(out) :: error
       real(wp) :: ku_on, ku_off, le_on, gt2_on, ku_expect, ueddy
-      real(wp), parameter :: COEFF = 0.15_wp, KE = 0.04_wp
+      real(wp), parameter :: COEFF = 0.15_wp, KE = 0.04_wp, KU_VISC = 1.0_wp
       checks: block
          call run_ku_closure(.true., COEFF, KE, ku_on, le_on, gt2_on)
          call run_ku_closure(.false., COEFF, KE, ku_off, le_on, gt2_on)
@@ -183,6 +186,19 @@ contains
          if (allocated(error)) exit checks
          call check(error, abs(ku_on - ku_expect) < 1.0e-12_wp*max(1.0_wp, abs(ku_expect)), &
                     "ku = coeff*sqrt(2*E)*Lmix to round-off")
+         if (allocated(error)) exit checks
+         ! MOM6-sign eddy viscosity alone (backscatter off): stored NEGATIVE, so the apply adds it.
+         call run_ku_closure(.false., COEFF, KE, ku_on, le_on, gt2_on, ku_visc=KU_VISC)
+         ku_expect = -KU_VISC*ueddy*le_on
+         call check(error, ku_on < 0.0_wp .and. &
+                    abs(ku_on - ku_expect) < 1.0e-12_wp*max(1.0_wp, abs(ku_expect)), &
+                    "ku_visc_coeff alone ⇒ ku = -ku_visc_coeff*sqrt(2*E)*Lmix (backscatter coeff ignored)")
+         if (allocated(error)) exit checks
+         ! Both on: the net coefficient is visc_coeff_ku - ku_visc_coeff.
+         call run_ku_closure(.true., COEFF, KE, ku_on, le_on, gt2_on, ku_visc=KU_VISC)
+         ku_expect = (COEFF - KU_VISC)*ueddy*le_on
+         call check(error, abs(ku_on - ku_expect) < 1.0e-12_wp*max(1.0_wp, abs(ku_expect)), &
+                    "backscatter + ku_visc_coeff ⇒ ku = (visc_coeff_ku - ku_visc_coeff)*sqrt(2*E)*Lmix")
       end block checks
    end subroutine test_ku_closure_form
 
@@ -361,12 +377,14 @@ contains
          ! (b) huge: capped at the stability bound.
          meke%ku = -KU_HUGE
          call apply_once(A0)
-         call check(error, abs(ahx(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max, &
+         call check(error, abs(ahx(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max .and. &
+                    abs(ahy(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max, &
                     "a huge added viscosity is capped at the forward-Euler bound")
          if (allocated(error)) exit checks
          ! (c) a resolved value already above the bound is never reduced.
          call apply_once(2.0_wp*a_max)
-         call check(error, abs(ahx(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max, &
+         call check(error, abs(ahx(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max .and. &
+                    abs(ahy(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max, &
                     "the cap never lowers the resolved viscosity")
       end block checks
       if (allocated(ahx)) deallocate (ahx, ahy)

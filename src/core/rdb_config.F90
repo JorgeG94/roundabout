@@ -2315,7 +2315,9 @@ module rdb_config
       real(wp) :: ku_visc_coeff = 0.0_wp
          !! MOM6 `MEKE_VISCOSITY_COEFF_KU` with MOM6's sign: `coeff·sqrt(2·E)·Lmix`
          !! is ADDED to the harmonic viscosity (capped at the explicit stability
-         !! bound).  Needs `enable`.  0 (default) ⇒ inert.
+         !! bound).  Needs `enable` and a per-face harmonic viscosity (`leith` /
+         !! `smagorinsky`, `kh_vel_scale_live` or `kh_sin_lat`); refused when
+         !! negative (MOM6 backscatter is `backscatter`).  0 (default) ⇒ inert.
       real(wp) :: khmeke_fac = 0.0_wp
          !! Factor relating meke%kh to MEKE's own lateral diffusivity (nondim).
       real(wp) :: advection_factor = 0.0_wp

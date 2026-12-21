@@ -1497,10 +1497,10 @@ A t = 2 covering array puts every PAIR of axis values in at least one cell.
 seeded (`SEED`, so the cell list is stable across runs and machines),
 deterministic, and constraint-aware — it never emits a row containing a
 forbidden tuple, and it re-seats any pair a higher-arity constraint knocked
-out of a row. Unconstrained, the 16 axes give **89 cells** (the floor is
-11 x 8 = 88).
+out of a row. Unconstrained, the 16 axes give **100 cells** (the floor is
+11 x 9 = 99).
 
-The axes (v1, 72 values):
+The axes (v1, 73 values):
 
 | axis | n | values |
 |---|---|---|
@@ -1509,7 +1509,7 @@ The axes (v1, 72 values):
 | `vmix_bl` | 3 | kpp (PP81 + KPP), epbl, pp81 |
 | `vmix_extra` | 6 | none, kappa_shear, kappa_shear_vertex, tidal, conv, ddiff |
 | `vmix_bg` | 3 | scalar, bryan_lewis, henyey |
-| `lateral` | 8 | const_nu_h, smagorinsky (KH + AH), leith, leith_biharm, nu_4, stress_tensor, kh_aniso, meke_backscatter |
+| `lateral` | 9 | const_nu_h, smagorinsky (KH + AH), leith, leith_biharm, nu_4, stress_tensor, kh_aniso, meke_backscatter, meke_ku_visc |
 | `eddy` | 7 | none, gm, gm_meke, redi, gm_redi_meke, gm_varmix_resscaled, mle |
 | `tracers` | 3 | ts, ideal_age, pseudo_salt |
 | `pgf` | 4 | mont, fv_mom6, fv_mom6_plm, fv_mom6_ppm |
@@ -1522,7 +1522,8 @@ The axes (v1, 72 values):
 | `forcing` | 2 | cool, warm_sw |
 
 A value that needs a prerequisite carries it (`meke_backscatter` brings GM +
-MEKE + a non-zero biharmonic backstop; `visc_rem` brings the implicit drag
+MEKE + a non-zero biharmonic backstop, `meke_ku_visc` GM + MEKE + the
+Smagorinsky KH it adds to; `visc_rem` brings the implicit drag
 fold and bed-only drag); the shared blocks are spelled once, so overlays merge
 without conflict. The one structural clash (`geometry=tripolar` IS a grid, so
 it cannot meet `grid=spherical`) is excluded by `builder_conflicts()`, a

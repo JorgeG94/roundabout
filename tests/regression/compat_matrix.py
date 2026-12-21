@@ -377,6 +377,10 @@ AXES = [
         ("meke_backscatter", _merge(_SMAG, _SLOPES, _GM, _MEKE, {
             "ocean_meke_nml": {"backscatter": True, "backscatter_visc_coeff_ku": 1.0,
                                "alpha_deform": 1.0, "alpha_grid": 1.0}})),
+        # MOM6-sign MEKE eddy viscosity (OM3 MEKE_VISCOSITY_COEFF_KU = 1.0): adds to the
+        # per-face harmonic viscosity, so it rides with the Smagorinsky KH that fills it.
+        ("meke_ku_visc", _merge(_SMAG, _SLOPES, _GM, _MEKE, {
+            "ocean_meke_nml": {"ku_visc_coeff": 1.0, "alpha_deform": 1.0, "alpha_grid": 1.0}})),
     ]),
     ("eddy", [
         ("none", {}),

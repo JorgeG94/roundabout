@@ -33,6 +33,7 @@ module rdb_ocean_lateral_mix
    public :: lateral_closure_conflicts_smag_ah
    public :: leith_biharm_is_inert
    public :: has_biharmonic_backstop
+   public :: harmonic_face_visc_active
    public :: LMIX_NONE, LMIX_LEITH, LMIX_SMAGORINSKY, LMIX_BIHARMONIC, LMIX_LEITH_BIHARM
    public :: LMIX_INVALID
 
@@ -1306,6 +1307,20 @@ contains
       logical :: inert
       inert = (code == LMIX_LEITH_BIHARM) .and. (c_leith_bi <= 0.0_wp)
    end function leith_biharm_is_inert
+
+   pure function harmonic_face_visc_active(code, kh_vel_scale_live, kh_sin_lat) result(active)
+      !! `.true.` iff the hvisc Laplacian reads the per-face `ah_face_*` (a harmonic closure or a
+      !! live harmonic floor fills it) rather than the scalar `nu_h`.  Anything that edits
+      !! `ah_face_*` (MEKE backscatter, `ku_visc_coeff`) is inert otherwise, so its configure guard
+      !! keys on this.  **Binding contract**: the `use_face_visc` gate of
+      !! `ocean_horizontal_viscosity_compute_tendencies` calls this.
+      integer, intent(in) :: code
+      real(wp), intent(in) :: kh_vel_scale_live
+      real(wp), intent(in) :: kh_sin_lat
+      logical :: active
+      active = code == LMIX_LEITH .or. code == LMIX_SMAGORINSKY .or. &
+               kh_vel_scale_live > 0.0_wp .or. kh_sin_lat > 0.0_wp
+   end function harmonic_face_visc_active
 
    pure function has_biharmonic_backstop(nu_4, smag_ah, smag_bi_const, code, &
                                          c_leith_bi, nu_4_bg) result(ok)

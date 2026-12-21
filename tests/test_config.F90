@@ -81,6 +81,7 @@ contains
                   new_unittest("deep_column_accepted", test_deep_column_accepted), &
                   new_unittest("pv_weno_nghost_gate_radius_plus_one", test_pv_weno_nghost_gate), &
                   new_unittest("implicit_drag_hbbl_needs_effective_glue", test_glue_hbbl_gate), &
+                  new_unittest("meke_ku_visc_guards", test_meke_ku_visc_guards), &
                   new_unittest("varmix_res_fn_power_must_be_positive", test_varmix_resfn_power), &
                   new_unittest("angstrom_floor_refused_with_windowed_advect", test_angstrom_window_gate), &
                   new_unittest("calendar_names_fit_and_validate", test_calendar_names), &
@@ -156,6 +157,34 @@ contains
       call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                  "glue with cd = 0 is turned off by setup: hbbl > 0 must be refused")
    end subroutine test_glue_hbbl_gate
+
+   subroutine test_meke_ku_visc_guards(error)
+      !! `[ocean.meke] ku_visc_coeff` (MOM6 `MEKE_VISCOSITY_COEFF_KU`) is accepted with MEKE on and
+      !! a per-face harmonic viscosity (`smagorinsky`, or a face floor under `lateral_closure =
+      !! 'none'`: OM3 uses `kh_sin_lat`, which needs a spherical grid, so this uses the live
+      !! floor).  Refused when negative (that would be unguarded backscatter), with MEKE off, and
+      !! with no face-viscosity path (it would be inert).
+      type(error_type), allocatable, intent(out) :: error
+      integer :: ierr
+      character(len=*), parameter :: SMAG = "lateral_closure = 'smagorinsky'"
+
+      ierr = validate_meke_ku("1.0", "true", SMAG)
+      call check(error, ierr == OCEAN_STATUS_OK, "ku_visc_coeff > 0 with MEKE + Smagorinsky must be accepted")
+      if (allocated(error)) return
+      ierr = validate_meke_ku("1.0", "true", "lateral_closure = 'none'"//NL//"kh_vel_scale_live = 0.01")
+      call check(error, ierr == OCEAN_STATUS_OK, &
+                 "ku_visc_coeff > 0 with only a live face floor (no closure) must be accepted")
+      if (allocated(error)) return
+      ierr = validate_meke_ku("-1.0", "true", SMAG)
+      call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "ku_visc_coeff < 0 must be refused")
+      if (allocated(error)) return
+      ierr = validate_meke_ku("1.0", "false", SMAG)
+      call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "ku_visc_coeff > 0 with MEKE off must be refused")
+      if (allocated(error)) return
+      ierr = validate_meke_ku("1.0", "true", "lateral_closure = 'none'")
+      call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
+                 "ku_visc_coeff > 0 with no per-face harmonic viscosity must be refused")
+   end subroutine test_meke_ku_visc_guards
 
    subroutine test_varmix_resfn_power(error)
       !! `kh_res_fn_power` is the integer resolution-function power p; p < 1 is
@@ -246,6 +275,24 @@ contains
       if (ierr /= OCEAN_STATUS_OK) return
       call validate_config(cfg, ierr=ierr)
    end function validate_glue
+
+   function validate_meke_ku(coeff, meke_on, hvisc) result(ierr)
+      !! `validate_config` status of a minimal GM input with `[ocean.meke] ku_visc_coeff = coeff`,
+      !! `enable = meke_on` and the given `[ocean.hvisc]` lines.
+      character(len=*), intent(in) :: coeff, meke_on, hvisc
+      integer :: ierr
+      type(config_t) :: cfg
+
+      ierr = -999
+      call read_config_from_toml_string( &
+         SIM_GRID// &
+         "[ocean.hvisc]"//NL//"nu_h = 200.0"//NL//hvisc//NL// &
+         "[ocean.slopes]"//NL//"enable = true"//NL// &
+         "[ocean.gm]"//NL//"enable = true"//NL//"khth = 500.0"//NL// &
+         "[ocean.meke]"//NL//"enable = "//meke_on//NL//"ku_visc_coeff = "//coeff//NL, cfg, ierr=ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call validate_config(cfg, ierr=ierr)
+   end function validate_meke_ku
 
    function validate_pv(nghost, scheme) result(ierr)
       !! `validate_config` status of a minimal ocean input on the Sadourny
