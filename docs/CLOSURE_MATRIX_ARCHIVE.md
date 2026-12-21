@@ -632,7 +632,8 @@ output on the hvisc slot).  Default off ⇒ bit-identical.
 
 MEKE harmonic backscatter (`[ocean.meke] backscatter`) closes the
 eddy-energy→momentum loop in the other direction: `meke_step` fills
-`Ku = backscatter_visc_coeff_ku·√(2·E)·Lmix` (MOM6 `MEKE_VISCOSITY_COEFF_KU`;
+`Ku = backscatter_visc_coeff_ku·√(2·E)·Lmix` (MINUS MOM6 `MEKE_VISCOSITY_COEFF_KU`, which MOM6
+adds to Kh, so its positive values are extra eddy viscosity: `ku_visc_coeff`;
 plain `√(2·E)` — no `γt²`, unlike kh; harmonic only in v1, vertical structure
 `BS_struct=1`), and `meke_backscatter_apply`
 subtracts a face-average of `Ku` from the resolved per-face harmonic viscosity

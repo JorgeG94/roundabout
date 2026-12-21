@@ -4732,7 +4732,8 @@ contains
          ! harmonic backscatter `ku` (CFL-floored) from the freshly-computed
          ! per-face resolved viscosity, so the hvisc Laplacian returns energy to
          ! the resolved flow.  Reads the prior thermo step's `ku` (one-step lag).
-         ! No-op unless `meke%backscatter`; needs the face fields (LMIX active).
+         ! With `meke%ku_visc_coeff` it ADDS MOM6's eddy viscosity instead.  No-op unless one
+         ! of the two is on; needs the face fields (LMIX active).
          if (present(meke) .and. present(lateral_mix)) then
             if (lateral_mix%is_init) then
                call meke_backscatter_apply(grid, metrics, meke, dt, &

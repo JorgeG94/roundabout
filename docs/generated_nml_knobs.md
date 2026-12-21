@@ -300,7 +300,8 @@ Prognostic mesoscale eddy kinetic energy (GM<->eddy loop).
 | `khth_fac` | `0.0` | nondim | Geom-mean kh -> VarMix KhTh factor (0 ⇒ inert) |
 | `khtr_fac` | `0.0` | nondim | Geom-mean kh -> VarMix KhTr factor (0 ⇒ inert) |
 | `backscatter` | `false` |  | Enable MEKE -> momentum harmonic backscatter (negative viscosity); default off ⇒ bit-identical |
-| `backscatter_visc_coeff_ku` | `0.0` | nondim | MEKE_VISCOSITY_COEFF_KU: harmonic backscatter efficiency Ku=coeff*sqrt(2*gt2*E)*Lmix (0 ⇒ inert) |
+| `backscatter_visc_coeff_ku` | `0.0` | nondim | Backscatter efficiency: coeff*sqrt(2*E)*Lmix SUBTRACTED from the harmonic viscosity (= minus MOM6 MEKE_VISCOSITY_COEFF_KU; 0 ⇒ inert) |
+| `ku_visc_coeff` | `0.0` | nondim | MOM6 MEKE_VISCOSITY_COEFF_KU, MOM6 sign: coeff*sqrt(2*E)*Lmix ADDED to the harmonic viscosity (0 ⇒ inert) |
 | `khmeke_fac` | `0.0` | nondim | meke%kh -> MEKE self-diffusivity factor |
 | `advection_factor` | `0.0` | nondim | Barotropic-transport advection scaling (0 ⇒ off) |
 | `cdrag` | `0.0025` | nondim | Bottom drag coefficient for MEKE |

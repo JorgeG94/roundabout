@@ -228,8 +228,13 @@ contains
                              "Enable MEKE -> momentum harmonic backscatter (negative viscosity); default off ⇒ bit-identical"))
       pr => cfg%ocean%meke%backscatter_visc_coeff_ku
       call g%add(nml_real("backscatter_visc_coeff_ku", pr, &
-                          "MEKE_VISCOSITY_COEFF_KU: harmonic backscatter efficiency Ku=coeff*sqrt(2*gt2*E)*Lmix (0 ⇒ inert)", &
+                          "Backscatter efficiency: coeff*sqrt(2*E)*Lmix SUBTRACTED from the harmonic viscosity "// &
+                          "(= minus MOM6 MEKE_VISCOSITY_COEFF_KU; 0 ⇒ inert)", &
                           units="nondim"))
+      pr => cfg%ocean%meke%ku_visc_coeff
+      call g%add(nml_real("ku_visc_coeff", pr, &
+                          "MOM6 MEKE_VISCOSITY_COEFF_KU, MOM6 sign: coeff*sqrt(2*E)*Lmix ADDED to the harmonic "// &
+                          "viscosity (0 ⇒ inert)", units="nondim"))
       pr => cfg%ocean%meke%khmeke_fac
       call g%add(nml_real("khmeke_fac", pr, "meke%kh -> MEKE self-diffusivity factor", units="nondim"))
       pr => cfg%ocean%meke%advection_factor

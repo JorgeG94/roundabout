@@ -20,9 +20,9 @@
 !!                         positive biharmonic backstop, mandatory at
 !!                         configure).
 !!  4. energy_return     — where ku > 0 the NET (resolved - ku) coefficient
-!!                         is strictly smaller than resolved-only, so the
-!!                         Laplacian removes LESS KE (resolved KE decays
-!!                         slower) — the energy-return direction.
+!!                         is smaller, so resolved KE decays slower.
+!!  5. ku_visc_adds      — MOM6-sign `ku_visc_coeff` (a NEGATIVE ku) adds
+!!                         viscosity, capped at the forward-Euler bound.
 module test_ocean_meke_backscatter
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp
@@ -51,6 +51,7 @@ contains
                   new_unittest("meke_bs_apply_subtracts", test_apply_subtracts), &
                   new_unittest("meke_bs_cfl_floor", test_cfl_floor), &
                   new_unittest("meke_bs_energy_return", test_energy_return), &
+                  new_unittest("meke_ku_visc_adds_and_caps", test_ku_visc_adds), &
                   new_unittest("meke_bs_requires_biharmonic_backstop", test_backstop_guard) &
                   ]
    end subroutine collect_ocean_meke_backscatter_tests
@@ -320,6 +321,72 @@ contains
       call meke%destroy()
       call destroy_cartesian_metrics(metrics)
    end subroutine test_cfl_floor
+
+   ! ------------------------------------------------------------------
+   ! Test 5: MOM6-sign eddy viscosity (`ku_visc_coeff`, MOM6 MEKE_VISCOSITY_COEFF_KU > 0).  The
+   ! closure stores it as a NEGATIVE `ku`, so the apply ADDS it: net = A + |ku| with backscatter
+   ! off; a huge one is capped at the forward-Euler bound +0.8*0.5/(dt*(idx²+idy²)), and a
+   ! resolved A already above that bound is left as it is (never reduced).
+   ! ------------------------------------------------------------------
+   subroutine test_ku_visc_adds(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(ocean_meke_t) :: meke
+      integer, parameter :: NX = 6, NY = 6, NZ = 1
+      real(wp), parameter :: DX = 2000.0_wp, DT = 1800.0_wp
+      real(wp), parameter :: A0 = 100.0_wp, KU = 50.0_wp, KU_HUGE = 1.0e9_wp
+      real(wp), allocatable :: ahx(:, :, :), ahy(:, :, :)
+      integer :: nxt, nyt, ii, jj
+      real(wp) :: a_max
+      checks: block
+         call make_grid(grid, NX, NY, DX)
+         call make_cartesian_metrics(metrics, grid)
+         nxt = grid%nx_total
+         nyt = grid%ny_total
+         ii = NGHOST + 2
+         jj = NGHOST + 2
+         a_max = 0.8_wp*0.5_wp/(DT*2.0_wp/(DX*DX))
+         call meke%init(grid, nz_ml=NZ)
+         meke%backscatter = .false.
+         meke%ku_visc_coeff = 1.0_wp
+         allocate (ahx(nxt + 1, nyt, NZ), ahy(nxt, nyt + 1, NZ))
+         ! (a) moderate: net = A0 + KU exactly.
+         meke%ku = -KU
+         call apply_once(A0)
+         call check(error, abs(ahx(ii, jj, 1) - (A0 + KU)) < 1.0e-10_wp .and. &
+                    abs(ahy(ii, jj, 1) - (A0 + KU)) < 1.0e-10_wp, &
+                    "ku_visc_coeff > 0 adds its viscosity: net = A_resolved + |ku|")
+         if (allocated(error)) exit checks
+         ! (b) huge: capped at the stability bound.
+         meke%ku = -KU_HUGE
+         call apply_once(A0)
+         call check(error, abs(ahx(ii, jj, 1) - a_max) < 1.0e-9_wp*a_max, &
+                    "a huge added viscosity is capped at the forward-Euler bound")
+         if (allocated(error)) exit checks
+         ! (c) a resolved value already above the bound is never reduced.
+         call apply_once(2.0_wp*a_max)
+         call check(error, abs(ahx(ii, jj, 1) - 2.0_wp*a_max) < 1.0e-9_wp*a_max, &
+                    "the cap never lowers the resolved viscosity")
+      end block checks
+      if (allocated(ahx)) deallocate (ahx, ahy)
+      call meke%destroy()
+      call destroy_cartesian_metrics(metrics)
+   contains
+      subroutine apply_once(a_in)
+         real(wp), intent(in) :: a_in
+         ahx = a_in
+         ahy = a_in
+         !$acc enter data copyin(meke)
+         call meke%enter_data()
+         !$acc enter data copyin(ahx, ahy)
+         call meke_backscatter_apply(grid, metrics, meke, DT, ahx, ahy)
+         !$acc update self(ahx, ahy)
+         !$acc exit data delete(ahx, ahy)
+         call meke%exit_data()
+         !$acc exit data delete(meke)
+      end subroutine apply_once
+   end subroutine test_ku_visc_adds
 
    ! ------------------------------------------------------------------
    ! Test 4: energy-return direction.  With a moderate ku, the NET
