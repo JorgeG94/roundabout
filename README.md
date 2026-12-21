@@ -19,6 +19,7 @@ and one can think that a roundabout is like an eddy.
 - **Horizontal grids** — Cartesian, spherical lon-lat, MOM6 supergrid mosaic, and tripolar (Murray 1996 bipolar Arctic cap with a north fold).
 - **Boundaries** — wall, open (Flather), tidal, clamped, Chapman, sponge, periodic, Orlanski radiation; interior land masking + dynamic wet/dry.
 - **Sea ice** — Winton column thermodynamics, multi-category ITD, category transport, C-grid EVP dynamics, frazil + brine coupling.
+- **Ocean biogeochemistry** (opt-in) — WOMBAT-lite: a 13-tracer NPZD ecosystem with iron, chlorophyll, O2, CaCO3 and mocsy carbonate chemistry, particle sinking into a sediment, air-sea CO2/O2 exchange, runoff, dust and CO2-series inputs ([`rdb_docs/source/biogeochemistry.rst`](rdb_docs/source/biogeochemistry.rst)).
 - **I/O** — per-rank NetCDF (CF-1.8) diagnostics with cadence dispatch and per-diag vcoord remap, restart.
 - **MPI multi-GPU** — domain decomposition + halo exchange (incl. CUDA-aware GPU-direct).
 
@@ -61,6 +62,13 @@ Consortium) are used and modified under the BSD-3-Clause license, as set out
 in [`NOTICE`](NOTICE) and
 [`LICENSES/BSD-3-Clause-CICE.txt`](LICENSES/BSD-3-Clause-CICE.txt).
 
+The ocean biogeochemistry adapted from WOMBAT-lite (Buchanan, Matear and
+Chamberlain, CSIRO; ACCESS-NRI GFDL-generic-tracers) is used under CC BY 4.0,
+and the carbonate chemistry ported from mocsy under the MIT License, as set out
+in [`NOTICE`](NOTICE),
+[`LICENSES/CC-BY-4.0-WOMBAT-lite.txt`](LICENSES/CC-BY-4.0-WOMBAT-lite.txt) and
+[`LICENSES/MIT-mocsy.txt`](LICENSES/MIT-mocsy.txt).
+
 ## Acknowledgement: NOAA-GFDL, MOM6 and SIS2
 
 **Most of the numerical methods in Roundabout were developed at NOAA's Geophysical
@@ -96,6 +104,10 @@ code adapted from them is used and modified under that licence: see
 Code ported from CICE/Icepack (CICE Consortium) is used and modified under the
 BSD-3-Clause license: see [`NOTICE`](NOTICE) and
 [`LICENSES/BSD-3-Clause-CICE.txt`](LICENSES/BSD-3-Clause-CICE.txt).
+Code adapted from WOMBAT-lite is used under CC BY 4.0 and code ported from
+mocsy under the MIT License: see [`NOTICE`](NOTICE),
+[`LICENSES/CC-BY-4.0-WOMBAT-lite.txt`](LICENSES/CC-BY-4.0-WOMBAT-lite.txt) and
+[`LICENSES/MIT-mocsy.txt`](LICENSES/MIT-mocsy.txt).
 Roundabout's own code is under the MIT License ([`LICENSE`](LICENSE)). The
 physics comes from the published literature: the papers are listed in
 [`rdb_docs/source/references.rst`](rdb_docs/source/references.rst), and the
@@ -232,6 +244,7 @@ src/
     ocean/         the C-grid dyn-core — ocean state, solver and kernels (see its README)
     ice/           sea ice — thermo/, itd/, transport/, dynamics/, coupling/
   ALE/  tracer/  equation_of_state/  pressure_force/  parameterizations/  framework/   shared physics
+  bgc/             WOMBAT-lite ocean biogeochemistry (opt-in, [ocean.wombatlite])
   driver/  io/  comm/    lifecycle, NetCDF I/O, MPI facade
 app/main.F90       thin entry — calls driver_run
 tests/  benchmarks/  validation_examples/  docs/

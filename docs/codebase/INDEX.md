@@ -56,6 +56,11 @@ rdb/
 │   ├── tracer/                         rdb_recon_weno (PLM/WENO face-swept
 │   │                                   primitives), rdb_ocean_ideal_age,
 │   │                                   rdb_ocean_pseudo_salt
+│   ├── bgc/                            WOMBAT-lite biogeochemistry (opt-in,
+│   │                                   [ocean.wombatlite]): rdb_wombatlite (registration,
+│   │                                   IC, source step), _types, _eco (+ _eco_body.inc),
+│   │                                   _light, _chl_table, _carbonate (mocsy port), _sink,
+│   │                                   _gasex, _inputs, _co2_file, _dust, _diags
 │   ├── equation_of_state/              rdb_eos (Wright / Roquet / linear)
 │   ├── pressure_force/                 rdb_ocean_pressure_force (FV Boussinesq),
 │   │                                   rdb_ocean_pgf_reconstruct
@@ -126,14 +131,22 @@ ocean_state_seed_from_cfg        initial conditions
 register_default_tracers         S + T (+ opt-in passive tracers)
 configure_ocean_*                diag registry, forcing, metrics, tides,
                                  closures, PGF, BT split, BC, sponge,
-                                 land mask, wave drag, porous, sea ice
+                                 land mask, wave drag, porous, sea ice,
+                                 the WOMBAT-lite CO2 series and dust reader
 ocean_halo_init → halo exchange  ghost fill on the host
 ocean_state_enter_data           map state to the GPU (once)
 
   TIME LOOP:
     ocean_data_input_update_all  time-interpolated forcing (NetCDF builds)
+    ocean_wombatlite_*_inputs,   [ocean.wombatlite]: fold the step's wind / ice /
+      wombatlite_dust_apply      pressure, runoff and dust into the window means
+                                 the next BGC source call consumes
     ocean_dyn_step_split         one split-explicit RK2 outer step
-                                 (or ocean_dyn_step, unsplit)
+                                 (or ocean_dyn_step, unsplit); once per thermo
+                                 interval it runs ocean_wombatlite_source (light,
+                                 carbonate, ecosystem, gas / load / dust deposits)
+                                 and, after the tracer vertical diffusion,
+                                 ocean_wombatlite_sink (sinking, sediment, burial)
     ice_* (frazil / EVP / thermo / transport)   when [ocean.ice] enable
     diag / restart               at their cadences
     console%due → console%report conservation block, status line (sim_clock_t

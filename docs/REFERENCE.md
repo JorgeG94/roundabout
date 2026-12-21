@@ -674,6 +674,19 @@ per-path test names, and which closure is active in which regime — lives in
   C-grid EVP `dyn_scheme = "cice_c"`); the CICE-port
   scheme `scheme = "cice"` runs on any rank count on wall/periodic edges
   and under the fold.
+- **Biogeochemistry (WOMBAT-lite)** (`[ocean.wombatlite]`, default off ⇒
+  bit-identical) — the WOMBAT-lite ecosystem of Buchanan et al. (2025),
+  adapted from the ACCESS-NRI GFDL-generic-tracers code with ACCESS-OM3 as the
+  parity reference: 13 tracers (nitrate, phytoplankton C/Fe/chlorophyll,
+  zooplankton C/Fe, detritus C/Fe, CaCO3, O2, DIC, alkalinity, dissolved iron),
+  a three-band light model, mocsy carbonate chemistry, a pool-by-pool
+  semi-implicit NPZD step once per thermo interval, particle sinking into a
+  sediment with burial, air-sea CO2/O2 exchange, runoff loads, virtual fluxes,
+  an atmospheric CO2 series and dust iron. The equations, parameters, the
+  differences from OM3 and the limits are in the manual chapter
+  [`rdb_docs/source/biogeochemistry.rst`](../rdb_docs/source/biogeochemistry.rst);
+  the input group is under [`[ocean.wombatlite]`](#oceanwombatlite) below and the
+  run recipe in [`docs/howto/run_wombatlite.md`](howto/run_wombatlite.md).
 
 Most new-physics knobs default off ⇒ bit-identical; KPP and the ALE remap
 are the on-by-default exceptions. Each path is guarded by an analytical
@@ -1180,6 +1193,34 @@ full knob list with defaults is in
 | `far_field_depth` | Thickness (m) the far-field `T`/`S`/`u` are averaged over below the ice base — **metres, never layers**. Hold it FIXED across any vertical-coordinate comparison, or the comparison measures the sampling depth. |
 | `freshwater` | `"virtual"` (default ⇒ bit-identical) — the meltwater is the exact fixed-mass equivalent salt flux and adds no volume. `"mass"` — the meltwater is a REAL Boussinesq volume source on the top layer, `dh = m·dt/ρ₀` (ρ₀, not the freshwater density: the model's mass total is `ρ·volume` by construction), with `d(hS) = dh·s_ice` and `d(hT) = dh·T_b`, so salinity falls by dilution. The virtual flux is NOT also applied to the tracer but IS still assembled into `Q_salt`, because it is the dominant part of the surface buoyancy flux KPP/EPBL read for `B_0`; the mass kernel removes it again from salinity and from the pseudo-salt mirror in the same stage. Mass becomes a TRACKED budget source (`ms%mass_src`, the console's `src` on the `Mass` line). Refused with `[ocean.wetdry] enable` and with `dt_tracer_advect_ratio > 1`, each naming its follow-up. |
 | `volume_compensation` | `"none"` (default) or `"uniform_open_ocean"`; requires `freshwater="mass"`. The domain-integrated melt volume is removed again each thermo step, uniformly per unit area over the wet cells the ice does NOT cover, each parcel carrying that cell's own `T` and `S` (so no concentration changes anywhere) and tracked as a sink in all three budgets. Without it a CLOSED domain fills — an ISOMIP+ Ocean0 box at metres per year. ISOMIP+ Sect. 3.1.3 leaves the restored Ocean0-2 uncompensated and allows compensation for the closed Ocean3/4, so the default matches the protocol. |
+
+### `[ocean.wombatlite]`
+
+WOMBAT-lite ocean biogeochemistry. Default off ⇒ bit-identical; the full
+knob list with defaults and units is in
+[`docs/generated_nml_knobs.md`](generated_nml_knobs.md), the model in
+[`rdb_docs/source/biogeochemistry.rst`](../rdb_docs/source/biogeochemistry.rst)
+and the recipe in [`docs/howto/run_wombatlite.md`](howto/run_wombatlite.md).
+Each stage needs the one above it; every missing prerequisite is a fail-loud
+configure error (`rdb --validate-only` reports them all).
+
+| Key | Meaning |
+|---|---|
+| `enable` | Register the 13 tracers (`no3 phy phyfe o2 zoo zoofe det detfe caco3 dic alk fe pchl`, mol kg-1) as passive tracers. With nothing else on they are transported only. |
+| `sources` | The light + carbonate + ecosystem step, once per thermo interval (`dt = therm_dt`; deferred path when `dt_therm_ratio > 1` and `diabatic_first = false`, else the `pred_corr` corrector stage). Requires `enable`, `[ocean.bt] split_scheme = "pred_corr"` on the split solver (`ssp_rk2` and the unsplit solver are refused), `[ocean.thermo] enable_thermodynamics`, `[ocean.forcing] enable_components` with `[ocean.thermo] sw_source = "q_sw"`, a boundary-layer depth (`[ocean.epbl] enable`, or `[ocean.vmix] use_kpp` with `use_closure`); refused with `[ocean.cavity_dyn] enable`. |
+| `dt_npzd` | Ecosystem sub-step (s, default 900): `max(1, nint(dt/dt_npzd))` sub-steps per call; must be ≥ 1. |
+| `do_caco3_dynamics`, `do_colloidal_shunt`, `do_nitrogen_fixation` | Process switches, default on (off: static PIC:POC and dissolution rate; no colloid pool; no implicit N fixation). |
+| `carbonate_ts` | `as_is` (default, OM3 parity) hands the model T/S to the carbonate solve unconverted; `convert` turns CT/SA into potential T/practical S first (differs only under `ts_convention = "cons_abs"`). |
+| `ic_source`, `ic_uniform_<tracer>` | `uniform` (default) writes the `ic_uniform_*` values; `salinity` / `temperature` copy that field (transport checks). With `sources` and `uniform`, `ic_uniform_dic` and `ic_uniform_alk` must be > 0 (default 0). There is no file IC yet. |
+| `sinking` | Sinking detritus, detrital iron and CaCO3, coupled into the implicit vertical diffusion, with the sediment pools, their bottom fluxes and burial. Requires `sources`. `do_burial`, `do_benthic_denitrification` (default on), `bottom_thickness` (m) and `ic_uniform_{det,detfe,caco3}_sediment` (mol m-2) go with it. |
+| `gas_exchange` | Air-sea CO2 (into `dic`) and O2 (into `o2`). Requires `sources` and the bulk forcing (`[ocean.bulk_flux] enable`: wind, ice, sea-level pressure); `xco2`, `xo2` in [0, 1], `pa_per_atm` > 0 (default 101325; 102500 for OM3 parity). `wind_const ≥ 0` is a test-only constant wind, refused with the bulk forcing or sea ice. |
+| `co2_file`, `co2_var`, `co2_scale`, `co2_oor` | A 1-D CO2 series in place of `xco2`. Requires `gas_exchange`, `[time] start_date` and a NetCDF build; records outside 10–10 000 ppm after `co2_scale` are refused, and so is a run span outside the table unless `co2_oor = "hold"`. |
+| `runoff_loads`, `runoff_{no3,det,dic,alk}` | Liquid runoff carries those four tracers at fixed concentrations. Requires `sources`, `[ocean.forcing] freshwater = "mass"` and an `[ocean.dataovr]` `lrunoff` file. |
+| `virtual_flux`, `{sal,dic,alk,no3}_global`, `virtual_flux_scale` | Virtual `no3`, `dic`, `alk` fluxes proportional to the file SSS restoring's salt flux. Requires `sources`, `[ocean.restore]` `sss_file` with salt restoring and `piston_s > 0`, and `sal_global > 0`. The unit of OM3's salt flux (g or kg) is unverified; `virtual_flux_scale = 1` takes grams. |
+| `dust_file`, `dust_var`, `dust_factor`, `dust_under_ice` | Dust iron into `fe` from a model-grid monthly climatology. Requires `sources` and a NetCDF build; `dust_under_ice = "open_water"` requires the bulk forcing. `dust_factor` is the NET multiplier (+1 = +SFe into the ocean). |
+
+The 13 tracers are canonical diagnostics; the 32 other OM3 fields are opt-in
+through `[ocean.diag] diags` (table under `[output]` above).
 
 ### `[initial_condition]`
 

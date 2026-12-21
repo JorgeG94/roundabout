@@ -222,7 +222,8 @@ module rdb_wombatlite_types
       real(wp) :: zooqmor
          !! Quadratic zooplankton mortality (m3 mmol-1 s-1).
       real(wp) :: detlrem
-         !! Detritus remineralisation rate at 0 degC (s-1).
+         !! Detritus remineralisation coefficient at 0 degC (m3 mmol-1 s-1): the loss is quadratic in
+         !! detritus, `detlrem fbc o2lim det**2` in mmol m-3 s-1, as in the reference.
       real(wp) :: caco3lrem
          !! Static-CaCO3 dissolution rate (s-1), used when `do_caco3_dynamics` is off.
       real(wp) :: f_inorg
@@ -852,7 +853,9 @@ contains
    end subroutine wombatlite_destroy
 
    pure function wombatlite_bytes(this) result(nbytes)
-      !! Device bytes owned by the slot: the eight 3-D work fields, the diagnostics slab and the three 2-D ones (euphotic depth, surface PAR, boundary-layer depth)
+      !! Device bytes owned by the slot: every allocated work field (light and carbonate, the
+      !! diagnostics slab and surface re-solve, sinking and sediment, gas exchange, loads, dust and
+      !! the CO2 series)
       !! (0 without `sources`; the tracers are counted by the tracer registry).
       class(ocean_wombatlite_t), intent(in) :: this
       integer(int64) :: nbytes

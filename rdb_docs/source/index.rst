@@ -31,16 +31,20 @@ ocean dynamical core follows `MOM6 <https://github.com/NOAA-GFDL/MOM6>`_ and
 the default sea-ice scheme follows `SIS2 <https://github.com/NOAA-GFDL/SIS2>`_.
 A second sea-ice scheme ports `CICE6 <https://github.com/CICE-Consortium/CICE>`_
 and `Icepack <https://github.com/CICE-Consortium/Icepack>`_ from the CICE
-Consortium (see :doc:`sea_ice`). Roundabout's own work is the GPU-native
-design around ``do concurrent`` and OpenACC. Full credit for the numerics goes
-to the MOM6, SIS2, CICE and Icepack developers.
+Consortium (see :doc:`sea_ice`). The optional ocean biogeochemistry adapts
+WOMBAT-lite (Buchanan et al., CSIRO) from ACCESS-NRI's GFDL-generic-tracers
+code, with carbonate chemistry ported from mocsy (see :doc:`biogeochemistry`).
+Roundabout's own work is the GPU-native design around ``do concurrent`` and
+OpenACC. Full credit for the numerics goes to the MOM6, SIS2, CICE, Icepack,
+WOMBAT-lite and mocsy developers.
 MOM6 is also Roundabout's **physics oracle**: where Roundabout implements an
 algorithm MOM6 also has, MOM6's behaviour is the reference it is checked
 against, and deliberate divergences are documented. MOM6 and SIS2 are
 licensed under the Apache License 2.0, and the code adapted from them is used
 and modified under it; the CICE and Icepack code is used under the
-BSD-3-Clause license. See :doc:`references` for the full acknowledgement,
-licensing and the papers the physics comes from.
+BSD-3-Clause license, the WOMBAT-lite code under CC BY 4.0 and the mocsy
+code under the MIT License. See :doc:`references` for the full
+acknowledgement, licensing and the papers the physics comes from.
 
 Roundabout is a hobby project, written for fun and as the author's
 learning project. The author is part of
@@ -98,6 +102,7 @@ https://jorgeg94.github.io/roundabout/
    parameterizations
    grids_and_boundaries
    sea_ice
+   biogeochemistry
    running_simulations
    diagnostics
    python_interface

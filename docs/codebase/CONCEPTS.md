@@ -60,6 +60,26 @@ isn't here, please add it.
 | **ROMS** | Regional Ocean Modeling System | Reference for the bottom-up `k=1=bed, k=nz=surface` indexing convention and the s-coordinate (Song & Haidvogel) stretching. |
 | **SCHISM** | Semi-implicit Cross-scale Hydroscience Integrated System Model | Reference semi-implicit ocean model. Mentioned in capability discussions as the alternative regime to Roundabout's explicit time-stepping. |
 
+## Biogeochemistry (WOMBAT-lite)
+
+The model is in [`rdb_docs/source/biogeochemistry.rst`](../../rdb_docs/source/biogeochemistry.rst); the code in `src/bgc/`.
+
+| Acronym / term | Expansion | What it means in Roundabout |
+|---------|-----------|--------------------------|
+| **BGC** | Biogeochemistry | Ocean chemistry and biology carried as tracers with source terms. In Roundabout that is the optional `[ocean.wombatlite]` package; with it off the tracer registry has no source terms. |
+| **WOMBAT-lite** | World Ocean Model of Biogeochemistry And Trophic-dynamics, lite version | The BGC model (Buchanan et al. 2025, CSIRO), adapted from ACCESS-NRI's GFDL-generic-tracers code under CC BY 4.0 with ACCESS-OM3 as the parity reference. 13 tracers, all mol kg-1. |
+| **NPZD** | Nutrient-Phytoplankton-Zooplankton-Detritus | The ecosystem structure: here nitrate, one phytoplankton and one zooplankton class (carbon and iron), detritus, plus chlorophyll, iron, O2, CaCO3, DIC and alkalinity. Stepped in `dt_npzd` sub-steps, pool by pool and semi-implicitly. |
+| **PAR** | Photosynthetically Active Radiation | The visible light that drives growth: 0.42 of the net shortwave at the surface, attenuated in three bands by water, chlorophyll, detritus and CaCO3. `radbio` is the layer mean (W m-2). |
+| **DIC** | Dissolved Inorganic Carbon | CO2* + HCO3- + CO3--, the tracer `dic`. Exchanges with the atmosphere through CO2. |
+| **ALK** | Total alkalinity | The tracer `alk` (Dickson 1981 definition in the carbonate solve). With DIC it fixes the pH and the carbonate speciation. |
+| **pCO2** | Partial pressure of CO2 | The surface ocean's CO2 pressure (µatm, the `pco2` diagnostic), from the carbonate solve; the air-sea CO2 flux is set by its difference from the atmosphere's. |
+| **Ω (Omega)** | Saturation state of calcite / aragonite | `[Ca++][CO3--]/Ksp`. Below 1 the mineral dissolves; CaCO3 dissolution rates use `1 - Ω`. Diagnostics `omega_cal`, `omega_ara`. |
+| **Carbonate solve** | — | The mocsy-derived per-cell solve (`rdb_wombatlite_carbonate`) of [H+], CO2*, CO3--, Ω and pCO2 from T, S, DIC, ALK and depth. A failure is NaN and stops every rank. |
+| **dFe / ligands** | Dissolved iron and the organic ligands that bind it | The tracer `fe` (the limiting micronutrient in much of the ocean). Ligands keep iron in solution; the free iron is scavenged by particles, and colloidal iron above the solubility coagulates. |
+| **Euphotic depth** | — | The depth to which enough light reaches for net growth: here the base of the deepest layer whose mid-point PAR exceeds 1 % of the surface value (`zeuphot`). |
+| **Piston velocity** | Gas transfer velocity `kw` | The speed (m s-1) at which a gas crosses the air-sea interface: `F = kw (saturation - surface concentration)`. Wanninkhof (1992) wind-squared law, scaled by the open-water fraction. |
+| **Remineralisation** | — | Bacterial breakdown of organic matter back to nutrients and DIC, consuming O2. In the water column (detritus) and in the sediment. |
+
 ## I/O — file formats and conventions
 
 | Acronym | Expansion | What it means |

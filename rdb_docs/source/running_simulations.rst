@@ -286,6 +286,83 @@ list of known divergences. A case that claims to match another model and
 does not enumerate where it cannot is not a validation.
 
 
+Adding biogeochemistry
+======================
+
+The WOMBAT-lite biogeochemistry (:doc:`biogeochemistry`) is switched on in
+stages in ``[ocean.wombatlite]``. Each stage needs the one before it, and every
+missing prerequisite is refused at configure with a message naming it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Knob
+     - What it adds, and what it needs
+   * - ``enable``
+     - Registers the 13 tracers as passive tracers. Nothing else: with only
+       this on they are transported and mixed and have no sources.
+   * - ``sources``
+     - The light, carbonate and ecosystem step, once per thermo interval. Needs
+       ``enable``; ``[ocean.bt] split_scheme = "pred_corr"`` on the split
+       solver; ``[ocean.thermo] enable_thermodynamics``; the
+       ``[ocean.forcing]`` component set with ``[ocean.thermo] sw_source = "q_sw"``; a
+       boundary-layer depth (``[ocean.epbl] enable``, or KPP with
+       ``use_closure``); no ice-shelf cavity; and, with
+       ``ic_source = "uniform"``, positive ``ic_uniform_dic`` and
+       ``ic_uniform_alk``.
+   * - ``sinking``
+     - Sinking detritus, detrital iron and CaCO3, the sediment and burial.
+       Needs ``sources``.
+   * - ``gas_exchange``
+     - Air-sea CO2 and O2 exchange. Needs ``sources`` and the bulk forcing
+       (``[ocean.bulk_flux] enable``: wind, ice, sea-level pressure).
+   * - ``runoff_loads``
+     - Nitrate, detritus, DIC and alkalinity in liquid river runoff. Needs
+       ``sources``, ``[ocean.forcing] freshwater = "mass"`` and an
+       ``[ocean.dataovr]`` ``lrunoff`` file.
+   * - ``virtual_flux``
+     - Virtual nitrate, DIC and alkalinity fluxes from the salinity restoring.
+       Needs ``sources`` and the file SSS restoring (``[ocean.restore]``
+       ``sss_file``).
+   * - ``co2_file``
+     - An atmospheric CO2 series in place of the constant ``xco2``. Needs
+       ``gas_exchange``, ``[time] start_date`` and a NetCDF build.
+   * - ``dust_file``
+     - Dust iron deposition from a monthly climatology. Needs ``sources`` and a
+       NetCDF build.
+
+A minimal ecosystem on top of a forced run with EPBL, with the uniform start
+of the global example (mol kg\ :sup:`-1`). Seed the plankton as well as the
+nutrients: growth and grazing are proportional to the biomass, so a pool that
+starts at zero stays at zero.
+
+.. code-block:: toml
+
+   [ocean.wombatlite]
+      enable           = true
+      sources          = true
+      sinking          = true
+      ic_source        = "uniform"
+      ic_uniform_no3   = 3.0e-5
+      ic_uniform_phy   = 3.0e-7
+      ic_uniform_phyfe = 3.0e-12
+      ic_uniform_pchl  = 3.0e-9
+      ic_uniform_zoo   = 2.0e-7
+      ic_uniform_zoofe = 2.0e-12
+      ic_uniform_o2    = 2.0e-4
+      ic_uniform_dic   = 2.25e-3
+      ic_uniform_alk   = 2.4e-3
+      ic_uniform_fe    = 5.0e-10
+
+The 13 tracers are written by default; the 32 process and flux fields are
+opt-in (:doc:`diagnostics`). Check a new input with
+``rdb --validate-only case.toml`` before running it. The step-by-step guide,
+including the file formats of ``co2_file`` and ``dust_file``, is
+``docs/howto/run_wombatlite.md``, and a full global example is
+``validation_examples/ocean/global_1deg/global_1deg_ice_om3_wombatlite.toml``.
+
+
 Output and diagnostics
 ======================
 

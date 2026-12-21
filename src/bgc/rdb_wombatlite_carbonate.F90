@@ -44,8 +44,9 @@ module rdb_wombatlite_carbonate
    !! speciation (mocsy `varsolver`) the free-scale one, so CO2* + HCO3- + CO3-- matches DIC only
    !! to ~3e-7 relative, as in the reference. Device contract: `pure`, scalar arguments (no bundle
    !! type in device code), no allocation or module state, `exp`/`log` from the module-local
-   !! `rdb_safe_math_core.inc`. `wl_carbonate_field_impl` is the `do concurrent` driver,
-   !! `wl_carbonate_count_failed` the failure count. Not called by the model yet. Unlike mocsy:
+   !! `rdb_safe_math_core.inc`. The model calls `wl_carbonate_eco_impl` (the source step's field
+   !! solve) and `wl_carbonate_cell` (the gas-exchange surface and sediment pore-water solves);
+   !! `wl_carbonate_field_impl` and `wl_carbonate_count_failed` drive the unit test. Unlike mocsy:
    !! failure is NaN (mocsy: 1e20); `10**x` is `exp(x ln 10)`; mocsy's default-REAL literals in
    !! double code (`MQ_*`) keep their single-precision values, so against the 265-cell OM3
    !! reference the port agrees to 4.7e-13 (htotal), 1e-14 (alpha) and 1.5e-10 (CO3, omega, pCO2,
