@@ -2410,6 +2410,9 @@ contains
          end if
          nml = nml//sph_bc
          if (label == "closures") then
+            ! diag_counters: the kappa-shear run counters and their end-of-run collectives
+            ! (`counters_report`, from engine_exit_data) on every rank count; diagnostic only, so
+            ! the fields stay bitwise the serial run.
             nml = nml// &
                   "[ocean.vmix]"//NL// &
                   "use_kpp = false"//NL// &
@@ -2428,6 +2431,7 @@ contains
                   "khtr = 100.0"//NL// &
                   "[ocean.kappa_shear]"//NL// &
                   "enable = true"//NL// &
+                  "diag_counters = true"//NL// &
                   "[ocean.tidal_mixing]"//NL// &
                   "enable = true"//NL// &
                   "e_uniform = 1.0e-3"//NL// &
