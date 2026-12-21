@@ -2307,11 +2307,15 @@ module rdb_config
          !! Requires a flow-aware lateral closure (`lateral_closure /= none`)
          !! for the returned energy to reach the momentum tendency.
       real(wp) :: backscatter_visc_coeff_ku = 0.0_wp
-         !! MOM6 `MEKE_VISCOSITY_COEFF_KU` — harmonic backscatter efficiency
-         !! `Ku = coeff·sqrt(2·gamma_t²·E)·Lmix` (m²/s).  Subtracted (face-
-         !! averaged, CFL-floored) from the resolved harmonic viscosity.
-         !! 0 (default) ⇒ inert.  HARMONIC only in v1 (biharmonic `Au` +
-         !! EBT/SQG vertical structure deferred).
+         !! Harmonic backscatter efficiency: `coeff·sqrt(2·E)·Lmix` (m²/s) is
+         !! SUBTRACTED (face-averaged, CFL-floored) from the resolved harmonic
+         !! viscosity.  MINUS MOM6's `MEKE_VISCOSITY_COEFF_KU`, which MOM6 adds:
+         !! a positive MOM6 value is `ku_visc_coeff`, not this.  0 (default) ⇒
+         !! inert.  HARMONIC only (biharmonic `Au` + EBT/SQG structure deferred).
+      real(wp) :: ku_visc_coeff = 0.0_wp
+         !! MOM6 `MEKE_VISCOSITY_COEFF_KU` with MOM6's sign: `coeff·sqrt(2·E)·Lmix`
+         !! is ADDED to the harmonic viscosity (capped at the explicit stability
+         !! bound).  Needs `enable`.  0 (default) ⇒ inert.
       real(wp) :: khmeke_fac = 0.0_wp
          !! Factor relating meke%kh to MEKE's own lateral diffusivity (nondim).
       real(wp) :: advection_factor = 0.0_wp

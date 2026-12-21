@@ -892,6 +892,7 @@ contains
       this%meke%khtr_fac = cfg%ocean%meke%khtr_fac
       this%meke%backscatter = cfg%ocean%meke%backscatter
       this%meke%visc_coeff_ku = cfg%ocean%meke%backscatter_visc_coeff_ku
+      this%meke%ku_visc_coeff = cfg%ocean%meke%ku_visc_coeff
       this%meke%khmeke_fac = cfg%ocean%meke%khmeke_fac
       this%meke%advection_factor = cfg%ocean%meke%advection_factor
       this%meke%alpha_deform = cfg%ocean%meke%alpha_deform

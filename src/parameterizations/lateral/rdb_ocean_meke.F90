@@ -139,11 +139,14 @@ module rdb_ocean_meke
          !! per-face harmonic viscosity.  HARMONIC only (no biharmonic `Au` return, no EBT/SQG vertical
          !! structure `BS_struct`).  Needs `enable=.true.` (so `meke_step` refreshes `ku`).
       real(wp) :: visc_coeff_ku = 0.0_wp
-         !! MOM6 `MEKE_VISCOSITY_COEFF_KU`: nondimensional efficiency of the harmonic backscatter
-         !! viscosity `Ku = visc_coeff_ku·sqrt(2·gamma_t²·E)·Lmix` (m²/s).  Here the magnitude
-         !! coefficient; the SIGN of the momentum effect is set by the SUBTRACTION in
-         !! `meke_backscatter_apply` (`A_net = A − Ku`), so a positive value returns energy.  0
-         !! (default) => inert.
+         !! Backscatter efficiency: `ku = visc_coeff_ku·sqrt(2·E)·Lmix` is SUBTRACTED from the
+         !! harmonic viscosity (`A_net = A − ku`), so a positive value returns energy.  This is
+         !! MINUS MOM6's `MEKE_VISCOSITY_COEFF_KU` (MOM6 adds its Ku: negative = backscatter).
+         !! Used only with `backscatter`.  0 (default) => inert.
+      real(wp) :: ku_visc_coeff = 0.0_wp
+         !! MOM6 `MEKE_VISCOSITY_COEFF_KU` with MOM6's sign: `coeff·sqrt(2·E)·Lmix` is ADDED to the
+         !! harmonic viscosity (a positive value is extra eddy viscosity, OM3's 1.0).  Independent
+         !! of `backscatter`; capped at the explicit-Laplacian stability bound.  0 (default) => inert.
 
       ! ---- Cached extents ----
       integer :: nx_total = 0
@@ -160,10 +163,10 @@ module rdb_ocean_meke
       real(wp), allocatable :: le(:, :)
          !! Mixing length scale Lmix (m), `(nx,ny)` (diagnostic).
       real(wp), allocatable :: ku(:, :)
-         !! Derived harmonic backscatter viscosity Ku (m²/s), `(nx,ny)`;
-         !! `ku = visc_coeff_ku·sqrt(2·gamma_t²·E)·Lmix`.  Zero unless
-         !! `backscatter`.  Subtracted (face-averaged, stability-floored)
-         !! from the resolved harmonic viscosity by `meke_backscatter_apply`.
+         !! Net MEKE harmonic viscosity SUBTRACTED from the resolved one (m²/s), `(nx,ny)`:
+         !! `ku = (visc_coeff_ku if backscatter, else 0) − ku_visc_coeff`, times `sqrt(2·E)·Lmix`.
+         !! Positive returns energy (backscatter), negative adds viscosity (MOM6's positive Ku).
+         !! Zero unless one of the two is on.  Face-averaged and bounded by `meke_backscatter_apply`.
 
       ! ---- Strang-stage workspace ----
       real(wp), allocatable :: i_mass(:, :)
@@ -541,11 +544,11 @@ contains
       call meke_kh_closure(nx, ny, this%khcoeff, &
                            this%barotr_fac2, this%meke, this%le, this%kh_diff)
 
-      ! ---- 7b. MEKE -> Ku backscatter coefficient (v1, harmonic only). ----
-      ! ku = visc_coeff_ku*sqrt(2*gamma_t2*E)*Lmix; same eddy-velocity × mixing-length form as kh.
-      ! Filled only when `backscatter`; the driver subtracts a face-average of `ku` from the
-      ! resolved harmonic viscosity (stability-floored): a negative-viscosity energy return.
-      call meke_ku_closure(nx, ny, this%backscatter, this%visc_coeff_ku, &
+      ! ---- 7b. MEKE -> Ku harmonic viscosity (harmonic only). ----
+      ! ku = c*sqrt(2*E)*Lmix with c = backscatter efficiency minus the MOM6-sign eddy viscosity;
+      ! the driver subtracts a face-average of `ku` from the resolved harmonic viscosity
+      ! (bounded both ways): positive returns energy, negative adds viscosity.
+      call meke_ku_closure(nx, ny, this%backscatter, this%visc_coeff_ku, this%ku_visc_coeff, &
                            this%meke, this%le, this%ku)
 
       ! ---- 8. feedback seam: add geom-mean kh into VarMix face KhTh/KhTr. ----
@@ -1009,26 +1012,28 @@ contains
       end do
    end subroutine meke_kh_closure
 
-   pure subroutine meke_ku_closure(nx, ny, backscatter, visc_coeff_ku, &
+   pure subroutine meke_ku_closure(nx, ny, backscatter, visc_coeff_ku, ku_visc_coeff, &
                                    meke, le, ku)
-      !! Derived harmonic backscatter viscosity `ku = visc_coeff_ku*sqrt(2*max(0,E))*Lmix`
-      !! (m²/s), as MOM6 `MEKE%Ku = MEKE_VISCOSITY_COEFF_KU*sqrt(2*MEKE)*Lmix`.  Unlike the kh
-      !! closure, MOM6's Ku uses the PLAIN `sqrt(2*MEKE)` (no `gamma_t2` factor; `BS_struct = 1`),
-      !! so `gamma_t2` is deliberately absent here.  Off => ku left at 0.  Always >= 0; the SIGN of
-      !! the momentum effect is set by the subtraction downstream.
+      !! Net subtracted harmonic viscosity `ku = c*sqrt(2*max(0,E))*Lmix` (m²/s), with
+      !! `c = (visc_coeff_ku if backscatter, else 0) - ku_visc_coeff`: MOM6's
+      !! `MEKE%Ku = MEKE_VISCOSITY_COEFF_KU*sqrt(2*MEKE)*Lmix` with the sign flipped, because the
+      !! driver subtracts `ku`.  Unlike the kh closure, MOM6's Ku uses the PLAIN `sqrt(2*MEKE)`
+      !! (no `gamma_t2`; `BS_struct = 1`).  `c = 0` => ku left at 0.
       integer, intent(in) :: nx, ny
       logical, intent(in) :: backscatter
-      real(wp), intent(in) :: visc_coeff_ku
+      real(wp), intent(in) :: visc_coeff_ku, ku_visc_coeff
       real(wp), intent(in) :: meke(nx, ny)
       real(wp), intent(in) :: le(nx, ny)
       real(wp), intent(out) :: ku(nx, ny)
       integer :: i, j
-      real(wp) :: ueddy
+      real(wp) :: ueddy, c
 
+      c = -ku_visc_coeff
+      if (backscatter) c = visc_coeff_ku - ku_visc_coeff
       do concurrent(j=1:ny, i=1:nx) local(ueddy)
-         if (backscatter .and. visc_coeff_ku /= 0.0_wp) then
+         if (c /= 0.0_wp) then
             ueddy = sqrt(2.0_wp*max(0.0_wp, meke(i, j)))
-            ku(i, j) = visc_coeff_ku*ueddy*le(i, j)
+            ku(i, j) = c*ueddy*le(i, j)
          else
             ku(i, j) = 0.0_wp
          end if
@@ -1036,16 +1041,14 @@ contains
    end subroutine meke_ku_closure
 
    pure subroutine meke_backscatter_apply(grid, metrics, this, dt, ah_face_x, ah_face_y)
-      !! Inject the MEKE harmonic backscatter: subtracts a face average of `ku` from
-      !! `ah_face_x`/`ah_face_y`, so `A_net = A_resolved - Ku` can go NEGATIVE (energy return).
-      !! A negative Laplacian is unstable, so the net is floored at the forward-Euler bound
-      !! `A_floor = -backscatter_cfl*0.5/(dt*(idx^2+idy^2))` (`backscatter_cfl = 0.8`), which
-      !! bounds the growth rate. A positive biharmonic (`Smag_AH`/`nu_4`/`leith_biharm`) is
-      !! MANDATORY with `backscatter` on (fail-loud in `validate_config`).
-      !!
-      !! No-op when `backscatter` is off or the slot is uninitialised. Run AFTER
-      !! `ocean_lateral_mix_compute` and BEFORE the hvisc tendencies, using the PREVIOUS thermo
-      !! step's `ku`. Needs a flow-aware `[ocean.hvisc] lateral_closure` (`leith`/`smag`).
+      !! Subtract a face average of `ku` from `ah_face_x/y`.  A positive `ku` (backscatter) can make
+      !! `A_net = A - ku` negative; it is floored at `-backscatter_cfl*0.5/(dt*(idx^2+idy^2))`
+      !! (`backscatter_cfl = 0.8`), which bounds the growth rate, and a positive biharmonic is
+      !! mandatory (fail-loud in `validate_config`).  A negative `ku` (`ku_visc_coeff > 0`) ADDS
+      !! viscosity, capped at `+backscatter_cfl*0.5/(dt*(...))` but never below the resolved A.
+      !! No-op when both are off or the slot is uninitialised.  Runs after
+      !! `ocean_lateral_mix_compute` and before the hvisc tendencies, with the previous thermo
+      !! step's `ku`; needs the per-face harmonic viscosity (`lateral_mix` active).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_meke_t), intent(in) :: this
@@ -1055,7 +1058,7 @@ contains
       integer :: nx, ny, nz
 
       if (.not. this%is_init) return
-      if (.not. this%backscatter) return
+      if (.not. this%backscatter .and. this%ku_visc_coeff == 0.0_wp) return
       if (.not. allocated(this%ku)) return
       nx = grid%nx_total
       ny = grid%ny_total
@@ -1071,8 +1074,9 @@ contains
    pure subroutine meke_backscatter_apply_impl(nx, ny, nz, dt, cfl_safety, ku, &
                                                idxCu, idyCu, idxCv, idyCv, &
                                                ah_face_x, ah_face_y)
-      !! Flat-impl: subtract the face-averaged `ku` from each per-face harmonic viscosity and floor
-      !! the net at the CFL-stable minimum.  Explicit-shape dummies for NVHPC stdpar.  `ku` is
+      !! Flat-impl: subtract the face-averaged `ku` from each per-face harmonic viscosity, floor
+      !! the net at the CFL-stable minimum and, where `ku < 0` adds viscosity, cap it at the
+      !! CFL-stable maximum (not below the resolved value).  Explicit-shape dummies.  `ku` is
       !! z-independent (`BS_struct=1`), so the cell-centred `ku(i,j)` is broadcast to every layer.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: dt, cfl_safety
@@ -1095,6 +1099,7 @@ contains
          if (denom > 0.0_wp) then
             a_floor = -cfl_safety*0.5_wp/denom
             if (a_net < a_floor) a_net = a_floor
+            if (ku_face < 0.0_wp) a_net = max(ah_face_x(i, j, k), min(a_net, cfl_safety*0.5_wp/denom))
          end if
          ah_face_x(i, j, k) = a_net
       end do
@@ -1109,6 +1114,7 @@ contains
          if (denom > 0.0_wp) then
             a_floor = -cfl_safety*0.5_wp/denom
             if (a_net < a_floor) a_net = a_floor
+            if (ku_face < 0.0_wp) a_net = max(ah_face_y(i, j, k), min(a_net, cfl_safety*0.5_wp/denom))
          end if
          ah_face_y(i, j, k) = a_net
       end do

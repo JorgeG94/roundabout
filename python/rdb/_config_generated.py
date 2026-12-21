@@ -1656,7 +1656,15 @@ class OceanMeke(Group):
 
     backscatter_visc_coeff_ku = Real(
         'backscatter_visc_coeff_ku',
-        doc='MEKE_VISCOSITY_COEFF_KU: harmonic backscatter efficiency Ku=coeff*sqrt(2*gt2*E)*Lmix (0 ⇒ inert)',
+        doc='Backscatter efficiency: coeff*sqrt(2*E)*Lmix SUBTRACTED from the harmonic viscosity (= minus MOM6 MEKE_VISCOSITY_COEFF_KU; 0 ⇒ inert)',
+        units='nondim',
+        required=False,
+        default=0.0,
+    )
+
+    ku_visc_coeff = Real(
+        'ku_visc_coeff',
+        doc='MOM6 MEKE_VISCOSITY_COEFF_KU, MOM6 sign: coeff*sqrt(2*E)*Lmix ADDED to the harmonic viscosity (0 ⇒ inert)',
         units='nondim',
         required=False,
         default=0.0,
