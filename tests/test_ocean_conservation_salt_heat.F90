@@ -655,12 +655,13 @@ contains
             end do
          end do
 
+         ! Map before the first flux call: its kernels read the state and scratch on the device.
+         call map_in(ms_a, ct_a)
+         call map_in(ms_b, ct_b)
+
          ! Compute fluxes then advect (both directions) on each state.
          call continuity_zonal_flux(grid, metrics, ct_a, ms_a, DT)
          call continuity_zonal_flux(grid, metrics, ct_b, ms_b, DT)
-
-         call map_in(ms_a, ct_a)
-         call map_in(ms_b, ct_b)
 
          call tracer_advect_zonal(grid, metrics, ct_a, ms_a, DT, ms_a%h_layer, ms_a%h_layer)
          call tracer_advect_zonal(grid, metrics, ct_b, ms_b, DT, ms_b%h_layer, ms_b%h_layer)
