@@ -311,8 +311,29 @@ contains
    ! ------------------------------------------------------------------
 
    subroutine run_one(label, px, py, csize, crank, ctrl, snap)
-      !! Configure, seed, step `NSTEP` times, snapshot the owned window.  `ctrl`: 0 normal; 1 category state
-      !! fold skipped; 2 face velocity fold skipped; 3 the seam's reductions off; 4 the flux pairing off.
+      !! Configure, seed, step `NSTEP` times, snapshot the owned window (`run_one_impl`).  The serial
+      !! reference (`csize == 1`) runs on every rank at once, so a per-rank self-communicator is pushed
+      !! around the WHOLE run (setup, steps, teardown): no collective of it combines `nprocs` replicas.
+      character(len=*), intent(in) :: label
+      integer, intent(in) :: px, py, csize, crank, ctrl
+      type(snap_t), intent(out) :: snap
+      type(comm_t) :: real_comm, self_comm
+
+      if (csize == 1) then
+         real_comm = comm_env_compute_comm()
+         self_comm = real_comm%split_by(real_comm%rank())
+         call comm_env_push_compute_comm(self_comm)
+         call run_one_impl(label, px, py, csize, crank, ctrl, snap)
+         call comm_env_pop_compute_comm()
+         call self_comm%finalize()
+      else
+         call run_one_impl(label, px, py, csize, crank, ctrl, snap)
+      end if
+   end subroutine run_one
+
+   subroutine run_one_impl(label, px, py, csize, crank, ctrl, snap)
+      !! The body of `run_one`.  `ctrl`: 0 normal; 1 category state fold skipped; 2 face velocity fold
+      !! skipped; 3 the seam's reductions off; 4 the flux pairing off.
       character(len=*), intent(in) :: label
       integer, intent(in) :: px, py, csize, crank, ctrl
       type(snap_t), intent(out) :: snap
@@ -322,7 +343,6 @@ contains
       type(transport_cice_ws_t) :: w
       type(transport_result_t) :: res
       type(ocean_bc_state_t) :: bc_state, bc_vel
-      type(comm_t) :: real_comm, self_comm
       real(wp), allocatable :: u(:, :), v(:, :), Tf(:, :), hin_max(:), aice0(:, :), aicen(:, :, :), vicen(:, :, :)
       real(wp), allocatable :: vsnon(:, :, :), Tsfcn(:, :, :), qicen(:, :, :, :), sicen(:, :, :, :), qsnon(:, :, :, :)
       real(wp), allocatable :: aice(:, :), vice(:, :), vsno(:, :), Tsfc_c(:, :), qice_c(:, :, :), sice_c(:, :, :)
@@ -485,12 +505,6 @@ contains
          end do
          snap%mass0 = tot
 
-         if (csize == 1) then
-            real_comm = comm_env_compute_comm()
-            self_comm = real_comm%split_by(real_comm%rank())
-            call comm_env_push_compute_comm(self_comm)
-         end if
-
          snap%nbad_steps = 0
          do step = 1, NSTEP
             call ice_halo_category_state(g, bc_state, nx, ny, NCAT, NIL, 1, aicen, vicen, vsnon, Tsfcn, qicen, sicen, qsnon, &
@@ -539,10 +553,6 @@ contains
             !$acc update self(w%fw%mflx_n, w%fw%mtflx_n)
          end if
          if (fold_case) call fold_row_stats(w, engine%state%bc%north_fold, g, ctrl, snap%anti_max, snap%flux_max, snap%anti_t, snap%flux_t, upwind)
-         if (csize == 1) then
-            call comm_env_pop_compute_comm()
-            call self_comm%finalize()
-         end if
 
          call w%exit_data()
          !$acc exit data delete(aice, vice, vsno, Tsfc_c, qice_c, sice_c, qsno_c, fresh, fsalt, fhocn, ice_err)
@@ -564,7 +574,7 @@ contains
       call w%destroy()
       call engine_exit_data(engine)
       call engine_teardown(engine)
-   end subroutine run_one
+   end subroutine run_one_impl
 
    subroutine global_sum(x)
       !! In-place sum over the compute communicator (the pushed self-communicator in the serial reference).
