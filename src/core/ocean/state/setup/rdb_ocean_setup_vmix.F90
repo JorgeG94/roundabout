@@ -1062,9 +1062,13 @@ contains
          bm%c_d = vd%bbl_cd
          bm%eos = ocean_state%eos
          bm%rho0 = ocean_state%eos%rho0
-         call bm%init(size(ocean_state%multilayer%h_layer, 1), &
-                      size(ocean_state%multilayer%h_layer, 2), &
-                      size(ocean_state%multilayer%h_layer, 3))
+         ! The engine allocates the slot before the restart read so `kd_int` is restored;
+         ! re-initialising here would zero it.
+         if (.not. bm%is_init) then
+            call bm%init(size(ocean_state%multilayer%h_layer, 1), &
+                         size(ocean_state%multilayer%h_layer, 2), &
+                         size(ocean_state%multilayer%h_layer, 3))
+         end if
          bm%enable = .true.
       end associate
       if (present(ierr)) ierr = OCEAN_STATUS_OK

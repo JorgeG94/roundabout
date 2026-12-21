@@ -126,8 +126,8 @@ contains
 #include "rdb_safe_math_core.inc"
 
    subroutine ocean_bbl_mixing_init(this, nx, ny, nz)
-      !! Allocate the persistent fields (zeroed).  Called from configure
-      !! only when the closure is enabled.
+      !! Allocate the persistent fields (zeroed).  Called only when the closure is enabled: by
+      !! the engine before the restart read (so `kd_int` is restored), else by configure.
       class(ocean_bbl_mixing_t), intent(inout) :: this
       integer, intent(in) :: nx, ny, nz
       call this%destroy()

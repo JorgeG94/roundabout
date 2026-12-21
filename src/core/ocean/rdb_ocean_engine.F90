@@ -751,6 +751,16 @@ contains
       if (cfg%ocean%kshear%enable .and. cfg%ocean%kshear%at_vertex) then
          call engine%state%kshear%init_vertex(engine%grid, engine%state%multilayer%nz_ml)
       end if
+      ! Same for the law-of-the-wall BBL diffusivity `vdiff%bbl_mix%kd_int`: it refreshes once per
+      ! thermo interval and is merged into `kt` every stage, so it is carried state. Its configure
+      ! (`configure_ocean_bbl_mixing`) runs after this read, so unless the slot is allocated here
+      ! the read skips `kd_int` and a warm restart starts with a zero BBL diffusivity. Configure
+      ! keeps a slot that is already allocated.
+      if (cfg%ocean%bbl_mixing%enable .and. engine%state%use_multilayer) then
+         call engine%state%vdiff%bbl_mix%init(size(engine%state%multilayer%h_layer, 1), &
+                                              size(engine%state%multilayer%h_layer, 2), &
+                                              size(engine%state%multilayer%h_layer, 3))
+      end if
 
       ! Warm restart (optional — absent/blank restart_file => cold start,
       ! matching the API/bench callers today). NetCDF-only: filename
