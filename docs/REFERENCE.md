@@ -687,8 +687,11 @@ drain runs a CW-PPM flux-form advection over the accumulated mass flux.
 Multi-rank (halo-exchanged drain fields, global pass count; the tripolar
 north fold goes through the px-aware fold dispatch).  Works under both `split_scheme` values: the window accumulates
 0.5 x transport per `ssp_rk2` stage, or 1.0 x the corrector transport under
-`pred_corr` (whose predictor accumulates nothing).  The restart writer flushes
-the window before a checkpoint, so restarts are window-aligned.  Cadence:
+`pred_corr` (whose predictor accumulates nothing).  A periodic checkpoint that
+falls inside a window waits for the step that closes it, so restarts are
+window-aligned and `restart_interval` never changes the answer (draining a
+partial window early would); only the end-of-run write flushes an open
+window.  Cadence:
 windows close on outer steps `ratio, 2*ratio, ...` counted from the start (or
 restart), every window exactly `ratio` steps; the pre-step thermo kernels
 (`dt_therm_ratio`) lead each interval, and the ALE remap fires at the END of
