@@ -17,7 +17,8 @@ module test_ocean_eady_ic
    use rdb_constants, only: wp, GRAVITY
    use rdb_config, only: config_t
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_from_cfg
+   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_from_cfg, &
+                              ocean_state_seed_temp_perturbation
    implicit none
    private
 
@@ -100,6 +101,8 @@ contains
       state%eos%rho0 = cfg%ocean%ic%rho_0
 
       call ocean_state_seed_from_cfg(state, grid, cfg)
+      ! `engine_setup` applies the perturbation after the seed (and any staged state).
+      call ocean_state_seed_temp_perturbation(state, grid, cfg)
    end subroutine setup_eady
 
    subroutine test_dT_dz(error)

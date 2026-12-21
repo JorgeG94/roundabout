@@ -111,6 +111,7 @@ module rdb_ocean_state
    public :: ocean_state_exit_data
    public :: ocean_state_seed_from_cfg
    public :: ocean_state_seed_land_cells
+   public :: ocean_state_seed_temp_perturbation
    public :: ocean_state_build_restart_registry
    public :: ocean_state_restart_write
    public :: ocean_state_restart_read
@@ -392,6 +393,14 @@ module rdb_ocean_state
          logical, intent(in), optional :: periodic_x
          logical, intent(in), optional :: periodic_y
       end subroutine ocean_state_seed_from_cfg
+
+      module subroutine ocean_state_seed_temp_perturbation(state, grid, cfg)
+            !! See submodule [[rdb_ocean_state_seed]].
+         implicit none
+         type(ocean_state_t), intent(inout) :: state
+         type(hgrid_t), intent(in) :: grid
+         type(config_t), intent(in) :: cfg
+      end subroutine ocean_state_seed_temp_perturbation
 
       module subroutine ocean_state_seed_land_cells(state, grid)
             !! See submodule [[rdb_ocean_state_seed]].

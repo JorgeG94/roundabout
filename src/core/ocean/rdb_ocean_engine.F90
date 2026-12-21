@@ -21,7 +21,8 @@ module rdb_ocean_engine
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
                          decomp_auto_factor
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data, &
-                              ocean_state_seed_from_cfg, ocean_state_restart_read
+                              ocean_state_seed_from_cfg, ocean_state_restart_read, &
+                              ocean_state_seed_temp_perturbation
    use rdb_ocean_halo, only: ocean_halo_init, ocean_halo_destroy, ocean_halo_reserve, &
                              ocean_halo_centre, &
                              ocean_halo_bt_group_2d, ocean_halo_face_x, &
@@ -671,6 +672,11 @@ contains
       ! user's fields.  No-op (bit-identical) when nothing is staged.
       call engine_apply_staged_ic(engine, cfg, csize, ierr)
       if (setup_failed(ierr)) return
+
+      ! Cold-start temperature perturbation (`perturb_temp_amp`, ensemble builder): after the
+      ! built-in seed AND the staged state, so a staged T is perturbed rather than overwriting the
+      ! perturbation; before the sponge snapshot and enter_data. No-op when the amplitude is 0.
+      call ocean_state_seed_temp_perturbation(engine%state, engine%grid, cfg)
 
       ! PR-23 sponge: snapshot the reference state (target_source="ic")
       ! from the JUST-SEEDED initial condition, BEFORE any warm-restart

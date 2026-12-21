@@ -245,7 +245,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(219) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(220) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -313,7 +313,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
                                                  "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
-                                                 "bulk_flux_ice+w4", "uneven_x"]
+                                                 "bulk_flux_ice+w4", "uneven_x", "perturb_temp_tripolar"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -2279,7 +2279,8 @@ contains
                "west_tidal_amp = [0.5]"//NL// &
                "west_tidal_phase = [0.0]"//NL// &
                "west_tidal_omega = [1.4051890e-4]"//NL
-      case ("tripolar", "redi_cfl_fold", "drain_ratio_fold", "drain_ratio_fold_h3", "eulz_tripolar")
+      case ("tripolar", "redi_cfl_fold", "drain_ratio_fold", "drain_ratio_fold_h3", "eulz_tripolar", &
+            "perturb_temp_tripolar")
          ! Analytic tripolar cap (59N-83N, phi_join 74N) closed by the north
          ! fold, periodic in x, under a constant wind, with the double-Drake
          ! land walls reaching the fold line at asymmetric columns (1 and
@@ -2329,6 +2330,16 @@ contains
                   "[ocean.vmix]"//NL// &
                   "dt_therm_ratio = 4"//NL// &
                   "dt_tracer_advect_ratio = 4"//NL
+         end if
+         if (label == "perturb_temp_tripolar") then
+            ! Cold-start temperature perturbation (`perturb_temp_amp`) on the tripolar cap: land
+            ! (the double-Drake walls), the periodic x seam and the north fold. The field is a hash
+            ! of the global indices, applied on every rank's tile including its ghost ring before
+            ! the init-time exchange, so the decomposed T must be bitwise the serial one.
+            nml = nml// &
+                  "[ocean.ic]"//NL// &
+                  "perturb_temp_amp = 0.05"//NL// &
+                  "perturb_seed = 11"//NL
          end if
          if (label == "redi_cfl_fold") then
             ! Redi at a diffusivity far above the explicit-diffusion limit
