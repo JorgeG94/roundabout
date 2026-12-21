@@ -36,10 +36,10 @@ Roundabout makes no claim to be a novel implementation of a general
 circulation model. It is an LLM-driven, human-supervised experiment in
 taking a general circulation model to GPUs.
 
-In the author's words:
+Basically:
 
 > I (Jorge) acknowledge that no work here is claiming to be novel. It is a
-> porting endeavor, with four aims:
+> GPU migration endeavor, with four aims:
 >
 > - to explore the role of agents in GPU porting;
 > - to show Fortran as a viable, modern language for GPU-accelerated,
@@ -53,19 +53,19 @@ In the author's words:
 >
 > Because of this, the licensing of this code is MIT.
 
-The parts ported from MOM6 and SIS2 are used and modified under the
+The parts based on MOM6 and SIS2 are used and modified under the
 Apache License 2.0, as set out in [`NOTICE`](NOTICE).
 
-The sea-ice column physics and dynamics ported from CICE/Icepack (CICE
+The sea-ice column physics and dynamics adapted from CICE/Icepack (CICE
 Consortium) are used and modified under the BSD-3-Clause license, as set out
 in [`NOTICE`](NOTICE) and
 [`LICENSES/BSD-3-Clause-CICE.txt`](LICENSES/BSD-3-Clause-CICE.txt).
 
 ## Acknowledgement: NOAA-GFDL, MOM6 and SIS2
 
-**The numerical methods in Roundabout were developed at NOAA's Geophysical
+**Most of the numerical methods in Roundabout were developed at NOAA's Geophysical
 Fluid Dynamics Laboratory ([NOAA-GFDL](https://www.gfdl.noaa.gov/)).
-Roundabout adapts them to GPUs.** The ocean dynamical core follows
+Roundabout adapts them to GPUs.** The ocean dynamical core closely follows
 [MOM6](https://github.com/NOAA-GFDL/MOM6): the split-explicit barotropic
 solver, continuity-PPM, the finite-volume pressure gradient, ALE remapping,
 and the vertical and lateral closures. The sea-ice component follows
@@ -90,7 +90,7 @@ against. Deliberate divergences are documented in
 [`docs/CAPABILITIES_AND_LIMITATIONS.md`](docs/CAPABILITIES_AND_LIMITATIONS.md).
 
 **Licensing.** MOM6 and SIS2 are licensed under the Apache License 2.0. The
-code ported from them is used and modified under that licence: see
+code ported/adapted from them is used and modified under that licence: see
 [`NOTICE`](NOTICE) and [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 Code ported from CICE/Icepack (CICE Consortium) is used and modified under the
 BSD-3-Clause license: see [`NOTICE`](NOTICE) and
@@ -102,20 +102,17 @@ module docstrings cite the paper behind each algorithm.
 
 ## Backend Strategy
 
-Parallelism is **`do concurrent`, everywhere** — there is no full-OpenMP port, and `do concurrent`
-is never rewritten to an `!$omp` worksharing construct. GPU offload goes through NVHPC's
-`-stdpar=gpu`, plus a thin layer of OpenACC directives for the handful of things `do concurrent`
-alone can't express (reductions, explicit device data management). For compilers without an
-OpenACC path (gfortran, Intel ifx, AMD/LLVM flang), those `!$acc` directives are auto-translated to
-their OpenMP equivalents by `tools/acc_to_omp.py` — `do concurrent` itself is left untouched, since
-each of those compilers has its own way of mapping `do concurrent` to a device or to host threads.
-The translated tree is regenerated and CI-verified (build + `ctest -R rdb`) on every push to `main`;
-see `.github/workflows/sync-dc-openmp.yml`. We also run a linter (`openmp-portability-lint.yml`) to
-catch `!$acc` shapes that are known to break under that translation before they land.
+Since this is a from scratch effort, all parallelism is done through `do concurrent` and
+OpenACC is used for data mapping and movement. A script that translates all OpenACC to
+OpenMP is included for portability to AMD and Intel GPUs. The only OpenACC directives in
+addition to data movement are `asyc` constructs for the barotropic solver to minimize the
+launch overhead, and `atomic` constructs in an algorithmic innovation to the kappa shear
+parametrisation for better performance.
 
-- **`do concurrent`** for all data-parallel loops — offloads to GPU with `-stdpar=gpu`, runs threaded with `-stdpar=multicore`, or runs serially without flags
-- **`!$acc parallel loop reduction(...)`** for reduction loops (CFL timestep, CG dot products) — inert comments on non-OpenACC compilers, falls back to sequential
-- **`!$acc enter/exit data`** for GPU memory management — written directly with no `#ifdef` wrapping (inert comments on CPU builds)
+Because `atomics` are allowed inside `pure` constructs in OpenACC but not under OpenMP
+this optimization is not yet enabled on AMD and Intel GPUs. Additionally, as of Dec. 2026
+the `no wait` OpenMP construct that mirrors `async` has bugs and is not reliable for production
+to reduce launch overhead in the barotropic solver.
 
 No vendor-specific extensions — the same source compiles with NVHPC (GPU + multicore), gfortran, and ifx.
 
@@ -128,15 +125,6 @@ No vendor-specific extensions — the same source compiles with NVHPC (GPU + mul
 
 For a non-NVHPC compiler, check out the auto-generated branch instead of building `main` directly:
 
-### auto/dc-openmp
-
-Regenerated from `main` and force-pushed on every push to `main` (see `tools/regen_dc_openmp.sh`
-and `.github/workflows/sync-dc-openmp.yml`). `do concurrent` is kept exactly as written; only the
-`!$acc` data-movement and reduction directives become `!$omp` equivalents
-(`-DRDB_PARALLEL_BACKEND=openmp`). This is the ONLY alternative-backend branch — do concurrent is
-never rewritten, so there is no separate "full OpenMP" branch.
-
-
 ## Contributing setup
 
 ```bash
@@ -148,22 +136,7 @@ never rewritten, so there is no separate "full OpenMP" branch.
 #   pre-commit install --hook-type pre-commit --hook-type commit-msg
 pre-commit install
 ```
-
-They are not cosmetic. Alongside formatting (fprettify, cmake-format,
-fortitude) they carry the compiler traps this codebase has actually been
-bitten by: `dc-intrinsic-shadow` (a `do concurrent` local named after an
-intrinsic makes NVHPC/ifx silently pick approximate math), `dc-transfer`
-(`transfer()` inside `do concurrent` is miscompiled by nvfortran under
-`-stdpar`), `decl-order` (ifx #8586), `dc-assumed-shape`, and
-`no-mpi-in-rdb`. CI re-runs them on every pull request, but that is a
-backstop -- the hook is where they are cheap.
-
-One hook runs at `commit-msg` rather than `pre-commit`:
-`commit-msg-no-session-links` rejects a message carrying a Claude session
-handle (a `claude.ai/code/session...` URL or a `Claude-Session:` trailer).
-Those are per-conversation links nobody else can open, and a commit message is
-permanent. `Co-Authored-By:` trailers are unaffected. Self-test:
-`python3 tools/check_commit_msg_no_session_links.py --self-test`.
+The hooks also add linter passes, they're good in general.
 
 ## Build
 
@@ -173,25 +146,14 @@ module load cmake nvhpc
 cmake -B build -S . && cmake --build build
 cd build && ctest --output-on-failure    # the unit suite; see ./run_test_suite.sh
 
-# NVHPC multicore CPU (threaded)
+# NVHPC multicore CPU (threaded) (the nvhpc multicore implementation is a bit crap)
 cmake -B build -S . -DRDB_ENABLE_GPU=OFF -DRDB_ENABLE_THREADS=ON
 
 # NVHPC serial CPU (no threading)
 cmake -B build -S . -DRDB_ENABLE_GPU=OFF -DRDB_ENABLE_THREADS=OFF
 
-# gfortran (CPU, auto-parallel via -ftree-parallelize-loops)
-cmake -B build -S . -DCMAKE_Fortran_COMPILER=gfortran -DRDB_ENABLE_GPU=OFF -DRDB_ENABLE_THREADS=ON
-
-# gfortran with explicit thread count (this is very weird to work with with GNU)
-cmake -B build -S . -DCMAKE_Fortran_COMPILER=gfortran -DRDB_ENABLE_GPU=OFF -DRDB_ENABLE_THREADS=ON -DRDB_NPROC=8
-
-# MPI multi-GPU build
+# MPI multi-GPU build (this is probably better than threads)
 cmake -B build -S . -DRDB_ENABLE_MPI=ON && cmake --build build
-
-# NetCDF-free build (portability/CI testing on AMD/Intel where pulling in NetCDF is inconvenient or annoying).
-# Skips the I/O subsystem (driver, diagnostics, restart, forcing, main executable);
-# kernels and benchmarks still build, and unit tests that don't need I/O run.
-cmake -B build -S . -DRDB_ENABLE_NETCDF=OFF && cmake --build build
 
 # fpm, NVHPC GPU: tools/fpm_gpu_env.sh sets FPM_FC/FPM_FFLAGS to the CMake GPU
 # Release flags; its only argument is the arch (cc70 by default).
@@ -239,7 +201,7 @@ module load nvhpc                  # whichever compiler you want
 tools/build_netcdf_fortran.sh --fc nvfortran
 ```
 
-~30 seconds. It fetches a pinned, checksummed release, builds against the
+It fetches a pinned, checksummed release, builds against the
 netcdf-c it finds, smoke-tests it, and prints the `cmake` line to use.
 
 If the machine has HDF5 but **no netcdf-c at all** (for example NERSC
@@ -275,15 +237,6 @@ tests/  benchmarks/  validation_examples/  docs/
 ```
 
 ## Validation Tests
-
-| Test | What it validates |
-|------|-------------------|
-| Double gyre (MOM6 reference) | Full split-RK2 dyn-core |
-| Geostrophic adjustment | Coriolis / PGF balance |
-| Baroclinic channel, Eady | Baroclinic instability growth rates |
-| Lock exchange / seamount | ALE remap conservation under stratification |
-| Island at rest | Well-balanced property with land masking |
-| Salt/heat conservation | Closed-domain tracer budgets |
 
 Run the unit tests — the default `ctest` suite (the multi-rank MPI legs are opt-in):
 ```bash
