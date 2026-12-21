@@ -286,13 +286,15 @@ contains
 
    subroutine coriolis_adv_enter_data_impl(this)
       type(coriolis_adv_t), intent(inout) :: this
+      ! f_corner first: on ifx a member map maps the whole of `this`, which may not
+      ! extend over the scratch buffers already mapped below.
+      !$acc enter data copyin(this%f_corner)
       call scratch_3d_buffer_enter_data_impl(this%q_corner)
       call scratch_3d_buffer_enter_data_impl(this%ke_centre)
       call scratch_3d_buffer_enter_data_impl(this%pv_flux_x)
       call scratch_3d_buffer_enter_data_impl(this%pv_flux_y)
       call scratch_3d_buffer_enter_data_impl(this%mass_flux_u)
       call scratch_3d_buffer_enter_data_impl(this%mass_flux_v)
-      !$acc enter data copyin(this%f_corner)
    end subroutine coriolis_adv_enter_data_impl
 
    subroutine coriolis_adv_exit_data(this)
@@ -311,7 +313,7 @@ contains
       call scratch_3d_buffer_exit_data_impl(this%pv_flux_y)
       call scratch_3d_buffer_exit_data_impl(this%mass_flux_u)
       call scratch_3d_buffer_exit_data_impl(this%mass_flux_v)
-      !$acc exit data delete(this%f_corner)
+      !$acc exit data delete(this%f_corner)  ! last: it was mapped first
    end subroutine coriolis_adv_exit_data_impl
 
    subroutine coriolis_adv_set_beta_plane(this, grid, f_0, beta, y_ref)
