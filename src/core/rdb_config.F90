@@ -2627,8 +2627,8 @@ module rdb_config
          !! (default) = no cap, bit-identical. Must be >= 0; > 0 requires `ice_load`.
       logical :: rigid_ice = .false.
          !! Rigid sea ice (MOM6 `USE_RIGID_SEA_ICE` with `DYNAMIC_SURFACE_PRESSURE`): where the
-         !! surface load is heavy, a non-hydrostatic surface pressure `p_dyn = c (eta_new -
-         !! eta_old)` resists vertical motion of the sea surface inside every barotropic substep,
+         !! surface load is heavy, a non-hydrostatic surface pressure `p_dyn = c (eta_pred -
+         !! eta)` resists vertical motion of the sea surface inside every barotropic substep,
          !! which damps the fast barotropic gravity waves under the ice. The load mass is
          !! `p_surf/g` (the full assembled surface pressure, as in MOM6). The coefficient `c` is
          !! the ice rigidity (`rigid_ice_kv`, `rigid_ice_density`, `rigid_ice_mass`,

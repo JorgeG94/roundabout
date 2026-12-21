@@ -181,7 +181,7 @@ module rdb_barotropic_workstate
 
       logical :: rigid_ice = .false.
          !! `[ocean.psurf] rigid_ice`: the fast loop adds the dynamic surface pressure of rigid sea
-         !! ice, `rig_c (eta_new - eta_old)`, to its eta gradient (module `rdb_barotropic_substep`,
+         !! ice, `rig_c (eta_pred - eta)`, to its eta gradient (module `rdb_barotropic_substep`,
          !! which holds the per-cell mass and coefficient). `.false.` = bit-identical.
       real(wp) :: rigid_mass0 = 1000.0_wp
          !! `[ocean.psurf] rigid_ice_mass` [kg/m2].

@@ -94,7 +94,7 @@ contains
       call g%add(nml_logical("rigid_ice", pl, &
                              "Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): "// &
                              "under a load heavier than rigid_ice_mass a dynamic surface pressure "// &
-                             "c*(eta_new - eta_old) damps the barotropic substeps; load mass = "// &
+                             "c*(eta_pred - eta) damps the barotropic substeps; load mass = "// &
                              "p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0)"))
       pr => cfg%ocean%psurf%rigid_ice_mass
       call g%add(nml_real("rigid_ice_mass", pr, &
