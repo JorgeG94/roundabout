@@ -31,13 +31,13 @@ ocean dynamical core follows `MOM6 <https://github.com/NOAA-GFDL/MOM6>`_ and
 the default sea-ice scheme follows `SIS2 <https://github.com/NOAA-GFDL/SIS2>`_.
 A second sea-ice scheme ports `CICE6 <https://github.com/CICE-Consortium/CICE>`_
 and `Icepack <https://github.com/CICE-Consortium/Icepack>`_ from the CICE
-Consortium (see :doc:`sea_ice`). Roundabout's own work is rewriting those
-methods around ``do concurrent`` and OpenACC. Full credit for the numerics goes
+Consortium (see :doc:`sea_ice`). Roundabout's own work is the GPU-native
+design around ``do concurrent`` and OpenACC. Full credit for the numerics goes
 to the MOM6, SIS2, CICE and Icepack developers.
 MOM6 is also Roundabout's **physics oracle**: where Roundabout implements an
 algorithm MOM6 also has, MOM6's behaviour is the reference it is checked
 against, and deliberate divergences are documented. MOM6 and SIS2 are
-licensed under the Apache License 2.0, and the code ported from them is used
+licensed under the Apache License 2.0, and the code adapted from them is used
 and modified under it; the CICE and Icepack code is used under the
 BSD-3-Clause license. See :doc:`references` for the full acknowledgement,
 licensing and the papers the physics comes from.
@@ -56,16 +56,16 @@ is what the author had and pays for. The baseline design is the author's:
 the architecture, the API, the memory model and the parallelism model, all
 designed by Jorge Luis Gálvez Vallejo.
 
-Roundabout makes no claim to be a novel implementation of a general
-circulation model. It is an LLM-driven, human-supervised experiment in
-taking a general circulation model to GPUs.
+Roundabout makes no claim to novel numerical methods. It is a GPU-native
+general circulation model designed from scratch, and an LLM-driven,
+human-supervised experiment in building one.
 
 In the author's words:
 
-   I (Jorge) acknowledge that no work here is claiming to be novel. It is a
-   porting endeavor, with four aims:
+   I (Jorge) acknowledge that the numerical methods here are not claimed to be
+   novel. It is a GPU ocean model designed from scratch, with four aims:
 
-   * to explore the role of agents in GPU porting;
+   * to explore the role of agents in writing GPU code;
    * to show Fortran as a viable, modern language for GPU-accelerated,
      portable scientific code;
    * to provide example codebases in modern Fortran for LFortran compiler
@@ -78,7 +78,7 @@ In the author's words:
 
    Because of this, the licensing of this code is MIT.
 
-The parts ported from MOM6 and SIS2 are used and modified under the Apache
+The parts adapted from MOM6 and SIS2 are used and modified under the Apache
 License 2.0, as set out in ``NOTICE``.
 
 The API documentation for the code itself — per-module and per-procedure

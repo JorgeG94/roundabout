@@ -13,9 +13,9 @@ NOAA-GFDL, MOM6 and SIS2
 
 The numerical methods in Roundabout were developed at NOAA's Geophysical
 Fluid Dynamics Laboratory (NOAA-GFDL) by the developers of MOM6 and SIS2.
-Roundabout adapts them to GPUs. Its own work is the port: rewriting those
-methods around Fortran ``do concurrent``, with OpenACC for data movement and
-reductions, so the same source runs on NVIDIA GPUs and on CPUs. Full credit
+Roundabout adapts them to GPUs. Its own work is the GPU-native design: an
+architecture built from scratch around Fortran ``do concurrent``, with OpenACC
+for data movement and reductions and those methods adapted to it, so the same source runs on NVIDIA GPUs and on CPUs. Full credit
 for the numerics goes to the MOM6 and SIS2 developers.
 
 Roundabout is a hobby project, written for fun and as the author's
@@ -54,9 +54,9 @@ Licensing
 =========
 
 MOM6 and SIS2 are licensed under the Apache License, Version 2.0. The code
-ported from them is used and modified under that licence. The repository
+adapted from them is used and modified under that licence. The repository
 carries a copy of it in ``LICENSES/Apache-2.0.txt``, and a ``NOTICE`` file
-that states what was ported and that it was modified. Roundabout's own code
+that states what was adapted and that it was modified. Roundabout's own code
 is released under the MIT License (``LICENSE``). Neither NOAA-GFDL nor the
 MOM6 or SIS2 developers endorse Roundabout, and they are not responsible for
 it.

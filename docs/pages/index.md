@@ -32,16 +32,16 @@ author had and pays for. The baseline design is the author's: the
 architecture, the API, the memory model and the parallelism model, all
 designed by Jorge Luis Gálvez Vallejo.
 
-Roundabout makes no claim to be a novel implementation of a general
-circulation model. It is an LLM-driven, human-supervised experiment in
-taking a general circulation model to GPUs.
+Roundabout makes no claim to novel numerical methods. It is a GPU-native
+general circulation model designed from scratch, and an LLM-driven,
+human-supervised experiment in building one.
 
 In the author's words:
 
-> I (Jorge) acknowledge that no work here is claiming to be novel. It is a
-> porting endeavor, with four aims:
+> I (Jorge) acknowledge that the numerical methods here are not claimed to be
+> novel. It is a GPU ocean model designed from scratch, with four aims:
 >
-> - to explore the role of agents in GPU porting;
+> - to explore the role of agents in writing GPU code;
 > - to show Fortran as a viable, modern language for GPU-accelerated,
 >   portable scientific code;
 > - to provide example codebases in modern Fortran for LFortran compiler
@@ -53,7 +53,7 @@ In the author's words:
 >
 > Because of this, the licensing of this code is MIT.
 
-The parts ported from MOM6 and SIS2 are used and modified under the
+The parts adapted from MOM6 and SIS2 are used and modified under the
 Apache License 2.0, as set out in [`NOTICE`](https://github.com/JorgeG94/roundabout/blob/main/NOTICE).
 
 ## Acknowledgement: NOAA-GFDL, MOM6 and SIS2
@@ -75,7 +75,7 @@ and the GPU porting efforts at NOAA-GFDL and
 [ACCESS-NRI](https://www.access-nri.org.au/), and it is not part of
 them.
 
-MOM6 and SIS2 are licensed under the Apache License 2.0, and the ported code
+MOM6 and SIS2 are licensed under the Apache License 2.0, and the adapted code
 is used and modified under it (see
 [`NOTICE`](https://github.com/JorgeG94/roundabout/blob/main/NOTICE)). The
 docstrings in this reference cite the paper behind each algorithm, and the
