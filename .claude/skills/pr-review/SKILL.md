@@ -90,6 +90,25 @@ when every CI leg is green.
 - **No `associate` over a derived-type component around a `do concurrent`**:
   ifx reads it as zero inside the loop. Spell the component out or pass an
   explicit-shape `_impl` dummy.
+- **No index array read inside another array's subscript in a kernel**
+  (`src(idx_i(i, j, k), ...)`, `h(i, j, k_top(i, j))`,
+  `h(i, j, nz + 1 - kol(...))`): ifx 2026.1 offload segfaults at kernel
+  launch. Load the index into a scalar first and add it to the loop's
+  `local(...)`. To find them, run `git diff <base>...HEAD -U0 -- '*.F90' '*.inc' | grep -E '^\+.*\w\([^()]*\w\([^()]*\)'`
+  and check each hit that sits in a `do concurrent` or `!$acc` loop.
+- **`exit data` mirrors `enter data` directive for directive**: on ifx each
+  member directive holds a reference on the whole `this`, so an exit routine
+  that releases in one directive members entered in two leaves `this` mapped,
+  and the next object at that address fails to map. A new or changed
+  `*_enter_data*` routine needs its `*_exit_data*` partner to have the same
+  member groups in reverse order. Read the two routines side by side.
+  Branches that run mutually exclusively (an `if`/`else` choosing `copyin` or
+  `create`) count as one directive.
+- **Leave the `acc_to_omp.py` ifx mappings alone**: an exit-data `copyout`
+  becomes `map(always, from:)`, and the whole-object parent map sits under
+  `#ifndef __INTEL_LLVM_COMPILER`. A change that drops either, or adds
+  `always` to an enter-data `copyin`, is Must fix (`docs/codebase/GOTCHAS.md`,
+  the three "ifx OpenMP offload" entries).
 - **No local `allocate` in a per-step kernel**: use a module-level workspace
   with `*_workspace_ensure` and a `*_cleanup` in the exit-data path.
 - **A host-gated call that passes a state array to another subroutine still
