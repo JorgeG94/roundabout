@@ -133,6 +133,12 @@ contains
       if (allocated(state%epbl%kd_int)) then
          call register_full_3d(reg, "epbl_kd_int", state%epbl%kd_int)
       end if
+      ! The last solve's surface buoyancy flux, which the Bodner MLE reads at the top of the next
+      ! step (its w* scale) before EPBL refreshes it.  optional: an older checkpoint keeps 0.
+      if (allocated(state%epbl%b0)) then
+         call reg%register_2d("epbl_b0", state%epbl%b0, 0, &
+                              size(state%epbl%b0, 1), size(state%epbl%b0, 2), optional=.true.)
+      end if
 
       ! --- MEKE prognostic eddy-energy field: without it the spun-up eddy field cold-resets to 0
       !     each restart.  Allocated whenever the multilayer path is on. ---

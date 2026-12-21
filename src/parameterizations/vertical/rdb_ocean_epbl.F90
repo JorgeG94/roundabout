@@ -269,7 +269,7 @@ module rdb_ocean_epbl
          !! Surface buoyancy flux (m^2/s^3, > 0 stabilizing) from the last solve: the same
          !! `B0 = g·rho0·(dSV/dT·q_T + dSV/dS·q_S)` the mstar scaling uses, persisted so the
          !! Bodner (2023) MLE restratification can form its convective velocity scale
-         !! `w*^3 = max(0,-b0)·mld`.  Zero until the first EPBL step.
+         !! `w*^3 = max(0,-b0)·mld`.  Zero until the first EPBL step.  Restart-carried (`epbl_b0`).
       real(wp), allocatable :: kd_int(:, :, :)
          !! EPBL diapycnal diffusivity at interfaces (m^2/s),
          !! (nx, ny, nz+1); zero at bed (k=1) and surface (k=nz+1).
