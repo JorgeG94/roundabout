@@ -60,6 +60,7 @@ contains
                   new_unittest("kshear_less_work_knobs_off", test_less_work_off), &
                   new_unittest("kshear_dt_refine_trials", test_dt_refine_trials), &
                   new_unittest("kshear_active_window", test_active_window), &
+                  new_unittest("kshear_active_window_touching", test_active_window_touching), &
                   new_unittest("kshear_deep_column", test_deep_column), &
                   new_unittest("kshear_vertex_eq_column", test_vertex_eq_column), &
                   new_unittest("kshear_vertex_isolated_wet_cell", &
@@ -1097,6 +1098,59 @@ contains
       call ks_c%destroy()
       call ms%destroy()
    end subroutine test_active_window
+
+   subroutine test_active_window_touching(error)
+      !! Two shear layers close enough that their active windows start apart (2-4 interfaces after
+      !! the margin) but grow into each other: wherever the full sweep mixes every interface
+      !! between the two shear maxima, the windowed sweep must too (windows that touch are merged
+      !! and solved as one patch, not left split by a kappa = 0 interface).  Several spacings,
+      !! at least one of which must give a connected patch.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_kappa_shear_t) :: ks_a, ks_b
+      integer, parameter :: NZ = 60, N_SEP = 8
+      real(wp), parameter :: DZ = 5.0_wp, DT = 3600.0_wp, Z1 = 40.0_wp
+      integer :: ip, jp, isep, k, k1, k2, n_connected
+      real(wp) :: z2
+      logical :: full_on, win_on
+      character(len=160) :: msg
+      ip = 3
+      jp = 3
+      n_connected = 0
+      call make_grid(grid, 4, 4)
+      ms%nz_ml = NZ
+      call ms%init(grid)
+      checks: do isep = 0, N_SEP - 1
+         z2 = Z1 + 30.0_wp + 5.0_wp*real(isep, wp)
+         call setup_two_patch_column(ms, NZ, DZ, Z1, 4.0_wp, 0.3_wp, z2, 4.0_wp, 0.3_wp, 1.0e-4_wp)
+         call setup_ks(ks_a, grid, NZ)
+         call kappa_shear_compute(grid, ks_a, ms, DT)
+         ks_b%active_window = .true.
+         call setup_ks(ks_b, grid, NZ)
+         call kappa_shear_compute(grid, ks_b, ms, DT)
+         ! Interfaces (bottom-up, K = nz + 1 - depth/dz) at the two shear maxima.
+         k1 = NZ + 1 - nint(Z1/DZ)
+         k2 = NZ + 1 - nint(z2/DZ)
+         full_on = all(ks_a%kd_int(ip, jp, k2:k1) > 0.0_wp)
+         win_on = all(ks_b%kd_int(ip, jp, k2:k1) > 0.0_wp)
+         if (full_on) n_connected = n_connected + 1
+         if (full_on .and. .not. win_on) then
+            do k = k2, k1
+               if (.not. (ks_b%kd_int(ip, jp, k) > 0.0_wp)) exit
+            end do
+            write (msg, '(a,f6.1,a,i0)') "active_window: windows that grew into each other leave "// &
+               "a kd_int = 0 interface inside a connected patch: z2 = ", z2, " m, K = ", k
+            call check(error, .false., trim(msg))
+         end if
+         call ks_a%destroy()
+         call ks_b%destroy()
+         if (allocated(error)) exit checks
+      end do checks
+      if (.not. allocated(error)) call check(error, n_connected > 0, &
+                                             "active_window: no spacing gave a connected patch (vacuous)")
+      call ms%destroy()
+   end subroutine test_active_window_touching
 
    subroutine test_deep_column(error)
       !! 200 layers -- past the old 128-layer compile-time cap the kernel's
