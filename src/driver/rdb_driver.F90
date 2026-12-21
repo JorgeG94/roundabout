@@ -125,7 +125,7 @@ contains
       call profiler_start("time_loop")
       do while (clock%t < clock%t_end)
          call advance_one_step(engine, cfg, clock)
-         if (restarts%due(clock)) call restarts%checkpoint(engine, clock)
+         if (restarts%due(clock, engine)) call restarts%checkpoint(engine, clock)
          if (console%due(clock)) call console%report(engine, clock)
       end do
       call profiler_stop("time_loop")

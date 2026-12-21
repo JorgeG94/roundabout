@@ -1,8 +1,14 @@
 !! Restart cadence of the driver loop: when a per-rank checkpoint is due, and the write.
 module rdb_restart_schedule
-   !! The checkpoint twin of `ocean_console_t`'s cadence: `due` is pure, `checkpoint` drains
-   !! the tracer window and writes this rank's restart file, `finish` does the same once at the
-   !! end of the run. One file per rank, so a run resumes on the same decomposition only.
+   !! The checkpoint twin of `ocean_console_t`'s cadence: `due` is pure, `checkpoint` writes
+   !! this rank's restart file, `finish` drains the tracer window and writes once at the end of
+   !! the run. One file per rank, so a run resumes on the same decomposition only.
+   !!
+   !! A checkpoint waits for a closed tracer-advect window (`dt_tracer_advect_ratio > 1`): a
+   !! restart that falls inside one is written at the step that closes it, MOM6's segment
+   !! boundary. The window's transport and carry are not in the restart file, and draining a
+   !! partial window early changes the trajectory, so writing mid-window would make the answer
+   !! depend on `restart_interval`.
    use rdb_constants, only: wp
    use rdb_config, only: config_t
    use rdb_sim_clock, only: sim_clock_t
@@ -49,22 +55,24 @@ contains
       this%filename = trim(output_rank_filename(trim(cfg%output_dir), "restart", rank))
    end subroutine restart_schedule_init
 
-   pure logical function restart_schedule_due(this, clock) result(due)
-      !! Whether a restart is due after the step the clock describes.
+   pure logical function restart_schedule_due(this, clock, engine) result(due)
+      !! Whether a restart is due after the step the clock describes: its time has come and no
+      !! tracer-advect window is open (`t_dyn_rel_adv` is 0 between windows and at ratio 1).
       class(restart_schedule_t), intent(in) :: this
       type(sim_clock_t), intent(in) :: clock
+      type(ocean_engine_t), intent(in) :: engine
 
       due = this%enabled .and. clock%t >= this%next_time
+      if (due) due = engine%state%continuity%t_dyn_rel_adv <= 0.0_wp
    end function restart_schedule_due
 
    subroutine restart_schedule_checkpoint(this, engine, clock)
-      !! Drain a partial tracer window, write this rank's restart and arm the next one.
-      !! Every compute rank calls it at the same step.
+      !! Write this rank's restart and arm the next one. `due` holds it to a closed tracer
+      !! window, so there is nothing to drain. Every compute rank calls it at the same step.
       class(restart_schedule_t), intent(inout) :: this
       type(ocean_engine_t), intent(inout) :: engine
       type(sim_clock_t), intent(in) :: clock
 
-      call drain_tracer_window(engine)
       call ocean_state_restart_write(engine%state, engine%grid, engine%decomp, &
                                      this%filename, clock%t, clock%step)
       this%next_time = this%next_time + this%interval
