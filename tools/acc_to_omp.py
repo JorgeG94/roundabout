@@ -20,7 +20,7 @@ Head substitutions:
 
 Clause translations (applied across the directive block — head + continuations):
   copyin(  → map(to:
-  copyout( → map(from:
+  copyout( → map(from:   (on `exit data`: map(always, from:, see below)
   copy(    → map(tofrom:
   create(  → map(alloc:
   delete(  → map(delete:
@@ -47,6 +47,12 @@ GPU target, after translation (`map_parent_first`): an `*enter_data*(this)`
   __INTEL_LLVM_COMPILER`: ifx maps a derived type's allocatable components with
   the whole object (OpenMP 5.x), so the later member copyin/copyout only move
   reference counts and device-written members are never copied back.
+
+GPU `exit data` copyout → `map(always, from:`: a copyout must copy back even when
+  the member's reference count does not reach zero. ifx maps a derived type's
+  allocatable components with the whole object, so after a whole-object
+  `copyin(ms)` (the unit tests' fixture pattern) a plain `map(from:)` only
+  decremented the count and the host never saw the device result.
 
 Left untouched:
   do concurrent loops
@@ -498,6 +504,14 @@ def transform_block(block: list[str], stats: Counter, warnings: list[str],
             lambda m: CLAUSE_MAP_DATA[m.group(1).lower()] + " ", joined,
         )
         stats["clause_data"] += n
+    # An exit-data copyout copies back only when its reference count reaches zero.
+    # ifx maps a derived type's allocatable components with the whole object, so
+    # after a whole-object `copyin(ms)` the member copyout would never copy back;
+    # `always` makes it copy whatever the count (OpenACC copyout's intent).
+    if head_kind == "exit_data":
+        joined, n_alw = re.subn(r"map\(\s*from\s*:", "map(always, from:", joined,
+                                flags=re.IGNORECASE)
+        stats["exit_from_always"] += n_alw
     elif head_kind == "update":
         joined, n = CLAUSE_RE_UPDATE.subn(
             lambda m: CLAUSE_MAP_UPDATE[m.group(1).lower()] + "", joined,

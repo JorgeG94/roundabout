@@ -40,6 +40,16 @@ def test_gang_vector_dropped_gpu():
     assert "gang" not in out and "vector" not in out
 
 
+def test_exit_data_copyout_always_copies_back():
+    out = _xform("      !$acc exit data copyout(this%a) delete(this%b)\n", "gpu")
+    assert "!$omp target exit data map(always, from: this%a) map(delete: this%b)" in out
+
+
+def test_enter_data_copyin_has_no_always():
+    out = _xform("      !$acc enter data copyin(this%a)\n", "gpu")
+    assert "map(to: this%a)" in out and "always" not in out
+
+
 def test_gang_vector_dropped_cpu():
     out = _xform("      !$acc parallel loop gang vector\n", "cpu")
     assert "!$omp parallel do" in out
