@@ -151,6 +151,9 @@ Keep it to one capability per commit and one per PR.
 
 ## Branches, commits and PRs
 
+- Always use a sensible branch name: `<type>/<short-topic>` naming the change,
+  for example `fix/meke-ku-viscosity` or `feat/wombatlite-dust`. Never push a
+  generated or session-derived name such as `claude/project-thread-8jc2ow`.
 - Open PRs against `beta`, not `main`. Retarget any PR that arrives on `main`.
 - `beta` keeps a linear history: rebase-and-merge or fast-forward only, no
   squash or merge commits. `main` only fast-forwards to a tested `beta`.
