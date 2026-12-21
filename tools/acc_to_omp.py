@@ -43,7 +43,10 @@ src/shared_module_utilities/, translated and de-pured like their includers).
 GPU target, after translation (`map_parent_first`): an `*enter_data*(this)`
   routine with two or more `this%...` member maps gets `map(to: this)` first, and
   its `*exit_data*(this)` pair a closing `map(release: this)` (libomptarget refuses
-  to extend a partially mapped struct).
+  to extend a partially mapped struct). Both sit under `#ifndef
+  __INTEL_LLVM_COMPILER`: ifx maps a derived type's allocatable components with
+  the whole object (OpenMP 5.x), so the later member copyin/copyout only move
+  reference counts and device-written members are never copied back.
 
 Left untouched:
   do concurrent loops
@@ -653,14 +656,17 @@ def map_parent_first(lines: list[str]) -> tuple[list[str], int]:
                     continue
                 break
             indent = re.match(r"^(\s*)", out[p]).group(1) or "      "
-            out[p:p] = [
+            block = [
                 f"{indent}! [acc->omp] map the parent first: libomptarget refuses to extend\n",
                 f"{indent}! a partially mapped struct (see map_parent_first in acc_to_omp.py).\n",
+                "#ifndef __INTEL_LLVM_COMPILER\n",
                 f"{indent}!$omp target enter data map(to: {arg})\n",
+                "#endif\n",
             ]
+            out[p:p] = block
             n += 1
             enters[name.lower().replace("enter_data", "exit_data")] = arg
-            end += 3
+            end += len(block)
         i = end + 1
     if enters:
         i = 0
@@ -672,9 +678,11 @@ def map_parent_first(lines: list[str]) -> tuple[list[str], int]:
                 while end < len(out) and not END_SUB_RE.match(out[end]):
                     end += 1
                 indent = re.match(r"^(\s*)", out[end]).group(1) + "   "
-                out[end:end] = [f"{indent}!$omp target exit data map(release: {m.group(2)})\n"]
+                out[end:end] = ["#ifndef __INTEL_LLVM_COMPILER\n",
+                                f"{indent}!$omp target exit data map(release: {m.group(2)})\n",
+                                "#endif\n"]
                 n += 1
-                i = end + 2
+                i = end + 4
                 continue
             i += 1
     return out, n

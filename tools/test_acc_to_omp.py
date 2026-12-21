@@ -496,8 +496,11 @@ def test_map_parent_first_inserts_whole_map_and_release():
     whole = lines.index("      !$omp target enter data map(to: this)")
     first_member = next(i for i, l in enumerate(lines) if "map(to: this%a, this%b)" in l)
     assert guard < whole < first_member
+    # Both directives are off on ifx (it maps allocatable components with the parent).
+    assert lines[whole - 1] == "#ifndef __INTEL_LLVM_COMPILER" and lines[whole + 1] == "#endif"
     release = lines.index("      !$omp target exit data map(release: this)")
-    assert lines[release + 1].strip() == "end subroutine foo_exit_data_impl"
+    assert lines[release - 1] == "#ifndef __INTEL_LLVM_COMPILER" and lines[release + 1] == "#endif"
+    assert lines[release + 2].strip() == "end subroutine foo_exit_data_impl"
 
 
 def test_map_parent_first_skips_single_member_map():
