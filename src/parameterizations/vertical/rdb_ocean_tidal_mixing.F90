@@ -350,9 +350,8 @@ contains
       type(ocean_tidal_mixing_t), intent(inout) :: this
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: depth(nx, ny)
-         !! Column depth D (m), positive.  Setup passes `sum(h_layer)`, which equals the resting
-         !! depth on a cold start but INCLUDES the free-surface displacement eta on a warm
-         !! restart (so `min_zbot` and the `frac_rough*D` cap see D + eta).
+         !! Resting column depth D (m), positive.  Setup passes `barotropic%b`, so a warm restart
+         !! folds the same `min_zbot` mask and `frac_rough*D` cap as the cold run it resumes.
       real(wp), intent(in) :: wet(nx, ny)
          !! Wet mask (1 wet, 0 land).
       integer :: i, j

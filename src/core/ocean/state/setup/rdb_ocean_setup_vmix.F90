@@ -958,14 +958,13 @@ contains
                return
             end if
          end if
+         ! Fold with the RESTING depth `barotropic%b` (MOM6 `bathyT`), not `sum(h_layer)`: the
+         ! live column includes the sea-surface height of whatever state the run starts from, so
+         ! a warm restart folded different `c_e`/`h2` clamps than the cold run it resumes.
          if (tm%use_fields) then
-            block
-               real(wp), allocatable :: depth(:, :)
-               allocate (depth(size(tm%h2, 1), size(tm%h2, 2)))
-               depth(:, :) = sum(ocean_state%multilayer%h_layer, dim=3)
-               call tidal_mixing_fold_static_fields(tm, size(tm%h2, 1), size(tm%h2, 2), &
-                                                    depth, ocean_state%multilayer%wet_mask)
-            end block
+            call tidal_mixing_fold_static_fields(tm, size(tm%h2, 1), size(tm%h2, 2), &
+                                                 ocean_state%barotropic%b, &
+                                                 ocean_state%multilayer%wet_mask)
          end if
 
          if (compute_rank == 0) then

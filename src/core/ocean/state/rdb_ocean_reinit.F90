@@ -21,9 +21,9 @@ module rdb_ocean_reinit
    !! it is inert on a host-only build.
    !!
    !! ## Known limit
-   !! The tidal-mixing static fields are folded with `depth = sum(h_layer)` at
-   !! setup and are NOT re-folded here (the error is O(eta/H) after a `set_h`).
-   !! The wet/dry hysteresis mask is likewise left to the first step.
+   !! The wet/dry hysteresis mask is left to the first step.  (The tidal-mixing
+   !! static fields are folded with the resting depth `barotropic%b`, which a
+   !! `set_h` does not change, so they need no re-fold here.)
    use rdb_grid, only: hgrid_t
    use rdb_config, only: config_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK
