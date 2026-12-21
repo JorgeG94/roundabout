@@ -170,6 +170,17 @@ contains
          end if
       end if
 
+      ! --- Fox-Kemper / Bodner MLE running-mean MLD (`mld_decay_time > 0`, e.g. OM3's 30-day
+      !     filter): carried across steps, so a resume that re-seeded it from the instantaneous
+      !     MLD changed the restratifying transport from the first step.  Registered whenever the
+      !     MLE is on (the decay time is set at configure, after this read); optional: a
+      !     checkpoint without it keeps the unseeded sentinel and re-seeds as before. ---
+      if (state%mle%enable .and. allocated(state%mle%mld_filtered)) then
+         call reg%register_2d("mle_mld_filtered", state%mle%mld_filtered, 0, &
+                              size(state%mle%mld_filtered, 1), size(state%mle%mld_filtered, 2), &
+                              optional=.true.)
+      end if
+
       ! --- Wet/dry hysteresis mask: persistent front state (wet/dry/held-in-band).  optional: a
       !     checkpoint without it re-seeds from depth at configure instead of failing. ---
       if (allocated(state%dyn%bt_work%wd_wet_dyn)) then

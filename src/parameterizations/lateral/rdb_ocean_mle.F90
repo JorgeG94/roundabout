@@ -35,7 +35,7 @@ module rdb_ocean_mle
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
-   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_lazy_fill, only: alloc_fill
    implicit none
    private
 
@@ -106,7 +106,7 @@ module rdb_ocean_mle
       real(wp), allocatable :: mld_filtered(:, :)
          !! Running-mean filtered MLD (m), `(nx,ny)`; persistent across steps, used only when
          !! `mld_decay_time > 0`.  Lazily seeded from the first instantaneous MLD (the `< 0` sentinel
-         !! marks the unseeded state).
+         !! marks the unseeded state).  Restart-carried (`mle_mld_filtered`).
 
       ! ---- Per-layer FK transports (faces) ----
       ! k=1 bed, k=nz surface.  These are added to the continuity mass
@@ -192,8 +192,9 @@ contains
       type(ocean_mle_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc enter data copyin(this%b_ml, this%htot_ml)
-      !$acc enter data create(this%mld_filtered)
-      call device_fill(this%mld_filtered, -1.0_wp)
+      ! copyin, not create + fill: a warm restart restored the running mean on the host
+      ! (a cold start holds the -1 sentinel from `init`).
+      !$acc enter data copyin(this%mld_filtered)
       !$acc enter data copyin(this%uhml, this%vhml)
    end subroutine ocean_mle_enter_data_impl
 
