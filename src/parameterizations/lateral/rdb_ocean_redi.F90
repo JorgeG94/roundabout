@@ -2063,9 +2063,9 @@ contains
       integer, intent(in) :: KoL(nfx, nfy, ns), KoR(nfx, nfy, ns), Kb(nfx, nfy), Kt(nfx, nfy)
       real(wp), intent(inout) :: hEff(nfx, nfy, ns - 1)
       logical, intent(in) :: use_open
-      integer :: fa, fb, iL, jL, iR, jR, k, ks
+      integer :: fa, fb, iL, jL, iR, jR, k, ks, kl, kr
       logical :: shut
-      do concurrent(fb=1:nfy, fa=1:nfx) local(iL, jL, iR, jR, k, ks, shut)
+      do concurrent(fb=1:nfy, fa=1:nfx) local(iL, jL, iR, jR, k, ks, kl, kr, shut)
          if (dir == 1) then
             iL = fa - 1
             jL = fb
@@ -2093,8 +2093,11 @@ contains
             if (shut) then
                hEff(fa, fb, ks) = 0.0_wp
             else if (hEff(fa, fb, ks) /= 0.0_wp) then
-               if (.not. (rdb_vl_is_live(h_layer(iL, jL, nz + 1 - KoL(fa, fb, ks))) .and. &
-                          rdb_vl_is_live(h_layer(iR, jR, nz + 1 - KoR(fa, fb, ks))))) hEff(fa, fb, ks) = 0.0_wp
+               ! Index into scalars first (ifx offload segfaults at launch on a nested gather).
+               kl = nz + 1 - KoL(fa, fb, ks)
+               kr = nz + 1 - KoR(fa, fb, ks)
+               if (.not. (rdb_vl_is_live(h_layer(iL, jL, kl)) .and. &
+                          rdb_vl_is_live(h_layer(iR, jR, kr)))) hEff(fa, fb, ks) = 0.0_wp
             end if
          end do
       end do
