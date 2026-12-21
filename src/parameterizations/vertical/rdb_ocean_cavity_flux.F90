@@ -724,16 +724,18 @@ contains
          !! Passive tracer concentration.
       integer, intent(in) :: k_top(nx, ny)
          !! First live layer from the top.
-      integer :: i, j
+      integer :: i, j, kt
       logical :: thin
       real(wp) :: h0, hn, dh
 
-      do concurrent(j=1:ny, i=1:nx) local(h0, hn, dh, thin)
+      do concurrent(j=1:ny, i=1:nx) local(h0, hn, dh, thin, kt)
          if (active(i, j) > 0.5_wp) then
-            h0 = h_layer(i, j, k_top(i, j))
+            ! k_top into a scalar first (ifx offload segfaults at launch on a nested gather).
+            kt = k_top(i, j)
+            h0 = h_layer(i, j, kt)
             dh = melt(i, j)*dt_over_rho0
             call cavity_melt_thickness_pair(h0, dh, hn, thin)
-            c(i, j, k_top(i, j)) = rdb_conc_add_source_mass(c(i, j, k_top(i, j)), h0, hn, 0.0_wp)
+            c(i, j, kt) = rdb_conc_add_source_mass(c(i, j, kt), h0, hn, 0.0_wp)
          end if
       end do
    end subroutine cavity_mass_dilute_impl
@@ -776,18 +778,20 @@ contains
          !! The SAME first-live-layer index the salt branch used — the
          !! mirror's whole contract is that its increment is bit-identical
          !! to salinity's, which includes landing on the same row.
-      integer :: i, j
+      integer :: i, j, kt
       logical :: thin
       real(wp) :: cell_s, virt, h0, hn, dh
 
-      do concurrent(j=1:ny, i=1:nx) local(cell_s, virt, h0, hn, dh, thin)
+      do concurrent(j=1:ny, i=1:nx) local(cell_s, virt, h0, hn, dh, thin, kt)
          if (active(i, j) > 0.5_wp) then
-            h0 = h_layer(i, j, k_top(i, j))
+            ! k_top into a scalar first (ifx offload segfaults at launch on a nested gather).
+            kt = k_top(i, j)
+            h0 = h_layer(i, j, kt)
             dh = melt(i, j)*dt_over_rho0
             call cavity_melt_thickness_pair(h0, dh, hn, thin)
             virt = -melt(i, j)*(s_far(i, j) - s_ice)
             cell_s = -inv_rho0_dt*virt + dh*s_ice
-            c(i, j, k_top(i, j)) = rdb_conc_add_source_mass(c(i, j, k_top(i, j)), h0, hn, cell_s)
+            c(i, j, kt) = rdb_conc_add_source_mass(c(i, j, kt), h0, hn, cell_s)
          end if
       end do
    end subroutine cavity_mass_salt_mirror_impl

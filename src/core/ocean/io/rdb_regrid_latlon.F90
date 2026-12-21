@@ -854,12 +854,16 @@ contains
       real(wp), intent(in) :: w(nx, ny, nmax)
       real(wp), intent(in) :: src(nsx, nsy)
       real(wp), intent(inout) :: dst(nx, ny)
-      integer :: i, j, k
+      integer :: i, j, k, si, sj
       real(wp) :: s
       do concurrent(j=1:ny, i=1:nx)
          s = 0.0_wp
          do k = 1, nmax
-            s = s + w(i, j, k)*src(idx_i(i, j, k), idx_j(i, j, k))
+            ! Load the gather indices first: ifx 2026.1 offload segfaults at kernel
+            ! launch when an index array is read inside another array's subscript.
+            si = idx_i(i, j, k)
+            sj = idx_j(i, j, k)
+            s = s + w(i, j, k)*src(si, sj)
          end do
          dst(i, j) = s
       end do
