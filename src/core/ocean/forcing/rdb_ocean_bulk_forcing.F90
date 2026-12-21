@@ -41,7 +41,7 @@ module rdb_ocean_bulk_forcing
    use rdb_teos10_convert, only: pt_from_ct
    use rdb_ocean_bulk_flux, only: bulk_flux_config_t, bulk_flux_column, &
                                   bulk_flux_longwave_up, BULK_T0_KELVIN
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t, ocean_surface_stress_apply_cover
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
    use rdb_ocean_halo, only: ocean_halo_centre
@@ -309,6 +309,13 @@ contains
       end if
 
       call bulk_forcing_stress_face_impl(nx, ny, this%taux_c, this%tauy_c, ss%tau_x, ss%tau_y)
+
+      ! Ice-shelf cover: no wind on a face touching a covered cell (every `tau` writer re-applies
+      ! it, `rdb_ocean_surface_stress`).  BEFORE the exchange: the mask leaves the array's
+      ! outermost faces alone, and at a tile seam those then arrive already masked by their owner.
+      if (metrics%use_cavity) then
+         call ocean_surface_stress_apply_cover(ss, metrics%cover_frac)
+      end if
 
       ! The REAL vector exchange + periodic wrap + tripolar fold, and
       ! the `stress_mag` refresh KPP/EPBL read for u_* -- overwrites
