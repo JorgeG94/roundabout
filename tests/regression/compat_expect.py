@@ -494,12 +494,11 @@ ROWS = [
     # visc_rem` (`tests/test_ocean_restart_engine.F90`) now runs the FULL
     # round trip (not resume-point-only) and is bit-exact.  Row deleted so
     # it does not XPASS.
-    _gap("restart_mle_mld_filter", "runtime", ("mle_mld_filter",),
-         "Fox-Kemper MLE with mld_decay_time > 0 does not resume bit-exact: its running-mean "
-         "`mld_filtered` is persistent state but not in the restart registry, so a resume "
-         "re-seeds it from the instantaneous MLD and the restratification flux changes.",
-         "NOT TRACKED (found by this matrix, 2026-10-04)", expect=("RESTART",),
-         message=r"differ after a warm restart"),
+    # `restart_mle_mld_filter` CLOSED (fix/restart-bbl-tidal, 2026-12-21): MLE's
+    # running-mean `mld_filtered` is restart-registered as the optional field
+    # `mle_mld_filtered` and copied to the device on entry, and EPBL's `b0`
+    # (read by the Bodner MLE before EPBL refreshes it) as `epbl_b0`.  Its nine
+    # cells restart bit-exact; row deleted so it does not XPASS.
     # `decomp_hycom_ssp_rk2_chain_crash` DELETED (feat/mom6-frhat, 2026-10-06): its
     # pinned witness decomposes clean on this base (PR-1's visc_rem halo refresh
     # already closes it here, same reason `decomp_hycom_visc_rem` below was
