@@ -245,7 +245,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(220) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(221) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -253,7 +253,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "file_readers_zstar_full", "file_readers_zstar", "sea_ice", &
                                                  "sea_ice_transport", "tripolar", "visc_rem_chain", "sea_ice_fold", &
                                                  "sea_ice_fold_nodyn", "sss_restore", "gm_ebt_struct", "gm_fgnv", &
-                                                 "meke_gm_work", "hvisc_om3_floors", "vmix_no_interior", &
+                                                 "meke_gm_work", "meke_ku_visc", "hvisc_om3_floors", "vmix_no_interior", &
                                                  "redi_cfl_fold", "tidal_files", "tidal_polzin", "bbl_lotw", &
                                                  "tracer_ppm_h3", "body_tide_nodal", "hvisc_kh_points", &
                                                  "diabatic_end", "hvisc_thin_layer", "hvisc_biharm_stress", &
@@ -2356,7 +2356,7 @@ contains
                   "khtr = 2.0e6"//NL// &
                   "check_diffusive_cfl = true"//NL
          end if
-      case ("spherical", "closures", "closures_lb", "closures_win", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", &
+      case ("spherical", "closures", "closures_lb", "closures_win", "gm_ebt_struct", "gm_fgnv", "meke_gm_work", "meke_ku_visc", &
             "hvisc_om3_floors", "vmix_no_interior", "tidal_files", "tidal_polzin", &
             "bbl_lotw", "hvisc_kh_points", "diabatic_end", "hvisc_thin_layer", &
             "hvisc_biharm_stress", "eulz_epbl_mle", "body_tide_nodal")
@@ -2555,6 +2555,22 @@ contains
                   "damping = 1.0e-6"//NL// &
                   "khth_fac = 1.0"//NL// &
                   "alpha_grid = 1.0"//NL
+         case ("meke_ku_visc")
+            ! MOM6-sign MEKE eddy viscosity (OM3 MEKE_VISCOSITY_COEFF_KU = 1.0) added to the
+            ! Smagorinsky per-face harmonic viscosity: the face average reads `ku` one cell
+            ! across every tile seam, so a stale ghost `ku` breaks bit-identity.
+            nml = nml// &
+                  "[ocean.slopes]"//NL// &
+                  "enable = true"//NL// &
+                  "[ocean.gm]"//NL// &
+                  "enable = true"//NL// &
+                  "khth = 500.0"//NL// &
+                  "[ocean.meke]"//NL// &
+                  "enable = true"//NL// &
+                  "gmcoeff = 0.15"//NL// &
+                  "damping = 1.0e-6"//NL// &
+                  "alpha_grid = 1.0"//NL// &
+                  "ku_visc_coeff = 1.0"//NL
          case ("vmix_no_interior")
             ! No interior (shear / PP81) closure: KPP boundary layer only.
             nml = nml// &

@@ -103,6 +103,8 @@ FEATURES = {
     "stress_tensor": ("MOM6 stress-tensor operator", lambda n: bool(_g(n, "ocean_hvisc_nml", "stress_tensor", False))),
     "kh_aniso": ("anisotropic viscosity", lambda n: float(_g(n, "ocean_hvisc_nml", "kh_aniso", 0.0)) > 0.0),
     "meke_backscatter": ("MEKE backscatter", lambda n: bool(_g(n, "ocean_meke_nml", "backscatter", False))),
+    "meke_ku_visc": ("MEKE eddy viscosity (MOM6 Ku)",
+                     lambda n: float(_g(n, "ocean_meke_nml", "ku_visc_coeff", 0.0)) > 0.0),
     # eddy parameterisation
     "slopes": ("isopycnal slopes", lambda n: bool(_g(n, "ocean_slopes_nml", "enable", False))),
     "gm": ("Gent-McWilliams", lambda n: bool(_g(n, "ocean_gm_nml", "enable", False))),
@@ -590,6 +592,7 @@ VALUE_PATHS.update({
     ("vmix_bg", "bryan_lewis"): list(_VMIX),
     ("vmix_bg", "henyey"): list(_VMIX),
     ("lateral", "meke_backscatter"): _HVISC + _MEKEP + _GMP,
+    ("lateral", "meke_ku_visc"): _HVISC + _MEKEP + _GMP,
     ("eddy", "gm"): list(_GMP),
     ("eddy", "gm_meke"): _GMP + _MEKEP + _VARMIXP,
     ("eddy", "redi"): list(_REDIP),

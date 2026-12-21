@@ -29,8 +29,8 @@ module rdb_ocean_horizontal_viscosity
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, LMIX_NONE, &
-                                    LMIX_LEITH, LMIX_SMAGORINSKY, LMIX_LEITH_BIHARM, &
-                                    kh_lat_floor, vel_scale_floor
+                                    LMIX_LEITH_BIHARM, &
+                                    kh_lat_floor, vel_scale_floor, harmonic_face_visc_active
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
@@ -803,10 +803,8 @@ contains
       use_face_visc = .false.
       if (present(lateral_mix)) then
          if (lateral_mix%is_init .and. &
-             (lateral_mix%closure == LMIX_LEITH .or. &
-              lateral_mix%closure == LMIX_SMAGORINSKY .or. &
-              lateral_mix%kh_vel_scale_live > 0.0_wp .or. &
-              lateral_mix%kh_sin_lat > 0.0_wp)) then
+             harmonic_face_visc_active(lateral_mix%closure, lateral_mix%kh_vel_scale_live, &
+                                       lateral_mix%kh_sin_lat)) then
             use_face_visc = .true.
          end if
       end if
