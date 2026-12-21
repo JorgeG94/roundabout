@@ -2360,7 +2360,7 @@ class OceanPsurf(Group):
 
     rigid_ice = Bool(
         'rigid_ice',
-        doc='Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): under a load heavier than rigid_ice_mass a dynamic surface pressure c*(eta_new - eta_old) damps the barotropic substeps; load mass = p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0)',
+        doc='Rigid sea ice (MOM6 USE_RIGID_SEA_ICE + DYNAMIC_SURFACE_PRESSURE): under a load heavier than rigid_ice_mass a dynamic surface pressure c*(eta_pred - eta) damps the barotropic substeps; load mass = p_surf/g (requires enable=true; refused with wetdry and bt_halo > 0)',
         units='',
         required=False,
         default=False,
