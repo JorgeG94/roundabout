@@ -20,9 +20,10 @@ module rdb_comm_env
    !!
    !! `comm_env_push_compute_comm` / `comm_env_pop_compute_comm` are a
    !! TEST/TOOLING-ONLY seam: a one-level override of what
-   !! `comm_env_compute_comm()` returns, for tests that need a collective
-   !! to run over something other than the real job communicator (see
-   !! their docstrings below). Production code never calls them.
+   !! `comm_env_compute_comm()`, `comm_env_compute_rank()` and
+   !! `comm_env_compute_size()` return, for tests that run an engine over
+   !! something other than the real job communicator (see their docstrings
+   !! below). Production code never calls them.
 
    use rdb_constants, only: wp
    use pic_mpi_lib, only: comm_t, comm_world, pic_mpi_init, pic_mpi_finalize, &
@@ -93,6 +94,10 @@ module rdb_comm_env
       !! `compute_comm_override_depth == 1`).
    integer, save :: compute_comm_override_depth = 0
       !! TEST/TOOLING-ONLY override stack depth, 0 or 1.
+   integer, save :: compute_comm_override_rank = 0
+      !! TEST/TOOLING-ONLY: `compute_comm_override%rank()`, cached at the push.
+   integer, save :: compute_comm_override_size = 1
+      !! TEST/TOOLING-ONLY: `compute_comm_override%size()`, cached at the push.
 
 contains
 
@@ -280,15 +285,25 @@ contains
    end function comm_env_size
 
    function comm_env_compute_rank() result(rank)
-      !! Return this process's rank in the compute communicator
+      !! Return this process's rank in the compute communicator (in the override communicator
+      !! while a TEST/TOOLING-ONLY `comm_env_push_compute_comm` override is active).
       integer :: rank
-      rank = cached_compute_rank
+      if (compute_comm_override_depth > 0) then
+         rank = compute_comm_override_rank
+      else
+         rank = cached_compute_rank
+      end if
    end function comm_env_compute_rank
 
    function comm_env_compute_size() result(nprocs)
-      !! Return number of compute ranks (excludes I/O ranks)
+      !! Return number of compute ranks; the override communicator's size
+      !! while a TEST/TOOLING-ONLY `comm_env_push_compute_comm` override is active.
       integer :: nprocs
-      nprocs = cached_compute_size
+      if (compute_comm_override_depth > 0) then
+         nprocs = compute_comm_override_size
+      else
+         nprocs = cached_compute_size
+      end if
    end function comm_env_compute_size
 
    function comm_env_compute_comm() result(comm)
@@ -309,17 +324,23 @@ contains
    end function comm_env_compute_comm
 
    subroutine comm_env_push_compute_comm(comm)
-      !! TEST/TOOLING-ONLY. Overrides `comm_env_compute_comm()` to return `comm` until the
-      !! matching `comm_env_pop_compute_comm()`. Lets a serial reference engine on every rank still
-      !! call a COLLECTIVE report: a per-rank self-communicator makes the reduction an identity op.
-      !! See `check_periodic_sponge_serial_out` and `tests/mpi/test_ocean_decomp_bitid_mpi.F90`.
-      !! One level only: a push while an override is active fails loud. Not for production code.
+      !! TEST/TOOLING-ONLY. Overrides `comm_env_compute_comm()`, `comm_env_compute_rank()` and
+      !! `comm_env_compute_size()` to report `comm` until the matching `comm_env_pop_compute_comm()`.
+      !! Lets a serial reference engine run on every rank at once: under a per-rank
+      !! self-communicator every collective it issues (in-step global sums, the kappa-shear load
+      !! balance, the console report) is an identity op instead of combining `nprocs` replicas.
+      !! The MPI tests' `run_one` push it around a whole serial run: set up, step and tear an engine
+      !! down under ONE override (kappa-shear sizes its load-balance buffers from
+      !! `comm_env_compute_size()` at setup). `comm_env_node_*`, `comm_env_rank`/`_size` keep the real
+      !! job values. One level only: a nested push fails loud. Not for production code.
       type(comm_t), intent(in) :: comm
       if (compute_comm_override_depth >= COMPUTE_COMM_OVERRIDE_MAX_DEPTH) then
          error stop "comm_env_push_compute_comm: override already active "// &
             "(one-level stack) -- call comm_env_pop_compute_comm first"
       end if
       compute_comm_override = comm
+      compute_comm_override_rank = comm%rank()
+      compute_comm_override_size = comm%size()
       compute_comm_override_depth = compute_comm_override_depth + 1
    end subroutine comm_env_push_compute_comm
 
@@ -331,6 +352,8 @@ contains
          error stop "comm_env_pop_compute_comm: no override active (pop without push)"
       end if
       compute_comm_override_depth = compute_comm_override_depth - 1
+      compute_comm_override_rank = 0
+      compute_comm_override_size = 1
    end subroutine comm_env_pop_compute_comm
 
    function comm_env_global_comm() result(comm)
@@ -371,10 +394,12 @@ contains
    end function comm_env_node_compute_ranks
 
    subroutine comm_env_bcast_real(val)
-      !! Broadcast a single real(wp) scalar from compute rank 0
-      !! Uses compute communicator so I/O server ranks don't participate.
+      !! Broadcast a single real(wp) scalar from compute rank 0 over `comm_env_compute_comm()`
+      !! (so a TEST/TOOLING-ONLY `comm_env_push_compute_comm` override reaches it too).
       real(wp), intent(inout) :: val
-      call bcast(comm_compute, val, 1, 0)
+      type(comm_t) :: comm
+      comm = comm_env_compute_comm()
+      call bcast(comm, val, 1, 0)
    end subroutine comm_env_bcast_real
 
    subroutine comm_env_abort(code)

@@ -42,7 +42,8 @@ program test_ocean_decomp_bitid_mpi
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles, comm_env_finalize, &
                            comm_env_rank, comm_env_size, comm_env_compute_comm, &
-                           comm_env_push_compute_comm, comm_env_pop_compute_comm
+                           comm_env_push_compute_comm, comm_env_pop_compute_comm, &
+                           comm_env_compute_rank, comm_env_compute_size
    use pic_mpi_lib, only: comm_t, allreduce, MPI_SUM, MPI_MAX, MPI_MIN
    use rdb_console_stats, only: console_stats_t, conservation_budget_t, console_snapshot_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
@@ -3807,7 +3808,41 @@ contains
    end function cavity_nml
 
    subroutine run_one(nml, csize, crank, snap, ok)
-      !! Configure, step N_STEPS, snapshot every registry field to host.
+      !! Configure, step N_STEPS, snapshot every registry field to host (`run_one_impl`).
+      !!
+      !! The serial reference (`csize == 1`) runs on EVERY rank at once, so every collective
+      !! inside it (the SSS net-zero sums, the kappa-shear load balance, the console report, any
+      !! in-step global sum) would reduce over the real job communicator and combine `nprocs`
+      !! replicas of the whole domain.
+      !! A per-rank self-communicator (`comm_env_push_compute_comm`, `rdb_comm_env.F90`) is
+      !! therefore pushed around the WHOLE serial run (setup, steps, report, teardown), not
+      !! just the report. Decomposed runs (`csize == nprocs`) need no override.
+      character(len=*), intent(in) :: nml
+      integer, intent(in) :: csize, crank
+      type(snap_t), intent(out) :: snap
+      logical, intent(out) :: ok
+      type(comm_t) :: real_comm, self_comm, iso_comm
+
+      if (csize == 1) then
+         real_comm = comm_env_compute_comm()
+         self_comm = real_comm%split_by(real_comm%rank())
+         call comm_env_push_compute_comm(self_comm)
+         ! The reference must be isolated in full: communicator, rank and size.
+         iso_comm = comm_env_compute_comm()
+         if (iso_comm%size() /= 1 .or. comm_env_compute_size() /= 1 .or. comm_env_compute_rank() /= 0) &
+            error stop "run_one: the serial reference is not isolated on a self-communicator"
+         call run_one_impl(nml, csize, crank, snap, ok)
+         call comm_env_pop_compute_comm()
+         call self_comm%finalize()
+      else if (csize == nprocs) then
+         call run_one_impl(nml, csize, crank, snap, ok)
+      else
+         error stop "run_one: csize must be 1 (serial reference) or nprocs (decomposed run)"
+      end if
+   end subroutine run_one
+
+   subroutine run_one_impl(nml, csize, crank, snap, ok)
+      !! The body of `run_one`, run under the communicator `run_one` selects.
       character(len=*), intent(in) :: nml
       integer, intent(in) :: csize, crank
       type(snap_t), intent(out) :: snap
@@ -3816,8 +3851,6 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(console_stats_t) :: cstats
-      type(comm_t) :: real_comm, self_comm
-      logical :: pushed_self_comm
       integer :: ierr, n
       real(wp) :: t
       real(wp), allocatable :: wd_prev(:, :)
@@ -3915,21 +3948,8 @@ contains
       end if
       if (ierr == OCEAN_STATUS_OK) then
          ! Closed-budget mass/salt/heat at the final step, EFP-reduced so it is
-         ! order-invariant across rank counts. `ocean_console_stats_report` is collective
-         ! over the REAL job communicator whatever `csize`/`crank` the caller emulates, so
-         ! the serial reference (`csize == 1`) would allreduce nprocs independent copies.
-         ! For `csize == 1` a per-rank self-communicator (`comm_env_push_compute_comm`,
-         ! `rdb_comm_env.F90`) is pushed around the report, then popped. Decomposed runs
-         ! (`csize == nprocs`) need no override.
-         pushed_self_comm = .false.
-         if (csize == 1) then
-            real_comm = comm_env_compute_comm()
-            self_comm = real_comm%split_by(real_comm%rank())
-            call comm_env_push_compute_comm(self_comm)
-            pushed_self_comm = .true.
-         else if (csize /= nprocs) then
-            error stop "run_one: csize must be 1 (serial reference) or nprocs (decomposed run)"
-         end if
+         ! order-invariant across rank counts (the serial reference reduces over the
+         ! self-communicator `run_one` pushed).
          call ocean_console_stats_report(cstats, engine%grid, engine%state%metrics, &
                                          engine%state%multilayer, t, DT, max(n_steps_cur, 1), &
                                          compute_rank=crank, reproducing_sums=.true., &
@@ -3939,10 +3959,6 @@ contains
                                          snapshot=csnap)
          snap%bud = csnap%budget
          snap%ice_tot = csnap%ice_totals
-         if (pushed_self_comm) then
-            call comm_env_pop_compute_comm()
-            call self_comm%finalize()
-         end if
          call take_snapshot(engine, snap)
          call take_ledger(engine, snap)
          snap%drain_iter = engine%state%continuity%drain_iter_max
@@ -3950,7 +3966,7 @@ contains
       end if
       call engine_exit_data(engine)
       call engine_teardown(engine)
-   end subroutine run_one
+   end subroutine run_one_impl
 
    subroutine poison_velocity_ghosts(engine, crank)
       !! Host u/v/hu/hv := rank-dependent garbage in the WHOLE array (the
