@@ -209,8 +209,11 @@ contains
    subroutine ocean_mle_exit_data_impl(this)
       type(ocean_mle_t), intent(inout) :: this
       if (.not. this%is_init) return
+      ! One exit directive per enter directive: on ifx each also holds a reference on
+      ! `this`, and an unmatched one leaves it mapped over the next stack object.
       !$acc exit data delete(this%vhml, this%uhml)
-      !$acc exit data delete(this%mld_filtered, this%htot_ml, this%b_ml)
+      !$acc exit data delete(this%mld_filtered)
+      !$acc exit data delete(this%htot_ml, this%b_ml)
    end subroutine ocean_mle_exit_data_impl
 
    ! =================================================================

@@ -530,7 +530,10 @@ contains
    subroutine ocean_vcoord_exit_data_impl(this)
       type(ocean_vcoord_t), intent(inout) :: this
       if (.not. this%is_init) return
-      !$acc exit data delete(this%remap_h_old, this%remap_h_ref, this%remap_total_h)
+      ! One exit directive per enter directive: on ifx each also holds a reference on
+      ! `this`, and an unmatched one leaves it mapped over the next stack object.
+      !$acc exit data delete(this%remap_total_h)
+      !$acc exit data delete(this%remap_h_old, this%remap_h_ref)
       !$acc exit data delete(this%rho_target)
       !$acc exit data delete(this%z_fixed_zi, this%z_fixed_dz)
       !$acc exit data delete(this%z_top)

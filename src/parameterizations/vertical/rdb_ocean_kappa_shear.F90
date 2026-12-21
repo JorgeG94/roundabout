@@ -672,7 +672,9 @@ contains
          !$acc exit data delete(this%tke_int)
       end if
       if (allocated(this%ks_export)) then
-         !$acc exit data delete(this%ks_export, this%ks_cost, this%ks_rowc, this%ks_perm)
+         ! Two directives, as at enter (ifx holds a reference on `this` per directive).
+         !$acc exit data delete(this%ks_cost, this%ks_rowc)
+         !$acc exit data delete(this%ks_export, this%ks_perm)
       end if
       if (allocated(this%ks_cnt)) then
          !$acc exit data delete(this%ks_cnt)

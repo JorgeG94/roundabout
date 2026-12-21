@@ -203,8 +203,11 @@ contains
    subroutine ocean_slopes_exit_data_impl(this)
       type(ocean_slopes_t), intent(inout) :: this
       if (.not. this%is_init) return
+      ! One exit directive per enter directive: on ifx each also holds a reference on
+      ! `this`, and an unmatched one leaves it mapped over the next stack object.
       !$acc exit data delete(this%bathy)
-      !$acc exit data delete(this%t_fill, this%s_fill)
+      !$acc exit data delete(this%s_fill)
+      !$acc exit data delete(this%t_fill)
       !$acc exit data delete(this%n2_u, this%n2_v)
       !$acc exit data delete(this%slope_x, this%slope_y)
    end subroutine ocean_slopes_exit_data_impl
