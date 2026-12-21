@@ -71,9 +71,10 @@ module rdb_barotropic_substep
       !! Load mass per unit area `p_surf/g` [kg/m2] of the current outer step, ghosts exchanged.
    real(wp), allocatable :: rig_c(:, :)
       !! Dynamic surface-pressure coefficient divided by `g_bt` (dimensionless): the fast loop adds
-      !! `rig_c (eta - eta_old)` to the surface height its pressure gradient reads.
+      !! `rig_c (eta_pred - eta)` to the surface height its pressure gradient reads.
    real(wp), allocatable :: rig_eo(:, :)
-      !! `bt_eta` at the start of the current substep.
+      !! `eta_pred - eta` of the current substep [m]: the forward change of `bt_eta` under the
+      !! substep's starting velocities, without the `bebt` projection (MOM6 `btloop_eta_predictor`).
 
    integer, parameter :: WIDE_CYCLE_MARGIN = 1
       !! Substeps of safety left below the proven reach of the wide march-in. One substep
@@ -1186,9 +1187,25 @@ contains
          !$acc           area_cu, area_cv, dx_cu, dx_cv, dy_cu, dy_cv, &
          !$acc           iarea_bu, iarea_t, idx_cu, idy_cv)
          if (rig_on) then
-            ! the substep's starting height, for the rigid-ice pressure `rig_c (eta_new - eta_old)`
-            do concurrent(j=1:ny, i=1:nx)
-               rig_eo(i, j) = bt_eta(i, j)
+            ! The rigid-ice pressure is `rig_c (eta_pred - eta)` with MOM6's predictor: the forward
+            ! change under the UNPROJECTED u^n, v^n (centred face depth, MOM6's `Datu ubt` form).
+            ! The projected change Pass 1 makes, from `(1 + bebt) u^n - bebt u^(n-1)`, is not
+            ! stable at MOM6's cap `cdyn (1 - dtbt^2 S)/(dtbt^2 D)`. Near the local CFL limit it
+            ! grows the 2-dx mode for any `bebt > 0`. At `bebt = 0` the two forms are equal.
+            ! Every cell, one-sided at the array edge, as Pass 1 (rigid ice refuses `bt_halo > 0`).
+            do concurrent(j=1:ny, i=1:nx) local(h_face_E, h_face_W, h_face_N, h_face_S, div_h_u)
+               h_face_E = bt_H_ref(i, j) + bt_eta(i, j)
+               h_face_W = h_face_E
+               h_face_N = h_face_E
+               h_face_S = h_face_E
+               if (i < nx) h_face_E = 0.5_wp*(h_face_E + (bt_H_ref(i + 1, j) + bt_eta(i + 1, j)))
+               if (i > 1) h_face_W = 0.5_wp*((bt_H_ref(i - 1, j) + bt_eta(i - 1, j)) + h_face_W)
+               if (j < ny) h_face_N = 0.5_wp*(h_face_N + (bt_H_ref(i, j + 1) + bt_eta(i, j + 1)))
+               if (j > 1) h_face_S = 0.5_wp*((bt_H_ref(i, j - 1) + bt_eta(i, j - 1)) + h_face_S)
+               div_h_u = ((h_face_E*bt_ubt(i + 1, j)*dy_cu(i + 1, j) - h_face_W*bt_ubt(i, j)*dy_cu(i, j)) + &
+                          (h_face_N*bt_vbt(i, j + 1)*dx_cv(i, j + 1) - h_face_S*bt_vbt(i, j)*dx_cv(i, j)))* &
+                         iarea_t(i, j)
+               rig_eo(i, j) = -dt_inner*div_h_u
             end do
          end if
          if (wd_on) then
@@ -1637,10 +1654,9 @@ contains
             ke_grad_x = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i - 1, j))*idx_cu(i, j)
             d_eta = bt_eta(i, j) - bt_eta(i - 1, j)
             if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i - 1, j))
-            ! Rigid sea ice: the dynamic surface pressure (as a height) joins the gradient; it reads
-            ! eta at the points the term above reads, and eta_old there is the same image a substep earlier.
-            if (rig_on) d_eta = d_eta + (rig_c(i, j)*(bt_eta(i, j) - rig_eo(i, j)) &
-                                         - rig_c(i - 1, j)*(bt_eta(i - 1, j) - rig_eo(i - 1, j)))
+            ! Rigid sea ice: the dynamic surface pressure (as a height) joins the gradient (MOM6
+            ! `btloop_add_dyn_PF`), read at the points the term above reads.
+            if (rig_on) d_eta = d_eta + (rig_c(i, j)*rig_eo(i, j) - rig_c(i - 1, j)*rig_eo(i - 1, j))
             ! Multiplicative drag damping (MOM6 bt_rem_u):
             ! ubt_new = bt_rem · (ubt_old + dt·forces).  When the
             ! `bt_substep_drag` knob is off, `bt_rem_u` stays at 1.0
@@ -1907,8 +1923,7 @@ contains
             ke_grad_y = w_nl*(bt_ke_centre(i, j) - bt_ke_centre(i, j - 1))*idy_cv(i, j)
             d_eta = bt_eta(i, j) - bt_eta(i, j - 1)
             if (tide_on) d_eta = d_eta - (eta_forcing(i, j) - eta_forcing(i, j - 1))
-            if (rig_on) d_eta = d_eta + (rig_c(i, j)*(bt_eta(i, j) - rig_eo(i, j)) &
-                                         - rig_c(i, j - 1)*(bt_eta(i, j - 1) - rig_eo(i, j - 1)))
+            if (rig_on) d_eta = d_eta + (rig_c(i, j)*rig_eo(i, j) - rig_c(i, j - 1)*rig_eo(i, j - 1))
             ! Multiplicative drag damping (MOM6 bt_rem_v).  See u-side
             ! comment above; same no-op-when-knob-off semantics.
             bt_vbt(i, j) = bt_rem_v(i, j)*( &
