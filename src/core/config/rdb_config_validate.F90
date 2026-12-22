@@ -2056,10 +2056,9 @@ contains
             continue
          case ("file")
             ! Reads through the PR-14 static-2-D reader
-            ! (`ocean_data_input_load_static_2d`), which DOES apply the
-            ! global offset; on more than one rank `engine_setup` refuses
-            ! this source (unproven on a decomposed domain) and the seed
-            ! re-asserts it.
+            ! (`ocean_data_input_load_static_2d`), which applies the global
+            ! offset, so each rank reads its own window on any rank count
+            ! (`cavity_file*` decomposition cases).
             if (len_trim(cfg%ocean%cavity_dyn%draft_file) == 0) then
                call logger%error("[ocean.cavity_dyn] draft_config='file' requires "// &
                                  "draft_file")

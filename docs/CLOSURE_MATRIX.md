@@ -561,7 +561,7 @@ are default off. The top drag is in [section 9](#9-drag-and-surface-stress).
 
 | Piece | Status | Knob (default) | What it does | Tests |
 |---|---|---|---|---|
-| Static ice draft `z_draft` | opt-in | `[ocean.cavity_dyn] enable` (`false`), `draft_config` (`"none"`; `"flat"`, `"linear"`; `"file"` fails loud), `draft_source` (`"draft"`; `"thickness"`; `"in_situ"` fails loud) | Time-constant draft laid over the bed. | `test_ocean_cavity_draft` |
+| Static ice draft `z_draft` | opt-in | `[ocean.cavity_dyn] enable` (`false`), `draft_config` (`"none"`; `"flat"`, `"linear"`; `"file"`, a NetCDF draft on the model grid (NetCDF builds only): `draft_file`, with `draft_var` and `draft_sign`), `draft_source` (`"draft"`; `"thickness"`; `"in_situ"` fails loud) | Time-constant draft laid over the bed. | `test_ocean_cavity_draft`, `test_ocean_cavity_draft_file` |
 | Barotropic datum `bt_H_ref = b − z_draft` | with `enable` | none | `bt_eta` becomes the deviation from the loaded equilibrium. | `test_ocean_cavity_equivalence` |
 | Grounding becomes land | with `enable` | `h_min_cavity` (`10` m), `grounded_max_frac` (`0.5`) | Columns thinner than `h_min_cavity` are land. | — |
 | Isostatic load `p_ice_ref` | with `enable` | `trim_ic_for_p_surf` (`false`) | Flotation load `ρ_ref·g·z_draft`. | `test_ocean_cavity_load` |
