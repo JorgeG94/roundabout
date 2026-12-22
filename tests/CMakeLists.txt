@@ -281,6 +281,7 @@ set(RDB_TESTS
     "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"
+    "test_ice_fast|test_ice_fast|collect_ice_fast_tests|ice_fast|ocean"
     "test_cice_tripole|test_cice_tripole|collect_cice_tripole_tests|cice_tripole|ocean"
     "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
     "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
@@ -497,6 +498,7 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 set(NETCDF_TESTS
     test_cice_diags
     test_cice_engine
+    test_ice_fast
     test_cice_forcing
     test_cice_coupling
     test_cice_state
@@ -546,6 +548,7 @@ set(NETCDF_REQUIRED_TESTS
     # fail-loud without NetCDF.  (test_cice_closure sets OMP_NUM_THREADS itself,
     # below, next to its harness switch.)
     test_cice_engine
+    test_ice_fast
     test_cice_coupling
     test_cice_state
     test_cice_step_plan
@@ -662,6 +665,7 @@ set(RDB_ICE_LEDGER_MIRROR_TESTS
 # test instead of silently reading another owner's data.
 set(RDB_COLUMN_POOL_POISON_TESTS
     test_cice_engine
+    test_ice_fast
     test_cice_closure
     test_ocean_hvisc
     test_ocean_hvisc_thin_layer
@@ -1482,6 +1486,34 @@ if(RDB_ENABLE_NETCDF)
   set_tests_properties(
     rdb_om_runoff_to_model_selftest PROPERTIES LABELS "ocean" ENVIRONMENT
                                                "OMP_NUM_THREADS=1")
+endif()
+
+# tools/ice_fastmap_to_model.f90 self-test: classified landfast maps on a pixel
+# grid -> landfast fraction on a synthetic mosaic. Host Fortran + NetCDF only.
+if(RDB_ENABLE_NETCDF)
+  add_executable(ice_fastmap_to_model
+                 "${PROJECT_SOURCE_DIR}/tools/ice_fastmap_to_model.f90")
+  target_link_libraries(ice_fastmap_to_model PRIVATE netCDF::netcdff)
+  set_target_properties(
+    ice_fastmap_to_model PROPERTIES Fortran_MODULE_DIRECTORY
+                                    ${CMAKE_CURRENT_BINARY_DIR}/ice_fast_mod)
+  add_test(
+    NAME rdb_ice_fastmap_to_model_selftest
+    COMMAND ice_fastmap_to_model --selftest
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tmp_local_artifacts)
+  set_tests_properties(
+    rdb_ice_fastmap_to_model_selftest PROPERTIES LABELS "ocean" ENVIRONMENT
+                                                 "OMP_NUM_THREADS=1")
+endif()
+
+if(Python3_EXECUTABLE)
+  # tools/ice_bergs_to_model.py unit tests (standard library only).
+  add_test(
+    NAME rdb_ice_bergs_to_model_selftest
+    COMMAND "${Python3_EXECUTABLE}" -m unittest tools/test_ice_bergs_to_model.py
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  set_tests_properties(rdb_ice_bergs_to_model_selftest
+                       PROPERTIES LABELS "ocean;python")
 endif()
 
 # [C1] tools/vgrid_to_dz.py self-test: builds a synthetic MOM6 vgrid in memory

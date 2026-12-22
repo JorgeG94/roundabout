@@ -437,6 +437,75 @@ contains
                       "or 'sum' (Kreyscher et al. 2000)")
       end select
 
+      ! ---- landfast ice ----
+      if (cfg%ocean%ice_fast%indicator) then
+         if (.not. ice_scheme_is_cice(cfg)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator=true needs [ocean.ice] scheme='cice' (it reads the "// &
+                         "CICE-port ice velocity and growth)")
+         end if
+         if (.not. cfg%ocean%ice_fast%indicator_speed_max > 0.0_wp) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_speed_max must be > 0")
+         end if
+         if (.not. (cfg%ocean%ice_fast%indicator_aice_min >= 0.0_wp .and. &
+                    cfg%ocean%ice_fast%indicator_aice_min < 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_aice_min must be in [0, 1)")
+         end if
+         if (cfg%ocean%ice_fast%indicator_window < 1 .or. cfg%ocean%ice_fast%indicator_window > 24) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_window must be in [1, 24] days (the history is "// &
+                         "packed into one real number)")
+         else if (cfg%ocean%ice_fast%indicator_days < 1 .or. &
+                  cfg%ocean%ice_fast%indicator_days > cfg%ocean%ice_fast%indicator_window) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_days must be in [1, indicator_window]")
+         end if
+         if (.not. (cfg%ocean%ice_fast%polynya_aice_max > 0.0_wp .and. &
+                    cfg%ocean%ice_fast%polynya_aice_max <= 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] polynya_aice_max must be in (0, 1]")
+         end if
+      end if
+      if (cfg%ocean%ice_fast%enable) then
+         if (.not. ice_scheme_is_cice(cfg)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs [ocean.ice] scheme='cice' (the stop flag "// &
+                         "lives in the CICE C-grid EVP; the SIS2 ice has no landfast ice)")
+         end if
+         if (len_trim(cfg%ocean%ice_fast%berg_file) == 0 .and. len_trim(cfg%ocean%ice_fast%map_file) == 0) then
+            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs berg_file or map_file (nothing would "// &
+                         "stop the ice)")
+         end if
+         if (.not. (cfg%ocean%ice_fast%berg_block > 0.0_wp .and. cfg%ocean%ice_fast%berg_block <= 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] berg_block must be in (0, 1] (a fraction of the cell width)")
+         end if
+         select case (trim(adjustl(cfg%ocean%ice_fast%berg_method)))
+         case ("mask")
+            continue
+         case ("force")
+            if (.not. (cfg%ocean%ice_fast%berg_k > 0.0_wp .and. cfg%ocean%ice_fast%berg_u0 > 0.0_wp)) then
+               call add_msg(msgs, n, "[ocean.ice_fast] berg_k and berg_u0 must be > 0 (berg_method='force')")
+            end if
+         case default
+            call add_msg(msgs, n, "[ocean.ice_fast] berg_method must be 'mask' or 'force'")
+         end select
+         if (len_trim(cfg%ocean%ice_fast%map_file) > 0) then
+            if (.not. (cfg%ocean%ice_fast%map_threshold > 0.0_wp .and. &
+                       cfg%ocean%ice_fast%map_threshold <= 1.0_wp)) then
+               call add_msg(msgs, n, "[ocean.ice_fast] map_threshold must be in (0, 1]")
+            end if
+            if (trim(adjustl(cfg%ocean%ice_fast%berg_method)) == "force") then
+               call add_msg(msgs, n, "[ocean.ice_fast] berg_method='force' cannot act under map_file (a map turns "// &
+                            "the icebergs off); drop one of the two")
+            end if
+            select case (trim(adjustl(cfg%ocean%ice_fast%map_time_mode)))
+            case ("linear", "static")
+               continue
+            case ("cyclic")
+               if (.not. cfg%ocean%ice_fast%map_cycle_period > 0.0_wp) then
+                  call add_msg(msgs, n, "[ocean.ice_fast] map_time_mode='cyclic' needs map_cycle_period > 0")
+               end if
+            case default
+               call add_msg(msgs, n, "[ocean.ice_fast] map_time_mode must be 'linear', 'cyclic' or 'static'")
+            end select
+         end if
+      end if
+
       ! ---- horizontal transport ----
       select case (trim(adjustl(cfg%ocean%ice_dyn%advection)))
       case ("upwind", "remap")

@@ -23,7 +23,7 @@ module rdb_ice_evp_c
    use rdb_ice_errors, only: ICE_ERR_DYN_VEL
    use rdb_ice_params, only: ice_constants_t, ice_ridge_params_t
    use rdb_ice_evp_c_prep, only: ice_evp_c_const_t, ice_evp_c_work_t, ice_evp_c_prep, EVP_BIT_T, EVP_BIT_U, &
-                                 EVP_BIT_E, EVP_BIT_N
+                                 EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, EVP_BIT_FN
    implicit none
    private
 
@@ -32,7 +32,7 @@ module rdb_ice_evp_c
    public :: evp_strain_u_impl, evp_stress_t_impl, evp_stress_u_impl, evp_momentum_impl
    public :: evp_average_impl, evp_copy_faces_impl, evp_finish_impl, evp_div_stress_impl
    public :: evp_wrap_u_impl, evp_wrap_v_impl, evp_fold_faces_impl
-   public :: evp_div_x, evp_div_y, evp_visc_replpress, evp_wavg2
+   public :: evp_div_x, evp_div_y, evp_visc_replpress, evp_wavg2, evp_wavg4
 
    real(wp), parameter :: EPS13 = 1.0e-13_wp
 
@@ -328,7 +328,8 @@ contains
       !!   `ccb = f m + sgn(f) vrel sinw`, `cc1 = strint + force + vrel water + (m/dt)(brlx u + revp u_init)`,
       !! `vrel = a rho_w C_w |u_ocn - u|` at the old velocity; `(u_t, v_t)` interpolated from the old velocity.
       !! Ping-pong: `(uo, vo)` is read, `(un, vn)` written at ice faces; elsewhere `(un, vn)` must already hold
-      !! the old value (caller copies once per step).
+      !! the old value (caller copies once per step). A face stopped by landfast ice (`EVP_BIT_FE`/`EVP_BIT_FN`)
+      !! is skipped like a face without ice: both buffers hold the 0 written before the first halo.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), value :: revp, brlx, rhow, cw, cosw, sinw, rheo_amin
       logical, value :: free_drift
@@ -351,7 +352,7 @@ contains
       do concurrent(j=js:je, i=is:ie) local(rheo, strint, uold, vold, vrel, sg, cca, ccb, cc, wat, mk)
          mk = imask(i, j)
          ! ---- u at E(i,j) ----
-         if (iand(mk, EVP_BIT_E) /= 0_int8) then
+         if (iand(mk, ior(EVP_BIT_E, EVP_BIT_FE)) == EVP_BIT_E) then
             rheo = 1.0_wp
             if (free_drift .and. .not. (aiE(i, j) > rheo_amin)) rheo = 0.0_wp
             strint = evp_div_x(dxE(i, j), dyE(i, j), dyT(i + 1, j), dyT(i, j), dxU(i, j), dxU(i, j - 1), &
@@ -369,7 +370,7 @@ contains
             un(i + 1, j) = (ccb*vold + cc)/cca
          end if
          ! ---- v at N(i,j) ----
-         if (iand(mk, EVP_BIT_N) /= 0_int8) then
+         if (iand(mk, ior(EVP_BIT_N, EVP_BIT_FN)) == EVP_BIT_N) then
             rheo = 1.0_wp
             if (free_drift .and. .not. (aiN(i, j) > rheo_amin)) rheo = 0.0_wp
             strint = evp_div_y(dxN(i, j), dyN(i, j), dxT(i, j + 1), dxT(i, j), dyU(i, j), dyU(i - 1, j), &

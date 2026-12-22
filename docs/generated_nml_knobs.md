@@ -798,6 +798,31 @@ Suspended frazil ice: crystals as a rising, growing and melting tracer, instead 
 | `seed` | `1.0e-9` | kg/kg | Crystal mass fraction assumed present in supercooled water (0 < seed <= 1e-3) |
 | `pressure_dependent` | `true` |  | Freezing point at the layer's pressure instead of the surface value |
 
+### [ocean.ice_fast]
+
+Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Master switch: stop the ice on the four faces of every flagged cell (the ice stays, the ocean stays open) |
+| `berg_file` | `""` |  | Model-grid NetCDF file of the grounded-iceberg field (tools/ice_bergs_to_model.py) |
+| `berg_var` | `"berg_lambda"` | 1/m | Variable of berg_file: summed iceberg width per unit cell area, (x, y, t), record 1 |
+| `berg_block` | `0.25` |  | Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1] |
+| `berg_method` | `"mask"` |  | Icebergs: mask = flagged cells stop the ice, force = every face resists with berg_k*P*berg_lambda |
+| `berg_k` | `1.0` |  | berg_method='force': holding force per iceberg width in units of the ice strength P; must be > 0 |
+| `berg_u0` | `5.0e-5` | m/s | berg_method='force': regularisation speed of the holding force; must be > 0 |
+| `map_file` | `""` |  | Model-grid NetCDF file of observed landfast ice (tools/ice_fastmap_to_model.f90); when given the icebergs are off |
+| `map_var` | `"fast_frac"` |  | Variable of map_file: landfast fraction 0 to 1, (x, y, t) |
+| `map_time_mode` | `"linear"` |  | Time-axis mode of map_file, as [ocean.dataovr] time_mode; the axis counts from [time] start_date, the date in its units is not read |
+| `map_cycle_period` | `0.0` | s | Period of map_time_mode='cyclic'; must be > 0 then |
+| `map_threshold` | `0.5` |  | Landfast fraction at which the ice stops; must be in (0, 1] |
+| `indicator` | `false` |  | On-line landfast indicator and polynya ice production on daily means; also runs with enable=false |
+| `indicator_speed_max` | `5.0e-4` | m/s | Daily mean ice speed below which a day counts as landfast; must be > 0 |
+| `indicator_aice_min` | `0.15` |  | Daily mean concentration above which a day counts; must be in [0, 1) |
+| `indicator_days` | `9` | days | Days that must count out of indicator_window; must be in [1, indicator_window] |
+| `indicator_window` | `11` | days | Length of the indicator window; must be in [1, 24] |
+| `polynya_aice_max` | `0.7` |  | Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1] |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).

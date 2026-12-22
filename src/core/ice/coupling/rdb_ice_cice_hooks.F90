@@ -29,7 +29,7 @@ module rdb_ice_cice_hooks
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_state, only: ocean_state_t
-   use rdb_ocean_halo, only: ocean_halo_nranks
+   use rdb_ocean_halo, only: ocean_halo_nranks, ocean_halo_is_decomposed, ocean_halo_global_extent
    use rdb_ice_state, only: ice_aggregates_fill
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state, ice_state_seed_uniform
    use rdb_ice_step_cice, only: ice_step_cice, ice_step_hooks_t, ice_step_opts_t, ice_step_result_t, &
@@ -45,6 +45,8 @@ module rdb_ice_cice_hooks
    use rdb_ice_atm_inputs, only: ice_atm_prepare_cell_inputs, ice_atm_heights, ice_atm_velocity_T, &
                                  ice_atm_stress_to_faces
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
+   use rdb_ice_fast, only: ice_fast_build_static
+   use rdb_ice_fast_ind, only: ice_fast_ind_step
    use rdb_ice_transport_cice, only: ice_step_transport, transport_result_t, TRANSPORT_CFG_OK
    use rdb_ice_transport_seam, only: seam_max_one
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind, ice_halo_category_state, ice_halo_centre_pair, &
@@ -69,11 +71,11 @@ module rdb_ice_cice_hooks
       !! TEST SEAM of the decomposition tests' negative controls, `0` in every run: bit 1 skips the exchange of the
       !! T-cell wind stress, bit 4 the category-state halo, bit 8 folds that stress pair as a SCALAR (the wrong sign), bit 16
       !! skips its fold, bit 32 switches the transport's fold-row flux pairing off, bit 64 skips the seam
-      !! refresh of the implicit ice-ocean drag faces (`lam`, `u_ref`).  A
+      !! refresh of the implicit ice-ocean drag faces (`lam`, `u_ref`), bit 128 the ghosts of the landfast flag.  A
       !! decomposed run with one bit set must differ from the serial one (the test proves each exchange is needed).
    integer, parameter, public :: ICE_SKIP_STRESS_HALO = 1, ICE_SKIP_STATE_HALO = 4, &
                                  ICE_SKIP_FOLD_SIGN = 8, ICE_SKIP_FOLD_PAIR = 16, ICE_SKIP_FOLD_FLUX = 32, &
-                                 ICE_SKIP_IMPL_HALO = 64
+                                 ICE_SKIP_IMPL_HALO = 64, ICE_SKIP_FAST_HALO = 128
 
    type(ocean_state_t), pointer, save :: S => null()
    type(hgrid_t), pointer, save :: G => null()
@@ -172,7 +174,14 @@ contains
       type(ice_step_result_t) :: res
 
       call ice_cice_step_result(dt, thermo_step, istep, res)
-      if (res%status == ICE_STEP_OK) return
+      if (res%status == ICE_STEP_OK) then
+         ! landfast indicator and polynya production: the step's final velocity, concentration and growth
+         if (S%icec%fast_ind%is_init) then
+            call ice_fast_ind_step(S%icec%fast_ind, S%ice%u_ice, S%ice%v_ice, S%ice%cice%aice, S%icec%flux%congel, &
+                                   S%icec%flux%frazil_vol, S%icec%flux%dt_step)
+         end if
+         return
+      end if
       if (res%status == ICE_STEP_FATAL) call ice_err_enforce(res%summary, S%ice%cice%nx_global, ICE_ERR_FATAL_MASK)
       call logger%error("ice_step_cice: step "//to_string(istep)//" stopped, status "//to_string(res%status)// &
                         ", stage '"//trim(ice_stage_name(res%stage))//"' (raw status "// &
@@ -197,14 +206,39 @@ contains
       call logger%info(trim(state%icec%ledger%console_line()))
    end subroutine ice_cice_ledger_report
 
-   subroutine ice_cice_post_enter(state)
+   subroutine ice_cice_post_enter(state, grid)
       !! After `enter_data` (device): the aggregates are not restart state, so rebuild them over
-      !! the ghosted extent and publish them to the scheme-neutral slot.
+      !! the ghosted extent and publish them to the scheme-neutral slot. The landfast mask of the
+      !! icebergs (`rdb_ice_fast`) is built here too, on the device and from the final metrics.
       type(ocean_state_t), intent(inout) :: state
+      type(hgrid_t), intent(in) :: grid
+      integer :: gi0, gj0, gnx, gny
 
       if (.not. state%ice%cice%is_init) return
       call ice_update_state(state%ice%cice, .true.)
       call ice_aggregates_fill(state%ice)
+      if (state%icec%fast%is_init) then
+         state%icec%fast%skip_halo = iand(ice_mr_test_skip, ICE_SKIP_FAST_HALO) /= 0
+         call ice_fast_build_static(state%icec%fast, grid, state%bc, state%ice_cgrid)
+         gi0 = 1
+         gj0 = 1
+         if (ocean_halo_is_decomposed()) call ocean_halo_global_extent(gi0, gj0, gnx, gny)
+         if (gi0 == 1 .and. gj0 == 1 .and. state%icec%fast%bergs) then      ! one rank prints
+            if (state%icec%fast%n_flagged == 0) then
+               call logger%warning("ice_fast: the icebergs of [ocean.ice_fast] berg_file act on no wet cell; check its "// &
+                                   "units (width per cell area, 1/m)"// &
+                                   trim(merge(" and berg_block", "               ", state%icec%fast%hold)))
+            else if (state%icec%fast%hold) then
+               call logger%info("ice_fast: "//to_string(state%icec%fast%n_flagged)// &
+                                " cells stopped by grounded icebergs (berg_block = "// &
+                                to_string(state%icec%fast%berg_block)//")")
+            else
+               call logger%info("ice_fast: "//to_string(state%icec%fast%n_flagged)// &
+                                " cells with the holding force of grounded icebergs (berg_k = "// &
+                                to_string(state%icec%fast%berg_k)//")")
+            end if
+         end if
+      end if
    end subroutine ice_cice_post_enter
 
    subroutine ice_cice_ic_apply(state, par, hm, geolatT, ierr)
@@ -477,10 +511,11 @@ contains
          call ice_dyn_c_step(G, S%metrics, S%coriolis_adv%f_corner, S%barotropic%b, S%ice_cgrid, S%ice, &
                              S%multilayer, S%bc, ctx%dt, cat=cat, p_surf=S%surface_flux%p_surf, &
                              inv_rho0_g=1.0_wp/(S%eos%rho0*S%dyn%bt_work%g_bt), &
-                             eta_shift=S%dyn%bt_work%bt_tilt_shift)
+                             eta_shift=S%dyn%bt_work%bt_tilt_shift, fast=S%icec%fast)
       else
          call ice_dyn_c_step(G, S%metrics, S%coriolis_adv%f_corner, S%barotropic%b, S%ice_cgrid, S%ice, &
-                             S%multilayer, S%bc, ctx%dt, cat=cat, eta_shift=S%dyn%bt_work%bt_tilt_shift)
+                             S%multilayer, S%bc, ctx%dt, cat=cat, eta_shift=S%dyn%bt_work%bt_tilt_shift, &
+                             fast=S%icec%fast)
       end if
       call copy2_impl(nx, ny, S%ice%dync%strocnT_x, ctx%work%tau_x)
       call copy2_impl(nx, ny, S%ice%dync%strocnT_y, ctx%work%tau_y)
@@ -512,14 +547,12 @@ contains
       ! (see `p_ice_load` in `rdb_ocean_surface_flux`).
       call ocean_surface_flux_ice_drift_begin(S%surface_flux, ctx%cice%vicen, ctx%cice%vsnon, ctx%cice%p%c%rhoi, &
                                               ctx%cice%p%c%rhos, ctx%cice%nghost, ctx%cice%nx_phys, ctx%cice%ny_phys)
-      associate (cm => S%ice_cgrid, c => ctx%cice, w => ctx%work, f => ctx%flux)
-         call ice_step_transport(S%icec%tws, c%p, ctx%dt, ctx%transport_post, is, ie, js, je, &
-                                 S%ice%u_ice, S%ice%v_ice, cm%HTE, cm%HTN, cm%tarea, cm%dxT, cm%dyT, &
-                                 cm%epm, cm%npm, cm%hm, w%Tf, c%hin_max, c%aice0, c%aicen, c%vicen, &
-                                 c%vsnon, c%Tsfcn, c%qicen, c%sicen, c%qsnon, c%aice, c%vice, c%vsno, &
-                                 w%Tsfc_c, w%qice_c, w%sice_c, w%qsno_c, f%fresh, f%fsalt, f%fhocn, &
-                                 c%ice_err, tres, dxU=cm%dxU, dyU=cm%dyU, earea=cm%earea, narea=cm%narea, uvm=cm%uvm)
-      end associate
+      if (S%icec%fast%hold) then
+         ! landfast ice: corners of flagged cells closed too, or the remapping leaks past a stopped face
+         call transport_with_corners(ctx, S%icec%fast%uvm_fast, is, ie, js, je, tres)
+      else
+         call transport_with_corners(ctx, S%ice_cgrid%uvm, is, ie, js, je, tres)
+      end if
       if (S%surface_flux%ice_load) then
          call ocean_surface_flux_ice_drift_end(S%surface_flux, ctx%cice%vicen, ctx%cice%vsnon, ctx%cice%p%c%rhoi, &
                                                ctx%cice%p%c%rhos, S%dyn%bt_work%g_bt, ctx%cice%nghost, &
@@ -536,6 +569,23 @@ contains
       ! with the first offender; only a configuration refusal is a hook failure.
       if (tres%cfg /= TRANSPORT_CFG_OK) status = tres%cfg
    end subroutine hook_transport
+
+   subroutine transport_with_corners(ctx, uvm, is, ie, js, je, tres)
+      !! The transport call of `hook_transport` with the wet-corner mask `uvm` as an argument.
+      type(ice_step_ctx_t), intent(inout) :: ctx
+      real(wp), intent(in) :: uvm(ctx%cice%nx, ctx%cice%ny)
+      integer, intent(in) :: is, ie, js, je
+      type(transport_result_t), intent(out) :: tres
+
+      associate (cm => S%ice_cgrid, c => ctx%cice, w => ctx%work, f => ctx%flux)
+         call ice_step_transport(S%icec%tws, c%p, ctx%dt, ctx%transport_post, is, ie, js, je, &
+                                 S%ice%u_ice, S%ice%v_ice, cm%HTE, cm%HTN, cm%tarea, cm%dxT, cm%dyT, &
+                                 cm%epm, cm%npm, cm%hm, w%Tf, c%hin_max, c%aice0, c%aicen, c%vicen, &
+                                 c%vsnon, c%Tsfcn, c%qicen, c%sicen, c%qsnon, c%aice, c%vice, c%vsno, &
+                                 w%Tsfc_c, w%qice_c, w%sice_c, w%qsno_c, f%fresh, f%fsalt, f%fhocn, &
+                                 c%ice_err, tres, dxU=cm%dxU, dyU=cm%dyU, earea=cm%earea, narea=cm%narea, uvm=uvm)
+      end associate
+   end subroutine transport_with_corners
 
    subroutine hook_ridging(ctx, status)
       type(ice_step_ctx_t), intent(inout) :: ctx

@@ -35,6 +35,7 @@ module rdb_ocean_diag_ice_cice
    public :: CD_CONGEL, CD_FRAZIL, CD_SNOICE, CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD
    public :: CD_DAIDTT, CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, CD_FHOCN
    public :: CD_FSWTHRU, CD_FRESH, CD_FSALT, CD_EVAP, CD_ALBSNI, CD_EVAPI, CD_EVAPS, CD_MELTS, CD_FSWDN
+   public :: MPS_TO_CMPDAY
    public :: cice_scaled_impl, cice_dvidtt_impl, cice_diff_impl, cice_tsfc_impl, cice_albsni_impl, cice_product_impl
 
    integer, parameter :: CD_CONGEL = 1, CD_FRAZIL = 2, CD_SNOICE = 3, CD_MELTT = 4, CD_MELTB = 5

@@ -565,7 +565,7 @@ contains
    subroutine ocean_data_input_register_2d(this, file, var, grid, dest_n1, dest_n2, &
                                            dest_i0, dest_j0, id, time_mode, cycle_period, &
                                            t_offset, t_scale, scale, add_offset, oor, &
-                                           nx_extra, ny_extra, clim_start_date, clim_axis, ierr)
+                                           nx_extra, ny_extra, clim_start_date, clim_axis, whole_grid, ierr)
       !! Register a 2-D time-varying field `f(x, y, t)`.  Opens the file now and keeps the handle
       !! for the run.  See the module docstring for the destination-offset contract.
       !! `clim_start_date` (date of model `t = 0`, "YYYY-MM-DD[ hh:mm:ss]") selects the calendar-year cyclic
@@ -587,23 +587,35 @@ contains
       integer, intent(in), optional :: nx_extra, ny_extra
       character(len=*), intent(in), optional :: clim_start_date
       logical, intent(in), optional :: clim_axis
+      logical, intent(in), optional :: whole_grid
+         !! `.true.`: refuse a file whose horizontal extents are not those of the global grid. A file of a larger
+         !! grid is otherwise cropped to its lower-left corner in silence.
       integer, intent(out), optional :: ierr
          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
          !! failure when present; absent => `error stop`.
 
-      integer :: nxe, nye
+      integer :: nxe, nye, nx_file, ny_file
 
       nxe = 0
       if (present(nx_extra)) nxe = nx_extra
       nye = 0
       if (present(ny_extra)) nye = ny_extra
 
+      nx_file = 0
+      ny_file = 0
+      if (present(whole_grid)) then
+         if (whole_grid) then
+            nx_file = grid%nx_global + nxe
+            ny_file = grid%ny_global + nye
+         end if
+      end if
+
       call register_common(this, file, var, .false., &
                            grid%i_offset_global + 1, grid%j_offset_global + 1, &
                            grid%nx_phys + nxe, grid%ny_phys + nye, 1, &
                            dest_i0, dest_j0, dest_n1, dest_n2, 1, &
                            time_mode, cycle_period, t_offset, t_scale, scale, add_offset, oor, id, &
-                           clim_start_date=clim_start_date, clim_axis=clim_axis, ierr=ierr)
+                           clim_start_date=clim_start_date, clim_axis=clim_axis, nx_file=nx_file, ny_file=ny_file, ierr=ierr)
    end subroutine ocean_data_input_register_2d
 
    subroutine ocean_data_input_register_3d(this, file, var, grid, nz_src, dest_n1, dest_n2, &
@@ -1033,7 +1045,7 @@ contains
    subroutine register_common(this, file, var, is_3d, i0, j0, nx, ny, nz, &
                               dest_i0, dest_j0, dest_n1, dest_n2, dest_n3, &
                               time_mode, cycle_period, t_offset, t_scale, scale, add_offset, &
-                              oor, id, edge, clim_start_date, clim_axis, ierr)
+                              oor, id, edge, clim_start_date, clim_axis, nx_file, ny_file, ierr)
       !! Shared registration body for register_2d/_3d/_segment_2d/_segment_3d.
       !! `(i0, j0, nx, ny, nz)` are FILE-side start/count (already resolved by the caller: global
       !! offset slicing for the base variants, degenerate-axis geometry for the segment variants).
@@ -1053,6 +1065,8 @@ contains
          !! Read the file axis as ONE climatological year (units and calendar handling of the module docstring)
          !! without the calendar-year query map: the plain-cyclic twin of `clim_start_date`. Needs `time_mode =
          !! "cyclic"` and `cycle_period = CLIM365_YEAR_SECONDS` on a 2-D field, else the registration is refused.
+      integer, intent(in), optional :: nx_file, ny_file
+         !! Horizontal extents the file must have exactly; absent or 0: any that hold this rank's slab.
       integer, intent(out), optional :: ierr
          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
          !! failure when present; absent => `error stop`.
@@ -1196,6 +1210,15 @@ contains
                    to_string(d1)//","//to_string(d2)//"), need offset+extent ("// &
                    to_string(i0 + nx - 1)//","//to_string(j0 + ny - 1)//")", ierr, OCEAN_STATUS_ERR_IO)
          return
+      end if
+      if (present(nx_file) .and. present(ny_file)) then
+         if (nx_file > 0 .and. (d1 /= nx_file .or. d2 /= ny_file)) then
+            call nc_close(ncid)
+            call fail("ocean_data_input: '"//trim(var)//"' in "//trim(file)//" is "//to_string(d1)//" x "// &
+                      to_string(d2)//", the model grid "//to_string(nx_file)//" x "//to_string(ny_file)// &
+                      ": the file is for another grid", ierr, OCEAN_STATUS_ERR_IO)
+            return
+         end if
       end if
       if (is_3d .and. dz /= nz) then
          call nc_close(ncid)
@@ -1682,7 +1705,7 @@ contains
    end subroutine ocean_data_input_fill_static_host
 
    subroutine ocean_data_input_load_static_2d(file, var, grid, n1, n2, dest_i0, dest_j0, &
-                                              dest, ierr)
+                                              dest, whole_grid, ierr)
       !! One-shot STATIC 2-D read (register, fill, close) for a field read ONCE and never updated,
       !! e.g. the `[ocean.cavity_dyn] draft_config="file"` geometry. The reader is LOCAL and
       !! destroyed on return, so the static geometry stays out of `enter_data`.
@@ -1690,7 +1713,7 @@ contains
       !! FILE CONTRACT: `var` is rank 3 in FORTRAN order `(x, y, t)` with a time COORDINATE
       !! VARIABLE, its horizontal extents cover this rank's slab, and record 1 is read. NO
       !! horizontal interpolation: the file must already be on the model grid. HOST-ONLY (before
-      !! `dest` is mapped).
+      !! `dest` is mapped). `whole_grid` refuses a file of another grid size (see `ocean_data_input_register_2d`).
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
       integer, intent(in) :: n1, n2
@@ -1698,6 +1721,7 @@ contains
       integer, intent(in) :: dest_i0, dest_j0
          !! Destination index of the first PHYSICAL cell (`nghost + 1`).
       real(wp), intent(inout) :: dest(n1, n2)
+      logical, intent(in), optional :: whole_grid
       integer, intent(out), optional :: ierr
          !! Non-zero on a registry / file / dimension failure when present; absent => `error stop`.
 
@@ -1711,7 +1735,7 @@ contains
          call ocean_data_input_register_2d(reader, file, var, grid, &
                                            dest_n1=n1, dest_n2=n2, &
                                            dest_i0=dest_i0, dest_j0=dest_j0, &
-                                           id=id, time_mode="static", ierr=local_ierr)
+                                           id=id, time_mode="static", whole_grid=whole_grid, ierr=local_ierr)
          if (local_ierr /= OCEAN_STATUS_OK) then
             call reader%destroy()
             ierr = local_ierr
@@ -1721,7 +1745,7 @@ contains
          call ocean_data_input_register_2d(reader, file, var, grid, &
                                            dest_n1=n1, dest_n2=n2, &
                                            dest_i0=dest_i0, dest_j0=dest_j0, &
-                                           id=id, time_mode="static")
+                                           id=id, time_mode="static", whole_grid=whole_grid)
       end if
 
       call ocean_data_input_fill_static_host(reader, id, n1, n2, dest)

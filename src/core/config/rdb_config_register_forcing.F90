@@ -835,6 +835,76 @@ contains
       call schema%add_group(g)
    end subroutine register_ocean_ice_frazil
 
+   module subroutine register_ocean_ice_fast(cfg, schema)
+      !! `[ocean.ice_fast]` (landfast ice): the stop mask of grounded icebergs. Ranges are checked by
+      !! `ice_config_check`, which names the reason.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+      character(len=:), pointer :: ps
+      integer, pointer :: pi
+
+      g%name = "ocean_ice_fast"
+      g%doc = "Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only)."
+      pl => cfg%ocean%ice_fast%enable
+      call g%add(nml_logical("enable", pl, "Master switch: stop the ice on the four faces of every "// &
+                             "flagged cell (the ice stays, the ocean stays open)"))
+      ps => cfg%ocean%ice_fast%berg_file
+      call g%add(nml_string("berg_file", ps, "Model-grid NetCDF file of the grounded-iceberg field "// &
+                            "(tools/ice_bergs_to_model.py)"))
+      ps => cfg%ocean%ice_fast%berg_var
+      call g%add(nml_string("berg_var", ps, "Variable of berg_file: summed iceberg width per unit cell "// &
+                            "area, (x, y, t), record 1", units="1/m"))
+      pr => cfg%ocean%ice_fast%berg_block
+      call g%add(nml_real("berg_block", pr, "Blocked fraction of the cell width, "// &
+                          "berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]"))
+      ps => cfg%ocean%ice_fast%berg_method
+      call g%add(nml_enum("berg_method", ps, "Icebergs: mask = flagged cells stop the ice, force = every "// &
+                          "face resists with berg_k*P*berg_lambda", &
+                          allowed=[character(len=8) :: "mask", "force"]))
+      pr => cfg%ocean%ice_fast%berg_k
+      call g%add(nml_real("berg_k", pr, "berg_method='force': holding force per iceberg width in units of "// &
+                          "the ice strength P; must be > 0"))
+      pr => cfg%ocean%ice_fast%berg_u0
+      call g%add(nml_real("berg_u0", pr, "berg_method='force': regularisation speed of the holding force; "// &
+                          "must be > 0", units="m/s"))
+      ps => cfg%ocean%ice_fast%map_file
+      call g%add(nml_string("map_file", ps, "Model-grid NetCDF file of observed landfast ice "// &
+                            "(tools/ice_fastmap_to_model.f90); when given the icebergs are off"))
+      ps => cfg%ocean%ice_fast%map_var
+      call g%add(nml_string("map_var", ps, "Variable of map_file: landfast fraction 0 to 1, (x, y, t)"))
+      ps => cfg%ocean%ice_fast%map_time_mode
+      call g%add(nml_enum("map_time_mode", ps, "Time-axis mode of map_file, as [ocean.dataovr] time_mode; "// &
+                          "the axis counts from [time] start_date, the date in its units is not read", &
+                          allowed=[character(len=8) :: "linear", "cyclic", "static"]))
+      pr => cfg%ocean%ice_fast%map_cycle_period
+      call g%add(nml_real("map_cycle_period", pr, "Period of map_time_mode='cyclic'; must be > 0 then", &
+                          units="s"))
+      pr => cfg%ocean%ice_fast%map_threshold
+      call g%add(nml_real("map_threshold", pr, "Landfast fraction at which the ice stops; must be in (0, 1]"))
+      pl => cfg%ocean%ice_fast%indicator
+      call g%add(nml_logical("indicator", pl, "On-line landfast indicator and polynya ice production on "// &
+                             "daily means; also runs with enable=false"))
+      pr => cfg%ocean%ice_fast%indicator_speed_max
+      call g%add(nml_real("indicator_speed_max", pr, "Daily mean ice speed below which a day counts as "// &
+                          "landfast; must be > 0", units="m/s"))
+      pr => cfg%ocean%ice_fast%indicator_aice_min
+      call g%add(nml_real("indicator_aice_min", pr, "Daily mean concentration above which a day counts; "// &
+                          "must be in [0, 1)"))
+      pi => cfg%ocean%ice_fast%indicator_days
+      call g%add(nml_int("indicator_days", pi, "Days that must count out of indicator_window; must be in "// &
+                         "[1, indicator_window]", units="days"))
+      pi => cfg%ocean%ice_fast%indicator_window
+      call g%add(nml_int("indicator_window", pi, "Length of the indicator window; must be in [1, 24]", &
+                         units="days"))
+      pr => cfg%ocean%ice_fast%polynya_aice_max
+      call g%add(nml_real("polynya_aice_max", pr, "Daily mean concentration below which the day's ice "// &
+                          "production counts as polynya production; must be in (0, 1]"))
+      call schema%add_group(g)
+   end subroutine register_ocean_ice_fast
+
    module subroutine register_ocean_ice_ic(cfg, schema)
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
       !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs

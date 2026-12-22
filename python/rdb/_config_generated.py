@@ -4648,6 +4648,163 @@ class OceanIceFrazil(Group):
     )
 
 
+class OceanIceFast(Group):
+    """`[ocean.ice_fast]` -- Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only)."""
+
+    _group = 'ocean_ice_fast'
+    _table = 'ocean.ice_fast'
+
+    enable = Bool(
+        'enable',
+        doc='Master switch: stop the ice on the four faces of every flagged cell (the ice stays, the ocean stays open)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    berg_file = Str(
+        'berg_file',
+        doc='Model-grid NetCDF file of the grounded-iceberg field (tools/ice_bergs_to_model.py)',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    berg_var = Str(
+        'berg_var',
+        doc='Variable of berg_file: summed iceberg width per unit cell area, (x, y, t), record 1',
+        units='1/m',
+        required=False,
+        default='berg_lambda',
+        max_len=64,
+    )
+
+    berg_block = Real(
+        'berg_block',
+        doc='Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]',
+        units='',
+        required=False,
+        default=0.25,
+    )
+
+    berg_method = Enum(
+        'berg_method',
+        doc='Icebergs: mask = flagged cells stop the ice, force = every face resists with berg_k*P*berg_lambda',
+        units='',
+        required=False,
+        default='mask',
+        allowed=('mask', 'force'),
+    )
+
+    berg_k = Real(
+        'berg_k',
+        doc="berg_method='force': holding force per iceberg width in units of the ice strength P; must be > 0",
+        units='',
+        required=False,
+        default=1.0,
+    )
+
+    berg_u0 = Real(
+        'berg_u0',
+        doc="berg_method='force': regularisation speed of the holding force; must be > 0",
+        units='m/s',
+        required=False,
+        default=5e-05,
+    )
+
+    map_file = Str(
+        'map_file',
+        doc='Model-grid NetCDF file of observed landfast ice (tools/ice_fastmap_to_model.f90); when given the icebergs are off',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    map_var = Str(
+        'map_var',
+        doc='Variable of map_file: landfast fraction 0 to 1, (x, y, t)',
+        units='',
+        required=False,
+        default='fast_frac',
+        max_len=64,
+    )
+
+    map_time_mode = Enum(
+        'map_time_mode',
+        doc='Time-axis mode of map_file, as [ocean.dataovr] time_mode; the axis counts from [time] start_date, the date in its units is not read',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
+    map_cycle_period = Real(
+        'map_cycle_period',
+        doc="Period of map_time_mode='cyclic'; must be > 0 then",
+        units='s',
+        required=False,
+        default=0.0,
+    )
+
+    map_threshold = Real(
+        'map_threshold',
+        doc='Landfast fraction at which the ice stops; must be in (0, 1]',
+        units='',
+        required=False,
+        default=0.5,
+    )
+
+    indicator = Bool(
+        'indicator',
+        doc='On-line landfast indicator and polynya ice production on daily means; also runs with enable=false',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    indicator_speed_max = Real(
+        'indicator_speed_max',
+        doc='Daily mean ice speed below which a day counts as landfast; must be > 0',
+        units='m/s',
+        required=False,
+        default=0.0005,
+    )
+
+    indicator_aice_min = Real(
+        'indicator_aice_min',
+        doc='Daily mean concentration above which a day counts; must be in [0, 1)',
+        units='',
+        required=False,
+        default=0.15,
+    )
+
+    indicator_days = Int(
+        'indicator_days',
+        doc='Days that must count out of indicator_window; must be in [1, indicator_window]',
+        units='days',
+        required=False,
+        default=9,
+    )
+
+    indicator_window = Int(
+        'indicator_window',
+        doc='Length of the indicator window; must be in [1, 24]',
+        units='days',
+        required=False,
+        default=11,
+    )
+
+    polynya_aice_max = Real(
+        'polynya_aice_max',
+        doc="Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1]",
+        units='',
+        required=False,
+        default=0.7,
+    )
+
+
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
 
@@ -9030,6 +9187,7 @@ GENERATED_GROUPS = {
     'ocean_ice_atm': OceanIceAtm,
     'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_frazil': OceanIceFrazil,
+    'ocean_ice_fast': OceanIceFast,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -9061,5 +9219,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 70
-N_KNOBS = 991
+N_GROUPS = 71
+N_KNOBS = 1009

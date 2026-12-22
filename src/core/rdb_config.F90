@@ -40,6 +40,7 @@ module rdb_config
              ocean_ice_config_t, ocean_ice_frazil_config_t, ocean_ice_ic_config_t, &
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
+             ocean_ice_fast_config_t, &
              ocean_restore_config_t, &
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
@@ -807,6 +808,51 @@ module rdb_config
       logical :: pressure_dependent = .true.
          !! Freezing point at the layer's pressure (about -7.5e-4 K per metre) instead of the surface value.
    end type ocean_ice_frazil_config_t
+
+   type :: ocean_ice_fast_config_t
+      !! `[ocean.ice_fast]`: landfast ice (`rdb_ice_fast`), ice stopped on chosen cells inside the
+      !! C-grid EVP.  `scheme="cice"` only.
+      logical :: enable = .false.
+         !! Master switch.  Off: nothing allocated, no kernel runs, bit-identical.
+      character(len=256) :: berg_file = ""
+         !! Model-grid NetCDF file of the grounded-iceberg field.
+      character(len=64) :: berg_var = "berg_lambda"
+         !! Its variable: summed iceberg width per unit cell area [1/m], `(x, y, t)`.
+      real(wp) :: berg_block = 0.25_wp
+         !! Blocked fraction of the cell width, `berg_lambda*sqrt(area)`, above which a cell is
+         !! flagged; in (0, 1].  Interim value: to be calibrated once at 1/4 degree.
+      character(len=8) :: berg_method = "mask"
+         !! `"mask"`: flagged cells stop the ice.  `"force"`: every face resists motion with
+         !! `berg_k*P*berg_lambda` (P the ice strength), so storms can break the ice out and the
+         !! total force in a region does not depend on the grid spacing.
+      real(wp) :: berg_k = 1.0_wp
+         !! `"force"`: holding force per iceberg width in units of the ice strength; > 0.
+      real(wp) :: berg_u0 = 5.0e-5_wp
+         !! `"force"`: speed that regularises the holding force near rest [m/s]; > 0.
+      character(len=256) :: map_file = ""
+         !! Model-grid NetCDF file of observed landfast ice.  Given: the icebergs are off.
+      character(len=64) :: map_var = "fast_frac"
+         !! Its variable: landfast fraction of the cell, 0 to 1, `(x, y, t)`.
+      character(len=16) :: map_time_mode = "linear"
+         !! `"linear"`, `"cyclic"` or `"static"`, as `[ocean.dataovr] time_mode`; the axis counts from `[time] start_date`.
+      real(wp) :: map_cycle_period = 0.0_wp
+         !! Period of `"cyclic"` [s]; > 0 then.
+      real(wp) :: map_threshold = 0.5_wp
+         !! Landfast fraction at which the ice stops; in (0, 1].
+      logical :: indicator = .false.
+         !! On-line landfast indicator and polynya ice production; also runs with `enable = false`.
+      real(wp) :: indicator_speed_max = 5.0e-4_wp
+         !! Daily mean ice speed below which a day counts as landfast [m/s]; > 0.
+      real(wp) :: indicator_aice_min = 0.15_wp
+         !! Daily mean concentration above which a day counts; in [0, 1).
+      integer :: indicator_days = 9
+         !! Days that must count, out of the last `indicator_window`.
+      integer :: indicator_window = 11
+         !! Length of the window [days]; at most 24.
+      real(wp) :: polynya_aice_max = 0.7_wp
+         !! Daily mean concentration below which the day's ice production is polynya production;
+         !! in (0, 1].
+   end type ocean_ice_fast_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -3832,6 +3878,8 @@ module rdb_config
          !! CICE-port ice dynamics/transport knobs (`[ocean.ice_dyn]`).
       type(ocean_ice_frazil_config_t) :: ice_frazil
          !! Suspended frazil ice (`[ocean.ice_frazil]`).  Default off => byte-identical.
+      type(ocean_ice_fast_config_t)   :: ice_fast
+         !! Landfast ice (`[ocean.ice_fast]`).  Default off => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4854,6 +4902,12 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_ice_frazil
+
+      module subroutine register_ocean_ice_fast(cfg, schema)
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_ice_fast
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].
