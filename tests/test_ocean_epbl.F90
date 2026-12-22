@@ -17,6 +17,7 @@
 !!     surface flux -> EPBL -> implicit diffusion).
 module test_ocean_epbl
    use testdrive, only: new_unittest, unittest_type, error_type, check
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -51,6 +52,7 @@ contains
                   new_unittest("epbl_wind_deepening_kraus_turner", test_wind_deepening), &
                   new_unittest("epbl_tke_budget_closes", test_budget_closure), &
                   new_unittest("epbl_stable_flux_shoals_mld", test_stable_shoals), &
+                  new_unittest("epbl_first_interface_short_circuit_is_finite", test_short_circuit_first), &
                   new_unittest("epbl_convective_deepening", test_convective), &
                   new_unittest("epbl_lf17_la_spot_values", test_lf17_spot), &
                   new_unittest("epbl_lt_enhancement_monotone", test_lt_monotone), &
@@ -482,6 +484,64 @@ contains
       call vd%destroy(); call sf%destroy(); call ss%destroy()
       call epbl%destroy(); call ms%destroy()
    end subroutine test_budget_closure
+
+   subroutine test_short_circuit_first(error)
+      !! No wind, a warming heat flux and strong penetrating shortwave with the shortwave TKE
+      !! ledger on: the sub-surface drain empties the TKE before the first (surface) interface
+      !! of a stably stratified column, which then takes the static-stability short-circuit
+      !! (`kd_val = 0`). The elimination still forms `kddt = kd_val*dt_h` there, so `dt_h`
+      !! must be set on that path too: an unset `do concurrent` local is garbage per lane or
+      !! thread, NaN in a vectorised build. Asserts the short-circuit fires (Kd = 0 at the
+      !! surface interface) and every output is finite. Path coverage only: whether the unset
+      !! value is garbage depends on code generation (gfortran -O3 here computes it anyway), so
+      !! the deterministic witness is compat-matrix cell c007 on the vectorised gfortran build.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_epbl_t) :: epbl
+      type(ocean_surface_stress_t) :: ss
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_vdiff_t) :: vd
+      integer, parameter :: NZ = 30
+      real(wp), parameter :: DZ = 1.0_wp, DT = 1800.0_wp
+      real(wp) :: mld_s(1), t_s(1)
+      integer :: i, j
+      checks: block
+         call make_grid(grid, 6, 4)
+         ms%nz_ml = NZ
+         call ms%init(grid)
+         call setup_epbl(epbl, grid, NZ)
+         call ss%init(grid)
+         call ss%set_wind_stress_const(0.0_wp, 0.0_wp)
+         call sf%init(grid)
+         call sf%set_surface_flux_const(1500.0_wp, 0.0_wp)
+         call sf%set_components(grid, .true.)
+         sf%q_sw = 1000.0_wp
+         sf%sw_net = 1000.0_wp
+         call sf%set_sw_penetration(1.0_wp, 0.58_wp, 0.35_wp, 23.0_wp, sw_source="q_sw")
+         epbl%epbl_sw_ctke = .true.
+         call vd%init(grid, nz_ml=NZ)
+         call setup_stratified_T(ms, NZ, DZ, 20.0_wp, 0.05_wp)
+         call run_epbl_steps(grid, ms, epbl, ss, sf, vd, DT, 1, mld_s, t_s, sample_every=1)
+
+         do j = NGHOST + 1, grid%ny_total - NGHOST
+            do i = NGHOST + 1, grid%nx_total - NGHOST
+               call check(error, epbl%kd_int(i, j, NZ) == 0.0_wp, &
+                          "the surface interface did not take the short-circuit (vacuous)")
+               if (allocated(error)) exit checks
+               call check(error, all(ieee_is_finite(epbl%kd_int(i, j, :))), "non-finite Kd")
+               if (allocated(error)) exit checks
+               call check(error, ieee_is_finite(epbl%mld(i, j)), "non-finite MLD")
+               if (allocated(error)) exit checks
+               call check(error, ieee_is_finite(epbl%tke_mixing(i, j)) .and. &
+                          ieee_is_finite(epbl%tke_forcing(i, j)), "non-finite TKE ledger")
+               if (allocated(error)) exit checks
+            end do
+         end do
+      end block checks
+      call vd%destroy(); call sf%destroy(); call ss%destroy()
+      call epbl%destroy(); call ms%destroy()
+   end subroutine test_short_circuit_first
 
    subroutine test_stable_shoals(error)
       !! Strong stabilizing (warming) surface flux + the same wind
