@@ -925,8 +925,8 @@ contains
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: thold, tau, u, g, bal
-      integer :: k, i
+      real(wp) :: thold, tau, u, g, bal, across
+      integer :: k, i, leg
       logical :: ok
 
       c%nx = 8
@@ -940,22 +940,36 @@ contains
       c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//'berg_method = "force"'//NL// &
                "berg_k = 1.5"//NL
       thold = 1.5_wp*2.75e4_wp*5.0e-6_wp
-      do k = 1, 2
+      do leg = 1, 4      ! below and above the force, wind along x, then along y
+         k = 2 - mod(leg, 2)
          tau = merge(0.5_wp, 2.0_wp, k == 1)*thold
          call make_engine(e, cfg, nml_of(c), ok)
          call check(error, ok, "setup")
          if (allocated(error)) return
-         call solve_ice(e, 60, tau, 0.0_wp)
+         call solve_ice(e, 60, merge(tau, 0.0_wp, leg <= 2), merge(tau, 0.0_wp, leg > 2))
          i = e%grid%nghost + 3
-         u = e%state%ice%u_ice(i + 1, i)
-         g = e%state%icec%fast%groundE(i, i)
-         bal = tau + e%state%ice%dync%w%strocnxE(i, i) - g
+         associate (s => e%state)
+            !$acc update self(s%ice%dync%w%strocnyN)
+            if (leg <= 2) then
+               u = s%ice%u_ice(i + 1, i)
+               g = s%icec%fast%groundE(i, i)
+               bal = tau + s%ice%dync%w%strocnxE(i, i) - g
+               across = maxval(abs(s%icec%fast%groundN)) + maxval(abs(s%ice%v_ice))
+            else
+               u = s%ice%v_ice(i, i + 1)
+               g = s%icec%fast%groundN(i, i)
+               bal = tau + s%ice%dync%w%strocnyN(i, i) - g
+               across = maxval(abs(s%icec%fast%groundE)) + maxval(abs(s%ice%u_ice))
+            end if
+         end associate
          call check(error,.not. e%state%icec%fast%hold .and. e%state%icec%fast%n_flagged > 0_int64 .and. &
                     maxval(e%state%icec%fast%fast_T) == 0.0_wp, "icebergs counted, no cell stopped")
          call finish_engine(e)
          if (allocated(error)) return
          write (*, '(a,f7.4,3es12.4)') "ice_fast holding force: tau/T_hold, u, ground/T_hold, balance ", tau/thold, u, &
             g/thold, bal
+         call check(error, across < 1.0e-12_wp, "nothing across the wind")
+         if (allocated(error)) return
          call check(error, abs(bal) < 1.0e-3_wp*tau, "wind + drag = force on the solid earth")
          if (allocated(error)) return
          if (k == 1) then

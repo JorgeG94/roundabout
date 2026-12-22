@@ -16,7 +16,8 @@ module rdb_ice_fast
    !! **Holding force** (`berg_method = "force"`), no flag: every face resists with `T_hold = berg_k*P*berg_lambda`
    !! [N/m2], as the implicit drag `Cb*u`, `Cb = T_hold/(|u| + berg_u0)` (the form of Lemieux et al. 2015).
    !! `ice_fast_subcycle` rescales the updated velocity by `cca/(cca + Cb)`, which equals `Cb` in the denominator of
-   !! the momentum kernel. The force over a region follows the iceberg widths, not the grid.
+   !! the momentum kernel. The force over a region follows the iceberg widths, not the grid, except
+   !! next to a coast: the half that a coastal cell gives to its closed face has no ice to hold and is lost.
    !!
    !! **Solid earth.** `ice_fast_ground`: force per unit area on the solid earth through the stopped cells, the sum of
    !! the other terms on a stopped face, or through the icebergs, `Cb*u` under the holding force. The reaction of the
@@ -78,7 +79,8 @@ module rdb_ice_fast
       integer(int64) :: n_flagged = 0_int64
          !! Cells of the whole domain the iceberg list acts on: stopped (`"mask"`) or holding icebergs (`"force"`).
       real(wp), allocatable :: berg_lambda(:, :)
-         !! Summed grounded iceberg width per cell area [1/m]; owned cells from the file, ghosts 0 and never read.
+         !! Summed grounded iceberg width per cell area [1/m]; owned cells from the file, ghosts exchanged under `force`, else 0 and
+         !! never read.
       real(wp), allocatable :: fast_T(:, :)
          !! 1 where the cell is flagged, 0 elsewhere; valid on the whole ghosted extent.
       real(wp), allocatable :: uvm_fast(:, :)
@@ -522,14 +524,14 @@ contains
          if (iand(imask(i, j), EVP_BIT_E) /= 0_int8 .and. tholdE(i, j) > 0.0_wp) then
             uold = uo(i + 1, j)
             vold = evp_wavg4(vo(i, j), vo(i + 1, j), vo(i, j + 1), vo(i + 1, j + 1), &
-                         narea(i, j - 1), narea(i + 1, j - 1), narea(i, j), narea(i + 1, j))
+                             narea(i, j - 1), narea(i + 1, j - 1), narea(i, j), narea(i + 1, j))
             cca = bsum*emassdti(i, j) + aiE(i, j)*rcw*cosw*sqrt((uocnE(i, j) - uold)**2 + (vocnE(i, j) - vold)**2)
             cb = tholdE(i, j)/(sqrt(uold**2 + vold**2) + u0)
             un(i + 1, j) = un(i + 1, j)*cca/(cca + cb)
          end if
          if (iand(imask(i, j), EVP_BIT_N) /= 0_int8 .and. tholdN(i, j) > 0.0_wp) then
             uold = evp_wavg4(uo(i, j), uo(i + 1, j), uo(i, j + 1), uo(i + 1, j + 1), &
-                         earea(i - 1, j), earea(i, j), earea(i - 1, j + 1), earea(i, j + 1))
+                             earea(i - 1, j), earea(i, j), earea(i - 1, j + 1), earea(i, j + 1))
             vold = vo(i, j + 1)
             cca = bsum*nmassdti(i, j) + aiN(i, j)*rcw*cosw*sqrt((uocnN(i, j) - uold)**2 + (vocnN(i, j) - vold)**2)
             cb = tholdN(i, j)/(sqrt(uold**2 + vold**2) + u0)

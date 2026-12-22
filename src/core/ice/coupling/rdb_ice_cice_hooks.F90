@@ -226,7 +226,8 @@ contains
          if (gi0 == 1 .and. gj0 == 1 .and. state%icec%fast%bergs) then      ! one rank prints
             if (state%icec%fast%n_flagged == 0) then
                call logger%warning("ice_fast: the icebergs of [ocean.ice_fast] berg_file act on no wet cell; check its "// &
-                                   "units (width per cell area, 1/m) and berg_block")
+                                   "units (width per cell area, 1/m)"// &
+                                   trim(merge(" and berg_block", "               ", state%icec%fast%hold)))
             else if (state%icec%fast%hold) then
                call logger%info("ice_fast: "//to_string(state%icec%fast%n_flagged)// &
                                 " cells stopped by grounded icebergs (berg_block = "// &
