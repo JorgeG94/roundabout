@@ -1091,12 +1091,12 @@ contains
          !$acc update self(dyn_a%bt_work%bt_H_ref, dyn_b%bt_work%bt_H_ref)
          west_ok = all(dyn_a%bt_work%bt_H_ref(1:ng, :) == &
                        dyn_a%bt_work%bt_H_ref(nx_p + 1:nx_p + ng, :)) .and. &
-                   all(dyn_b%bt_work%bt_H_ref(1:ng, :) == &
-                       dyn_b%bt_work%bt_H_ref(nx_p + 1:nx_p + ng, :))
+            all(dyn_b%bt_work%bt_H_ref(1:ng, :) == &
+                dyn_b%bt_work%bt_H_ref(nx_p + 1:nx_p + ng, :))
          east_ok = all(dyn_a%bt_work%bt_H_ref(nx_p + ng + 1:nx_t, :) == &
                        dyn_a%bt_work%bt_H_ref(ng + 1:nx_t - nx_p, :)) .and. &
-                   all(dyn_b%bt_work%bt_H_ref(nx_p + ng + 1:nx_t, :) == &
-                       dyn_b%bt_work%bt_H_ref(ng + 1:nx_t - nx_p, :))
+            all(dyn_b%bt_work%bt_H_ref(nx_p + ng + 1:nx_t, :) == &
+                dyn_b%bt_work%bt_H_ref(ng + 1:nx_t - nx_p, :))
 
          do i = 1, N_STEPS
             call ocean_dyn_step_split( &
