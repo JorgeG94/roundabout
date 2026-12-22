@@ -1006,7 +1006,8 @@ the cell met the speed rule on enough of the last days) and `fast_prod`
 concentration is below `polynya_aice_max`), both of the last complete day of
 model time. With `enable`: `fast_taux`, `fast_tauy` (N m⁻², force per unit
 cell area on the solid earth through the stopped cells, positive in the
-direction the ice pushes; the reaction of the coast elsewhere is not in it),
+direction the ice pushes; the reaction of the coast elsewhere is not in it; under
+`berg_method = "force"` through the icebergs, and the next two are then absent),
 `fast_hold` (0/1, stopped cells) and `fast_hi` (m, grid-mean ice thickness in
 the stopped cells); with a map also `fast_map` (1, the landfast fraction read at
 this time) and `fast_open` (1, open-water fraction in the stopped cells: where the
