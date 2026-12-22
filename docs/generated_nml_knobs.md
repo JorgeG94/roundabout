@@ -790,13 +790,13 @@ Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' o
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Master switch: stop the ice on the four faces of every flagged cell (the ice stays, the ocean stays open) |
-| `berg_file` | `""` |  | Model-grid NetCDF file of the grounded-iceberg field |
+| `berg_file` | `""` |  | Model-grid NetCDF file of the grounded-iceberg field (tools/ice_bergs_to_model.py) |
 | `berg_var` | `"berg_lambda"` | 1/m | Variable of berg_file: summed iceberg width per unit cell area, (x, y, t), record 1 |
 | `berg_block` | `0.25` |  | Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1] |
 | `berg_method` | `"mask"` |  | Icebergs: mask = flagged cells stop the ice, force = every face resists with berg_k*P*berg_lambda |
 | `berg_k` | `1.0` |  | berg_method='force': holding force per iceberg width in units of the ice strength P; must be > 0 |
 | `berg_u0` | `5.0e-5` | m/s | berg_method='force': regularisation speed of the holding force; must be > 0 |
-| `map_file` | `""` |  | Model-grid NetCDF file of observed landfast ice; when given the icebergs are off |
+| `map_file` | `""` |  | Model-grid NetCDF file of observed landfast ice (tools/ice_fastmap_to_model.f90); when given the icebergs are off |
 | `map_var` | `"fast_frac"` |  | Variable of map_file: landfast fraction 0 to 1, (x, y, t) |
 | `map_time_mode` | `"linear"` |  | Time-axis mode of map_file, as [ocean.dataovr] time_mode; the axis counts from [time] start_date, the date in its units is not read |
 | `map_cycle_period` | `0.0` | s | Period of map_time_mode='cyclic'; must be > 0 then |

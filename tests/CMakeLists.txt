@@ -1487,6 +1487,34 @@ if(RDB_ENABLE_NETCDF)
                                                "OMP_NUM_THREADS=1")
 endif()
 
+# tools/ice_fastmap_to_model.f90 self-test: classified landfast maps on a pixel
+# grid -> landfast fraction on a synthetic mosaic. Host Fortran + NetCDF only.
+if(RDB_ENABLE_NETCDF)
+  add_executable(ice_fastmap_to_model
+                 "${PROJECT_SOURCE_DIR}/tools/ice_fastmap_to_model.f90")
+  target_link_libraries(ice_fastmap_to_model PRIVATE netCDF::netcdff)
+  set_target_properties(
+    ice_fastmap_to_model
+    PROPERTIES Fortran_MODULE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/ice_fast_mod)
+  add_test(
+    NAME rdb_ice_fastmap_to_model_selftest
+    COMMAND ice_fastmap_to_model --selftest
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tmp_local_artifacts)
+  set_tests_properties(
+    rdb_ice_fastmap_to_model_selftest PROPERTIES LABELS "ocean" ENVIRONMENT
+                                                 "OMP_NUM_THREADS=1")
+endif()
+
+if(Python3_EXECUTABLE)
+  # tools/ice_bergs_to_model.py unit tests (standard library only).
+  add_test(
+    NAME rdb_ice_bergs_to_model_selftest
+    COMMAND "${Python3_EXECUTABLE}" -m unittest tools/test_ice_bergs_to_model.py
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  set_tests_properties(rdb_ice_bergs_to_model_selftest PROPERTIES LABELS
+                                                                  "ocean;python")
+endif()
+
 # [C1] tools/vgrid_to_dz.py self-test: builds a synthetic MOM6 vgrid in memory
 # (known 75-level thickness profile), converts it through both input paths --
 # the stdlib-only --text-interfaces fallback (always exercised) and the netCDF4
