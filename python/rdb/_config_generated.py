@@ -4743,6 +4743,77 @@ class OceanIceFast(Group):
     )
 
 
+class OceanIceFrazil(Group):
+    """`[ocean.ice_frazil]` -- Suspended frazil ice: crystals as a rising, growing and melting tracer, instead of the freezing-point clamp (needs [ocean.ice] scheme='cice')."""
+
+    _group = 'ocean_ice_frazil'
+    _table = 'ocean.ice_frazil'
+
+    enable = Bool(
+        'enable',
+        doc='Carry frazil crystals as a tracer; sea ice forms where they surface',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    radius = Real(
+        'radius',
+        doc='Crystal radius, one size per run (in [1e-5, 3.5e-3])',
+        units='m',
+        required=False,
+        default=0.0005,
+    )
+
+    aspect_ratio = Real(
+        'aspect_ratio',
+        doc='Crystal thickness over diameter, in [1e-3, 1)',
+        units='',
+        required=False,
+        default=0.02,
+    )
+
+    nusselt = Real(
+        'nusselt',
+        doc='Heat transfer to a crystal relative to molecular diffusion (> 0); 0.2 stands for salt rejected at the crystal',
+        units='',
+        required=False,
+        default=1.0,
+    )
+
+    growth_factor = Real(
+        'growth_factor',
+        doc='Edge-growth geometry factor (> 0); -1 = from aspect_ratio (Rees Jones and Wells 2015)',
+        units='',
+        required=False,
+        default=-1.0,
+    )
+
+    rise_velocity = Real(
+        'rise_velocity',
+        doc='Crystal rise speed (>= 0); -1 = from radius (Morse and Richard 2009)',
+        units='m/s',
+        required=False,
+        default=-1.0,
+    )
+
+    seed = Real(
+        'seed',
+        doc='Crystal mass fraction assumed present in supercooled water (0 < seed <= 1e-3)',
+        units='kg/kg',
+        required=False,
+        default=1e-09,
+    )
+
+    pressure_dependent = Bool(
+        'pressure_dependent',
+        doc="Freezing point at the layer's pressure instead of the surface value",
+        units='',
+        required=False,
+        default=True,
+    )
+
+
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
 
@@ -9133,6 +9204,7 @@ GENERATED_GROUPS = {
     'ocean_ice_atm': OceanIceAtm,
     'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_fast': OceanIceFast,
+    'ocean_ice_frazil': OceanIceFrazil,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -9164,5 +9236,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 70
-N_KNOBS = 1003
+N_GROUPS = 71
+N_KNOBS = 1011
