@@ -2,17 +2,15 @@
 !!
 !! Cases:
 !!   * `refusals`              every configure-time refusal names its cause, an accepted input has none.
-!!   * `empty_mask_identity`   the option on with no iceberg above the threshold: every registry field equals the
-!!                             run with the option off, bit for bit; off allocates nothing.
-!!   * `stopped_faces`         one subcycle: the stopped faces are exactly 0, every other face has the bits of the
-!!                             run without the mask; after many, still exactly 0.
-!!   * `known_stresses`        uniform stopped ice: a still ocean gets `(1-a) tau_a`, a current gets
-!!                             `-a rho_w Cw |u_o| u_o`, and the solid earth takes the rest.
-!!   * `no_leak_*`             a stopped cell beside moving ice keeps its volume through the transport, for both
-!!                             schemes; with the plain corner mask the remapping leaks (negative control).
-!!   * `tensile_length`        an ice sheet pulled off one stopped column by an offshore wind holds up to the length
-!!                             `L = P/(2 a tau)[(1+Kt) sqrt(1+e^-2) - (1-Kt)]` and tears beyond it.
-!!   * `arch`                  ice held by two stopped islands stands a wind that grows with `Ktens`, shrinks with `e`.
+!!   * `empty_mask_identity`   on with no iceberg above the threshold: every registry field has the bits of the run
+!!                             with the option off; off allocates nothing.
+!!   * `stopped_faces`         the stopped faces are exactly 0; after one subcycle all others have their old bits.
+!!   * `known_stresses`        a still ocean under stopped ice gets `(1-a) tau_a`, a current `-a rho_w Cw |u_o| u_o`.
+!!   * `force_balance`         the force on the solid earth is the sum of the outside forces on all the ice.
+!!   * `bad_files`             an iceberg file of another grid size or with a fill value is refused at setup.
+!!   * `no_leak_*`             a stopped cell beside moving ice keeps its volume; the plain corner mask leaks.
+!!   * `tensile_length`        a sheet pulled off a stopped column holds up to the length its tensile strength gives.
+!!   * `arch`                  ice held by two islands stands a wind that grows with `Ktens`, shrinks with `e`.
 !!   * `restart_*`             a checkpoint inside a day resumes bit for bit.
 module test_ice_fast
    use, intrinsic :: iso_fortran_env, only: int64
@@ -71,6 +69,8 @@ contains
                   new_unittest("empty_mask_identity", test_identity), &
                   new_unittest("stopped_faces", test_stopped_faces), &
                   new_unittest("known_stresses", test_stresses), &
+                  new_unittest("force_balance", test_balance), &
+                  new_unittest("bad_files", test_bad_files), &
                   new_unittest("no_leak_remap", test_no_leak_remap), &
                   new_unittest("no_leak_upwind", test_no_leak_upwind), &
                   new_unittest("tensile_length", test_tensile), &
@@ -313,6 +313,7 @@ contains
       associate (s => engine%state)
          s%ice%dync%strairxE = taux
          s%ice%dync%strairyN = tauy
+         !$acc update self(s%ice%cice%aice)
          s%ice%cice%aice_init = s%ice%cice%aice
          !$acc update device(s%ice%dync%strairxE, s%ice%dync%strairyN, s%ice%cice%aice_init)
          if (present(uocn)) then
@@ -582,6 +583,76 @@ contains
       call finish_engine(e)
    end subroutine test_stresses
 
+   subroutine test_balance(error)
+      !! Doubly periodic and all ice, so the internal stress sums to zero and only the outside forces are left.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp) :: fx, fy, gx, gy
+      integer :: ng, i0, i1, j0, j1
+      logical :: ok
+
+      c%nx = 12
+      c%ny = 10
+      c%dx = 10000.0_wp
+      c%px = .true.
+      c%py = .true.
+      c%conc = 1.0_wp
+      c%f0 = -1.4e-4_wp
+      c%ndte = 400
+      c%dyn = dyn_lines(0.2_wp, 1.2_wp)
+      call write_berg_patch(c, 4, 6, 5, 6, 0.5_wp)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup")
+      if (allocated(error)) return
+      call solve_ice(e, 120, 0.3_wp, 0.2_wp)
+      ng = e%grid%nghost
+      i0 = ng + 1
+      i1 = ng + c%nx
+      j0 = ng + 1
+      j1 = ng + c%ny
+      associate (w => e%state%ice%dync%w, f => e%state%icec%fast)
+         !$acc update self(w%forcexE, w%forceyN, w%strocnyN, w%fmE, w%fmN, w%vvelE, w%uvelN)
+         fx = sum(w%forcexE(i0:i1, j0:j1) + w%strocnxE(i0:i1, j0:j1) + w%fmE(i0:i1, j0:j1)*w%vvelE(i0:i1, j0:j1))
+         fy = sum(w%forceyN(i0:i1, j0:j1) + w%strocnyN(i0:i1, j0:j1) - w%fmN(i0:i1, j0:j1)*w%uvelN(i0:i1, j0:j1))
+         gx = sum(f%groundE(i0:i1, j0:j1))
+         gy = sum(f%groundN(i0:i1, j0:j1))
+      end associate
+      call finish_engine(e)
+      write (*, '(a,4es13.5)') "ice_fast balance: outside force x, y; on the solid earth x, y ", fx, fy, gx, gy
+      call check(error, gx > 5.0_wp*0.3_wp .and. gy > 5.0_wp*0.2_wp, "the patch carries more than its own wind")
+      if (allocated(error)) return
+      call check(error, abs(gx - fx) < 0.01_wp*abs(fx), "x force on the solid earth")
+      if (allocated(error)) return
+      call check(error, abs(gy - fy) < 0.01_wp*abs(fy), "y force on the solid earth")
+   end subroutine test_balance
+
+   subroutine test_bad_files(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c, big
+      integer :: k, nx, ny
+      logical :: ok
+
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL
+      nx = c%nx
+      ny = c%ny
+      do k = 1, 4
+         big = c
+         if (k == 2) big%nx = nx + 1
+         if (k == 3) big%ny = 2*ny
+         call write_berg_patch(big, 2, 3, 2, 3, merge(-1.0e20_wp, 0.5_wp, k == 4))
+         call make_engine(e, cfg, nml_of(c), ok)
+         call check(error, ok .eqv. k == 1, "iceberg file "//inum(k)//" (good, wider, taller, fill value)")
+         if (ok) call finish_engine(e)
+         if (.not. ok) call engine_teardown(e)
+         if (allocated(error)) return
+      end do
+   end subroutine test_bad_files
+
    subroutine leak_case(error, advection, plain_corners, worst, moved)
       !! Largest relative volume change of a flagged cell in the transport and ridging of 12 steps (`vice` after the
       !! step against the volume after the thermodynamics), and the largest of the cells around the patch.
@@ -722,8 +793,10 @@ contains
          call sheet_speed(error, n, KT, E, TAU, u)
          if (allocated(error)) return
          write (*, '(a,i4,a,es11.3)') "ice_fast sheet of ", 10*n, " km: max speed ", u
-         if (n*1.0e4_wp < length) then
-            call check(error, u < 5.0e-3_wp, "a sheet shorter than L is landfast")
+         if (n == 8) then
+            call check(error, u < 5.0e-4_wp, "a sheet well below L is landfast")
+         else if (n*1.0e4_wp < length) then
+            call check(error, u < 5.0e-3_wp, "a sheet just below L does not tear off")
          else
             call check(error, u > 2.0e-2_wp, "a sheet longer than L tears off")
          end if
