@@ -151,7 +151,8 @@ module rdb_ocean_dyn
    use pic_strings, only: to_string
    use, intrinsic :: iso_fortran_env, only: output_unit, int64, real64
    use rdb_efp, only: efp_carry, EFP_DIGITS, efp_decompose_impl
-   use rdb_ocean_budgets, only: ocean_budget_stage_weight
+   use rdb_split_stage_table, only: split_stage_t, split_step_table_t, split_step_table, &
+                                    SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
    implicit none
@@ -190,36 +191,16 @@ module rdb_ocean_dyn
    integer, public, save :: bcdiag_step_limit = 2
       !! Probe only the first `bcdiag_step_limit` outer steps (keeps trace bounded).
 
-   ! Outer split-explicit time-scheme selector (`[ocean.bt]
-   ! split_scheme`, SPEC §4 S3/S4).
-   integer, parameter, public :: SPLIT_SCHEME_SSP_RK2 = 0
-       !! Two identical stages + SSP average (`[ocean.bt] split_scheme`,
-       !! `"ssp_rk2"`).  **EXPERIMENTAL**: a label on the answer, not a
-       !! deprecation.  Widest envelope (every vcoord, wet/dry, tracer ratio
-       !! > 1) and the only scheme on the windowed tracer-advection path.
-       !!
-       !! Costs energy: the two-stage average amplifies internal gravity
-       !! waves by `sqrt(1 + (omega*dt)**4/4)` per step, so it manufactures
-       !! energy from a motionless state (outer time splitting is the cause).
-       !! Scoped XFAIL on `resting_stratified_channel__ssp_rk2`.
-   integer, parameter, public :: SPLIT_SCHEME_PRED_CORR = 1
-      !! MOM6 predictor-corrector: off-centred predictor at `pc_be*dt`, one
-      !! prognostic corrector update, forward-backward gravity-wave pairing.
-      !! **The DEFAULT** (`[ocean.bt] split_scheme = "pred_corr"`).
-      !!
-      !! Neutrally stable to `omega*dt = 2` (no resting-state growth).  Refused
-      !! fail-loud by `validate_config` outside its v1 envelope (`eulerian_z`,
-      !! wet/dry, `dt_tracer_advect_ratio > 1`); those must pin `ssp_rk2`.
-      !!
-      !! Dead spellings `"mom6_pc"` and `"split_rk2"` also fail loud, naming
-      !! `pred_corr` (`nml_enum`'s `retired` list).
+   ! Outer time-scheme selector values, re-exported from the stage table.
+   public :: SPLIT_SCHEME_SSP_RK2
+   public :: SPLIT_SCHEME_PRED_CORR
 
    type :: ocean_dyn_t
       logical :: is_init = .false.
          !! True between `init` and `destroy`.  Prefer this to
          !! `allocated(...)` — tracks GPU device attachment too.
       integer :: split_scheme = SPLIT_SCHEME_PRED_CORR
-         !! Outer time-scheme selector (see the module constants).  Must match
+         !! Outer time-scheme selector (see `rdb_split_stage_table`).  Must match
          !! the `[ocean.bt] split_scheme` default in `rdb_config.F90`: production
          !! takes it from the config in `ocean_setup` (`rdb_ocean_setup.F90`),
          !! but a bare `ocean_dyn_t` (unit tests) inherits this initialiser.
@@ -612,7 +593,10 @@ contains
       !! pred_corr), so `ocean_budget_*` recovers the drain 1:1.
       class(ocean_dyn_t), intent(in) :: dyn
       real(wp) :: w
-      w = 1.0_wp/ocean_budget_stage_weight(dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
+      type(split_step_table_t) :: table
+
+      table = split_step_table(dyn%split_scheme, dyn%pc_be)
+      w = 1.0_wp/table%budget_weight
    end function drain_post_weight
 
    subroutine ocean_dyn_flush_tracer_window(grid, metrics, dyn, ct, ms, bc)
@@ -1504,7 +1488,7 @@ contains
    subroutine vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl, kshear, vmix_tidal, bt_work, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                   apply_tracers, metrics, dt_remnant, bc, &
-                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v)
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, refresh_slow)
       !! Per-stage vmix closure, KPP overlay, KV_ML_INVZ2, assembly gate and vdiff
       !! dispatch, in one call (`vmix_apply_in_stage`).
       !!
@@ -1615,8 +1599,15 @@ contains
          !! can re-wrap `bt_work%visc_rem_u/v`'s ghosts after production.
          !! Unread when `do_remnant` is false.
 
-      logical :: kshear_active, do_remnant
+      logical, intent(in), optional :: refresh_slow
+         !! Run the once-per-step slow column solves in this call.  Absent =>
+         !! `stage == 1`.
+
+      logical :: kshear_active, do_remnant, do_refresh
       logical :: do_tracers, vertex_kv, split_remnant, request_remnant
+
+      do_refresh = stage == 1
+      if (present(refresh_slow)) do_refresh = refresh_slow
 
       do_tracers = .true.
       if (present(apply_tracers)) do_tracers = apply_tracers
@@ -1648,7 +1639,7 @@ contains
          if (.not. (dyn%thermo_deferred() .and. dyn%outer_step_count > 0)) then
             call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, &
                                          dyn%enable_thermodynamics .and. dyn%is_thermo_step() &
-                                         .and. stage == 1 .and. .not. dyn%thermo_deferred(), &
+                                         .and. do_refresh .and. .not. dyn%thermo_deferred(), &
                                          sf, epbl, kshear, vmix_tidal, metrics)
          end if
          call profiler_start("ocean_vdiff_apply")
@@ -3028,6 +3019,7 @@ contains
          !! Absent / disabled ⇒ bit-identical.
 
       integer :: it, stage
+      type(split_step_table_t) :: table
       integer :: nx_ptop, ny_ptop
          !! Extents for the E3 `ms%p_top` refresh below.
       logical :: tide_on, psurf_on, p_top_live
@@ -3251,13 +3243,17 @@ contains
          end if
       end if
 
+      ! Built from the two selector fields on every step, never cached: a
+      ! caller may assign them directly at any time after `init`.
+      table = split_step_table(dyn%split_scheme, dyn%pc_be)
+
       ! SPEC S1 seed (pred_corr): before the first step the time-mean family must hold
       ! the initial state, or the first predictor reads zero-thickness `h_av`.  The seed
       ! must obey the land contract (`mask_time_mean_velocities`): nothing rewrites `u_av`
       ! at a masked face later, and a non-zero value there poisons the fast-loop Coriolis
       ! reference (`set_cor_ref_velocity`) under `sadourny_energy` / `sadourny_hk`.  A
       ! masked IC makes this idempotent (byte-identical for configured runs).
-      if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR .and. dyn%outer_step_count == 0) then
+      if (table%seed_time_means .and. dyn%outer_step_count == 0) then
          call copy_field_3d(ms%u_face_x_layer, ms%u_av_layer, &
                             size(ms%u_face_x_layer, 1), size(ms%u_face_x_layer, 2), &
                             size(ms%u_face_x_layer, 3))
@@ -3292,14 +3288,14 @@ contains
       call bbl_mixing_set_tke(grid, vd%bbl_mix, ms, vd%kv_bbl_u, vd%kv_bbl_v, &
                               vd%bbl_thick_u, vd%bbl_thick_v, cor%f_corner, &
                               metrics%areaT, metrics%areaCu, metrics%areaCv)
-      do stage = 1, 2
+      do stage = 1, table%n_stages
          if (psurf_on .and. pgf%p_top_in_bc) then
             ! The load reaches the slow PGF too (`ms%p_top` in the FV_MOM6
             ! top BC), so its depth mean is already in `F_bt`: hand the
             ! stage `eta_ib` so the MOM6-split forcing counts it once
             ! (`set_fast_forcing_eta_pf`).
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, &
+                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3311,7 +3307,7 @@ contains
             ! p_surf_update_seam above), so this single branch subsumes the
             ! tide-on case; the two branches below are the pre-PR-17 code.
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, &
+                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3319,7 +3315,7 @@ contains
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else if (tide_on) then
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, &
+                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3327,7 +3323,7 @@ contains
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, &
+                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, td=td, &
@@ -3340,16 +3336,15 @@ contains
          ! stage-2 entry then re-derives the barotropic state from the
          ! restored layers (derive_bt_from_layers), so the corrector's
          ! btstep also starts from the step-entry state, as MOM6's does.
-         if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR .and. stage == 1) then
+         if (table%stage(stage)%restore_start) then
             call restore_state(ms)
          end if
       end do
 
-      if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
-         ! No SSP average: the corrector's single full-dt update IS the
-         ! step (SPEC §1 fact 1, §5 trap 4 — averaging FB stages
-         ! annihilates the internal wave, |R| = 0.089 at θ = 1.35).
-      else
+      ! pred_corr takes no average: the corrector's single full-dt update IS
+      ! the step (SPEC §1 fact 1, §5 trap 4 — averaging FB stages
+      ! annihilates the internal wave, |R| = 0.089 at θ = 1.35).
+      if (table%average_with_start) then
          ! Tracers first, then h (see the unsplit twin above).
          if (allocated(ms%tracers)) then
             do it = 1, size(ms%tracers)
@@ -3674,15 +3669,15 @@ contains
 
    subroutine run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, mass_out_weight, h_only, &
+                                   h_min_floor, mass_out_weight, tracers_on, &
                                    stage_id, step_id, bc, mle)
       !! The slow horizontal continuity + tracer chain (ghost fills, constrained
       !! continuity+tracer split, reservoirs, halo/wrap, tracer hdiff, Redi, vertical
       !! advection), extracted from `run_stage_split`.  pred_corr runs it AFTER the
       !! velocity update and implicit friction (forward-backward pairing, SPEC §2 C8);
-      !! ssp_rk2 keeps it before the applies (bit-identical).  `h_only` selects the
-      !! predictor's TR_MODE_NONE (SPEC §2 P9); `mass_out_weight` is the per-call budget
-      !! weight (0.5 per SSP stage, 0 for the discarded predictor, 1 for the corrector).
+      !! ssp_rk2 keeps it before the applies (bit-identical).  `tracers_on = .false.` selects
+      !! the predictor's TR_MODE_NONE (SPEC §2 P9); `mass_out_weight` is the stage's budget
+      !! and tracer-window weight (`split_stage_t%budget_weight`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_dyn_t), intent(inout) :: dyn
@@ -3695,13 +3690,13 @@ contains
       real(wp), intent(in) :: dt, therm_dt
       logical, intent(in) :: therm_active, is_lagrangian
       real(wp), intent(in) :: h_min_floor, mass_out_weight
-      logical, intent(in) :: h_only
+      logical, intent(in) :: tracers_on
       integer, intent(in) :: stage_id, step_id
       type(ocean_bc_state_t), intent(inout), optional :: bc
       type(ocean_mle_t), intent(inout), optional :: mle
 
       integer :: tr_mode
-      real(wp) :: h_min_pass, acc_wt
+      real(wp) :: h_min_pass
 
       ! ---- 5. Ghost fills at open edges (before continuity PPM) ----
       ! Fill h_layer and tracer c ghosts at open-class edges (OPEN/TIDAL/CHAPMAN/NESTED)
@@ -3739,10 +3734,9 @@ contains
       ! Phase 2 (6b) cadence: ratio == 1 => TR_MODE_ADVECT (fused, bit-identical); ratio > 1
       ! => TR_MODE_ACCUMULATE (advance h, accumulate 1/2 flux*dt into ct%uhtr/vhtr per RK2
       ! stage, c frozen).  The drain runs once per window in `ocean_dyn_step_split`.
-      ! Window weight: ssp_rk2 averages two stages (0.5 each); pred_corr accumulates only
-      ! in its corrector (the predictor is TR_MODE_NONE), whose transport is the whole mean (1.0).
-      acc_wt = merge(1.0_wp, 0.5_wp, dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
-      if (h_only) then
+      ! Window weight = the stage's budget weight: ssp_rk2 averages two stages (0.5 each);
+      ! pred_corr accumulates only in its corrector (1.0), the predictor being TR_MODE_NONE.
+      if (.not. tracers_on) then
          ! pred_corr PREDICTOR (SPEC §2 P9): continuity advances h (into the
          ! provisional hp, discarded after the stage) and produces u_av via
          ! u_cor, but must not touch tracers or the advect window.
@@ -3780,7 +3774,7 @@ contains
                                               visc_rem_u=dyn%bt_work%visc_rem_u, &
                                               visc_rem_v=dyn%bt_work%visc_rem_v, &
                                               u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                              tr_accum_weight=acc_wt)
+                                              tr_accum_weight=mass_out_weight)
          else
             call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
                                               uhbt=dyn%bt_work%bt_uhbt, &
@@ -3791,7 +3785,7 @@ contains
                                               visc_rem_u=dyn%bt_work%visc_rem_u, &
                                               visc_rem_v=dyn%bt_work%visc_rem_v, &
                                               u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                              tr_accum_weight=acc_wt)
+                                              tr_accum_weight=mass_out_weight)
          end if
       else if (present(bc)) then
          call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
@@ -3801,7 +3795,7 @@ contains
                                            tracer_mode=tr_mode, &
                                            h_min=h_min_pass, &
                                            u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                           tr_accum_weight=acc_wt)
+                                           tr_accum_weight=mass_out_weight)
       else
          call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
                                            uhbt=dyn%bt_work%bt_uhbt, &
@@ -3810,7 +3804,7 @@ contains
                                            tracer_mode=tr_mode, &
                                            h_min=h_min_pass, &
                                            u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                           tr_accum_weight=acc_wt)
+                                           tr_accum_weight=mass_out_weight)
       end if
       ! MOM6 C9: h_av = 0.5*(h_in + h_out).
       call rk2_average_field_3d(ms%h_layer, ms%h_av_layer, &
@@ -4016,9 +4010,9 @@ contains
       tr_mode = TR_MODE_ADVECT
       if (dyn%dt_tracer_advect_ratio > 1) tr_mode = TR_MODE_ACCUMULATE
       ! Post-average budget weight: the console multiplies the heat/salt
-      ! accumulators by `ocean_budget_stage_weight` (0.5 ssp_rk2, 1
+      ! accumulators by the scheme's budget weight (0.5 ssp_rk2, 1
       ! pred_corr); this operator runs once, after the average.
-      budget_w = 1.0_wp/ocean_budget_stage_weight(dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
+      budget_w = drain_post_weight(dyn)
       is_eulerian = .false.
       if (present(vcoord)) is_eulerian = vcoord%coord_type == VCOORD_EULERIAN_Z
       if (present(bc)) then
@@ -4387,7 +4381,7 @@ contains
    end subroutine probe_h_vs_eta_residual
 
    subroutine run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                              va, hd, vd, vmix, ms, dt, n_inner, sf, geo, stage, vcoord, bc, sp, t, &
+                              va, hd, vd, vmix, ms, dt, n_inner, row, sf, geo, stage, vcoord, bc, sp, t, &
                               lateral_mix, epbl, kshear, mle, redi, varmix, vmix_tidal, meke, &
                               eta_forcing, td, cav, eta_pf_seam, &
                               ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, wl)
@@ -4438,13 +4432,14 @@ contains
       type(multilayer_state_t), intent(inout) :: ms
       real(wp), intent(in) :: dt
       integer, intent(in) :: n_inner
+      type(split_stage_t), intent(in) :: row
+         !! This stage's settings (`rdb_split_stage_table`).
       type(ocean_surface_flux_t), intent(in), optional :: sf
       type(ocean_geothermal_t), intent(in), optional :: geo
          !! Geothermal bottom-heat-flux slot.  See `ocean_dyn_step_split`.
       integer, intent(in), optional :: stage
-         !! Outer SSP-RK2 stage index (1 or 2) — only used by the
-         !! debug probe so trace lines self-identify which half-step
-         !! they came from.  Production paths leave it unset.
+         !! Outer stage index, for the debug probes only: what the stage
+         !! does comes from `row`.
       type(ocean_vcoord_t), intent(in), optional :: vcoord
          !! Vertical-coordinate state.  When present and
          !! `coord_type /= VCOORD_EULERIAN_Z` the stage runs in
@@ -4512,13 +4507,6 @@ contains
       logical :: is_lagrangian, therm_active, flux_active
       logical :: ke_per_x, ke_per_y
          !! GLOBAL periodic-axis tags for the KE probe (rank-uniform).
-      logical :: is_pc, is_pred
-         !! pred_corr stage roles (SPEC §2/§4 S4): `is_pred` = the predictor
-         !! (stage 1 under pred_corr) — provisional `up = u + BE·dt·accel`,
-         !! h-only continuity into a discarded hp, coefficients/remnant
-         !! only, no tracer physics.  Stage 2 is the corrector: the single
-         !! full-dt prognostic update.  Both .false. under ssp_rk2 ⇒ every
-         !! gate below is untaken ⇒ bit-identical.
       logical :: sponge_maps_on
       logical :: sponge_seam
          !! .true. when the map-driven sponge (PR-23) supersedes the legacy
@@ -4539,7 +4527,7 @@ contains
          !! Extents for the `stress_shelf` publish and the tilt shift.
       real(wp) :: dt_inner, therm_dt
       real(wp) :: h_min_floor
-      real(wp) :: chain_weight, dt_vel
+      real(wp) :: dt_stage, dt_vel
 
       fold_top = .false.
       if (present(td)) fold_top = td%implicit_fold
@@ -4556,27 +4544,21 @@ contains
       if (present(vcoord)) then
          if (vcoord%coord_type == VCOORD_LAGRANGIAN) h_min_floor = ct%angstrom_h
       end if
-      is_pc = dyn%split_scheme == SPLIT_SCHEME_PRED_CORR
-      is_pred = is_pc .and. stage_id == 1
-      ! Predictor: no tracer physics of any kind (MOM6's predictor never
-      ! touches thermodynamics — SPEC §2; the corrector owns the full
-      ! tracer chain at the thermo cadence).
+      ! A stage without tracers (the pred_corr predictor) runs no tracer
+      ! physics of any kind (MOM6's predictor never touches thermodynamics —
+      ! SPEC §2; the corrector owns the full tracer chain at the thermo cadence).
       therm_active = dyn%enable_thermodynamics .and. dyn%is_thermo_step() &
-                     .and. .not. is_pred
+                     .and. row%tracers
       therm_dt = dyn%therm_dt(dt)
       ! Deferred thermo (diabatic_first = .false.): the tracer-changing thermo
       ! applies below are skipped here and run in `apply_deferred_thermo`.
       flux_active = therm_active .and. .not. dyn%thermo_deferred()
-      ! Velocity-apply dt: the predictor's provisional velocity advances
-      ! to dt_pred = BE·dt (SPEC §2 P8); everything else (substep,
-      ! continuity) stays at the full dt as MOM6 does.
+      ! Stage intervals.  `dt` itself is kept where the fraction is 1: a
+      ! rearranged product could move the last bit.
+      dt_stage = dt
+      if (row%dt_frac /= 1.0_wp) dt_stage = row%dt_frac*dt
       dt_vel = dt
-      if (is_pred) dt_vel = dyn%pc_be*dt
-      ! Mass-budget weight for the continuity chain: 0.5 per SSP stage;
-      ! under pred_corr the predictor's h advance is DISCARDED (weight 0)
-      ! and the corrector's is the whole step (weight 1).
-      chain_weight = 0.5_wp
-      if (is_pc) chain_weight = merge(0.0_wp, 1.0_wp, is_pred)
+      if (row%dt_vel_frac /= 1.0_wp) dt_vel = row%dt_vel_frac*dt
 
       call probe_dS(grid, ms, "entry", stage_id, step_id)
 
@@ -4600,9 +4582,8 @@ contains
       ! evaluated on `u_av`/`v_av`/`h_av`, which the continuity solve writes at the
       ! INTERIOR only, so their ghost band must be filled too.  Without it
       ! `periodic_shifted_domain_identity` (tests/test_ocean_periodic.F90) fails
-      ! bit-for-bit shift symmetry.  ssp_rk2 never reads these, so the `is_pc` gate
-      ! keeps it bit-identical.
-      if (is_pc) then
+      ! bit-for-bit shift symmetry.  ssp_rk2 never reads these.
+      if (row%reads_time_means) then
          if (allocated(ms%u_av_layer)) then
             ! Multi-rank seam first, exactly as step 0 does for the
             ! prognostics.  GATED on an actually-decomposed axis: the halo
@@ -4687,7 +4668,7 @@ contains
       ! snapshot.  No-op when `use_bt_cont_type = .false.`; otherwise
       ! BTCL_u/v feed the BT substep's flux paths instead of the
       ! naive `uh = u·h_face`.
-      call set_local_BT_cont_types(grid, metrics, dyn%bt_work, ms, dt)
+      call set_local_BT_cont_types(grid, metrics, dyn%bt_work, ms, dt_stage)
       nx_face = size(dyn%bt_work%bt_ubt, 1)
       ny_uface = size(dyn%bt_work%bt_ubt, 2)
       nx_vface = size(dyn%bt_work%bt_vbt, 1)
@@ -4708,7 +4689,7 @@ contains
       call profiler_start("ocean_eos")
       ! See the note at the other ocean_eos_compute call site: the EOS is a
       ! dynamics term and must NOT be held across the thermo window. Note the
-      ! predictor exclusion (`.not. is_pred`) also drops away here — the
+      ! predictor exclusion (`row%tracers`) also drops away here — the
       ! predictor's PGF needs a current rho just as much as the corrector's.
       call ocean_eos_compute(eos, ms, active=dyn%enable_thermodynamics)
       call profiler_stop("ocean_eos")
@@ -4723,13 +4704,13 @@ contains
       ! transports from the same solve that produced `u_av`.  Consuming them (not the
       ! kernel's own `u*h_face` recompute) closes the evaluate-at-u_av / transport-mismatch
       ! energy leak.  Predictor stages keep the recompute.
-      if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
+      if (row%reads_time_means) then
          call coriolis_adv_compute_tendencies(grid, metrics, cor, ms, &
                                               u_src=ms%u_av_layer, &
                                               v_src=ms%v_av_layer, &
                                               h_src=ms%h_av_layer, &
                                               use_state_fluxes=(cor%state_fluxes &
-                                                                .and. stage_id == 2))
+                                                                .and. row%allow_state_fluxes))
       else
          call coriolis_adv_compute_tendencies(grid, metrics, cor, ms)
       end if
@@ -4749,7 +4730,7 @@ contains
       ! pred_corr predictor: SKIP the viscous recompute — MOM6's predictor
       ! uses the PREVIOUS step's diffu (SPEC §2 P3, "diffu(u[n-1])"), and
       ! the du_visc/dv_visc buffers persist from the last corrector's C1.
-      if (.not. is_pred) then
+      if (row%compute_hvisc) then
          ! Flow-aware lateral closure first (Leith / Smagorinsky) so the
          ! hvisc kernel reads the freshly-computed per-face viscosity.
          ! Both calls self-gate on `lateral_mix` absence / `LMIX_NONE`.
@@ -4782,7 +4763,7 @@ contains
          ! computation above still reads the prognostic (documented
          ! deviation: the closure coefficient is one flow-state stale,
          ! second-order in dt; full parity is a follow-on).
-         if (dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
+         if (row%reads_time_means) then
             call ocean_horizontal_viscosity_compute_tendencies(grid, metrics, hv, ms, &
                                                                lateral_mix=lateral_mix, dt=dt, &
                                                                u_src=ms%u_av_layer, &
@@ -4873,14 +4854,14 @@ contains
       ! (PGF_BUG.md §9).  MOM6 computes vertvisc_coef + remnant in the
       ! predictor BEFORE btstep/continuity (SPEC §2 P5).
       if (dyn%bt_work%bt_forcing_visc_rem .or. dyn%bt_work%bt_renorm_visc_rem &
-          .or. dyn%bt_work%bt_rem_from_visc_rem .or. is_pc) then
+          .or. dyn%bt_work%bt_rem_from_visc_rem .or. row%needs_visc_rem) then
          if (fold_top) then
-            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt, kshear=kshear, &
+            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt_stage, kshear=kshear, &
                                      lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                      cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          else
-            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt, kshear=kshear, bc=bc, &
+            call visc_rem_precompute(grid, dyn%bt_work, vmix, vd, ss, bd, ms, dt_stage, kshear=kshear, bc=bc, &
                                      ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
          end if
       end if
@@ -5001,7 +4982,7 @@ contains
          ! depth-mean above used.  Without this the uncancelled
          ! `f × (v̄_av − v̄^n)` forces every substep and pumps the basin's
          ! gravest Poincaré seiche (see `set_cor_ref_velocity`).
-         call set_cor_ref_velocity(grid, dyn%bt_work, ms, is_pc, metrics, n_inner)
+         call set_cor_ref_velocity(grid, dyn%bt_work, ms, row%reads_time_means, metrics, n_inner)
          call subtract_fast_cor_ref(grid, metrics, dyn%bt_work, cor%f_corner, &
                                     bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, &
                                     has_w_drv, has_e_drv, has_s_drv, has_n_drv)
@@ -5020,7 +5001,7 @@ contains
       call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%vbt_at_n, dyn%bt_work%bt_vbt)
       ! bt_eta is fresh from derive_bt_from_layers — leave it.
 
-      dt_inner = dt/real(n_inner, wp)
+      dt_inner = dt_stage/real(n_inner, wp)
       ! MOM6 bt_rem_u: populate the per-face multiplicative damping
       ! factor read by the substep loop.  When the knob is off, leave
       ! `bt_rem_u/v` at their init value of 1 ⇒ multiplication is a
@@ -5153,10 +5134,10 @@ contains
       ! Continuity + tracer chain.  ssp_rk2: here (historical position,
       ! bit-identical).  pred_corr: deferred to AFTER the velocity update +
       ! implicit friction — the forward-backward pairing (SPEC §2 C8).
-      if (.not. is_pc) then
+      if (.not. row%continuity_last) then
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
-                                   dt, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, chain_weight, is_pred, &
+                                   dt_stage, therm_dt, therm_active, is_lagrangian, &
+                                   h_min_floor, row%budget_weight, row%tracers, &
                                    stage_id, step_id, bc=bc, mle=mle)
       end if
 
@@ -5243,14 +5224,14 @@ contains
                                       dyn%avr_v0, dyn%bt_work%visc_rem_v, ms%v_face_y_layer)
       end if
       call profiler_start("ocean_bt_correction")
-      call apply_bt_correction(dyn%bt_work, ms, dt, &
+      call apply_bt_correction(dyn%bt_work, ms, dt_stage, &
                                skip_h_rescale=is_lagrangian, &
-                               rescale_tracers=.not. is_pred, &
+                               rescale_tracers=row%tracers, &
                                grid=grid, &
                                use_bc_pgf=dyn%bt_work%bt_correction_bc_pgf, &
                                use_visc_rem=dyn%bt_work%bt_correction_visc_rem, &
                                metrics=metrics, &
-                               scale=merge(dyn%pc_be, 1.0_wp, is_pred), &
+                               scale=row%bt_corr_scale, &
                                n_nonfin=dyn%bt_nonfin_step, &
                                n_inner=n_inner)
       if (dyn%bt_nonfin_step > 0) then
@@ -5358,13 +5339,13 @@ contains
          call ocean_surface_flux_apply_tracers(grid, sf, ms, therm_dt, active=flux_active)
       end if
       ! Ice-shelf real freshwater MASS -- see the identical block in
-      ! `run_stage`.  `chain_weight` is the SAME per-stage weight the
+      ! `run_stage`.  `row%budget_weight` is the SAME per-stage weight the
       ! continuity chain's `ocean_accumulate_mass_out` uses (0.5 per
       ! SSP-RK2 stage; 0 / 1 for the pred_corr predictor / corrector), so
       ! the tracked mass source and the tracked boundary outflux are
       ! weighted alike and the console residual closes.
       if (present(cav)) then
-         call ocean_cavity_mass_step(grid, metrics, cav, ms, therm_dt, chain_weight, &
+         call ocean_cavity_mass_step(grid, metrics, cav, ms, therm_dt, row%budget_weight, &
                                      active=therm_active)
       end if
       ! Surface fresh-water MASS (`freshwater='mass'`), same weight as the cavity's.  Gated
@@ -5372,7 +5353,7 @@ contains
       ! (and so this) runs once per interval in `apply_deferred_thermo`; the pred_corr
       ! predictor never runs it (`therm_active` is false there).
       if (present(sf)) then
-         call ocean_surface_fw_mass_step(grid, sf, ms, metrics%areaT, therm_dt, chain_weight, &
+         call ocean_surface_fw_mass_step(grid, sf, ms, metrics%areaT, therm_dt, row%budget_weight, &
                                          active=flux_active)
       end if
       call apply_sw_and_restore(grid, metrics, sf, ms, therm_dt, flux_active, wl=wl)
@@ -5381,12 +5362,12 @@ contains
       ! Ideal-age tracer: interior aging only (1 s/s), thermo-cadence gated (PR-7).  The
       ! surface Dirichlet reset runs once per outer step in `ocean_dyn_step_split`.
       !
-      ! `.not. is_pred` makes the source rate SCHEME-INDEPENDENT.  Under ssp_rk2 it fires
+      ! `row%tracers` makes the source rate SCHEME-INDEPENDENT.  Under ssp_rk2 it fires
       ! on both identical stages and `rk2_average` turns the two into one.  Under pred_corr
       ! there is no average, so a predictor application would survive and age the ocean at
       ! 2x; skipping the predictor leaves one application per outer step.
       call ocean_ideal_age_apply(grid, ms, therm_dt, &
-                                 active=dyn%is_thermo_step() .and. .not. is_pred &
+                                 active=dyn%is_thermo_step() .and. row%tracers &
                                  .and. .not. dyn%thermo_deferred())
       ! WOMBAT-lite light + ecosystem source, same gating as the ideal age (one application per
       ! interval: corrector only, and not when the interval-end block applies it) plus the thermo
@@ -5404,41 +5385,23 @@ contains
       ! pred_corr predictor: implicit friction is applied to the provisional velocity
       ! (`vertvisc(up, dt_pred)`, MOM6), so grounded-layer ballistics are absorbed BEFORE the
       ! predictor continuity forms u_av.  Momentum only; dt_vel = BE*dt matches MOM6's dt_pred.
-      if (is_pred) then
-         ! PR-1: thread `dt_remnant=dt` so the visc_rem PRODUCER (when
-         ! `bt_visc_rem_producer` is on) is built at the outer step's
-         ! full `dt`, NOT the predictor's own `dt_vel = pc_be·dt` —
-         ! MOM6's `VISC_REM_TIMESTEP_BUG = .false.` default.  `bc` is
-         ! forwarded so the split remnant-only refresh can re-wrap the ghosts.
-         if (fold_top) then
-            call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
-                                     apply_tracers=.false., metrics=metrics, &
-                                     lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
-                                     cover_u=td%cover_u, cover_v=td%cover_v, &
-                                     dt_remnant=dt, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
-         else
-            call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
-                                     apply_tracers=.false., metrics=metrics, &
-                                     dt_remnant=dt, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
-         end if
+      ! `dt_remnant`: its viscous remnant is still built at the full `dt`, as in MOM6.
+      if (fold_top) then
+         call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
+                                  kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                  metrics=metrics, &
+                                  apply_tracers=(row%tracers .and. .not. dyn%thermo_deferred()), &
+                                  lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
+                                  cover_u=td%cover_u, cover_v=td%cover_v, &
+                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, &
+                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       else
-         if (fold_top) then
-            call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
-                                     metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), &
-                                     lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
-                                     cover_u=td%cover_u, cover_v=td%cover_v, bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
-         else
-            call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl=epbl, &
-                                     kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
-                                     metrics=metrics, apply_tracers=.not. dyn%thermo_deferred(), bc=bc, &
-                                     ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
-         end if
+         call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
+                                  kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
+                                  metrics=metrics, &
+                                  apply_tracers=(row%tracers .and. .not. dyn%thermo_deferred()), &
+                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, &
+                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
       ! WOMBAT-lite: the coupled sinking solve of the particles `vdiff_apply_tracers` skipped, in the
       ! stage that applied the source (same gate: one application per interval).
@@ -5458,7 +5421,7 @@ contains
       ! the UPDATED velocities via uhbt + u_cor.  This is the
       ! forward-backward gravity-wave pairing that lifts the
       ! internal-wave dt ceiling (SPEC §1 fact 5, §2 C8).
-      if (is_pc) then
+      if (row%continuity_last) then
          ! The surface fluxes and the vertical mixing above updated every tracer column,
          ! ghosts included, but a ghost column's diffusivity comes from the TILE's data and
          ! differs from the neighbour's interior value wherever the boundary layer or
@@ -5467,8 +5430,8 @@ contains
          ! where a seam fell.  ssp_rk2 never sees this.  Refresh the tracer ghosts first.
          call refresh_tracer_ghosts(grid, ms, bc)
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
-                                   dt, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, chain_weight, is_pred, &
+                                   dt_stage, therm_dt, therm_active, is_lagrangian, &
+                                   h_min_floor, row%budget_weight, row%tracers, &
                                    stage_id, step_id, bc=bc, mle=mle)
       end if
 

@@ -9,8 +9,8 @@ module rdb_ocean_console
    use rdb_config, only: config_t
    use rdb_console_stats, only: console_stats_t
    use rdb_ocean_console_stats, only: ocean_console_stats_report
-   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_stage_weight
-   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
+   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT
+   use rdb_split_stage_table, only: split_step_table_t, split_step_table, SPLIT_SCHEME_PRED_CORR
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_vmix, only: vmix_resolve_kd_min
    use rdb_eos, only: TS_CONS_ABS
@@ -73,12 +73,13 @@ contains
       type(ocean_engine_t), intent(in) :: engine
       integer, intent(in) :: compute_rank
          !! This rank's index in the compute communicator (0 prints).
+      type(split_step_table_t) :: table
 
       this%compute_rank = compute_rank
       this%is_root = (compute_rank == 0)
       this%reproducing_sums = cfg%ocean%diag%reproducing_sums
-      this%stage_weight = ocean_budget_stage_weight( &
-                          engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR)
+      table = split_step_table(engine%state%dyn%split_scheme, engine%state%dyn%pc_be)
+      this%stage_weight = table%budget_weight
       this%cfl_vtol = engine%cfl_vtol
       this%status_interval = cfg%status_interval
       this%next_status_time = 0.0_wp
