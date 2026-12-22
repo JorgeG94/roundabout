@@ -7,14 +7,15 @@ module rdb_ocean_diag_ice_fast
    !! window mean is the fraction of time stopped; subtracting it from `fast_ind` leaves the landfast ice that
    !! formed outside the flagged footprint. `fast_hi` [m]: ice volume per cell area in stopped cells, 0 elsewhere
    !! (their ice only grows and melts in place; divide by `fast_hold` for the mean where stopped).
-   !! `fast_taux`/`fast_tauy` [N m-2]: force per cell area the ice puts on
-   !! the solid earth, along the grid axes; `sum(area*tau)` is the total of the face forces. `fast_prod` [cm/day]:
-   !! ice grown on the last completed day where its mean concentration was below `polynya_aice_max`.
+   !! `fast_taux`/`fast_tauy` [N m-2]: force per cell area the ice puts on the solid earth through the stopped cells
+   !! (not the reaction of the coast), along the grid axes; `sum(area*tau)` is the total of the face forces.
+   !! `fast_prod` [cm/day]: ice grown on the last completed day where its mean concentration was below
+   !! `polynya_aice_max`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
    use rdb_ocean_state, only: ocean_state_t
    use rdb_ice_fast_ind, only: fast_count_days
-   use rdb_ocean_diag_ice_cice, only: cice_scaled_impl
+   use rdb_ocean_diag_ice_cice, only: cice_scaled_impl, MPS_TO_CMPDAY
    implicit none
    private
 
@@ -23,8 +24,6 @@ module rdb_ocean_diag_ice_fast
 
    integer, parameter :: FD_IND = 1, FD_HOLD = 2, FD_HI = 3, FD_TAUX = 4, FD_TAUY = 5, FD_PROD = 6
       !! Which diagnostic `fast_fill` computes.
-   real(wp), parameter :: MPS_TO_CMPDAY = 8.64e6_wp
-      !! m/s -> cm/day.
 
 contains
 
