@@ -76,6 +76,9 @@ module rdb_handle
          !! Latched by `rdb_ocean_set_tracer` when the caller overwrites the
          !! pseudo-salt tracer itself; `rdb_ocean_rebaseline` then keeps it
          !! instead of re-seeding it from salinity, and clears the flag.
+      logical :: warned_cice_wind = .false.
+         !! Latched by `rdb_ocean_set_wind` once it has logged that the wind
+         !! does not drive the CICE scheme's ice.
    end type ocean_handle_t
 
 contains

@@ -469,6 +469,9 @@ set(RDB_TESTS
     # rdb_ocean_rebaseline: same IC staged vs post-create sets + rebaseline. Own
     # binary: single-live-handle module state in rdb_ocean_api.
     "test_ocean_rebaseline|test_ocean_rebaseline|collect_ocean_rebaseline_tests|ocean_rebaseline|ocean"
+    # rdb_ocean_set_wind under moving sea ice. Own binary: single-live-handle
+    # module state in rdb_ocean_api.
+    "test_ocean_api_wind_ice|test_ocean_api_wind_ice|collect_ocean_api_wind_ice_tests|ocean_api_wind_ice|ocean"
 )
 
 # Tests that MUST link the STATIC core.

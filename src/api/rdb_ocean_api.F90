@@ -47,6 +47,7 @@ module rdb_ocean_api
    use rdb_ocean_ic_inject, only: staged_tracer_t
    use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
    use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
+   use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
@@ -56,6 +57,8 @@ module rdb_ocean_api
    use rdb_ocean_halo, only: ocean_halo_is_decomposed
    use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field, &
                                    ocean_seam_refresh_surface_stress
+   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
+   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
    ! ---- P7: diagnostics discoverability + in-memory access ----
    use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name
    use rdb_ocean_diag_fills, only: canonical_diag_catalog_size, canonical_diag_catalog_name
@@ -1295,8 +1298,9 @@ contains
 
    function rdb_ocean_get_tau_x_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_tau_x_ptr")
-      !! East-face wind stress (N/m^2): `surface_stress%tau_x`, shape
-      !! `(nx_total+1, ny_total)`.
+      !! East-face surface stress the ocean consumes (N/m^2): `surface_stress%tau_x`, shape
+      !! `(nx_total+1, ny_total)`. The wind stress, except under moving sea ice: there the
+      !! ice-ocean blend, not the wind given to `rdb_ocean_set_wind`.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
       integer(c_int), intent(out) :: nx, ny, gen
@@ -1317,8 +1321,8 @@ contains
 
    function rdb_ocean_get_tau_y_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_tau_y_ptr")
-      !! North-face wind stress (N/m^2): `surface_stress%tau_y`, shape
-      !! `(nx_total, ny_total+1)`.
+      !! North-face surface stress the ocean consumes (N/m^2): `surface_stress%tau_y`, shape
+      !! `(nx_total, ny_total+1)`. See `rdb_ocean_get_tau_x_ptr` for moving sea ice.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
       integer(c_int), intent(out) :: nx, ny, gen
@@ -1774,12 +1778,15 @@ contains
 
    function rdb_ocean_set_wind(c_handle, taux_data, tauy_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_wind")
-      !! Overwrite the C-grid surface wind stress (N/m^2) mid-run:
-      !! `taux_data` is `(nx_p+1, ny_p)` (east faces), `tauy_data` is
-      !! `(nx_p, ny_p+1)` (north faces) over the physical interior; ghost
-      !! faces are left untouched (0 from init — wall faces see no
-      !! spurious stress). Narrow-pushes `tau_x`/`tau_y` only. Settable
-      !! repeatedly for a time-varying wind schedule.
+      !! Overwrite the C-grid surface WIND stress (N/m^2) mid-run: `taux_data` is `(nx_p+1, ny_p)`
+      !! (east faces), `tauy_data` is `(nx_p, ny_p+1)` (north faces) over the physical interior;
+      !! ghost faces beyond a wall keep the configured wind. The wind holds until the next call.
+      !! Under moving sea ice the ocean gets `(1 - a) wind + ice drag`, see `blend_wind_with_moving_ice`;
+      !! pass the atmosphere's stress, never a blend. Ice under `scheme = "cice"` keeps the wind of its
+      !! own atmosphere: this call never drives it, and in a cell fully covered by ice the wind given
+      !! here reaches nothing (one warning per handle). Under `[ocean.bulk_flux]` the next step
+      !! overwrites the stress; a `[ocean.dataovr]` stress file overwrites only its own component, and
+      !! the other one holds unless the ice moves. Both leave the ice's wind alone.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: taux_data(nx_p + 1, ny_p)
@@ -1788,6 +1795,7 @@ contains
 
       type(ocean_handle_t), pointer :: h
       integer :: ng, ierr_local
+      logical :: moving_ice
 
       status = resolve_ocean(c_handle, h)
       if (status /= OCEAN_STATUS_OK) return
@@ -1799,7 +1807,20 @@ contains
       end if
 
       ng = h%grid%nghost
+      moving_ice = h%state%ice%enable .and. h%state%ice%dynamics .and. .not. wind_has_own_source(h)
+      if (moving_ice .and. h%state%ice%scheme_cice .and. .not. h%warned_cice_wind) then
+         call logger%warning("rdb_ocean_set_wind: ice under [ocean.ice] scheme='cice' keeps the wind of "// &
+                             "[ocean.ice_atm]. The wind given here drives only the open-water share of the "// &
+                             "ocean, and nothing where ice covers the whole cell.")
+         h%warned_cice_wind = .true.
+      end if
       associate (tx => h%state%surface_stress%tau_x, ty => h%state%surface_stress%tau_y)
+         if (moving_ice) then
+            ! `tx`/`ty` hold the last blend; start from the last WIND, so the ghost faces that no
+            ! exchange fills are not blended again by every call.
+            tx = h%state%ice%tau_a_x
+            ty = h%state%ice%tau_a_y
+         end if
          tx(ng + 1:ng + nx_p + 1, ng + 1:ng + ny_p) = real(taux_data, wp)
          ty(ng + 1:ng + nx_p, ng + 1:ng + ny_p + 1) = real(tauy_data, wp)
          !$acc update device(tx, ty)
@@ -1807,9 +1828,46 @@ contains
       ! Physical faces only were written: exchange / wrap / fold the ghost faces
       ! and re-derive `stress_mag` (the `u_*` KPP/EPBL read).
       call ocean_seam_refresh_surface_stress(h%state%surface_stress, h%grid, h%state%bc)
+      if (moving_ice) call blend_wind_with_moving_ice(h)
       !$acc update self(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y, h%state%surface_stress%stress_mag)
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_wind
+
+   pure function wind_has_own_source(h) result(yes)
+      !! `.true.` when the model rewrites the wind stress itself at the top of every step: the bulk
+      !! forcing, or a wind-stress file.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      logical :: yes
+
+      yes = .false.
+#ifndef RDB_NO_NETCDF
+      yes = h%state%bulk_forcing%enable .or. h%state%data_forcing%id_tau_x > 0 .or. &
+            h%state%data_forcing%id_tau_y > 0
+#endif
+   end function wind_has_own_source
+
+   subroutine blend_wind_with_moving_ice(h)
+      !! `surface_stress` holds a new WIND stress, ghosts valid. Publish it as the atmospheric stress
+      !! of the ice step (`ice%tau_a_x/y`: read by the end-of-step blend, and by the dynamics of the
+      !! SIS2-derived ice; the CICE scheme's ice takes its own wind from its atmosphere), then let the
+      !! blend rewrite `surface_stress` as `(1 - a) wind + drag`, with the drag of the last ice step (0
+      !! before the first) and the face mean `a` of the current concentration. Overwriting without
+      !! this drops the ice drag for a step, and the ice step then restores the configured wind.
+      type(ocean_handle_t), pointer, intent(inout) :: h
+
+      associate (ss => h%state%surface_stress, ice => h%state%ice)
+         !$acc update self(ss%tau_x, ss%tau_y)
+         ice%tau_a_x = ss%tau_x
+         ice%tau_a_y = ss%tau_y
+         !$acc update device(ice%tau_a_x, ice%tau_a_y)
+         if (ice%dync%enable) then
+            call ice_dyn_c_face_fraction(h%grid, h%state%ice_cgrid, ice)
+            call ice_ocean_stress_flux_c(h%state%metrics, ss, ice, h%grid, h%state%bc)
+         else
+            call ice_ocean_stress_flux(h%state%metrics, ss, ice, h%grid, h%state%bc)
+         end if
+      end associate
+   end subroutine blend_wind_with_moving_ice
 
    function rdb_ocean_set_heat_flux(c_handle, q_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_heat_flux")

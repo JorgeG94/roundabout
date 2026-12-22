@@ -176,19 +176,19 @@ module rdb_ice_state
          !! corners, shape (nx_total+1, ny_total+1). SIS2 `CS%str_s`.
          !! Persistent, restart-carried (optional).
       real(wp), allocatable :: tau_a_x(:, :)
-         !! Atmospheric (wind) stress felt by the ice, snapshotted onto
-         !! u-faces [Pa], shape (nx_total+1, ny_total). Configure-time
-         !! copy of the ocean's wind-stress field (D7: one atmospheric
-         !! stress field, no ice-specific bulk drag law) — NOT restart-
-         !! carried (rebuilt at configure from the wind-stress config on
-         !! every run, resumed or fresh).
+         !! Atmospheric (wind) stress on u-faces [Pa], shape (nx_total+1, ny_total): read by the
+         !! ice->ocean blend and by the dynamics of the SIS2-derived ice (one atmospheric stress
+         !! field, no ice-specific bulk drag law). Seeded at configure from the ocean's wind stress,
+         !! then rewritten by `rdb_ocean_set_wind` and, under the CICE scheme, by the bulk forcing
+         !! each step. NOT restart-carried: a resumed run starts from the configured wind.
       real(wp), allocatable :: tau_a_y(:, :)
          !! Ditto, v-faces, shape (nx_total, ny_total+1).
       real(wp), allocatable :: fxoc(:, :)
          !! Subcycle-averaged ice->ocean stress [Pa], u-faces, shape (nx_total+1, ny_total). SIS2 `fxoc`.
          !! Persistent, restart-carried. `ice_ocean_stress_flux` blends this into `tau_x` each outer step.
-         !! Not what makes resume bit-exact (`tau_ocn_x`/`tau_ocn_y` carry the blend output); kept for
-         !! diagnostic continuity. `ice_evp_dynamics` zeroes it on entry, so it carries no state into the solve.
+         !! `rdb_ocean_set_wind` blends it again with a new wind between steps, also right after a resume.
+         !! An undisturbed resume does not need it (`tau_ocn_x`/`tau_ocn_y` carry the blend output), nor
+         !! does the solve: `ice_evp_dynamics` zeroes it on entry.
       real(wp), allocatable :: fyoc(:, :)
          !! Ditto, v-faces, shape (nx_total, ny_total+1). SIS2 `fyoc`.
       real(wp), allocatable :: tau_ocn_x(:, :)
@@ -832,7 +832,7 @@ contains
       !! Attach the slot's allocatables to the device. `copyin` (not `create`) for every host-initialised
       !! array, so restart-seeded persistent fields are present before mapping. Fields written device-side
       !! (`u_ice`, `v_ice`, `str_*`, `fxoc`/`fyoc`, `tau_ocn_x`/`tau_ocn_y`) are `copyin`; `tau_a_x`/`tau_a_y`
-      !! are host-snapshotted and only read on device. `tau_ocn_valid` is NEVER mapped (host-only, see
+      !! are seeded on the host and may be rewritten later. `tau_ocn_valid` is NEVER mapped (host-only, see
       !! `register_scalar`). The transport workspace is `create` (pure scratch, written before read) and
       !! mapped only `if (this%transport)`.
       type(ocean_sea_ice_t), intent(inout) :: this
@@ -897,7 +897,7 @@ contains
       !! diagnostics, `u_ice`/`v_ice`, `str_*`, `fxoc`/`fyoc` and `tau_ocn_x`/`tau_ocn_y`. Derived
       !! aggregates (`aice`, `vice`, `vsno`, `aice0`) and per-step scratch are `delete`; their host copies
       !! are stale after exit and are rebuilt by `ice_aggregates_fill` on the next `enter_data`.
-      !! `tau_a_x`/`tau_a_y` are `delete` (configure-time snapshot, rebuilt each run). The transport
+      !! `tau_a_x`/`tau_a_y` are `delete` (not restart-carried, seeded at configure). The transport
       !! workspace is `delete`, gated like the map. `tau_ocn_valid` is never mapped.
       type(ocean_sea_ice_t), intent(inout) :: this
       if (.not. this%is_init) return

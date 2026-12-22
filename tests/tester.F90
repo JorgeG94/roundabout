@@ -325,6 +325,7 @@ program rdb_tests
    use test_decomp_extras, only: decomp_extras_collect => collect_decomp_extras_tests
    use test_rdb_ocean_api, only: rdb_ocean_api_collect => collect_rdb_ocean_api_tests
    use test_ocean_api_p2, only: ocean_api_p2_collect => collect_ocean_api_p2_tests
+   use test_ocean_api_wind_ice, only: ocean_api_wind_ice_collect => collect_ocean_api_wind_ice_tests
    use test_cice_config, only: cice_config_collect => collect_cice_config_tests
    use test_cice_state, only: cice_state_collect => collect_cice_state_tests
    use test_cice_flux, only: cice_flux_collect => collect_cice_flux_tests
@@ -717,6 +718,7 @@ program rdb_tests
                 new_testsuite("decomp_extras", decomp_extras_collect), &
                 new_testsuite("rdb_ocean_api", rdb_ocean_api_collect), &
                 new_testsuite("ocean_api_p2", ocean_api_p2_collect), &
+                new_testsuite("ocean_api_wind_ice", ocean_api_wind_ice_collect), &
                 new_testsuite("cice_config", cice_config_collect), &
                 new_testsuite("cice_state", cice_state_collect), &
                 new_testsuite("cice_flux", cice_flux_collect), &

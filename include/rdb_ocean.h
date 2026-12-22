@@ -362,10 +362,13 @@ int rdb_ocean_get_b_ptr(rdb_ocean_handle handle, void **ptr, int *nx,
 /* Sea-surface height (m), diagnostic: (nx_total, ny_total). */
 int rdb_ocean_get_bt_eta_ptr(rdb_ocean_handle handle, void **ptr,
                                 int *nx, int *ny, int *gen);
-/* East-face wind stress (N/m^2): (nx_total+1, ny_total). */
+/* East-face surface stress the ocean consumes (N/m^2): (nx_total+1,
+ * ny_total). The wind stress, except under moving sea ice: there the
+ * ice-ocean blend, not what rdb_ocean_set_wind was given. */
 int rdb_ocean_get_tau_x_ptr(rdb_ocean_handle handle, void **ptr,
                                int *nx, int *ny, int *gen);
-/* North-face wind stress (N/m^2): (nx_total, ny_total+1). */
+/* North-face surface stress the ocean consumes (N/m^2): (nx_total,
+ * ny_total+1). See rdb_ocean_get_tau_x_ptr. */
 int rdb_ocean_get_tau_y_ptr(rdb_ocean_handle handle, void **ptr,
                                int *nx, int *ny, int *gen);
 /* Net surface heat flux (W/m^2): (nx_total, ny_total). */
@@ -428,8 +431,19 @@ int rdb_ocean_set_v(rdb_ocean_handle handle, const double *v_data,
  * re-wraps the periodic/fold seam, re-derives bt_H_ref. */
 int rdb_ocean_set_bathymetry(rdb_ocean_handle handle,
                                 const double *b_data, int nx_p, int ny_p);
-/* Overwrite wind stress: taux_data is (nx_p+1, ny_p), tauy_data is
- * (nx_p, ny_p+1). */
+/* Overwrite the WIND stress: taux_data is (nx_p+1, ny_p), tauy_data is
+ * (nx_p, ny_p+1). It holds until the next call. Pass the atmosphere's
+ * stress only: under moving sea ice ([ocean.ice] dynamics) the model
+ * gives the ocean (1 - a) * wind + ice drag, a being the ice
+ * concentration. Before the first step of a cold start that is
+ * (1 - a) * wind, with no ice drag yet.
+ * SIS2-derived ice also feels this wind. Ice under scheme = "cice" does
+ * NOT: it keeps the wind of its own atmosphere ([ocean.ice_atm]), so this
+ * call never drives it, and in a cell fully covered by ice the wind given
+ * here reaches nothing (logged as a warning, once per handle).
+ * No lasting effect with [ocean.bulk_flux] on: the next step overwrites
+ * it. A wind-stress file overwrites only the component it supplies; the
+ * other one holds, unless the sea ice moves. */
 int rdb_ocean_set_wind(rdb_ocean_handle handle, const double *taux_data,
                           const double *tauy_data, int nx_p, int ny_p);
 /* Overwrite net surface heat flux (nx_p, ny_p). */
