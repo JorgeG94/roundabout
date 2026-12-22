@@ -1492,7 +1492,8 @@ def _build_scheme_axis():
 REMAP_CHECK_KNOB = "remap_check_preconditions"
 _NO_REMAP_VCOORDS = ("lagrangian", "isopycnal", "eulerian_z", "z")
 _REMAP_VCOORDS = ("sigma", "zsigma", "z-sigma", "z_sigma", "zstar", "z-star",
-                  "z_star", "zstar_lite", "zstar_full", "z-star-full",
+                  "z_star", "zstar_lite", "sigma_shelf_zstar",
+                  "zstar_full", "z-star-full",
                   "z_star_full", "zstarfull", "zstar_sigma", "z-star-sigma",
                   "z_star_sigma", "zstarsigma", "z_fixed", "z_levels",
                   "gprime", "rho", "isopycnic", "rho_target", "hycom",

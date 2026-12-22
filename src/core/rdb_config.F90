@@ -2694,7 +2694,7 @@ module rdb_config
       logical :: enable = .false.
          !! Master switch.  Requires the ocean multilayer path, the split
          !! solver, `[ocean.pgf] form="fv_mom6"`, `vcoord_type` in
-         !! {sigma, zstar} and a single rank; mutually exclusive with
+         !! {sigma, z_fixed} and a single rank; mutually exclusive with
          !! wet/dry, porous barriers, sea ice, `bt_halo > 0`, tidal SAL
          !! and `gfs_scale /= 1` (every one of those fails loud at
          !! configure, naming the knob and the reason).
@@ -3976,8 +3976,9 @@ module rdb_config
       ! Mode splitting parameters
 
       ! Vertical coordinate parameters
-      character(len=16) :: vcoord_type = "sigma"
-         !! Vertical coordinate type: "sigma", "zsigma", "zstar", etc.
+      character(len=32) :: vcoord_type = "sigma"
+         !! Vertical coordinate type: "sigma", "zsigma", "zstar", etc. Longer than its siblings:
+         !! "sigma_shelf_zstar" has 17 characters.
       character(len=16) :: thickness_config = "sigma"
          !! INITIAL layer-thickness profile for the ocean path (`sim_type = 'ocean'`); ignored by
          !! the coastal regimes. Distinct from `vcoord_type`, which selects the RUNNING coordinate.
@@ -4088,7 +4089,7 @@ module rdb_config
          !! and `zstar_full`; refused on other coordinates and without fillers to close.
       character(len=16) :: z_fixed_profile = "uniform"
          !! Nominal layer-thickness profile of `vcoord_type = "z_fixed"` and of `"zstar"` (MOM6 z*,
-         !! which dilates it per column by `(H + eta)/H`): `"uniform"` (default,
+         !! which dilates it per column by `(H + eta)/H`; `"sigma_shelf_zstar"` too): `"uniform"` (default,
          !! `max_depth/nz_layers`),
          !! `"list"` (thicknesses in `z_fixed_dz`, surface first), or `"tanh"` (tanh stretching from
          !! `z_fixed_dz_top` at the surface, scaled to sum to `[ocean.topo] max_depth`; see

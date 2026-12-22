@@ -229,8 +229,8 @@ contains
       g%doc = "Vertical-coordinate + ALE-remap controls."
       ps => cfg%vcoord_type
       call g%add(nml_enum("vcoord_type", ps, "Vertical coordinate type", &
-                          allowed=[character(len=12) :: "sigma", "zsigma", &
-                                   "zstar", "zstar_full", "zstar_sigma", "z", &
+                          allowed=[character(len=17) :: "sigma", "zsigma", &
+                                   "zstar", "sigma_shelf_zstar", "zstar_full", "zstar_sigma", "z", &
                                    "eulerian_z", "isopycnal", "lagrangian", "gprime", &
                                    "z_fixed", "rho", "hycom"]))
       ps => cfg%thickness_config

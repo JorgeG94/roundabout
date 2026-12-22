@@ -28,6 +28,7 @@ module rdb_vcoord
    public :: vcoord_target_dz_column_zstar_full
    public :: zstar_full_build_column
    public :: parse_vcoord_type
+   public :: vcoord_is_sigma_shelf_zstar
    public :: parse_remap_method
    public :: parse_stretching_mode
    public :: vcoord_h_min_role
@@ -660,6 +661,10 @@ contains
          coord_type = VCOORD_ZSIGMA
       case ("zstar", "ZSTAR", "z-star", "z_star", "zstar_lite", "ZSTAR_LITE")
          coord_type = VCOORD_ZSTAR
+      case ("sigma_shelf_zstar", "SIGMA_SHELF_ZSTAR")
+         ! The same kernel; only the NAME says the user meant the shelf form. See
+         ! `vcoord_is_sigma_shelf_zstar`.
+         coord_type = VCOORD_ZSTAR
       case ("zstar_full", "ZSTAR_FULL", "z-star-full", "z_star_full", "zstarfull")
          coord_type = VCOORD_ZSTAR_FULL
       case ("zstar_sigma", "ZSTAR_SIGMA", "z-star-sigma", "z_star_sigma", "zstarsigma")
@@ -674,6 +679,21 @@ contains
          coord_type = fallback
       end select
    end function parse_vcoord_type
+
+   pure logical function vcoord_is_sigma_shelf_zstar(str) result(yes)
+      !! Is `str` the `sigma_shelf_zstar` spelling of `VCOORD_ZSTAR`? Without an ice shelf the two
+      !! names are one coordinate and share one code, so the code (and a restart file) cannot tell
+      !! them apart. Any check that treats them differently, such as the cavity envelope in
+      !! `validate_config`, must ask here, of `cfg%vcoord_type`.
+      character(len=*), intent(in) :: str
+         !! `[vcoord] vcoord_type`.
+      select case (trim(adjustl(str)))
+      case ("sigma_shelf_zstar", "SIGMA_SHELF_ZSTAR")
+         yes = .true.
+      case default
+         yes = .false.
+      end select
+   end function vcoord_is_sigma_shelf_zstar
 
    pure integer function parse_stretching_mode(str) result(mode)
       !! Convert an input string to a STRETCH_* constant.

@@ -125,7 +125,9 @@ module rdb_constants
       !! z-sigma hybrid: z-levels in deep/steep, sigma in shallow
    integer, parameter :: VCOORD_ZSTAR = 4
       !! z-star "lite" (MOM6-like quasi-horizontal): single global
-      !! `z_ref` pattern stretched proportionally per column by H/z_ref(nz)
+      !! `z_ref` pattern stretched proportionally per column by H/z_ref(nz).
+      !! On the ocean path: MOM6 z*, also spelled "sigma_shelf_zstar"
+      !! (`rdb_vcoord :: vcoord_is_sigma_shelf_zstar`).
    integer, parameter :: VCOORD_ZSTAR_FULL = 5
       !! z-star "full" MOM6: per-column `z_ref` anchored to local
       !! bathymetry with vanishing layers below the bed.  Surface

@@ -53,6 +53,10 @@ where the `select case (coord_type)` lives:
 2. **Parser** — add a `case ("foo", "FOO", …)` → `VCOORD_FOO` in
    `parse_vcoord_type` (`src/ALE/rdb_vcoord.F90`). Re-export `VCOORD_FOO` from
    `rdb_ocean_vcoord.F90` if callers outside need the tag.
+   If FOO is an existing coordinate under a second name, map it to the existing
+   code and add a predicate on the string (`vcoord_is_sigma_shelf_zstar`), so a
+   configure check can still tell the two names apart. Check the name fits
+   `config_t%vcoord_type`.
 3. **`ocean_vcoord_t`** (if FOO needs new params): add the knob fields; allocate
    any new array in `ocean_vcoord_init` and release it in
    `ocean_vcoord_destroy`; map it in `ocean_vcoord_enter_data_impl` /
@@ -137,11 +141,12 @@ with the **column top displaced** to `z = −z_top` — a rigid lid, i.e. an ice
 shelf. The third is the one that separates the families: a sigma-like family
 must divide the live column proportionally, while a z-like family must vanish
 the layers whose nominal range lies above `−z_top` against the **top** and keep
-the live layers at their open-ocean depths. No family does the latter today
-(the builder is handed a column *thickness* and nothing else, so it cannot know
-where the column starts); the z-like case-3 rows are therefore carried as
-`documents_*` cases that assert the CURRENT placement and are flagged in-line
-as the assertions the rigid-top slice must flip.
+the live layers at their open-ocean depths. The builder gets the depth of the
+column top as `ocean_vcoord_t%z_top` (the ice draft, `0` without a shelf).
+`VCOORD_Z_FIXED` reads it to vanish layers against the ice; `VCOORD_ZSTAR`
+reads it to squeeze its whole nominal profile into the water column (MOM6
+SIGMA_SHELF_ZSTAR). `VCOORD_ZSTAR_FULL` ignores it, so its case-3 row is a
+`documents_*` case that pins the current placement.
 
 ## Gotchas
 

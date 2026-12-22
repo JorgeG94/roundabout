@@ -337,8 +337,10 @@ FAMILIES = [
 # Families the CAVITY (`[ocean.cavity_dyn] enable`) accepts.  Everything
 # else is refused fail-loud by `validate_config`, each with its own reason --
 # the one that rescales the live column and so follows the ice base for free,
-# plus the one that has been TAUGHT the ice base.  `zstar` left the set when
-# it became MOM6 z* (no rigid-top branch yet).
+# plus the one that has been TAUGHT the ice base.  `zstar` is out: under a
+# shelf MOM6's ZSTAR is the geopotential form (`z_rigid_top`), not ported.
+# `sigma_shelf_zstar`, the squeezed form, is out until a cavity run is
+# validated on it.
 CAVITY_ACCEPTED = ("sigma", "z_fixed")
 
 # --- the geometries ---------------------------------------------------------

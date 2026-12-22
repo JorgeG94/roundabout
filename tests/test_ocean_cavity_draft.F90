@@ -923,11 +923,16 @@ contains
       call expect_valid(error, nml_case(on, vcoord="[vcoord]"//new_line('a')// &
                                         'vcoord_type = "sigma"'//new_line('a')), "vcoord sigma (accepted)")
       if (allocated(error)) return
-      ! 'zstar' WAS accepted while it was sigma under another name.  As
-      ! MOM6 z* it dilates its fixed nominal profile from the free surface
-      ! and has no rigid-top branch, so it is refused until that lands.
+      ! Under a shelf MOM6's ZSTAR is the geopotential form (`z_rigid_top`), which
+      ! is not ported.
       call expect_invalid(error, nml_case(on, vcoord="[vcoord]"//new_line('a')// &
-                                          'vcoord_type = "zstar"'//new_line('a')), "vcoord zstar (MOM6 z*, no rigid top)")
+                                          'vcoord_type = "zstar"'//new_line('a')), "vcoord zstar (geopotential form not ported)")
+      if (allocated(error)) return
+      ! SIGMA_SHELF_ZSTAR, the squeezed form, takes no `z_rigid_top`. It is ported but
+      ! has no validated cavity run yet.
+      call expect_invalid(error, nml_case(on, vcoord="[vcoord]"//new_line('a')// &
+                                          'vcoord_type = "sigma_shelf_zstar"'//new_line('a')), &
+                          "vcoord sigma_shelf_zstar (not validated under a cavity yet)")
       if (allocated(error)) return
       call expect_invalid(error, nml_case(on, vcoord="[vcoord]"//new_line('a')// &
                                           'vcoord_type = "sigma"'//new_line('a')// &

@@ -233,7 +233,7 @@ class Vcoord(Group):
         units='',
         required=False,
         default='sigma',
-        allowed=('sigma', 'zsigma', 'zstar', 'zstar_full', 'zstar_sigma', 'z', 'eulerian_z', 'isopycnal', 'lagrangian', 'gprime', 'z_fixed', 'rho', 'hycom'),
+        allowed=('sigma', 'zsigma', 'zstar', 'sigma_shelf_zstar', 'zstar_full', 'zstar_sigma', 'z', 'eulerian_z', 'isopycnal', 'lagrangian', 'gprime', 'z_fixed', 'rho', 'hycom'),
     )
 
     thickness_config = Enum(

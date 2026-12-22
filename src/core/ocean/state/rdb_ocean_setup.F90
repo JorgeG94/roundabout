@@ -37,6 +37,7 @@ module rdb_ocean_setup
                                ocean_vcoord_count_ledges, &
                                ocean_vcoord_count_bed_steps, ocean_vcoord_t
    use rdb_vcoord, only: parse_remap_method, parse_z_fixed_profile, z_fixed_nominal_dz, &
+                         vcoord_is_sigma_shelf_zstar, &
                          ZFIXED_PROFILE_UNIFORM, ZFIXED_PROFILE_INVALID, ZFIXED_DZ_OK
    use rdb_ocean_bottom_drag, only: parse_bdrag_variant
    use rdb_ocean_vdiff, only: vdiff_bbl_configure, BBL_FORM_LINEAR, BBL_FORM_QUADRATIC
