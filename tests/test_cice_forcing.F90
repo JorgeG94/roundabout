@@ -590,6 +590,7 @@ contains
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       real(wp) :: t, a, tl, tr, tw, drag, e, worst, worst_a, worst_m, sc, dragmax
+      real(wp), allocatable :: sst0(:, :)
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok, req_x, req_y, found
 
@@ -615,6 +616,8 @@ contains
          if (allocated(error)) exit
          ! the bulk forcing reads the surface temperature the step starts from
          !$acc update self(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
+         ! the host copy, before the step: on a CPU build the step updates it in place
+         sst0 = engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c(:, :, engine%state%multilayer%nz_ml)
          call engine_step(engine, DT, t, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "engine_step")
          if (allocated(error)) exit
@@ -627,8 +630,8 @@ contains
          dragmax = 0.0_wp
          do j = js, je
             do i = is + 1, ie
-               call expected_wind_stress(engine, cfg, i - 1, j, tl, e)
-               call expected_wind_stress(engine, cfg, i, j, tr, e)
+               call expected_wind_stress(engine, cfg, i - 1, j, tl, e, sst_start=sst0)
+               call expected_wind_stress(engine, cfg, i, j, tr, e, sst_start=sst0)
                tw = 0.5_wp*(tl + tr)
                if (cdyn) then
                   call face_mean_host(engine, i - 1, j, i, j, engine%state%ice%aice, a)
@@ -645,8 +648,8 @@ contains
          end do
          do j = js + 1, je
             do i = is, ie
-               call expected_wind_stress(engine, cfg, i, j - 1, e, tl)
-               call expected_wind_stress(engine, cfg, i, j, e, tr)
+               call expected_wind_stress(engine, cfg, i, j - 1, e, tl, sst_start=sst0)
+               call expected_wind_stress(engine, cfg, i, j, e, tr, sst_start=sst0)
                tw = 0.5_wp*(tl + tr)
                if (cdyn) then
                   call face_mean_host(engine, i, j - 1, i, j, engine%state%ice%aice, a)
@@ -845,6 +848,7 @@ contains
       type(config_t) :: cfg
       real(wp), allocatable :: tau_top(:, :)
       real(wp) :: t, tl, tr, e, worst, sc
+      real(wp), allocatable :: sst0(:, :)
       integer :: n, i, j, ierr, ng, is, ie, js, je
       logical :: ok
 
@@ -864,6 +868,8 @@ contains
       do n = 1, 4
          ! the bulk forcing reads the surface temperature the step starts from
          !$acc update self(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
+         ! the host copy, before the step: on a CPU build the step updates it in place
+         sst0 = engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c(:, :, engine%state%multilayer%nz_ml)
          call engine_step(engine, DT, t, ierr=ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "engine_step")
          if (allocated(error)) exit
@@ -873,8 +879,8 @@ contains
          sc = 0.0_wp
          do j = js, je
             do i = is + 1, ie
-               call expected_wind_stress(engine, cfg, i - 1, j, tl, e)
-               call expected_wind_stress(engine, cfg, i, j, tr, e)
+               call expected_wind_stress(engine, cfg, i - 1, j, tl, e, sst_start=sst0)
+               call expected_wind_stress(engine, cfg, i, j, tr, e, sst_start=sst0)
                e = 0.5_wp*(engine%state%ice%part_size(i - 1, j, 0)*tl + engine%state%ice%part_size(i, j, 0)*tr)
                worst = max(worst, abs(engine%state%surface_stress%tau_x(i, j) - e))
                sc = max(sc, abs(e))
@@ -1111,23 +1117,27 @@ contains
    ! stress
    ! ------------------------------------------------------------------
 
-   subroutine expected_wind_stress(engine, cfg, i, j, taux, tauy)
+   subroutine expected_wind_stress(engine, cfg, i, j, taux, tauy, sst_start)
       !! The bulk formula at physical cell `(i, j)` from the pulled atmosphere and surface temperature
-      !! (`wind_relative = .false.`).
+      !! (`wind_relative = .false.`).  `sst_start`: the host surface temperature the step started from;
+      !! without it the live host field is read, which on a CPU build is already the next step's.
       type(ocean_engine_t), intent(inout), target :: engine
       type(config_t), intent(in) :: cfg
+      real(wp), intent(in), optional :: sst_start(:, :)
       integer, intent(in) :: i, j
       real(wp), intent(out) :: taux, tauy
       real(wp) :: ca, sa, ug, vg, sens, lat, evp, cd, ch, ce, ustar, sst
-      integer :: kt
 
       associate (a => engine%state%atm, ms => engine%state%multilayer, m => engine%state%metrics)
          ca = cos(m%angle_dx(i, j))
          sa = sin(m%angle_dx(i, j))
          ug = ca*a%uas(i, j) + sa*a%vas(i, j)
          vg = -sa*a%uas(i, j) + ca*a%vas(i, j)
-         kt = ms%nz_ml
-         sst = ms%tracers(ms%idx_temperature)%c(i, j, kt)
+         if (present(sst_start)) then
+            sst = sst_start(i, j)
+         else
+            sst = ms%tracers(ms%idx_temperature)%c(i, j, ms%nz_ml)
+         end if
          call bulk_flux_column(ug, vg, 0.0_wp, 0.0_wp, a%tas(i, j), a%huss(i, j), a%psl(i, j), sst, &
                                cfg%ocean%bulk_flux%z_wind, cfg%ocean%bulk_flux%z_ta, cfg%ocean%bulk_flux%n_iter, &
                                taux, tauy, sens, lat, evp, cd, ch, ce, ustar)
