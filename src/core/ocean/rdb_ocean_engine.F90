@@ -1373,8 +1373,9 @@ contains
 
       ! SIS2 ice beside an ice-shelf cavity: its static mask, from the final `wet_T` and the draft's
       ! cover.  Before the ice IC and `enter_data`; allocated only for that pair.
-      if (allocated(engine%state%ice%ice_mask)) &
+      if (allocated(engine%state%ice%ice_mask)) then
          call ice_open_mask_fill(engine%state%metrics, engine%state%ice%ice_mask)
+      end if
 
       ! D9.2: the C-grid metric set of the CICE EVP slot needs the FINAL
       ! metrics (land mask applied) and the edge flags, and must exist before

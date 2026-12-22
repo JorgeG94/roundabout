@@ -439,8 +439,8 @@ contains
       integer :: ierr, m
       logical :: named
       character(len=*), parameter :: COMP = "enable_components = true"
-      character(len=5), parameter :: FIELD(9) = [character(len=5) :: "tas", "huss", "uas", "vas", "psl", &
-                                                 "rlds", "rsds", "prra", "prsn"]
+      character(len=5), parameter :: FIELD(9) = [character(len=5) :: &
+                                                 "tas", "huss", "uas", "vas", "psl", "rlds", "rsds", "prra", "prsn"]
       character(len=:), allocatable :: nml, bulk
       integer :: k
       call ensure_comm()
@@ -1149,8 +1149,8 @@ contains
       !! ocean ends elsewhere. The checkpoint is at the end of a window: in the middle of one, the melt solve
       !! refills all but `shelf_stress` before anything reads them.
       type(error_type), allocatable, intent(out) :: error
-      character(len=13), parameter :: TAGS(6) = [character(len=13) :: "cavity_melt", "cavity_active", "cavity_s_far", &
-                                                 "cavity_t_b", "cavity_ustar", "shelf_stress"]
+      character(len=13), parameter :: TAGS(6) = [character(len=13) :: &
+                                       "cavity_melt", "cavity_active", "cavity_s_far", "cavity_t_b", "cavity_ustar", "shelf_stress"]
       type(snapshot_t), allocatable :: sa0, sa, sb0, sb
       character(len=:), allocatable :: msg
       integer :: k
