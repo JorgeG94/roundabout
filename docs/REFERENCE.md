@@ -133,8 +133,10 @@ Split-explicit RK2. Each outer step:
 `[ocean.bt] split_scheme` selects the outer scheme: `pred_corr`
 (default — the MOM6 predictor-corrector, which lifts the internal-wave
 `dt` ceiling) or `ssp_rk2` (experimental — widest envelope, but it grows
-internal gravity waves out of a stratified rest state; see
-[`CLOSURE_MATRIX.md`](CLOSURE_MATRIX.md)). The ALE remap and the thermodynamic kernels
+internal gravity waves out of a stratified rest state and damps
+depth-mean waves by `cos(ω·dt)` per step, so tides and surge should not
+be trusted under it; see
+[Energy errors of `ssp_rk2`](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2)). The ALE remap and the thermodynamic kernels
 are gated on the thermo cadence (`[ocean.vmix] dt_therm_ratio`, MOM6
 `DT_THERM`); horizontal tracer advection has its own window
 (`dt_tracer_advect_ratio`).
