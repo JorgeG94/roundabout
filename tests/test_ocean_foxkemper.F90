@@ -50,6 +50,7 @@ contains
                   new_unittest("fk_t8_fold_gate", test_t8_fold_gate), &
                   new_unittest("fk_t9_window_drain_thin_layer", test_t9_window_drain), &
                   new_unittest("fk_t10_mld_decay_filter", test_t10_mld_filter), &
+                  new_unittest("fk_t10b_mld_filter_sentinel_on_device", test_t10b_mld_filter_sentinel), &
                   new_unittest("fk_t11_dynamic_multiwindow", test_t11_dynamic_multiwindow), &
                   new_unittest("fk_t12_multiwindow_with_remap", test_t12_multiwindow_remap), &
                   new_unittest("fk_t13_wall_face_mask", test_t13_wall_face_mask), &
@@ -1278,6 +1279,43 @@ contains
       call ms%destroy()
       call destroy_cartesian_metrics(metrics)
    end subroutine test_t10_mld_filter
+
+   subroutine test_t10b_mld_filter_sentinel(error)
+      !! The running-mean MLD starts unseeded: every cell holds the -1 sentinel, so the first
+      !! filtered step copies the instantaneous MLD in. `mld_filtered` is restart state mapped
+      !! with `copyin` of the host payload, so the sentinel must be on the HOST before the map.
+      !! A host fill skipped on the offload build left the device with stale heap memory, which
+      !! leaked into the running mean (GPU-only, run to run, `mle_mld_filtered` in the
+      !! decomposition test). Asserts the DEVICE copy holds -1 everywhere after `enter_data`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NG = 2, NZ = 3, NX_PHYS = 9, NY_PHYS = 7
+      type(hgrid_t) :: grid
+      type(ocean_mle_t) :: mle
+
+      call grid%init(NX_PHYS, NY_PHYS, NG, 1.0e4_wp, 1.0e4_wp)
+      call mle%init(grid, nz_ml=NZ)
+      !$acc enter data copyin(mle)
+      call mle%enter_data()
+      !$acc update self(mle%mld_filtered)
+      call mle%exit_data()
+      !$acc exit data delete(mle)
+      call check(error, all(mle%mld_filtered == -1.0_wp), &
+                 "T10b: the unseeded running-mean MLD is the -1 sentinel on the device")
+      call mle%destroy()
+      if (allocated(error)) return
+
+      ! Warm restart: a running mean restored on the host before the map reaches the device.
+      call mle%init(grid, nz_ml=NZ)
+      mle%mld_filtered = 7.0_wp
+      !$acc enter data copyin(mle)
+      call mle%enter_data()
+      !$acc update self(mle%mld_filtered)
+      call mle%exit_data()
+      !$acc exit data delete(mle)
+      call check(error, all(mle%mld_filtered == 7.0_wp), &
+                 "T10b: a host-restored running-mean MLD is what the device holds")
+      call mle%destroy()
+   end subroutine test_t10b_mld_filter_sentinel
 
    subroutine drive_multiwindow(error, do_relayer, salt_rel_drift)
       !! Shared driver for the dynamic multi-window FK x windowed-advect regression (T11/T12):
