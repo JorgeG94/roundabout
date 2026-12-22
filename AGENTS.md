@@ -82,6 +82,11 @@ configuration is accepted and 3 when it is refused, logging each reason.
   closure, scheme or coordinate value, also runs the compatibility matrix:
   `python3 tests/regression/compat_matrix.py run --build-dir build_gfortran --jobs 4`.
   See `tests/regression/README.md`.
+- A PR gets pre-commit and the OpenMP lint only. The build, MPI, stability and
+  compatibility-matrix workflows run on a PR while it carries the `full-ci`
+  label, on every push to `beta`, and by hand (`workflow_dispatch`). The
+  maintainer adds the label before merging; until then your local runs are
+  the only evidence, so report them.
 
 Before committing:
 

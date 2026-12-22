@@ -46,15 +46,26 @@
 name: Portability (serial)
 
 on:
+  # Heavy CI runs on demand (maintainer decision, 2026-12-22; the hosted
+  # runners were saturated). A pull request runs this workflow only while it
+  # carries the `full-ci` label: adding the label starts it, and later pushes
+  # re-run it. Every push to beta (each merge) runs it, and so does
+  # workflow_dispatch. Without the label a PR gets pre-commit and the OpenMP
+  # lint only; the jobs below show as skipped.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [beta]
   workflow_dispatch:
 
 concurrency:
-  group: portability-${{ github.ref }}
+  group: portability-${{ github.ref }}-${{ (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   build-and-test:
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     name: ${{ matrix.toolchain.compiler }} ${{ matrix.toolchain.version }}
     runs-on: ubuntu-latest
     continue-on-error: ${{ matrix.exploratory }}
@@ -204,6 +215,8 @@ jobs:
   # pic drives LFortran through fpm; this drives CMake on purpose, because the
   # compiler-specific handling this project wrote lives on the CMake side.
   conda-compilers:
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     name: ${{ matrix.compiler }}${{ matrix.name_suffix }} (exploratory)
     runs-on: ubuntu-latest
     continue-on-error: true
