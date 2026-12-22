@@ -94,9 +94,11 @@ contains
       !! `mem:separate` discipline: map the state object AND the slot,
       !! and PUSH the host-set cover masks + velocities to the device.
       !! `ocean_top_drag_t%enter_data` uses `copyin` for its 2-D fields,
-      !! so the masks arrive with the map; the `!$acc update device` is
-      !! belt-and-braces for anything a case sets after the map.  Every
-      !! directive here is an inert no-op on a host build.
+      !! so masks set on the host (`cover_t`, `cover_all`) arrive with the
+      !! map; the `!$acc update device` is belt-and-braces.  A case that
+      !! derives its face masks from `cover_t` calls
+      !! `top_drag_fill_face_cover_impl` AFTER this map.  Every directive
+      !! here is an inert no-op on a host build.
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_top_drag_t), intent(inout) :: td
       !$acc enter data copyin(ms)
@@ -167,9 +169,10 @@ contains
          ! `cover_u(i_split+2)` is not.
          td%cover_t(:, :) = 0.0_wp
          td%cover_t(1:i_split, :) = 1.0_wp
-         call top_drag_fill_face_cover_impl(td%cover_u, td%cover_v, td%cover_t, nx, ny)
 
+         ! Map before the fill: it is offloaded on a GPU build, reads `cover_t` and writes the face masks.
          call map_in(ms, td)
+         call top_drag_fill_face_cover_impl(td%cover_u, td%cover_v, td%cover_t, nx, ny)
          call ocean_top_drag_compute_tendencies(td, ms, DT)
          call ocean_top_drag_apply_tendencies(td, ms, DT)
          call map_out(ms, td)
@@ -638,7 +641,18 @@ contains
 
          td%cover_t(:, :) = 0.0_wp
          td%cover_t(1:i0, :) = 1.0_wp
+
+         ms%h_layer = 20.0_wp
+         ms%u_face_x_layer = 0.0_wp
+         ms%v_face_y_layer = 0.0_wp
+         ms%u_face_x_layer(:, :, NZ) = U0
+
+         ! Map before the fill: it is offloaded on a GPU build, reads `cover_t` and writes the face masks.
+         call map_in(ms, td)
          call top_drag_fill_face_cover_impl(td%cover_u, td%cover_v, td%cover_t, nx, ny)
+         !$acc update self(td%cover_u)
+         call ocean_top_drag_compute_tendencies(td, ms, DT)
+         call map_out(ms, td)
 
          call check(error, td%cover_u(i0, j_p) == 1.0_wp, &
                     "an interior covered face must be under ice")
@@ -650,15 +664,6 @@ contains
          call check(error, td%cover_u(i0 + 2, j_p) == 0.0_wp, &
                     "a face with two OPEN cells must not be under ice")
          if (allocated(error)) exit checks
-
-         ms%h_layer = 20.0_wp
-         ms%u_face_x_layer = 0.0_wp
-         ms%v_face_y_layer = 0.0_wp
-         ms%u_face_x_layer(:, :, NZ) = U0
-
-         call map_in(ms, td)
-         call ocean_top_drag_compute_tendencies(td, ms, DT)
-         call map_out(ms, td)
 
          call check(error, td%du_drag%data(i0 + 1, j_p, NZ) < 0.0_wp, &
                     "no drag at the calving-front face")
@@ -840,7 +845,6 @@ contains
          ! Covered west of i0; faces at i >= i0+2 are fully open.
          td%cover_t(:, :) = 0.0_wp
          td%cover_t(1:i0, :) = 1.0_wp
-         call top_drag_fill_face_cover_impl(td%cover_u, td%cover_v, td%cover_t, nx, ny)
 
          ms%h_layer = H
          ms%u_face_x_layer = 0.0_wp
@@ -848,7 +852,9 @@ contains
 
          allocate (tau_u(nx + 1, ny), source=TAU)
          allocate (tau_v(nx, ny + 1), source=0.0_wp)
+         ! Map before the fill: it is offloaded on a GPU build, reads `cover_t` and writes the face masks.
          call map_in(ms, td)
+         call top_drag_fill_face_cover_impl(td%cover_u, td%cover_v, td%cover_t, nx, ny)
          !$acc enter data copyin(vd)
          call vd%enter_data()
          !$acc enter data copyin(tau_u, tau_v)
