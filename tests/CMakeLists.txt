@@ -407,6 +407,7 @@ set(RDB_TESTS
     "test_ocean_diag_calendar|test_ocean_diag_calendar|collect_ocean_diag_calendar_tests|ocean_diag_calendar|ocean"
     "test_ocean_boundary|test_ocean_boundary|collect_ocean_boundary_tests|ocean_boundary|ocean"
     "test_ocean_periodic|test_ocean_periodic|collect_ocean_periodic_tests|ocean_periodic|ocean"
+   "test_ocean_stepper_stability|test_ocean_stepper_stability|collect_ocean_stepper_stability_tests|ocean_stepper_stability|ocean"
     "test_ocean_periodic_seam_file|test_ocean_periodic_seam_file|collect_ocean_periodic_seam_file_tests|ocean_periodic_seam_file|ocean"
     "test_ocean_surface_flux_seam|test_ocean_surface_flux_seam|collect_ocean_surface_flux_seam_tests|ocean_surface_flux_seam|ocean"
     "test_ocean_fold|test_ocean_fold|collect_ocean_fold_tests|ocean_fold|ocean"
