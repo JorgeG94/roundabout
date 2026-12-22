@@ -127,11 +127,15 @@ The ocean path is **not** bound by the gravity-wave CFL. The barotropic (gravity
 
 ### Which scheme to use
 
-Use the default `pred_corr` unless your case needs `eulerian_z` or wet/dry. Those two need `ssp_rk2`, and `validate_config` tells you so. **Do not trust tides or surge in those runs:** `ssp_rk2` drains energy from depth-mean waves.
+Use the default `pred_corr` unless your case needs `eulerian_z` or wet/dry. Those two need `ssp_rk2`, and `validate_config` tells you so. **Do not trust tides or surge in those runs:** `ssp_rk2` drains energy from depth-mean waves. How much depends on the wave period, `dt` and the run length; the next section gives the rate.
+
+Two features work only with `pred_corr`, so a wet/dry or `eulerian_z` run cannot have them: `[ocean.wombatlite] sources`, and `[ocean.vmix] diabatic_first = false` with `dt_therm_ratio > 1`.
+
+Both schemes wrap the same nonlinear barotropic fast loop. The stability suite runs an `ssp_rk2` twin of every case whose input does not pin a scheme, so neither branch can rot.
 
 #### Energy errors of `ssp_rk2`
 
-`ssp_rk2` is labelled experimental because of what it costs, not because the code is shaky. Mass closed to round-off in the wave runs below. Energy does not close. There are two errors, and both come from averaging the second stage with the starting state.
+`ssp_rk2` is labelled experimental because of what it costs, not because the code is shaky. Mass closed to round-off in the wave runs below (relative error under 5e-15). Energy does not close. There are two errors, and both come from averaging the second stage with the starting state.
 
 **Depth-mean (barotropic) waves lose energy.** Each stage runs the barotropic loop over the full `dt`, so after two stages that mode is two steps ahead. Averaging it with the starting state multiplies the wave amplitude by `cos(ω·dt)` and its energy by `cos²(ω·dt)` every step. The loss per unit time is about `ω²·dt`, so halving `dt` only halves it. Measured on a frictionless standing wave with a 12.4-hour period (close to M2) in a closed 1000 m deep basin, with no rotation, after 5 days:
 
@@ -140,16 +144,24 @@ Use the default `pred_corr` unless your case needs `eulerian_z` or wet/dry. Thos
 | `ssp_rk2` | 300 | 7.6 % |
 | `ssp_rk2` | 600 | 0.6 % |
 | `ssp_rk2` | 1200 | 0.003 % |
-| `pred_corr` | 600 | 100 % |
+| `pred_corr` | 600 | 100.2 % |
 | `pred_corr`, default `bebt = 0.1` | 600 | 98 % |
 
-The first four rows use `bebt = 0`; the default `bebt = 0.1` leaves the `ssp_rk2` result at 0.6 %. The measured `ssp_rk2` loss per step matches `cos²(ω·dt)` to within 0.1 % at `bebt = 0`. This was measured on CPU with gfortran, in a two-layer Lagrangian basin, not in a wet/dry or `eulerian_z` run. The cause is the outer step, which those runs share.
+The first four rows use `bebt = 0`; the default `bebt = 0.1` leaves the `ssp_rk2` result at 0.6 %. The measured `ssp_rk2` loss per step matches `cos²(ω·dt)` to within 0.1 % at `bebt = 0`. This was measured on CPU with gfortran, in a Lagrangian basin with two layers of equal density. The cause is the outer step, which wet/dry and `eulerian_z` runs share, but neither was measured. Nor was a boundary-forced tide or a surge.
 
-**Internal waves gain energy.** The two-stage average amplifies an internal gravity wave by `√(1+(ω·dt)⁴/4)` every step while `ω·dt` is small, and faster than that in the test at `ω·dt = 0.36`. So it makes energy out of a motionless stratified ocean. On `resting_stratified_channel.toml` the energy `En` reaches 2.992E-05 m²/s² by day 25 under `ssp_rk2`. Under `pred_corr` the same file holds 1.739E-09, which is 17 000 times less. A forced, energetic, viscous run sits far above this noise floor and never notices it. A quiescent, weakly damped or long spin-up run does notice it, and there the manufactured energy is the signal.
+To judge a run, use the energy e-folding time `1/(ω²·dt)`. These values come from that formula:
+
+| Motion | `dt` (s) | Energy e-folding time |
+|---|---|---|
+| M2 tide (12.4 h) | 600 | 23 hours |
+| M2 tide (12.4 h) | 60 | 10 days |
+| Surge with a 2-day period | 600 | 15 days |
+
+So a slow surge loses energy much more slowly than a tide at the same `dt`, and a small `dt` helps both. If the e-folding time is not long compared with the time the wave spends in the domain, do not trust its amplitude.
+
+**Internal waves gain energy.** The two-stage average amplifies an internal gravity wave by `√(1+(ω·dt)⁴/4)` every step while `ω·dt` is small. Growth at larger `ω·dt` can be faster and has not been characterised. So it makes energy out of a motionless stratified ocean. On `resting_stratified_channel.toml` the energy `En` reaches 2.992E-05 m²/s² by day 25 under `ssp_rk2`. Under `pred_corr` the same file holds 1.739E-09, which is 17 000 times less. A forced, energetic, viscous run sits far above this noise floor and never notices it. A quiescent, weakly damped or long spin-up run does notice it, and there the manufactured energy is the signal.
 
 `pred_corr` is not perfect either. It slows the resting-state growth from a 2.5-day e-folding to an 83-day e-folding. It does not remove it. So `resting_stratified_channel` stays a scoped XFAIL on the settle gate.
-
-Both schemes wrap the same nonlinear barotropic fast loop. The stability suite runs an `ssp_rk2` twin of every case whose input does not pin a scheme, so neither branch can rot.
 
 ### Other time-step facts
 
@@ -329,7 +341,7 @@ Choose per edge with `[ocean.bc]`.
 |---|---|---|---|
 | Wall | Shipped, default | – | – |
 | Open (Flather) | Shipped | `flather_form`, per-edge `*_ext_u/v` | Barotropic Flather plus a per-layer zero-gradient baroclinic anomaly. The `"full"` form supports an exterior velocity. |
-| Tidal | Shipped | `obc_tidal_nodal` | Multi-constituent `eta`. |
+| Tidal | Shipped | `obc_tidal_nodal` | Multi-constituent `eta`. `ssp_rk2` damps tides (see [section 3](#energy-errors-of-ssp_rk2)). |
 | Clamped | Shipped | – | Dirichlet `eta`, `u`, `v` and per-tracer inflow values. |
 | Chapman | Shipped | – | Bit-identical on every split: the edge-mean `eta` target, its persistent `eta_old` and the south-west-corner phase-speed scale are global quantities (one gathered line per edge, summed in global index order; `chapman_obc` decomposition case). Refused with an explicit `[ocean.bt] bt_halo > 0` (AUTO resolves to 0). GPU: the 1-rank target used to be read from stale host memory (`bt_eta` is device-only); it is now pulled from the device, so 1-rank GPU Chapman answers changed. |
 | Sponge | Shipped | `sponge_relax_tracers`, `[ocean.sponge]` | A closed wall at the outer face plus an interior band of momentum decay and optional tracer relaxation. |
@@ -366,7 +378,7 @@ Other boundary facts:
 | Time-varying NetCDF forcing | Shipped, opt-in | `[ocean.dataovr] enable` | Eight tags: `tau_x`, `tau_y`, `heat`, `salt`, `evap`, `lprec`, `lrunoff`, `frunoff`. Files must already be on the model grid. One time mode is shared by all tags. The runoff tags (kg m-2 s-1, wet cells only: a value on a land cell aborts, rank-uniformly) need `freshwater = "virtual"` or `"mass"`, are refused under `"none"`, and carry no atmosphere prerequisite; build the files with `tools/om_runoff_to_model.f90`. |
 | Atmospheric pressure loading (inverse barometer) | Shipped, opt-in | `[ocean.psurf] enable` | The version 1 fill is a uniform scalar, which is inert. Needs `enable_components` and the split solver. Composes with `bt_halo > 0` (the wide fast loop gets `eta_forcing` copied in and exchanged once per solve). |
 | `p_surf` in the in-situ EOS pressure | Shipped, opt-in | `[ocean.psurf] in_eos` | The ice-shelf seam. See [section 10](#10-ice-shelf-cavities). |
-| Equilibrium tide and scalar SAL | Shipped | `[ocean.tides]` | Scalar SAL is refused under a cavity. |
+| Equilibrium tide and scalar SAL | Shipped | `[ocean.tides]` | Scalar SAL is refused under a cavity. `ssp_rk2` damps tides (see [section 3](#energy-errors-of-ssp_rk2)). |
 | Boundary-tide nodal correction | Shipped | `[ocean.bc] obc_tidal_nodal` | – |
 | Geothermal bottom heat | Shipped, opt-in | `[ocean.geothermal] enable`, `q_geo` | Constant flux, heat only. |
 | Bulk aerodynamic fluxes (Large and Yeager) | Ocean side wired (OM3 C2c-3a) | `[ocean.bulk_flux] enable` | Driven by the prescribed atmospheric state (requires `[ocean.atm_forcing] enable`); multi-rank bit-identical (`bulk_flux*` cases of `test_ocean_decomp_bitid_mpi`); the sea-ice seam is C2c-3b. See the bulk-flux row above. **Seam ghosts of the assembled flux:** the bulk consumer, a `[ocean.dataovr]` heat/evap/lprec/salt reader under `enable_components` and the ice-shelf cavity bands (`heat_cavity`/`salt_cavity`) write their components on physical cells only, while KPP and EPBL read the assembled `Q_heat`/`Q_salt` (and `sw_net` under `sw_source = "q_sw"`) in the GHOST columns and the momentum viscosity averages that ghost `kv` into the first owned face. Whenever the component set is on, the engine therefore exchanges `Q_heat` and `Q_salt` after each thermo-step assembly and `sw_net` after each formation (MPI, periodic wrap, tripolar fold, scalar copy; two exchanges per thermo step plus one per outer step under `q_sw`), with no per-filler flag: where every ghost already equals its owner's value the exchange rewrites identical bits (measured: ghost change exactly 0 in the sea-ice and closure decomposition groups, in all 290 ctest tests other than the bulk/data-override/cavity cases, and 35/35 goldens unchanged), so a new filler cannot forget it. **Configurations whose answers change** (a bug fix, at the seam only): bulk forcing, data-override fluxes under components, and the ice-shelf cavity (ghost `Q_heat` error 3e-4 to 7e-4 relative before; `cavity_zfixed` 7e-6 and has no boundary-layer reader). Sea-ice-only, constant-flux and every other measured configuration are unchanged. With components off the data-override reader exchanges the `Q_heat`/`Q_salt` it writes, and the C-API setters `rdb_ocean_set_heat_flux`/`set_salt_flux` exchange theirs; `rdb_ocean_set_wind` now runs `ocean_seam_refresh_surface_stress` (ghost faces, and `stress_mag`, hence `u_*` for KPP/EPBL, which previously kept the configure-time wind). A warm restart repairs the ghosts at setup, so a checkpoint written before this fix resumes correctly. Gates: `bulk_flux_bl*` cases of `test_ocean_decomp_bitid_mpi` (KPP, EPBL, KPP + `q_sw`, tripolar fold with `px > 1`, `dt_therm_ratio = 2` with `diabatic_first = false`), `test_ocean_surface_flux_seam` (serial periodic: ghost flux and `sw_net` equal the wrapped interior and the run is invariant to a half-period roll, for KPP, EPBL, `q_sw` with KPP and EPBL + `epbl_sw_ctke`, bulk + data-override salt, components-off data-override heat, the cavity bands, and the API setters) and the `restart_engine_*bulk_boundary_layer`/`old_checkpoint` cases. **Still open (own issue):** `p_surf_atm` is filled on physical cells only (unread today, so no effect). |
@@ -783,7 +795,7 @@ Ocean knobs live in per-concern tables named `[ocean.<group>]`, with the `ocean_
 |---|---|---|---|
 | Nonlinear collapse of the Eady front | `validation_examples/ocean/eady/` past day about 65 | Keep to the shipped 60-day linear window. `dt = 300 s` survives to day 100 but with `En` above the front's available potential energy. | Open. |
 | Resting-state growth | Quiescent stratified runs at low Laplacian viscosity | Use `pred_corr`, which slows it about 36 times. A constant `nu_h` (for example 100) hides it without changing the rate. | Attributed to the `ssp_rk2` outer split. `pred_corr` does not remove it. |
-| Tides and surge lose energy | Every `ssp_rk2` run, so every wet/dry and `eulerian_z` run | Use `pred_corr` where the case allows it. A shorter `dt` helps only in proportion. | Open. See [section 3](#energy-errors-of-ssp_rk2). |
+| Tides and surge lose energy | `ssp_rk2` runs, which include every wet/dry and `eulerian_z` run, when `ω²·dt` times the run length is not small | Use `pred_corr` where the case allows it. A shorter `dt` helps only in proportion. | Open. See [section 3](#energy-errors-of-ssp_rk2). |
 | Spurious growth over a slope (a 2Δy mode over a sloping bed; also under a sloping ice base) | Quiescent terrain-following runs on an f-plane, `ny >= 2`; sigma ice-shelf cavities | Set `[vcoord] remap_boundary_extrap = true` and keep `pred_corr`. Over a bed, failing that, use a constant `nu_h` of about 50 m²/s or `nu_4` of about 1e8 m⁴/s at 2 km. | The default remap of the top and bottom cells controls it. The knob stays `false` by default. It does not cure `ssp_rk2` under an ice base. Flow-aware closures (Smagorinsky, Leith) do not help, because they give no viscosity at rest. |
 | Sloping-lid cavity not exactly at rest | Sigma ice-shelf cavities | `remap_boundary_extrap = true` with `pred_corr` stops the growth (a rise of about 0.01 per day in `En` is left at days 30 to 60). `[ocean.pgf] linear_eos_exact_face` or `reconstruct_for_pressure` lowers the starting error by decades. | A steady residual of about 6e-5 m/s rms is left with the default pressure gradient. Under `ssp_rk2` a separate, faster growth starts at day 12 without the knob and day 13 with it; its cause is open. See [section 10](#10-ice-shelf-cavities). |
 | Open-staircase PGF defect | `z_fixed` without closed faces, `hycom` on stepped topography | For `z_fixed`: `zfixed_closed_faces = true`. None yet for `hycom`. | `z_fixed` is refused without the knob over a stepped bed. `hycom` is a scoped XFAIL. |
