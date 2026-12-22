@@ -116,7 +116,7 @@ The ocean path is **not** bound by the gravity-wave CFL. The barotropic (gravity
 | Feature | Status | Key knob | Limits |
 |---|---|---|---|
 | Predictor-corrector outer step (MOM6 style) | **Shipped, default since 2026-09-14** | `[ocean.bt] split_scheme = "pred_corr"` | Refused with `eulerian_z` and wet/dry. `dt_tracer_advect_ratio > 1` is supported, also multi-rank (the corrector accumulates the full step transport, weight 1.0). A periodic checkpoint that falls inside a window waits for the step that closes it, so a checkpoint is window-aligned and `restart_interval` does not change the answer; only the end-of-run write flushes an open window. Slows the resting-state growth about 36 times but does not remove it. |
-| Two-stage SSP-RK2 outer step | **Experimental** (fully supported and tested) | `split_scheme = "ssp_rk2"` | Makes energy out of a motionless stratified state. Needed for `eulerian_z`, wet/dry and windowed tracer advection. |
+| Two-stage SSP-RK2 outer step | **Experimental** (fully supported and tested) | `split_scheme = "ssp_rk2"` | Damps tides, surge and other depth-mean waves, and makes energy out of a motionless stratified state (see [below](#energy-errors-of-ssp_rk2)). Needed for `eulerian_z` and wet/dry. |
 | Fixed outer step | Shipped | `[time] dt_fixed > 0` | Required. There is no adaptive-CFL helper on this path. |
 | Barotropic sub-cycling | Shipped | `[ocean.bt] auto_n_inner`, `n_inner` | `n_inner` is set once at configure and is never re-derived. CFL truncation is counted, not controlled. |
 | Backward-Euler vertical viscosity and diffusion | Shipped | `[ocean.vdiff] implicit_drag`, `implicit_stress` | Stable for any layer thickness. Bottom drag and wind stress can be folded into the same solve. |
@@ -127,9 +127,25 @@ The ocean path is **not** bound by the gravity-wave CFL. The barotropic (gravity
 
 ### Which scheme to use
 
-Use the default `pred_corr` unless your case needs `eulerian_z`, wet/dry or windowed tracer advection. Those three need `ssp_rk2`, and `validate_config` tells you so. Some shipped inputs pin `ssp_rk2` for that reason.
+Use the default `pred_corr` unless your case needs `eulerian_z` or wet/dry. Those two need `ssp_rk2`, and `validate_config` tells you so. **Do not trust tides or surge in those runs:** `ssp_rk2` drains energy from depth-mean waves.
 
-`ssp_rk2` is labelled experimental because of what it costs, not because the code is shaky. Its two-stage average amplifies an internal gravity wave by `√(1+(ω·dt)⁴/4)` every step. So it makes energy out of a motionless stratified ocean. On `resting_stratified_channel.toml` the energy `En` reaches 2.992E-05 m²/s² by day 25 under `ssp_rk2`. Under `pred_corr` the same file holds 1.739E-09, which is 17 000 times less. A forced, energetic, viscous run sits far above this noise floor and never notices it. A quiescent, weakly damped or long spin-up run does notice it, and there the manufactured energy is the signal.
+#### Energy errors of `ssp_rk2`
+
+`ssp_rk2` is labelled experimental because of what it costs, not because the code is shaky. Mass closed to round-off in the wave runs below. Energy does not close. There are two errors, and both come from averaging the second stage with the starting state.
+
+**Depth-mean (barotropic) waves lose energy.** Each stage runs the barotropic loop over the full `dt`, so after two stages that mode is two steps ahead. Averaging it with the starting state multiplies the wave amplitude by `cos(ω·dt)` and its energy by `cos²(ω·dt)` every step. The loss per unit time is about `ω²·dt`, so halving `dt` only halves it. Measured on a frictionless standing wave with a 12.4-hour period (close to M2) in a closed 1000 m deep basin, with no rotation, after 5 days:
+
+| Scheme | `dt` (s) | Energy left |
+|---|---|---|
+| `ssp_rk2` | 300 | 7.6 % |
+| `ssp_rk2` | 600 | 0.6 % |
+| `ssp_rk2` | 1200 | 0.003 % |
+| `pred_corr` | 600 | 100 % |
+| `pred_corr`, default `bebt = 0.1` | 600 | 98 % |
+
+The first four rows use `bebt = 0`; the default `bebt = 0.1` leaves the `ssp_rk2` result at 0.6 %. The measured `ssp_rk2` loss per step matches `cos²(ω·dt)` to within 0.1 % at `bebt = 0`. This was measured on CPU with gfortran, in a two-layer Lagrangian basin, not in a wet/dry or `eulerian_z` run. The cause is the outer step, which those runs share.
+
+**Internal waves gain energy.** The two-stage average amplifies an internal gravity wave by `√(1+(ω·dt)⁴/4)` every step while `ω·dt` is small, and faster than that in the test at `ω·dt = 0.36`. So it makes energy out of a motionless stratified ocean. On `resting_stratified_channel.toml` the energy `En` reaches 2.992E-05 m²/s² by day 25 under `ssp_rk2`. Under `pred_corr` the same file holds 1.739E-09, which is 17 000 times less. A forced, energetic, viscous run sits far above this noise floor and never notices it. A quiescent, weakly damped or long spin-up run does notice it, and there the manufactured energy is the signal.
 
 `pred_corr` is not perfect either. It slows the resting-state growth from a 2.5-day e-folding to an 83-day e-folding. It does not remove it. So `resting_stratified_channel` stays a scoped XFAIL on the settle gate.
 
@@ -163,7 +179,7 @@ Both schemes wrap the same nonlinear barotropic fast loop. The stability suite r
 | Barotropic wave drag | Shipped, opt-in | `[ocean.bt] wave_drag` | `form = "file"` is refused. `"roughness_proxy"` is a placeholder for a true subgrid roughness map; both forms are bit-identical on any rank count (`wave_drag_rough*` in `test_ocean_decomp_bitid_mpi`). |
 | Bottom drag | Shipped | `[ocean.bdrag] form`, `hbbl` | `linear` or `quadratic` (default). Acts through the vertical viscosity by default. **No drag acts until a coefficient is set:** `cd`, `r` and `hbbl` all default to 0 (`form` defaults to `"quadratic"`, which with `cd = 0` is off). |
 | Side-wall (channel) drag | Shipped, opt-in | `[ocean.bdrag] channel_drag` | The barotropic substep does not feel it during the fast loop. |
-| Dynamic wetting and drying | Shipped, narrow envelope | `[ocean.wetdry] enable` | Sigma coordinate only, split solver (`ssp_rk2`) and `ppm_limit_pos` required. Runs on several ranks, bit-identical to one on wall, periodic, legacy-Flather open and tidal edges (see section 11); on more than one rank it is refused with `north = "tripolar_fold"`, with a clamped / chapman / sponge / nested / inflow / discharge edge, and with Orlanski radiation, `flather_form = "full"`, inflow/outflow nudging or tracer reservoirs on an open / tidal edge. Refused on any rank count with `bt_halo > 0`. |
+| Dynamic wetting and drying | Shipped, narrow envelope | `[ocean.wetdry] enable` | Sigma coordinate only, split solver (`ssp_rk2`) and `ppm_limit_pos` required. Tides and surge lose energy under `ssp_rk2` (see [section 3](#energy-errors-of-ssp_rk2)). Runs on several ranks, bit-identical to one on wall, periodic, legacy-Flather open and tidal edges (see section 11); on more than one rank it is refused with `north = "tripolar_fold"`, with a clamped / chapman / sponge / nested / inflow / discharge edge, and with Orlanski radiation, `flather_form = "full"`, inflow/outflow nudging or tracer reservoirs on an open / tidal edge. Refused on any rank count with `bt_halo > 0`. |
 | ALE remap | Shipped | `[vcoord] remap_method` | `ppm` (default), `ppm_h4`, `pqm`. Runs at the thermo cadence. The default PPM tracer remap runs k-parallel kernels over global scratch (`remap_kernel = "stream"`, agreeing with the `"reference"` kernel to a few ulp (FMA contraction)). No layered kernel caps `nz` at compile time. Column scratch either is read in place from 3-D fields (slopes, MLE, the vdiff viscous BBL) or lives in a warp-blocked workspace, and every such workspace is a view of ONE device pool (`rdb_column_pool`): the reference tracer kernel, the target closure, the face-velocity remap, the RHO / HYCOM density inversion, kappa-shear, Redi, GM, min-thickness, wave speed, tidal and BBL mixing and the diagnostic remaps. Each owner reserves its size at setup, so the pool is allocated once, at the first step, to the largest of them. The tracer remap computes on the stored concentration (reconstruct and integrate `c`, bound the target by the source stencil range, an empty target takes the source-cell mean; a filler is read through its donor in every reconstruction stencil and carries its own excess as a uniform offset, so a stale filler never tilts a live layer's parabola); there is no pooling of vanished-layer content around the kernel. |
 | Vertical advection | Shipped | – | Eulerian. `w` is diagnosed from continuity. |
 | Along-coordinate tracer Laplacian | Shipped, opt-in | `[ocean.hdiff] kappa_h` | Diffuses along model surfaces, not neutral surfaces. `[ocean.redi]` is the neutral path, and replaces this operator in a single-operator setup (OM3 parity is `kappa_h = 0`; both on warns). Redi has opt-in diffusive-CFL control (`check_diffusive_cfl`, `max_diffusive_cfl`): a local face cap plus subcycling. |
@@ -194,7 +210,7 @@ Ten families dispatch through one ALE remap path. The enum of record is `src/cor
 | Family | Status | `vcoord_type` | What to know |
 |---|---|---|---|
 | Lagrangian (isopycnal) | Shipped | `lagrangian` | The target is the live thickness, so the remap is a no-op. |
-| Eulerian z | Shipped | `eulerian_z` | A stretched sigma with `eta` ignored. It is not a geopotential coordinate despite the name. Needs `ssp_rk2`. |
+| Eulerian z | Shipped | `eulerian_z` | A stretched sigma with `eta` ignored. It is not a geopotential coordinate despite the name. Needs `ssp_rk2`, which drains tides and surge (see [section 3](#energy-errors-of-ssp_rk2)). |
 | Sigma | Shipped, the reference family | `sigma` | Terrain-following. Has the open sigma-coordinate PGF error over steep slopes. Required for wet/dry. |
 | Sigma-to-z blend | **Refused** | `zsigma` | Its deep branch reads depths in metres, but the only writer of that table is dimensionless. |
 | z\* (MOM6 z\*) | Shipped (new in 2026-10) | `zstar` | Dilates the `z_fixed` profile with the free surface. Refused under a cavity. Its rest-state envelope is not yet re-pinned. |
@@ -767,6 +783,7 @@ Ocean knobs live in per-concern tables named `[ocean.<group>]`, with the `ocean_
 |---|---|---|---|
 | Nonlinear collapse of the Eady front | `validation_examples/ocean/eady/` past day about 65 | Keep to the shipped 60-day linear window. `dt = 300 s` survives to day 100 but with `En` above the front's available potential energy. | Open. |
 | Resting-state growth | Quiescent stratified runs at low Laplacian viscosity | Use `pred_corr`, which slows it about 36 times. A constant `nu_h` (for example 100) hides it without changing the rate. | Attributed to the `ssp_rk2` outer split. `pred_corr` does not remove it. |
+| Tides and surge lose energy | Every `ssp_rk2` run, so every wet/dry and `eulerian_z` run | Use `pred_corr` where the case allows it. A shorter `dt` helps only in proportion. | Open. See [section 3](#energy-errors-of-ssp_rk2). |
 | Spurious growth over a slope (a 2Δy mode over a sloping bed; also under a sloping ice base) | Quiescent terrain-following runs on an f-plane, `ny >= 2`; sigma ice-shelf cavities | Set `[vcoord] remap_boundary_extrap = true` and keep `pred_corr`. Over a bed, failing that, use a constant `nu_h` of about 50 m²/s or `nu_4` of about 1e8 m⁴/s at 2 km. | The default remap of the top and bottom cells controls it. The knob stays `false` by default. It does not cure `ssp_rk2` under an ice base. Flow-aware closures (Smagorinsky, Leith) do not help, because they give no viscosity at rest. |
 | Sloping-lid cavity not exactly at rest | Sigma ice-shelf cavities | `remap_boundary_extrap = true` with `pred_corr` stops the growth (a rise of about 0.01 per day in `En` is left at days 30 to 60). `[ocean.pgf] linear_eos_exact_face` or `reconstruct_for_pressure` lowers the starting error by decades. | A steady residual of about 6e-5 m/s rms is left with the default pressure gradient. Under `ssp_rk2` a separate, faster growth starts at day 12 without the knob and day 13 with it; its cause is open. See [section 10](#10-ice-shelf-cavities). |
 | Open-staircase PGF defect | `z_fixed` without closed faces, `hycom` on stepped topography | For `z_fixed`: `zfixed_closed_faces = true`. None yet for `hycom`. | `z_fixed` is refused without the knob over a stepped bed. `hycom` is a scoped XFAIL. |

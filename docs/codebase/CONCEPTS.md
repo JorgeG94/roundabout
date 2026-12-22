@@ -13,7 +13,7 @@ isn't here, please add it.
 | **PGF** | Pressure Gradient Force | The pressure-gradient term in the layered momentum equation. Selected by `[ocean.pgf] form=`: Montgomery, FV-lite, FV-Wright, gprime (2-layer) or FV-MOM6. (Older notes call the baroclinic part "BPG".) |
 | **PCM / PLM / PPM** | Piecewise Constant / Linear / Parabolic Method | Increasing-order conservative remap reconstructions used by `rdb_remap_column`. PCM is donor-cell, PLM is minmod-limited, PPM is parabolic with monotonicity (Colella-Woodward 1984). |
 | **CFL** | Courant-Friedrichs-Lewy | Stability number `u·dt/dx`. Sets the explicit timestep. |
-| **SSP-RK** | Strong Stability Preserving Runge-Kutta | Time integrator. Roundabout uses SSP-RK2 (two-stage). Preserves monotonicity properties of the spatial discretisation. |
+| **SSP-RK** | Strong Stability Preserving Runge-Kutta | Time integrator. Roundabout offers a two-stage SSP-RK2 outer step (`split_scheme = "ssp_rk2"`, experimental); the default is the predictor-corrector `pred_corr`. Preserves monotonicity properties of the spatial discretisation. |
 | **CG** | Conjugate Gradient | Iterative linear-system solver used for the non-hydrostatic Poisson pressure correction. |
 | **PP81** | Pacanowski & Philander (1981) | Richardson-number-dependent vertical mixing scheme. `nu_t = nu_max / (1 + α·Ri)^p + nu_bg`, with p=2 for momentum and p=3 for tracers. |
 | **EOS** | Equation Of State | Density formula. Roundabout uses the linear two-tracer EOS `rho = rho_0 + beta_S·(S - S_ref) - alpha_T·(T - T_ref)`. |

@@ -97,7 +97,7 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 | `[M]` **MOM6 cross-comparison** | Phillips/Eady, overflow/DOME, seamount/internal tide against published MOM6. | Not started beyond the double-gyre. |
 | `[M]` **ACC channel** | An ACC transport run on the periodic channel. | Eady part done; ACC run pending (`validation_examples/ocean/acc_channel/` exists). |
 | `[E]` **HK Coriolis** | Validate `sadourny_hk` on a Hollingsworth-instability test, then promote or leave opt-in. | Opt-in; PV/Sadourny is the validated default. |
-| `[E]` **`ssp_rk2` residual growth** | Retire `ssp_rk2` or give the outer loop a neutral option. | Scoped XFAIL on the *settle* gate. |
+| `[E]` **`ssp_rk2` energy errors** | Retire `ssp_rk2` or give the outer loop a neutral option. It amplifies internal waves and damps depth-mean ones (tides, surge). | Scoped XFAIL on the *settle* gate. |
 
 <details>
 <summary>Validate targets for these items</summary>
@@ -106,7 +106,7 @@ Cross-cutting numerics and engineering (WENO, SSP-RK3, IMEX, mixed precision, DA
 - **Tides:** Australia-wide barotropic run vs TPXO M2/S2/K1/O1; SAL phase shift about 10-15 %.
 - **MOM6 cross-comparison:** published MOM6 reference within tolerance per case.
 - **HK Coriolis:** Hollingsworth instability suppressed on a pathology test.
-- **`ssp_rk2`:** a motionless stratified periodic channel does not grow.
+- **`ssp_rk2`:** a motionless stratified periodic channel does not grow, and a frictionless barotropic wave keeps its energy.
 
 </details>
 
@@ -320,6 +320,7 @@ PBC shipped. Eady runs as a periodic-x channel (`validation_examples/ocean/eady/
 - The Coriolis reference the fast loop subtracts is evaluated on the same velocity the slow tendency used, under the same weights, so the two cancel exactly (MOM6 `ubt_Cor`). Evaluating it at stage entry instead pumped a barotropic seiche.
 - Both vertical-friction tridiagonals gained an `nz = 1` path. `scratch_3d` buffers are attached holding their host payload (zero from `init`) rather than as allocator leftovers.
 - **Open (`ssp_rk2`):** Heun amplifies oscillatory modes at `(ω·Δt)⁴`, so a stratified rest state manufactures internal-wave energy. It is gated by `validation_examples/ocean/eady/resting_stratified_channel.toml`, which every scheme must pass on magnitude. The *settle* criterion is a scoped expected failure. Options: retire `ssp_rk2`, or give the outer loop a neutral or dissipative option (forward-backward is neutral; an RK3 outer step damps at the same order). *Validate:* a motionless stratified periodic channel does not grow.
+- **Open (`ssp_rk2`), barotropic loss:** each stage runs the barotropic loop over the full `dt` and the result is averaged with the starting state, which multiplies a depth-mean wave by `cos(ω·Δt)` every step. More stages do not cure this by themselves: the averaging of full-step barotropic solves has to go. See [Energy errors of `ssp_rk2`](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2). *Validate:* a frictionless barotropic wave keeps its energy.
 
 </details>
 

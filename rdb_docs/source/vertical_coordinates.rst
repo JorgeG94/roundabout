@@ -121,7 +121,8 @@ Fixed-depth
       Since ``pred_corr`` is the default, a ``eulerian_z`` configuration
       must also set ``[ocean.bt] split_scheme = "ssp_rk2"``, and
       ``validate_config`` will refuse the run fail-loud otherwise, naming
-      the fix.
+      the fix. ``ssp_rk2`` drains energy from tides and surge; see
+      :doc:`discretisation`.
 
 ``z_fixed`` / ``gprime``
    A prescribed stack of interface depths. This is the reduced-gravity
