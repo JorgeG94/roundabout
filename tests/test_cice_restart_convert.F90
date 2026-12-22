@@ -846,7 +846,7 @@ contains
                lw%m_ice(i, j, c) = RHOI_OLD*(0.3_wp + 1.5_wp*c*lcg_unit(seed))
                lw%m_snow(i, j, c) = RHOS*0.1_wp*lcg_unit(seed)
                do k = 1, lw%nk
-                  lw%enth_ice(i, j, c, k) = ice_enth_from_ts(-2.0_wp - 3.0_wp*k*lcg_unit(seed), SBULK)
+                  lw%enth_ice(i, j, c, k) = ice_enth_from_ts(real(-2.0_wp - 3.0_wp*k*lcg_unit(seed), wp), SBULK)
                end do
                lw%enth_snow(i, j, c, 1) = ice_enth_from_ts(-5.0_wp, 0.0_wp)
             end do
