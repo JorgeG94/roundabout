@@ -465,8 +465,8 @@ contains
       type(error_type), allocatable, intent(out) :: error
       character(len=*), intent(in) :: label
       character(len=19), parameter :: WHEN(9) = [character(len=19) :: "steady", "first interval", &
-                                                 "middle interval", "part of an interval", "changed inside one", &
-                                                 "late first call", "given twice", "heat only", "salt only"]
+                                                                   "middle interval", "part of an interval", "changed inside one", &
+                                                                         "late first call", "given twice", "heat only", "salt only"]
       character(len=:), allocatable :: wrong
       logical :: failed
       integer :: k
@@ -751,8 +751,13 @@ contains
       !! Device -> host of the net fluxes and of the caller's components.
       type(ocean_handle_t), pointer, intent(in) :: h
       !$acc update self(h%state%surface_flux%Q_heat, h%state%surface_flux%Q_salt)
-      !$acc update self(h%state%surface_flux%Q_salt_tracer)
-      !$acc update self(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
+      if (allocated(h%state%surface_flux%Q_salt_tracer)) then
+         !$acc update self(h%state%surface_flux%Q_salt_tracer)
+      end if
+      ! The components exist only with `enable_components`.
+      if (allocated(h%state%surface_flux%heat_added)) then
+         !$acc update self(h%state%surface_flux%heat_added, h%state%surface_flux%salt_flux)
+      end if
    end subroutine pull
 
    subroutine test_zero_flux(error)
@@ -817,20 +822,26 @@ contains
       character(len=*), intent(in) :: what
       real(wp), allocatable :: q0(:, :), s0(:, :), qc0(:, :), sc0(:, :)
       real(c_double) :: zero(NX, NY)
+      logical :: components, same
 
       zero = 0.0_c_double
+      ! The components exist only with `enable_components`; with it off only the net fluxes are compared.
+      components = allocated(h%state%surface_flux%heat_added)
       call pull(h)
       q0 = h%state%surface_flux%Q_heat
       s0 = h%state%surface_flux%Q_salt
-      qc0 = h%state%surface_flux%heat_added
-      sc0 = h%state%surface_flux%salt_flux
+      if (components) then
+         qc0 = h%state%surface_flux%heat_added
+         sc0 = h%state%surface_flux%salt_flux
+      end if
       call give_flux(error, handle, zero, zero)
       if (allocated(error)) return
       call pull(h)
       associate (sf => h%state%surface_flux)
-         call check(error, all(sf%Q_heat == q0) .and. all(sf%Q_salt == s0) .and. &
-                    all(sf%heat_added == qc0) .and. all(sf%salt_flux == sc0), what//": a zero flux changes nothing")
+         same = all(sf%Q_heat == q0) .and. all(sf%Q_salt == s0)
+         if (components) same = same .and. all(sf%heat_added == qc0) .and. all(sf%salt_flux == sc0)
       end associate
+      call check(error, same, what//": a zero flux changes nothing")
    end subroutine expect_no_op
 
    subroutine expect_zero_refused(error, handle, what)
@@ -977,8 +988,8 @@ contains
             ! `Q_heat` takes the new flux as new minus old: equal to round-off.
             same = all(abs(h%state%surface_flux%Q_heat(ng + 1:ng + NX, ng + 1:ng + NY) - q) <= &
                        4.0_wp*epsilon(1.0_wp)*abs(q)) .and. &
-                   all(abs(h%state%surface_flux%Q_salt(ng + 1:ng + NX, ng + 1:ng + NY) - s) <= &
-                       4.0_wp*epsilon(1.0_wp)*abs(s))
+               all(abs(h%state%surface_flux%Q_salt(ng + 1:ng + NX, ng + 1:ng + NY) - s) <= &
+                   4.0_wp*epsilon(1.0_wp)*abs(s))
             call check(error, same, trim(LABELS(k))//": the next good flux arrives whole")
             if (allocated(error)) exit
             status = rdb_ocean_step(handle, 1_c_int)

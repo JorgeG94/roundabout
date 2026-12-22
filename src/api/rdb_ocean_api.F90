@@ -1946,7 +1946,7 @@ contains
          if (h%state%metrics%use_cavity) then
             ! Nothing later masks the shelf here: with the component set on, the assembler does.
             qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
-               (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
+                                                     (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
          end if
          !$acc update device(qh)
       end associate
@@ -2013,7 +2013,7 @@ contains
          if (h%state%metrics%use_cavity) then
             ! Nothing later masks the shelf here: with the component set on, the assembler does.
             qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
-               (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
+                                                     (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
          end if
          !$acc update device(qs)
       end associate
