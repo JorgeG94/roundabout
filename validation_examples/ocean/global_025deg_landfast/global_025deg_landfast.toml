@@ -10,16 +10,28 @@
 #       a rounder yield curve, which can hold between the icebergs. Values of
 #       Atwater et al. (2026, preprint; CICE 6.4.1, 1/4 degree); e_plasticpot is set
 #       equal to e_yieldcurve, which is an assumption;
-#   [ocean.ice_dyn] revised_evp, arlx, brlx, ndte: an EVP that converges. With
-#       the default arlx = brlx = 300, ice that should be still jitters at 2-6 mm/s,
-#       above the 0.5 mm/s that counts as landfast (docs/codebase/GOTCHAS.md);
+#   [ocean.ice_dyn] revised_evp, arlx, brlx, ndte: a quieter EVP. With the
+#       default arlx = brlx = 300, ice that should be still jitters at 2-6 mm/s,
+#       above the 0.5 mm/s that counts as landfast (docs/codebase/GOTCHAS.md). The
+#       need grows as 1/dx^2, and a cell here is about 9.5 km wide at 70S and 6 km
+#       at 77S. On a test sheet of 6 km cells that should stand still the largest
+#       daily speed was 1.1-1.4 mm/s with 2000 and 0.46 mm/s with 4000 and
+#       ndte = 480. The price: 480 subcycles a step, and free ice that needs about
+#       4.5 h to reach 90 % of its steady speed;
 #   [ocean.ice_ridge] kstrength = 0: Hibler strength, the P the tensile strength
 #       is a fraction of.
 #
-# NOT RUN YET: the configuration checks pass, no result has been produced with it.
+# NOT RUN YET. The checks of the input itself pass (`validate_config`); the setup
+# with the real files has not been run, and no result has been produced with it.
 # README.md lists the inputs, the runs of the experiment and what to compare.
 #
 # Run:  rdb --validate-only validation_examples/ocean/global_025deg_landfast/global_025deg_landfast.toml
+# This sets up the whole state, so it needs the inputs and the memory of the run:
+# about 140 GB, scaled from the 1-degree case. Split it over ranks (a build with
+# RDB_ENABLE_MPI=ON), for example 16 of about 9 GB:
+#   [mpi]
+#   px = 8
+#   py = 2
 #
 [sim]
 sim_type = "ocean"
@@ -48,7 +60,7 @@ wind_stress_y = 0.0
 
 [ocean.forcing]
 freshwater        = "mass"
-# Required by `[ocean.atm_forcing] enable` (PLAN_C2c.md S3) --
+# Required by `[ocean.atm_forcing] enable` --
 # this run's surface fluxes are the bulk-flux components, not the
 # legacy scalar wind/heat knobs.
 enable_components = true
@@ -72,8 +84,8 @@ ice_load_balance_ic = true
 # SEA_ICE_RIGID_MASS = 100): under the ice load the barotropic substeps
 # resist vertical surface motion. Without it, ice 5-20 m thick grows a
 # grid-scale load / sea-surface oscillation (the ice transport moves the
-# load once per 1800 s step, slower than the barotropic gravity wave)
-# that ended every 5-year run in year 4 on TRANSPORT_NEG_AREA.
+# load once per step, slower than the barotropic gravity wave) that ended
+# every 5-year run of the 1-degree case in year 4 on TRANSPORT_NEG_AREA.
 rigid_ice           = true
 rigid_ice_mass      = 100.0
 # Grounded ice: ridged ice thicker than a shoal is deep would press the
@@ -84,11 +96,8 @@ ice_load_min_column = 2.0
 
 [ocean.atm_forcing]
 # JRA55-do-style prescribed atmospheric state -> bulk-flux ocean/ice
-# surface forcing (OM3 forcing wave-3). RYF 1990-05-01 (the OMIP/
-# JRA55-do spin-up convention): the reader wraps the single 1990-05-
-# 01 .. 1991-04-30 year forever, independent of `[time]
-# start_date` above (which only sets the model's own calendar/
-# coszen epoch).
+# surface forcing (OM3 forcing wave-3): the reader repeats the single year
+# that starts at ryf_start_date.
 enable          = true
 time_mode       = "repeat_year"
 ryf_start_date  = "1958-01-01"
@@ -112,26 +121,26 @@ ocean_albedo    = 0.066
 # Large & Yeager (2004/2009) Monin-Obukhov bulk-flux kernel. JRA55-do
 # measures BOTH wind and air temperature/humidity at 10 m (unlike the
 # CORE/OMIP convention of 2 m for the latter pair) -- set z_ta = 10
-# to match (PLAN_C2c.md S3 "z_ta=2 ... JRA: both 10 m => ship
+# to match ("z_ta=2 ... JRA: both 10 m => ship
 # inputs set z_ta=10").
 enable      = true
 n_iter      = 5
 z_wind      = 10.0
 z_ta        = 10.0
 # LY09's net-longwave formula uses emissivity = 1 (see the C3 flag in
-# PLAN_C2c.md S3); this run keeps the seawater default (0.97, Konda
+# this run keeps the seawater default (0.97, Konda
 # et al. 1994) explicit so the choice is visible, and the first real
 # run compares the resulting q_lw against OM3's own rlds - sigma*SST^4
-# to decide between them (PLAN_C2c.md S7 risk 3).
+# to decide between them.
 emissivity  = 0.97
 
 [nonhydrostatic]
 nz_layers = 50
 
 [vcoord]
-# MOM6 z* (PLAN_C2c.md S6), not the global_1deg_ice.toml base's
+# MOM6 z*, not the global_1deg_ice.toml base's
 # z_fixed -- the nominal-depth table (`z_fixed_profile`) is shared by
-# both families (CLAUDE.md "Vertical Coordinates" S VCOORD_ZSTAR).
+# both families.
 vcoord_type            = "zstar"
 z_fixed_profile        = "tanh"
 z_fixed_dz_top         = 2.0
@@ -197,7 +206,7 @@ eos = "wright"
 # The bulk-flux SW component (`sf%q_sw`) is the real per-cell
 # `(1-albedo)*rsds`, not the legacy uniform `q_heat` -- `sw_source =
 # "q_sw"` tells the shortwave-penetration deposition kernel + both
-# boundary-layer schemes to read it (PLAN_C2c.md S6). Two-band
+# boundary-layer schemes to read it. Two-band
 # Paulson & Simpson (1977) transmission, open-ocean defaults.
 sw_source      = "q_sw"
 sw_pen_frac    = 0.42
@@ -273,9 +282,9 @@ Ktens         = 0.2      # tensile strength, a fraction of the compressive one
 e_yieldcurve  = 1.2
 e_plasticpot  = 1.2
 revised_evp   = true
-arlx          = 2000.0
-brlx          = 2000.0
-ndte          = 240
+arlx          = 4000.0
+brlx          = 4000.0
+ndte          = 480
 
 [ocean.ice_ridge]
 kstrength = 0            # Hibler (1979): P = Pstar h exp(-Cstar (1 - a))
@@ -292,6 +301,11 @@ berg_block  = 0.25       # set it to what `--target-cells 580` prints
 # Holding force instead of the mask: berg_method = "force", berg_k = 1.0
 # Observed maps instead of the icebergs (tools/ice_fastmap_to_model.f90):
 #   map_file = "INPUT/fast_frac_om4_025.nc", map_var = "fast_frac", map_threshold = 0.5
+#   The axis of the file counts from [time] start_date and the run stops outside it.
+#   The satellite maps start in 2000, so either move start_date and the atmosphere
+#   into their years, or repeat one year of maps:
+#   map_time_mode = "cyclic", map_cycle_period = 3.1536e7
+#   (convert that year with --start-date set to its 1 January).
 indicator   = true
 
 [ocean.diag]
