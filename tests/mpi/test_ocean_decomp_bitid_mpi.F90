@@ -300,7 +300,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_led", "cice_ice_island_led", "cice_ice_r1_led", &
                                                  "cice_ice_fold", "cice_ice_fold_edge", "cice_ice_bulk_fold", &
                                                  "cice_ice_fold_led", "cice_ice_frzsus", "cice_ice_fold_frz", &
-                                              "cavity_zfixed", "cavity_sigma", &
+                                                 "cavity_zfixed", "cavity_sigma", &
                                                  "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", &
                                                  "cavity_periodic", "cavity_combo", "wetdry_shoal", &
                                                  "wetdry_periodic", "wetdry_file", "chapman_obc", "obc_epbl", &

@@ -1162,32 +1162,39 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
    end function cold_nml
 
    subroutine test_frazil_freezeup(error)
+      !! From open supercooled water to ice, all ledgers closed: a column stepped every step, and a windy
+      !! channel over a seamount with tracers stepped every second step.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: engine
       type(config_t) :: cfg
       type(closure_t) :: cl
       real(wp) :: t, in_suspension
       logical :: ok
+      integer :: ratio
 
-      call make_engine(engine, cfg, cold_nml("column", .true.), ok)
-      call check(error, ok, "engine setup failed")
-      if (allocated(error)) return
-      t = 0.0_wp
-      call run_closed(engine, cfg, t, 144, ok, cl, 150.0_wp, 1)
-      call check(error, ok, "144 steps ran")
-      if (.not. allocated(error)) call report_closure("frazil (water salt heat | ocean heat salt)", cl)
-      associate (c => engine%state%multilayer%tracers(engine%state%ice_frazil%idx)%c)
-         !$acc update self(c)
-         in_suspension = maxval(c)
-      end associate
-      if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit")
-      if (.not. allocated(error)) call check(error, in_suspension > 1.0e-9_wp, "crystals are in suspension at the end")
-      if (.not. allocated(error)) call check(error, cl%vice_last > cl%vice_first, "surfaced crystals made ice")
-      if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp .and. cl%salt < 1.0e-9_wp, "ice water and salt close")
-      if (.not. allocated(error)) call check(error, cl%heat < 1.0e-5_wp, "ice heat closes")
-      if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-6_wp, "ocean heat closes")
-      if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt closes")
-      call finish_engine(engine)
+      do ratio = 1, 2
+         if (ratio == 1) call make_engine(engine, cfg, cold_nml("column", .true.), ok)
+         if (ratio == 2) call make_engine(engine, cfg, cold_nml("channel", .true.), ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call run_closed(engine, cfg, t, 144, ok, cl, merge(150.0_wp, 180.0_wp, ratio == 1), ratio)
+         call check(error, ok, "144 steps ran")
+         if (.not. allocated(error)) call report_closure("frazil (water salt heat | ocean heat salt)", cl)
+         associate (c => engine%state%multilayer%tracers(engine%state%ice_frazil%idx)%c)
+            !$acc update self(c)
+            in_suspension = maxval(c)
+         end associate
+         if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit")
+         if (.not. allocated(error)) call check(error, in_suspension > 1.0e-9_wp, "crystals are in suspension at the end")
+         if (.not. allocated(error)) call check(error, cl%vice_last > cl%vice_first, "surfaced crystals made ice")
+         if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp .and. cl%salt < 1.0e-9_wp, "ice water and salt close")
+         if (.not. allocated(error)) call check(error, cl%heat < 1.0e-5_wp, "ice heat closes")
+         if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-6_wp, "ocean heat closes")
+         if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt closes")
+         call finish_engine(engine)
+         if (allocated(error)) return
+      end do
    end subroutine test_frazil_freezeup
 
    subroutine test_frazil_refusals(error)
@@ -1196,16 +1203,32 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
-      character(len=32), parameter :: line(8) = [character(len=32) :: "", "radius = 0.0", "radius = 4.0e-3", &
-                                                 "aspect_ratio = 1.0", "nusselt = 0.0", "growth_factor = 0.0", &
-                                                 "rise_velocity = -0.5", "seed = 0.0"]
-      character(len=16), parameter :: key(8) = [character(len=16) :: "", "radius must", "radius must", "aspect_ratio", &
-                                                "nusselt", "growth_factor", "rise_velocity", "seed must"]
-      character(len=16), parameter :: key2(4) = [character(len=16) :: "cavity_dyn", "frazil_column", "update_ocn_f", &
-                                                 "scheme='cice'"]
+      character(len=32) :: line(9), key(9), key2(4)
       integer :: k, n, ierr
 
       call ensure_comm()
+      line(1) = ""
+      key(1) = ""
+      line(2) = "radius = 5.0e-6"
+      key(2) = "radius must"
+      line(3) = "radius = 0.0"
+      key(3) = "radius must"
+      line(4) = "radius = 4.0e-3"
+      key(4) = "radius must"
+      line(5) = "aspect_ratio = 1.0"
+      key(5) = "aspect_ratio"
+      line(6) = "nusselt = 0.0"
+      key(6) = "nusselt"
+      line(7) = "growth_factor = 0.0"
+      key(7) = "growth_factor"
+      line(8) = "rise_velocity = -0.5"
+      key(8) = "rise_velocity"
+      line(9) = "seed = 0.0"
+      key(9) = "seed must"
+      key2(1) = "cavity_dyn"
+      key2(2) = "frazil_column"
+      key2(3) = "update_ocn_f"
+      key2(4) = "scheme='cice'"
       do k = 1, size(line)
          nml = cold_nml("column", .false.)//"[ocean.ice_frazil]"//NL//"enable = true"//NL//trim(line(k))//NL
          call read_config_from_toml_string(nml, cfg, ierr=ierr)
@@ -1249,6 +1272,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       type(ocean_engine_t), target :: a, b
       type(config_t) :: cfg_a, cfg_b
       real(wp) :: t
+      real(wp), allocatable :: t_a(:, :, :)
       integer :: arm, step, ierr
       logical :: ok
 
@@ -1259,7 +1283,12 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
          t = 0.0_wp
          call advance(a, cfg_a, t, 3, ok)
          call ocean_state_restart_write(a%state, a%grid, a%decomp, FN, t, 3, ierr=ierr)
+         ! the restart write has brought the host copies up to date
+         if (arm == 2) call check(error, maxval(a%state%multilayer%tracers(a%state%ice_frazil%idx)%c) > 1.0e-9_wp, &
+                                  "the checkpoint holds crystals")
+         t_a = a%state%multilayer%tracers(a%state%multilayer%idx_temperature)%c
          call finish_engine(a)
+         if (allocated(error)) return
          call check(error, ok .and. ierr == OCEAN_STATUS_OK, "checkpoint written")
          if (allocated(error)) return
          call make_engine(b, cfg_b, cold_nml("column", arm == 1), ok, restart_file=FN, t0=t, step0=step)
@@ -1268,6 +1297,12 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
          if (arm == 1) then
             call check(error, maxval(abs(b%state%multilayer%tracers(b%state%ice_frazil%idx)%c)) <= 0.0_wp, &
                        "crystals start at zero")
+         else
+            call check(error, b%state%ice_frazil%idx == 0 .and. size(b%state%multilayer%tracers) == 2, "no crystal tracer")
+         end if
+         if (.not. allocated(error)) then
+            call check(error, maxval(abs(b%state%multilayer%tracers(b%state%multilayer%idx_temperature)%c - t_a)) <= 0.0_wp, &
+                       "both arms start from the same temperature")
          end if
          call advance(b, cfg_b, t, 3, ok)
          if (.not. allocated(error)) call check(error, ok, "and runs on")
