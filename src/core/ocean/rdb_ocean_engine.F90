@@ -102,6 +102,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_ice_fast_input, only: ice_fast_input_configure
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
                                      bulk_forcing_wants_sis2_wind
@@ -1039,7 +1040,15 @@ contains
       ! WOMBAT-lite dust iron: registers the dust-flux file in the reader (before enter_data); no-op without `dust_file`.
       call wombatlite_dust_configure(cfg, engine%state%data_input, engine%grid, engine%state%wombatlite, ierr=ierr)
       if (setup_failed(ierr)) return
+      ! Landfast ice: the iceberg field (before enter_data); no-op unless `[ocean.ice_fast] enable`.
+      call ice_fast_input_configure(cfg, engine%grid, engine%state%icec%fast, ierr=ierr)
+      if (setup_failed(ierr)) return
 #else
+      if (cfg%ocean%ice_fast%enable) then
+         call fail("engine_setup: [ocean.ice_fast] enable = true reads a file but this build has no NetCDF "// &
+                   "support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
       if (len_trim(cfg%ocean%wombatlite%co2_file) > 0) then
          call fail("engine_setup: [ocean.wombatlite] co2_file is set but this build has no NetCDF support "// &
                    "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -1979,7 +1988,7 @@ contains
       ring_poison_env = 0
       call ocean_state_enter_data(engine%state)
       ! CICE-port ice: the aggregates are not restart state; rebuild them on the device.
-      call ice_cice_post_enter(engine%state)
+      call ice_cice_post_enter(engine%state, engine%grid)
       call engine_ice_load_start(engine)
       engine%state%dyn%bt_halo = cfg%ocean%bt%bt_halo
       engine%state%dyn%bt_work%inhalo_stride = 0

@@ -807,6 +807,32 @@ contains
       call schema%add_group(gd)
    end subroutine register_ocean_ice_cice
 
+   module subroutine register_ocean_ice_fast(cfg, schema)
+      !! `[ocean.ice_fast]` (landfast ice): the stop mask of grounded icebergs. Ranges are checked by
+      !! `ice_config_check`, which names the reason.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+      character(len=:), pointer :: ps
+
+      g%name = "ocean_ice_fast"
+      g%doc = "Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only)."
+      pl => cfg%ocean%ice_fast%enable
+      call g%add(nml_logical("enable", pl, "Master switch: stop the ice on the four faces of every "// &
+                             "flagged cell (the ice stays, the ocean stays open)"))
+      ps => cfg%ocean%ice_fast%berg_file
+      call g%add(nml_string("berg_file", ps, "Model-grid NetCDF file of the grounded-iceberg field"))
+      ps => cfg%ocean%ice_fast%berg_var
+      call g%add(nml_string("berg_var", ps, "Variable of berg_file: summed iceberg width per unit cell "// &
+                            "area, (x, y, t), record 1", units="1/m"))
+      pr => cfg%ocean%ice_fast%berg_block
+      call g%add(nml_real("berg_block", pr, "Blocked fraction of the cell width, "// &
+                          "berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]"))
+      call schema%add_group(g)
+   end subroutine register_ocean_ice_fast
+
    module subroutine register_ocean_ice_ic(cfg, schema)
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
       !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs

@@ -58,7 +58,8 @@ program test_ocean_decomp_bitid_mpi
    use rdb_wombatlite_types, only: WL_NTRACER, WL_DIC
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step_result, ice_mr_test_skip, &
                                  ICE_SKIP_STRESS_HALO, ICE_SKIP_STATE_HALO, &
-                                 ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_IMPL_HALO
+                                 ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_IMPL_HALO, &
+                                 ICE_SKIP_FAST_HALO
    use rdb_ice_step_cice, only: ice_step_result_t, ICE_STEP_OK, ICE_STEP_FATAL, ICE_STEP_STAGE_FAILED, &
                                 ICE_STAGE_OCEAN_IMPORT
    use rdb_ice_transport_seam_comm, only: ice_err_combine_collective, ice_transport_seam_bind_reductions
@@ -124,6 +125,8 @@ program test_ocean_decomp_bitid_mpi
       !! The dust-iron climatology of the `wl_dust` case: 12 monthly records on the basin grid, strongly non-uniform.
    character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
       !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
+   character(len=*), parameter :: FAST_FILE = "bitid_fast.nc", FAST_FOLD = "bitid_fast_fold.nc"
+      !! Icebergs of the `cice_ice_fast` (basin) and `cice_ice_fold_fast` (tripolar cap) cases.
    character(len=*), parameter :: SSS_FOLD = "bitid_sss_fold.nc"
       !! The two-record SSS restoring target on the tripolar cap (`wl_full_fold` / `wl_ice_fw`).
    character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
@@ -269,7 +272,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(261) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(263) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -335,7 +338,9 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fwm_rigid", "cice_ice_fwm_rigid_fold", &
                                                  "cice_ice_fw_mass_bfold", "cice_ice_bulk_cz", &
                                                  "cice_ice_bulk_cz_fold", "cice_ice_bulk_cz_s", &
-                                                 "cice_ice_bulk_cz_s_fold", "sea_ice+w2", "sea_ice+w4", &
+                                                 "cice_ice_bulk_cz_s_fold", "cice_ice_fast", &
+                                                 "cice_ice_fold_fast", &
+                                                 "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
                                                  "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
@@ -415,6 +420,7 @@ program test_ocean_decomp_bitid_mpi
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
+          index(base, "cice_ice_fast") == 1 .or. index(base, "cice_ice_fold_fast") == 1 .or. &
           index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
           (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
@@ -3760,6 +3766,12 @@ contains
                            "enable_thermodynamics = true"//new_line("a")// &
                            "q_heat = -100.0"//new_line("a"))
       end if
+      if (index(lbl, "_fast") > 0) then
+         ! landfast ice: grounded icebergs in patches across and along the rank seams, on the wrap
+         ! column and on the fold row
+         nml = nml//"[ocean.ice_fast]"//NL//"enable = true"//NL
+         nml = nml//'berg_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
+      end if
       if (lbl == "cice_ice_fold_edge") then
          ! ice only poleward of 66 N on a column at the liquidus without cooling: the southern rows carry no ice, so
          ! on a 1x4 split a tile is ice free (an empty tile must stay empty and still take part in every exchange,
@@ -4632,6 +4644,13 @@ contains
       call push_field(s, "img:sw_ice", engine%state%surface_flux%sw_ice)
       call push_field(s, "img:tau_a_x", engine%state%ice%tau_a_x)
       call push_field(s, "img:tau_a_y", engine%state%ice%tau_a_y)
+      if (engine%state%icec%fast%is_init) then
+         ! landfast ice: the flag's ghosts stop the seam faces; the force on the solid earth is a diagnostic
+         !$acc update self(engine%state%icec%fast%fast_T, engine%state%icec%fast%groundE, engine%state%icec%fast%groundN)
+         call push_field(s, "img:fast_T", engine%state%icec%fast%fast_T)
+         call push_field(s, "fast_groundE", engine%state%icec%fast%groundE)
+         call push_field(s, "fast_groundN", engine%state%icec%fast%groundN)
+      end if
       if (engine%state%surface_flux%fw_mass) then
          ! real mass: the ice's water and weight arrive in the seam ghosts the mass step and the seam read
          !$acc update self(engine%state%surface_flux%seaice_melt, engine%state%surface_flux%fw_net)
@@ -4732,6 +4751,23 @@ contains
             n_fail = n_fail + 1
          end if
       end if
+      if (index(label, "_fast") > 0) then
+         ! the flag must sit under the run (and on the fold row), and the earth must have taken a force in both directions
+         amax = 0.0_wp
+         vmin = 0.0_wp
+         vmax = 0.0_wp
+         do e = 1, ref%n
+            if (trim(ref%f(e)%tag) == "img:fast_T") &
+               amax = maxval(ref%f(e)%a(ng + 1:ng + nxl, ng + merge(nyl, 1, index(label, "fold") > 0):ng + nyl, 1))
+            if (trim(ref%f(e)%tag) == "fast_groundE") vmin = maxval(abs(ref%f(e)%a))
+            if (trim(ref%f(e)%tag) == "fast_groundN") vmax = maxval(abs(ref%f(e)%a))
+         end do
+         if (.not. (vmin > 0.0_wp .and. vmax > 0.0_wp) .or. .not. amax > 0.5_wp) then
+            write (*, '(3a,3es10.2,a,i0)') "FAIL ", tag, ": landfast ice did not act (flag, force E, N): ", &
+               amax, vmin, vmax, " rank ", rank
+            n_fail = n_fail + 1
+         end if
+      end if
       if (ref%led_on) call check_ledger_nonvacuous(ref, tag, label == "cice_ice_island_led")
       if (label == "cice_ice" .and. .not. (ref%ridge_act > 0.0_wp)) then
          write (*, '(3a,i0)') "FAIL ", tag, ": ridging never acted (dardg1dt is zero all run), rank ", rank
@@ -4766,10 +4802,16 @@ contains
          skips = [ICE_SKIP_FOLD_SIGN, ICE_SKIP_FOLD_PAIR, ICE_SKIP_FOLD_FLUX, ICE_SKIP_STATE_HALO, ICE_SKIP_IMPL_HALO]
          nskip = 5
       end if
+      if (label == "cice_ice_fast") then
+         ! the ghosts of the landfast flag, read by the seam faces and corners
+         skips(1) = ICE_SKIP_FAST_HALO
+         nskip = 1
+      end if
       do is = 1, nskip + 1
          ! the last control of `cice_ice` repeats the stress skip under a y-only split (1 x nprocs)
          bit = skips(min(is, nskip))
          if (is > nskip) bit = merge(ICE_SKIP_FOLD_SIGN, ICE_SKIP_STRESS_HALO, label == "cice_ice_fold")
+         if (label == "cice_ice_fast") bit = ICE_SKIP_FAST_HALO
          ice_mr_test_skip = bit
          if (is > nskip) then
             call run_one(case_nml(label, scheme, 1, nprocs), nprocs, rank, dec, ok)
@@ -5985,7 +6027,7 @@ contains
       if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. label == "cice_ice_fold" .or. label == "cice_ice_fold_led" .or. &
           label == "cice_ice_bulk_fold" .or. label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
           label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
-          label == BULK_CDYN//"_fold" .or. label == "cice_ice_fwm_rigid_fold") then
+          label == BULK_CDYN//"_fold" .or. label == "cice_ice_fwm_rigid_fold" .or. index(label, "cice_ice_fold_fast") == 1) then
          ! the cap grid is 30 x 24
          seam_x = [16, 9, 17, 24]
          seam_y = [13, 7, 13, 19]
@@ -6239,7 +6281,7 @@ contains
          end if
          if (sum(glob) > 0) n_fail = n_fail + 1
       end do
-      if (nprocs >= 2 .and. trim(scheme) == trim(SCHEMES(1)) .and. (label == "cice_ice" .or. label == "cice_ice_fold")) &
+      if (nprocs >= 2 .and. trim(scheme) == trim(SCHEMES(1)) .and. (label == "cice_ice" .or. label == "cice_ice_fold" .or. label == "cice_ice_fast")) &
          call cice_negative_controls(ref, label, scheme)
       if (nprocs >= 2 .and. trim(scheme) == trim(SCHEMES(1)) .and. label == "cice_ice_led") &
          call cice_ledger_negative_control(ref, label, scheme)
@@ -7449,6 +7491,8 @@ contains
       call write_runoff_files()
       call write_dust_climatology(DUST_FILE, NX_G, NY_G)
       call write_dust_climatology(DUST_FOLD, 30, 24)
+      call write_fast_file(FAST_FILE, NX_G, NY_G, reshape([12, 15, 8, 11, 14, 14, 3, 4, 5, 6, 10, 10, 1, 1, 14, 14], [4, 4]))
+      call write_fast_file(FAST_FOLD, 30, 24, reshape([14, 17, 23, 24, 5, 6, 24, 24, 9, 11, 12, 13, 24, 26, 19, 21], [4, 4]))
       call write_sss_target(SSS_FOLD, 30, 24)
       call write_atm_file(ATM_WARM, ATM_WARM_LIST, 288.0_wp, 4.0e-3_wp, 72, 36)
       call write_atm_file(ATM_COLD, ATM_COLD_LIST, 255.0_wp, 6.0e-4_wp, 72, 36)
@@ -7491,6 +7535,31 @@ contains
       call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
       call nc_close(ncid)
    end subroutine write_sss_target
+
+   subroutine write_fast_file(path, nx, ny, box)
+      !! `path`: `berg_lambda(x, y, time)` on an nx x ny grid, icebergs that block half a 20 km cell in the cells
+      !! `box(:, b) = [i0, i1, j0, j1]`.
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: nx, ny, box(:, :)
+      real(wp), allocatable :: lam(:, :, :)
+      integer :: ncid, dx_, dy_, dt_, v1, v3, ierr, b
+
+      allocate (lam(nx, ny, 1), source=0.0_wp)
+      do b = 1, size(box, 2)
+         lam(box(1, b):box(2, b), box(3, b):box(4, b), 1) = 2.5e-5_wp
+      end do
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", nx, dx_)
+      call nc_def_dim(ncid, "y", ny, dy_)
+      call nc_def_dim(ncid, "time", 1, dt_)
+      call nc_def_var_3d(ncid, "berg_lambda", [dx_, dy_, dt_], v1)
+      call rdb_def_var_1d(ncid, "time", dt_, v3)
+      call nc_put_att(ncid, v3, "units", "seconds since 0001-01-01 00:00:00")
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, v1, lam)
+      call rdb_put_var_1d(ncid, v3, [0.0_wp])
+      call nc_close(ncid)
+   end subroutine write_fast_file
 
    subroutine write_dust_climatology(path, nx, ny)
       !! `path`: `SFe(x, y, time)` on an nx x ny model grid, 12 records stamped at mid-month of a 365-day year, each record 1.5 x the previous

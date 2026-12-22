@@ -1,0 +1,369 @@
+!! Landfast ice of the CICE-port scheme: the stop mask and its kernels (roundabout-original).
+module rdb_ice_fast
+   !! `[ocean.ice_fast]`: ice held in place inside the C-grid EVP. A flagged T cell stops the ice on its four faces;
+   !! its ice stays, grows and melts and the ocean stays open. Pack ice feels it through the internal stress, so ice
+   !! with tensile strength can arch between flagged cells (Konig Beatty and Holland 2010).
+   !!
+   !! **Stop.** `ice_fast_hold`, once per step after `ice_evp_c_prep`, zeroes both velocity levels of every owned face
+   !! next to a flagged cell and sets the spare bits `EVP_BIT_FE`/`EVP_BIT_FN`; the momentum kernel skips such a face.
+   !! The ice-face bits stay set: the ocean feels the drag of ice at rest and the open-water share of the wind.
+   !! **Transport.** `uvm_fast`, the wet-corner mask with the corners of flagged cells closed, replaces `uvm`: remap
+   !! corner velocities average the faces around, so a stopped face alone would still exchange ice.
+   !!
+   !! **Flag.** Static icebergs: `berg_lambda*sqrt(area) > berg_block`, `berg_lambda` [1/m] their summed width per unit
+   !! area. A function of the file, so not restart state.
+   !!
+   !! **Solid earth.** `ice_fast_ground`: force per unit area on icebergs and coast, the sum of the other terms on a
+   !! stopped face.
+   !! **Ghosts.** `fast_T` is exchanged, wrapped and folded as a centre scalar: both sides of a seam or fold agree.
+   !! **Lifecycle** (`mem:separate`). `init` allocates only what is on; `enter_data` maps it; the masks are built on
+   !! the device after that (`ice_fast_build_static`).
+   use, intrinsic :: iso_fortran_env, only: int8, int64
+   use rdb_constants, only: wp
+   use rdb_config, only: config_t
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_halo, only: halo_allreduce_sum_i8
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
+   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_evp_c_prep, only: ice_evp_c_work_t, ice_evp_c_const_t, EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, &
+                                 EVP_BIT_FN
+   use rdb_ice_evp_c, only: evp_div_x, evp_div_y
+   implicit none
+   private
+
+   public :: ice_fast_t, ice_fast_build_static, ice_fast_hold, ice_fast_ground
+
+   type :: ice_fast_t
+      !! The landfast slot (`ice_cice_run_t%fast`).
+      logical :: is_init = .false.
+         !! True between `init` and `destroy`; `.false.` unless `[ocean.ice_fast] enable`.
+      logical :: mapped = .false.
+         !! The arrays are on the device.
+      logical :: skip_halo = .false.
+         !! Test seam (`ice_mr_test_skip`, `rdb_ice_cice_hooks`): leave the ghosts of `fast_T` stale.
+      logical :: hold = .false.
+         !! Flagged cells stop the ice (the mask is in force).
+      integer :: nx = 0, ny = 0, nghost = 0, nx_phys = 0, ny_phys = 0
+         !! Ghosted extents, ghost width and owned extents of the T grid.
+      real(wp) :: berg_block = 0.25_wp
+         !! Blocked fraction of the cell width above which a cell is flagged.
+      integer(int64) :: n_flagged = 0_int64
+         !! Cells of the whole domain the iceberg list acts on (stopped cells).
+      real(wp), allocatable :: berg_lambda(:, :)
+         !! Summed grounded iceberg width per cell area [1/m]; owned cells from the file, ghosts exchanged.
+      real(wp), allocatable :: fast_T(:, :)
+         !! 1 where the cell is flagged, 0 elsewhere; valid on the whole ghosted extent.
+      real(wp), allocatable :: uvm_fast(:, :)
+         !! Wet-corner mask with the corners of flagged cells closed.
+      real(wp), allocatable :: groundE(:, :), groundN(:, :)
+         !! Force of the ice on the solid earth per unit area, x at E and y at N [N/m2], last step; the west
+         !! and south ghosts are valid.
+   contains
+      procedure, non_overridable :: init => fast_init
+      procedure, non_overridable :: enter_data => fast_enter_data
+      procedure, non_overridable :: exit_data => fast_exit_data
+      procedure, non_overridable :: destroy => fast_destroy
+      procedure, non_overridable :: bytes => fast_bytes
+   end type ice_fast_t
+
+contains
+
+   subroutine fast_init(this, grid, cfg)
+      !! Latch the knobs and allocate (host, once). A no-op unless `[ocean.ice_fast] enable`.
+      class(ice_fast_t), intent(inout) :: this
+      type(hgrid_t), intent(in) :: grid
+      type(config_t), intent(in) :: cfg
+      integer :: nx, ny
+
+      call this%destroy()
+      if (.not. cfg%ocean%ice_fast%enable) return
+      nx = grid%nx_total
+      ny = grid%ny_total
+      this%nx = nx
+      this%ny = ny
+      this%nghost = grid%nghost
+      this%nx_phys = grid%nx_phys
+      this%ny_phys = grid%ny_phys
+      this%berg_block = cfg%ocean%ice_fast%berg_block
+      this%hold = .true.
+      allocate (this%berg_lambda(nx, ny), source=0.0_wp)
+      allocate (this%fast_T(nx, ny), source=0.0_wp)
+      allocate (this%uvm_fast(nx, ny), source=0.0_wp)
+      allocate (this%groundE(nx, ny), this%groundN(nx, ny), source=0.0_wp)
+      this%is_init = .true.
+   end subroutine fast_init
+
+   subroutine fast_enter_data(this)
+      !! Map the component arrays (poly TBP delegating to a `type(...)` impl).
+      class(ice_fast_t), intent(inout) :: this
+      select type (this)
+      type is (ice_fast_t)
+         call fast_enter_data_impl(this)
+      class default
+         error stop "fast_enter_data: unmapped dynamic type"
+      end select
+   end subroutine fast_enter_data
+
+   subroutine fast_enter_data_impl(this)
+      !! Non-polymorphic body of `fast_enter_data`.
+      type(ice_fast_t), intent(inout) :: this
+      if (.not. this%is_init .or. this%mapped) return
+      !$acc enter data copyin(this%berg_lambda, this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      this%mapped = .true.
+   end subroutine fast_enter_data_impl
+
+   subroutine fast_exit_data(this)
+      !! Unmap the component arrays (poly TBP delegating to a `type(...)` impl).
+      class(ice_fast_t), intent(inout) :: this
+      select type (this)
+      type is (ice_fast_t)
+         call fast_exit_data_impl(this)
+      class default
+         error stop "fast_exit_data: unmapped dynamic type"
+      end select
+   end subroutine fast_exit_data
+
+   subroutine fast_exit_data_impl(this)
+      !! Non-polymorphic body of `fast_exit_data`.
+      type(ice_fast_t), intent(inout) :: this
+      if (.not. this%is_init .or. .not. this%mapped) return
+      !$acc exit data delete(this%berg_lambda, this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      this%mapped = .false.
+   end subroutine fast_exit_data_impl
+
+   subroutine fast_destroy(this)
+      !! Reverse of `init` (unmaps first).
+      class(ice_fast_t), intent(inout) :: this
+
+      if (this%mapped) call this%exit_data()
+      if (allocated(this%berg_lambda)) deallocate (this%berg_lambda)
+      if (allocated(this%fast_T)) deallocate (this%fast_T)
+      if (allocated(this%uvm_fast)) deallocate (this%uvm_fast)
+      if (allocated(this%groundE)) deallocate (this%groundE, this%groundN)
+      this%is_init = .false.
+      this%skip_halo = .false.
+      this%hold = .false.
+      this%n_flagged = 0_int64
+      this%nx = 0
+      this%ny = 0
+   end subroutine fast_destroy
+
+   pure function fast_bytes(this) result(nbytes)
+      !! Counted allocatable footprint.
+      class(ice_fast_t), intent(in) :: this
+      integer(int64) :: nbytes
+
+      nbytes = 0_int64
+      if (.not. this%is_init) return
+      nbytes = 0_int64 &
+               + arr_bytes(this%berg_lambda) &
+               + arr_bytes(this%fast_T) &
+               + arr_bytes(this%uvm_fast) &
+               + arr_bytes(this%groundE) &
+               + arr_bytes(this%groundN) &
+               + 0_int64
+   end function fast_bytes
+
+   ! ------------------------------------------------------------------
+   ! drivers (host shims over the flat kernels)
+   ! ------------------------------------------------------------------
+
+   subroutine ice_fast_build_static(fast, grid, bc, cm)
+      !! Flag the cells the icebergs block and close their corners. Once, after `enter_data` (device kernels;
+      !! collective: the ghost exchange and the global count).
+      type(ice_fast_t), intent(inout) :: fast
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      type(ice_cgrid_metrics_t), intent(in) :: cm
+      integer :: is, ie, js, je
+      integer(int64) :: nloc
+
+      if (.not. fast%is_init) return
+      is = fast%nghost + 1
+      ie = fast%nghost + fast%nx_phys
+      js = fast%nghost + 1
+      je = fast%nghost + fast%ny_phys
+      call fast_flag_bergs_impl(fast%nx, fast%ny, is, ie, js, je, fast%berg_block, fast%berg_lambda, &
+                                cm%tarea, cm%hm, fast%fast_T)
+      call ice_fast_refresh(fast, grid, bc, cm)
+      call fast_count_impl(fast%nx, fast%ny, is, ie, js, je, cm%hm, fast%fast_T, nloc)
+      call halo_allreduce_sum_i8(nloc, fast%n_flagged)
+   end subroutine ice_fast_build_static
+
+   subroutine ice_fast_refresh(fast, grid, bc, cm)
+      !! After a change of `fast_T` on the owned cells: its ghosts (exchange, wrap, fold as a scalar), then the
+      !! corner mask of the transport.
+      type(ice_fast_t), intent(inout) :: fast
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      type(ice_cgrid_metrics_t), intent(in) :: cm
+
+      if (.not. fast%skip_halo) call ocean_halo_exchange_centre_field(fast%fast_T, grid, bc)
+      call fast_corner_impl(fast%nx, fast%ny, cm%uvm, fast%fast_T, fast%uvm_fast)
+   end subroutine ice_fast_refresh
+
+   subroutine ice_fast_hold(fast, w, u, v)
+      !! Stop the owned faces of flagged cells for this step (see the module docstring). Call after `ice_evp_c_prep` and
+      !! before the face halo of `(u, v)`.
+      type(ice_fast_t), intent(inout) :: fast
+      type(ice_evp_c_work_t), intent(inout) :: w
+      real(wp), intent(inout) :: u(fast%nx + 1, fast%ny), v(fast%nx, fast%ny + 1)
+
+      if (.not. fast%hold) return
+      call fast_hold_impl(fast%nx, fast%ny, fast%nghost + 1, fast%nghost + fast%nx_phys, &
+                          fast%nghost + 1, fast%nghost + fast%ny_phys, fast%fast_T, u, v, w%uinit, w%vinit, &
+                          w%imask)
+   end subroutine ice_fast_hold
+
+   subroutine ice_fast_ground(fast, w, k, grid, bc, cm, u, v)
+      !! The force of the ice on the solid earth over the owned faces, after `ice_evp_c_finish`, and its west and
+      !! south ghosts. The exchange is fold-blind, as that of `wE`/`wN` in `ice_dyn_c_step`: the only reader is
+      !! the T average, which looks west and south.
+      type(ice_fast_t), intent(inout) :: fast
+      type(ice_evp_c_work_t), intent(in) :: w
+      type(ice_evp_c_const_t), intent(in) :: k
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      type(ice_cgrid_metrics_t), intent(in) :: cm
+      real(wp), intent(in) :: u(fast%nx + 1, fast%ny), v(fast%nx, fast%ny + 1)
+
+      if (.not. fast%is_init) return
+      call fast_ground_impl(fast%nx, fast%ny, fast%nghost + 1, fast%nghost + fast%nx_phys, &
+                            fast%nghost + 1, fast%nghost + fast%ny_phys, k%free_drift, k%rheo_amin, &
+                            cm%dxE, cm%dyE, cm%dxN, cm%dyN, cm%dxU, cm%dyU, cm%dxT, cm%dyT, cm%earear, cm%narear, &
+                            w%stresspT, w%stressmT, w%stress12U, w%imask, w%aiE, w%aiN, w%forcexE, w%forceyN, &
+                            w%strocnxE, w%strocnyN, w%fmE, w%fmN, w%vvelE, w%uvelN, fast%groundE, fast%groundN)
+      if (ocean_halo_is_decomposed()) then
+         call ocean_halo_centre(fast%groundE)
+         call ocean_halo_centre(fast%groundN)
+      else
+         call ocean_periodic_wrap_centre_2d(fast%groundE, fast%nx, fast%ny, grid%nx_phys, grid%ny_phys, &
+                                            fast%nghost, bc%periodic_x, bc%periodic_y)
+         call ocean_periodic_wrap_centre_2d(fast%groundN, fast%nx, fast%ny, grid%nx_phys, grid%ny_phys, &
+                                            fast%nghost, bc%periodic_x, bc%periodic_y)
+      end if
+   end subroutine ice_fast_ground
+
+   ! ------------------------------------------------------------------
+   ! kernels (explicit-shape, flat; every array device-present)
+   ! ------------------------------------------------------------------
+
+   pure subroutine fast_flag_bergs_impl(nx, ny, is, ie, js, je, block, lambda, tarea, hm, fast_T)
+      !! `fast_T = 1` on the owned wet cells whose blocked width fraction `lambda*sqrt(tarea)` exceeds `block`.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: block
+      real(wp), intent(in) :: lambda(nx, ny), tarea(nx, ny), hm(nx, ny)
+      real(wp), intent(inout) :: fast_T(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=js:je, i=is:ie)
+         if (hm(i, j) > 0.5_wp .and. lambda(i, j)*sqrt(tarea(i, j)) > block) then
+            fast_T(i, j) = 1.0_wp
+         else
+            fast_T(i, j) = 0.0_wp
+         end if
+      end do
+   end subroutine fast_flag_bergs_impl
+
+   pure subroutine fast_corner_impl(nx, ny, uvm, fast_T, uvm_fast)
+      !! `uvm_fast(i,j) = uvm(i,j)`, or 0 where one of the four T cells around corner `U(i,j)` (`i:i+1, j:j+1`)
+      !! is flagged. The last row and column read their own cells only; no transport corner reaches them.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: uvm(nx, ny), fast_T(nx, ny)
+      real(wp), intent(inout) :: uvm_fast(nx, ny)
+      integer :: i, j, ip, jp
+
+      do concurrent(j=1:ny, i=1:nx) local(ip, jp)
+         ip = min(i + 1, nx)
+         jp = min(j + 1, ny)
+         if (max(fast_T(i, j), fast_T(ip, j), fast_T(i, jp), fast_T(ip, jp)) > 0.5_wp) then
+            uvm_fast(i, j) = 0.0_wp
+         else
+            uvm_fast(i, j) = uvm(i, j)
+         end if
+      end do
+   end subroutine fast_corner_impl
+
+   pure subroutine fast_hold_impl(nx, ny, is, ie, js, je, fast_T, u, v, uinit, vinit, imask)
+      !! Zero `u, uinit` at `E(i,j)` and `v, vinit` at `N(i,j)` where either T cell of the face is flagged, and
+      !! set the stop bits. A face without ice is already 0, so the verdict does not test for ice.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: fast_T(nx, ny)
+      real(wp), intent(inout) :: u(nx + 1, ny), v(nx, ny + 1), uinit(nx, ny), vinit(nx, ny)
+      integer(int8), intent(inout) :: imask(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=js:je, i=is:ie)
+         if (max(fast_T(i, j), fast_T(i + 1, j)) > 0.5_wp) then
+            u(i + 1, j) = 0.0_wp
+            uinit(i, j) = 0.0_wp
+            imask(i, j) = ior(imask(i, j), EVP_BIT_FE)
+         end if
+         if (max(fast_T(i, j), fast_T(i, j + 1)) > 0.5_wp) then
+            v(i, j + 1) = 0.0_wp
+            vinit(i, j) = 0.0_wp
+            imask(i, j) = ior(imask(i, j), EVP_BIT_FN)
+         end if
+      end do
+   end subroutine fast_hold_impl
+
+   subroutine fast_count_impl(nx, ny, is, ie, js, je, hm, f, n)
+      !! Number of owned wet cells of this rank where `f > 0`.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: hm(nx, ny), f(nx, ny)
+      integer(int64), intent(out) :: n
+      integer :: i, j
+
+      n = 0_int64
+      do concurrent(j=js:je, i=is:ie) reduce(+:n)
+         if (hm(i, j) > 0.5_wp .and. f(i, j) > 0.0_wp) n = n + 1_int64
+      end do
+   end subroutine fast_count_impl
+
+   pure subroutine fast_ground_impl(nx, ny, is, ie, js, je, free_drift, rheo_amin, dxE, dyE, dxN, dyN, dxU, dyU, dxT, &
+                                    dyT, earear, narear, stresspT, stressmT, stress12U, imask, aiE, aiN, forcexE, &
+                                    forceyN, strocnxE, strocnyN, fmE, fmN, vvelE, uvelN, groundE, groundN)
+      !! The whole force on the ice at the owned STOPPED faces that carry ice, which the solid earth takes: stress
+      !! divergence (the expression of the momentum kernel), wind and tilt, ocean drag, and the Coriolis force of
+      !! the tangential velocity. 0 at every other face.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      logical, intent(in) :: free_drift
+      real(wp), intent(in) :: rheo_amin
+      real(wp), intent(in) :: dxE(nx, ny), dyE(nx, ny), dxN(nx, ny), dyN(nx, ny), dxU(nx, ny), dyU(nx, ny)
+      real(wp), intent(in) :: dxT(nx, ny), dyT(nx, ny), earear(nx, ny), narear(nx, ny)
+      real(wp), intent(in) :: stresspT(nx, ny), stressmT(nx, ny), stress12U(nx + 1, ny + 1)
+      integer(int8), intent(in) :: imask(nx, ny)
+      real(wp), intent(in) :: aiE(nx, ny), aiN(nx, ny), forcexE(nx, ny), forceyN(nx, ny)
+      real(wp), intent(in) :: strocnxE(nx, ny), strocnyN(nx, ny), fmE(nx, ny), fmN(nx, ny)
+      real(wp), intent(in) :: vvelE(nx, ny), uvelN(nx, ny)
+      real(wp), intent(inout) :: groundE(nx, ny), groundN(nx, ny)
+      integer :: i, j
+      real(wp) :: rheo
+
+      do concurrent(j=js:je, i=is:ie) local(rheo)
+         groundE(i, j) = 0.0_wp
+         groundN(i, j) = 0.0_wp
+         if (iand(imask(i, j), EVP_BIT_E) /= 0_int8 .and. iand(imask(i, j), EVP_BIT_FE) /= 0_int8) then
+            rheo = 1.0_wp
+            if (free_drift .and. .not. (aiE(i, j) > rheo_amin)) rheo = 0.0_wp
+            groundE(i, j) = evp_div_x(dxE(i, j), dyE(i, j), dyT(i + 1, j), dyT(i, j), dxU(i, j), dxU(i, j - 1), &
+                                      stresspT(i + 1, j), stresspT(i, j), stressmT(i + 1, j), stressmT(i, j), &
+                                      stress12U(i + 1, j + 1), stress12U(i + 1, j), earear(i, j), rheo) &
+                            + forcexE(i, j) + strocnxE(i, j) + fmE(i, j)*vvelE(i, j)
+         end if
+         if (iand(imask(i, j), EVP_BIT_N) /= 0_int8 .and. iand(imask(i, j), EVP_BIT_FN) /= 0_int8) then
+            rheo = 1.0_wp
+            if (free_drift .and. .not. (aiN(i, j) > rheo_amin)) rheo = 0.0_wp
+            groundN(i, j) = evp_div_y(dxN(i, j), dyN(i, j), dxT(i, j + 1), dxT(i, j), dyU(i, j), dyU(i - 1, j), &
+                                      stresspT(i, j + 1), stresspT(i, j), stressmT(i, j + 1), stressmT(i, j), &
+                                      stress12U(i + 1, j + 1), stress12U(i, j + 1), narear(i, j), rheo) &
+                            + forceyN(i, j) + strocnyN(i, j) - fmN(i, j)*uvelN(i, j)
+         end if
+      end do
+   end subroutine fast_ground_impl
+
+end module rdb_ice_fast

@@ -441,6 +441,20 @@ contains
                       "or 'sum' (Kreyscher et al. 2000)")
       end select
 
+      ! ---- landfast ice ----
+      if (cfg%ocean%ice_fast%enable) then
+         if (.not. ice_scheme_is_cice(cfg)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs [ocean.ice] scheme='cice' (the stop flag "// &
+                         "lives in the CICE C-grid EVP; the SIS2 ice has no landfast ice)")
+         end if
+         if (len_trim(cfg%ocean%ice_fast%berg_file) == 0) then
+            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs berg_file (nothing would stop the ice)")
+         end if
+         if (.not. (cfg%ocean%ice_fast%berg_block > 0.0_wp .and. cfg%ocean%ice_fast%berg_block <= 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] berg_block must be in (0, 1] (a fraction of the cell width)")
+         end if
+      end if
+
       ! ---- horizontal transport ----
       select case (trim(adjustl(cfg%ocean%ice_dyn%advection)))
       case ("upwind", "remap")

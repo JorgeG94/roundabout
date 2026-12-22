@@ -36,6 +36,7 @@ module rdb_ice_dyn_c
                                  ice_evp_c_face_fraction
    use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
+   use rdb_ice_fast, only: ice_fast_t, ice_fast_hold, ice_fast_ground
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
@@ -106,7 +107,8 @@ contains
       call cm%init(grid, metrics, bc, ierr)
    end subroutine ice_dyn_c_metrics_build
 
-   subroutine ice_dyn_c_step(grid, metrics, f_corner, b, cm, ice, ms, bc, dt, err_summary, cat, p_surf, inv_rho0_g, eta_shift)
+   subroutine ice_dyn_c_step(grid, metrics, f_corner, b, cm, ice, ms, bc, dt, err_summary, cat, p_surf, inv_rho0_g, eta_shift, &
+                             fast)
       !! One outer dynamics step (see the module note).  Aborts on a fatal
       !! error bit.
       type(hgrid_t), intent(in) :: grid
@@ -142,9 +144,13 @@ contains
          !! `scheme = "cice"` hand-over (absent = SIS2-derived state): category areas and volumes for the
          !! strength, the start-of-step concentration, and whether the face wind stress was already filled by
          !! `ice_atm_stress_to_faces` (then it is not rebuilt from `ice%tau_a_x/y`).
+      type(ice_fast_t), intent(inout), optional :: fast
+         !! `[ocean.ice_fast]`: the landfast slot, which stops the ice at the faces of its flagged cells.
+         !! Absent, or present and uninitialised (the option off): no kernel of it runs.
 
       type(ice_evp_c_const_t) :: k
       type(ice_err_summary_t) :: summ
+      logical :: do_fast
       integer :: nx, ny, nz, ng, is, ie, js, je, ksub
       integer :: gi0, gj0, gnx, gny
       integer(int64) :: n_fatal_loc, n_fatal_glob
@@ -216,6 +222,9 @@ contains
                              ice%dync%ss_tltyN, ice%dync%uocnE, ice%dync%vocnN, ice%u_ice, ice%v_ice, &
                              ice%dync%ice_err)
       end if
+      do_fast = .false.
+      if (present(fast)) do_fast = fast%is_init
+      if (do_fast) call ice_fast_hold(fast, ice%dync%w, ice%u_ice, ice%v_ice)
       call ice_halo_faces(grid, bc, ice%u_ice, ice%v_ice)
       call ice_evp_c_copy_faces(nx, ny, ice%u_ice, ice%v_ice, ice%dync%w%u2, ice%dync%w%v2)
       call profiler_start("ice_evp_loop")
@@ -260,6 +269,7 @@ contains
                             cm%dyE, cm%dxT, cm%dyT, cm%uarea, &
                             cm%tarear, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
                             ice%dync%vocnN, ice%dync%ice_err)
+      if (do_fast) call ice_fast_ground(fast, ice%dync%w, k, grid, bc, cm, ice%u_ice, ice%v_ice)
 
       if (ice%dync%implicit_ocean_drag) then
          ! The implicit ice-ocean drag the NEXT ocean friction solve reads: rate and reference velocity on the faces,
