@@ -5513,7 +5513,8 @@ contains
                  index(label, "cice_ice") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
                  label == "cavity_mass_comp" .or. label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
-                 label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
+                 label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. &
+                 is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
                  label == "bthx_tripsea_w4" .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
