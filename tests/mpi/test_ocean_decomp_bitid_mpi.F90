@@ -268,7 +268,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(256) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(258) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -295,7 +295,8 @@ program test_ocean_decomp_bitid_mpi
                                               "cice_ice_upwind", "cice_ice_pp", "cice_ice_r1", "cice_ice_epbl", "cice_ice_frazil", &
                                                  "cice_ice_led", "cice_ice_island_led", "cice_ice_r1_led", &
                                                  "cice_ice_fold", "cice_ice_fold_edge", "cice_ice_bulk_fold", &
-                                                 "cice_ice_fold_led", "cavity_zfixed", "cavity_sigma", &
+                                                 "cice_ice_fold_led", "cice_ice_frzsus", "cice_ice_fold_frz", &
+                                                 "cavity_zfixed", "cavity_sigma", &
                                                  "cavity_sigma_ratio2", "cavity_gall", "cavity_melt_only", &
                                                  "cavity_periodic", "cavity_combo", "wetdry_shoal", &
                                                  "wetdry_periodic", "wetdry_file", "chapman_obc", "obc_epbl", &
@@ -3498,7 +3499,7 @@ contains
                 "max_depth = 1000.0"//NL// &
                 "slope_scale = 0.15"//NL
       end if
-      if (lbl == "cice_ice_frazil") then
+      if (lbl == "cice_ice_frazil" .or. lbl == "cice_ice_frzsus") then
          ! Supercooled, shallow, weakly stratified water (below): frazil fires in every column, next to
          ! every seam, and the viscous-BBL build (`bbl_thick` from the BBL density jump, read from both
          ! cells of a face) reaches the frazil-warmed surface layer.  Frazil writes T on PHYSICAL cells
@@ -3604,7 +3605,13 @@ contains
                            'tilt_ssh = "snapshot"'//NL)
       end if
       if (lbl == "cice_ice_r1") call replace_once(nml, "dt_therm_ratio = 2", "dt_therm_ratio = 1")
-      if (lbl == "cice_ice_frazil") then
+      if (lbl == "cice_ice_frzsus" .or. lbl == "cice_ice_fold_frz") then
+         ! suspended frazil: the crystals are a tracer with physical-cell kernels of its own
+         nml = nml//"[ocean.ice_frazil]"//NL//"enable = true"//NL//"radius = 2.0e-4"//NL
+         ! the cap is 1000 m deep: only the surface freezing point leaves its bed supercooled
+         if (lbl == "cice_ice_fold_frz") nml = nml//"pressure_dependent = false"//NL
+      end if
+      if (lbl == "cice_ice_frazil" .or. lbl == "cice_ice_frzsus" .or. lbl == "cice_ice_fold_frz") then
          ! below the freezing point (about -1.86 degC at S = 34) everywhere, colder at the bed (stable)
          call replace_once(nml, "initial_temperature = -1.83", "initial_temperature = -1.90")
          call replace_once(nml, "T_init_surface = -1.82", "T_init_surface = -1.90")
@@ -3618,6 +3625,12 @@ contains
          ! (`bbl_thick` saturates at the full-column value), so the stale ghost was invisible.
          nml = nml//"[ocean.bdrag]"//NL//'form = "quadratic"'//NL//"cd = 3.0e-3"//NL// &
                "hbbl = 10.0"//NL//"bg_vel = 0.1"//NL//"[ocean.eos]"//NL//'eos = "wright"'//NL
+         if (lbl == "cice_ice_fold_frz") then
+            ! 1000 m of water: 0.04 K would freeze 0.5 m of ice and close every lead
+            call replace_once(nml, "initial_temperature = -1.90", "initial_temperature = -1.867")
+            call replace_once(nml, "T_init_surface = -1.90", "T_init_surface = -1.866")
+            call replace_once(nml, "T_init_bottom = -1.905", "T_init_bottom = -1.868")
+         end if
       end if
       if (lbl == "cice_ice_epbl") then
          ! EPBL instead of KPP (its boundary-layer reads the same surface-flux ghosts)
@@ -4603,6 +4616,13 @@ contains
       call push_field(s, "img:sw_ice", engine%state%surface_flux%sw_ice)
       call push_field(s, "img:tau_a_x", engine%state%ice%tau_a_x)
       call push_field(s, "img:tau_a_y", engine%state%ice%tau_a_y)
+      if (engine%state%ice_frazil%idx > 0) then
+         associate (c => engine%state%multilayer%tracers(engine%state%ice_frazil%idx)%c)
+            !$acc update self(c)
+            call push_field(s, "img:frazil_bed", c(:, :, 1))
+            call push_field(s, "img:frazil_top", c(:, :, size(c, 3)))
+         end associate
+      end if
       if (engine%state%surface_flux%fw_mass) then
          ! real mass: the ice's water and weight arrive in the seam ghosts the mass step and the seam read
          !$acc update self(engine%state%surface_flux%seaice_melt, engine%state%surface_flux%fw_net)
@@ -4679,6 +4699,16 @@ contains
          write (*, '(3a,4es10.2,2es12.4,a,i0)') "FAIL ", tag, ": ice state is uniform or empty (a, v range; totals): ", &
             amin, amax, vmin, vmax, ref%ice_tot(2:3), " rank ", rank
          n_fail = n_fail + 1
+      end if
+      if (label == "cice_ice_frzsus" .or. label == "cice_ice_fold_frz") then
+         amax = 0.0_wp
+         do e = 1, ref%n
+            if (trim(ref%f(e)%tag) == "ice_frazil_conc") amax = maxval(ref%f(e)%a(:, :, 1))
+         end do
+         if (.not. (amax > 1.0e-9_wp)) then
+            write (*, '(3a,es12.4,a,i0)') "FAIL ", tag, ": no crystals in suspension at the bed: ", amax, " rank ", rank
+            n_fail = n_fail + 1
+         end if
       end if
       if (label == "cice_ice_bulk_sw") then
          amax = 0.0_wp
@@ -5953,6 +5983,7 @@ contains
       seam_x = [14, 8, 15, 21]
       seam_y = [10, 6, 11, 15]
       if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. label == "cice_ice_fold" .or. label == "cice_ice_fold_led" .or. &
+          label == "cice_ice_fold_frz" .or. &
           label == "cice_ice_bulk_fold" .or. label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
           label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
           label == "cice_ice_fwm_rigid_fold") then

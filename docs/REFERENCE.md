@@ -973,6 +973,13 @@ to round-off. Definitions and signs in the docstring of
 `uvel`/`vvel` are the cell-centre drift velocities under the CICE names
 (CICE's own `uvel`/`vvel` sit on the U/V points).
 
+**Suspended frazil diagnostics** (canonical set, default on when
+`[ocean.ice_frazil] enable`): `frazil_conc` (kg of crystals per kg of sea
+water), `supercooling` (K, freezing point minus temperature at the pressure the
+scheme uses, positive = supercooled), `frazil_inv` (kg m⁻², suspended ice of the
+column) and `frazil_rise` (kg m⁻² s⁻¹, crystal mass surfacing into the ice model
+over the last outer step). The CICE rate `frazil` is the ice that mass became.
+
 **Sea-surface temperature and salinity** (opt in through `diags`): `SST`
 (degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live
 layer at or below the column top (`rdb_vl_first_live` from `k_top`, the layer
