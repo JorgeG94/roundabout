@@ -821,6 +821,16 @@ contains
       pr => cfg%ocean%ice_fast%berg_block
       call g%add(nml_real("berg_block", pr, "Blocked fraction of the cell width, "// &
                           "berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]"))
+      ps => cfg%ocean%ice_fast%berg_method
+      call g%add(nml_enum("berg_method", ps, "Icebergs: mask = flagged cells stop the ice, force = every "// &
+                          "face resists with berg_k*P*berg_lambda", &
+                          allowed=[character(len=8) :: "mask", "force"]))
+      pr => cfg%ocean%ice_fast%berg_k
+      call g%add(nml_real("berg_k", pr, "berg_method='force': holding force per iceberg width in units of "// &
+                          "the ice strength P; must be > 0"))
+      pr => cfg%ocean%ice_fast%berg_u0
+      call g%add(nml_real("berg_u0", pr, "berg_method='force': regularisation speed of the holding force; "// &
+                          "must be > 0", units="m/s"))
       ps => cfg%ocean%ice_fast%map_file
       call g%add(nml_string("map_file", ps, "Model-grid NetCDF file of observed landfast ice; "// &
                             "when given the icebergs are off"))

@@ -4617,6 +4617,31 @@ class OceanIceFast(Group):
         default=0.25,
     )
 
+    berg_method = Enum(
+        'berg_method',
+        doc='Icebergs: mask = flagged cells stop the ice, force = every face resists with berg_k*P*berg_lambda',
+        units='',
+        required=False,
+        default='mask',
+        allowed=('mask', 'force'),
+    )
+
+    berg_k = Real(
+        'berg_k',
+        doc="berg_method='force': holding force per iceberg width in units of the ice strength P; must be > 0",
+        units='',
+        required=False,
+        default=1.0,
+    )
+
+    berg_u0 = Real(
+        'berg_u0',
+        doc="berg_method='force': regularisation speed of the holding force; must be > 0",
+        units='m/s',
+        required=False,
+        default=5e-05,
+    )
+
     map_file = Str(
         'map_file',
         doc='Model-grid NetCDF file of observed landfast ice; when given the icebergs are off',
@@ -9123,4 +9148,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 70
-N_KNOBS = 998
+N_KNOBS = 1001

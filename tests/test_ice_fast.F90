@@ -11,6 +11,8 @@
 !!   * `no_leak_*`             a stopped cell beside moving ice keeps its volume; the plain corner mask leaks.
 !!   * `tensile_length`        a sheet pulled off a stopped column holds up to the length its tensile strength gives.
 !!   * `arch`                  ice held by two islands stands a wind that grows with `Ktens`, shrinks with `e`.
+!!   * `holding_force`         ice holds below the holding force and breaks out above it, along x and along y.
+!!   * `resolution_channel`    one iceberg list on four grids: the holding force gives one drift, the mask does not.
 !!   * `observed_map`          a map that changes in time flags and releases cells; the icebergs are ignored.
 !!   * `map_values`            bad values are counted on wet cells; a file of one record needs the static mode.
 !!   * `indicator`             day rule, window and polynya production on synthetic days; a history of a longer window.
@@ -84,13 +86,16 @@ contains
                   new_unittest("no_leak_upwind", test_no_leak_upwind), &
                   new_unittest("tensile_length", test_tensile), &
                   new_unittest("arch", test_arch), &
+                  new_unittest("holding_force", test_force), &
+                  new_unittest("resolution_channel", test_resolution), &
                   new_unittest("observed_map", test_map), &
                   new_unittest("map_values", test_map_values), &
                   new_unittest("indicator", test_indicator), &
                   new_unittest("indicator_engine", test_indicator_engine), &
                   new_unittest("diagnostics", test_diagnostics), &
                   new_unittest("restart_mask", test_restart_mask), &
-                  new_unittest("restart_map", test_restart_map) &
+                  new_unittest("restart_map", test_restart_map), &
+                  new_unittest("restart_force", test_restart_force) &
                   ]
    end subroutine collect_ice_fast_tests
 
@@ -403,7 +408,7 @@ contains
       type(config_t) :: cfg
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
       integer :: k, n
-      character(len=96) :: bad(13), why(13)
+      character(len=96) :: bad(16), why(16)
 
       bad(1) = ON
       why(1) = "needs berg_file or map_file"
@@ -411,26 +416,32 @@ contains
       why(2) = "berg_block must be"
       bad(3) = ON//BERG//"berg_block = 1.5"//NL
       why(3) = "berg_block must be"
-      bad(4) = ON//MAPF//"map_threshold = 0.0"//NL
-      why(4) = "map_threshold must be"
-      bad(5) = ON//MAPF//'map_time_mode = "cyclic"'//NL
-      why(5) = "needs map_cycle_period > 0"
-      bad(6) = IND//"indicator_speed_max = 0.0"//NL
-      why(6) = "indicator_speed_max"
-      bad(7) = IND//"indicator_aice_min = 1.0"//NL
-      why(7) = "indicator_aice_min"
-      bad(8) = IND//"indicator_window = 25"//NL
-      why(8) = "indicator_window"
-      bad(9) = IND//"indicator_days = 12"//NL
-      why(9) = "indicator_days"
-      bad(10) = IND//"polynya_aice_max = 0.0"//NL
-      why(10) = "polynya_aice_max"
-      bad(11) = ON//BERG
-      why(11) = ""
-      bad(12) = ON//MAPF//IND
-      why(12) = ""
-      bad(13) = IND
+      bad(4) = ON//BERG//'berg_method = "force"'//NL//"berg_k = 0.0"//NL
+      why(4) = "berg_k and berg_u0"
+      bad(5) = ON//BERG//'berg_method = "force"'//NL//"berg_u0 = 0.0"//NL
+      why(5) = "berg_k and berg_u0"
+      bad(6) = ON//MAPF//"map_threshold = 0.0"//NL
+      why(6) = "map_threshold must be"
+      bad(7) = ON//MAPF//'map_time_mode = "cyclic"'//NL
+      why(7) = "needs map_cycle_period > 0"
+      bad(8) = IND//"indicator_speed_max = 0.0"//NL
+      why(8) = "indicator_speed_max"
+      bad(9) = IND//"indicator_aice_min = 1.0"//NL
+      why(9) = "indicator_aice_min"
+      bad(10) = IND//"indicator_window = 25"//NL
+      why(10) = "indicator_window"
+      bad(11) = IND//"indicator_days = 12"//NL
+      why(11) = "indicator_days"
+      bad(12) = IND//"polynya_aice_max = 0.0"//NL
+      why(12) = "polynya_aice_max"
+      bad(13) = ON//BERG
       why(13) = ""
+      bad(14) = ON//MAPF//IND
+      why(14) = ""
+      bad(15) = IND
+      why(15) = ""
+      bad(16) = ON//MAPF//'berg_method = "force"'//NL
+      why(16) = "cannot act under map_file"
       do k = 1, size(bad)
          c%fast = trim(bad(k))
          call expect_refusal(error, c, trim(why(k)))
@@ -904,6 +915,137 @@ contains
    end subroutine test_arch
 
    ! ------------------------------------------------------------------
+   ! holding force
+   ! ------------------------------------------------------------------
+
+   subroutine test_force(error)
+      !! Uniform icebergs under uniform ice: `T_hold = berg_k P lambda`. Wind at half of it leaves the ice landfast
+      !! with the earth taking the wind; wind at twice it breaks the ice out with the earth taking `T_hold`.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp) :: thold, tau, u, g, bal
+      integer :: k, i
+      logical :: ok
+
+      c%nx = 8
+      c%ny = 8
+      c%px = .true.
+      c%py = .true.
+      c%conc = 1.0_wp
+      c%f0 = 0.0_wp
+      c%ndte = 240
+      call write_berg_patch(c, 1, 8, 1, 8, 0.1_wp)      ! lambda = 5e-6 1/m
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//'berg_method = "force"'//NL// &
+               "berg_k = 1.5"//NL
+      thold = 1.5_wp*2.75e4_wp*5.0e-6_wp
+      do k = 1, 2
+         tau = merge(0.5_wp, 2.0_wp, k == 1)*thold
+         call make_engine(e, cfg, nml_of(c), ok)
+         call check(error, ok, "setup")
+         if (allocated(error)) return
+         call solve_ice(e, 60, tau, 0.0_wp)
+         i = e%grid%nghost + 3
+         u = e%state%ice%u_ice(i + 1, i)
+         g = e%state%icec%fast%groundE(i, i)
+         bal = tau + e%state%ice%dync%w%strocnxE(i, i) - g
+         call check(error,.not. e%state%icec%fast%hold .and. e%state%icec%fast%n_flagged > 0_int64 .and. &
+                    maxval(e%state%icec%fast%fast_T) == 0.0_wp, "icebergs counted, no cell stopped")
+         call finish_engine(e)
+         if (allocated(error)) return
+         write (*, '(a,f7.4,3es12.4)') "ice_fast holding force: tau/T_hold, u, ground/T_hold, balance ", tau/thold, u, &
+            g/thold, bal
+         call check(error, abs(bal) < 1.0e-3_wp*tau, "wind + drag = force on the solid earth")
+         if (allocated(error)) return
+         if (k == 1) then
+            call check(error, u > 0.0_wp .and. u < 1.0e-4_wp, "below the holding force the ice is landfast")
+         else
+            call check(error, u > 0.05_wp .and. abs(g/thold - 1.0_wp) < 2.0e-3_wp, "above it the ice breaks out")
+         end if
+         if (allocated(error)) return
+      end do
+   end subroutine test_force
+
+   subroutine channel_run(error, nr, method, tau, speed)
+      !! Mean ice speed on a 320 km x 160 km doubly periodic domain with one list of 100 icebergs in its middle, on a
+      !! grid of `40 km/nr`, wind `tau`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: nr
+      character(len=*), intent(in) :: method
+      real(wp), intent(in) :: tau
+      real(wp), intent(out) :: speed
+      integer, parameter :: NB = 100
+      real(wp), parameter :: LX = 320.0e3_wp
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp), allocatable :: f(:, :, :)
+      real(wp) :: xb, yb, wb
+      integer :: b, i, j
+      logical :: ok
+
+      speed = 0.0_wp
+      c%nx = 8*nr
+      c%ny = 4*nr
+      c%dx = LX/(8*nr)
+      c%px = .true.
+      c%py = .true.
+      c%conc = 1.0_wp
+      c%f0 = 0.0_wp
+      c%ndte = 400
+      c%dyn = dyn_lines(0.2_wp, 1.2_wp)
+      allocate (f(c%nx, c%ny, 1), source=0.0_wp)
+      do b = 1, NB
+         xb = LX*(3.0_wp + 2.0_wp*modulo(b*0.6180339887_wp, 1.0_wp))/8.0_wp      ! low-discrepancy positions
+         yb = 0.5_wp*LX*modulo(b*0.7548776662_wp, 1.0_wp)
+         wb = 300.0_wp + 900.0_wp*modulo(b*0.5698402910_wp, 1.0_wp)
+         i = min(int(xb/c%dx) + 1, c%nx)
+         j = min(int(yb/c%dx) + 1, c%ny)
+         f(i, j, 1) = f(i, j, 1) + wb/c%dx**2
+      end do
+      call write_file(F_BERG, "berg_lambda", [0.0_wp], f)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//'berg_method = "'//method//'"'//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup")
+      if (allocated(error)) return
+      call solve_ice(e, 60, tau, 0.0_wp)
+      do j = 1, c%ny
+         do i = 1, c%nx
+            speed = speed + cell_speed(e, i, j)/(c%nx*c%ny)
+         end do
+      end do
+      call finish_engine(e)
+      write (*, '(a,f6.1,f7.3,f10.5)') "ice_fast channel "//method//": dx [km], wind stress, mean speed ", &
+         c%dx*1.0e-3_wp, tau, speed
+   end subroutine channel_run
+
+   subroutine test_resolution(error)
+      !! The icebergs hold `P sum(w)/A = 0.04 N/m2`. Wind below that leaves the ice landfast on every grid with the
+      !! holding force, wind above it gives the same drift on every grid; the mask is locked at 40 km (one cell passes
+      !! the threshold) and drifts freely on the finer grids (none does).
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NR(4) = [1, 2, 4, 8]
+      real(wp) :: lo(4), hi(4), mask(4)
+      integer :: k
+
+      do k = 1, 4
+         call channel_run(error, NR(k), "force", 0.03_wp, lo(k))
+         if (allocated(error)) return
+         call channel_run(error, NR(k), "force", 0.08_wp, hi(k))
+         if (allocated(error)) return
+         call channel_run(error, NR(k), "mask", 0.03_wp, mask(k))
+         if (allocated(error)) return
+      end do
+      call check(error, all(lo < 5.0e-4_wp), "holding force: landfast on every grid under the weak wind")
+      if (allocated(error)) return
+      call check(error, minval(hi) > 0.05_wp .and. maxval(hi) - minval(hi) < 0.002_wp*maxval(hi), &
+                 "holding force: the same drift on every grid under the strong wind")
+      if (allocated(error)) return
+      call check(error, mask(1) < 5.0e-4_wp .and. all(mask(2:4) > 0.05_wp), "the mask depends on the grid")
+   end subroutine test_resolution
+
+   ! ------------------------------------------------------------------
    ! observed map
    ! ------------------------------------------------------------------
 
@@ -1314,5 +1456,15 @@ contains
       c%fast = "enable = true"//NL//'map_file = "'//F_MAP//'"'//NL//"indicator = true"//NL
       call restart_case(error, c, 5, 8)
    end subroutine test_restart_map
+
+   subroutine test_restart_force(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: c
+      c%px = .true.
+      call write_berg_patch(c, 8, 11, 6, 9, 0.2_wp)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//'berg_method = "force"'//NL// &
+               "indicator = true"//NL//"indicator_speed_max = 10.0"//NL
+      call restart_case(error, c, 140, 6)
+   end subroutine test_restart_force
 
 end module test_ice_fast

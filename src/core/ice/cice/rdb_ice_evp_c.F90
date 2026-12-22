@@ -32,7 +32,7 @@ module rdb_ice_evp_c
    public :: evp_strain_u_impl, evp_stress_t_impl, evp_stress_u_impl, evp_momentum_impl
    public :: evp_average_impl, evp_copy_faces_impl, evp_finish_impl, evp_div_stress_impl
    public :: evp_wrap_u_impl, evp_wrap_v_impl, evp_fold_faces_impl
-   public :: evp_div_x, evp_div_y, evp_visc_replpress, evp_wavg2
+   public :: evp_div_x, evp_div_y, evp_visc_replpress, evp_wavg2, evp_wavg4
 
    real(wp), parameter :: EPS13 = 1.0e-13_wp
 

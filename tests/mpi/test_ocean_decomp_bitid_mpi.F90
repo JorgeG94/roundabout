@@ -271,7 +271,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(260) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(261) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -337,7 +337,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fw_mass_bfold", "cice_ice_bulk_cz", &
                                                  "cice_ice_bulk_cz_fold", "cice_ice_bulk_cz_s", &
                                                  "cice_ice_bulk_cz_s_fold", "cice_ice_fast", &
-                                                 "cice_ice_fast_map", &
+                                                 "cice_ice_fast_map", "cice_ice_fast_force", &
                                                  "cice_ice_fold_fast", "cice_ice_fold_fastmap", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
@@ -3755,13 +3755,14 @@ contains
       if (index(lbl, "_fast") > 0) then
          ! landfast ice with the indicator on: grounded icebergs in patches across and along the rank seams, on the wrap
          ! column and on the fold row (`_fast`), the same patches in a map that changes every few hours, before and
-         ! after the checkpoint (`_fast_map`, `_fold_fastmap`)
+         ! after the checkpoint (`_fast_map`, `_fold_fastmap`), and the holding force (`_fast_force`)
          nml = nml//"[ocean.ice_fast]"//NL//"enable = true"//NL//"indicator = true"//NL
          if (index(lbl, "map") > 0) then
             nml = nml//'map_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
          else
             nml = nml//'berg_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
          end if
+         if (index(lbl, "force") > 0) nml = nml//'berg_method = "force"'//NL
       end if
       if (lbl == "cice_ice_fold_edge") then
          ! ice only poleward of 66 N on a column at the liquidus without cooling: the southern rows carry no ice, so
@@ -4749,7 +4750,7 @@ contains
             if (trim(ref%f(e)%tag) == "fast_groundE") vmin = maxval(abs(ref%f(e)%a))
             if (trim(ref%f(e)%tag) == "fast_groundN") vmax = maxval(abs(ref%f(e)%a))
          end do
-         if (.not. (vmin > 0.0_wp .and. vmax > 0.0_wp) .or. .not. amax > 0.5_wp) then
+         if (.not. (vmin > 0.0_wp .and. vmax > 0.0_wp) .or. (amax > 0.5_wp .eqv. index(label, "force") > 0)) then
             write (*, '(3a,3es10.2,a,i0)') "FAIL ", tag, ": landfast ice did not act (flag, force E, N): ", &
                amax, vmin, vmax, " rank ", rank
             n_fail = n_fail + 1

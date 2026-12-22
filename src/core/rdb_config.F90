@@ -796,6 +796,14 @@ module rdb_config
       real(wp) :: berg_block = 0.25_wp
          !! Blocked fraction of the cell width, `berg_lambda*sqrt(area)`, above which a cell is
          !! flagged; in (0, 1].  Interim value: to be calibrated once at 1/4 degree.
+      character(len=8) :: berg_method = "mask"
+         !! `"mask"`: flagged cells stop the ice.  `"force"`: every face resists motion with
+         !! `berg_k*P*berg_lambda` (P the ice strength), so storms can break the ice out and the
+         !! total force in a region does not depend on the grid spacing.
+      real(wp) :: berg_k = 1.0_wp
+         !! `"force"`: holding force per iceberg width in units of the ice strength; > 0.
+      real(wp) :: berg_u0 = 5.0e-5_wp
+         !! `"force"`: speed that regularises the holding force near rest [m/s]; > 0.
       character(len=256) :: map_file = ""
          !! Model-grid NetCDF file of observed landfast ice.  Given: the icebergs are off.
       character(len=64) :: map_var = "fast_frac"
