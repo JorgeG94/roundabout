@@ -222,6 +222,8 @@ def main(argv=None):
             print(f"--target-cells {args.target_cells}: only {sum(f > 0.0 for f in frac)} cells hold icebergs")
         else:
             print(f"berg_block that stops {args.target_cells} cells: {block:.6g}")
+            if block > 1.0:
+                print("warning: the model takes berg_block in (0, 1] only; ask for more cells, or check the widths")
     write_nc3(args.out, [("time", 1), ("y", ny), ("x", nx)],
               [("time", ["time"], "d", {"units": "seconds"}, [0.0]),
                (args.var, ["time", "y", "x"], "d",

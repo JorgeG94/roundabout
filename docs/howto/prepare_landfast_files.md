@@ -45,12 +45,18 @@ default, because a wrong guess gives a plausible map.
 
 `--start-date` is the `[time] start_date` of the run: the model reads the axis as
 seconds of its own time and stops when the time leaves the axis, so the maps must
-cover the run (or use `map_time_mode = "cyclic"`).
+cover the run, or use `map_time_mode = "cyclic"` with `map_cycle_period` [s]. A time of
+day in `start_date` counts: pass `--start-date "2005-01-01 12:00:00"` then.
+
+When the files carry no usable time, give `--first-date` and `--step-days`. The step is
+counted through all files, so it must be the mean spacing: 24 maps a year are 15.21875
+days apart, and a step of 15 days would fall behind by five days a year.
 
 It prints the mean landfast area per Antarctic sector as mapped, as a fraction on the
-model grid, and after `--threshold`. Look at the last column: the
-threshold drops narrow landfast ice that fills less than half a cell and rounds
-wide ice up, and the ratio says by how much.
+model grid, and after `--threshold`, each over the sea area of the cells that hold a
+sea pixel. The first column needs `--area-var` (pixel areas in m²). Look at the last
+column: the threshold drops narrow landfast ice that fills less than half a cell and
+rounds wide ice up, and the ratio says by how much.
 
 ## Before a landfast run
 

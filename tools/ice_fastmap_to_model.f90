@@ -10,13 +10,16 @@ program ice_fastmap_to_model
    !! Each pixel goes to the model T cell that holds its centre. The fraction of a cell is its `--fast` pixels over its
    !! pixels not in `--land`, weighted by `--area-var` if given. A cell without a sea pixel takes the mean of its
    !! neighbours that have one (`--fill` passes), else 0. The output axis is `seconds since --start-date`, the
-   !! `[time] start_date` of the run, from the CF units of the source, or from `--first-date` and `--step-days`.
-   !! It prints the mean landfast area per sector as mapped, on the model grid, and at or above `--threshold`.
+   !! `[time] start_date` of the run, from the CF units of the source, or from `--first-date` and `--step-days`:
+   !! record n is then at `first-date + n*step-days` through ALL files, so give the mean spacing (24 maps a year
+   !! are 15.21875 days apart, not 15). A date may carry a time of day, `"YYYY-MM-DD hh:mm:ss"`.
+   !! It prints the mean landfast area per sector as mapped, on the model grid, and at or above `--threshold`, all
+   !! three over the SEA area of the cells that hold a sea pixel (land and filled cells are not in them).
    !!
    !! Arguments (positional): hgrid.nc filelist.txt out.nc
    !!    `filelist.txt`: one source file per line, in time order.
    !! Required: --var NAME --lat-var NAME --lon-var NAME --fast V[,V...] --land V[,V...] --start-date YYYY-MM-DD
-   !! Options:  --time-name NAME (default time) --area-var NAME --threshold F (default 0.5) --fill N (default 2)
+   !! Options:  --time-name NAME (default time) --area-var NAME (pixel areas in m2) --threshold F (default 0.5) --fill N (default 2)
    !!           --first-date YYYY-MM-DD --step-days D --out-var NAME (default fast_frac)
    !!           --selftest (no other argument)
    use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
@@ -31,8 +34,10 @@ program ice_fastmap_to_model
    real(dp), parameter :: DEG = PI/180.0_dp
    real(dp), parameter :: R_EARTH = 6.378e6_dp
    integer, parameter :: NSECT = 5
+   integer, parameter :: MAX_DIMS = 8          !! most dimensions a map variable may have
+   integer, parameter :: MSG_LEN = 256
    character(len=24), parameter :: SECT(NSECT) = [character(len=24) :: "Weddell 60W-20E", "Indian 20E-90E", &
-                                                  "West Pacific 90E-160E", "Ross 160E-130W", "Amundsen 130W-60W"]
+                                                                     "West Pacific 90E-160E", "Ross 160E-130W", "Amundsen 130W-60W"]
 
    type :: point_index_t
       !! Nearest-neighbour index over unit vectors: a cubic bin grid, CSR bin lists.
@@ -40,6 +45,8 @@ program ice_fastmap_to_model
       integer :: n = 0
       integer, allocatable :: bstart(:), ids(:)
       real(dp), allocatable :: v(:, :)
+      real(dp) :: rmax = huge(1.0_dp)
+         !! Chord beyond which the nearest point is of no interest (no cell reaches that far).
    end type point_index_t
 
    type :: opts_t
@@ -132,13 +139,14 @@ contains
       character(len=*), intent(in) :: str
       integer, allocatable :: v(:)
       integer :: n, k, ios
+      character(len=MSG_LEN) :: msg
       n = 1
       do k = 1, len(str)
          if (str(k:k) == ",") n = n + 1
       end do
       allocate (v(n))
-      read (str, *, iostat=ios) v
-      if (ios /= 0) call fail("not a list of integers: "//str)
+      read (str, *, iostat=ios, iomsg=msg) v
+      if (ios /= 0) call fail("not a list of integers: "//str//" ("//trim(msg)//")")
    end function int_list
 
    function civil_day(date) result(d)
@@ -146,13 +154,15 @@ contains
       character(len=*), intent(in) :: date
       integer :: d
       integer :: y, m, dd, era, yoe, doy, p1, p2, ios1, ios2, ios3
+      character(len=MSG_LEN) :: msg
       p1 = index(date, "-")
       p2 = p1 + index(date(p1 + 1:), "-")
       if (p1 < 2 .or. p2 <= p1) call fail("not a date (YYYY-MM-DD): "//trim(date))
-      read (date(1:p1 - 1), *, iostat=ios1) y
-      read (date(p1 + 1:p2 - 1), *, iostat=ios2) m
-      read (date(p2 + 1:min(p2 + 2, len(date))), *, iostat=ios3) dd
+      read (date(1:p1 - 1), *, iostat=ios1, iomsg=msg) y
+      read (date(p1 + 1:p2 - 1), *, iostat=ios2, iomsg=msg) m
+      read (date(p2 + 1:min(p2 + 2, len(date))), *, iostat=ios3, iomsg=msg) dd
       if (ios1 /= 0 .or. ios2 /= 0 .or. ios3 /= 0) call fail("not a date (YYYY-MM-DD): "//trim(date))
+      if (.not. valid_date(y, m, dd)) call fail("no such day: "//trim(date))
       if (m <= 2) y = y - 1
       era = merge(y, y - 399, y >= 0)/400
       yoe = y - era*400
@@ -160,12 +170,61 @@ contains
       d = era*146097 + yoe*365 + yoe/4 - yoe/100 + doy - 719468
    end function civil_day
 
+   pure function valid_date(y, m, d) result(ok)
+      !! `y-m-d` is a day of the proleptic Gregorian calendar.
+      integer, intent(in) :: y, m, d
+      logical :: ok
+      integer, parameter :: NMONTH = 12
+      integer, parameter :: MDAYS(NMONTH) = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+      integer :: last
+      ok = .false.
+      if (m < 1 .or. m > NMONTH) return
+      last = MDAYS(m)
+      if (m == 2 .and. modulo(y, 4) == 0 .and. (modulo(y, 100) /= 0 .or. modulo(y, 400) == 0)) last = 29
+      ok = d >= 1 .and. d <= last
+   end function valid_date
+
+   function day_of(date) result(day)
+      !! Days since 1970-01-01 of `YYYY-MM-DD[ hh:mm[:ss]]`, the time of day included.
+      character(len=*), intent(in) :: date
+      real(dp) :: day
+      integer :: c, i0, i1, k, h, mi, ios
+      real(dp) :: s
+      character(len=len(date)) :: tod
+      character(len=MSG_LEN) :: msg
+      day = real(civil_day(date), dp)
+      c = index(date, ":")
+      if (c == 0) return
+      i0 = c
+      do while (i0 > 1)
+         if (verify(date(i0 - 1:i0 - 1), "0123456789") /= 0) exit
+         i0 = i0 - 1
+      end do
+      i1 = c
+      do while (i1 < len(date))
+         if (verify(date(i1 + 1:i1 + 1), "0123456789:.") /= 0) exit
+         i1 = i1 + 1
+      end do
+      tod = date(i0:i1)
+      do k = 1, len(tod)
+         if (tod(k:k) == ":") tod(k:k) = " "
+      end do
+      s = 0.0_dp
+      if (index(date(c + 1:i1), ":") > 0) then
+         read (tod, *, iostat=ios, iomsg=msg) h, mi, s
+      else
+         read (tod, *, iostat=ios, iomsg=msg) h, mi
+      end if
+      if (ios /= 0) call fail("unreadable time of day: "//trim(date)//" ("//trim(msg)//")")
+      if (h < 0 .or. h > 24 .or. mi > 59 .or. s >= 60.0_dp) call fail("no such time of day: "//trim(date))
+      day = day + real(h, dp)/24.0_dp + real(mi, dp)/1440.0_dp + s/86400.0_dp
+   end function day_of
+
    subroutine time_units(units, scale, day0)
       !! CF `units` as seconds per unit and the reference day (since 1970-01-01, with its time of day).
       character(len=*), intent(in) :: units
       real(dp), intent(out) :: scale, day0
-      integer :: k, c, h, mi, ios
-      character(len=:), allocatable :: ref
+      integer :: k
       k = index(units, " since ")
       if (k == 0) call fail("time units without 'since' ('"//trim(units)//"'): give --first-date and --step-days")
       select case (units(1:min(3, k - 1)))
@@ -180,16 +239,7 @@ contains
       case default
          call fail("unknown time units '"//trim(units)//"': give --first-date and --step-days")
       end select
-      ref = trim(adjustl(units(k + 7:)))
-      day0 = real(civil_day(ref), dp)
-      c = index(ref, ":")
-      if (c > 2) then
-         read (ref(c - 2:c - 1), *, iostat=ios) h
-         if (ios /= 0) call fail("unreadable reference time: "//ref)
-         read (ref(c + 1:min(c + 2, len(ref))), *, iostat=ios) mi
-         if (ios /= 0) call fail("unreadable reference time: "//ref)
-         day0 = day0 + real(h, dp)/24.0_dp + real(mi, dp)/1440.0_dp
-      end if
+      day0 = day_of(trim(adjustl(units(k + 7:))))
    end subroutine time_units
 
    ! ====================================================================
@@ -253,7 +303,8 @@ contains
    end subroutine build_index
 
    function nearest_point(idx, q) result(ibest)
-      !! Index (into the points handed to `build_index`) of the point nearest to unit vector `q`.
+      !! Index (into the points handed to `build_index`) of the point nearest to unit vector `q`, 0 when the search
+      !! passes the chord `idx%rmax` without one.
       type(point_index_t), intent(in) :: idx
       real(dp), intent(in) :: q(3)
       integer :: ibest
@@ -271,6 +322,7 @@ contains
          if (ibest > 0) then
             if (real(r - 1, dp)*binw > sqrt(best)) exit
          end if
+         if (real(r - 1, dp)*binw > idx%rmax) exit
          do dz = -r, r
             iz = bz + dz
             if (iz < 1 .or. iz > nb) cycle
@@ -368,6 +420,7 @@ contains
 
       k0 = nearest_point(idx, q)
       cell = k0
+      if (k0 == 0) return
       i0 = mod(k0 - 1, nx) + 1
       j0 = (k0 - 1)/nx + 1
       call cell_corners(sg_x, sg_y, nx, ny, i0, j0, c4)
@@ -439,14 +492,15 @@ contains
       character(len=*), intent(in) :: path
       character(len=1024), allocatable, intent(out) :: files(:)
       character(len=1024) :: line
+      character(len=MSG_LEN) :: msg
       integer :: u, ios, n, pass
 
       do pass = 1, 2
-         open (newunit=u, file=path, status="old", action="read", iostat=ios)
-         if (ios /= 0) call fail("cannot open "//path)
+         open (newunit=u, file=path, status="old", action="read", iostat=ios, iomsg=msg)
+         if (ios /= 0) call fail("cannot open "//path//" ("//trim(msg)//")")
          n = 0
          do
-            read (u, "(a)", iostat=ios) line
+            read (u, "(a)", iostat=ios, iomsg=msg) line
             if (ios /= 0) exit
             if (len_trim(line) == 0) cycle
             n = n + 1
@@ -462,7 +516,8 @@ contains
       character(len=*), intent(in) :: path
       type(opts_t), intent(in) :: opt
       integer, intent(out) :: npx, npy, nt
-      integer :: nc, vid, nd, dims(8)
+      integer :: nc, vid, nd
+      integer :: dims(MAX_DIMS)
 
       call check(nf90_open(path, nf90_nowrite, nc), "open "//path)
       call check(nf90_inq_varid(nc, trim(opt%var), vid), "variable "//trim(opt%var)//" in "//path)
@@ -475,6 +530,25 @@ contains
       call check(nf90_close(nc), "close")
    end subroutine source_shape
 
+   subroutine read_pixel_field(nc, name, npx, npy, f)
+      !! A field `(x, y)` on the pixels of the map; any other shape stops the run (1-D coordinates would be read
+      !! into one column and leave the rest undefined).
+      integer, intent(in) :: nc, npx, npy
+      character(len=*), intent(in) :: name
+      real(dp), intent(out) :: f(npx, npy)
+      integer :: vid, nd, n1, n2
+      integer :: dims(MAX_DIMS)
+
+      call check(nf90_inq_varid(nc, name, vid), "variable "//name)
+      call check(nf90_inquire_variable(nc, vid, ndims=nd), "inquire "//name)
+      if (nd /= 2) call fail(name//" must be 2-D, one value per pixel of the map")
+      call check(nf90_inquire_variable(nc, vid, dimids=dims(1:2)), "inquire "//name)
+      call check(nf90_inquire_dimension(nc, dims(1), len=n1), "dim")
+      call check(nf90_inquire_dimension(nc, dims(2), len=n2), "dim")
+      if (n1 /= npx .or. n2 /= npy) call fail(name//" does not have the shape of the map")
+      call check(nf90_get_var(nc, vid, f), "read "//name)
+   end subroutine read_pixel_field
+
    subroutine pixel_cells(path, opt, npx, npy, idx, sg_x, sg_y, nx, ny, periodic, cell, weight)
       !! The model cell of every pixel (0 outside the domain) and its weight.
       character(len=*), intent(in) :: path
@@ -486,19 +560,14 @@ contains
       integer, intent(out) :: cell(npx, npy)
       real(dp), intent(out) :: weight(npx, npy)
       real(dp), allocatable :: lat(:, :), lon(:, :)
-      integer :: nc, vid, i, j
+      integer :: nc, i, j
 
       allocate (lat(npx, npy), lon(npx, npy))
       call check(nf90_open(path, nf90_nowrite, nc), "open "//path)
-      call check(nf90_inq_varid(nc, trim(opt%lat), vid), "variable "//trim(opt%lat))
-      call check(nf90_get_var(nc, vid, lat), "read "//trim(opt%lat))
-      call check(nf90_inq_varid(nc, trim(opt%lon), vid), "variable "//trim(opt%lon))
-      call check(nf90_get_var(nc, vid, lon), "read "//trim(opt%lon))
+      call read_pixel_field(nc, trim(opt%lat), npx, npy, lat)
+      call read_pixel_field(nc, trim(opt%lon), npx, npy, lon)
       weight = 1.0_dp
-      if (opt%area /= "") then
-         call check(nf90_inq_varid(nc, trim(opt%area), vid), "variable "//trim(opt%area))
-         call check(nf90_get_var(nc, vid, weight), "read "//trim(opt%area))
-      end if
+      if (opt%area /= "") call read_pixel_field(nc, trim(opt%area), npx, npy, weight)
       call check(nf90_close(nc), "close")
       if (any(abs(lat) > 90.0_dp) .or. any(abs(lon) > 360.0_dp)) then
          call fail(trim(opt%lat)//" or "//trim(opt%lon)//" is not in degrees everywhere")
@@ -514,7 +583,8 @@ contains
       !! Cells without a sea pixel take the mean of their edge neighbours that have a value, `npass` times.
       integer, intent(in) :: nx, ny, npass
       real(dp), intent(inout) :: frac(nx, ny)
-      logical, intent(in) :: seen(nx, ny), periodic
+      logical, intent(in) :: seen(nx, ny)
+      logical, intent(in) :: periodic
       logical :: have(nx, ny), next(nx, ny)
       real(dp) :: s
       integer :: p, i, j, k, ii, jj, n
@@ -547,34 +617,38 @@ contains
       end do
    end subroutine fill_empty
 
-   pure integer function sector(lon)
+   pure function sector(lon) result(isect)
       !! Antarctic sector (the usual five) of a longitude in degrees.
       real(dp), intent(in) :: lon
+      integer :: isect
       real(dp) :: l
       l = modulo(lon + 60.0_dp, 360.0_dp)
       if (l < 80.0_dp) then
-         sector = 1
+         isect = 1
       else if (l < 150.0_dp) then
-         sector = 2
+         isect = 2
       else if (l < 220.0_dp) then
-         sector = 3
+         isect = 3
       else if (l < 290.0_dp) then
-         sector = 4
+         isect = 4
       else
-         sector = 5
+         isect = 5
       end if
    end function sector
 
-   subroutine convert(p_hgrid, p_list, p_out, opt)
+   subroutine convert(p_hgrid, p_list, p_out, opt, report)
+      !! The whole conversion. `report(sector, column)`, sector 0 the total, is the printed table [km2].
       character(len=*), intent(in) :: p_hgrid, p_list, p_out
       type(opts_t), intent(in) :: opt
+      real(dp), intent(out), optional :: report(0:NSECT, 3)
       character(len=1024), allocatable :: files(:)
       real(dp), allocatable :: sg_x(:, :), sg_y(:, :), area_sg(:, :), v(:, :), weight(:, :), area_t(:, :)
-      real(dp), allocatable :: wsea(:, :), wfast(:, :), frac(:, :), ts(:)
+      real(dp), allocatable :: wsea(:, :), wfast(:, :), wall(:, :), frac(:, :), ts(:)
       integer, allocatable :: cell(:, :), cls(:, :)
       logical, allocatable :: is_fast(:, :), is_land(:, :), seen(:, :)
       type(point_index_t) :: idx
-      real(dp) :: rep(0:NSECT, 3), scale, day0, day_start, t, tprev, pix_total, a
+      real(dp) :: c4(3, 4), rep(0:NSECT, 3)
+      real(dp) :: scale, day0, day_start, t, tprev, pix_total, a
       integer :: nx, ny, npx, npy, qx, qy, nt, f, r, i, j, k, c, nc, vid, vt, ncout, d1, d2, d3, v_t, v_f, nout, st, s
       integer :: nempty
       logical :: periodic, by_step
@@ -582,7 +656,7 @@ contains
 
       call read_supergrid(p_hgrid, nx, ny, sg_x, sg_y, area_sg)
       periodic = grid_is_periodic(sg_x, sg_y, 2*nx + 1, 2*ny + 1)
-      allocate (v(3, nx*ny), area_t(nx, ny), wsea(nx, ny), wfast(nx, ny), frac(nx, ny), seen(nx, ny))
+      allocate (v(3, nx*ny), area_t(nx, ny), wsea(nx, ny), wfast(nx, ny), wall(nx, ny), frac(nx, ny), seen(nx, ny))
       do j = 1, ny
          do i = 1, nx
             v(:, i + (j - 1)*nx) = unit_vec(sg_x(2*i, 2*j), sg_y(2*i, 2*j))
@@ -590,18 +664,37 @@ contains
          end do
       end do
       call build_index(idx, nx*ny, v)
+      a = 0.0_dp
+      do j = 1, ny
+         do i = 1, nx
+            call cell_corners(sg_x, sg_y, nx, ny, i, j, c4)
+            do k = 1, 4
+               a = max(a, sum((c4(:, k) - v(:, i + (j - 1)*nx))**2))
+            end do
+         end do
+      end do
+      idx%rmax = 2.0_dp*sqrt(a)      ! `locate` drops a pixel beyond two radii of its cell
       call read_list(p_list, files)
       call source_shape(trim(files(1)), opt, npx, npy, nt)
       allocate (cell(npx, npy), weight(npx, npy), cls(npx, npy), is_fast(npx, npy), is_land(npx, npy))
       call pixel_cells(trim(files(1)), opt, npx, npy, idx, sg_x, sg_y, nx, ny, periodic, cell, weight)
       if (all(cell == 0)) call fail("no pixel of the map falls in the model domain")
+      wall = 0.0_dp
+      do j = 1, npy
+         do i = 1, npx
+            c = cell(i, j)
+            if (c > 0) wall(mod(c - 1, nx) + 1, (c - 1)/nx + 1) = wall(mod(c - 1, nx) + 1, (c - 1)/nx + 1) + weight(i, j)
+         end do
+      end do
+      day_start = day_of(trim(opt%start_date))
 
       call check(nf90_create(p_out, ior(nf90_clobber, nf90_64bit_offset), ncout), "create "//p_out)
       call check(nf90_def_dim(ncout, "x", nx, d1), "def x")
       call check(nf90_def_dim(ncout, "y", ny, d2), "def y")
       call check(nf90_def_dim(ncout, "time", nf90_unlimited, d3), "def time")
       call check(nf90_def_var(ncout, "time", nf90_double, [d3], v_t), "def time var")
-      call check(nf90_put_att(ncout, v_t, "units", "seconds since "//opt%start_date(1:10)//" 00:00:00"), "att")
+      call check(nf90_put_att(ncout, v_t, "units", "seconds since "//trim(opt%start_date)// &
+                              trim(merge(" 00:00:00", "         ", index(opt%start_date, ":") == 0))), "att")
       call check(nf90_def_var(ncout, trim(opt%out), nf90_float, [d1, d2, d3], v_f), "def "//trim(opt%out))
       call check(nf90_put_att(ncout, v_f, "units", "1"), "att")
       call check(nf90_put_att(ncout, v_f, "long_name", "landfast fraction of the sea area of the cell"), "att")
@@ -609,7 +702,6 @@ contains
       call check(nf90_put_att(ncout, nf90_global, "generated_by", "roundabout tools/ice_fastmap_to_model.f90"), "att")
       call check(nf90_enddef(ncout), "enddef")
 
-      day_start = real(civil_day(opt%start_date), dp)
       by_step = opt%first_date /= ""
       if (by_step .and. .not. (opt%step_days > 0.0_dp)) call fail("--first-date needs --step-days > 0")
       rep = 0.0_dp
@@ -633,7 +725,7 @@ contains
          end if
          do r = 1, nt
             if (by_step) then
-               t = (real(civil_day(opt%first_date), dp) - day_start + real(nout, dp)*opt%step_days)*86400.0_dp
+               t = (day_of(trim(opt%first_date)) - day_start + real(nout, dp)*opt%step_days)*86400.0_dp
             else
                t = ts(r)
             end if
@@ -669,10 +761,17 @@ contains
             call check(nf90_put_var(ncout, v_f, frac, start=[1, 1, nout], count=[nx, ny, 1]), "put "//trim(opt%out))
             do j = 1, ny
                do i = 1, nx
-                  if (wsea(i, j) <= 0.0_dp .and. frac(i, j) > 0.0_dp) nempty = nempty + 1
                   if (frac(i, j) <= 0.0_dp) cycle
+                  if (wsea(i, j) <= 0.0_dp) then      ! a value for the model's coast, not mapped ice
+                     nempty = nempty + 1
+                     cycle
+                  end if
                   s = sector(sg_x(2*i, 2*j))
-                  a = area_t(i, j)
+                  if (opt%area /= "") then
+                     a = wsea(i, j)
+                  else
+                     a = area_t(i, j)*wsea(i, j)/wall(i, j)
+                  end if
                   if (opt%area /= "") rep(s, 1) = rep(s, 1) + wfast(i, j)
                   rep(s, 2) = rep(s, 2) + a*frac(i, j)
                   if (real(frac(i, j), kind(1.0)) >= opt%threshold) rep(s, 3) = rep(s, 3) + a
@@ -686,12 +785,14 @@ contains
 
       rep(0, :) = sum(rep(1:NSECT, :), dim=1)
       rep = rep/real(nout, dp)*1.0e-6_dp
+      if (present(report)) report = rep
       pix_total = real(count(cell > 0), dp)
       write (output_unit, "(a,i0,a,i0,a,i0,a)") "ice_fastmap_to_model: ", nout, " records on ", nx, " x ", ny, " cells"
       write (output_unit, "(a,f7.2,a)") "pixels in the model domain: ", 100.0_dp*pix_total/real(npx, dp)/real(npy, dp), " %"
       write (output_unit, "(a,f10.1)") "cells without a sea pixel filled from neighbours with landfast ice, mean per record: ", &
          real(nempty, dp)/real(nout, dp)
-      write (output_unit, "(a)") "mean landfast area [km2]"//trim(merge(" (no --area-var: map column 0)", "                              ", opt%area == ""))
+      write (output_unit, "(a)") "mean landfast area [km2], over the sea area of the cells"// &
+         trim(merge(" (no --area-var: map column 0)", "                              ", opt%area == ""))
       write (output_unit, "(a24,3a16)") "sector", "map (area-var)", "model fraction", "thresholded"
       do s = 1, NSECT
          write (output_unit, "(a24,3f16.0)") SECT(s), rep(s, :)
@@ -747,10 +848,11 @@ contains
    subroutine write_map(path, npx, npy, lon0, lat0, dpix, nt, t0, cls, units)
       !! A synthetic classified map on a regular lon-lat pixel grid.
       character(len=*), intent(in) :: path, units
-      integer, intent(in) :: npx, npy, nt, cls(npx, npy, nt)
+      integer, intent(in) :: npx, npy, nt
+      integer, intent(in) :: cls(npx, npy, nt)
       real(dp), intent(in) :: lon0, lat0, dpix, t0
-      real(dp) :: lon(npx, npy), lat(npx, npy)
-      integer :: nc, d1, d2, d3, v1, v2, v3, v4, i, j
+      real(dp) :: lon(npx, npy), lat(npx, npy), area(npx, npy)
+      integer :: nc, d1, d2, d3, v1, v2, v3, v4, v5, i, j
 
       do j = 1, npy
          do i = 1, npx
@@ -766,11 +868,14 @@ contains
       call check(nf90_def_var(nc, "plat", nf90_double, [d1, d2], v2), "v")
       call check(nf90_def_var(nc, "class", nf90_int, [d1, d2, d3], v3), "v")
       call check(nf90_def_var(nc, "time", nf90_double, [d3], v4), "v")
+      call check(nf90_def_var(nc, "parea", nf90_double, [d1, d2], v5), "v")
       call check(nf90_put_att(nc, v4, "units", units), "a")
       call check(nf90_enddef(nc), "e")
       call check(nf90_put_var(nc, v1, lon), "p")
       call check(nf90_put_var(nc, v2, lat), "p")
       call check(nf90_put_var(nc, v3, cls), "p")
+      area = 1.0e8_dp
+      call check(nf90_put_var(nc, v5, area), "p")
       call check(nf90_put_var(nc, v4, [(t0 + real(i, dp), i=0, nt - 1)]), "p")
       call check(nf90_close(nc), "c")
    end subroutine write_map
@@ -785,12 +890,19 @@ contains
       !! A 12 x 8 mosaic of 1 degree over 178E-190E (across the dateline), pixels of 0.1 degree, two files.
       integer, parameter :: NX = 12, NY = 8
       integer, parameter :: PX = 120, PY = 80
-      integer :: cls(PX, PY, 2), nc, vid, u, i
-      real(dp) :: f(NX, NY, 4), t(4)
+      integer :: cls(PX, PY, 2)
+      integer :: nc, vid, u, i
+      real(dp) :: f(NX, NY, 4), t(4), rep(0:NSECT, 3)
+      real(dp) :: a2, a5
       type(opts_t) :: o
 
       call expect(civil_day("1970-01-01") == 0 .and. civil_day("2000-03-01") == 11017 .and. &
                   civil_day("1958-01-01") == -4383, "calendar")
+      call expect(valid_date(2000, 2, 29) .and. .not. valid_date(2005, 2, 29) .and. .not. valid_date(1900, 2, 29) .and. &
+                  .not. valid_date(2005, 13, 1) .and. .not. valid_date(2005, 4, 31), "days that do not exist")
+      call expect(abs(day_of("1970-01-02 06:30:36") - (1.0_dp + 23436.0_dp/86400.0_dp)) < 1.0e-9_dp .and. &
+                  day_of("1970-01-02") == 1.0_dp .and. day_of("1970-1-2 0:0:0.0") == 1.0_dp .and. &
+                  day_of("1970-01-01T12:00") == 0.5_dp, "time of day")
       call write_mosaic("fastmap_hgrid.nc", NX, NY, 178.0_dp, -70.0_dp, 1.0_dp)
       cls = 0
       cls(11:20, 11:20, :) = 4                  ! cell (2,2): all landfast
@@ -800,9 +912,9 @@ contains
       cls(71:80, 11:20, :) = 1                  ! cell (8,2): all land, one landfast neighbour at (9,2)
       cls(81:90, 11:20, :) = 4
       cls(11:20, 41:50, 2) = 4                  ! cell (2,5): in the second record of each file only
-      ! longitudes 0-360 in the first file; the grid's own beyond 180
+      ! longitudes up to 190 in the first file, from -182 in the second
       call write_map("fastmap_a.nc", PX, PY, 178.0_dp, -70.0_dp, 0.1_dp, 2, 31.0_dp, cls, "days since 2000-01-01 12:00:00")
-      call write_map("fastmap_b.nc", PX, PY, 178.0_dp, -70.0_dp, 0.1_dp, 2, 33.0_dp, cls, "days since 2000-01-01 12:00:00")
+      call write_map("fastmap_b.nc", PX, PY, -182.0_dp, -70.0_dp, 0.1_dp, 2, 33.0_dp, cls, "days since 2000-01-01 12:00:00")
       open (newunit=u, file="fastmap_list.txt", status="replace", action="write")
       write (u, "(a)") "fastmap_a.nc", "", "fastmap_b.nc"
       close (u)
@@ -812,7 +924,14 @@ contains
       o%fast = int_list("4,5,6")
       o%land = int_list("1")
       o%start_date = "2000-02-01"
-      call convert("fastmap_hgrid.nc", "fastmap_list.txt", "fastmap_out.nc", o)
+      call convert("fastmap_hgrid.nc", "fastmap_list.txt", "fastmap_out.nc", o, rep)
+      ! sea area of the landfast cells of one record: (2,2) 1, (4,2) 0.3, (6,2) 0.4 of half a cell, (9,2) 1, and (2,5) 1 in
+      ! every other record; (8,2) has no sea pixel and does not count
+      a2 = R_EARTH**2*DEG*(sin(-68.0_dp*DEG) - sin(-69.0_dp*DEG))*1.0e-6_dp
+      a5 = R_EARTH**2*DEG*(sin(-65.0_dp*DEG) - sin(-66.0_dp*DEG))*1.0e-6_dp
+      call expect(abs(rep(0, 2) - (2.5_dp*a2 + 0.5_dp*a5)) < 1.0e-6_dp*a2, "reported area of the fraction")
+      call expect(abs(rep(0, 3) - (2.0_dp*a2 + 0.5_dp*a5)) < 1.0e-6_dp*a2, "reported area at the threshold")
+      call expect(all(rep(0, :) == rep(4, :)) .and. rep(0, 1) == 0.0_dp, "sector of the report")
       call check(nf90_open("fastmap_out.nc", nf90_nowrite, nc), "open")
       call check(nf90_inq_varid(nc, "fast_frac", vid), "v")
       call check(nf90_get_var(nc, vid, f), "g")
@@ -829,6 +948,19 @@ contains
       call expect(minval(f) >= 0.0_dp .and. maxval(f) <= 1.0_dp .and. count(f > 0.0_dp) == 4*5 + 2, "nothing else")
       call expect(sector(-61.0_dp) == 5 .and. sector(0.0_dp) == 1 .and. sector(140.0_dp) == 3 .and. &
                   sector(182.0_dp) == 4 .and. sector(-178.0_dp) == 4 .and. sector(20.0_dp) == 2, "sectors")
+      ! pixel areas, a start date with a time of day, and an axis from a first date and a step
+      o%area = "parea"
+      o%start_date = "2000-02-01 12:00:00"
+      o%first_date = "2000-02-02"
+      o%step_days = 15.21875_dp
+      call convert("fastmap_hgrid.nc", "fastmap_list.txt", "fastmap_out.nc", o, rep)
+      call check(nf90_open("fastmap_out.nc", nf90_nowrite, nc), "open")
+      call check(nf90_inq_varid(nc, "time", vid), "v")
+      call check(nf90_get_var(nc, vid, t), "g")
+      call check(nf90_close(nc), "c")
+      call expect(all(abs(t - [(43200.0_dp + 15.21875_dp*86400.0_dp*i, i=0, 3)]) < 1.0e-3_dp), "time axis by step")
+      ! landfast pixels of 100 km2 per record: 100 + 30 + 20 + 100 + 50
+      call expect(all(abs(rep(0, 1:2) - 3.0e4_dp) < 1.0e-6_dp), "reported area with pixel areas")
       write (output_unit, "(a)") "ice_fastmap_to_model selftest: PASSED"
    end subroutine selftest
 
