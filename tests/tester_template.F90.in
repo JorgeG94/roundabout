@@ -10,7 +10,7 @@
 !! `collect_*_tests` into a single executable.
 program @TESTER_NAME@
    use, intrinsic :: iso_fortran_env, only: error_unit
-   use testdrive, only: run_testsuite, new_testsuite, testsuite_type
+   use testdrive, only: run_testsuite, run_selected, new_testsuite, testsuite_type
    use @MODULE_NAME@, only: @COLLECT_FN@
    use rdb_comm_env, only: comm_env_finalize
    implicit none
@@ -18,8 +18,11 @@ program @TESTER_NAME@
    integer :: stat, is
    type(testsuite_type), allocatable :: testsuites(:)
    character(len=*), parameter :: fmt = '("#", *(1x, a))'
+   character(len=64) :: only_case
+      !! `RDB_TEST_CASE`: run this one case, e.g. to go on after a case that stops the program.
 
    stat = 0
+   call get_environment_variable("RDB_TEST_CASE", only_case)
 
    testsuites = [ &
                 new_testsuite("@SUITE_NAME@", @COLLECT_FN@) &
@@ -27,6 +30,10 @@ program @TESTER_NAME@
 
    do is = 1, size(testsuites)
       write (error_unit, fmt) "Testing:", testsuites(is)%name
+      if (len_trim(only_case) > 0) then
+         call run_selected(testsuites(is)%collect, trim(only_case), error_unit, stat)
+         cycle
+      end if
       ! `parallel=.false.` is REQUIRED, not a preference.  test-drive's
       ! `run_testsuite` defaults to `parallel=.true.` and wraps the per-test-case
       ! loop in `!$omp parallel do`.  gfortran and nvfortran build this tree
@@ -46,6 +53,7 @@ program @TESTER_NAME@
    ! build no longer aborts at exit with "MPI_Finalize was not called".
    call comm_env_finalize()
 
+   if (stat < 0) error stop 2 ! no case has the name in RDB_TEST_CASE
    if (stat > 0) then
       write (error_unit, '(i0, 1x, a)') stat, "test(s) failed!"
       error stop 1
