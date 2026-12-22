@@ -33,7 +33,6 @@ module test_sis2_cavity
                               ocean_state_build_restart_registry
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
    use rdb_ocean_diag_fills, only: fill_ice_tsfc
    use rdb_ocean_console_stats, only: compute_total_h, compute_total_tracer
    use rdb_eos, only: eos_freezing_point
@@ -431,13 +430,10 @@ contains
    end function verdict
 
    subroutine test_config(error)
-      !! Every refused text is accepted with one thing changed, so the refusal is that thing's.  The engine
-      !! refuses two ranks before it builds anything, so one process can ask for them.
+      !! Every refused text is accepted with one thing changed, so the refusal is that thing's.
       type(error_type), allocatable, intent(out) :: error
-      type(ocean_engine_t) :: engine
       type(config_t) :: cfg
-      integer :: ierr, m
-      logical :: named
+      integer :: ierr
       character(len=*), parameter :: COMP = "enable_components = true"
       character(len=5), parameter :: FIELD(9) = [character(len=5) :: &
                                                  "tas", "huss", "uas", "vas", "psl", "rlds", "rsds", "prra", "prsn"]
@@ -480,15 +476,6 @@ contains
       call read_config_from_toml_string(case_nml("sis2_c", "-1.8", "0.9"), cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "the pair validates")
-      if (allocated(error)) return
-      call error_ring_clear()
-      call engine_setup(engine, cfg, ierr, compute_rank=0, compute_size=2)
-      named = .false.
-      do m = 0, error_ring_count() - 1
-         if (index(error_ring_get(m), "[ocean.ice] enable is unproven on a decomposed domain") > 0) named = .true.
-      end do
-      call engine_teardown(engine)
-      call check(error, ierr /= OCEAN_STATUS_OK .and. named, "SIS2 + cavity refused on two ranks, by name")
    end subroutine test_config
 
    function with_atmosphere(nml) result(r)

@@ -445,7 +445,7 @@ Static ice-shelf cavity geometry: prescribed draft + barotropic datum bt_H_ref =
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enable` | `false` |  | Master switch (split solver, fv_mom6 PGF, sigma/z_fixed only; multi-rank with a few refused combinations) |
-| `draft_config` | `"none"` |  | Draft source: analytic shape, or 'file' (static 2-D NetCDF on the model grid, single rank) |
+| `draft_config` | `"none"` |  | Draft source: analytic shape, or 'file' (static 2-D NetCDF on the model grid) |
 | `draft_source` | `"draft"` |  | Whether the formula gives the ice-base DEPTH or an ice THICKNESS ('in_situ' isostasy is deferred) |
 | `draft_depth` | `0.0` | m | Draft amplitude (ice thickness under draft_source='thickness') |
 | `draft_slope` | `0.0` |  | d(draft)/dx for draft_config='linear' (dimensionless; converted to grid units) |
@@ -669,7 +669,7 @@ Sea-ice model (SIS2 port) master switch + category/layer counts.
 | `cfl_trunc` | `0.0` |  | Transport-CFL ceiling on the final ice velocity (SIS2 CFL_TRUNCATE, default 0.5 there); 0 disables |
 | `cfl_trunc_dyn_its` | `false` |  | Also clip the ice velocity every EVP subcycle (SIS2 CFL_TRUNC_DYN_ITS) |
 | `project_ci` | `false` |  | Project ice concentration forward within the EVP subcycle loop and recompute the ice strength (SIS2 PROJECT_ICE_CONCENTRATION) |
-| `scheme` | `"sis2"` |  | Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port, single rank; see docs/CAPABILITIES_AND_LIMITATIONS.md) |
+| `scheme` | `"sis2"` |  | Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port; see docs/CAPABILITIES_AND_LIMITATIONS.md) |
 | `nilyr` | `7` |  | scheme='cice': ice layers per category (upstream 7; OM3 4) |
 | `nslyr` | `1` |  | scheme='cice': snow layers per category (only 1 supported) |
 | `kcatbound` | `1` |  | scheme='cice': category-bound formula 0..3 (upstream 1; OM3 0) |

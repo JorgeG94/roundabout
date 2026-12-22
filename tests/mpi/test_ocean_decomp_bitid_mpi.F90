@@ -29,7 +29,7 @@ program test_ocean_decomp_bitid_mpi
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config, BT_HALO_AUTO_SENTINEL
-   use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
    use rdb_ocean_halo_counters, only: oh_counters_reset, oh_counters_format, oh_counters_get, &
                                       oh_counters_packed
@@ -81,6 +81,14 @@ program test_ocean_decomp_bitid_mpi
    integer, parameter :: NX_G = 26
    integer, parameter :: NY_G = 18
    integer, parameter :: N_STEPS = 48
+   integer, parameter :: SHELF_NX = 15, SHELF_NY = 12
+      !! Shelf of the `icecav_*` box cases [cells]: the fronts lie inside a tile on every split.
+   integer, parameter :: SHELF_NX_SEAM = 13, SHELF_NY_SEAM = 9
+      !! Shelf of the `icecav_*_seam` cases [cells]: the fronts lie ON the 2-rank seams (columns 13 | 14, rows 9 | 10).
+   real(wp), parameter :: ICECAV_DX = 20000.0_wp
+      !! Cell size of the `icecav_*` box cases [m] (`dx = dy` in `icecav_nml`).
+   real(wp), parameter :: COVER_HALF = 0.5_wp
+      !! `cover_frac` above this is under the shelf (the ice and ocean cover threshold).
    character(len=*), parameter :: DTBT_FRAC = "-0.84678989"
       !! `dtbt` of the `dtbt_reset*` cases (fraction of the largest stable substep).
    integer, parameter :: WL_GHOST_STEPS = 9
@@ -109,6 +117,8 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: DRAFT_FILE = "bitid_draft.nc"
    character(len=*), parameter :: DRAFT_FOLD_FILE = "bitid_draft_fold.nc"
       !! Ice drafts of the `cavity_file*` / `cavity_bulk` and the `cavity_*_fold` cases (rank 0).
+   character(len=*), parameter :: DRAFT_ICECAV_FOLD_FILE = "bitid_draft_icecav_fold.nc"
+      !! A shelf over columns 1..10 of the last three rows only: the columns that mirror them across the fold are open.
    character(len=*), parameter :: ZINIT_FILE = "bitid_zinit.nc"
    character(len=*), parameter :: SSS_FILE = "bitid_sss.nc"
    character(len=*), parameter :: TIDE_FILE = "bitid_tide.nc"
@@ -278,7 +288,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(279) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(287) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -374,7 +384,10 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_full", "wl_full_fold", "wl_ice", &
                                                  "wl_ice_fw", &
                                                  "cavity_sigma_exact_face", &
-                                                 "bulk_flux_ice_cdyn", "bulk_flux_ice_cdyn_fold", "bulk_flux_ice_fold"]
+                                                 "bulk_flux_ice_cdyn", "bulk_flux_ice_cdyn_fold", "bulk_flux_ice_fold", &
+                                                 "icecav_cice", "icecav_cice_seam", &
+                                                 "icecav_sis2", "icecav_sis2_seam", "icecav_cice_per", "icecav_sis2_per", &
+                                                 "icecav_cice_fold", "icecav_sis2_fold"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -438,6 +451,7 @@ program test_ocean_decomp_bitid_mpi
           base == "cice_ice_fold_obc_file" .or. index(base, "obc_data") == 1 .or. &
           index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
           (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
+          (index(base, "icecav_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
 #endif
       ! Dynamic wet/dry and eulerian_z refuse pred_corr (validate_config): ssp_rk2 only.
@@ -510,6 +524,12 @@ program test_ocean_decomp_bitid_mpi
 #endif
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_fences()
    if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "cice") > 0)) call check_cice_ledger_poison()
+#ifndef RDB_NO_NETCDF
+   if (nprocs >= 2 .and. (len_trim(case_filter) == 0 .or. index(trim(case_filter), "icecav") > 0)) then
+      call check_icecav_restart_refusal("icecav_cice")
+      call check_icecav_restart_refusal("icecav_sis2")
+   end if
+#endif
    ! The WILL_FAIL poison legs (cycle-break `RDB_BT_INHALO_POISON >= 2000`,
    ! north-ring liveness `RDB_BT_RING_POISON /= 0` on `bth_trip_w4`) must fail
    ! through their own case's mismatch, not through an unrelated fence check:
@@ -993,6 +1013,10 @@ contains
       end if
       if (index(label, "cice_ice") == 1) then
          nml = cice_ice_nml(label, scheme, px, py)
+         return
+      end if
+      if (index(label, "icecav_") == 1) then
+         nml = icecav_nml(label, scheme, px, py)
          return
       end if
       if (label == "runoff_river" .or. label == "runoff_river_fold") then
@@ -3498,6 +3522,103 @@ contains
       end if
    end function case_nml
 
+   function icecav_nml(label, scheme, px, py) result(nml)
+      !! Sea ice beside an ice-shelf cavity: a closed 26 x 18 box (400 m, 20 km cells) with a flat 100 m
+      !! draft over its south-west corner and ice (concentration 0.9) everywhere else, a wind pressing it
+      !! onto the shelf's x-face and y-face fronts and the convex corner.  `icecav_cice*`: the CICE-port ice;
+      !! `icecav_sis2*`: the SIS2-derived ice.  The shelf is 15 x 12 cells (front inside a tile on every
+      !! split, the seams of 2 x 1, 1 x 2 and 4-rank layouts cross it); `*_seam`: 13 x 9 cells, the front
+      !! lies ON the 2-rank seams (columns 13 | 14, rows 9 | 10).
+      character(len=*), intent(in) :: label, scheme
+      integer, intent(in) :: px, py
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=:), allocatable :: ice, x1, y1, bt_force, wind, temp, xedge
+      character(len=16) :: sx1, sy1, sdx
+      logical :: seam, cice
+
+      bt_force = ""
+      if (forced_width() >= 0) bt_force = "bt_halo = "//itoa(forced_width())//NL
+      seam = index(label, "_seam") > 0
+      cice = index(label, "icecav_cice") == 1
+      temp = str_merge("-1.5", "-1.8", cice)
+      xedge = str_merge("periodic", "wall", index(label, "_per") > 0)
+      if (index(label, "_fold") > 0) then
+         ! the tripolar cap (periodic west/east, the north fold; 30 x 24) with the file draft of the
+         ! `cavity_*_fold` cases (a shelf over the last eight rows below the fold line, a grounded block)
+         if (cice) then
+            nml = cice_ice_nml("cice_ice_fold", scheme, px, py)
+         else
+            nml = case_nml("sea_ice_fold", scheme, px, py)//"[ocean.forcing]"//NL//"enable_components = true"//NL
+         end if
+         nml = nml//"[ocean.pgf]"//NL//'form = "fv_mom6"'//NL//"p_top_in_bc = true"//NL// &
+               "[ocean.eos]"//NL//'eos = "linear"'//NL//'tfreeze_set = "isomip"'//NL// &
+               "[ocean.cavity_dyn]"//NL//"enable = true"//NL//'draft_config = "file"'//NL// &
+               'draft_file = "'//DRAFT_ICECAV_FOLD_FILE//'"'//NL//'draft_var = "iceDraft"'//NL// &
+               'draft_sign = "elevation"'//NL//"h_min_cavity = 100.0"//NL// &
+               "[ocean.tdrag]"//NL//"enable = true"//NL//'form = "quadratic"'//NL//"cd = 2.5e-3"//NL// &
+               "[ocean.cavity_melt]"//NL//"enable = true"//NL//'exchange_law = "const_gamma"'//NL// &
+               "gamma_t = 2.2e-2"//NL//"gamma_s = -1.0"//NL//"cdrag_top = 2.5e-3"//NL// &
+               "s_ice = 0.0"//NL//"far_field_depth = 10.0"//NL
+         return
+      end if
+      write (sx1, '(f12.1)') real(merge(SHELF_NX_SEAM, SHELF_NX, seam), wp)*ICECAV_DX
+      write (sy1, '(f12.1)') real(merge(SHELF_NY_SEAM, SHELF_NY, seam), wp)*ICECAV_DX
+      write (sdx, '(f12.1)') ICECAV_DX
+      sdx = adjustl(sdx)
+      x1 = trim(adjustl(sx1))
+      y1 = trim(adjustl(sy1))
+      if (cice) then
+         ice = "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "cice"'//NL// &
+               "ncat = 5"//NL//"nilyr = 4"//NL//"hfreeze = 10.0"//NL// &
+               "dynamics = true"//NL//"transport = true"//NL// &
+               "[ocean.ice_thermo]"//NL//"update_ocn_f = true"//NL// &
+               "[ocean.ice_dyn]"//NL//'advection = "remap"'//NL//"ndte = 40"//NL// &
+               "[ocean.ice_atm]"//NL//"uni_tas = 255.0"//NL//"uni_rlds = 180.0"//NL// &
+               "uni_uas = -14.0"//NL//"uni_vas = -10.0"//NL
+         wind = "wind_stress_x = -0.1"//NL//"wind_stress_y = -0.06"//NL
+      else
+         ice = "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "sis2"'//NL// &
+               "ncat = 5"//NL//"nk_ice = 2"//NL//"hfreeze = 10.0"//NL// &
+               "transport = true"//NL//"adv_substeps = 2"//NL// &
+               "air_temp = -20.0"//NL//"restore_lambda = 15.0"//NL// &
+               "dynamics = true"//NL//"evp_sub_steps = 120"//NL
+         wind = "wind_stress_x = -0.2"//NL//"wind_stress_y = -0.12"//NL
+      end if
+      ice = ice//"[ocean.ice_ic]"//NL//'conc_config = "uniform"'//NL// &
+            "h_ice = 1.0"//NL//"conc = 0.9"//NL//"h_snow = 0.1"//NL//"t_ice = -8.0"//NL
+      nml = "[sim]"//NL//'sim_type = "ocean"'//NL// &
+            "[mpi]"//NL//"px = "//itoa(px)//NL//"py = "//itoa(py)//NL// &
+            "[time]"//NL//"t_end = 86400.0"//NL//"dt_fixed = 600.0"//NL// &
+            "[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
+            "[tracer]"//NL//"initial_temperature = "//temp//NL//"initial_salinity = 34.0"//NL// &
+            "T_init_surface = "//temp//NL//"T_init_bottom = "//temp//NL// &
+            "[ocean.bt]"//NL//"auto_n_inner = true"//NL// &
+            'split_scheme = "'//scheme//'"'//NL//bt_force// &
+            "[ocean.hvisc]"//NL//"nu_h = 200.0"//NL// &
+            "[ocean.diag]"//NL//"enabled = false"//NL// &
+            "[grid]"//NL//"nx = "//itoa(NX_G)//NL//"ny = "//itoa(NY_G)//NL//"nghost = 3"//NL// &
+            "dx = "//trim(sdx)//NL//"dy = "//trim(sdx)//NL// &
+            "[physics]"//NL//"coriolis_f = -1.4e-4"//NL//wind// &
+            "[vcoord]"//NL//'vcoord_type = "sigma"'//NL// &
+            "[ocean.topo]"//NL//'topo_config = "flat"'//NL//"max_depth = 400.0"//NL// &
+            "[ocean.thermo]"//NL//"enable_thermodynamics = true"//NL// &
+            "[ocean.forcing]"//NL//"enable_components = true"//NL// &
+            "[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL// &
+            "[ocean.pgf]"//NL//'form = "fv_mom6"'//NL//"p_top_in_bc = true"//NL// &
+            "[ocean.eos]"//NL//'eos = "linear"'//NL//'tfreeze_set = "isomip"'//NL// &
+            "[ocean.bc]"//NL//'west = "'//xedge//'"'//NL//'east = "'//xedge//'"'//NL// &
+            'south = "wall"'//NL//'north = "wall"'//NL// &
+            "[output]"//NL//"output_to_file = false"//NL//ice// &
+            "[ocean.cavity_dyn]"//NL//"enable = true"//NL//'draft_config = "flat"'//NL// &
+            "draft_depth = 100.0"//NL// &
+            "draft_x1 = "//x1//NL//"draft_y1 = "//y1//NL//"h_min_cavity = 50.0"//NL// &
+            "[ocean.tdrag]"//NL//"enable = true"//NL//'form = "quadratic"'//NL//"cd = 2.5e-3"//NL// &
+            "[ocean.cavity_melt]"//NL//"enable = true"//NL//'exchange_law = "const_gamma"'//NL// &
+            "gamma_t = 2.2e-2"//NL//"gamma_s = -1.0"//NL//"cdrag_top = 2.5e-3"//NL// &
+            "s_ice = 0.0"//NL//"far_field_depth = 10.0"//NL
+   end function icecav_nml
+
    function cice_ice_nml(label, scheme, px, py) result(nml)
       !! The CICE-port sea ice (`[ocean.ice] scheme = 'cice'`) on the ocean's decomposition (stage A,
       !! no fold): the full step (import, atmosphere, thermodynamics + ITD, dynamics with the category
@@ -4618,6 +4739,7 @@ contains
       call push_field(s, "cav:stress_top", engine%state%tdrag%stress_top)
       call push_field(s, "img:cover_u", engine%state%tdrag%cover_u)
       call push_field(s, "img:cover_v", engine%state%tdrag%cover_v)
+      call push_field(s, "img:cover_frac", engine%state%metrics%cover_frac)
       call push_field(s, "img:k_top_u", real(engine%state%multilayer%k_top_u, wp))
       call push_field(s, "img:k_top_v", real(engine%state%multilayer%k_top_v, wp))
 
@@ -5440,6 +5562,82 @@ contains
       !$acc update device(a)
    end subroutine poison_one_cell
 
+   subroutine check_icecav_restart_refusal(label)
+      !! A checkpoint with banked frazil under the shelf, held by ONE rank only (rank 0, its first owned cell,
+      !! which the shelf covers), resumed on every rank: the refusal counts the cells over ALL ranks, so every
+      !! rank must refuse with the same verdict (a rank that returned alone would leave the others in a
+      !! collective).  No rank returns early: the cold start and the write are agreed on by one reduction
+      !! before the collective resume leg.
+      character(len=*), intent(in) :: label
+      character(len=*), parameter :: NAME = "the restart file has sea ice, snow or banked frazil under the ice shelf"
+      real(wp), parameter :: FRAZIL_BANKED = 1.0e4_wp
+         !! Heat banked in the doctored cell [J m-2]: any non-zero value is refused.
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      character(len=512) :: fname
+      character(len=96) :: tag
+      integer :: ierr, ierr2, step0, m, ng, v(2), vmin(2), vmax(2), okv(1)
+      real(wp) :: t
+
+      tag = trim(label)//" restart with ice under the shelf"
+      if (rank == 0) call ensure_directory_exists(RST_DIR)
+      call comm%barrier()
+      fname = output_rank_filename(RST_DIR, "restart", rank)
+      t = 0.0_wp
+      call read_config_from_toml_string(case_nml(label, "pred_corr", nprocs, 1), cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      if (ierr == OCEAN_STATUS_OK) then
+         call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
+         if (ierr == OCEAN_STATUS_OK) then
+            ng = engine%grid%nghost
+            ! The planted cell must lie under the shelf, or the refusal leg tests nothing.
+            if (rank == 0 .and. engine%state%metrics%cover_frac(ng + 1, ng + 1) <= COVER_HALF) then
+               write (*, '(3a)') "FAIL ", trim(tag), ": the planted cell (1,1) is not under the shelf (vacuous)"
+               ierr = OCEAN_STATUS_ERR_SETUP
+            end if
+            if (rank == 0) engine%state%ice%frazil_heat(ng + 1, ng + 1) = FRAZIL_BANKED
+            call engine_enter_data(engine, cfg)
+            call ocean_state_restart_write(engine%state, engine%grid, engine%decomp, trim(fname), t, 0, ierr=ierr)
+            call engine_exit_data(engine)
+         end if
+         call engine_teardown(engine)
+      end if
+      okv = merge(1, 0, ierr == OCEAN_STATUS_OK)
+      call allreduce(comm, okv, op=MPI_MIN)
+      if (okv(1) == 0) then
+         if (rank == 0) write (*, '(3a)') "FAIL ", trim(tag), ": the cold start or the checkpoint write failed on some rank"
+         if (ierr /= OCEAN_STATUS_OK) write (*, '(3a,i0)') "FAIL ", trim(tag), ": it failed on rank ", rank
+         call delete_file(trim(fname))
+         n_fail = n_fail + 1
+         return
+      end if
+      call comm%barrier()
+      call read_config_from_toml_string(case_nml(label, "pred_corr", nprocs, 1), cfg, ierr=ierr2)
+      if (ierr2 == OCEAN_STATUS_OK) call validate_config(cfg, ierr2)
+      call error_ring_clear()
+      if (ierr2 == OCEAN_STATUS_OK) then
+         call engine_setup(engine, cfg, ierr2, compute_rank=rank, compute_size=nprocs, &
+                           restart_file=RST_DIR, t_restart=t, step_restart=step0)
+         call engine_teardown(engine)
+      end if
+      v = [merge(1, 0, ierr2 /= OCEAN_STATUS_OK), 0]
+      do m = 0, error_ring_count() - 1
+         if (index(error_ring_get(m), NAME) > 0) v(2) = 1
+      end do
+      call delete_file(trim(fname))
+      vmin = v
+      vmax = v
+      call allreduce(comm, vmin, op=MPI_MIN)
+      call allreduce(comm, vmax, op=MPI_MAX)
+      if (any(vmin /= 1) .or. any(vmax /= 1)) then
+         write (*, '(3a,2(1x,i0),a,i0)') "FAIL ", trim(tag), ": not every rank refused it by name (refused, named):", v, &
+            " rank ", rank
+         n_fail = n_fail + 1
+      else if (rank == 0) then
+         write (*, '(3a)') "case ", trim(tag), ": every rank refused it, by name, with the same verdict (ok)"
+      end if
+   end subroutine check_icecav_restart_refusal
+
    subroutine check_cice_faults()
       !! Fault injection on a decomposed CICE-port run: ONE rank gets a bad state and EVERY rank must come out of
       !! the step with the same verdict (no hang: a rank that stopped alone would leave the others in a halo
@@ -6080,7 +6278,7 @@ contains
    end function is_wetdry_case
 
    pure logical function is_ice_fold_case(label)
-      !! The sea-ice-on-the-tripolar-cap cases (A7).
+      !! The sea-ice-on-the-tripolar-cap cases (A7), the `icecav_*_fold` ones included.
       character(len=*), intent(in) :: label
       is_ice_fold_case = label == "sea_ice_fold" .or. label == "sea_ice_fold_nodyn" .or. &
                          label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. &
@@ -6088,7 +6286,8 @@ contains
                          index(label, "cice_ice_fold") == 1 .or. label == "cice_ice_bulk_fold" .or. &
                          label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
                          label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
-                         label == "cice_ice_fwm_rigid_fold"
+                         label == "cice_ice_fwm_rigid_fold" .or. &
+                         (index(label, "icecav_") == 1 .and. index(label, "_fold") > 0)
    end function is_ice_fold_case
 
    subroutine check_ice_seam(ref, tag)
@@ -6275,7 +6474,9 @@ contains
                "edge w>d d>w, edge-x-seam w>d d>w):", ref%flips
          end if
       end if
-      if (index(label, "cavity_") == 1) call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
+      if (index(label, "icecav_") == 1) call check_icecav_nonvacuous(ref, label, trim(label)//"/"//scheme)
+      if (index(label, "cavity_") == 1 .or. index(label, "icecav_") == 1) &
+         call check_cavity_counters(ref, label, trim(label)//"/"//scheme)
       if (is_fw_mass_label(label)) call check_fw_mass_nonvacuous(ref, label, trim(label)//"/"//scheme)
 
       nbud = 0
@@ -6315,7 +6516,7 @@ contains
                call compare_ghosts(dec, ref, nghost_bad, trim(tag))
                nbad = nbad + nghost_bad
             end if
-            if (index(label, "cavity_") == 1 .or. index(label, "cice_ice") == 1) then
+            if (index(label, "cavity_") == 1 .or. index(label, "cice_ice") == 1 .or. index(label, "icecav_") == 1) then
                call check_ghost_images(dec, ref, nb_img, trim(tag))
                nbad = nbad + nb_img
             end if
@@ -6356,7 +6557,7 @@ contains
             if ((label == "sea_ice" .or. label == "sea_ice_transport" .or. index(label, "sea_ice_cdyn") == 1 .or. &
                  label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "dtbt_reset" .or. &
                  index(label, BULK_CDYN) == 1 .or. &
-                 index(label, "cice_ice") == 1 .or. &
+                 index(label, "cice_ice") == 1 .or. index(label, "icecav_") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
                  label == "cavity_mass_comp" .or. label == "cavity_mass_ctsa" .or. &
                  label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
@@ -6369,7 +6570,7 @@ contains
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
                  (label == "island_basin" .or. label == "spherical" .or. label == "tripolar") .or. &
                  is_fw_mass_label(label)) .and. &
-          (nprocs/px == 1 .or. px == nprocs/px .or. ((index(label, "cice_ice") == 1 .or. label == "wl_ice_fw") .and. px == 1) .or. &
+          (nprocs/px == 1 .or. px == nprocs/px .or. ((index(label, "cice_ice") == 1 .or. index(label, "icecav_") == 1 .or. label == "wl_ice_fw") .and. px == 1) .or. &
                  label == "wl_full_fold" .or. &
                  (is_fw_mass_label(label) .and. (label == "bulk_flux_fw_mass_fold" .or. label == "runoff_mass_fold" .or. &
                                                  label == "runoff_river_fold"))) .and. &
@@ -6725,6 +6926,137 @@ contains
          write (*, '(3a,i0)') "case ", tag, ": pass-down columns (informational) = ", ref%fw_pd_total
    end subroutine check_fw_mass_nonvacuous
 
+   pure function snap_field_index(ref, tag) result(k)
+      !! Index of the snapshot field named `tag` (0 if absent).
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: tag
+      integer :: k, e
+      k = 0
+      do e = 1, ref%n
+         if (trim(ref%f(e)%tag) == tag) then
+            k = e
+            return
+         end if
+      end do
+   end function snap_field_index
+
+   subroutine check_icecav_nonvacuous(ref, label, tag)
+      !! Non-vacuity of the sea-ice-beside-a-cavity cases, on the serial reference.  The initial condition is a
+      !! uniform 0.9 on every uncovered wet cell, so open ice at the front proves nothing: what the IC cannot
+      !! produce is (1) an ice velocity in the two bands next to the shelf's x-face and y-face fronts (each 3 cells
+      !! wide, along the shelf) and (2) ice piled against the front: the area (CICE) or mass (SIS2) summed over
+      !! the categories VARIES across the band.  The measured values go to the log.  The fold cases have their
+      !! own check (`check_icecav_fold_nonvacuous`).
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: label, tag
+      real(wp), parameter :: UMIN = 1.0e-6_wp
+         !! Smallest ice speed that counts as moving [m s-1].
+      real(wp), parameter :: AREA_SPREAD_MIN = 1.0e-3_wp
+         !! Smallest spread of the category-summed ice area across the front bands [1] (CICE).
+      real(wp), parameter :: MASS_SPREAD_MIN = 1.0_wp
+         !! Smallest spread of the category-summed ice mass across the front bands [kg m-2] (SIS2).
+      integer, parameter :: BAND = 3
+         !! Width of the front bands [cells].
+      integer :: ku, kv, kc, ng, ish, jsh, i, j, nb, n_north, n_east
+      real(wp) :: umax, c, cmin, cmax, spread_min
+      logical :: cice, seam
+
+      if (index(label, "_fold") > 0) then
+         call check_icecav_fold_nonvacuous(ref, label, tag)
+         return
+      end if
+      seam = index(label, "_seam") > 0
+      cice = index(label, "icecav_cice") == 1
+      ish = merge(SHELF_NX_SEAM, SHELF_NX, seam)
+      jsh = merge(SHELF_NY_SEAM, SHELF_NY, seam)
+      ng = ref%ng
+      ku = snap_field_index(ref, "ice_u_ice")
+      kv = snap_field_index(ref, "ice_v_ice")
+      kc = snap_field_index(ref, str_merge("ice_aicen", "ice_m_ice", cice))
+      if (kc == 0) then
+         write (*, '(3a,i0)') "FAIL ", tag, ": no ice state in the snapshot, rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      umax = 0.0_wp
+      cmin = huge(1.0_wp)
+      cmax = -huge(1.0_wp)
+      ! the x-front band (east of the shelf, along its rows) and the y-front band (north of it, along its columns)
+      do j = 1, jsh + BAND
+         do i = 1, ish + BAND
+            if (i <= ish .and. j <= jsh) cycle
+            if (i > ish .and. j > jsh) cycle
+            c = sum(ref%f(kc)%a(ng + i, ng + j, :))
+            cmin = min(cmin, c)
+            cmax = max(cmax, c)
+            if (ku > 0) umax = max(umax, abs(ref%f(ku)%a(ng + i, ng + j, 1)))
+            if (kv > 0) umax = max(umax, abs(ref%f(kv)%a(ng + i, ng + j, 1)))
+         end do
+      end do
+      ! where the ice is: north of the shelf, east of it
+      n_north = 0
+      n_east = 0
+      do j = 1, ref%nyl
+         do i = 1, ref%nxl
+            if (.not. (sum(ref%f(kc)%a(ng + i, ng + j, :)) > 0.0_wp)) cycle
+            if (i <= ish .and. j > jsh) n_north = n_north + 1
+            if (i > ish) n_east = n_east + 1
+         end do
+      end do
+      spread_min = merge(AREA_SPREAD_MIN, MASS_SPREAD_MIN, cice)
+      nb = 0
+      if (.not. (umax > UMIN)) nb = nb + 1
+      if (.not. (cmax - cmin > spread_min)) nb = nb + 1
+      if (.not. (ref%ice_tot(2) > 0.0_wp .and. ref%ice_tot(3) > 0.0_wp)) nb = nb + 1
+      if (rank == 0) then
+         write (*, '(3a,3(1x,es11.3),a,es11.3)') "case ", tag, ": front bands: max |ice velocity|, "// &
+            str_merge("area", "mass", cice)//" min and max =", umax, cmin, cmax, "; ridging activity", ref%ridge_act
+         write (*, '(3a,2(1x,i0))') "case ", tag, ": cells holding ice north of the shelf, east of it =", n_north, n_east
+      end if
+      if (nb > 0) then
+         write (*, '(3a,3es12.4,a,i0)') "FAIL ", tag, ": the ice does not move or pile up at the fronts (max |u|, spread, "// &
+            "ice total):", umax, cmax - cmin, ref%ice_tot(2), " rank ", rank
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_icecav_nonvacuous
+
+   subroutine check_icecav_fold_nonvacuous(ref, label, tag)
+      !! The fold cases of `icecav_*`: the shelf reaches the fold row over columns 1..10 only (`DRAFT_ICECAV_FOLD_FILE`),
+      !! so the columns that mirror them (`ni + 1 - i`, on another rank at `px > 1`) are open water.  What reads the
+      !! FOLDED cover is an open, ice-holding cell (i, nj) of the fold row whose mirror (ni + 1 - i, nj) is covered: its
+      !! north ghost is the mirror's cover.  Such cells (columns 21..30) must exist, else a deleted fold of the cover
+      !! could not change the answer.  The cover is the static `cover_frac`.
+      type(snap_t), intent(in) :: ref
+      character(len=*), intent(in) :: label, tag
+      integer :: kc, kf, i, ng, nj, ni, n_mirror
+      logical :: cice
+
+      cice = index(label, "icecav_cice") == 1
+      ng = ref%ng
+      ni = ref%nxl
+      nj = ref%nyl
+      kf = snap_field_index(ref, "img:cover_frac")
+      kc = snap_field_index(ref, str_merge("ice_aicen", "ice_m_ice", cice))
+      if (kf == 0 .or. kc == 0) then
+         write (*, '(3a,i0)') "FAIL ", tag, ": no cover or ice state in the snapshot, rank ", rank
+         n_fail = n_fail + 1
+         return
+      end if
+      n_mirror = 0
+      do i = 1, ni
+         if (ref%f(kf)%a(ng + i, ng + nj, 1) > COVER_HALF) cycle
+         if (.not. (sum(ref%f(kc)%a(ng + i, ng + nj, :)) > 0.0_wp)) cycle
+         if (ref%f(kf)%a(ng + ni + 1 - i, ng + nj, 1) > COVER_HALF) n_mirror = n_mirror + 1
+      end do
+      if (rank == 0) write (*, '(3a,i0)') "case ", tag, &
+         ": fold row: open ice cells whose mirror across the fold is covered = ", n_mirror
+      if (n_mirror == 0 .or. .not. (ref%ice_tot(2) > 0.0_wp)) then
+         write (*, '(3a,i0,a,i0)') "FAIL ", tag, ": no open ice cell faces a covered mirror cell on the fold row:", n_mirror, &
+            " rank ", rank
+         n_fail = n_fail + 1
+      end if
+   end subroutine check_icecav_fold_nonvacuous
+
    subroutine check_cavity_counters(ref, label, tag)
       !! Non-vacuity of a cavity case on the serial reference: every count the
       !! case relies on must be non-zero (a geometry that drifts off the cavity
@@ -6737,6 +7069,7 @@ contains
 
       need = .true.
       if (index(label, "cavity_gall") == 1) need(2) = .false.
+      if (index(label, "icecav_") == 1 .and. index(label, "_fold") == 0) need(3) = .false.
       if (index(label, "zfixed") == 0) need(6) = .false.
       if (index(label, "cavity_melt_only") == 1) need(5) = .false.
       do c = 1, 6
@@ -7176,7 +7509,7 @@ contains
                                      'ice_conduction = "insulating"'//new_line("a")// &
                                      "s_ice = 0.0"//new_line("a")// &
                                      "far_field_depth = 10.0"//new_line("a")
-      character(len=2400), parameter :: KNOBS(6) = [character(len=2400) :: &
+      character(len=2400), parameter :: KNOBS(5) = [character(len=2400) :: &
                                                     ! cavity covering every wet column + uniform_open_ocean (global open area 0)
                                                     CAV//CAV_DYN// &
                                                     CAV_MELT//'freshwater = "mass"'//new_line("a")// &
@@ -7193,20 +7526,6 @@ contains
                                                     CAV//CAV_DYN// &
                                                     "[ocean.bc]"//new_line("a")// &
                                                     'north = "discharge"'//new_line("a"), &
-                                                    ! cavity + the CICE-port sea ice (closed walls, uniform atmosphere)
-                                                    CAV//CAV_DYN// &
-                                                    "[ocean.thermo]"//new_line("a")// &
-                                                    "enable_thermodynamics = true"//new_line("a")// &
-                                                    "[ocean.ice]"//new_line("a")// &
-                                                    "enable = true"//new_line("a")// &
-                                                    'scheme = "cice"'//new_line("a")// &
-                                                    "ncat = 5"//new_line("a")// &
-                                                    "nilyr = 4"//new_line("a")// &
-                                                    "hfreeze = 10.0"//new_line("a")// &
-                                                    "dynamics = true"//new_line("a")// &
-                                                    "transport = true"//new_line("a")// &
-                                                    "[ocean.ice_thermo]"//new_line("a")// &
-                                                    "update_ocn_f = true"//new_line("a"), &
                                                     ! cavity + file forcing (a file every rank finds: rank 0 wrote it)
                                                     CAV//CAV_DYN// &
                                                     "[ocean.dataovr]"//new_line("a")// &
@@ -7216,12 +7535,11 @@ contains
       ! One distinctive substring of the message each entry must produce, so a
       ! fence that is deleted while a LATER, more generic refusal still fires
       ! (the validate envelope) cannot pass unnoticed.
-      character(len=64), parameter :: WHY(6) = [character(len=64) :: &
+      character(len=64), parameter :: WHY(5) = [character(len=64) :: &
                                                 "global open area is 0", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
-                                                "[ocean.ice] enable is unproven on a decomposed domain", &
                                                 "enable with [ocean.dataovr] enable is unproven"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
@@ -7886,10 +8204,11 @@ contains
       !! whose thickness and calving front vary in both directions, with a grounded block on the 2x2
       !! corner. `DRAFT_FOLD_FILE`: a shelf over the last eight rows below the fold line; the draft
       !! on that line is mirror-symmetric (smooth across it) and turns asymmetric away from it, so an
-      !! unfolded or wrongly mirrored ghost shows; plus an asymmetric grounded block.
+      !! unfolded or wrongly mirrored ghost shows; plus an asymmetric grounded block. `DRAFT_ICECAV_FOLD_FILE`: a
+      !! shelf over columns 1..10 of the last three rows only (the mirror columns are open), with a grounded block.
       integer, parameter :: NXF = 30, NYF = 24
       real(wp), parameter :: TWO_PI = 6.283185307179586_wp
-      real(wp) :: d(NX_G, NY_G), df(NXF, NYF), th, r
+      real(wp) :: d(NX_G, NY_G), df(NXF, NYF), dfi(NXF, NYF), th, r
       integer :: i, j
 
       do j = 1, NY_G
@@ -7906,8 +8225,16 @@ contains
          end do
       end do
       df(12:13, 20:21) = 990.0_wp
+      dfi = 0.0_wp
+      do j = NYF - 2, NYF
+         do i = 1, 10
+            dfi(i, j) = 300.0_wp + 8.0_wp*real(i, wp) - 20.0_wp*real(NYF - j, wp)
+         end do
+      end do
+      dfi(4:5, NYF - 1) = 990.0_wp
       call write_draft_file(DRAFT_FILE, -d)
       call write_draft_file(DRAFT_FOLD_FILE, -df)
+      call write_draft_file(DRAFT_ICECAV_FOLD_FILE, -dfi)
    end subroutine write_draft_files
 
    subroutine write_draft_file(path, z)

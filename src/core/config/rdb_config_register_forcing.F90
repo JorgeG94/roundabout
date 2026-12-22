@@ -149,7 +149,7 @@ contains
       ps => cfg%ocean%cavity_dyn%draft_config
       call g%add(nml_enum("draft_config", ps, &
                           "Draft source: analytic shape, or 'file' (static 2-D "// &
-                          "NetCDF on the model grid, single rank)", &
+                          "NetCDF on the model grid)", &
                           allowed=[character(len=15) :: "none", "flat", &
                                    "linear", "file"]))
       ps => cfg%ocean%cavity_dyn%draft_source
@@ -493,7 +493,7 @@ contains
       ps => cfg%ocean%ice%scheme
       call g%add(nml_enum("scheme", ps, &
                           "Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack "// &
-                          "port, single rank; see docs/CAPABILITIES_AND_LIMITATIONS.md)", &
+                          "port; see docs/CAPABILITIES_AND_LIMITATIONS.md)", &
                           allowed=[character(len=8) :: "sis2", "cice"]))
       pi => cfg%ocean%ice%nilyr
       call g%add(nml_int("nilyr", pi, &
