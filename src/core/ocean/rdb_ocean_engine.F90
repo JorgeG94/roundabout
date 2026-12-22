@@ -102,7 +102,8 @@ module rdb_ocean_engine
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
-   use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind
+   use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
+                                     bulk_forcing_wants_sis2_wind
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
    use rdb_wombatlite, only: ocean_wombatlite_step_inputs
@@ -735,6 +736,7 @@ contains
       ! under this scheme: latch the flag before the read (`bulk_forcing_configure` sets it again).
 #ifndef RDB_NO_NETCDF
       engine%state%bulk_forcing%cice_wind = bulk_forcing_wants_cice_wind(cfg)
+      engine%state%bulk_forcing%sis2_wind = bulk_forcing_wants_sis2_wind(cfg)
 #endif
 
       ! Restart fix (compat row c069): the kappa-shear VERTEX corner carrier `kshear%kd_corner`
@@ -2398,8 +2400,9 @@ contains
       ! Sea-ice C-grid EVP dynamics, every outer step (not thermo-cadence gated: EVP is the ice's
       ! own fast/slow split). `ice_evp_step` writes `ice%u_ice/v_ice`, and `ice_ocean_stress_flux`
       ! feeds the drag into the ocean surface stress, so the next momentum step feels it (one step
-      ! lag). With `[ocean.ice_dyn] dyn_scheme = "cice_c"` the CICE C-grid EVP replaces the SIS2
-      ! call and its stress blend; the default "sis2_c" takes the branch below, untouched.
+      ! lag; under bulk forcing `bulk_forcing_apply` first redoes the blend with the new wind).
+      ! With `[ocean.ice_dyn] dyn_scheme = "cice_c"` the CICE C-grid EVP replaces the SIS2 call and
+      ! its stress blend; the default "sis2_c" takes the branch below, untouched.
       if (engine%state%ice%dynamics .and. engine%state%ice%dync%enable) then
          call profiler_start("ice_evp_c")
          call ice_dyn_c_step(engine%grid, engine%state%metrics, &

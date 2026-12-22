@@ -3739,7 +3739,7 @@ class OceanIce(Group):
 
     a_face_stress = Bool(
         'a_face_stress',
-        doc='Weight EVP wind stress + ice-ocean drag by face ice concentration (momentum-conserving; default off => byte-identical)',
+        doc='Weight EVP wind stress + ice-ocean drag by face ice concentration (closes the ice-ocean momentum exchange at fixed concentration; default off => byte-identical)',
         units='',
         required=False,
         default=False,

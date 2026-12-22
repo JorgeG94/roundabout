@@ -141,7 +141,7 @@ contains
          !! ring is refreshed here (exchange or wrap, then fold). Absent: the snapshot, bit-identical.
          !! `scheme = "cice"` hand-over (absent = SIS2-derived state): category areas and volumes for the
          !! strength, the start-of-step concentration, and whether the face wind stress was already filled by
-         !! `ice_atm_stress_to_faces` (then it is not rebuilt from the snapshot).
+         !! `ice_atm_stress_to_faces` (then it is not rebuilt from `ice%tau_a_x/y`).
 
       type(ice_evp_c_const_t) :: k
       type(ice_err_summary_t) :: summ
@@ -456,7 +456,7 @@ contains
       !! `E(i,j)` is x-face `i+1`, `N(i,j)` is y-face `j+1`.
       !!   * `fcorE`, `fcorN`: mean Coriolis parameter at the face ends;
       !!   * `ss_tltxE = (ssh(i+1,j) - ssh(i,j)) idxCu(i+1,j)` and `ss_tltyN` likewise, zero on a closed face;
-      !!   * `strairxE`, `strairyN`: wind-stress snapshot times the two-point mean of `hm A_T aice`;
+      !!   * `strairxE`, `strairyN`: unweighted wind stress `tau_a_x/y` times the two-point mean of `hm A_T aice`;
       !!   * ocean velocity: normal component from the face's surface layer, tangential component as the
       !!     area-weighted mean of the four surrounding faces, masked by the face mask.
       integer, intent(in) :: nx, ny, nz, is, ie, js, je
@@ -483,7 +483,7 @@ contains
          fcorN(i, j) = 0.5_wp*(f_corner(i, j + 1) + f_corner(i + 1, j + 1))
          ss_tltxE(i, j) = (ssh(i + 1, j) - ssh(i, j))*idxCu(i + 1, j)*epm(i, j)
          ss_tltyN(i, j) = (ssh(i, j + 1) - ssh(i, j))*idyCv(i, j + 1)*npm(i, j)
-         ! ---- wind stress on the ice: the snapshot times the face concentration ----
+         ! ---- wind stress on the ice: `tau_a_x/y` times the face concentration ----
          w1 = hm(i, j)*tarea(i, j)
          w2 = hm(i + 1, j)*tarea(i + 1, j)
          wt = w1 + w2

@@ -445,16 +445,13 @@ contains
    end subroutine ice_tau_mirror_impl
 
    pure subroutine ice_ocean_stress_resume_apply(stress, ice)
-      !! Configure-time resume apply.  `tau_x`/`tau_y` were just re-seeded from the wind-stress config
-      !! by `configure_ocean_forcing`; if the checkpoint carried a blend (`tau_ocn_valid > 0.5`),
-      !! overwrite them with it, the exact stress the uninterrupted run would have handed the ocean at
-      !! this step boundary.  Otherwise leave the pristine wind (a fresh run's first outer step drives
-      !! the ocean with pure wind).
-      !!
-      !! The recorded blend is copied, not reconstructed from the checkpointed `ci`: that is the
-      !! post-thermo/transport concentration, not the pre-thermo one the blend used (F4).  Carries SIS2
-      !! `Ice%flux_u`/`flux_v` (`ice_type.F90:240-243`).  Host-only whole-array assignment; runs BEFORE
-      !! `enter_data`.
+      !! Configure-time resume apply.  `configure_ocean_forcing` has just re-seeded `tau_x`/`tau_y` with
+      !! the wind; if the checkpoint carried a blend (`tau_ocn_valid > 0.5`), overwrite them with it, the
+      !! stress the uninterrupted run holds at this step boundary.  Otherwise the wind stays, as at a cold
+      !! start.  The blend is copied, not rebuilt from the checkpointed `ci`: that is the
+      !! post-thermo/transport concentration, not the pre-thermo one the blend used (F4).  Under bulk
+      !! forcing `bulk_forcing_apply` replaces it, with that `ci`, at the top of the first step.
+      !! Carries SIS2 `Ice%flux_u`/`flux_v` (`ice_type.F90:240-243`).  Host-only; BEFORE `enter_data`.
       type(ocean_surface_stress_t), intent(inout) :: stress
       type(ocean_sea_ice_t), intent(in) :: ice
       if (ice%tau_ocn_valid <= 0.5_wp) return

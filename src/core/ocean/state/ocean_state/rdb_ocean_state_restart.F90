@@ -26,7 +26,7 @@ contains
       type(ocean_state_t), intent(in), target :: state
       type(hgrid_t), intent(in) :: grid
       type(restart_registry_t), intent(inout) :: reg
-      logical :: cice_wind_req
+      logical :: cice_wind_req, sis2_wind
 
       integer :: it
       character(len=64) :: tag
@@ -34,8 +34,10 @@ contains
       ! The prescribed-atmosphere bulk forcing is a NetCDF-only slot; without NetCDF it cannot be on.
 #ifndef RDB_NO_NETCDF
       cice_wind_req = state%bulk_forcing%cice_wind
+      sis2_wind = state%bulk_forcing%sis2_wind
 #else
       cice_wind_req = .false.
+      sis2_wind = .false.
 #endif
       call reg%clear()
 
@@ -390,16 +392,16 @@ contains
          end if
       end if
 
-      ! --- Sea-ice C-grid EVP prognostics. `u_ice`/`v_ice` are prognostic under dynamics; `str_d`,
-      !     `str_t`, `str_s` are the H&D stress tensor. `fxoc`/`fyoc` are the drag that
-      !     `rdb_ocean_set_wind` blends with a new wind before the first resumed step. All optional:
-      !     an older checkpoint re-seeds 0 (a one-window cold start). `tau_a_x/y` are NOT registered:
-      !     a resumed run starts from the configured wind, not from the last `rdb_ocean_set_wind`.
+      ! --- Sea-ice C-grid EVP prognostics. `u_ice`/`v_ice` are prognostic under dynamics; `str_d`, `str_t`, `str_s` are the
+      !     H&D stress tensor. `fxoc`/`fyoc` are the drag that the bulk forcing's blend reads at the top of the next step and
+      !     that `rdb_ocean_set_wind` blends with a new wind before the first resumed step. All optional: an older checkpoint
+      !     re-seeds 0 (a one-window cold start). `tau_a_x/y` are NOT registered: a resumed run starts from the configured
+      !     wind (or the bulk forcing's), not from the last `rdb_ocean_set_wind`.
       !
-      !`tau_ocn_x/y` + `tau_ocn_valid` make the ice->ocean stress mediation restart-exact:
-      !`ice_ocean_stress_resume_apply` copies them into `surface_stress%tau_x/y` after the wind
-      !re-seed. Rebuilding the blend from the post-thermo `ci` would be wrong. `tau_ocn_valid` is a
-      !host-only scalar gated on the same `allocated` check as the arrays. ---
+      !`tau_ocn_x/y` + `tau_ocn_valid` make the ice->ocean stress mediation restart-exact: `ice_ocean_stress_resume_apply`
+      !copies them into `surface_stress%tau_x/y` after the wind re-seed. Rebuilding the blend from the post-thermo `ci` would
+      !be wrong; under bulk forcing the next step's blend replaces it. `tau_ocn_valid` is a host-only scalar gated on the
+      !same `allocated` check as the arrays. ---
       if (allocated(state%ice%u_ice)) then
          call reg%register_2d("ice_u_ice", state%ice%u_ice, 0, &
                               size(state%ice%u_ice, 1), &
@@ -604,6 +606,16 @@ contains
             call reg%register_2d("ice_dync_strocnT_y", state%ice%dync%strocnT_y, 0, &
                                  size(state%ice%dync%strocnT_y, 1), &
                                  size(state%ice%dync%strocnT_y, 2), optional=.true.)
+            ! Under bulk forcing the ocean blend reads the face stress at the top of the next step, as
+            ! below.  Optional: an older checkpoint resumes with one step of wind and no ice drag.
+            if (sis2_wind) then
+               call reg%register_2d("ice_dync_strocnxE", state%ice%dync%w%strocnxE, 0, &
+                                    size(state%ice%dync%w%strocnxE, 1), &
+                                    size(state%ice%dync%w%strocnxE, 2), optional=.true.)
+               call reg%register_2d("ice_dync_strocnyN", state%ice%dync%w%strocnyN, 0, &
+                                    size(state%ice%dync%w%strocnyN, 1), &
+                                    size(state%ice%dync%w%strocnyN, 2), optional=.true.)
+            end if
          else
             ! The ice-ocean stress the ocean blend (`tau = (1 - a) tau_wind - strocn`) reads at the TOP of
             ! the next outer step.  The face concentration is rebuilt from the restart-carried aggregate
@@ -821,6 +833,17 @@ contains
          ! call never running on a mismatch); `configure_ocean_lateral`'s config-copy reads it to
          ! decide whether to skip reseeding `kv` (see `ocean_vmix_t%kv_from_restart`).
          state%vmix%kv_from_restart = reg%entry_found("vmix_kv")
+         ! The SIS2-derived ice was not in the file (a CICE-port checkpoint) and starts empty, but its C-grid
+         ! drag was: the bulk blend applies it with no ice weight, so drop it, with its implicit part.
+         if (state%bulk_forcing%sis2_wind .and. state%ice%dync%is_init .and. &
+             .not. reg%entry_found("ice_part_size")) then
+            state%ice%dync%w%strocnxE = 0.0_wp
+            state%ice%dync%w%strocnyN = 0.0_wp
+            if (allocated(state%ice%dync%lam_u)) then
+               state%ice%dync%lam_u = 0.0_wp
+               state%ice%dync%lam_v = 0.0_wp
+            end if
+         end if
          ! Interval-mean treatment: a checkpoint without `sf_sw_net` leaves `sw_net` zero against
          ! the restored `Q_heat`; the first resumed step forms it once (see `sw_net_stale`).
          if (state%surface_flux%accum_on) state%surface_flux%sw_net_stale = .not. reg%entry_found("sf_sw_net")

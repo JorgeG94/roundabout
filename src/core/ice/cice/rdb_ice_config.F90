@@ -104,6 +104,17 @@ contains
                       "books the CICE-port stages; it would be silently inert under 'sis2')")
       end if
 
+      ! SIS2-derived ice that moves: the file reader overwrites the blended surface stress at the top of
+      ! every step.  Ice that does not move has no drag to lose, so the pair stays accepted there.
+      if (cfg%ocean%ice%enable .and. cfg%ocean%ice%dynamics .and. cfg%ocean%dataovr%enable .and. &
+          trim(adjustl(cfg%ocean%ice%scheme)) == "sis2") then
+         if (len_trim(cfg%ocean%dataovr%tau_x%file) > 0 .or. len_trim(cfg%ocean%dataovr%tau_y%file) > 0) then
+            call add_msg(msgs, n, "[ocean.dataovr] tau_x/tau_y files with sis2 ice and dynamics=true: "// &
+                         "the file stress would overwrite the ice-ocean drag, and the ice would keep the "// &
+                         "startup wind. Use [ocean.bulk_flux], [physics] wind_stress_x/y, or dynamics=false")
+         end if
+      end if
+
       ! ---- structure: scheme ----
       if (ice_scheme_is_cice(cfg)) then
          nilyr = cfg%ocean%ice%nilyr

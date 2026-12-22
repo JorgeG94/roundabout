@@ -1,26 +1,26 @@
 !! The CICE-port sea ice (`[ocean.ice] scheme = "cice"`) under a PRESCRIBED, TIME-VARYING atmosphere
 !! (`[ocean.atm_forcing] enable` + the bulk forcing), through the production engine path (D11.4b).
-!! The atmosphere is a small synthetic NetCDF set written in the test: nine fields, each affine in
-!! (lon, lat, time) so the bilinear regrid and the time blend reproduce the closed form exactly.
+!! The atmosphere is synthetic: nine fields affine in (lon, lat, time), so the regrid and time blend are exact.
 !!
 !! Cases:
-!!   * `sis2_inert`            the default scheme allocates, maps and registers nothing of the new wiring, and the
-!!                             stress it writes is the weighted one of the bulk forcing (optionally dumps two restart
-!!                             files for the cross-build byte-identity check, `RDB_CICE_FORCING_DUMP`).
-!!   * `refusals`              the uniform and the prescribed atmosphere together are refused; the prescribed
-!!                             atmosphere alone is accepted; a file wind stress stays refused.
+!!   * `sis2_inert`            the default scheme allocates and maps nothing of the CICE wiring (`RDB_CICE_FORCING_DUMP`:
+!!                             restart files for a cross-build check; with ice, not against builds without the drag).
+!!   * `sis2_consumed_stress*` SIS2-derived moving ice: the ocean consumes `(1 - a) wind + ice drag`, the ice the
+!!                             unweighted wind. `sis2_no_dynamics`, `sis2_ice_free`: no blend, no change.
+!!                             `sis2_file_wind_refusal`: a stress file with moving SIS2-derived ice.
+!!   * `sis2_face_fraction_density` the minimum-mass rule of the C-grid face fraction. `sis2_resume_cice_file`: resumed
+!!                             from a CICE-port checkpoint, without ice and so without its drag.
+!!   * `refusals`              one atmosphere, not two; a file wind stress stays refused.
 !!   * `unweighted_stress`     the bulk forcing exposes the unweighted wind stress of the step: it equals the
 !!                             closed-form bulk formula, and it moves from one step to the next.
 !!   * `stress_blend_current_wind` ice-free faces carry the wind stress unchanged, ice-covered faces
-!!                             `(1 - a) tau + ice-ocean stress` with the wind of the CURRENT step, at the top of the
-!!                             step and after the ice step; the configure-time snapshot is not used.
+!!                             `(1 - a) tau + ice-ocean stress` with the CURRENT wind, before and after the ice step.
 !!   * `consumed_stress_independent` the stress the ocean dynamics consumes against an independent host build.
 !!   * `face_fraction_current` the wind share is 1 - the face mean of the CURRENT concentration (host check).
 !!   * `ice_inputs_from_forcing` the ice's atmosphere inputs are the forcing's of this step (state, rotation, units).
 !!   * `flux_partition`        every surface flux of a partly ice-covered cell: the open-water share (weight `aice0`)
 !!                             and the ice share through the hand-over add up to the cell.
-!!   * `closure_column`, `closure_basin`, `closure_basin_ratio2` the ice ledger and the ocean budgets with a
-!!                             time-varying atmosphere.
+!!   * `closure_column`, `closure_basin`, `closure_basin_ratio2` the ice ledger and the ocean budgets.
 !!   * `restart_tags_required` the ice-ocean stress tags are required under the prescribed atmosphere.
 !!   * `restart_time_varying`  N + checkpoint (mid thermo window) + N == 2N, every registry field bitwise.
 module test_cice_forcing
@@ -38,6 +38,8 @@ module test_cice_forcing
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_errors, only: ICE_ERR_FATAL_MASK
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
+   use rdb_ice_column, only: ICE_RHO_ICE
+   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
    use rdb_ocean_console_stats, only: compute_total_tracer
    use rdb_ocean_bulk_flux, only: bulk_flux_column, bulk_flux_longwave_up, BULK_T0_KELVIN
@@ -79,6 +81,14 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("sis2_inert", test_sis2_inert), &
+                  new_unittest("sis2_consumed_stress", test_sis2_consumed), &
+                  new_unittest("sis2_consumed_stress_a_face", test_sis2_consumed_a_face), &
+                  new_unittest("sis2_consumed_stress_cdyn", test_sis2_consumed_cdyn), &
+                  new_unittest("sis2_no_dynamics", test_sis2_no_dynamics), &
+                  new_unittest("sis2_ice_free", test_sis2_ice_free), &
+                  new_unittest("sis2_file_wind_refusal", test_sis2_file_wind_refusal), &
+                  new_unittest("sis2_face_fraction_density", test_sis2_face_density), &
+                  new_unittest("sis2_resume_cice_file", test_sis2_resume_cice_file), &
                   new_unittest("refusals", test_refusals), &
                   new_unittest("unweighted_stress", test_unweighted_stress), &
                   new_unittest("stress_blend_current_wind", test_stress_blend), &
@@ -517,6 +527,489 @@ contains
       call remove_atm_files()
    end subroutine test_sis2_inert
 
+   ! ------------------------------------------------------------------
+   ! the SIS2-derived scheme with moving ice under the bulk forcing
+   ! ------------------------------------------------------------------
+
+   function sis2_case(cdyn, a_face, dynamics, with_ice) result(nml)
+      !! `sis2_nml` with an absolute wind (the closed form of `expected_wind_stress`).  `cdyn`: the C-grid EVP
+      !! of the CICE port under the SIS2 state; `a_face`: `[ocean.ice] a_face_stress`; `with_ice = .false.`
+      !! seeds no ice (the slot stays on).
+      logical, intent(in) :: cdyn, a_face, dynamics, with_ice
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = replace(sis2_nml(.true.), 'time_mode = "interannual"'//NL, &
+                    'time_mode = "interannual"'//NL//"wind_relative = false"//NL)
+      if (.not. dynamics) nml = replace(nml, NL//"dynamics = true"//NL, NL//"dynamics = false"//NL)
+      if (a_face) then
+         nml = replace(nml, NL//"dynamics = true"//NL, NL//"dynamics = true"//NL//"a_face_stress = true"//NL)
+      end if
+      if (.not. with_ice) then
+         nml = replace(nml, 'conc_config = "uniform"'//NL//"h_ice = 1.0"//NL//"conc = 0.6"//NL// &
+                       "h_snow = 0.1"//NL//"t_ice = -8.0"//NL, 'conc_config = "zero"'//NL)
+      end if
+      if (cdyn) nml = nml//"[ocean.ice_dyn]"//NL// &
+                      'dyn_scheme = "cice_c"'//NL// &
+                      "ndte = 40"//NL// &
+                      "[ocean.ice_ridge]"//NL// &
+                      "kstrength = 0"//NL
+   end function sis2_case
+
+   subroutine pull_sis2_stress(engine)
+      !! Device -> host of what the SIS2-state stress hand-off reads and writes.
+      type(ocean_engine_t), intent(inout) :: engine
+      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$acc update self(engine%state%surface_stress%stress_mag)
+      !$acc update self(engine%state%ice%tau_a_x, engine%state%ice%tau_a_y)
+      !$acc update self(engine%state%ice%fxoc, engine%state%ice%fyoc)
+      !$acc update self(engine%state%ice%part_size, engine%state%ice%aice, engine%state%ice%aice0)
+      if (engine%state%ice%dync%is_init) then
+         !$acc update self(engine%state%ice%dync%w%strocnxE, engine%state%ice%dync%w%strocnyN)
+      end if
+   end subroutine pull_sis2_stress
+
+   pure function sis2_ci(engine, i, j) result(ci)
+      !! Ice concentration of cell `(i, j)` from the pulled category state.
+      type(ocean_engine_t), intent(in) :: engine
+      integer, intent(in) :: i, j
+      real(wp) :: ci
+
+      ci = min(1.0_wp, sum(engine%state%ice%part_size(i, j, 1:engine%state%ice%ncat)))
+   end function sis2_ci
+
+   subroutine sis2_consumed(error, cdyn, a_face)
+      !! The stress the ocean CONSUMES (after `engine_step`, before the ice step overwrites it) against host
+      !! values: `(1 - a) tau_wind + drag` per face, `tau_wind` the closed-form bulk stress, `a` the face mean
+      !! of the CURRENT concentration, `drag` that of the previous ice step (`a fxoc`, or `-strocn` of the
+      !! C-grid EVP).  Also: the ice is handed the unweighted wind of the step, `stress_mag` is that of the
+      !! blend, and the drag is a sizeable part of the stress (without it the check would be empty).
+      !! The reference takes the model's own inputs, so the bounds are round-off.
+      type(error_type), allocatable, intent(out) :: error
+      logical, intent(in) :: cdyn, a_face
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp) :: t, a, tl, tr, tw, drag, e, worst, worst_a, worst_m, sc, dragmax
+      integer :: n, i, j, ierr, ng, is, ie, js, je
+      logical :: ok, req_x, req_y, found
+
+      call write_atm_files("cold")
+      call make_engine(engine, cfg, sis2_case(cdyn, a_face, .true., .true.), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) then
+         call remove_atm_files()
+         return
+      end if
+      ng = engine%grid%nghost
+      is = ng + 1
+      ie = ng + engine%grid%nx_phys
+      js = ng + 1
+      je = ng + engine%grid%ny_phys
+      dragmax = 0.0_wp
+      t = 0.0_wp
+      ! the C-grid face stress is read at the top of the next step: restart state, optional (older files)
+      call tag_flags(engine, req_x, req_y, found)
+      call check(error, (found .eqv. cdyn) .and. .not. (req_x .or. req_y), &
+                 "the C-grid face stress is an optional restart tag, only with the C-grid EVP")
+      do n = 1, 6
+         if (allocated(error)) exit
+         ! the bulk forcing reads the surface temperature the step starts from
+         !$acc update self(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
+         call engine_step(engine, DT, t, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "engine_step")
+         if (allocated(error)) exit
+         call pull_sis2_stress(engine)
+         call pull_atm(engine)
+         worst = 0.0_wp
+         worst_a = 0.0_wp
+         worst_m = 0.0_wp
+         sc = 0.0_wp
+         dragmax = 0.0_wp
+         do j = js, je
+            do i = is + 1, ie
+               call expected_wind_stress(engine, cfg, i - 1, j, tl, e)
+               call expected_wind_stress(engine, cfg, i, j, tr, e)
+               tw = 0.5_wp*(tl + tr)
+               if (cdyn) then
+                  call face_mean_host(engine, i - 1, j, i, j, engine%state%ice%aice, a)
+                  drag = -engine%state%ice%dync%w%strocnxE(i - 1, j)
+               else
+                  a = 0.5_wp*(sis2_ci(engine, i - 1, j) + sis2_ci(engine, i, j))
+                  drag = a*engine%state%ice%fxoc(i, j)
+               end if
+               worst = max(worst, abs(engine%state%surface_stress%tau_x(i, j) - ((1.0_wp - a)*tw + drag)))
+               worst_a = max(worst_a, abs(engine%state%ice%tau_a_x(i, j) - tw))
+               sc = max(sc, abs(tw))
+               dragmax = max(dragmax, abs(drag))
+            end do
+         end do
+         do j = js + 1, je
+            do i = is, ie
+               call expected_wind_stress(engine, cfg, i, j - 1, e, tl)
+               call expected_wind_stress(engine, cfg, i, j, e, tr)
+               tw = 0.5_wp*(tl + tr)
+               if (cdyn) then
+                  call face_mean_host(engine, i, j - 1, i, j, engine%state%ice%aice, a)
+                  drag = -engine%state%ice%dync%w%strocnyN(i, j - 1)
+               else
+                  a = 0.5_wp*(sis2_ci(engine, i, j - 1) + sis2_ci(engine, i, j))
+                  drag = a*engine%state%ice%fyoc(i, j)
+               end if
+               worst = max(worst, abs(engine%state%surface_stress%tau_y(i, j) - ((1.0_wp - a)*tw + drag)))
+               worst_a = max(worst_a, abs(engine%state%ice%tau_a_y(i, j) - tw))
+            end do
+         end do
+         associate (ss => engine%state%surface_stress)
+            do j = js, je
+               do i = is, ie
+                  e = sqrt((0.5_wp*(ss%tau_x(i, j) + ss%tau_x(i + 1, j)))**2 + &
+                           (0.5_wp*(ss%tau_y(i, j) + ss%tau_y(i, j + 1)))**2)
+                  worst_m = max(worst_m, abs(ss%stress_mag(i, j) - e))
+               end do
+            end do
+         end associate
+         write (*, '(a,i0,a,5es10.3)') "  step ", n, ": worst consumed, worst wind on ice, worst |tau|, wind, drag", &
+            worst, worst_a, worst_m, sc, dragmax
+         call check(error, sc > 1.0e-3_wp, "there is a wind stress")
+         if (allocated(error)) exit
+         call check(error, worst <= 1.0e-12_wp*sc, "the consumed stress is (1 - a) wind + ice drag")
+         if (allocated(error)) exit
+         call check(error, worst_a <= 1.0e-12_wp*sc, "the ice is handed the unweighted wind stress of the step")
+         if (allocated(error)) exit
+         call check(error, worst_m <= 1.0e-12_wp*sc, "stress_mag is that of the blended stress")
+         if (allocated(error)) exit
+         call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+         call engine_step_finalize(engine, DT, t, ierr=ierr)
+         t = t + DT
+      end do
+      if (.not. allocated(error)) then
+         call check(error, dragmax > 0.05_wp*sc, "the ice moves and its drag reaches the ocean")
+      end if
+      call finish_engine(engine)
+      call remove_atm_files()
+   end subroutine sis2_consumed
+
+   subroutine test_sis2_consumed(error)
+      type(error_type), allocatable, intent(out) :: error
+      call sis2_consumed(error, .false., .false.)
+   end subroutine test_sis2_consumed
+
+   subroutine test_sis2_consumed_a_face(error)
+      type(error_type), allocatable, intent(out) :: error
+      call sis2_consumed(error, .false., .true.)
+   end subroutine test_sis2_consumed_a_face
+
+   subroutine test_sis2_consumed_cdyn(error)
+      type(error_type), allocatable, intent(out) :: error
+      call sis2_consumed(error, .true., .false.)
+   end subroutine test_sis2_consumed_cdyn
+
+   subroutine test_sis2_face_density(error)
+      !! A face carries ice where the cell mass exceeds `dyn_mass_min`.  Under the SIS2-derived state the mass
+      !! is `ICE_RHO_ICE*vice` (905 kg/m3; the CICE port has 917): uniform ice just below the threshold gives
+      !! a face fraction of 0, just above it the concentration.  Below it with 917 the ice would count.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp), parameter :: CONC = 0.5_wp, OFFSET = 0.005_wp
+      real(wp) :: v0, lo, hi, amax
+      integer :: arm, ng, is, ie, js, je
+      logical :: ok
+
+      call write_atm_files("cold")
+      call make_engine(engine, cfg, sis2_case(.true., .false., .true., .true.), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) then
+         call remove_atm_files()
+         return
+      end if
+      ng = engine%grid%nghost
+      is = ng + 1
+      ie = ng + engine%grid%nx_phys
+      js = ng + 1
+      je = ng + engine%grid%ny_phys
+      v0 = engine%state%ice%dync%p%dyn%dyn_mass_min/ICE_RHO_ICE
+      call check(error, v0 > 0.0_wp, "there is a minimum mass")
+      do arm = 1, 2
+         if (allocated(error)) exit
+         engine%state%ice%aice = CONC
+         engine%state%ice%vsno = 0.0_wp
+         engine%state%ice%vice = v0*(1.0_wp + merge(-OFFSET, OFFSET, arm == 1))
+         !$acc update device(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno)
+         call ice_dyn_c_face_fraction(engine%grid, engine%state%ice_cgrid, engine%state%ice)
+         !$acc update self(engine%state%ice%dync%w%aiE, engine%state%ice%dync%w%aiN)
+         ! open faces only: E(i, j) is x-face i+1, N(i, j) is y-face j+1
+         lo = min(minval(engine%state%ice%dync%w%aiE(is:ie - 1, js:je)), &
+                  minval(engine%state%ice%dync%w%aiN(is:ie, js:je - 1)))
+         hi = max(maxval(engine%state%ice%dync%w%aiE(is:ie - 1, js:je)), &
+                  maxval(engine%state%ice%dync%w%aiN(is:ie, js:je - 1)))
+         write (*, '(a,i0,a,2es12.5)') "  arm ", arm, ": smallest and largest face fraction ", lo, hi
+         if (arm == 1) then
+            amax = max(abs(lo), abs(hi))
+            call check(error, amax == 0.0_wp, "ice below the minimum mass has no face fraction")
+         else
+            call check(error, max(abs(lo - CONC), abs(hi - CONC)) <= 1.0e-14_wp, "ice above the minimum mass has one")
+         end if
+      end do
+      call finish_engine(engine)
+      call remove_atm_files()
+   end subroutine test_sis2_face_density
+
+   subroutine test_sis2_resume_cice_file(error)
+      !! A CICE-port checkpoint read by a SIS2-derived run with the C-grid EVP: the file has the face drag of
+      !! the ice but not the SIS2 ice state, so the run starts ice-free.  The drag must go with the ice, its
+      !! implicit part (`lam_u`, `lam_v`) too: the first step's ocean stress is the wind alone.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: ea, eb
+      type(config_t) :: cfg_a, cfg_b
+      real(wp) :: t_a, t_b, drag_file, lam_file, drag, lam, sc, worst
+      integer :: step_b, ierr, ng, is, ie, js, je
+      integer, parameter :: NW = 3
+      logical :: ok
+
+      call write_atm_files("cold")
+      call make_engine(ea, cfg_a, case_nml("basin", 0.6_wp, 1, .true.), ok)
+      call check(error, ok, "CICE engine setup failed")
+      if (allocated(error)) then
+         call remove_atm_files()
+         return
+      end if
+      t_a = 0.0_wp
+      call advance(ea, cfg_a, t_a, NW, ok)
+      call check(error, ok, "CICE engine steps")
+      if (.not. allocated(error)) then
+         call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, FN_RT, t_a, NW, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "checkpoint write failed")
+      end if
+      call pull_stress(ea)
+      drag_file = maxval(abs(ea%state%ice%dync%w%strocnxE))
+      !$acc update self(ea%state%ice%dync%lam_u, ea%state%ice%dync%lam_v)
+      lam_file = min(maxval(ea%state%ice%dync%lam_u), maxval(ea%state%ice%dync%lam_v))
+      call finish_engine(ea)
+      if (.not. allocated(error)) call check(error, drag_file > 1.0e-3_wp, "the checkpoint carries an ice drag")
+      if (.not. allocated(error)) call check(error, lam_file > 0.0_wp, "the checkpoint carries an implicit ice drag")
+      if (allocated(error)) then
+         call remove_atm_files()
+         call delete_file(FN_RT)
+         return
+      end if
+
+      call make_engine(eb, cfg_b, sis2_case(.true., .false., .true., .true.), ok, &
+                       restart_file=FN_RT, t0=t_b, step0=step_b)
+      call check(error, ok, "SIS2 engine setup from the CICE checkpoint failed")
+      if (.not. allocated(error)) then
+         call check(error, eb%warm_restart, "warm restart taken")
+         ng = eb%grid%nghost
+         is = ng + 1
+         ie = ng + eb%grid%nx_phys
+         js = ng + 1
+         je = ng + eb%grid%ny_phys
+         if (.not. allocated(error)) then
+            call pull_sis2_stress(eb)
+            call check(error, maxval(eb%state%ice%aice(is:ie, js:je)) == 0.0_wp, "the run starts ice-free")
+         end if
+         if (.not. allocated(error)) then
+            call engine_step(eb, DT, t_b, ierr=ierr)
+            call check(error, ierr == OCEAN_STATUS_OK, "first step after the resume")
+         end if
+         if (.not. allocated(error)) then
+            call pull_sis2_stress(eb)
+            drag = max(maxval(abs(eb%state%ice%dync%w%strocnxE)), maxval(abs(eb%state%ice%dync%w%strocnyN)))
+            !$acc update self(eb%state%ice%dync%lam_u, eb%state%ice%dync%lam_v)
+            lam = max(maxval(abs(eb%state%ice%dync%lam_u)), maxval(abs(eb%state%ice%dync%lam_v)))
+            associate (tx => eb%state%surface_stress%tau_x, ty => eb%state%surface_stress%tau_y, ice => eb%state%ice)
+               sc = maxval(abs(ice%tau_a_x(is + 1:ie, js:je)))
+               worst = max(maxval(abs(tx(is + 1:ie, js:je) - ice%tau_a_x(is + 1:ie, js:je))), &
+                           maxval(abs(ty(is:ie, js + 1:je) - ice%tau_a_y(is:ie, js + 1:je))))
+            end associate
+            write (*, '(a,4es12.4)') "  drag in the file, drag applied, |ocean stress - wind|, wind ", &
+               drag_file, drag, worst, sc
+            write (*, '(a,2es12.4)') "  implicit drag rate in the file, applied ", lam_file, lam
+            call check(error, sc > 1.0e-3_wp, "there is a wind stress")
+            if (.not. allocated(error)) call check(error, worst == 0.0_wp, "without ice the ocean stress is the wind")
+            if (.not. allocated(error)) call check(error, drag == 0.0_wp, "no ice, no ice drag")
+            if (.not. allocated(error)) call check(error, lam == 0.0_wp, "no ice, no implicit ice drag")
+         end if
+         call finish_engine(eb)
+      end if
+      call remove_atm_files()
+      call delete_file(FN_RT)
+   end subroutine test_sis2_resume_cice_file
+
+   subroutine test_sis2_no_dynamics(error)
+      !! `dynamics = false`: no blend.  The ocean's stress is the face mean of `part_size(0)` times the closed-form
+      !! wind (weighted once, in the kernel), the ice's copy stays at its configure-time value (zero here),
+      !! and the ice step leaves the stress alone, bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp), allocatable :: tau_top(:, :)
+      real(wp) :: t, tl, tr, e, worst, sc
+      integer :: n, i, j, ierr, ng, is, ie, js, je
+      logical :: ok
+
+      call write_atm_files("cold")
+      call make_engine(engine, cfg, sis2_case(.false., .false., .false., .true.), ok)
+      call check(error, ok, "engine setup failed")
+      if (allocated(error)) then
+         call remove_atm_files()
+         return
+      end if
+      ng = engine%grid%nghost
+      is = ng + 1
+      ie = ng + engine%grid%nx_phys
+      js = ng + 1
+      je = ng + engine%grid%ny_phys
+      t = 0.0_wp
+      do n = 1, 4
+         ! the bulk forcing reads the surface temperature the step starts from
+         !$acc update self(engine%state%multilayer%tracers(engine%state%multilayer%idx_temperature)%c)
+         call engine_step(engine, DT, t, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "engine_step")
+         if (allocated(error)) exit
+         call pull_sis2_stress(engine)
+         call pull_atm(engine)
+         worst = 0.0_wp
+         sc = 0.0_wp
+         do j = js, je
+            do i = is + 1, ie
+               call expected_wind_stress(engine, cfg, i - 1, j, tl, e)
+               call expected_wind_stress(engine, cfg, i, j, tr, e)
+               e = 0.5_wp*(engine%state%ice%part_size(i - 1, j, 0)*tl + engine%state%ice%part_size(i, j, 0)*tr)
+               worst = max(worst, abs(engine%state%surface_stress%tau_x(i, j) - e))
+               sc = max(sc, abs(e))
+            end do
+         end do
+         call check(error, sc > 1.0e-3_wp, "there is a wind stress")
+         if (allocated(error)) exit
+         call check(error, worst <= 1.0e-12_wp*sc, "the stress is the open-water share of the wind")
+         if (allocated(error)) exit
+         call check(error, maxval(abs(engine%state%ice%tau_a_x)) == 0.0_wp, "nothing is published to the ice")
+         if (allocated(error)) exit
+         tau_top = engine%state%surface_stress%tau_x
+         call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+         call pull_sis2_stress(engine)
+         call check(error, all(engine%state%surface_stress%tau_x == tau_top), "the ice step writes no stress")
+         if (allocated(error)) exit
+         call engine_step_finalize(engine, DT, t, ierr=ierr)
+         t = t + DT
+      end do
+      call finish_engine(engine)
+      call remove_atm_files()
+   end subroutine test_sis2_no_dynamics
+
+   subroutine test_sis2_ice_free(error)
+      !! No ice: the blend changes nothing.  Stress, `|tau|` and velocity are bitwise those of the run
+      !! without ice dynamics (whole arrays).  With the C-grid EVP the closed faces differ (`ice_free_cdyn`).
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp), allocatable :: tx(:, :), ty(:, :), tm(:, :), u(:, :, :)
+      real(wp) :: t
+      integer :: k
+      logical :: ok
+
+      call write_atm_files("warm")
+      do k = 0, 1                    ! 0: no ice dynamics (the reference); 1: with it
+         call make_engine(engine, cfg, sis2_case(.false., .false., k == 1, .false.), ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) exit
+         t = 0.0_wp
+         call advance(engine, cfg, t, 4, ok)
+         call check(error, ok, "the ice-free steps ran")
+         if (.not. allocated(error)) then
+            call pull_sis2_stress(engine)
+            !$acc update self(engine%state%multilayer%u_face_x_layer)
+            associate (ss => engine%state%surface_stress, ms => engine%state%multilayer)
+               if (k == 0) then
+                  tx = ss%tau_x
+                  ty = ss%tau_y
+                  tm = ss%stress_mag
+                  u = ms%u_face_x_layer
+                  call check(error, maxval(abs(tx)) > 1.0e-3_wp, "there is a wind stress")
+               else
+                  ok = all(ss%tau_x == tx) .and. all(ss%tau_y == ty) .and. all(ss%stress_mag == tm)
+                  call check(error, ok, "ice-free: the stress is unchanged by the ice dynamics")
+                  if (.not. allocated(error)) then
+                     call check(error, all(ms%u_face_x_layer == u), "ice-free: the velocity is unchanged")
+                  end if
+               end if
+            end associate
+         end if
+         call finish_engine(engine)
+         if (allocated(error)) exit
+      end do
+      if (.not. allocated(error)) call ice_free_cdyn(error)
+      call remove_atm_files()
+   end subroutine test_sis2_ice_free
+
+   subroutine ice_free_cdyn(error)
+      !! No ice, `dyn_scheme = "cice_c"`: an open face carries the wind bit for bit, a closed face nothing,
+      !! because that blend multiplies by `wet_u`/`wet_v`.  The bulk forcing alone leaves half of the cell's
+      !! wind on a coast face, and `stress_mag` averages closed faces too (MOM6: open faces only), so in an
+      !! ice-free cell at a wall the normal component is 0.5 of the wind, not 0.75.  This pins that
+      !! difference; an average over open faces would remove it.  One step, from the same surface temperature.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp), allocatable :: tx(:, :), ty(:, :), tm(:, :)
+      real(wp) :: t, cx, cy, worst, cx_ref
+      integer :: k, i, j, ng, is, ie, js, je
+      logical :: ok
+
+      do k = 0, 1                    ! 0: no ice dynamics (the reference); 1: the C-grid EVP
+         call make_engine(engine, cfg, sis2_case(k == 1, .false., k == 1, .false.), ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call advance(engine, cfg, t, 1, ok)
+         call check(error, ok, "the ice-free step ran")
+         if (.not. allocated(error)) then
+            call pull_sis2_stress(engine)
+            ng = engine%grid%nghost
+            is = ng + 1
+            ie = ng + engine%grid%nx_phys
+            js = ng + 1
+            je = ng + engine%grid%ny_phys
+            associate (ss => engine%state%surface_stress, met => engine%state%metrics)
+               if (k == 0) then
+                  tx = ss%tau_x
+                  ty = ss%tau_y
+                  tm = ss%stress_mag
+               else
+                  call check(error, all(met%wet_u(is, js:je) == 0.0_wp) .and. all(met%wet_u(is + 1:ie, js:je) == 1.0_wp), &
+                             "the basin has closed walls and open faces inside")
+                  ok = all(ss%tau_x(is:ie + 1, js:je) == tx(is:ie + 1, js:je)*met%wet_u(is:ie + 1, js:je)) .and. &
+                       all(ss%tau_y(is:ie, js:je + 1) == ty(is:ie, js:je + 1)*met%wet_v(is:ie, js:je + 1))
+                  if (.not. allocated(error)) call check(error, ok, "ice-free: the wind on open faces, none on closed ones")
+                  worst = 0.0_wp
+                  do j = js, je
+                     do i = is, ie
+                        cx = 0.5_wp*(tx(i, j)*met%wet_u(i, j) + tx(i + 1, j)*met%wet_u(i + 1, j))
+                        cy = 0.5_wp*(ty(i, j)*met%wet_v(i, j) + ty(i, j + 1)*met%wet_v(i, j + 1))
+                        worst = max(worst, abs(ss%stress_mag(i, j) - sqrt(cx*cx + cy*cy)))
+                     end do
+                  end do
+                  j = (js + je)/2
+                  cx = 0.5_wp*(ss%tau_x(is, j) + ss%tau_x(is + 1, j))
+                  cx_ref = 0.5_wp*(tx(is, j) + tx(is + 1, j))
+                  write (*, '(a,4es12.4)') "  ice-free cell at the west wall, x stress and |tau|: reference, C-grid EVP ", &
+                     cx_ref, cx, tm(is, j), ss%stress_mag(is, j)
+                  if (.not. allocated(error)) then
+                     call check(error, worst <= 1.0e-14_wp*maxval(tm(is:ie, js:je)), "stress_mag averages the closed faces")
+                  end if
+                  if (.not. allocated(error)) then
+                     ! 0.5/0.75 for a uniform wind; this one varies by a few per cent from cell to cell
+                     call check(error, abs(cx/cx_ref - 2.0_wp/3.0_wp) < 0.02_wp, "0.5 of the wind at a wall, not 0.75")
+                  end if
+               end if
+            end associate
+         end if
+         call finish_engine(engine)
+         if (allocated(error)) return
+      end do
+   end subroutine ice_free_cdyn
+
    function mentions(msgs, n, key) result(yes)
       character(len=*), intent(in) :: msgs(:), key
       integer, intent(in) :: n
@@ -569,6 +1062,50 @@ contains
       call ice_config_check(cfg, msgs, n)
       call check(error, n > 0 .and. mentions(msgs, n, "tau_x/tau_y files"), "a file wind stress stays refused")
    end subroutine test_refusals
+
+   subroutine test_sis2_file_wind_refusal(error)
+      !! A wind-stress file with SIS2-derived ice is refused exactly when the ice moves: either file alone is
+      !! enough; `dynamics = false`, no ice, a group that is off, and a file of another tag are accepted.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=*), parameter :: TX = 'tau_x_file = "wind.nc"'//NL//'tau_x_var = "taux"'//NL
+      character(len=*), parameter :: TY = 'tau_y_file = "wind.nc"'//NL//'tau_y_var = "tauy"'//NL
+      character(len=*), parameter :: ON = "enable = true"//NL
+
+      call expect("tau_x alone", .true., ON//TX, .true.)
+      call expect("tau_y alone", .true., ON//TY, .true.)
+      call expect("both files", .true., ON//TX//TY, .true.)
+      call expect("ice that does not move", .false., ON//TX//TY, .false.)
+      call expect("the group is off", .true., TX//TY, .false.)
+      call expect("a salt file", .true., ON//'salt_file = "s.nc"'//NL//'salt_var = "s"'//NL, .false.)
+      call expect("no ice", .true., ON//TX//TY, .false., no_ice=.true.)
+
+   contains
+
+      subroutine expect(what, dynamics, dataovr, refused, no_ice)
+         character(len=*), intent(in) :: what, dataovr
+         logical, intent(in) :: dynamics, refused
+         logical, intent(in), optional :: no_ice
+         type(config_t) :: cfg
+         character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
+         character(len=:), allocatable :: nml
+         integer :: n, ierr
+
+         if (allocated(error)) return
+         nml = sis2_case(.false., .false., dynamics, .true.)
+         if (present(no_ice)) nml = replace(nml, "[ocean.ice]"//NL//"enable = true", "[ocean.ice]"//NL//"enable = false")
+         call read_config_from_toml_string(nml//"[ocean.dataovr]"//NL//dataovr, cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, what//": the input parses")
+         if (allocated(error)) return
+         call ice_config_check(cfg, msgs, n)
+         if (refused) then
+            call check(error, n == 1 .and. mentions(msgs, n, "overwrite the ice-ocean drag") .and. &
+                       mentions(msgs, n, "or dynamics=false"), what//": refused, with the reason and the way out")
+         else
+            call check(error, n == 0, what//": accepted, but got "//trim(msgs(max(n, 1))))
+         end if
+      end subroutine expect
+   end subroutine test_sis2_file_wind_refusal
 
    ! ------------------------------------------------------------------
    ! stress
@@ -1590,12 +2127,14 @@ contains
    end subroutine test_restart_tags_required
 
    function replace(s, a, b) result(r)
+      !! `s` with its one occurrence of `a` replaced by `b`; none or several is an error.
       character(len=*), intent(in) :: s, a, b
       character(len=:), allocatable :: r
       integer :: k
 
       k = index(s, a)
       if (k == 0) error stop "test_cice_forcing: replace(): needle not found in the case text: "//a
+      if (index(s, a, back=.true.) /= k) error stop "test_cice_forcing: replace(): ambiguous needle: "//a
       r = s(:k - 1)//b//s(k + len(a):)
    end function replace
 

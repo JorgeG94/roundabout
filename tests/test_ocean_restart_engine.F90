@@ -84,6 +84,8 @@ contains
                                test_engine_bit_exact_ice_components), &
                   new_unittest("restart_engine_bit_exact_sea_ice_components_bulk", &
                                test_engine_bit_exact_ice_components_bulk), &
+                  new_unittest("restart_engine_bit_exact_sea_ice_components_bulk_cdyn", &
+                               test_engine_bit_exact_ice_bulk_cdyn), &
                   new_unittest("restart_engine_bit_exact_sea_ice_components_bulk_freshwater", &
                                test_engine_bit_exact_fw), &
                   new_unittest("engine_freshwater_none_is_knob_absent", test_engine_fw_none_is_absent), &
@@ -582,7 +584,7 @@ contains
                "[output]"//NL// &
                "output_to_file = false"//NL
       case ("sea_ice_components_bulk", "sea_ice_components_bulk_fw", "sea_ice_components_bulk_none", &
-            "sea_ice_components_bulk_fw_ratio1")
+            "sea_ice_components_bulk_fw_ratio1", "sea_ice_components_bulk_cdyn")
          ! Ice + components + the atmosphere-driven bulk forcing: the path on
          ! which the ice couplers used to overwrite the bulk consumer's
          ! open-water `q_sw` (the decomposition harness's `bulk_flux_ice`,
@@ -666,6 +668,13 @@ contains
                'north = "wall"'//NL// &
                "[output]"//NL// &
                "output_to_file = false"//NL
+         if (label == "sea_ice_components_bulk_cdyn") then
+            nml = nml//"[ocean.ice_dyn]"//NL// &
+                  'dyn_scheme = "cice_c"'//NL// &
+                  "ndte = 40"//NL// &
+                  "[ocean.ice_ridge]"//NL// &
+                  "kstrength = 0"//NL
+         end if
       case ("cice_bulk_fw")
          ! The CICE-port ice under the prescribed atmosphere with `freshwater = 'virtual'`, thermo every
          ! second step: the checkpoint lands mid window, where the window mean of `fresh` carries the
@@ -2163,6 +2172,17 @@ contains
       call delete_file(ATM_LIST)
       n_ice = 0
    end subroutine test_engine_bit_exact_ice_components_bulk
+
+   subroutine test_engine_bit_exact_ice_bulk_cdyn(error)
+      !! The same with the C-grid EVP of the CICE port under the SIS2-derived ice: the bulk forcing blends the
+      !! face stress `strocnxE/yN` of the last ice step at the top of the next one, so the checkpoint must
+      !! carry it.
+      type(error_type), allocatable, intent(out) :: error
+      call write_atm_file(ATM_FILE, ATM_LIST, 255.0_wp, 6.0e-4_wp, -1.0_wp)
+      call ice_round_trip(error, "sea_ice_components_bulk_cdyn")
+      call delete_file(ATM_FILE)
+      call delete_file(ATM_LIST)
+   end subroutine test_engine_bit_exact_ice_bulk_cdyn
 
    subroutine test_engine_bit_exact_fw(error)
       !! The virtual fresh-water flux on the ice + components + bulk path, checkpoint mid thermo window

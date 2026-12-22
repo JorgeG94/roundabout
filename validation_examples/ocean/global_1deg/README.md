@@ -703,7 +703,7 @@ plus `[ocean.ice] enable=true`, Winton (2000) two-layer column
 thermodynamics, multi-category ITD (`ncat=5`), and category ice/snow
 transport (`transport=true`), with `dynamics=false`. When this run was
 measured, EVP dynamics on the fold was refused at configure; that refusal
-has since been lifted (§7.1), but the run below has not been repeated with
+has since been lifted for the fold (§7.1), but the run below has not been repeated with
 EVP on. Realistic (bulk-formula / JRA55-do) atmospheric forcing for THIS
 input's SIS2-port ice is still absent (§7.2); the CICE-port inputs of §8
 and §9 have it. The other dynamic-ice showcases are the regional
@@ -721,7 +721,7 @@ This re-measures a run originally taken before #178 (and before #181's
 fold-row conservation review); see §7.3/§7.5/§7.6 for what changed. Every
 number in §7 is for **`dynamics=false`, under the envelope of that date**.
 
-### 7.1 EVP dynamics on the fold: refused when measured, accepted now
+### 7.1 EVP dynamics: the fold is accepted now, this input's stress files are not
 
 The release checklist for this run asked for thermodynamics + ITD + EVP
 dynamics + the ice-ocean stress blend. On 2026-10-07, `./rdb --validate-only`
@@ -735,7 +735,9 @@ dynamics=true` with `north='tripolar_fold'`: every other edge must still be
 `wall` or `periodic`, and the fold needs `nghost >= 2` (this input has 3).
 The face velocities fold through the px-aware dispatcher, so the run is
 allowed on any rank count, `px > 1` included (`test_ocean_ice_evp_fold`).
-A `dynamics=true` copy of this input now passes `validate_config`.
+A `dynamics=true` copy of this input is still refused, for another reason:
+its wind-stress files (`[ocean.dataovr] tau_x`/`tau_y`) would overwrite the
+ice-ocean drag. Moving ice needs `[ocean.bulk_flux]` or a constant wind.
 
 The shipped input keeps `dynamics=false`, because that is what §7.2–§7.6
 measured. With it, ice velocity falls back to sampling the ocean surface
@@ -982,8 +984,8 @@ run's own measurements now also happen to agree with.
 - **No EVP dynamics in this run** (§7.1) — ice drifts only by sampling the
   ocean surface current; no independent rheology, no ice-ocean stress
   blend, no ridging-relevant internal stress. The configure-time refusal
-  that forced this has since been lifted; the run has not been repeated
-  with `dynamics=true`.
+  that forced this has since been lifted; `dynamics=true` now needs a wind
+  other than this input's stress files (§7.1).
 - **An unbounded single-cell ice-thickness growth** (§7.5) — no longer
   concentrated at the tripolar fold row on the #178-fixed model (the fold
   row's share of final Arctic ice volume dropped from 7.9% to 1.46%), but

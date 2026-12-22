@@ -15,9 +15,9 @@ module rdb_ocean_bulk_forcing
     !! `aice0` IS the open-water fraction (lumped mode never reduces it); `this%open_water` is
     !! refreshed only when `ice%enable`, so no ice array is named otherwise.
     !!
-    !! Under `scheme = "cice"` the coupler needs the UNWEIGHTED stress (`this%cice_wind`, published
-    !! as `ice%tau_a_x/y`); `(1 - a)` is applied once in the blend. Heat, LW, SW, evaporation and
-    !! precipitation keep the `aice0` weight.
+    !! Under moving ice (`this%cice_wind`, `this%sis2_wind`) the coupler needs the UNWEIGHTED stress,
+    !! published as `ice%tau_a_x/y`: the blend applies `(1 - a)` and the last ice step's drag, once
+    !! each. Heat, LW, SW, evaporation and precipitation keep the `aice0` weight.
     !!
     !! Snow on open water costs the ocean `q_fus = -L_f*fprec` (`ICE_LAT_FUS`), skipped when
     !! `[ocean.ice] snowfall /= 0` (no double count).
@@ -33,7 +33,7 @@ module rdb_ocean_bulk_forcing
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ice_state, only: ocean_sea_ice_t
-   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_c
+   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
    use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
    use rdb_ice_enthalpy, only: ICE_LAT_FUS
@@ -54,6 +54,7 @@ module rdb_ocean_bulk_forcing
    public :: bulk_forcing_configure
    public :: bulk_forcing_apply
    public :: bulk_forcing_wants_cice_wind
+   public :: bulk_forcing_wants_sis2_wind
 
    type :: bulk_forcing_t
        !! Persistent per-step scratch for the ocean bulk-flux consumer. `taux_c`/`tauy_c` MUST be
@@ -87,6 +88,9 @@ module rdb_ocean_bulk_forcing
          !! `.true.` only under `[ocean.ice] enable` with `scheme = "cice"`: the stress is
          !! sent to the ice-ocean blend UNWEIGHTED, and exposed each step as `ice%tau_a_x/y`
          !! (module docstring).
+      logical :: sis2_wind = .false.
+         !! The same under the SIS2-derived ice with `[ocean.ice] dynamics`, either `dyn_scheme`.
+         !! `.false.` with `dynamics = false`: no ice drag exists and the stress stays weighted here.
    contains
       procedure, non_overridable :: enter_data => bulk_forcing_enter_data
       procedure, non_overridable :: exit_data => bulk_forcing_exit_data
@@ -113,6 +117,16 @@ contains
       yes = cfg%ocean%bulk_flux%enable .and. cfg%ocean%ice%enable .and. &
             trim(adjustl(cfg%ocean%ice%scheme)) == "cice"
    end function bulk_forcing_wants_cice_wind
+
+   pure function bulk_forcing_wants_sis2_wind(cfg) result(yes)
+      !! The unweighted-stress path is on for the SIS2-derived ice: bulk forcing with ice dynamics.
+      !! Also evaluated by the engine before the restart read, as `bulk_forcing_wants_cice_wind`.
+      type(config_t), intent(in) :: cfg
+      logical :: yes
+
+      yes = cfg%ocean%bulk_flux%enable .and. cfg%ocean%ice%enable .and. cfg%ocean%ice%dynamics .and. &
+            trim(adjustl(cfg%ocean%ice%scheme)) == "sis2"
+   end function bulk_forcing_wants_sis2_wind
 
    subroutine bulk_forcing_enter_data(this)
       !! Delegates to a non-polymorphic impl so the map parent is the object
@@ -171,6 +185,7 @@ contains
       if (allocated(this%tauy_c)) deallocate (this%tauy_c)
       if (allocated(this%open_water)) deallocate (this%open_water)
       this%cice_wind = .false.
+      this%sis2_wind = .false.
       this%enable = .false.
       this%nx_total = 0
       this%ny_total = 0
@@ -207,6 +222,7 @@ contains
       allocate (this%tauy_c(this%nx_total, this%ny_total), source=0.0_wp)
       allocate (this%open_water(this%nx_total, this%ny_total), source=1.0_wp)
       this%cice_wind = bulk_forcing_wants_cice_wind(cfg)
+      this%sis2_wind = bulk_forcing_wants_sis2_wind(cfg)
 
       sf%has_heat = .true.
       sf%has_mass_flux = .true.
@@ -228,17 +244,17 @@ contains
       type(atm_state_t), intent(in) :: atm
       type(multilayer_state_t), intent(in) :: ms
       type(ocean_sea_ice_t), intent(inout) :: ice
-         !! Read-only except under `this%cice_wind`, where the blend writes the surface stress and
-         !! the `tau_a_x/y` it reads.
+         !! Read-only except under `this%cice_wind` or `this%sis2_wind`, where the blend writes the
+         !! surface stress and the `tau_a_x/y` it reads.
       type(bulk_forcing_t), intent(inout) :: this
       type(ocean_surface_stress_t), intent(inout) :: ss
       type(ocean_surface_flux_t), intent(inout) :: sf
       type(ice_cgrid_metrics_t), intent(in), optional :: cgrid
-         !! The ice C-grid metric set; REQUIRED under `this%cice_wind` (the face concentrations of the blend
-         !! are rebuilt from it).
+         !! The ice C-grid metric set; REQUIRED with the C-grid EVP of the CICE port (`ice%dync`: the
+         !! face concentrations of its blend are rebuilt from it).
 
       integer :: nx, ny, ng, nxp, nyp, nz, idx_T, idx_Sarg
-      logical :: cons_abs
+      logical :: cons_abs, blend, blend_c
       real(wp) :: lfus
 
       if (.not. this%enable) return
@@ -260,6 +276,9 @@ contains
       nxp = grid%nx_phys
       nyp = grid%ny_phys
       nz = ms%nz_ml
+
+      ! Moving sea ice: the ice-ocean blend below weights the wind stress, not the kernel.
+      blend = this%cice_wind .or. this%sis2_wind
 
       ! Open-water fraction: only touch the sea-ice state when it is enabled (module docstring);
       ! `this%open_water` stays at its configure-time 1.0 seed otherwise.
@@ -286,7 +305,7 @@ contains
                                   atm%rlds, atm%rsds, atm%prra, atm%prsn, &
                                   ms%u_face_x_layer, ms%v_face_y_layer, &
                                   ms%tracers(idx_T)%c, ms%tracers(idx_Sarg)%c, ms%h_layer, ms%k_top, &
-                                  cons_abs, this%open_water,.not. this%cice_wind, &
+                                  cons_abs, this%open_water,.not. blend, &
                                   this%taux_c, this%tauy_c, &
                                   sf%q_sens, sf%q_lat, sf%q_fus, sf%evap, sf%q_sw, sf%q_lw, &
                                   sf%lprec, sf%fprec, sf%p_surf_atm, &
@@ -322,18 +341,24 @@ contains
       ! whatever sign the scalar halo above left at a fold row.
       call ocean_seam_refresh_surface_stress(ss, grid, bc)
 
-      ! CICE-port sea ice: `ss` now holds the UNWEIGHTED wind stress.  Publish it as the field the blend
-      ! reads (`ice%tau_a_x/y`), rebuild the face concentrations of the blend from the CURRENT aggregate
-      ! (the one `aice0`, the open-water weight above, is the complement of), and let the blend write the
-      ! surface stress `(1 - a) tau_wind - strocn` with the ice-ocean stress of the last ice step -- the
-      ! one place the open-water fraction multiplies the wind stress (module docstring).
-      if (this%cice_wind) then
-         if (.not. (ice%dync%is_init .and. present(cgrid))) then
-            error stop "bulk_forcing_apply: scheme='cice' needs the C-grid ice dynamics slot and its metrics"
+      ! Moving sea ice: `ss` now holds the UNWEIGHTED wind stress.  Publish it as the field the blend and
+      ! the SIS2-state dynamics read (`ice%tau_a_x/y`), and let the blend write the surface stress
+      ! `(1 - a) tau_wind + drag` with the ice-ocean stress of the last ice step and the face mean `a` of
+      ! the CURRENT concentration -- the one place the open-water fraction multiplies the wind stress.
+      ! Without it this routine would overwrite the blend `engine_step_ice` left, and the ocean would
+      ! never feel the ice drag.  The C-grid EVP of the CICE port has its own face fractions and blend.
+      if (blend) then
+         blend_c = this%cice_wind .or. ice%dync%enable
+         if (blend_c .and. .not. (ice%dync%is_init .and. present(cgrid))) then
+            error stop "bulk_forcing_apply: the C-grid EVP blend needs the C-grid ice dynamics slot and its metrics"
          end if
          call bulk_forcing_copy_face_impl(nx, ny, ss%tau_x, ss%tau_y, ice%tau_a_x, ice%tau_a_y)
-         call ice_dyn_c_face_fraction(grid, cgrid, ice)
-         call ice_ocean_stress_flux_c(metrics, ss, ice, grid, bc)
+         if (blend_c) then
+            call ice_dyn_c_face_fraction(grid, cgrid, ice)
+            call ice_ocean_stress_flux_c(metrics, ss, ice, grid, bc)
+         else
+            call ice_ocean_stress_flux(metrics, ss, ice, grid, bc)
+         end if
       end if
    end subroutine bulk_forcing_apply
 
@@ -395,8 +420,8 @@ contains
          !! layer at or below it (`rdb_vl_first_live`), not a literal `nz`.
       real(wp), intent(in) :: open_water(nx, ny)
       logical, intent(in) :: weight_stress
-         !! `.true.` (default scheme): the stress is multiplied by the open-water fraction.
-         !! `.false.` (`scheme = "cice"`): the UNWEIGHTED stress; the blend applies `(1 - a)`.
+         !! `.true.` (no ice, or ice that does not move): the stress is multiplied by the open-water
+         !! fraction. `.false.` (moving ice): the UNWEIGHTED stress; the blend applies `(1 - a)`.
          !! Every other output is weighted either way.
       real(wp), intent(inout) :: taux_c(nx, ny), tauy_c(nx, ny)
       real(wp), intent(inout) :: q_sens(nx, ny), q_lat(nx, ny), q_fus(nx, ny), evap(nx, ny)

@@ -480,16 +480,14 @@ module rdb_config
          !! Default off => byte-identical (the transport sampler keeps
          !! filling `u_ice`/`v_ice` from the ocean surface layer).
       logical :: a_face_stress = .false.
-         !! PR 62: weight the atmospheric stress AND the ice-ocean drag in
-         !! the EVP momentum balance by the face ice concentration
-         !! `a_u = 0.5*(ci(i-1,j) + ci(i,j))` (same expression/edge
-         !! convention as `ice_ocean_stress_flux_impl`'s `a_u`), giving the
-         !! textbook `m du/dt = grad.sigma + a*(tau_a - tau_w)` (Hibler 1979
-         !! eq. 1) and an EXACTLY closing ice<->ocean momentum budget at
-         !! every fractional cover, not just steady free drift. Both terms
-         !! must be weighted together -- weighting the wind alone converts
-         !! today's leak (zero at steady free drift) into a permanent one.
-         !! Default off => byte-identical.
+         !! Weight the wind stress AND the ice-ocean drag in the EVP momentum balance by the face ice
+         !! concentration `a_u = 0.5*(ci(i-1,j) + ci(i,j))` (on an open face `ice_ocean_stress_flux_impl`'s
+         !! `a_u`): `m du/dt = grad.sigma + a*(tau_a - tau_w)` (Hibler 1979 eq. 1), and the ice<->ocean
+         !! momentum exchange closes at every fractional cover, not just in steady free drift. Under bulk
+         !! forcing the ocean takes the drag with the concentration AFTER the ice thermodynamics and
+         !! transport: once per thermo interval the exchange is off by `(a_new - a_old)*fxoc`. Both terms
+         !! must be weighted together: the wind alone turns a leak that is zero at steady free drift into
+         !! a permanent one. Default off => byte-identical.
       real(wp) :: p0 = 2.75e4_wp
          !! SIS2 `ICE_STRENGTH_PSTAR` — ice-strength pressure constant [Pa].
       real(wp) :: c0 = 20.0_wp

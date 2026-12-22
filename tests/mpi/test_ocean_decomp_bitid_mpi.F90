@@ -268,7 +268,8 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(258) = [character(len=24) :: &
+   character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
+   character(len=24), parameter :: CASES(261) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -354,7 +355,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_dust", &
                                                  "wl_full", "wl_full_fold", "wl_ice", &
                                                  "wl_ice_fw", &
-                                                 "cavity_sigma_exact_face"]
+                                                 "cavity_sigma_exact_face", &
+                                                 "bulk_flux_ice_cdyn", "bulk_flux_ice_cdyn_fold", "bulk_flux_ice_fold"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -955,6 +957,17 @@ contains
       end if
       if (index(label, "sea_ice_cdyn") == 1) then
          nml = cdyn_nml(label, scheme, px, py)
+         return
+      end if
+      if (index(label, BULK_CDYN) == 1) then
+         ! `bulk_flux_ice`(`_fold`) with the C-grid EVP of the CICE port on the SIS2 state: the ocean stress is
+         ! rebuilt every step from the current wind and the last ice step's face stress (a restart field).
+         nml = case_nml("bulk_flux_ice"//label(len(BULK_CDYN) + 1:), scheme, px, py)// &
+               "[ocean.ice_ridge]"//NL// &
+               "kstrength = 0"//NL// &
+               "[ocean.ice_dyn]"//NL// &
+               'dyn_scheme = "cice_c"'//NL// &
+               "ndte = 10"//NL
          return
       end if
       if (index(label, "cice_ice") == 1) then
@@ -5897,6 +5910,7 @@ contains
       character(len=*), intent(in) :: label
       is_ice_fold_case = label == "sea_ice_fold" .or. label == "sea_ice_fold_nodyn" .or. &
                          label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. &
+                         label == BULK_CDYN//"_fold" .or. label == "bulk_flux_ice_fold" .or. &
                          index(label, "cice_ice_fold") == 1 .or. label == "cice_ice_bulk_fold" .or. &
                          label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
                          label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
@@ -5971,7 +5985,7 @@ contains
       if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. label == "cice_ice_fold" .or. label == "cice_ice_fold_led" .or. &
           label == "cice_ice_bulk_fold" .or. label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
           label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
-          label == "cice_ice_fwm_rigid_fold") then
+          label == BULK_CDYN//"_fold" .or. label == "cice_ice_fwm_rigid_fold") then
          ! the cap grid is 30 x 24
          seam_x = [16, 9, 17, 24]
          seam_y = [13, 7, 13, 19]
@@ -6071,7 +6085,7 @@ contains
       end if
 
       if (is_ice_fold_case(label)) call check_ice_seam(ref, trim(label)//"/"//scheme)
-      if (index(label, "sea_ice_cdyn") == 1 .or. (index(label, "cice_ice") == 1 .and. label /= "cice_ice_lat" .and. label /= "cice_ice_fold_edge")) &
+      if (index(label, "sea_ice_cdyn") == 1 .or. index(label, BULK_CDYN) == 1 .or. (index(label, "cice_ice") == 1 .and. label /= "cice_ice_lat" .and. label /= "cice_ice_fold_edge")) &
          call check_cdyn_seams(ref, label, trim(label)//"/"//scheme)
       if (index(label, "cice_ice") == 1) call check_cice_nonvacuous(ref, label, trim(label)//"/"//scheme)
       if (is_wetdry_case(label)) then
@@ -6165,6 +6179,7 @@ contains
             ! real-mass meltwater, and one case each of the file draft, the fold and the bulk forcing.
             if ((label == "sea_ice" .or. label == "sea_ice_transport" .or. index(label, "sea_ice_cdyn") == 1 .or. &
                  label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "dtbt_reset" .or. &
+                 index(label, BULK_CDYN) == 1 .or. &
                  index(label, "cice_ice") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
                  label == "cavity_mass_comp" .or. label == "cavity_mass_ctsa" .or. &

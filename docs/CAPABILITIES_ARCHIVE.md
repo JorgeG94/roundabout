@@ -1513,7 +1513,8 @@ open-boundary support for ice at all.
   to the ocean — PR 31; ice<->ocean
   momentum conserved at fractional cover only with the opt-in
   `[ocean.ice] a_face_stress` — the default-off legacy form leaks
-  `(1-a)(tau_a-fxoc)` per face, no freshwater/mass exchange), and the slot is single-rank only under a tripolar north fold (otherwise it decomposes bit-identically).
+  `(1-a)(tau_a-fxoc)` per face, and under bulk forcing `a` changes between the
+  two sides once per thermodynamic interval; no freshwater/mass exchange), and the slot is single-rank only under a tripolar north fold (otherwise it decomposes bit-identically).
 
 <a id="a32"></a>
 

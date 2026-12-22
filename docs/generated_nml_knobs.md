@@ -654,7 +654,7 @@ Sea-ice model (SIS2 port) master switch + category/layer counts.
 | `adv_substeps` | `1` |  | Advective sub-iterations per transport call (SIS2 NSTEPS_ADV) |
 | `roll_factor` | `1.0` |  | Thin-ice rolling floor factor (SIS2 SEA_ICE_ROLL_FACTOR); 0 disables rolling |
 | `dynamics` | `false` |  | Enable C-grid EVP ice dynamics (default off => byte-identical) |
-| `a_face_stress` | `false` |  | Weight EVP wind stress + ice-ocean drag by face ice concentration (momentum-conserving; default off => byte-identical) |
+| `a_face_stress` | `false` |  | Weight EVP wind stress + ice-ocean drag by face ice concentration (closes the ice-ocean momentum exchange at fixed concentration; default off => byte-identical) |
 | `p0` | `27500.0` | Pa | Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Pstar of [ocean.ice_ridge]) |
 | `c0` | `20.0` |  | Ice-strength exponent constant (SIS2 ICE_STRENGTH_CSTAR); read by dyn_scheme=sis2_c only (dyn_scheme=cice_c reads Cstar of [ocean.ice_ridge]) |
 | `ec` | `2.0` |  | Yield-curve axis ratio (SIS2 ICE_YIELD_ELLIPTICITY); 0 = cavitating fluid |

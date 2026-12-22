@@ -426,7 +426,8 @@ contains
       pl => cfg%ocean%ice%a_face_stress
       call g%add(nml_logical("a_face_stress", pl, &
                              "Weight EVP wind stress + ice-ocean drag by face ice "// &
-                             "concentration (momentum-conserving; default off => byte-identical)"))
+                             "concentration (closes the ice-ocean momentum exchange "// &
+                             "at fixed concentration; default off => byte-identical)"))
       pr => cfg%ocean%ice%p0
       call g%add(nml_real("p0", pr, &
                           "Ice-strength pressure constant (SIS2 ICE_STRENGTH_PSTAR); read by "// &
