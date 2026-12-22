@@ -220,7 +220,7 @@ Earlier substitutions, without the knob (legacy split, 2026-09-20):
 |---|---|---|
 | `dt` 600 → 300 s | day 30: `3.069E-08` vs `3.043E-08` | **not** an `(ω·dt)ⁿ` outer-split mode |
 | ISOMIP+ Laplacian `nu_h = 6.0` (their Table 4) | peak `1.13E-09` (d2), min `9.6E-11` (d20), `9.65E-10` (d30), `1.24E-06` (d60) | only DELAYS it ~10 days |
-| biharmonic `nu_4 = 1.0e7` (the dx⁴-scaled `resting_stratified_channel` value) | `3.58E-10` (d30), `6.69E-07` (d60) | also only delays — the mode is not purely grid-scale |
+| biharmonic `nu_4 = 1.0e7` (the dx⁴-scaled equivalent of 5e8 at 5 km) | `3.58E-10` (d30), `6.69E-07` (d60) | also only delays — the mode is not purely grid-scale |
 | flat lid | `0.000E+00` | the mode needs the sloping lid |
 | uniform density | `1.34E-20` | the mode needs the stratification |
 

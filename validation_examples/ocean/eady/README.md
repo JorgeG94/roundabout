@@ -86,7 +86,7 @@ construction.
 - **Resting-state growth at low viscosity (open, 2026-09-13).** With
   `eady_dT_dy = 0` — a motionless, stably stratified channel seeded with
   the same ±0.5 mK white-noise T perturbation — and `nu_h = 0`
-  (Smagorinsky + `nu_4 = 5e8` still on), `En` grows from 0 to 3e-5 m²/s²
+  (Smagorinsky still on, `nu_4` not acting), `En` grows from 0 to 3e-5 m²/s²
   in 25 days (`max|v|` 2 cm/s, e-folding 2.5 days, broadband in x,
   symmetric high vertical mode). A motionless stratified fluid has no
   energy source; that growth is numerical. It is what the earlier

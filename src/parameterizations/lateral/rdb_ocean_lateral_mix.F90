@@ -107,7 +107,8 @@ module rdb_ocean_lateral_mix
          !! `LMIX_LEITH_BIHARM` (Griffies & Hallberg 2000).  Default 0.0
          !! is a no-op; selecting the closure with it 0.0 warns at startup.
       real(wp) :: nu4_bg = 0.0_wp
-         !! Background biharmonic viscosity floor (m⁴/s).
+         !! Floor of `nu4_face_*` (m⁴/s).  Configure sets it to
+         !! `max(nu_4_bg, nu_4)`, so a constant `nu_4` still acts here.
       real(wp) :: nu4_max = 1.0e12_wp
          !! Static upper clip on biharmonic viscosity (m⁴/s) applied when
          !! filling `nu4_face_*` — a cheap ceiling on the strain term.
@@ -1329,9 +1330,8 @@ contains
       !! backscatter is on (backscatter feeds a grid-scale mode only a positive biharmonic can
       !! dissipate).
       !!
-      !! Traps: a flow-aware closure with a zero coefficient (`c_leith_bi`, `smag_bi_const`) fills
-      !! `nu4_face = 0`, no backstop unless `nu_4_bg` is positive; and the face path `return`s
-      !! before the scalar `nu_4` arm, so `nu_4 > 0` is not a backstop there.
+      !! Trap: a flow-aware closure with a zero coefficient (`c_leith_bi`, `smag_bi_const`) fills
+      !! `nu4_face = 0`, no backstop unless its floor `max(nu_4_bg, nu_4)` is positive.
       !!
       !! **Binding contract**: keep in step with `ocean_horizontal_viscosity_compute_tendencies`.
       real(wp), intent(in) :: nu_4
@@ -1344,17 +1344,17 @@ contains
       logical :: face_path
       real(wp) :: coeff
 
-      ! Mirrors the dispatch guard: the flow-aware face path is taken (and the scalar nu_4 arm
-      ! never runs) whenever smag_ah is active or the closure is Leith-biharmonic (mutually
-      ! exclusive at configure: `lateral_closure_conflicts_smag_ah`).
+      ! `nu_4` dissipates on both paths: as the scalar arm, or as part of the face path's floor.
+      ok = (nu_4 > 0.0_wp)
+      ! Mirrors the dispatch guard: the flow-aware face path is taken whenever smag_ah is active
+      ! or the closure is Leith-biharmonic (mutually exclusive at configure:
+      ! `lateral_closure_conflicts_smag_ah`).
       face_path = smag_ah .or. (code == LMIX_LEITH_BIHARM)
       if (face_path) then
-         ! nu4_face = clamp(coeff * scale * |strain|, nu_4_bg, nu4_max): a positive coefficient OR a
-         ! positive floor clamp both guarantee nu4_face > 0 somewhere.
+         ! nu4_face = clamp(coeff * scale * |strain|, floor, nu4_max): a positive coefficient OR a
+         ! positive floor both guarantee nu4_face > 0 somewhere.
          coeff = merge(smag_bi_const, c_leith_bi, smag_ah)
-         ok = (coeff > 0.0_wp) .or. (nu_4_bg > 0.0_wp)
-      else
-         ok = (nu_4 > 0.0_wp)
+         ok = ok .or. (coeff > 0.0_wp) .or. (nu_4_bg > 0.0_wp)
       end if
    end function has_biharmonic_backstop
 
