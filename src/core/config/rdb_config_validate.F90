@@ -2641,11 +2641,12 @@ contains
                               "combination is unvalidated.")
             has_error = .true.
          end if
-         if (cfg%ocean%ice%enable) then
+         ! scheme='cice' treats the shelf as land (`ice_cgrid%hm`); SIS2 has no such mask.
+         if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
             call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.ice] enable: sea ice is a "// &
-                              "SECOND surface load on the same column, and the two "// &
-                              "are not reconciled in v1.")
+                              "exclusive with [ocean.ice] scheme='sis2': the SIS2 "// &
+                              "ice has no ice-shelf mask, so it would grow and "// &
+                              "drift under the shelf.  Use scheme='cice'.")
             has_error = .true.
          end if
          if (cfg%ocean%tides%enable .and. cfg%ocean%tides%use_sal) then
@@ -2682,6 +2683,14 @@ contains
                                 "thermobaricity, wrong freezing point).  Harmless "// &
                                 "for the rest and equivalence gates; not for a "// &
                                 "production cavity.")
+            ! `in_eos` is refused with any sea ice (the [ocean.psurf] block above).
+            if (cfg%ocean%ice%enable) then
+               call logger%warning("[ocean.cavity_dyn] with [ocean.ice] enable=true: do "// &
+                                   "not set [ocean.psurf] in_eos=true to cure the "// &
+                                   "previous warning, it is refused with sea ice.  A "// &
+                                   "cavity beside sea ice has no ice load in a "// &
+                                   "nonlinear EOS in this version.")
+            end if
          end if
       end if
       ! ---- Ice-shelf basal melt, v1 scope (Phase 2b) ----
@@ -2880,13 +2889,12 @@ contains
          ! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]
          !   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes
          !   with the ice load rather than clobbering it.
-         if (cfg%ocean%ice%enable) then
+         if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
             call logger%error("[ocean.cavity_melt] enable=true is mutually "// &
-                              "exclusive with [ocean.ice] enable=true  Sea ice "// &
-                              "full-overwrites heat_added/salt_flux and runs its own "// &
-                              "instant-relaxation basal flux with a DIFFERENT "// &
-                              "liquidus set; two interface thermodynamics in one "// &
-                              "column is not a configuration.")
+                              "exclusive with [ocean.ice] scheme='sis2': the SIS2 "// &
+                              "ice runs its own basal flux under the shelf too, and "// &
+                              "two interface thermodynamics in one column is not a "// &
+                              "configuration.  Use scheme='cice'.")
             has_error = .true.
          end if
          ! (E4) Constant α/β under a NONLINEAR EOS in a cavity — a WARNING,

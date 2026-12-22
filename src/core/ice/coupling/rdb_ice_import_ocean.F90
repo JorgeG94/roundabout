@@ -159,7 +159,7 @@ contains
                + 0_int64
    end function in_bytes
 
-   subroutine ice_import_ocean(grid, eos, ms, frzmlt_src, cice, oin, ierr, avg, dt, pend_applied)
+   subroutine ice_import_ocean(grid, eos, ms, frzmlt_src, cice, oin, ierr, avg, dt, pend_applied, ice_mask)
       !! Outer shim: dereference the tracer registry on the host and forward bare
       !! explicit-shape arrays to `ice_import_ocean_impl`.  `frzmlt_src(nx, ny)` is
       !! the provider's signed field (`ocean_sea_ice_t%frzmlt`, see the dt
@@ -169,7 +169,7 @@ contains
       !! are unregistered.  All slots must be mapped on an offload build.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       real(wp), intent(in) :: frzmlt_src(:, :)
       type(ice_cice_state_t), intent(inout) :: cice
       type(ice_ocean_in_t), intent(inout) :: oin
@@ -182,8 +182,12 @@ contains
          !! The ocean has ALREADY debited the pending hand-over (this is the ocean thermo step, whose
          !! surface-flux apply ran before the ice step): the pending part of the cap is dropped.  Absent:
          !! the pending hand-over (if any) counts.
+      real(wp), intent(in), optional, target, contiguous :: ice_mask(:, :)
+         !! Where sea ice may exist (0/1; `ice_cgrid%hm`, 0 under an ice shelf); absent: `ms%wet_mask`.
+         !! Every output is 0 outside it.
 
       integer :: idx_T, idx_S
+      real(wp), pointer, contiguous :: mask(:, :)
       logical :: use_cap
       real(wp) :: t_acc, dt_c, t_pend
 
@@ -197,6 +201,8 @@ contains
          ierr = ICE_IMPORT_ERR_SHAPE
          return
       end if
+      mask => ms%wet_mask
+      if (present(ice_mask)) mask => ice_mask
       use_cap = present(avg) .and. present(dt)
       t_acc = 0.0_wp
       dt_c = 1.0_wp
@@ -215,7 +221,7 @@ contains
       end if
       if (use_cap) then
          call ice_import_ocean_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, ms%h_layer, &
-                                    ms%wet_mask, ms%k_top, frzmlt_src, eos%ts_convention == TS_CONS_ABS, &
+                                    mask, ms%k_top, frzmlt_src, eos%ts_convention == TS_CONS_ABS, &
                                     cice%p%c%depressT, cice%p%c%Tocnfrz, cice%p%thermo%tfrz_option, &
                                     ieee_value(1.0_wp, ieee_quiet_nan), grid%nghost, ms%nz_ml, &
                                     grid%nx_total, grid%ny_total, &
@@ -224,7 +230,7 @@ contains
          return
       end if
       call ice_import_ocean_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, ms%h_layer, &
-                                 ms%wet_mask, ms%k_top, frzmlt_src, eos%ts_convention == TS_CONS_ABS, &
+                                 mask, ms%k_top, frzmlt_src, eos%ts_convention == TS_CONS_ABS, &
                                  cice%p%c%depressT, cice%p%c%Tocnfrz, cice%p%thermo%tfrz_option, &
                                  ieee_value(1.0_wp, ieee_quiet_nan), grid%nghost, ms%nz_ml, &
                                  grid%nx_total, grid%ny_total, &

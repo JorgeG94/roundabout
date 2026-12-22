@@ -376,8 +376,8 @@ module rdb_ocean_surface_flux
          !! where `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b) > 0` is the turbulent flux OCEAN ->
          !! INTERFACE, so warm water under a shelf COOLS the column top. A SEPARATE field from
          !! `heat_added`: the sea-ice coupler full-overwrites `heat_added`, and two writers on one
-         !! slot clobber silently (cavity x sea ice is refused today, but the ownership rule must
-         !! not depend on that). Zero unless a cavity melt step ran.
+         !! slot clobber silently (the CICE-port sea ice runs beside a cavity). Zero unless a cavity
+         !! melt step ran.
 
       real(wp), allocatable :: evap(:, :)
          !! Evaporative mass flux (kg/m^2/s, **<= 0** — MOM6 convention,
@@ -1256,7 +1256,7 @@ contains
       end do
    end subroutine apply_surface_src_2d_dyn_nobudget_impl
 
-   subroutine ocean_surface_flux_refresh_sw_net(sf, at_assembly)
+   subroutine ocean_surface_flux_refresh_sw_net(sf, at_assembly, cover_frac)
       !! Form `sw_net = q_sw + sw_ice` for the `sw_source="q_sw"` consumers (penetration, KPP
       !! shortwave coupling, EPBL shortwave TKE): the open-water share (bulk consumer, every step)
       !! plus the ice-transmitted share (ice coupler, every thermo step). Call once per outer step
@@ -1269,6 +1269,10 @@ contains
       !! `ocean_surface_flux_apply_interval_mean` and before the assembler.
       type(ocean_surface_flux_t), intent(inout) :: sf
       logical, intent(in), optional :: at_assembly
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! `metrics%cover_frac`; ignored when placeholder-sized (no cavity).  `sw_net` is 0 under the
+         !! shelf: the bulk formulae fill `q_sw` there too, and KPP and EPBL read `sw_net` as it is.
+      ! assumed-shape-ok: forwarded to an explicit-shape `_impl` before any device loop.
 
       if (.not. sf%use_components) return
       if (.not. sf%sw_from_qsw) return
@@ -1278,7 +1282,24 @@ contains
       end if
       call ocean_surfflux_sw_net_impl(sf%sw_net, sf%q_sw, sf%sw_ice, &
                                       size(sf%sw_net, 1), size(sf%sw_net, 2))
+      if (present(cover_frac)) then
+         if (size(cover_frac, 1) == size(sf%sw_net, 1) .and. size(cover_frac, 2) == size(sf%sw_net, 2)) then
+            call ocean_surfflux_sw_net_cover_impl(sf%sw_net, cover_frac, size(sf%sw_net, 1), size(sf%sw_net, 2))
+         end if
+      end if
    end subroutine ocean_surface_flux_refresh_sw_net
+
+   pure subroutine ocean_surfflux_sw_net_cover_impl(sw_net, cover_frac, nx, ny)
+      !! `sw_net = sw_net*(1 - cover_frac)`.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(inout) :: sw_net(nx, ny)
+      real(wp), intent(in) :: cover_frac(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         sw_net(i, j) = sw_net(i, j)*(1.0_wp - cover_frac(i, j))
+      end do
+   end subroutine ocean_surfflux_sw_net_cover_impl
 
    pure subroutine ocean_surfflux_sw_net_impl(sw_net, q_sw, sw_ice, nx, ny)
       integer, intent(in) :: nx, ny

@@ -11,6 +11,11 @@ module rdb_ice_cgrid_metrics
    !! `areaCu, areaCv`; `HTE, HTN` from `dyCu, dxCv`; `uarea` from `areaBu` (weight only); `epm, npm, uvm`
    !! from `wet_u, wet_v, wet_q` times the pinned T mask.
    !!
+   !! **Ice-shelf cavity.** A shelf is ocean to the ocean model and LAND to the sea ice: under
+   !! `metrics%use_cavity` the T mask is also 0 where `cover_frac > 0.5`, so `epm, npm, uvm` close every face and
+   !! corner that touches the shelf. `hm` is the one sea-ice mask: the column, ridging, transport, initial state,
+   !! frazil, melt potential and ocean import all take it, not the ocean's `wet_T`/`wet_mask`.
+   !!
    !! `ratiodxN(i,j) = -dxN(i+1,j)/dxN(i,j)` and `ratiodyE(i,j) = -dyE(i,j+1)/dyE(i,j)` (and reciprocals; one
    !! guarded division each, so a uniform grid gives -1) carry the no-slip lateral condition of the strain
    !! rates. Defined for `i <= nx_total-1` (`j <= ny_total-1`); the last row or column and zero denominators
@@ -54,7 +59,8 @@ module rdb_ice_cgrid_metrics
       real(wp), allocatable :: tarea(:, :), tarear(:, :)
          !! T-cell area (m^2) and its Adcroft reciprocal.
       real(wp), allocatable :: hm(:, :)
-         !! T open mask (real 0/1; the ghost band of a wall edge pinned to land).
+         !! T open mask of the sea ice: wet and not under an ice shelf (real 0/1; the ghost band
+         !! of a wall edge pinned to land).
       real(wp), allocatable :: uarea(:, :)
          !! U-corner area (m^2).
       real(wp), allocatable :: earea(:, :), narea(:, :)
@@ -146,6 +152,14 @@ contains
             tm(i, j) = merge(1.0_wp, 0.0_wp, metrics%wet_T(i, j) > 0.5_wp)
          end do
       end do
+      ! An ice shelf is land to the sea ice.  `cover_frac` is a (1,1) placeholder without a cavity.
+      if (metrics%use_cavity) then
+         do j = 1, ny
+            do i = 1, nx
+               if (metrics%cover_frac(i, j) > 0.5_wp) tm(i, j) = 0.0_wp
+            end do
+         end do
+      end if
       ! the physical-edge ghost bands, each in a loop of its own (never an in-loop edge guard)
       if (land_w) tm(1:ng, :) = 0.0_wp
       if (land_e) tm(ng + ni + 1:nx, :) = 0.0_wp

@@ -6967,7 +6967,7 @@ contains
                                      'ice_conduction = "insulating"'//new_line("a")// &
                                      "s_ice = 0.0"//new_line("a")// &
                                      "far_field_depth = 10.0"//new_line("a")
-      character(len=2400), parameter :: KNOBS(4) = [character(len=2400) :: &
+      character(len=2400), parameter :: KNOBS(5) = [character(len=2400) :: &
                                                     ! cavity covering every wet column + uniform_open_ocean (global open area 0)
                                                     CAV//CAV_DYN// &
                                                     CAV_MELT//'freshwater = "mass"'//new_line("a")// &
@@ -6983,15 +6983,30 @@ contains
                                                     ! cavity + a discharge edge
                                                     CAV//CAV_DYN// &
                                                     "[ocean.bc]"//new_line("a")// &
-                                                    'north = "discharge"'//new_line("a")]
+                                                    'north = "discharge"'//new_line("a"), &
+                                                    ! cavity + the CICE-port sea ice (closed walls, uniform atmosphere)
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.thermo]"//new_line("a")// &
+                                                    "enable_thermodynamics = true"//new_line("a")// &
+                                                    "[ocean.ice]"//new_line("a")// &
+                                                    "enable = true"//new_line("a")// &
+                                                    'scheme = "cice"'//new_line("a")// &
+                                                    "ncat = 5"//new_line("a")// &
+                                                    "nilyr = 4"//new_line("a")// &
+                                                    "hfreeze = 10.0"//new_line("a")// &
+                                                    "dynamics = true"//new_line("a")// &
+                                                    "transport = true"//new_line("a")// &
+                                                    "[ocean.ice_thermo]"//new_line("a")// &
+                                                    "update_ocn_f = true"//new_line("a")]
       ! One distinctive substring of the message each entry must produce, so a
       ! fence that is deleted while a LATER, more generic refusal still fires
       ! (the validate envelope) cannot pass unnoticed.
-      character(len=64), parameter :: WHY(4) = [character(len=64) :: &
+      character(len=64), parameter :: WHY(5) = [character(len=64) :: &
                                                 "global open area is 0", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
-                                                "nested / inflow / discharge [ocean.bc] edge is unproven"]
+                                                "nested / inflow / discharge [ocean.bc] edge is unproven", &
+                                                "scheme = 'cice' is unproven on a decomposed domain"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml

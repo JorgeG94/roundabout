@@ -17,12 +17,14 @@ module rdb_ice_frazil
    !! the same bank.
    !!
    !! The matching content increment `h·(T_f − T)` (K·m) is mirrored into the slot's
-   !! `heat_budget_frazil` contributor so the global heat budget (`rdb_ocean_budgets`) closes with ice
-   !! on.
+   !! `heat_budget_frazil` contributor so the global heat budget (`rdb_ocean_budgets`) closes.
    !!
-   !! Runs ONCE per outer step on the FINAL (post-RK2-average, post-remap) tracer state: clamping
-   !! inside the RK2 stages would not bound the averaged result.  Gated at the driver on
-   !! `state%ice%enable`.
+   !! **Ice-shelf cavity.** With `ice_mask` (0 under the shelf) nothing is clamped or banked there: the
+   !! deficit stays in the water and the basal-melt solve freezes it onto the shelf (`heat_cavity > 0`),
+   !! so it is counted once. MOM6 instead clamps there and gives that frazil to the shelf.
+   !!
+   !! Runs ONCE per outer step on the FINAL (post-RK2-average, post-remap) tracer state: clamping inside
+   !! the RK2 stages would not bound the averaged result.  Gated at the driver on `state%ice%enable`.
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
@@ -36,7 +38,7 @@ module rdb_ice_frazil
 contains
 
    pure subroutine ice_frazil_accumulate(grid, eos, ms, frazil_heat, &
-                                         heat_budget_frazil)
+                                         heat_budget_frazil, ice_mask)
       !! Outer shim (outer-shim + flat-impl pattern): dereference the tracer registry
       !! (`ms%tracers(idx)%c`) on the HOST and forward bare arrays to the device kernel (NVHPC stdpar
       !! cannot follow the array-of-derived-types indirection inside a do-concurrent body).  No-op when
@@ -51,6 +53,9 @@ contains
       real(wp), intent(inout) :: heat_budget_frazil(:, :, :)
          !! Heat-budget contributor accumulator (K·m per cell) —
          !! `ocean_sea_ice_t%heat_budget_frazil`.
+      real(wp), intent(in), optional :: ice_mask(:, :)
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
+         !! `hm`, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
 
@@ -58,12 +63,21 @@ contains
       idx_S = ms%idx_salinity
       if (idx_T <= 0 .or. idx_S <= 0) return
 
-      call ice_frazil_accumulate_impl(ms%tracers(idx_T)%c, &
-                                      ms%tracers(idx_S)%c, &
-                                      ms%h_layer, ms%wet_mask, &
-                                      frazil_heat, heat_budget_frazil, &
-                                      eos, grid%nghost, &
-                                      ms%nz_ml, grid%nx_total, grid%ny_total)
+      if (present(ice_mask)) then
+         call ice_frazil_accumulate_impl(ms%tracers(idx_T)%c, &
+                                         ms%tracers(idx_S)%c, &
+                                         ms%h_layer, ice_mask, &
+                                         frazil_heat, heat_budget_frazil, &
+                                         eos, grid%nghost, &
+                                         ms%nz_ml, grid%nx_total, grid%ny_total)
+      else
+         call ice_frazil_accumulate_impl(ms%tracers(idx_T)%c, &
+                                         ms%tracers(idx_S)%c, &
+                                         ms%h_layer, ms%wet_mask, &
+                                         frazil_heat, heat_budget_frazil, &
+                                         eos, grid%nghost, &
+                                         ms%nz_ml, grid%nx_total, grid%ny_total)
+      end if
    end subroutine ice_frazil_accumulate
 
    pure subroutine ice_frazil_accumulate_impl(c_T, c_S, h_layer, wet_mask, &
@@ -114,7 +128,7 @@ contains
 
    pure subroutine ice_frazil_accumulate_column(grid, eos, ms, frazil_heat, &
                                                 heat_budget_frazil, &
-                                                pressure_dependent, reclaim)
+                                                pressure_dependent, reclaim, ice_mask)
       !! Full-column, optionally pressure-dependent frazil with reclaim (`[ocean.ice] frazil_column`; OM3
       !! `FRAZIL` + `PRESSURE_DEPENDENT_FRAZIL` + `RECLAIM_FRAZIL`).  Outer shim: dereferences the tracer
       !! registry on the host and forwards bare arrays to `ice_frazil_accumulate_column_impl`.  No-op when
@@ -130,6 +144,9 @@ contains
          !! Evaluate T_f at the layer-centre hydrostatic pressure.
       logical, intent(in) :: reclaim
          !! Spend the standing bank F on a warm surface layer first.
+      real(wp), intent(in), optional :: ice_mask(:, :)
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
+         !! `hm`, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
 
@@ -137,13 +154,23 @@ contains
       idx_S = ms%idx_salinity
       if (idx_T <= 0 .or. idx_S <= 0) return
 
-      call ice_frazil_accumulate_column_impl(ms%tracers(idx_T)%c, &
-                                             ms%tracers(idx_S)%c, &
-                                             ms%h_layer, ms%wet_mask, &
-                                             frazil_heat, heat_budget_frazil, &
-                                             eos, pressure_dependent, reclaim, &
-                                             grid%nghost, ms%nz_ml, &
-                                             grid%nx_total, grid%ny_total)
+      if (present(ice_mask)) then
+         call ice_frazil_accumulate_column_impl(ms%tracers(idx_T)%c, &
+                                                ms%tracers(idx_S)%c, &
+                                                ms%h_layer, ice_mask, &
+                                                frazil_heat, heat_budget_frazil, &
+                                                eos, pressure_dependent, reclaim, &
+                                                grid%nghost, ms%nz_ml, &
+                                                grid%nx_total, grid%ny_total)
+      else
+         call ice_frazil_accumulate_column_impl(ms%tracers(idx_T)%c, &
+                                                ms%tracers(idx_S)%c, &
+                                                ms%h_layer, ms%wet_mask, &
+                                                frazil_heat, heat_budget_frazil, &
+                                                eos, pressure_dependent, reclaim, &
+                                                grid%nghost, ms%nz_ml, &
+                                                grid%nx_total, grid%ny_total)
+      end if
    end subroutine ice_frazil_accumulate_column
 
    pure subroutine ice_frazil_accumulate_column_impl(c_T, c_S, h_layer, wet_mask, &

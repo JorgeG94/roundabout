@@ -243,7 +243,7 @@ Tier-1 operational: double-gyre stable to day 580; 2 km Tasman eddy-resolving at
 
 The C-grid MPI multi-rank halo ships and is gated by a decomposition-invariance suite (1 rank vs N, same answer) plus the `tests/mpi/` set. OBC dispatch is wired; file-backed nesting data is the remaining regional-enabling gap (tidal forcing ships; its validation campaign does not).
 
-Several individual features remain single-rank only in narrow combinations: wet/dry with a tripolar fold or a non-wall/non-periodic edge, and the cavity with a nested, inflow or discharge edge. (Chapman edges, the ice-shelf cavity otherwise, and dynamic wet/dry on wall/periodic edges have since gone multi-rank.) (The windowed tracer-advection drain, porous barriers, sea ice, sea ice under the tripolar fold and the tripolar north fold with `px > 1` have since gone multi-rank; see §1.)
+Several individual features remain single-rank only in narrow combinations: wet/dry with a tripolar fold or a non-wall/non-periodic edge, and the cavity with CICE-port sea ice or a nested, inflow or discharge edge. (Chapman edges, the ice-shelf cavity otherwise, and dynamic wet/dry on wall/periodic edges have since gone multi-rank.) (The windowed tracer-advection drain, porous barriers, sea ice, sea ice under the tripolar fold and the tripolar north fold with `px > 1` have since gone multi-rank; see §1.)
 
 The user guide is a Sphinx site under `rdb_docs/` (theory, discretisation, coordinates, PGF, closures, running simulations, the Python driver, validation). Per-procedure reference comes from the FORD `!!` docstrings and is built separately.
 
