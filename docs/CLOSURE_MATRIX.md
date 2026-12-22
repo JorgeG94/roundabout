@@ -105,7 +105,7 @@ runs an `ssp_rk2` twin of every case whose input does not pin a scheme.
 | Scheme or feature | Status | Knob (default) | What it does | Tests |
 |---|---|---|---|---|
 | `pred_corr` | **default** | `[ocean.bt] split_scheme = "pred_corr"` | MOM6 predictor-corrector. Neutrally stable to `ω·dt = 2`. Refused outside its v1 envelope (`eulerian_z`, wet/dry); those cases pin `ssp_rk2`. Windowed tracer advection (`dt_tracer_advect_ratio > 1`; multi-rank bit-identical, `test_ocean_decomp_bitid_mpi` `drain_ratio*`) works under both schemes: window accumulator weight 0.5 per `ssp_rk2` stage, 1.0 for the `pred_corr` corrector (predictor accumulates nothing); drain budget weight `1/ocean_budget_stage_weight`. | `test_ocean_pred_corr`, `test_ocean_cor_ref_seiche`, `test_ocean_tracer_ratio_pc` |
-| `ssp_rk2` | **experimental** (fully supported) | `split_scheme = "ssp_rk2"` | Two identical stages plus an SSP average. Widest envelope. Amplifies internal gravity waves by `√(1+(ω·dt)⁴/4)` per step. | `test_ocean_dyn_split`, `test_ocean_analytical` |
+| `ssp_rk2` | **experimental** (fully supported) | `split_scheme = "ssp_rk2"` | Two identical stages plus an SSP average. The only scheme for `eulerian_z` and wet/dry. Damps depth-mean (barotropic) waves by `cos(ω·dt)` and amplifies internal gravity waves by `√(1+(ω·dt)⁴/4)` in amplitude per step. Do not trust tides or surge under it without checking the [loss rate](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2). | `test_ocean_dyn_split`, `test_ocean_analytical` |
 | Fast-loop wave damping (MOM6 `BEBT`) | **default** | `[ocean.bt] bebt` (`0.1`; `0.0` is neutral) | Damps barotropic gravity waves in the fast loop. | `test_ocean_barotropic_substep` |
 | OM3-style barotropic step (MOM6 `DTBT`, `DTBT_RESET_PERIOD`) | opt-in; replaces `auto_n_inner`/`cfl_bt_safety` (refused together) | `[ocean.bt] dtbt` (unset), `dtbt_reset_period` (`-1`) | `1/dt_max² = ½(1+2·bebt)[(1/A_T)Σ g·D·dy/dx + Σ f²_corner]` over wet cells, global minimum; multi-rank (min over owned cells, ghost `h` refreshed first, `bt_halo = 0`); `dtbt < 0` is that fraction of `dt_max` (`0` means `-0.98`), `> 0` fixed seconds; `n_inner = ceiling(dt/step)`. Reset `0` re-derives `n_inner` every step from the live `Σh_layer`, `> 0` every that many seconds, `< 0` at setup only. | `test_ocean_bt_cfl` |
 | BT forcing by depth-mean baroclinic PGF (MOM6 `BT_force`) | **default** | `bc_pgf_forcing` (`true`) | Keeps the baroclinic bottom-pressure gradient in the barotropic forcing. `false` is the legacy split. | `test_ocean_bt_baroclinic_forcing` |
@@ -117,9 +117,13 @@ runs an `ssp_rk2` twin of every case whose input does not pin a scheme.
 
 **Why `ssp_rk2` is "experimental".** On `resting_stratified_channel.toml` (flat
 bed, at rest, no energy source) `ssp_rk2` manufactures `En = 2.992E-05 m²/s²` by
-day 25, where `pred_corr` holds `1.739E-09`. The label describes that cost. It
-does not deprecate the scheme. Do not close the scoped XFAIL by raising
-`en_rest_max`.
+day 25, where `pred_corr` holds `1.739E-09`. It also drains depth-mean waves: a
+frictionless 12.4-hour wave keeps 0.6 % of its energy after 5 days at
+`dt = 600 s`, where `pred_corr` keeps 98 %. So tides and surge should not be
+trusted in wet/dry or `eulerian_z` runs, which only `ssp_rk2` accepts. See
+[Energy errors of `ssp_rk2`](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2).
+The label describes that cost. It does not deprecate the scheme. Do not close
+the scoped XFAIL by raising `en_rest_max`.
 
 **Full notes in the archive:** [full split-scheme table and notes (original text)](CLOSURE_MATRIX_ARCHIVE.md#a2)
 
