@@ -111,7 +111,7 @@ Only matters at `dt_therm_ratio > 1`.  Both settings give the same answer at
 | ALE remap | first step (no windowed advection) or last step (`dt_tracer_advect_ratio > 1`) | last step, after the drain that closes the last window |
 | horizontal tracer window drain | steps `R, 2R, ...` | steps `R, 2R, ...` |
 
-`diabatic_first = false` needs `split_scheme = "pred_corr"` and no
+`diabatic_first = false` needs `split_scheme = "pred_corr"` or `"rk3"` and no
 `[ocean.cavity_melt]` (both fail-loud at configure when `dt_therm_ratio > 1`).
 The coefficient chain is `vmix_build_coefficients` (one routine, called in
 the stage chain by default and at the interval end by `apply_deferred_thermo`).  The tidal and

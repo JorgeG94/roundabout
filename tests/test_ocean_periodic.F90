@@ -32,7 +32,7 @@ module test_ocean_periodic
    use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
    use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_ocean_vmix, only: ocean_vmix_t
-   use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split
+   use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, &
                                        ocean_bc_state_destroy, OBC_PERIODIC, OBC_WALL, &
                                        OBC_SPONGE, ocean_bc_validate_periodic, &
@@ -62,10 +62,12 @@ contains
                   new_unittest("periodic_wrap_helpers", test_wrap_helpers), &
                   new_unittest("periodic_uniform_flow", test_uniform_flow), &
                   new_unittest("periodic_shifted_domain_identity", test_shifted_domain), &
+                  new_unittest("periodic_shifted_domain_identity_rk3", test_shifted_domain_rk3), &
                   new_unittest("periodic_conservation", test_conservation), &
                   new_unittest("periodic_geostrophic_jet", test_geostrophic_jet), &
                   new_unittest("periodic_validation_rejections", test_validation_rejections), &
-                  new_unittest("periodic_bathy_seam", test_bathy_seam) &
+                  new_unittest("periodic_bathy_seam", test_bathy_seam), &
+                  new_unittest("periodic_bathy_seam_rk3", test_bathy_seam_rk3) &
                   ]
    end subroutine collect_ocean_periodic_tests
 
@@ -520,11 +522,26 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_shifted_domain(error)
+      type(error_type), allocatable, intent(out) :: error
+      call shifted_domain(error, SPLIT_SCHEME_PRED_CORR, 0.0_wp)
+   end subroutine test_shifted_domain
+
+   subroutine test_shifted_domain_rk3(error)
+      !! With a temperature that varies along the layers, which `rk3` carries
+      !! through its stages.
+      type(error_type), allocatable, intent(out) :: error
+      call shifted_domain(error, SPLIT_SCHEME_RK3, 0.5_wp)
+   end subroutine test_shifted_domain_rk3
+
+   subroutine shifted_domain(error, scheme, t_amp)
       !! Two runs with the same physical IC, run B's domain shifted by
       !! nx_phys/2 in x.  After N_STEPS outer steps, shift(B) == A
       !! bit-for-bit in the physical interior.  This proves the seam is
       !! indistinguishable from interior.
       type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: scheme
+      real(wp), intent(in) :: t_amp
+         !! Amplitude (K) of a temperature anomaly shaped like the thickness.
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics_a, metrics_b
       type(multilayer_state_t) :: ms_a, ms_b
@@ -579,6 +596,8 @@ contains
          ! completely untested.
          cor_a%f_corner = 1.0e-4_wp
          cor_b%f_corner = 1.0e-4_wp
+         dyn_a%split_scheme = scheme
+         dyn_b%split_scheme = scheme
          call make_bc_periodic_x(bc, grid)
 
          ! Assign IC to run A (on whole array, wrapping takes care of ghosts)
@@ -596,7 +615,7 @@ contains
          end do
          do k = 1, NZ
             ms_a%tracers(ms_a%idx_salinity)%c(:, :, k) = eos_a%S_ref
-            ms_a%tracers(ms_a%idx_temperature)%c(:, :, k) = eos_a%T_ref
+            ms_a%tracers(ms_a%idx_temperature)%c(:, :, k) = eos_a%T_ref + t_amp*(ms_a%h_layer(:, :, k) - H0)
          end do
          dyn_a%bt_work%bt_H_ref = real(NZ, wp)*H0
 
@@ -620,7 +639,7 @@ contains
          end do
          do k = 1, NZ
             ms_b%tracers(ms_b%idx_salinity)%c(:, :, k) = eos_b%S_ref
-            ms_b%tracers(ms_b%idx_temperature)%c(:, :, k) = eos_b%T_ref
+            ms_b%tracers(ms_b%idx_temperature)%c(:, :, k) = eos_b%T_ref + t_amp*(ms_b%h_layer(:, :, k) - H0)
          end do
          dyn_b%bt_work%bt_H_ref = real(NZ, wp)*H0
 
@@ -688,7 +707,7 @@ contains
       call ocean_bc_state_destroy(bc)
       call destroy_all(ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, eos_a, dyn_a)
       call destroy_all(ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, eos_b, dyn_b)
-   end subroutine test_shifted_domain
+   end subroutine shifted_domain
 
    ! -----------------------------------------------------------------
    ! Test 4: conservation (doubly periodic)
@@ -962,6 +981,16 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_bathy_seam(error)
+      type(error_type), allocatable, intent(out) :: error
+      call bathy_seam(error, SPLIT_SCHEME_PRED_CORR)
+   end subroutine test_bathy_seam
+
+   subroutine test_bathy_seam_rk3(error)
+      type(error_type), allocatable, intent(out) :: error
+      call bathy_seam(error, SPLIT_SCHEME_RK3)
+   end subroutine test_bathy_seam_rk3
+
+   subroutine bathy_seam(error, scheme)
       !! Bathymetry-seam test: shifted-domain bit-identity with non-uniform-in-x
       !! bathymetry, through the real split-driver step loop.
       !!
@@ -972,6 +1001,7 @@ contains
       !! (h_layer=0, so EOS rho=rho0 jump) breaks the seam and makes the diff nonzero.
       !! The ghost==partner equality is also asserted right after the wrap.
       type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: scheme
       type(hgrid_t) :: grid
       type(ocean_metrics_t) :: metrics_a, metrics_b
       type(multilayer_state_t) :: ms_a, ms_b
@@ -1072,6 +1102,8 @@ contains
             ms_b%tracers(ms_b%idx_temperature)%c(:, :, k) = eos_b%T_ref
          end do
 
+         dyn_a%split_scheme = scheme
+         dyn_b%split_scheme = scheme
          call map_in(grid, metrics_a, ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, dyn_a)
          call map_in(grid, metrics_b, ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, dyn_b)
          !$acc update device(dyn_a%bt_work%bt_H_ref, dyn_b%bt_work%bt_H_ref)
@@ -1141,7 +1173,7 @@ contains
       call ocean_bc_state_destroy(bc)
       call destroy_all(ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, eos_a, dyn_a)
       call destroy_all(ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, eos_b, dyn_b)
-   end subroutine test_bathy_seam
+   end subroutine bathy_seam
 
    ! -----------------------------------------------------------------
    ! Internal helper: turn a real number into a short string

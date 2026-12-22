@@ -14,6 +14,7 @@ module rdb_split_stage_table
    public :: split_stage_t
    public :: split_step_table_t
    public :: split_step_table
+   public :: split_n_inner
 
    ! Outer split-explicit time-scheme selector (`[ocean.bt] split_scheme`).
    integer, parameter, public :: SPLIT_SCHEME_SSP_RK2 = 0
@@ -37,7 +38,17 @@ module rdb_split_stage_table
       !! Dead spellings `"mom6_pc"` and `"split_rk2"` also fail loud, naming
       !! `pred_corr` (`nml_enum`'s `retired` list).
 
-   integer, parameter :: MAX_STAGES = 2
+   integer, parameter, public :: SPLIT_SCHEME_RK3 = 2
+      !! Wicker & Skamarock (2002) three-stage Runge-Kutta (`"rk3"`): every
+      !! stage restarts from the start of the step, barotropic loop included,
+      !! over `dt/3`, `dt/2` and `dt`.  Nothing is averaged.
+      !! **EXPERIMENTAL** (beta): not yet verified on several ranks or in
+      !! realistic global cases.
+      !!
+      !! Damps internal waves up to `omega*dt = 1.73`, and keeps that limit
+      !! (1.62) on a current, where `pred_corr` amplifies them.
+
+   integer, parameter :: MAX_STAGES = 3
 
    type :: split_stage_t
       !! Settings of one stage.  The defaults are a plain full-`dt` stage on
@@ -45,6 +56,16 @@ module rdb_split_stage_table
       real(wp) :: dt_frac = 1.0_wp
          !! Interval / `dt` of the thickness update, the barotropic loop and
          !! the viscous remnant (MOM6 `VISC_REM_TIMESTEP_BUG = .false.`).
+      integer :: n_inner_div = 1
+         !! The barotropic loop runs `n_inner/n_inner_div` substeps, so the
+         !! substep length is the same in every stage.
+      logical :: from_start = .false.
+         !! Tendencies, fluxes and the barotropic references come from the
+         !! stage state; thickness, velocity and the barotropic loop advance
+         !! from the start-of-step state.  `.false.`: one state does both.
+      logical :: at_start = .false.
+         !! With `from_start`: the stage state still IS the start-of-step
+         !! state (the first stage).
       real(wp) :: dt_vel_frac = 1.0_wp
          !! Interval / `dt` of the layer-velocity update and its implicit
          !! friction.
@@ -72,9 +93,20 @@ module rdb_split_stage_table
          !! (forward-backward).  `.false.`: before.
       logical :: tracers = .true.
          !! Tracer transport and thermodynamics act in this stage.
+      logical :: carry_density = .false.
+         !! T and S advance from the start of the step in this stage too, so
+         !! that the next stage sees their density; the last stage redoes it.
+         !! Holding them instead amplifies waves whose buoyancy is advected
+         !! along sloping layers, by (omega*dt)**2/4 per step.
+      logical :: relax_tracers = .true.
+         !! Sponges relax the tracers, and open-boundary reservoirs advance,
+         !! in this stage.
       logical :: refresh_vmix = .false.
          !! The once-per-step slow mixing solves (EPBL, kappa-shear, tidal,
          !! BBL) run in this stage.
+      logical :: refresh_vmix_full_dt = .false.
+         !! Those solves see the whole step, not this stage's velocity
+         !! interval.
       logical :: restore_start = .false.
          !! Discard this stage's `h, u, v`: put the start-of-step state back.
    end type split_stage_t
@@ -82,6 +114,11 @@ module rdb_split_stage_table
    type :: split_step_table_t
       integer :: n_stages = 0
       type(split_stage_t) :: stage(MAX_STAGES)
+      integer :: n_inner_multiple = 1
+         !! `n_inner` is rounded up to a multiple of this (`split_n_inner`).
+      logical :: from_start = .false.
+         !! Some stage advances from the start-of-step state: keep the
+         !! barotropic part of it and give the saved thickness valid ghosts.
       logical :: seed_time_means = .false.
          !! Fill `u_av, v_av, h_av` from the initial state before step 1.
       logical :: average_with_start = .false.
@@ -127,9 +164,37 @@ contains
          table%budget_weight = ocean_budget_stage_weight(.false.)
          table%stage(:)%budget_weight = table%budget_weight
          table%stage(1)%refresh_vmix = .true.
+      case (SPLIT_SCHEME_RK3)
+         table%n_stages = 3
+         table%n_inner_multiple = 6
+         table%from_start = .true.
+         table%stage(:)%from_start = .true.
+         table%stage(1)%at_start = .true.
+         table%stage(1)%dt_frac = 1.0_wp/3.0_wp
+         table%stage(1)%n_inner_div = 3
+         table%stage(2)%dt_frac = 0.5_wp
+         table%stage(2)%n_inner_div = 2
+         table%stage(1:2)%dt_vel_frac = table%stage(1:2)%dt_frac
+         ! Stages 1 and 2 only supply the tendencies of the next stage.
+         table%stage(1:2)%budget_weight = 0.0_wp
+         table%stage(1:2)%tracers = .false.
+         table%stage(1:2)%relax_tracers = .false.
+         table%stage(:)%carry_density = .true.
+         ! Viscosity is forward in time: once, from the start-of-step state.
+         table%stage(2:3)%compute_hvisc = .false.
+         table%stage(1)%refresh_vmix = .true.
+         table%stage(1)%refresh_vmix_full_dt = .true.
       case default
          error stop "split_step_table: unknown split_scheme"
       end select
    end function split_step_table
+
+   pure function split_n_inner(table, n_inner) result(n)
+      !! `n_inner` rounded up to what the scheme's stages can divide.
+      type(split_step_table_t), intent(in) :: table
+      integer, intent(in) :: n_inner
+      integer :: n
+      n = table%n_inner_multiple*((n_inner + table%n_inner_multiple - 1)/table%n_inner_multiple)
+   end function split_n_inner
 
 end module rdb_split_stage_table
