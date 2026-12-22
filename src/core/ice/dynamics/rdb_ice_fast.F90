@@ -13,8 +13,8 @@ module rdb_ice_fast
    !! **Flag.** Static icebergs: `berg_lambda*sqrt(area) > berg_block`, `berg_lambda` [1/m] their summed width per unit
    !! area. A function of the file, so not restart state.
    !!
-   !! **Solid earth.** `ice_fast_ground`: force per unit area on icebergs and coast, the sum of the other terms on a
-   !! stopped face.
+   !! **Solid earth.** `ice_fast_ground`: force per unit area on the solid earth through the stopped cells, the sum of
+   !! the other terms on a stopped face. The reaction of the coast at land faces is not in it.
    !! **Ghosts.** `fast_T` is exchanged, wrapped and folded as a centre scalar: both sides of a seam or fold agree.
    !! **Lifecycle** (`mem:separate`). `init` allocates only what is on; `enter_data` maps it; the masks are built on
    !! the device after that (`ice_fast_build_static`).
@@ -54,7 +54,7 @@ module rdb_ice_fast
       integer(int64) :: n_flagged = 0_int64
          !! Cells of the whole domain the iceberg list acts on (stopped cells).
       real(wp), allocatable :: berg_lambda(:, :)
-         !! Summed grounded iceberg width per cell area [1/m]; owned cells from the file, ghosts exchanged.
+         !! Summed grounded iceberg width per cell area [1/m]; owned cells from the file, ghosts 0 and never read.
       real(wp), allocatable :: fast_T(:, :)
          !! 1 where the cell is flagged, 0 elsewhere; valid on the whole ghosted extent.
       real(wp), allocatable :: uvm_fast(:, :)
@@ -221,8 +221,8 @@ contains
 
    subroutine ice_fast_ground(fast, w, k, grid, bc, cm, u, v)
       !! The force of the ice on the solid earth over the owned faces, after `ice_evp_c_finish`, and its west and
-      !! south ghosts. The exchange is fold-blind, as that of `wE`/`wN` in `ice_dyn_c_step`: the only reader is
-      !! the T average, which looks west and south.
+      !! south ghosts, for an average onto T cells, which looks west and south. The exchange is fold-blind, as
+      !! that of `wE`/`wN` in `ice_dyn_c_step`: such a reader needs no north ghost.
       type(ice_fast_t), intent(inout) :: fast
       type(ice_evp_c_work_t), intent(in) :: w
       type(ice_evp_c_const_t), intent(in) :: k
