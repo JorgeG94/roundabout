@@ -1521,6 +1521,13 @@ contains
                      end if
                   end if
 
+                  ! dt over the interface's thickness. Set before (5): the
+                  ! short-circuit leaves kd_val = 0, and the elimination below
+                  ! forms kddt_cur = kd_val*dt_h on every path, so dt_h must
+                  ! be defined there too (an unset per-column local is
+                  ! garbage, possibly NaN, under do concurrent).
+                  dt_h = dt/max(0.5_wp*(h_ka + h_kb), 1.0e-15_wp*h_sum)
+
                   ! (5) static-stability short-circuit: no energy and
                   !     a stable interface => no mixing here.
                   if (tot_tke <= 0.0_wp .and. &
@@ -1532,7 +1539,6 @@ contains
                      sfc_disconnect = .true.
                   else
                      ! (6) velocity scale, mixing length, first-guess Kd.
-                     dt_h = dt/max(0.5_wp*(h_ka + h_kb), 1.0e-15_wp*h_sum)
                      tke_here = mech_tke + wstar_ustar_coef*conv_perel
                      hb_hs = (h_sum - z_int)/h_sum
                      shape_fn = epbl_mixlen_shape(z_int, mld_guess, &
