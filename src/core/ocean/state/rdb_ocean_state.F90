@@ -49,7 +49,7 @@ module rdb_ocean_state
    use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t
    use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
    use rdb_ocean_vdiff, only: ocean_vdiff_t
-   use rdb_eos, only: eos_t
+   use rdb_eos, only: eos_t, parse_ts_convention, TS_CONS_ABS
    use rdb_ocean_tides, only: ocean_tides_t
    use rdb_ocean_p_surf, only: ocean_p_surf_t
    use rdb_ice_state, only: ocean_sea_ice_t
@@ -790,9 +790,11 @@ contains
       ! filled inside `ocean_state_seed_from_cfg`, before any `configure_ocean_*` pass. Off =>
       ! three `(1,1)` placeholders.
       this%metrics%use_cavity = cfg%ocean%cavity_dyn%enable
-      ! Ice-shelf basal melt: the melt slot's own gate, latched here (its `init` sizes eleven
-      ! 2-D arrays off it).
+      ! Ice-shelf basal melt: the melt slot's own gates, latched here (its `init` sizes its 2-D
+      ! arrays off them; `cons_abs` adds the two theta/SP solver-input planes).
       this%cavity_flux%enable = cfg%ocean%cavity_melt%enable
+      this%cavity_flux%cons_abs = &
+         parse_ts_convention(cfg%ocean%eos%ts_convention) == TS_CONS_ABS
       ! Ice-shelf top drag: same gate discipline (its `init` sizes two face scratch buffers and
       ! five 2-D fields off `enable`).
       this%tdrag%enable = cfg%ocean%tdrag%enable

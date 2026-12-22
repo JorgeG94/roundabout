@@ -1527,11 +1527,11 @@ module rdb_config
       character(len=16) :: ts_convention = "pot_prac"
          !! Meaning of the prognostic T/S tracers. `"pot_prac"` (default): potential temperature
          !! (degC) and practical salinity. `"cons_abs"`: Conservative Temperature and Absolute
-         !! Salinity (TEOS-10); requires `eos` in {roquet_rho, roquet_spv} and is refused fail-loud
-         !! with `[ocean.cavity_melt] enable`. Under `"cons_abs"`, theta/SP `[ocean.zinit]` files
-         !! are converted on read, `[ocean.restore]` targets are read in model convention,
-         !! `[ocean.bulk_flux]` uses theta = `pt_from_ct(SA, CT)`, and the `temperature_pt` /
-         !! `salinity_sp` diagnostics give theta/SP. Scalar and analytic ICs are not converted.
+         !! Salinity (TEOS-10); requires `eos` in {roquet_rho, roquet_spv}. Under `"cons_abs"`,
+         !! theta/SP `[ocean.zinit]` files are converted on read, `[ocean.restore]` targets are
+         !! read in model convention, `[ocean.bulk_flux]` uses theta = `pt_from_ct(SA, CT)`,
+         !! `[ocean.cavity_melt]` solves in theta/SP on its own liquidus, and the `temperature_pt`
+         !! / `salinity_sp` diagnostics give theta/SP. Scalar and analytic ICs are not converted.
       character(len=16) :: tfreeze_form = "linear"
          !! Liquidus functional form for `eos_freezing_point`.
          !!
@@ -2961,6 +2961,7 @@ module rdb_config
       !! `enable = .false.` (default) allocates nothing and writes no component.
       logical :: enable = .false.
          !! Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"`
+         !! (not under `ts_convention="cons_abs"`, where the melt always uses its own isomip set)
          !! and `[ocean.forcing] enable_components`. Mutually exclusive with atmospheric surface
          !! forcing (wind stress, surface restoring, shortwave penetration, uniform
          !! `q_heat`/`q_salt`) until the per-cell cover mask lands, and with sea ice. All fail loud.
@@ -3029,7 +3030,8 @@ module rdb_config
          !! kernel substitutes exactly zero, so a stale value here cannot
          !! leak into an insulating run.
       real(wp) :: s_ice = 0.0_wp
-         !! Ice salinity (g/kg), `>= 0`.  Zero is the ISOMIP+ value
+         !! Ice salinity (g/kg), `>= 0`, in the model convention (practical
+         !! salinity, or Absolute under `ts_convention="cons_abs"`).  Zero is the ISOMIP+ value
          !! (Asay-Davis et al. (2016) Table 4 p. 2483).  It must stay
          !! strictly below the far-field salinity — that inequality is
          !! what the three-equation root bracketing rests on — and a

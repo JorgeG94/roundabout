@@ -465,7 +465,7 @@ Ice-shelf basal-melt thermodynamics: the three-equation interface, its exchange 
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `enable` | `false` |  | Master switch (requires [ocean.cavity_dyn], tfreeze_set='isomip' and the surface-flux component set) |
+| `enable` | `false` |  | Master switch (requires [ocean.cavity_dyn], tfreeze_set='isomip' unless ts_convention='cons_abs', and the surface-flux component set) |
 | `exchange_law` | `"const_gamma"` |  | Turbulent exchange law; laws other than const_gamma/hj99/yung25 are RESERVED and refused at configure |
 | `gamma_t` | `0.022` |  | Dimensionless heat-transfer coefficient Gamma_T (ISOMIP+ starting guess; tune per coordinate) |
 | `gamma_s` | `-1.0` |  | Dimensionless salt-transfer coefficient Gamma_S (negative = unset = gamma_t/35) |
@@ -474,7 +474,7 @@ Ice-shelf basal-melt thermodynamics: the three-equation interface, its exchange 
 | `ustar_min` | `1.0e-4` | m/s | Friction-velocity floor (Yung et al. 2025 eq. 14) |
 | `ice_conduction` | `"insulating"` |  | Ice-side conduction; 'diffusive' is RESERVED and refused (it changes the melt/freeze branch logic) |
 | `t_ice` | `-25.0` | degC | Ice interior temperature; read by ice_conduction='adv_diff' only |
-| `s_ice` | `0.0` | g/kg | Ice salinity; must stay strictly below the far-field salinity |
+| `s_ice` | `0.0` | g/kg | Ice salinity, in the model convention (SA under ts_convention='cons_abs'); must stay strictly below the far-field salinity |
 | `far_field_depth` | `10.0` | m | Thickness below the ice base the far-field T/S/u are averaged over (METRES, not layers) |
 | `freshwater` | `"virtual"` |  | Meltwater delivery: 'virtual' (default, fixed column mass) or 'mass' (real Boussinesq volume on the top layer) |
 | `volume_compensation` | `"none"` |  | Sea-level compensation for freshwater='mass': 'none' (default) or 'uniform_open_ocean' (remove the melt volume again over uncovered wet cells) |

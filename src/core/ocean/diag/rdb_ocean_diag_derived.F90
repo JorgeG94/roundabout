@@ -13,7 +13,7 @@ module rdb_ocean_diag_derived
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, &
                              DIAG_MISSING_VALUE
    use rdb_eos, only: TS_CONS_ABS
-   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint
@@ -53,6 +53,10 @@ module rdb_ocean_diag_derived
       character(len=128) :: long_name = ""
       character(len=32)  :: units = ""
       character(len=64)  :: standard_name = ""
+      character(len=128) :: long_name_cons_abs = ""
+         !! Replaces `long_name` under `[ocean.eos] ts_convention = "cons_abs"`; blank keeps it.
+      character(len=64)  :: standard_name_cons_abs = ""
+         !! Replaces `standard_name` under `"cons_abs"`; blank keeps it.
       procedure(diag_fill_proc), pointer, nopass :: fill => null()
       logical :: is_layered = .true.
       integer :: requires = DERIVED_REQ_NONE
@@ -209,6 +213,8 @@ contains
                     long_name="far_field_thermal_driving_above_in_situ_freezing_point", &
                     units="degC", &
                     standard_name="ocean_thermal_driving", &
+                    long_name_cons_abs="far-field conservative temperature above in-situ freezing point", &
+                    standard_name_cons_abs="ocean_conservative_temperature_driving", &
                     fill=fill_thermal_driving, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_MELT)
       CATALOG(14) = derived_entry_t( &
@@ -216,6 +222,8 @@ contains
                     long_name="far_field_haline_driving_above_interface_salinity", &
                     units="g kg-1", &
                     standard_name="ocean_haline_driving", &
+                    long_name_cons_abs="far-field absolute salinity above interface absolute salinity", &
+                    standard_name_cons_abs="ocean_absolute_salinity_driving", &
                     fill=fill_haline_driving, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_MELT)
       CATALOG(15) = derived_entry_t( &
@@ -223,6 +231,8 @@ contains
                     long_name="ice_ocean_interface_temperature", &
                     units="degC", &
                     standard_name="sea_water_temperature_at_ice_shelf_base", &
+                    long_name_cons_abs="ice-ocean interface conservative temperature", &
+                    standard_name_cons_abs="sea_water_conservative_temperature", &
                     fill=fill_tbdry, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_MELT)
       CATALOG(16) = derived_entry_t( &
@@ -230,6 +240,8 @@ contains
                     long_name="ice_ocean_interface_salinity", &
                     units="g kg-1", &
                     standard_name="sea_water_salinity_at_ice_shelf_base", &
+                    long_name_cons_abs="ice-ocean interface absolute salinity", &
+                    standard_name_cons_abs="sea_water_absolute_salinity", &
                     fill=fill_sbdry, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_MELT)
       CATALOG(17) = derived_entry_t( &
@@ -237,6 +249,8 @@ contains
                     long_name="in_situ_freezing_point_of_the_far_field_at_the_ice_base", &
                     units="degC", &
                     standard_name="sea_water_freezing_temperature", &
+                    long_name_cons_abs="far-field in-situ freezing point at the ice base, conservative temperature", &
+                    standard_name_cons_abs="sea_water_freezing_conservative_temperature", &
                     fill=fill_tfreeze_ib, is_layered=.false., &
                     requires=DERIVED_REQ_CAVITY_MELT)
       CATALOG(18) = derived_entry_t( &
@@ -387,6 +401,11 @@ contains
          error stop "register_derived: unknown derived diagnostic name"
       end if
       entry = CATALOG(idx)
+      if (state%eos%ts_convention == TS_CONS_ABS) then
+         if (len_trim(entry%long_name_cons_abs) > 0) entry%long_name = entry%long_name_cons_abs
+         if (len_trim(entry%standard_name_cons_abs) > 0) &
+            entry%standard_name = entry%standard_name_cons_abs
+      end if
 
       ! Prerequisite gate. FAIL LOUD, never a silent plane of zeros or missing values: a user who
       ! asked for `melt` on a run with no melt slot has made a configuration error.
@@ -1203,7 +1222,8 @@ contains
    ! means cover the cavity only. Zero would be wrong: zero melt is a legal answer.
    ! THE MASK IS `cavity_flux%active`, not `cover_frac`: a covered column the kernel skipped reads
    ! missing. NOTHING IS RE-DERIVED: `exch_vel_t`/`exch_vel_s` come off the slot, and `tfreeze_ib`
-   ! uses the same `eos_freezing_point` handle the solve used.
+   ! uses the liquidus handle the solve used (`cavity_liquidus_eos`). Every T and S is in the
+   ! model convention (CT/SA under `cons_abs`), like `temperature`/`salinity`.
 
    pure subroutine cavity_mask_impl(src, active, buf)
        !! Copy a 2-D cavity field into the diag buffer, writing IEEE NaN wherever the column was not
@@ -1284,21 +1304,24 @@ contains
    subroutine fill_thermal_driving(state_handle, buf)
        !! `T* = T_far − T_f(S_far, p_top)` (degC): the far-field temperature above the IN-SITU
        !! freezing point at the interface pressure. Positive drives melting; the melt rate is
-       !! roughly linear in it.
+       !! roughly linear in it. A CT difference under `cons_abs`: same sign as the theta
+       !! difference the solver uses, but larger in fresh water and smaller in salty water: by about
+       !! 0.06% at SP 34.5, 0.3% at 36, 0.6% at 30, 2.2% at 20 and 4.8% at 5.
+      use rdb_ocean_cavity_melt, only: cavity_liquidus_eos
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
          call thermal_driving_impl(state%cavity_flux%t_far, state%cavity_flux%s_far, &
                                    state%multilayer%p_top, state%cavity_flux%active, &
-                                   state%eos, buf)
+                                   cavity_liquidus_eos(state%eos), buf)
       end select
    end subroutine fill_thermal_driving
 
    pure subroutine thermal_driving_impl(t_far, s_far, p_top, active, eos, buf)
-       !! `T_far − eos_freezing_point(eos, S_far, p_top)`. The liquidus comes off the SAME `eos_t`
-       !! handle the solve used (`[ocean.eos] tfreeze_set`), never a local copy of the
-       !! coefficients (the two sets differ by ~0.03 degC, enough to flip the sign).
+       !! `T_far − T_f(S_far, p_top)`. The liquidus comes off the SAME `eos_t` handle the solve
+       !! used, never a local copy of the coefficients (the two sets differ by ~0.03 degC, enough
+       !! to flip the sign). Under `cons_abs` it is evaluated at SP and returned as CT.
       ! assumed-shape-ok: diag fill — fires once per output frame (cadence-bounded).
       use rdb_eos, only: eos_t, eos_freezing_point
       real(wp), intent(in)    :: t_far(:, :), s_far(:, :)  ! assumed-shape-ok: diag fill — cadence-bounded
@@ -1306,13 +1329,21 @@ contains
       type(eos_t), intent(in) :: eos
       real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       integer :: i, j, nx, ny
+      logical :: cons
       real(wp) :: qnan
+      cons = eos%ts_convention == TS_CONS_ABS
       nx = min(size(buf, 1), size(t_far, 1), size(p_top, 1), size(active, 1))
       ny = min(size(buf, 2), size(t_far, 2), size(p_top, 2), size(active, 2))
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
       do concurrent(j=1:ny, i=1:nx)
          if (active(i, j) > 0.5_wp) then
-            buf(i, j, 1) = t_far(i, j) - eos_freezing_point(eos, s_far(i, j), p_top(i, j))
+            if (cons) then
+               buf(i, j, 1) = t_far(i, j) - &
+                              ct_from_pt(s_far(i, j), &
+                                         eos_freezing_point(eos, sp_from_sr(s_far(i, j)), p_top(i, j)))
+            else
+               buf(i, j, 1) = t_far(i, j) - eos_freezing_point(eos, s_far(i, j), p_top(i, j))
+            end if
          else
             buf(i, j, 1) = qnan
          end if
@@ -1322,13 +1353,15 @@ contains
    subroutine fill_tfreeze_ib(state_handle, buf)
        !! `T_f(S_far, p_top)` (degC): the in-situ freezing point of the FAR FIELD at the ice base.
        !! Distinct from `tbdry`, the freezing point of the INTERFACE salinity `S_b`; their
-       !! difference is the three-equation correction.
+       !! difference is the three-equation correction. On the melt solver's liquidus, as CT under
+       !! `cons_abs`.
+      use rdb_ocean_cavity_melt, only: cavity_liquidus_eos
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
       class is (ocean_state_t)
          call tfreeze_ib_impl(state%cavity_flux%s_far, state%multilayer%p_top, &
-                              state%cavity_flux%active, state%eos, buf)
+                              state%cavity_flux%active, cavity_liquidus_eos(state%eos), buf)
       end select
    end subroutine fill_tfreeze_ib
 
@@ -1339,13 +1372,20 @@ contains
       type(eos_t), intent(in) :: eos
       real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill — cadence-bounded
       integer :: i, j, nx, ny
+      logical :: cons
       real(wp) :: qnan
+      cons = eos%ts_convention == TS_CONS_ABS
       nx = min(size(buf, 1), size(s_far, 1), size(p_top, 1), size(active, 1))
       ny = min(size(buf, 2), size(s_far, 2), size(p_top, 2), size(active, 2))
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
       do concurrent(j=1:ny, i=1:nx)
          if (active(i, j) > 0.5_wp) then
-            buf(i, j, 1) = eos_freezing_point(eos, s_far(i, j), p_top(i, j))
+            if (cons) then
+               buf(i, j, 1) = ct_from_pt(s_far(i, j), &
+                                         eos_freezing_point(eos, sp_from_sr(s_far(i, j)), p_top(i, j)))
+            else
+               buf(i, j, 1) = eos_freezing_point(eos, s_far(i, j), p_top(i, j))
+            end if
          else
             buf(i, j, 1) = qnan
          end if
@@ -1385,7 +1425,7 @@ contains
    end subroutine cavity_diff_impl
 
    subroutine fill_tbdry(state_handle, buf)
-      !! Interface temperature `T_b` (degC) — on the liquidus at `S_b`.
+      !! Interface temperature `T_b` (degC) — on the liquidus at `S_b`; CT under `cons_abs`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1395,7 +1435,7 @@ contains
    end subroutine fill_tbdry
 
    subroutine fill_sbdry(state_handle, buf)
-      !! Interface salinity `S_b` (g/kg).
+      !! Interface salinity `S_b` (g/kg); SA under `cons_abs`.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)

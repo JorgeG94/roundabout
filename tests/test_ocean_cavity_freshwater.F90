@@ -157,6 +157,9 @@ contains
                                test_budget_mass), &
                   new_unittest("compensation_holds_the_domain_mass_constant", &
                                test_budget_compensated), &
+                  new_unittest("mass_budget_closes_under_ct_sa_tracers", test_budget_mass_ctsa), &
+                  new_unittest("mass_budget_closes_refreezing_under_ct_sa_tracers", &
+                               test_budget_refreeze_ctsa), &
                   new_unittest("virtual_default_is_bit_identical_to_the_explicit_knob", &
                                test_default_bit_identical), &
                   new_unittest("b0_salt_forcing_is_the_same_under_virtual_and_mass", &
@@ -1142,7 +1145,7 @@ contains
    ! Inputs for the 3-D gates
    ! ======================================================================
 
-   function melt_nml(freshwater, compensation, extra) result(nml)
+   function melt_nml(freshwater, compensation, extra, ctsa, t_uniform) result(nml)
       !! A partly grounded sloping cavity over a `MELT_BED` basin — the
       !! same geometry `test_ocean_cavity_grounded_budget` uses for its
       !! melt gate, because it is the one that carries BOTH grounded
@@ -1156,10 +1159,35 @@ contains
          !! `volume_compensation`; empty ⇒ omitted.
       character(len=*), intent(in) :: extra
          !! Extra input groups appended verbatim (the refusal cases).
+      logical, intent(in), optional :: ctsa
+         !! `.true.` => OM3's EOS block: `roquet_rho`, `cons_abs`, `teos_poly`. Potential density
+         !! in the PGF: the constant-density ice load does not balance a compressible column, and
+         !! that shock has nothing to do with the melt budget.
+      real(wp), intent(in), optional :: t_uniform
+         !! One temperature (degC, model convention) for the whole column in place of the default
+         !! 1 to 3 degC profile.
       character(len=:), allocatable :: nml
-      character(len=32) :: bed_s, dx_s, nx_s, ny_s
-      character(len=:), allocatable :: melt_keys
+      character(len=32) :: bed_s, dx_s, nx_s, ny_s, tb_s, ts_s
+      character(len=:), allocatable :: melt_keys, eos_keys, pgf_keys
 
+      pgf_keys = ""
+      eos_keys = 'eos = "linear"'//new_line("a")// &
+                 'tfreeze_set = "isomip"'//new_line("a")
+      if (present(ctsa)) then
+         if (ctsa) then
+            eos_keys = 'eos = "roquet_rho"'//new_line("a")// &
+                       'ts_convention = "cons_abs"'//new_line("a")// &
+                       'tfreeze_form = "teos_poly"'//new_line("a")
+            pgf_keys = "insitu_density = false"//new_line("a")
+         end if
+      end if
+
+      tb_s = "1.0"
+      ts_s = "3.0"
+      if (present(t_uniform)) then
+         write (tb_s, '(F12.2)') t_uniform
+         ts_s = tb_s
+      end if
       write (bed_s, '(F12.2)') MELT_BED
       write (dx_s, '(F12.2)') DXC
       write (nx_s, '(I0)') NXC
@@ -1197,14 +1225,14 @@ contains
             "taux_magnitude = 0.0"//new_line("a")// &
             "[tracer]"//new_line("a")// &
             "initial_salinity = 34.5"//new_line("a")// &
-            "T_init_bottom = 1.0"//new_line("a")// &
-            "T_init_surface = 3.0"//new_line("a")// &
+            "T_init_bottom = "//trim(adjustl(tb_s))//new_line("a")// &
+            "T_init_surface = "//trim(adjustl(ts_s))//new_line("a")// &
             "[ocean.pgf]"//new_line("a")// &
             'form = "fv_mom6"'//new_line("a")// &
             "p_top_in_bc = true"//new_line("a")// &
+            pgf_keys// &
             "[ocean.eos]"//new_line("a")// &
-            'eos = "linear"'//new_line("a")// &
-            'tfreeze_set = "isomip"'//new_line("a")// &
+            eos_keys// &
             "[vcoord]"//new_line("a")// &
             'vcoord_type = "sigma"'//new_line("a")// &
             "[ocean.bc]"//new_line("a")// &
@@ -1373,7 +1401,7 @@ contains
    ! The 3-D gates
    ! ======================================================================
 
-   subroutine budget_run(error, nml, label, expect_growth)
+   subroutine budget_run(error, nml, label, expect_growth, refreezes)
       !! Step the cavity for `N_STEPS` and assert the three RELATIVE
       !! residuals at EVERY step, step 0 included — and that the mass
       !! total moved the way the configuration says it should.
@@ -1384,6 +1412,9 @@ contains
          !! `.true.` ⇒ uncompensated: the domain must GAIN mass, and by
          !! exactly the integrated melt volume.  `.false.` ⇒ compensated:
          !! the domain mass must stay put to round-off.
+      logical, intent(in), optional :: refreezes
+         !! `.true.` ⇒ the ice base takes water up at every step, so with `expect_growth` the
+         !! domain must LOSE exactly the integrated volume.
 
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
@@ -1391,7 +1422,12 @@ contains
       integer :: n, ierr
       real(wp) :: t, m0, s0_, h0_
       real(wp) :: mt_, st_, ht_, src_s, src_h, out_s, out_h, m_out, m_src
-      real(wp) :: r_m, r_s, r_h, worst_m, worst_s, worst_h, vol_acc
+      real(wp) :: r_m, r_s, r_h, worst_m, worst_s, worst_h, vol_acc, sgn
+
+      sgn = 1.0_wp
+      if (present(refreezes)) then
+         if (refreezes) sgn = -1.0_wp
+      end if
 
       call start_engine(nml, engine, cfg, ok)
       call check(error, ok, label//": engine starts")
@@ -1420,6 +1456,11 @@ contains
             ! against `sum(m*area*dt)/rho_0` independently of the
             ! accumulator that produced it.
             vol_acc = vol_acc + engine%state%cavity_flux%melt_volume_step
+            ! The mass step uses the melt solved at the end of the step before, so step 1 has none.
+            call check(error, merge(engine%state%cavity_flux%melt_volume_step == 0.0_wp, &
+                                    sgn*engine%state%cavity_flux%melt_volume_step > 0.0_wp, n == 1), &
+                       label//": the ice base melts (or refreezes) at every step after the first")
+            if (allocated(error)) exit gate
 
             call totals(engine, mt_, st_, ht_, src_s, src_h, out_s, out_h, m_out, m_src)
             r_m = residual(mt_, m0, m_out, m_src)
@@ -1436,7 +1477,7 @@ contains
             if (allocated(error)) exit gate
          end do
 
-         call check(error, vol_acc > 0.0_wp, &
+         call check(error, sgn*vol_acc > 0.0_wp, &
                     label//": the cavity actually melted (a closed budget with a "// &
                     "zero source proves nothing)")
          if (allocated(error)) exit gate
@@ -1448,7 +1489,8 @@ contains
                        1.0e-12_wp*abs(m_src), &
                        label//": mass_src = RHO_WATER * sum(m*area*dt)/rho_0")
             if (allocated(error)) exit gate
-            call check(error, mt_ - m0 > 0.0_wp, label//": the domain GAINED mass")
+            call check(error, sgn*(mt_ - m0) > 0.0_wp, &
+                       label//": the domain GAINED mass (LOST it when refreezing)")
             if (allocated(error)) exit gate
             ! `mt_ - m0` is a difference of two ~1e13 kg totals, so its
             ! own cancellation floor is `eps*m0` — the bound is therefore
@@ -1456,10 +1498,10 @@ contains
             ! column uses.  The source itself is many decades above that
             ! floor (asserted next), so this is not a vacuous bound.
             call check(error, abs((mt_ - m0) - m_src) <= BUDGET_TOL*abs(m0), &
-                       label//": and gained exactly the tracked source")
+                       label//": and changed by exactly the tracked source")
             if (allocated(error)) exit gate
-            call check(error, m_src > 1.0e-9_wp*abs(m0), &
-                       label//": the growth is resolvable, not a round-off artefact")
+            call check(error, sgn*m_src > 1.0e-9_wp*abs(m0), &
+                       label//": the change is resolvable, not a round-off artefact")
          else
             call check(error, abs(m_src) <= 1.0e-9_wp*abs(m0), &
                        label//": source and sink cancel in the accumulator")
@@ -1477,6 +1519,21 @@ contains
       type(error_type), allocatable, intent(out) :: error
       call budget_run(error, melt_nml("mass", "", ""), "mass", .true.)
    end subroutine test_budget_mass
+
+   subroutine test_budget_mass_ctsa(error)
+      !! The mass gate with CT/SA tracers, from the TOML: proves the convention latch reaches the
+      !! slot before its allocation and that the engine drives the converted solve on the device.
+      type(error_type), allocatable, intent(out) :: error
+      call budget_run(error, melt_nml("mass", "", "", ctsa=.true.), "mass, CT/SA", .true.)
+   end subroutine test_budget_mass_ctsa
+
+   subroutine test_budget_refreeze_ctsa(error)
+      !! The same gate with CT = -2.4 degC everywhere: below the ISOMIP+ freezing point under
+      !! every floating column (drafts shallower than 650 m), so the ice base only refreezes.
+      type(error_type), allocatable, intent(out) :: error
+      call budget_run(error, melt_nml("mass", "", "", ctsa=.true., t_uniform=-2.4_wp), &
+                      "mass, CT/SA, refreezing", .true., refreezes=.true.)
+   end subroutine test_budget_refreeze_ctsa
 
    subroutine test_budget_compensated(error)
       type(error_type), allocatable, intent(out) :: error

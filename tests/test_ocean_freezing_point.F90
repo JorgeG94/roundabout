@@ -190,14 +190,8 @@ contains
       if (allocated(error)) return
       cfg%ocean%ice%enable = .false.
 
-      ! cons_abs + cavity melt (refused on its own merits too, so only the
-      ! status is asserted; the cons_abs reason is in the logged message).
-      cfg%ocean%cavity_melt%enable = .true.
-      ierr = -999
-      call validate_config(cfg, ierr=ierr)
-      call check(error, ierr == OCEAN_STATUS_ERR_CONFIG_VALIDATE, "cons_abs + cavity melt must be refused")
-      if (allocated(error)) return
-      cfg%ocean%cavity_melt%enable = .false.
+      ! cons_abs + cavity melt validates too: `test_ocean_cavity_flux`, which builds the cavity
+      ! groups it needs.
 
       ! PR-3 lifted the file z-init, bulk-flux and scalar-restoring
       ! refusals (they now convert / read the model convention).  The

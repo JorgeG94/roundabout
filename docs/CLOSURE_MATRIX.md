@@ -287,7 +287,7 @@ coefficient by `ρ_0` first.
 |---|---|---|---|---|
 | Source of α/β for KPP `B_0` and double diffusion | **default** `"constant"` | `[ocean.vmix] buoyancy_coeffs` (`"constant"` or `"eos"`) | `"eos"` takes α and β from the active EOS. Byte-identical to `"constant"` under the linear EOS. | `test_ocean_eos_buoyancy` |
 | Potential-density reference pressure | opt-in | `[ocean.eos] p_ref` (`0.0`) | Pressure that `ms%rho_layer` is referenced to. Horizontally uniform by design. | `test_ocean_eos_p_top` |
-| T/S tracer convention | **default** `"pot_prac"` | `[ocean.eos] ts_convention` (`"pot_prac"` or `"cons_abs"`) | `"cons_abs"` makes the T/S tracers Conservative Temperature and Absolute Salinity (IOC/SCOR/IAPSO 2010): both Roquet et al. (2015) fits take T, S directly (no SR factor, no PT→CT, unit Jacobian); the heat capacity does not follow the convention — it is `[ocean.eos] c_p` (MOM6 `C_P`, default 3992 = ACCESS-OM3's value under CT/SA; TEOS-10 cp0 = 3991.86795711963, manual eq. 3.3.3, is opt-in). Fails loud unless `eos` is `roquet_rho`/`roquet_spv`, and with cavity melt. Under `cons_abs`: a file `[ocean.zinit]` holding θ/SP (`input_convention = "pot_prac"`, the default, as WOA) is converted on the host after interpolation, SA first (`SA = sr_from_sp(SP)`, Reference Salinity, no δSA) then `CT = ct_from_pt(SA, θ)`; `input_convention = "cons_abs"` reads CT/SA as is and is refused under a `pot_prac` model. `[ocean.bulk_flux]` evaluates its formulae and longwave emission at `θ = pt_from_ct(SA, CT)` of the top layer (heat content of precipitation keeps the model T with `c_p`). `[ocean.restore]` `restore_sst`/`restore_sss` are read in the model convention (OM3 restores toward a variable that is already Absolute Salinity). Derived diagnostics `temperature_pt` (θ, CMOR `thetao`) and `salinity_sp` (SP, CMOR `so`) are identity copies under `pot_prac`; under `cons_abs` `temperature`/`salinity` are CMOR `bigthetao`/`absso`. **Sea ice is allowed:** the coupler boundary converts once (ice side θ/SP: `sst_seam = pt_from_ct`, `ssurf_seam = sp_from_sr`, `tfw_seam = pt_from_ct(SA, CT_f)`; ocean side CT/SA: basal-flux available heat, frazil onset and heat, with `c_p` from the knob). `c_p` is bounded to 3000-4500. | `test_ocean_eos_roquet`, `test_ocean_freezing_point`, `test_ocean_zinit`, `test_ocean_diag`, `test_ocean_bulk_forcing`, `test_ocean_frazil`, `test_ocean_ice_coupling` |
+| T/S tracer convention | **default** `"pot_prac"` | `[ocean.eos] ts_convention` (`"pot_prac"` or `"cons_abs"`) | `"cons_abs"` makes the T/S tracers Conservative Temperature and Absolute Salinity (IOC/SCOR/IAPSO 2010): both Roquet et al. (2015) fits take T, S directly (no SR factor, no PT→CT, unit Jacobian); the heat capacity does not follow the convention — it is `[ocean.eos] c_p` (MOM6 `C_P`, default 3992 = ACCESS-OM3's value under CT/SA; TEOS-10 cp0 = 3991.86795711963, manual eq. 3.3.3, is opt-in). Fails loud unless `eos` is `roquet_rho`/`roquet_spv`. Under `cons_abs`: a file `[ocean.zinit]` holding θ/SP (`input_convention = "pot_prac"`, the default, as WOA) is converted on the host after interpolation, SA first (`SA = sr_from_sp(SP)`, Reference Salinity, no δSA) then `CT = ct_from_pt(SA, θ)`; `input_convention = "cons_abs"` reads CT/SA as is and is refused under a `pot_prac` model. `[ocean.bulk_flux]` evaluates its formulae and longwave emission at `θ = pt_from_ct(SA, CT)` of the top layer (heat content of precipitation keeps the model T with `c_p`). `[ocean.restore]` `restore_sst`/`restore_sss` are read in the model convention (OM3 restores toward a variable that is already Absolute Salinity). Derived diagnostics `temperature_pt` (θ, CMOR `thetao`) and `salinity_sp` (SP, CMOR `so`) are identity copies under `pot_prac`; under `cons_abs` `temperature`/`salinity` are CMOR `bigthetao`/`absso`. **Sea ice is allowed:** the coupler boundary converts once (ice side θ/SP: `sst_seam = pt_from_ct`, `ssurf_seam = sp_from_sr`, `tfw_seam = pt_from_ct(SA, CT_f)`; ocean side CT/SA: basal-flux available heat, frazil onset and heat, with `c_p` from the knob). **Cavity melt is allowed:** it solves in θ/SP on its own liquidus (see "Basal melt"). `c_p` is bounded to 3000-4500. | `test_ocean_eos_roquet`, `test_ocean_freezing_point`, `test_ocean_zinit`, `test_ocean_diag`, `test_ocean_bulk_forcing`, `test_ocean_frazil`, `test_ocean_ice_coupling` |
 | Liquidus form | **default** `"linear"` | `[ocean.eos] tfreeze_form` (`"linear"` or `"teos_poly"`), `tfreeze_sat_frac` | `"teos_poly"` is the TEOS-10 polynomial `CT_f(SA, p, sat_frac)` (manual section 3.33; McDougall & Barker 2011), about −1.92 °C at SA = 35.16504, p = 0. Needs `ts_convention = "cons_abs"`. `tfreeze_sat_frac` (default 0 = no dissolved air) is ACCESS-OM3 parity (`TFREEZE_FORM = "TEOS_POLY"`). | `test_ocean_freezing_point` |
 | Freezing-point coefficient set | **default** `"seaice"` | `[ocean.eos] tfreeze_set` (`"seaice"` or `"isomip"`) | Named liquidus sets. They differ by about 0.031 °C at S = 34.5, enough to flip the sign of an ice-shelf melt rate. | `test_ocean_freezing_point` |
 | Top-of-column pressure in the EOS | opt-in | `[ocean.psurf] in_eos` (`false`) | Evaluates in-situ density at `p_top + hydrostatic`. | `test_ocean_eos_p_top`, `test_ocean_bl_under_ice` |
@@ -582,9 +582,9 @@ are default off. The top drag is in [section 9](#9-drag-and-surface-stress).
 
 ### Basal melt
 
-Needs `[ocean.cavity_dyn]`, `[ocean.eos] tfreeze_set="isomip"` and
-`[ocean.forcing] enable_components`. Each is a fail-loud configure
-requirement. Kernel: `src/parameterizations/vertical/rdb_ocean_cavity_melt.F90`.
+Needs `[ocean.cavity_dyn]`, `[ocean.forcing] enable_components` and, under
+`ts_convention="pot_prac"`, `[ocean.eos] tfreeze_set="isomip"`. Each is a
+fail-loud configure requirement. Kernel: `src/parameterizations/vertical/rdb_ocean_cavity_melt.F90`.
 Coupling: `rdb_ocean_cavity_flux.F90`, called from `engine_step_finalize`.
 
 | Capability | Status | Knob (default) | What it does | Tests |
@@ -598,6 +598,7 @@ Coupling: `rdb_ocean_cavity_flux.F90`, called from `engine_step_finalize`.
 | Friction velocity `u*` | with `enable` | `cdrag_top` (`2.5e-3`), `ustar_min` (`1.0e-4`) | `u* = max(√(C_d(u²+v²+u_tide²)), u*_min)`. | `test_ocean_cavity_melt` |
 | Far-field sampling | **default** `10` m | `far_field_depth` | Mean over metres below the ice base, never "layer nz". | `test_ocean_cavity_flux` |
 | Interface pressure `ms%p_top` | with `enable` | none | Third consumer of `p_top`. | `test_ocean_cavity_flux` |
+| CT/SA tracers | follows `[ocean.eos] ts_convention = "cons_abs"` | none | Far field converted to θ/SP, same solver, interface state returned as CT/SA; `s_ice` is read as SA. The liquidus is always the linear ISOMIP+ set: the melt never reads `tfreeze_set`, `tfreeze_form` or `tfreeze_sat_frac`, which matter only to frazil and sea ice, when those run. Against TEOS-10 it is −3, +2, +28, +97 mK off at 0, 300, 1000, 2000 dbar (SP 34.5; positive = too warm, melt biased low). At depth, water above the true freezing point by less than the error refreezes instead of melting. | `test_ocean_cavity_flux`, `test_ocean_cavity_diags`, `test_ocean_cavity_freshwater` |
 | Flux delivery | with `enable` | none | `heat_cavity` and `salt_cavity` fold into `Q_heat` and `Q_salt`. | `test_ocean_cavity_flux` |
 | Virtual salt flux | **default** | `freshwater = "virtual"` | Dilution identity. Adds no volume. | `test_ocean_cavity_flux` |
 | Real freshwater mass | opt-in | `freshwater = "mass"` | Adds `dh = m·dt/ρ₀` to the top layer. Refused with wet/dry and `dt_tracer_advect_ratio > 1`. | `test_ocean_cavity_freshwater` |
@@ -830,6 +831,13 @@ non-conservative — increment mirrored into the surface heat/salt budget)
 Dated reconciliation log, kept verbatim. Read it for the history of why a row
 looks the way it does. It is not needed to use the tables.
 
+- **2026-12-21** — `ts_convention = "cons_abs"` + `[ocean.cavity_melt] enable`
+  is no longer refused. The far-field CT/SA is converted to θ/SP, the
+  three-equation solver runs unchanged on its own linear ISOMIP+ liquidus
+  (`cavity_liquidus_eos`), and `T_b`/`S_b` return as CT/SA. The melt never
+  reads `tfreeze_set`, `tfreeze_form` or `tfreeze_sat_frac`; they matter only
+  to frazil and sea ice, when those run. No new knob;
+  `pot_prac` is bit-identical and still requires `tfreeze_set = "isomip"`.
 - **2026-10-27** — `[ocean.epbl] combine = "max_shear"` (third value, no
   new knob): kappa-shear runs and merges BEFORE the ePBL merge on this branch
   only and ePBL adds `max(kd_epbl - kd_shear, 0)` (kv: `max(Pr_epbl kd_epbl -

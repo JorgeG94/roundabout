@@ -25,11 +25,14 @@ module test_ocean_cavity_diags
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_apply_tfreeze_set, eos_freezing_point, &
-                      TFREEZE_SET_ISOMIP
+                      TFREEZE_SET_ISOMIP, TFREEZE_SET_SEAICE, eos_apply_ts_convention, &
+                      TS_POT_PRAC, TS_CONS_ABS, TFREEZE_FORM_TEOS_POLY
+   use rdb_teos10_convert, only: ct_from_pt, sp_from_sr
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name, &
-                                     derived_catalog_requires, melt_m_per_yr_factor, &
+                                     derived_catalog_requires, register_derived, &
+                                     melt_m_per_yr_factor, &
                                      DERIVED_REQ_NONE, DERIVED_REQ_CAVITY_DYN, &
                                      DERIVED_REQ_CAVITY_MELT, &
                                      fill_melt, fill_melt_m_per_yr, fill_thermal_driving, &
@@ -64,6 +67,8 @@ contains
                   new_unittest("cavity_diag_requires_gate_is_set", test_requires_gate), &
                   new_unittest("cavity_diag_melt_and_unit_conversion", test_melt), &
                   new_unittest("cavity_diag_drivings_match_host", test_drivings), &
+                  new_unittest("cavity_diag_drivings_cons_abs", test_drivings_cons_abs), &
+                  new_unittest("cavity_diag_names_follow_ts_convention", test_convention_names), &
                   new_unittest("cavity_diag_interface_state_matches_slot", test_interface), &
                   new_unittest("cavity_diag_geometry_matches_datum", test_geometry), &
                   new_unittest("cavity_diag_missing_outside_the_cavity", test_missing) &
@@ -333,6 +338,100 @@ contains
 
 900   call teardown_cavity_state(state)
    end subroutine test_drivings
+
+   subroutine test_drivings_cons_abs(error)
+      !! CT/SA slot, model EOS on `teos_poly` and the sea-ice set: `tfreeze_ib` is the MELT
+      !! solver's ISOMIP+ liquidus at SP (coefficients written out), returned as CT, and
+      !! `thermal_driving` is `CT_far` minus exactly that.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      type(eos_t) :: eos
+      real(wp) :: buf(NX + 2, NY + 2, 1)
+      real(wp) :: sa, ct_f
+      integer :: j
+
+      call setup_cavity_state(grid, state, eos)
+      call eos_apply_tfreeze_set(state%eos, TFREEZE_SET_SEAICE)
+      call eos_apply_ts_convention(state%eos, TS_CONS_ABS, TFREEZE_FORM_TEOS_POLY, 0.0_wp)
+      j = 3
+      sa = state%cavity_flux%s_far(I_ICE, j)
+      ct_f = ct_from_pt(sa, -0.0573_wp*sp_from_sr(sa) + 0.0832_wp &
+                        - 7.53e-8_wp*state%multilayer%p_top(I_ICE, j))
+
+      checks: block
+         call run_fill(state, 7, buf)
+         call check(error, rel_diff(buf(I_ICE, j, 1), ct_f) <= TOL, &
+                    "tfreeze_ib must be the melt solver's liquidus, as CT")
+         if (allocated(error)) exit checks
+         call run_fill(state, 3, buf)
+         call check(error, rel_diff(buf(I_ICE, j, 1), state%cavity_flux%t_far(I_ICE, j) - ct_f) &
+                    <= TOL, "thermal_driving must be CT_far - tfreeze_ib")
+      end block checks
+      call teardown_cavity_state(state)
+   end subroutine test_drivings_cons_abs
+
+   subroutine test_convention_names(error)
+      !! The five temperature and salinity entries keep their keys and units, and take their long
+      !! and standard names from the T/S convention. `melt` has no convention and never changes.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: N = 6
+      character(len=16), parameter :: KEYS(N) = [character(len=16) :: "thermal_driving", &
+                                                 "haline_driving", "tbdry", "sbdry", "tfreeze_ib", "melt"]
+      character(len=16), parameter :: UNITS(N) = [character(len=16) :: "degC", "g kg-1", "degC", &
+                                                  "g kg-1", "degC", "kg m-2 s-1"]
+      character(len=128) :: long_name(N, 2), std_name(N, 2)
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: pass, k
+
+      long_name(:, 1) = [character(len=128) :: &
+                         "far_field_thermal_driving_above_in_situ_freezing_point", &
+                         "far_field_haline_driving_above_interface_salinity", &
+                         "ice_ocean_interface_temperature", "ice_ocean_interface_salinity", &
+                         "in_situ_freezing_point_of_the_far_field_at_the_ice_base", &
+                         "ice_shelf_basal_melt_mass_flux"]
+      std_name(:, 1) = [character(len=128) :: "ocean_thermal_driving", "ocean_haline_driving", &
+                        "sea_water_temperature_at_ice_shelf_base", &
+                        "sea_water_salinity_at_ice_shelf_base", "sea_water_freezing_temperature", &
+                        "water_flux_into_sea_water_from_ice_shelf"]
+      long_name(:, 2) = [character(len=128) :: &
+                         "far-field conservative temperature above in-situ freezing point", &
+                         "far-field absolute salinity above interface absolute salinity", &
+                         "ice-ocean interface conservative temperature", &
+                         "ice-ocean interface absolute salinity", &
+                         "far-field in-situ freezing point at the ice base, conservative temperature", &
+                         "ice_shelf_basal_melt_mass_flux"]
+      std_name(:, 2) = [character(len=128) :: "ocean_conservative_temperature_driving", &
+                        "ocean_absolute_salinity_driving", "sea_water_conservative_temperature", &
+                        "sea_water_absolute_salinity", "sea_water_freezing_conservative_temperature", &
+                        "water_flux_into_sea_water_from_ice_shelf"]
+
+      call grid%init(NX, NY, 1, DX, DX)
+      do pass = 1, 2
+         state%multilayer%nz_ml = NZ
+         state%metrics%use_cavity = .true.
+         state%cavity_flux%enable = .true.
+         call state%init(grid)
+         state%eos%ts_convention = TS_POT_PRAC
+         if (pass == 2) state%eos%ts_convention = TS_CONS_ABS
+         do k = 1, N
+            call register_derived(state, trim(KEYS(k)))
+         end do
+         call check(error, state%diag%nvars == N, "every entry registers")
+         do k = 1, N
+            if (allocated(error)) exit
+            associate (v => state%diag%vars(k))
+               call check(error, trim(v%name) == trim(KEYS(k)) .and. trim(v%units) == trim(UNITS(k)) .and. &
+                          trim(v%long_name) == trim(long_name(k, pass)) .and. &
+                          trim(v%standard_name) == trim(std_name(k, pass)), &
+                          trim(KEYS(k))//": '"//trim(v%long_name)//"' / '"//trim(v%standard_name)//"'")
+            end associate
+         end do
+         call state%destroy()
+         if (allocated(error)) return
+      end do
+   end subroutine test_convention_names
 
    subroutine test_interface(error)
       !! `tbdry`/`sbdry`/`exch_vel_t`/`exch_vel_s`/`ustar_shelf`/

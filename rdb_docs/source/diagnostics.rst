@@ -775,6 +775,10 @@ All of these are 2-D. Outside the ice-shelf cover they are written as
 missing values, so a domain mean of the output is a mean over the cavity.
 Asking for one without its prerequisite is a configure-time error.
 
+Under ``ts_convention = "cons_abs"`` ``thermal_driving``, ``tbdry`` and
+``tfreeze_ib`` are conservative temperatures, ``haline_driving`` and ``sbdry``
+are absolute salinities, and their long and standard names say so.
+
 .. list-table::
    :header-rows: 1
    :widths: 19 10 45 26
@@ -796,23 +800,30 @@ Asking for one without its prerequisite is a configure-time error.
    * - ``thermal_driving``
      - degC
      - Far-field temperature above the in-situ freezing point at the
-       interface pressure. A positive value drives melting.
+       interface pressure. A positive value drives melting. Under
+       ``cons_abs`` it is a difference of conservative temperatures. It has the
+       same sign as the potential-temperature difference the melt law uses and
+       differs from it by about 0.06% at practical salinity 34.5, 0.3% at 36,
+       0.6% at 30, 2.2% at 20 and 4.8% at 5.
      - ``[ocean.cavity_melt] enable``
    * - ``haline_driving``
      - g kg-1
-     - Far-field salinity minus the interface salinity.
+     - Far-field salinity minus the interface salinity (absolute salinities
+       under ``cons_abs``).
      - ``[ocean.cavity_melt] enable``
    * - ``tbdry``
      - degC
-     - Interface temperature, on the liquidus at the interface salinity.
+     - Interface temperature, on the melt law's liquidus at the interface
+       salinity. Conservative temperature under ``cons_abs``.
      - ``[ocean.cavity_melt] enable``
    * - ``sbdry``
      - g kg-1
-     - Interface salinity.
+     - Interface salinity. Absolute salinity under ``cons_abs``.
      - ``[ocean.cavity_melt] enable``
    * - ``tfreeze_ib``
      - degC
-     - In-situ freezing point of the far field at the ice base.
+     - In-situ freezing point of the far field at the ice base, on the melt
+       law's liquidus. Conservative temperature under ``cons_abs``.
      - ``[ocean.cavity_melt] enable``
    * - ``exch_vel_t``
      - m s-1

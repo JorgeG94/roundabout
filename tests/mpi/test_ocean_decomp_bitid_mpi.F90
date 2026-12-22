@@ -268,7 +268,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(257) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(258) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -319,6 +319,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "bthx_nozeta_w4", "bthx_super_w4", "bthx_super_w8", &
                                                  "bthx_porous_w4", "bthx_porous_w8", "bthx_zfixed_w4", &
                                                  "bthx_zfixed_w8", "cavity_mass", "cavity_mass_comp", &
+                                                 "cavity_mass_ctsa", &
                                                  "perx_open_south", "perx_clamped_south", "pery_open_west", &
                                                  "perxy_fplane", "bthx_perxo_w4", "bthx_perxo_w8", "bthx_perxc_w4", &
                                                  "bthx_perxc_w8", "bthx_peryo_w4", "bthx_perxy_w4", "bth_trip_w2", &
@@ -3965,7 +3966,7 @@ contains
       !! 2x2 seams). `zfixed` / `sigma` pick the coordinate; `sigma_ratio2` (`dt_therm_ratio = 2`),
       !! `melt_only` (no top drag), `periodic`, `combo` (EPBL, `hj99`, `implicit_top_drag`, tracer
       !! ratio 2), `sigma_exact_face` (`linear_eos_exact_face`), `gall` (`gfrac` sets
-      !! `grounded_max_frac`), `mass*` (real freshwater mass).
+      !! `grounded_max_frac`), `mass*` (real freshwater mass; `mass_ctsa` with CT/SA tracers).
       !!
       !! `file*`: NetCDF draft with a grounded block on the 2x2 corner. `*_fold`: tripolar cap, the
       !! melting shelf straddling the fold line. `bulk*`: atmosphere through the bulk formulae.
@@ -3975,6 +3976,7 @@ contains
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
       character(len=:), allocatable :: vc, nzl, cav, vm, topo, draft, tdrag, edges, atm
+      character(len=:), allocatable :: eos_keys, pgf_keys
       character(len=24) :: sfrac
       character(len=8) :: xedge
       character(len=48) :: vdf, xlaw
@@ -3995,12 +3997,23 @@ contains
       pst = ""
       if (index(label, "cavity_mass") == 1) then
          ! Real freshwater mass (a Boussinesq volume on the top layer); the
-         ! pseudo-salt tracer runs the mass step's pseudo-salt mirror.  Both
-         ! cases are in the checkpoint/resume leg.
+         ! pseudo-salt tracer runs the mass step's pseudo-salt mirror.  The
+         ! wall-edge cases are in the checkpoint/resume leg.
          fw = 'freshwater = "mass"'//NL//'volume_compensation = "'// &
               trim(str_merge("uniform_open_ocean", "none              ", index(label, "cavity_mass_comp") == 1))//'"'//NL
          pst = "[ocean.tracers]"//NL// &
                "enable_pseudo_salt = true"//NL
+      end if
+      eos_keys = 'eos = "linear"'//NL// &
+                 'tfreeze_set = "isomip"'//NL
+      pgf_keys = ""
+      if (label == "cavity_mass_ctsa") then
+         ! Potential density in the PGF: the constant-density ice load does not balance a
+         ! compressible column.
+         eos_keys = 'eos = "roquet_rho"'//NL// &
+                    'ts_convention = "cons_abs"'//NL// &
+                    'tfreeze_form = "teos_poly"'//NL
+         pgf_keys = "insitu_density = false"//NL
       end if
       if (index(label, "zfixed") > 0) then
          nzl = "8"
@@ -4110,9 +4123,9 @@ contains
             'form = "fv_mom6"'//NL// &
             "p_top_in_bc = true"//NL// &
             str_merge("linear_eos_exact_face = true"//NL, "", label == "cavity_sigma_exact_face")// &
+            pgf_keys// &
             "[ocean.eos]"//NL// &
-            'eos = "linear"'//NL// &
-            'tfreeze_set = "isomip"'//NL// &
+            eos_keys// &
             "[ocean.bc]"//NL// &
             'west = "'//trim(xedge)//'"'//NL// &
             'east = "'//trim(xedge)//'"'//NL// &
@@ -6154,7 +6167,8 @@ contains
                  label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "dtbt_reset" .or. &
                  index(label, "cice_ice") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
-                 label == "cavity_mass_comp" .or. label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
+                 label == "cavity_mass_comp" .or. label == "cavity_mass_ctsa" .or. &
+                 label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
                  label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. &
                  is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
                  label == "bthx_tripsea_w4" .or. label == "wl_gasex" .or. label == "wl_loads" .or. &
@@ -6169,7 +6183,8 @@ contains
                  (is_fw_mass_label(label) .and. (label == "bulk_flux_fw_mass_fold" .or. label == "runoff_mass_fold" .or. &
                                                  label == "runoff_river_fold"))) .and. &
                 (nprocs > 1 .or. label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
-                 label == "cavity_mass_comp" .or. is_fw_mass_label(label))) then
+                 label == "cavity_mass_comp" .or. label == "cavity_mass_ctsa" .or. &
+                 is_fw_mass_label(label))) then
                ! 4x1 and 2x2 at np = 4 (and 2x1 at np = 2).
                call check_resume_leg(case_nml(label, scheme, px, nprocs/px), dec, &
                                      trim(tag))

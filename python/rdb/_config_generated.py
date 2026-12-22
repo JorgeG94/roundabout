@@ -2555,7 +2555,7 @@ class OceanCavityMelt(Group):
 
     enable = Bool(
         'enable',
-        doc="Master switch (requires [ocean.cavity_dyn], tfreeze_set='isomip' and the surface-flux component set)",
+        doc="Master switch (requires [ocean.cavity_dyn], tfreeze_set='isomip' unless ts_convention='cons_abs', and the surface-flux component set)",
         units='',
         required=False,
         default=False,
@@ -2637,7 +2637,7 @@ class OceanCavityMelt(Group):
 
     s_ice = Real(
         's_ice',
-        doc='Ice salinity; must stay strictly below the far-field salinity',
+        doc="Ice salinity, in the model convention (SA under ts_convention='cons_abs'); must stay strictly below the far-field salinity",
         units='g/kg',
         required=False,
         default=0.0,

@@ -603,8 +603,16 @@ per-path test names, and which closure is active in which regime — lives in
   liquidus is evaluated at `ms%p_top`, the assembled
   `p_ice_ref + sf%p_surf` above — the melt kernel is that field's
   THIRD consumer, after the FV-MOM6 top BC and the in-situ EOS.
-  Requires `[ocean.cavity_dyn]`, `tfreeze_set="isomip"` and the
-  surface-flux component set. KPP/EPBL still do not see the shelf
+  Requires `[ocean.cavity_dyn]`, `tfreeze_set="isomip"` (`pot_prac`
+  only) and the surface-flux component set. Under
+  `ts_convention="cons_abs"` the solve runs in θ/SP on its own linear
+  ISOMIP+ liquidus and returns `T_b`/`S_b` as CT/SA. It never reads
+  `tfreeze_set`, `tfreeze_form` or `tfreeze_sat_frac`; those matter only
+  to frazil and sea ice, when they run. That linear fit departs from
+  TEOS-10 by −3, +2, +28 and +97 mK at 0, 300, 1000 and 2000 dbar (SP
+  34.5; positive = too warm, so melt is biased low). At depth, water
+  above the true freezing point by less than the error refreezes instead
+  of melting. KPP/EPBL still do not see the shelf
   `u*` — they see `stress_mag`, which the cover mask below drives to
   exactly zero under a shelf; the ice-base MOMENTUM sink is the
   separate `[ocean.tdrag]`. See
@@ -1019,7 +1027,8 @@ ISOMIP+ reporting unit — `/ ρ_fw = 1000 kg m⁻³` × a 365-day year, i.e.
 (`T_far − T_f(S_far, p_top)`), `haline_driving` (`S_far − S_b`),
 `tbdry`, `sbdry`, `tfreeze_ib`, `exch_vel_t`, `exch_vel_s`,
 `ustar_shelf` and `cavity_melt_status` — all eleven need
-`[ocean.cavity_melt] enable` — plus `z_draft` and `water_column`
+`[ocean.cavity_melt] enable`; temperatures and salinities are in the
+model convention, CT/SA under `cons_abs` — plus `z_draft` and `water_column`
 (= `bt_H_ref + bt_eta`), which need only `[ocean.cavity_dyn]
 enable`. Outside the ice cover every one of them is the IEEE NaN
 missing-value sentinel rather than zero, so a domain mean is a mean
@@ -1187,12 +1196,12 @@ full knob list with defaults is in
 
 | Key | Meaning |
 |---|---|
-| `enable` | Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"` and `[ocean.forcing] enable_components`; composes with `[ocean.ice]`, for which the shelf is land (one interface thermodynamics per column). Wind stress, `[ocean.restore]` restoring, `sw_pen_frac > 0` and a non-zero `q_heat`/`q_salt` were refused until the ice-cover mask shipped and are now ACCEPTED and masked; `[ocean.psurf] enable` composes (the cavity assembles `p_top = p_ice_ref + sf%p_surf`). The remaining refusal lives on the geometry group: `[ocean.dataovr]` file forcing rewrites `tau`/`Q_heat` per time bracket with no cover. Every one is a fail-loud configure error naming the knob and the follow-up. |
+| `enable` | Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"` (not under `ts_convention="cons_abs"`, where the melt always uses its own ISOMIP+ set) and `[ocean.forcing] enable_components`; composes with `[ocean.ice]`, for which the shelf is land (one interface thermodynamics per column). Wind stress, `[ocean.restore]` restoring, `sw_pen_frac > 0` and a non-zero `q_heat`/`q_salt` were refused until the ice-cover mask shipped and are now ACCEPTED and masked; `[ocean.psurf] enable` composes (the cavity assembles `p_top = p_ice_ref + sf%p_surf`). The remaining refusal lives on the geometry group: `[ocean.dataovr]` file forcing rewrites `tau`/`Q_heat` per time bracket with no cover. Every one is a fail-loud configure error naming the knob and the follow-up. |
 | `exchange_law` | `const_gamma` (default, `γ = Γ·u*`, ISOMIP+) / `hj99` (needs a non-zero Coriolis under the cover) / `yung25`. The six reserved names parse and are refused by name (`CAVITY_MELT_NOT_IMPLEMENTED`). |
 | `gamma_t`, `gamma_s` | Dimensionless transfer coefficients. `gamma_s < 0` (default) resolves to the ISOMIP+ `gamma_t/35`; `gamma_s = 0` is refused (the three-equation form divides by it). `gamma_t = 2.2e-2` is the ISOMIP+ STARTING GUESS — re-derive it per vertical coordinate. |
 | `cdrag_top`, `u_tide`, `ustar_min` | The melt friction velocity `u* = max(√(C_d(u²+v²+u_tide²)), u*_min)`. The tidal term belongs to the melt `u*` ONLY (ISOMIP+ p. 2486); `cdrag_top` drives no momentum drag in this release. |
 | `ice_conduction`, `t_ice` | `insulating` (default, the ISOMIP+ prescription; `t_ice` unread) or `adv_diff` (H&J99 eq. 31, `q_ice = m·c_i·(T_b − T_ice)`, zero on freezing). `diffusive` is reserved and refused. |
-| `s_ice` | Ice salinity (g/kg), 0 by the protocol. Must stay strictly below the far-field salinity; a column violating it is counted and given zero melt. |
+| `s_ice` | Ice salinity (g/kg) in the model convention (SP, or SA under `cons_abs`), 0 by the protocol. Must stay strictly below the far-field salinity; a column violating it is counted and given zero melt. |
 | `far_field_depth` | Thickness (m) the far-field `T`/`S`/`u` are averaged over below the ice base — **metres, never layers**. Hold it FIXED across any vertical-coordinate comparison, or the comparison measures the sampling depth. |
 | `freshwater` | `"virtual"` (default ⇒ bit-identical) — the meltwater is the exact fixed-mass equivalent salt flux and adds no volume. `"mass"` — the meltwater is a REAL Boussinesq volume source on the top layer, `dh = m·dt/ρ₀` (ρ₀, not the freshwater density: the model's mass total is `ρ·volume` by construction), with `d(hS) = dh·s_ice` and `d(hT) = dh·T_b`, so salinity falls by dilution. The virtual flux is NOT also applied to the tracer but IS still assembled into `Q_salt`, because it is the dominant part of the surface buoyancy flux KPP/EPBL read for `B_0`; the mass kernel removes it again from salinity and from the pseudo-salt mirror in the same stage. Mass becomes a TRACKED budget source (`ms%mass_src`, the console's `src` on the `Mass` line). Refused with `[ocean.wetdry] enable` and with `dt_tracer_advect_ratio > 1`, each naming its follow-up. |
 | `volume_compensation` | `"none"` (default) or `"uniform_open_ocean"`; requires `freshwater="mass"`. The domain-integrated melt volume is removed again each thermo step, uniformly per unit area over the wet cells the ice does NOT cover, each parcel carrying that cell's own `T` and `S` (so no concentration changes anywhere) and tracked as a sink in all three budgets. Without it a CLOSED domain fills — an ISOMIP+ Ocean0 box at metres per year. ISOMIP+ Sect. 3.1.3 leaves the restored Ocean0-2 uncompensated and allows compensation for the closed Ocean3/4, so the default matches the protocol. |

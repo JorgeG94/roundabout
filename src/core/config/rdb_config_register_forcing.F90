@@ -228,7 +228,8 @@ contains
       pl => cfg%ocean%cavity_melt%enable
       call g%add(nml_logical("enable", pl, &
                              "Master switch (requires [ocean.cavity_dyn], "// &
-                             "tfreeze_set='isomip' and the surface-flux "// &
+                             "tfreeze_set='isomip' unless "// &
+                             "ts_convention='cons_abs', and the surface-flux "// &
                              "component set)"))
       ps => cfg%ocean%cavity_melt%exchange_law
       call g%add(nml_enum("exchange_law", ps, &
@@ -272,8 +273,9 @@ contains
                           "'adv_diff' only", units="degC"))
       pr => cfg%ocean%cavity_melt%s_ice
       call g%add(nml_real("s_ice", pr, &
-                          "Ice salinity; must stay strictly below the far-field "// &
-                          "salinity", units="g/kg", min=0.0_wp))
+                          "Ice salinity, in the model convention (SA under "// &
+                          "ts_convention='cons_abs'); must stay strictly below the "// &
+                          "far-field salinity", units="g/kg", min=0.0_wp))
       pr => cfg%ocean%cavity_melt%far_field_depth
       call g%add(nml_real("far_field_depth", pr, &
                           "Thickness below the ice base the far-field T/S/u are "// &

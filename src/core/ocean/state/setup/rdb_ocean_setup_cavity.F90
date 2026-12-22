@@ -355,6 +355,12 @@ contains
                           to_string(ptop_max)// &
                           " Pa), assembled by configure_ocean_cavity as "// &
                           "p_ice_ref + sf%p_surf")
+         if (ocean_state%cavity_flux%cons_abs) then
+            call logger%info("                      ts_convention = 'cons_abs': solved in "// &
+                             "theta/SP on the melt law's own linear ISOMIP+ liquidus "// &
+                             "(it does not read tfreeze_set, tfreeze_form or "// &
+                             "tfreeze_sat_frac); s_ice is read as Absolute Salinity")
+         end if
          if (ocean_state%cavity_flux%freshwater == CAVITY_FW_MASS) then
             call logger%info("                      freshwater = 'mass': the "// &
                              "meltwater is a REAL Boussinesq volume on the top "// &

@@ -460,14 +460,6 @@ contains
                               "~0.3 degC physics error.")
             has_error = .true.
          end if
-         if (cfg%ocean%cavity_melt%enable) then
-            call logger%error("[ocean.eos] ts_convention='cons_abs' is refused with "// &
-                              "[ocean.cavity_melt] enable=true: the "// &
-                              "three-equation melt liquidus is linear in SP and "// &
-                              "in-situ/potential temperature, and its CT/SA form is "// &
-                              "undecided.")
-            has_error = .true.
-         end if
       end if
       if (trim(adjustl(cfg%ocean%zinit%input_convention)) /= "pot_prac" .and. &
           trim(adjustl(cfg%ocean%zinit%input_convention)) /= "cons_abs") then
@@ -2740,7 +2732,10 @@ contains
                               "zero and the kernel would never be called.")
             has_error = .true.
          end if
-         if (trim(adjustl(cfg%ocean%eos%tfreeze_set)) /= "isomip") then
+         ! Under cons_abs the melt solver carries its own isomip liquidus (`cavity_liquidus_eos`)
+         ! and never reads `tfreeze_set`, which then matters only to frazil and sea ice.
+         if (trim(adjustl(cfg%ocean%eos%tfreeze_set)) /= "isomip" .and. &
+             parse_ts_convention(cfg%ocean%eos%ts_convention) /= TS_CONS_ABS) then
             call logger%error("[ocean.cavity_melt] enable=true requires "// &
                               "[ocean.eos] tfreeze_set='isomip' (got '"// &
                               trim(adjustl(cfg%ocean%eos%tfreeze_set))//"').  The "// &

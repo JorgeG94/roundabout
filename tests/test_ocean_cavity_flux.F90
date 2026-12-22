@@ -16,7 +16,9 @@ module test_ocean_cavity_flux
    !!     round-off through the production assembler and apply path;
    !!   * deeper ice gives more melt, through `ms%p_top` (the ice pump);
    !!   * a non-finite covered column is fatal; a refused one is counted with zero melt;
-   !!   * every v1 gap is a configure refusal, not silence.
+   !!   * every v1 gap is a configure refusal, not silence;
+   !!   * under `ts_convention="cons_abs"` the same physical water melts the same, on the
+   !!     solver's own liquidus, with SA and CT budgets closed (`cavity_ctsa_*`).
    !!
    !! `mem:separate`: kernels get device-present arrays (state objects via their own
    !! `enter_data`, scratch via `!$acc enter data`), and host read-backs are `!$acc update self`
@@ -31,7 +33,9 @@ module test_ocean_cavity_flux
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
    use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_apply_tfreeze_set, eos_freezing_point, &
-                      TFREEZE_SET_ISOMIP, TFREEZE_SET_SEAICE
+                      TFREEZE_SET_ISOMIP, TFREEZE_SET_SEAICE, eos_apply_ts_convention, &
+                      TS_CONS_ABS, TFREEZE_FORM_LINEAR, TFREEZE_FORM_TEOS_POLY
+   use rdb_teos10_convert, only: ct_from_pt, pt_from_ct, sr_from_sp, sp_from_sr, ct_freezing_poly
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, ocean_surface_flux_assemble, &
@@ -44,9 +48,14 @@ module test_ocean_cavity_flux
    use rdb_ocean_cavity_melt, only: cavity_melt_point, cavity_ustar, &
                                     ocean_cavity_exchange_t, ocean_cavity_ice_t, &
                                     ocean_cavity_const_t, CAVITY_MELT_OK, &
+                                    cavity_melt_columns_2d, CAVITY_FW_MASS, &
+                                    CAVITY_LAW_CONST_GAMMA, CAVITY_LAW_HJ99, &
+                                    CAVITY_LAW_YUNG25, &
+                                    CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF, &
                                     CAVITY_MELT_BAD_INPUT, &
                                     CAVITY_GAMMA_T_ISOMIP, CAVITY_GAMMA_RATIO_ISOMIP
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_t, ocean_cavity_flux_step, &
+                                    ocean_cavity_mass_step, &
                                     cavity_far_field_impl, cavity_flux_fill_impl, &
                                     cavity_status_counts_impl, cavity_melt_status_is_fatal
    use rdb_ocean_setup, only: cavity_resolve_gamma_s
@@ -69,6 +78,8 @@ module test_ocean_cavity_flux
    ! every assertion below without being a physically silly state.
    real(wp), parameter :: T_WARM = 0.5_wp
    real(wp), parameter :: S_REF = 34.6_wp
+   real(wp), parameter :: T_COLD = -2.6_wp
+      !! 0.36 degC below the ISOMIP+ freezing point at `S_REF`, `P_DRAFT`: the ice base refreezes.
    real(wp), parameter :: P_DRAFT = 4.5e6_wp
       !! ~500 m of ice, `rho_i*g*h` in Pa.
    real(wp), parameter :: H0 = 50.0_wp
@@ -79,6 +90,13 @@ module test_ocean_cavity_flux
       !! Relative tolerance for "two code paths, one algebra" (FMA).
    real(wp), parameter :: TOL_EXACT = 1.0e-14_wp
       !! Relative tolerance for a thickness-weighted mean of exact data.
+   real(wp), parameter :: TOL_CTSA = 1.0e-11_wp
+      !! True relative tolerance for "the same water in CT/SA and in theta/SP". The theta round
+      !! trip is good to 6e-15 degC and SP to one rounding, so over the smallest thermal driving
+      !! used here (about 0.36 degC) melt moves by 2e-14. A missed conversion moves it by 6e-4
+      !! (temperature) or 2e-3 (salinity).
+   real(wp), parameter :: TOL_CTSA_IMPLICIT = 1.0e-9_wp
+      !! The same for `hj99` / `yung25`, whose bisection stops at 1e-13 in `ln(L+)`.
 
 contains
 
@@ -107,7 +125,15 @@ contains
                   new_unittest("cavity_cover_assembler_masks_atmosphere", test_cover_assemble), &
                   new_unittest("cavity_cover_blocks_sw_and_restore", test_cover_sw_restore), &
                   new_unittest("cavity_cover_budget_closes_both_sources", test_cover_budget), &
-                  new_unittest("cavity_melt_validate_refusals", test_validate_refusals) &
+                  new_unittest("cavity_melt_validate_refusals", test_validate_refusals), &
+                  new_unittest("cavity_ctsa_melt_matches_theta_sp", test_ctsa_same_water), &
+                  new_unittest("cavity_ctsa_refreeze_matches_hand_solve", test_ctsa_refreeze), &
+                  new_unittest("cavity_ctsa_interface_on_own_liquidus", test_ctsa_liquidus), &
+                  new_unittest("cavity_ctsa_virtual_budget_closes", test_ctsa_virtual_budget), &
+                  new_unittest("cavity_ctsa_mass_budget_closes_exactly", test_ctsa_mass_budget), &
+                  new_unittest("cavity_pot_prac_solve_is_untouched", test_pot_prac_untouched), &
+                  new_unittest("cavity_ctsa_slot_eos_mismatch_refused", test_ctsa_mismatch), &
+                  new_unittest("cavity_ctsa_validate_accepts", test_ctsa_validate) &
                   ]
    end subroutine collect_ocean_cavity_flux_tests
 
@@ -174,7 +200,7 @@ contains
    end subroutine sample_one_column
 
    subroutine build_cavity_plane(grid, metrics, ms, sf, cav, eos, p_top_val, t_val, &
-                                 u_val, cover_x_max)
+                                 u_val, cover_x_max, ctsa)
       !! Build a small covered plane: metrics with a cavity, a uniform
       !! stratification-free column, the surface-flux component set, and
       !! a configured melt slot — then map all of it to the device.
@@ -190,7 +216,15 @@ contains
       type(eos_t), intent(out) :: eos
       real(wp), intent(in) :: p_top_val, t_val, u_val
       integer, intent(in) :: cover_x_max
+      logical, intent(in), optional :: ctsa
+         !! `.true.` => the SAME water (`t_val` is theta, `S_REF` is SP) stored as CT/SA, with an
+         !! EOS handle on the TEOS-10 polynomial and the SEA-ICE linear set: neither is the melt
+         !! law's liquidus, so a solver that reads either one is caught.
       integer :: i, j, nx, ny
+      logical :: cons
+
+      cons = .false.
+      if (present(ctsa)) cons = ctsa
 
       call grid%init(NX_PHYS, NY_PHYS, NGHOST, DX, DY)
       nx = grid%nx_total
@@ -204,6 +238,10 @@ contains
       ms%h_layer = H0
       ms%tracers(ms%idx_temperature)%c = t_val
       ms%tracers(ms%idx_salinity)%c = S_REF
+      if (cons) then
+         ms%tracers(ms%idx_temperature)%c = ct_from_pt(sr_from_sp(S_REF), t_val)
+         ms%tracers(ms%idx_salinity)%c = sr_from_sp(S_REF)
+      end if
       ms%u_face_x_layer = u_val
       ms%v_face_y_layer = 0.0_wp
       ms%wet_mask = 1.0_wp
@@ -214,12 +252,17 @@ contains
       call sf%set_surface_flux_const(0.0_wp, 0.0_wp)
 
       cav%enable = .true.
+      cav%cons_abs = cons
       call cav%init(grid)
       cav%far_field_depth = FAR_DEPTH
       cav%s_ice = 0.0_wp
       cav%par = default_par()
       cav%f_cor = F_COR
       eos = make_eos_isomip()
+      if (cons) then
+         call eos_apply_tfreeze_set(eos, TFREEZE_SET_SEAICE)
+         call eos_apply_ts_convention(eos, TS_CONS_ABS, TFREEZE_FORM_TEOS_POLY, 0.0_wp)
+      end if
 
       ! Binary cover, exactly as `cavity_fill_cover_frac` builds it, but
       ! stopped at `cover_x_max` so the plane has a calving front.
@@ -1454,7 +1497,500 @@ contains
                            melt_nml("", "isomip", .true., "", .true.), error)
    end subroutine test_validate_refusals
 
-   function melt_nml(melt_body, tfreeze, components, extra, with_geometry) result(nml)
+   ! ------------------------------------------------------------------
+   ! Conservative Temperature / Absolute Salinity
+   ! ------------------------------------------------------------------
+
+   pure function true_rel(a, b) result(r)
+      !! Relative difference with NO absolute fallback: melt is ~1e-3 kg/m^2/s, which
+      !! `rel_diff` would compare in absolute terms.
+      real(wp), intent(in) :: a, b
+      real(wp) :: r
+      r = abs(a - b)/abs(b)
+   end function true_rel
+
+   subroutine solve_plane(ctsa, law, ice_mode, p_top_val, t_val, s_ice, melt, q, tb, sb, gt, gs, st)
+      !! One covered column through `ocean_cavity_flux_step`, returned in theta/SP whatever the
+      !! model convention. `s_ice` is given as SP and handed over in the model convention.
+      logical, intent(in) :: ctsa
+      integer, intent(in) :: law, ice_mode
+      real(wp), intent(in) :: p_top_val, t_val, s_ice
+      real(wp), intent(out) :: melt, q, tb, sb, gt, gs
+      integer, intent(out) :: st
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      integer :: i, j
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, p_top_val, t_val, 0.05_wp, &
+                              NX_PHYS, ctsa=ctsa)
+      cav%par%law = law
+      cav%ice%mode = ice_mode
+      ! The kernel takes these two bundles from the mapped slot, so a host write owes a push.
+      !$acc update device(cav%par, cav%ice)
+      cav%s_ice = s_ice
+      if (ctsa) cav%s_ice = sr_from_sp(s_ice)
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
+      !$acc update self(cav%melt, cav%q_ocean, cav%t_b, cav%s_b, cav%gamma_t, cav%gamma_s, cav%status)
+      i = NGHOST + 1
+      j = NGHOST + 1
+      melt = cav%melt(i, j)
+      q = cav%q_ocean(i, j)
+      tb = cav%t_b(i, j)
+      sb = cav%s_b(i, j)
+      if (ctsa) then
+         tb = pt_from_ct(sb, tb)
+         sb = sp_from_sr(sb)
+      end if
+      gt = cav%gamma_t(i, j)
+      gs = cav%gamma_s(i, j)
+      st = cav%status(i, j)
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine solve_plane
+
+   subroutine test_ctsa_same_water(error)
+      !! The same water described as CT/SA and as theta/SP gives the same melt, heat flux,
+      !! interface state and exchange velocities, for every shipped exchange law and ice
+      !! conduction mode, melting and refreezing, shallow and deep, with fresh and with salty ice.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: LAWS(3) = [CAVITY_LAW_CONST_GAMMA, CAVITY_LAW_HJ99, CAVITY_LAW_YUNG25]
+      integer, parameter :: MODES(2) = [CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF]
+      real(wp), parameter :: P_CASE(5) = [1.0e6_wp, P_DRAFT, 2.0e7_wp, P_DRAFT, P_DRAFT]
+      real(wp), parameter :: T_CASE(5) = [-1.0_wp, T_WARM, T_COLD, T_COLD, T_COLD]
+      real(wp), parameter :: SI_CASE(5) = [0.0_wp, 2.0_wp, 2.0_wp, 0.0_wp, 2.0_wp]
+      logical, parameter :: MELTS(5) = [.true., .true., .true., .false., .false.]
+      real(wp) :: a(6), b(6), tol
+      real(wp) :: gt_const(size(P_CASE))
+         !! Exchange velocity of the first law, `const_gamma`, per case.
+      integer :: il, im, ic, st_a, st_b
+      character(len=48) :: tag
+
+      do il = 1, size(LAWS)
+         tol = TOL_CTSA_IMPLICIT
+         if (LAWS(il) == CAVITY_LAW_CONST_GAMMA) tol = TOL_CTSA
+         do im = 1, size(MODES)
+            do ic = 1, size(P_CASE)
+               write (tag, '(3(a,i0),a)') "law ", LAWS(il), " ice ", MODES(im), " case ", ic, ": "
+               call solve_plane(.false., LAWS(il), MODES(im), P_CASE(ic), T_CASE(ic), SI_CASE(ic), &
+                                a(1), a(2), a(3), a(4), a(5), a(6), st_a)
+               call solve_plane(.true., LAWS(il), MODES(im), P_CASE(ic), T_CASE(ic), SI_CASE(ic), &
+                                b(1), b(2), b(3), b(4), b(5), b(6), st_b)
+               call check(error, st_a == CAVITY_MELT_OK .and. st_b == CAVITY_MELT_OK, &
+                          trim(tag)//" both solves succeed")
+               if (allocated(error)) return
+               call check(error, abs(a(1)) > 1.0e-6_wp .and. (a(1) > 0.0_wp .eqv. MELTS(ic)), &
+                          trim(tag)//" the reference melts or refreezes as intended")
+               if (allocated(error)) return
+               if (il == 1) gt_const(ic) = a(5)
+               call check(error, il == 1 .or. true_rel(a(5), gt_const(ic)) > 1.0e-3_wp, &
+                          trim(tag)//" the requested law reached the kernel")
+               if (allocated(error)) return
+               call check(error, true_rel(b(1), a(1)) <= tol, trim(tag)//" melt")
+               if (allocated(error)) return
+               call check(error, true_rel(b(2), a(2)) <= tol, trim(tag)//" q_ocean")
+               if (allocated(error)) return
+               call check(error, true_rel(b(3), a(3)) <= tol, trim(tag)//" theta_b")
+               if (allocated(error)) return
+               call check(error, true_rel(b(4), a(4)) <= tol, trim(tag)//" SP_b")
+               if (allocated(error)) return
+               call check(error, true_rel(b(5), a(5)) <= tol .and. true_rel(b(6), a(6)) <= tol, &
+                          trim(tag)//" exchange velocities")
+               if (allocated(error)) return
+            end do
+         end do
+      end do
+   end subroutine test_ctsa_same_water
+
+   pure subroutine hand_solve(theta, sp, p, u_star, conducts, melt, theta_b, sp_b)
+      !! The three-equation interface for fresh ice, in theta/SP, by bisection on `SP_b`. Every
+      !! constant is written out and no kernel is called: a reference for the CT/SA path that
+      !! shares neither its conversions nor its quadratic.
+      real(wp), intent(in) :: theta, sp, p, u_star
+      logical, intent(in) :: conducts
+         !! `ice_conduction = "adv_diff"` with ice at -25 degC; it acts on melting only.
+      real(wp), intent(out) :: melt, theta_b, sp_b
+      real(wp), parameter :: L1 = -0.0573_wp, L2 = 0.0832_wp, L3 = -7.53e-8_wp
+      real(wp) :: gam_t, gam_s, lat, lo, hi
+      logical :: melting
+      integer :: n
+
+      gam_t = 2.2e-2_wp*u_star
+      gam_s = gam_t/35.0_wp
+      melting = theta > L1*sp + L2 + L3*p
+      lo = sp
+      hi = 4.0_wp*sp
+      if (melting) then
+         lo = 1.0e-6_wp
+         hi = sp
+      end if
+      ! `melt*lat - q_ocean` falls monotonically with `SP_b`.
+      do n = 1, 200
+         sp_b = 0.5_wp*(lo + hi)
+         theta_b = L1*sp_b + L2 + L3*p
+         melt = 1028.0_wp*gam_s*(sp - sp_b)/sp_b
+         lat = 3.34e5_wp
+         if (conducts .and. melting) lat = lat + 2009.0_wp*(theta_b + 25.0_wp)
+         if (melt*lat > 1028.0_wp*3974.0_wp*gam_t*(theta - theta_b)) then
+            lo = sp_b
+         else
+            hi = sp_b
+         end if
+      end do
+   end subroutine hand_solve
+
+   subroutine test_ctsa_refreeze(error)
+      !! CT/SA melt and refreezing against `hand_solve`, for both ice conduction modes. The hand
+      !! solve is itself pinned to numbers worked out separately. Conduction must change the melt
+      !! and leave the refreezing alone.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: MODES(2) = [CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF]
+      real(wp), parameter :: T_CASE(2) = [T_COLD, T_WARM]
+      real(wp) :: m, q, tb, sb, gt, gs, m_ref, tb_ref, sb_ref, u_star, m_ins
+      integer :: ic, im, st
+      character(len=96) :: vals
+
+      call hand_solve(T_COLD, 34.5_wp, P_DRAFT, 2.5e-3_wp, .false., m_ref, tb_ref, sb_ref)
+      call check(error, abs(m_ref + 1.304e-4_wp) <= 1.0e-7_wp .and. &
+                 abs(tb_ref + 2.4061_wp) <= 1.0e-4_wp .and. abs(sb_ref - 37.530_wp) <= 1.0e-3_wp, &
+                 "the hand solve reproduces the worked numbers")
+      if (allocated(error)) return
+
+      u_star = sqrt(2.5e-3_wp*(0.05_wp**2 + 0.01_wp**2))
+      do ic = 1, size(T_CASE)
+         m_ins = 0.0_wp
+         do im = 1, size(MODES)
+            call hand_solve(T_CASE(ic), S_REF, P_DRAFT, u_star, MODES(im) == CAVITY_ICE_ADV_DIFF, &
+                            m_ref, tb_ref, sb_ref)
+            call solve_plane(.true., CAVITY_LAW_CONST_GAMMA, MODES(im), P_DRAFT, T_CASE(ic), &
+                             0.0_wp, m, q, tb, sb, gt, gs, st)
+            call check(error, st == CAVITY_MELT_OK, "the column solves")
+            if (allocated(error)) return
+            call check(error, (m < 0.0_wp) .eqv. (ic == 1), "cold water refreezes, warm water melts")
+            if (allocated(error)) return
+            write (vals, '(2(a,i0),2(a,es23.16))') "T case ", ic, " ice ", MODES(im), ": melt ", m, " hand ", m_ref
+            call check(error, true_rel(m, m_ref) <= TOL_CTSA, vals)
+            if (allocated(error)) return
+            call check(error, true_rel(tb, tb_ref) <= TOL_CTSA .and. true_rel(sb, sb_ref) <= TOL_CTSA, &
+                       "theta_b and SP_b")
+            if (allocated(error)) return
+            if (im == 1) then
+               m_ins = m
+            else if (ic == 1) then
+               call check(error, true_rel(m, m_ins) <= TOL_CTSA, "no conduction when refreezing")
+            else
+               call check(error, m < 0.95_wp*m_ins, "conduction into cold ice reduces the melt")
+            end if
+            if (allocated(error)) return
+         end do
+      end do
+   end subroutine test_ctsa_refreeze
+
+   subroutine test_ctsa_liquidus(error)
+      !! `(T_b, S_b)` lies on the solver's OWN linear liquidus and the interface heat and salt
+      !! balances hold, with the EOS handle on `teos_poly`. This is the trap: the quadratic
+      !! solves `S_b` on the linear coefficients, so a `T_b` from the polynomial breaks both by
+      !! 1e-3 or more while melt itself looks plausible. ISOMIP+ coefficients and `L_f` are
+      !! written out, not taken from the module under test.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      real(wp), parameter :: L_F = 3.34e5_wp, RHO_W = 1028.0_wp
+      real(wp) :: theta_b, sp_b, t_lin, m, sa_b, sa_far
+      integer :: i, j
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, T_WARM, 0.05_wp, &
+                              NX_PHYS - 1, ctsa=.true.)
+      cav%s_ice = sr_from_sp(2.0_wp)
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
+      !$acc update self(cav%melt, cav%q_ocean, cav%t_b, cav%s_b, cav%s_far, cav%gamma_s, cav%status)
+      i = NGHOST + 1
+      j = NGHOST + 1
+      m = cav%melt(i, j)
+      sa_b = cav%s_b(i, j)
+      sa_far = cav%s_far(i, j)
+      sp_b = sp_from_sr(sa_b)
+      theta_b = pt_from_ct(sa_b, cav%t_b(i, j))
+      t_lin = -0.0573_wp*sp_b + 0.0832_wp - 7.53e-8_wp*P_DRAFT
+
+      checks: block
+         call check(error, cav%status(i, j) == CAVITY_MELT_OK, "the column solves")
+         if (allocated(error)) exit checks
+         call check(error, abs(cav%t_b(i, j) - ct_freezing_poly(sa_b, P_DRAFT*1.0e-4_wp, 0.0_wp)) &
+                    > 1.0e-3_wp, "the two liquidi are distinguishable here (else this is vacuous)")
+         if (allocated(error)) exit checks
+         call check(error, abs(theta_b - t_lin) <= 1.0e-12_wp, &
+                    "theta_b must lie on the solver's own ISOMIP+ liquidus at SP_b")
+         if (allocated(error)) exit checks
+         call check(error, true_rel(m*L_F, cav%q_ocean(i, j)) <= 1.0e-11_wp, &
+                    "interface heat balance: q_ocean = m*L_f (insulating ice)")
+         if (allocated(error)) exit checks
+         call check(error, true_rel(m*(sa_b - cav%s_ice), &
+                                    RHO_W*cav%gamma_s(i, j)*(sa_far - sa_b)) <= 1.0e-11_wp, &
+                    "interface salt balance, in Absolute Salinity")
+         if (allocated(error)) exit checks
+         call check(error, cav%t_b(NGHOST + NX_PHYS, j) == 0.0_wp .and. &
+                    cav%s_b(NGHOST + NX_PHYS, j) == 0.0_wp, &
+                    "an uncovered column stays exactly zero (CT(0, 0) is not zero)")
+         if (allocated(error)) exit checks
+         call check(error, eos%tfreeze_form == TFREEZE_FORM_TEOS_POLY, &
+                    "the model EOS handle keeps its own liquidus")
+      end block checks
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine test_ctsa_liquidus
+
+   subroutine test_ctsa_virtual_budget(error)
+      !! Virtual freshwater under CT/SA: the CT and SA integrals change by exactly the surface
+      !! budget over several thermo steps, and the salt stamp is `-m*(SA_far - s_ice)` in SA.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      integer, parameter :: N_STEP = 5
+      real(wp), parameter :: DT = 1800.0_wp
+      real(wp) :: ct0, sa0, ct1, sa1, bud_t, bud_s, sum_q, sum_s, expect
+      integer :: i, j, step
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, T_WARM, 0.05_wp, &
+                              NX_PHYS, ctsa=.true.)
+      cav%s_ice = sr_from_sp(2.0_wp)
+      i = NGHOST + 1
+      j = NGHOST + 1
+      ct0 = ct_from_pt(sr_from_sp(S_REF), T_WARM)
+      sa0 = sr_from_sp(S_REF)
+      sum_q = 0.0_wp
+      sum_s = 0.0_wp
+
+      checks: block
+         do step = 1, N_STEP
+            call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
+            call ocean_surface_flux_assemble(grid, sf, ms)
+            call ocean_surface_flux_apply_tracers(grid, sf, ms, DT)
+            !$acc update self(cav%q_ocean, cav%melt, cav%s_far, sf%salt_cavity)
+            expect = -cav%melt(i, j)*(cav%s_far(i, j) - sr_from_sp(2.0_wp))
+            call check(error, true_rel(sf%salt_cavity(i, j), expect) <= TOL_PATH, &
+                       "salt_cavity is the SA dilution flux")
+            if (allocated(error)) exit checks
+            sum_q = sum_q - cav%q_ocean(i, j)*DT/(sf%rho0*sf%cp)
+            sum_s = sum_s + expect*DT/sf%rho0
+         end do
+         !$acc update self(ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c, &
+         !$acc&            ms%heat_budget_surface, ms%salt_budget_surface)
+         ct1 = ms%tracers(ms%idx_temperature)%c(i, j, NZ)
+         sa1 = ms%tracers(ms%idx_salinity)%c(i, j, NZ)
+         bud_t = sum(ms%heat_budget_surface(i, j, :))
+         bud_s = sum(ms%salt_budget_surface(i, j, :))
+         call check(error, bud_t < 0.0_wp .and. bud_s < 0.0_wp, "melt cools and freshens")
+         if (allocated(error)) exit checks
+         call check(error, abs(H0*(ct1 - ct0) - bud_t) <= 1.0e-13_wp*H0*abs(sa0), &
+                    "the CT budget closes to round-off")
+         if (allocated(error)) exit checks
+         call check(error, abs(H0*(sa1 - sa0) - bud_s) <= 1.0e-13_wp*H0*abs(sa0), &
+                    "the SA budget closes to round-off")
+         if (allocated(error)) exit checks
+         call check(error, true_rel(bud_t, sum_q) <= 1.0e-11_wp, &
+                    "the CT budget is -q_ocean*dt/(rho_0*c_p): joules, no extra CT factor")
+         if (allocated(error)) exit checks
+         call check(error, true_rel(bud_s, sum_s) <= 1.0e-11_wp, "the SA budget is the SA flux")
+      end block checks
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine test_ctsa_virtual_budget
+
+   subroutine test_ctsa_mass_budget(error)
+      !! Real meltwater mass under CT/SA, one thermo step: the virtual salt is undone in the
+      !! units it was stamped in, so the column's SA content changes by exactly `dh*s_ice` (SA)
+      !! and its CT content by `-q_ocean*dt/(rho_0*c_p) + dh*CT_b`. Melting, then refreezing.
+      type(error_type), allocatable, intent(out) :: error
+      call mass_budget_step(error, T_WARM, 1.0_wp)
+      if (allocated(error)) return
+      call mass_budget_step(error, T_COLD, -1.0_wp)
+   end subroutine test_ctsa_mass_budget
+
+   subroutine mass_budget_step(error, theta, sgn)
+      !! One step of `test_ctsa_mass_budget` at far-field potential temperature `theta`.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), intent(in) :: theta
+      real(wp), intent(in) :: sgn
+         !! `+1` when `theta` melts the ice base, `-1` when it refreezes.
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      real(wp), parameter :: DT = 1800.0_wp
+      real(wp) :: ct0, sa0, h1, dh, d_s, d_t, bud_s, bud_t, scale
+      integer :: i, j
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, theta, 0.05_wp, &
+                              NX_PHYS, ctsa=.true.)
+      cav%s_ice = sr_from_sp(2.0_wp)
+      cav%freshwater = CAVITY_FW_MASS
+      cav%rho0 = sf%rho0
+      i = NGHOST + 1
+      j = NGHOST + 1
+      ct0 = ct_from_pt(sr_from_sp(S_REF), theta)
+      sa0 = sr_from_sp(S_REF)
+      scale = H0*sa0
+
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
+      call ocean_surface_flux_assemble(grid, sf, ms)
+      call ocean_surface_flux_apply_tracers(grid, sf, ms, DT)
+      call ocean_cavity_mass_step(grid, metrics, cav, ms, DT, 1.0_wp)
+      !$acc update self(ms%h_layer, ms%tracers(ms%idx_temperature)%c, ms%tracers(ms%idx_salinity)%c, &
+      !$acc&            ms%heat_budget_surface, ms%salt_budget_surface)
+      !$acc update self(cav%melt, cav%q_ocean, cav%t_b, cav%s_b)
+
+      h1 = ms%h_layer(i, j, NZ)
+      dh = cav%melt(i, j)*DT/sf%rho0
+      d_s = h1*ms%tracers(ms%idx_salinity)%c(i, j, NZ) - H0*sa0
+      d_t = h1*ms%tracers(ms%idx_temperature)%c(i, j, NZ) - H0*ct0
+      bud_s = sum(ms%salt_budget_surface(i, j, :))
+      bud_t = sum(ms%heat_budget_surface(i, j, :))
+
+      checks: block
+         call check(error, sgn*dh > 1.0e-4_wp .and. abs((h1 - H0) - dh) <= 1.0e-13_wp*H0, &
+                    "the top layer changes by m*dt/rho_0")
+         if (allocated(error)) exit checks
+         ! `dh*s_ice` is 5e-4 g/kg m or more on a content of 1.7e3, so 1e-13 of the content
+         ! resolves it to 4e-7: an s_ice left in SP (0.5%) fails.
+         call check(error, abs(d_s - dh*sr_from_sp(2.0_wp)) <= 1.0e-13_wp*scale, &
+                    "SA content changes by exactly dh*s_ice")
+         if (allocated(error)) exit checks
+         call check(error, abs(d_s - bud_s) <= 1.0e-13_wp*scale, "the SA budget closes")
+         if (allocated(error)) exit checks
+         call check(error, abs(d_t - bud_t) <= 1.0e-13_wp*scale, "the CT budget closes")
+         if (allocated(error)) exit checks
+         call check(error, abs(d_t - (dh*cav%t_b(i, j) - cav%q_ocean(i, j)*DT/(sf%rho0*sf%cp))) &
+                    <= 1.0e-13_wp*scale, "CT content changes by the heat flux plus dh*CT_b")
+         if (allocated(error)) exit checks
+         call check(error, abs(cav%t_b(i, j) - &
+                               ct_from_pt(cav%s_b(i, j), -0.0573_wp*sp_from_sr(cav%s_b(i, j)) &
+                                          + 0.0832_wp - 7.53e-8_wp*P_DRAFT)) <= 1.0e-12_wp, &
+                    "and CT_b is the Conservative Temperature of the interface water")
+      end block checks
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine mass_budget_step
+
+   subroutine test_pot_prac_untouched(error)
+      !! Under theta/SP the step IS the raw solver on the raw far field with the caller's own
+      !! liquidus, bit for bit (one kernel, the same arguments). The handle carries the SEA-ICE
+      !! set, so a substituted ISOMIP+ liquidus shows as well as a stray conversion.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      real(wp), allocatable :: us(:, :), tb(:, :), sb(:, :), m(:, :), q(:, :), gt(:, :), gs(:, :)
+      integer, allocatable :: st(:, :)
+      integer :: nx, ny
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, T_WARM, 0.05_wp, 2)
+      call eos_apply_tfreeze_set(eos, TFREEZE_SET_SEAICE)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      allocate (us(nx, ny), tb(nx, ny), sb(nx, ny), m(nx, ny), q(nx, ny), gt(nx, ny), &
+                gs(nx, ny), source=0.0_wp)
+      allocate (st(nx, ny), source=0)
+
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf)
+      !$acc enter data copyin(us, tb, sb, m, q, gt, gs, st)
+      call cavity_melt_columns_2d(nx, ny, cav%active, cav%t_far, cav%s_far, ms%p_top, &
+                                  cav%u_far, cav%v_far, cav%s_ice, cav%f_cor, &
+                                  cav%cdrag_top, cav%u_tide, cav%ustar_min, &
+                                  cav%par, cav%ice, eos, cav%const, &
+                                  us, tb, sb, m, q, gt, gs, st)
+      !$acc update self(tb, sb, m, q)
+      !$acc exit data delete(us, tb, sb, m, q, gt, gs, st)
+      !$acc update self(cav%t_far, cav%s_far, cav%t_b, cav%s_b, cav%melt, cav%q_ocean)
+
+      checks: block
+         call check(error, size(cav%theta_far) == 1 .and. size(cav%sp_far) == 1, &
+                    "theta/SP allocates no conversion planes")
+         if (allocated(error)) exit checks
+         call check(error, maxval(cav%melt) > 0.0_wp, "the plane melts")
+         if (allocated(error)) exit checks
+         call check(error, all(cav%melt == m) .and. all(cav%q_ocean == q), &
+                    "melt and heat flux are the raw solver's, bit for bit")
+         if (allocated(error)) exit checks
+         call check(error, all(cav%t_b == tb) .and. all(cav%s_b == sb), &
+                    "and so is the interface state")
+      end block checks
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine test_pot_prac_untouched
+
+   subroutine test_ctsa_mismatch(error)
+      !! A slot and an EOS handle that disagree on the T/S convention are refused, both ways
+      !! round, before any melt is written.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_metrics_t) :: metrics
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      type(ocean_cavity_flux_t) :: cav
+      type(eos_t) :: eos
+      integer :: ierr
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, T_WARM, 0.05_wp, NX_PHYS)
+      call eos_apply_ts_convention(eos, TS_CONS_ABS, TFREEZE_FORM_LINEAR, 0.0_wp)
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf, ierr=ierr)
+      !$acc update self(cav%melt)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. all(cav%melt == 0.0_wp), &
+                 "a theta/SP slot with a CT/SA handle must be refused")
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+      if (allocated(error)) return
+
+      call build_cavity_plane(grid, metrics, ms, sf, cav, eos, P_DRAFT, T_WARM, 0.05_wp, NX_PHYS, &
+                              ctsa=.true.)
+      eos = make_eos_isomip()
+      call ocean_cavity_flux_step(grid, cav, metrics, ms, eos, sf, ierr=ierr)
+      !$acc update self(cav%melt)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. all(cav%melt == 0.0_wp), &
+                 "a CT/SA slot with a theta/SP handle must be refused")
+      call teardown_cavity_plane(metrics, ms, sf, cav)
+   end subroutine test_ctsa_mismatch
+
+   subroutine test_ctsa_validate(error)
+      !! `cons_abs` with melt is accepted, whatever `tfreeze_set` and `tfreeze_form` say.
+      !! What `cons_abs` itself needs, and the theta/SP `tfreeze_set` rule, are still refused.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=*), parameter :: CTSA = 'eos = "roquet_rho"'//NL// &
+                                     'ts_convention = "cons_abs"'//NL
+
+      call expect_accepted("cons_abs + teos_poly + the sea-ice set (the OM3 pairing)", &
+                           melt_nml("enable = true", "seaice", .true., "", .true., &
+                                    eos_extra=CTSA//'tfreeze_form = "teos_poly"'), error)
+      if (allocated(error)) return
+      call expect_accepted("cons_abs + the isomip set", &
+                           melt_nml("enable = true", "isomip", .true., "", .true., &
+                                    eos_extra=CTSA), error)
+      if (allocated(error)) return
+      call expect_accepted("cons_abs + real meltwater mass", &
+                           melt_nml("enable = true"//NL//'freshwater = "mass"', "seaice", &
+                                    .true., "", .true., eos_extra=CTSA), error)
+      if (allocated(error)) return
+      call expect_refused("cons_abs melt on a theta/SP equation of state", &
+                          melt_nml("enable = true", "isomip", .true., "", .true., &
+                                   eos_extra='ts_convention = "cons_abs"'), error)
+      if (allocated(error)) return
+      call expect_refused("theta/SP melt with the sea-ice set, on the same EOS", &
+                          melt_nml("enable = true", "seaice", .true., "", .true., &
+                                   eos_extra='eos = "roquet_rho"'), error)
+   end subroutine test_ctsa_validate
+
+   function melt_nml(melt_body, tfreeze, components, extra, with_geometry, eos_extra) result(nml)
       !! Build one complete test input.  Every group appears EXACTLY
       !! ONCE — the strict schema refuses a duplicate group, and a
       !! refusal test that trips on that would be testing the parser, not
@@ -1470,8 +2006,12 @@ contains
          !! One extra complete TOML table (with its header), or empty.
       logical, intent(in) :: with_geometry
          !! Append `[ocean.cavity_dyn]` (the melt group's prerequisite).
-      character(len=:), allocatable :: nml, comp
+      character(len=*), intent(in), optional :: eos_extra
+         !! More `[ocean.eos]` key lines (the group itself is already here).
+      character(len=:), allocatable :: nml, comp, eos_keys
 
+      eos_keys = ""
+      if (present(eos_extra)) eos_keys = eos_extra//new_line("a")
       comp = "false"
       if (components) comp = "true"
       nml = "[sim]"//new_line("a")// &
@@ -1502,6 +2042,7 @@ contains
             "output_to_file = false"//new_line("a")// &
             "[ocean.eos]"//new_line("a")// &
             'tfreeze_set = "'//tfreeze//'"'//new_line("a")// &
+            eos_keys// &
             "[ocean.forcing]"//new_line("a")// &
             "enable_components = "//comp//new_line("a")
       if (with_geometry) then

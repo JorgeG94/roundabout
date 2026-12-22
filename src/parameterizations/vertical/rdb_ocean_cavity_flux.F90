@@ -19,6 +19,7 @@
 !! `volume_compensation = "uniform_open_ocean"` removes the matching volume
 !! from uncovered wet cells, and its sinks are budgeted.
 !!
+!! CT/SA tracers: see "CT/SA <-> theta/SP around the solve" below.
 !! References: Holland and Jenkins (1999); Jenkins et al. (2010);
 !! Gwyther et al. (2020); Asay-Davis et al. (2016, ISOMIP+);
 !! Burchard et al. (2022); Yung et al. (2025, 2026).
@@ -32,13 +33,15 @@ module rdb_ocean_cavity_flux
                       efp_from_real, efp_to_real
    use rdb_efp, only: efp_decompose_impl
    use rdb_grid_reduce, only: grid_allreduce_efp_list, grid_allreduce_sum_i8
-   use rdb_eos, only: eos_t
+   use rdb_eos, only: eos_t, TS_CONS_ABS
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt, sr_from_sp
    use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_cavity_melt, only: ocean_cavity_const_t, ocean_cavity_exchange_t, &
                                     ocean_cavity_ice_t, cavity_melt_columns_2d, &
+                                    cavity_liquidus_eos, &
                                     CAVITY_MELT_OK, CAVITY_MELT_NONFINITE_INPUT, &
                                     CAVITY_MELT_NONFINITE_STATE, &
                                     CAVITY_MELT_NOT_CONVERGED, &
@@ -88,6 +91,10 @@ module rdb_ocean_cavity_flux
          !! `destroy` first.  Always test this, never `allocated(...)`.
       logical :: enable = .false.
          !! `[ocean.cavity_melt] enable`, latched before `init`.
+      logical :: cons_abs = .false.
+         !! `[ocean.eos] ts_convention == "cons_abs"`, latched before `init`: the T/S tracers are
+         !! CT/SA and the solve needs `theta_far`/`sp_far`. Must agree with the EOS handle the
+         !! step is given (checked there).
 
       ! ---- Knobs the kernel is called with (host scalars) ----
       real(wp) :: far_field_depth = 10.0_wp
@@ -100,7 +107,7 @@ module rdb_ocean_cavity_flux
       real(wp) :: ustar_min = 1.0e-4_wp
          !! Friction-velocity floor (m/s).
       real(wp) :: s_ice = 0.0_wp
-         !! Ice salinity (g/kg).
+         !! Ice salinity (g/kg), in the model salinity convention (SP, or SA under `cons_abs`).
       integer :: freshwater = CAVITY_FW_VIRTUAL
          !! `[ocean.cavity_melt] freshwater`, parsed.
          !! `CAVITY_FW_VIRTUAL` (default) ⇒ `ocean_cavity_mass_step` is
@@ -147,9 +154,14 @@ module rdb_ocean_cavity_flux
          !! `cover` argument is given.
       real(wp), allocatable :: t_far(:, :)
          !! Far-field temperature (degC), thickness-weighted over
-         !! `far_field_depth`.
+         !! `far_field_depth`.  Model convention (CT under `cons_abs`).
       real(wp), allocatable :: s_far(:, :)
-         !! Far-field salinity (g/kg), same average.
+         !! Far-field salinity (g/kg), same average.  Model convention (SA under `cons_abs`).
+      real(wp), allocatable :: theta_far(:, :)
+         !! `cons_abs` only (else `(1,1)`): potential temperature (degC) of the far field, the
+         !! solver's input.  Per-step scratch, not restart state.
+      real(wp), allocatable :: sp_far(:, :)
+         !! `cons_abs` only (else `(1,1)`): practical salinity of the far field, same role.
       real(wp), allocatable :: u_far(:, :)
          !! Far-field x velocity at the cell CENTRE (m/s), same average.
       real(wp), allocatable :: v_far(:, :)
@@ -157,9 +169,10 @@ module rdb_ocean_cavity_flux
       real(wp), allocatable :: ustar(:, :)
          !! Melt friction velocity (m/s).
       real(wp), allocatable :: t_b(:, :)
-         !! Interface temperature (degC), on the liquidus.
+         !! Interface temperature (degC), on the liquidus.  Model convention (CT under
+         !! `cons_abs`: the CT of the interface water, `CT(SA_b, theta_b)`).
       real(wp), allocatable :: s_b(:, :)
-         !! Interface salinity (g/kg).
+         !! Interface salinity (g/kg).  Model convention (SA under `cons_abs`).
       real(wp), allocatable :: melt(:, :)
          !! **Canonical** melt mass flux (kg/m^2/s), > 0 melting.
       real(wp), allocatable :: q_ocean(:, :)
@@ -243,10 +256,11 @@ contains
    subroutine ocean_cavity_flux_init(this, grid)
       !! Allocate the slot.  Gated on `enable` (latched by
       !! `ocean_state_init_from_config` before this runs), so a run
-      !! without a cavity pays fourteen `(1,1)` placeholders.
+      !! without a cavity pays only `(1,1)` placeholders.  The two solver-input planes are
+      !! gated on `cons_abs` as well.
       class(ocean_cavity_flux_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
-      integer :: nx, ny
+      integer :: nx, ny, nx_conv, ny_conv
 
       if (this%enable) then
          nx = grid%nx_total
@@ -255,11 +269,19 @@ contains
          nx = 1
          ny = 1
       end if
+      nx_conv = 1
+      ny_conv = 1
+      if (this%cons_abs) then
+         nx_conv = nx
+         ny_conv = ny
+      end if
 
       allocate (this%f_cor(nx, ny), source=0.0_wp)
       allocate (this%active(nx, ny), source=0.0_wp)
       allocate (this%t_far(nx, ny), source=0.0_wp)
       allocate (this%s_far(nx, ny), source=0.0_wp)
+      allocate (this%theta_far(nx_conv, ny_conv), source=0.0_wp)
+      allocate (this%sp_far(nx_conv, ny_conv), source=0.0_wp)
       allocate (this%u_far(nx, ny), source=0.0_wp)
       allocate (this%v_far(nx, ny), source=0.0_wp)
       allocate (this%ustar(nx, ny), source=0.0_wp)
@@ -285,6 +307,8 @@ contains
       if (allocated(this%active)) deallocate (this%active)
       if (allocated(this%t_far)) deallocate (this%t_far)
       if (allocated(this%s_far)) deallocate (this%s_far)
+      if (allocated(this%theta_far)) deallocate (this%theta_far)
+      if (allocated(this%sp_far)) deallocate (this%sp_far)
       if (allocated(this%u_far)) deallocate (this%u_far)
       if (allocated(this%v_far)) deallocate (this%v_far)
       if (allocated(this%ustar)) deallocate (this%ustar)
@@ -317,11 +341,13 @@ contains
       !$acc enter data copyin(this%f_cor, this%active, this%t_far, this%s_far, &
       !$acc&                  this%u_far, this%v_far, this%ustar, this%t_b, &
       !$acc&                  this%s_b, this%melt, this%q_ocean, this%gamma_t, &
-      !$acc&                  this%gamma_s, this%status, this%comp_scale)
+      !$acc&                  this%gamma_s, this%status, this%comp_scale, &
+      !$acc&                  this%theta_far, this%sp_far)
       !$acc update device(this%f_cor, this%active, this%t_far, this%s_far, &
       !$acc&              this%u_far, this%v_far, this%ustar, this%t_b, &
       !$acc&              this%s_b, this%melt, this%q_ocean, this%gamma_t, &
-      !$acc&              this%gamma_s, this%status, this%comp_scale)
+      !$acc&              this%gamma_s, this%status, this%comp_scale, &
+      !$acc&              this%theta_far, this%sp_far)
    end subroutine ocean_cavity_flux_enter_data_impl
 
    subroutine ocean_cavity_flux_exit_data(this)
@@ -337,7 +363,8 @@ contains
       !$acc exit data delete(this%f_cor, this%active, this%t_far, this%s_far, &
       !$acc&                 this%u_far, this%v_far, this%ustar, this%t_b, &
       !$acc&                 this%s_b, this%melt, this%q_ocean, this%gamma_t, &
-      !$acc&                 this%gamma_s, this%status, this%comp_scale)
+      !$acc&                 this%gamma_s, this%status, this%comp_scale, &
+      !$acc&                 this%theta_far, this%sp_far)
    end subroutine ocean_cavity_flux_exit_data_impl
 
    pure function ocean_cavity_flux_bytes(this) result(nbytes)
@@ -350,6 +377,8 @@ contains
                + arr_bytes(this%active) &
                + arr_bytes(this%t_far) &
                + arr_bytes(this%s_far) &
+               + arr_bytes(this%theta_far) &
+               + arr_bytes(this%sp_far) &
                + arr_bytes(this%u_far) &
                + arr_bytes(this%v_far) &
                + arr_bytes(this%ustar) &
@@ -455,6 +484,75 @@ contains
          end if
       end do
    end subroutine cavity_far_field_impl
+
+   ! ======================================================================
+   ! CT/SA <-> theta/SP around the solve (`ts_convention = "cons_abs"` only)
+   ! ======================================================================
+
+   ! The far field is averaged in CT/SA (the conserved pair) and converted for the solver; the
+   ! interface state is converted back. `t_far`, `s_far`, `t_b`, `s_b` and `s_ice` are ALWAYS in
+   ! the model convention, and so are both budgets.
+   ! HEAT: `q_ocean` is an energy flux (W/m^2), from the melt law's own `rho_w*c_w`. The apply step
+   ! divides by `rho_0*c_p` (`[ocean.eos] c_p`) like any surface flux: no CT factor belongs here.
+   ! SALT: the virtual flux, its undo and `w*s_ice` are all SA; only the solver call sees SP.
+   ! SA is proportional to SP, so the interface salt balance holds in either.
+
+   ! MELTWATER HEAT (`freshwater = "mass"`) enters at `t_b = CT(SA_b, theta_b)`, the CT of the
+   ! interface water. Liquid of salinity `s_ice` at `theta_b` has a CT about 0.1 degC lower
+   ! (0.12% of `L_f` at `s_ice = 0`); a solver with one `c_w` does not resolve that.
+
+   pure subroutine cavity_far_to_theta_sp_impl(nx, ny, active, t_far, s_far, theta_far, sp_far)
+      !! Solver inputs from the CT/SA far field. A non-finite CT or SA stays non-finite, so the
+      !! solver still reports it. Inactive columns get zero.
+      integer, intent(in) :: nx
+         !! First dimension (ghosts included).
+      integer, intent(in) :: ny
+         !! Second dimension.
+      real(wp), intent(in) :: active(nx, ny)
+         !! Composed solve mask.
+      real(wp), intent(in) :: t_far(nx, ny)
+         !! Far-field Conservative Temperature (degC).
+      real(wp), intent(in) :: s_far(nx, ny)
+         !! Far-field Absolute Salinity (g/kg).
+      real(wp), intent(out) :: theta_far(nx, ny)
+         !! Far-field potential temperature (degC).
+      real(wp), intent(out) :: sp_far(nx, ny)
+         !! Far-field practical salinity.
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         if (active(i, j) > 0.5_wp) then
+            theta_far(i, j) = pt_from_ct(s_far(i, j), t_far(i, j))
+            sp_far(i, j) = sp_from_sr(s_far(i, j))
+         else
+            theta_far(i, j) = 0.0_wp
+            sp_far(i, j) = 0.0_wp
+         end if
+      end do
+   end subroutine cavity_far_to_theta_sp_impl
+
+   pure subroutine cavity_interface_to_ct_sa_impl(nx, ny, active, t_b, s_b)
+      !! Interface state from the solver's theta/SP to CT/SA, in place. SA first: the CT of the
+      !! interface water needs it. Inactive columns keep the solver's exact zeros.
+      integer, intent(in) :: nx
+         !! First dimension (ghosts included).
+      integer, intent(in) :: ny
+         !! Second dimension.
+      real(wp), intent(in) :: active(nx, ny)
+         !! Composed solve mask.
+      real(wp), intent(inout) :: t_b(nx, ny)
+         !! In: potential temperature (degC).  Out: Conservative Temperature (degC).
+      real(wp), intent(inout) :: s_b(nx, ny)
+         !! In: practical salinity.  Out: Absolute Salinity (g/kg).
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         if (active(i, j) > 0.5_wp) then
+            s_b(i, j) = sr_from_sp(s_b(i, j))
+            t_b(i, j) = ct_from_pt(s_b(i, j), t_b(i, j))
+         end if
+      end do
+   end subroutine cavity_interface_to_ct_sa_impl
 
    ! ======================================================================
    ! Flux delivery
@@ -1222,7 +1320,8 @@ contains
          !! Reads `h_layer`, the S/T tracer loads, the face velocities,
          !! `p_top` (THE interface pressure) and `wet_mask`.
       type(eos_t), intent(in) :: eos
-         !! Shared EOS handle — the liquidus.  Flat POD, by value.
+         !! Model EOS handle: the T/S convention, and under `pot_prac` the liquidus
+         !! (`cavity_liquidus_eos`).  Flat POD, by value.
       type(ocean_surface_flux_t), intent(inout) :: sf
          !! Writes `heat_cavity`/`salt_cavity` and latches
          !! `has_heat`/`has_salt` host-side.
@@ -1237,6 +1336,7 @@ contains
          !! the next collective.  Absent ⇒ `error stop` (single-rank callers).
       integer :: nx, ny, nz, idx_t, idx_s
       integer(int64) :: nf_loc, nf_glob
+      type(eos_t) :: eos_melt
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. cav%is_init) return
@@ -1249,9 +1349,18 @@ contains
       idx_s = ms%idx_salinity
       if (idx_t <= 0 .or. idx_s <= 0) return
 
+      if (cav%cons_abs .neqv. (eos%ts_convention == TS_CONS_ABS)) then
+         call fail("[ocean.cavity_melt]: the melt slot and the EOS handle disagree on "// &
+                   "[ocean.eos] ts_convention, so CT/SA and theta/SP would be mixed in the "// &
+                   "solve.  Latch cavity_flux%cons_abs before the slot is initialised.", &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+
       nx = grid%nx_total
       ny = grid%ny_total
       nz = ms%nz_ml
+      eos_melt = cavity_liquidus_eos(eos)
 
       call cavity_far_field_impl(nx, ny, nz, cav%far_field_depth, &
                                  metrics%cover_frac, ms%wet_mask, ms%h_layer, &
@@ -1259,12 +1368,24 @@ contains
                                  ms%u_face_x_layer, ms%v_face_y_layer, &
                                  cav%active, cav%t_far, cav%s_far, cav%u_far, cav%v_far)
 
-      call cavity_melt_columns_2d(nx, ny, cav%active, cav%t_far, cav%s_far, ms%p_top, &
-                                  cav%u_far, cav%v_far, cav%s_ice, cav%f_cor, &
-                                  cav%cdrag_top, cav%u_tide, cav%ustar_min, &
-                                  cav%par, cav%ice, eos, cav%const, &
-                                  cav%ustar, cav%t_b, cav%s_b, cav%melt, cav%q_ocean, &
-                                  cav%gamma_t, cav%gamma_s, cav%status)
+      if (cav%cons_abs) then
+         call cavity_far_to_theta_sp_impl(nx, ny, cav%active, cav%t_far, cav%s_far, &
+                                          cav%theta_far, cav%sp_far)
+         call cavity_melt_columns_2d(nx, ny, cav%active, cav%theta_far, cav%sp_far, ms%p_top, &
+                                     cav%u_far, cav%v_far, sp_from_sr(cav%s_ice), cav%f_cor, &
+                                     cav%cdrag_top, cav%u_tide, cav%ustar_min, &
+                                     cav%par, cav%ice, eos_melt, cav%const, &
+                                     cav%ustar, cav%t_b, cav%s_b, cav%melt, cav%q_ocean, &
+                                     cav%gamma_t, cav%gamma_s, cav%status)
+         call cavity_interface_to_ct_sa_impl(nx, ny, cav%active, cav%t_b, cav%s_b)
+      else
+         call cavity_melt_columns_2d(nx, ny, cav%active, cav%t_far, cav%s_far, ms%p_top, &
+                                     cav%u_far, cav%v_far, cav%s_ice, cav%f_cor, &
+                                     cav%cdrag_top, cav%u_tide, cav%ustar_min, &
+                                     cav%par, cav%ice, eos_melt, cav%const, &
+                                     cav%ustar, cav%t_b, cav%s_b, cav%melt, cav%q_ocean, &
+                                     cav%gamma_t, cav%gamma_s, cav%status)
+      end if
 
       call cavity_flux_fill_impl(nx, ny, cav%s_ice, cav%active, cav%melt, cav%q_ocean, &
                                  cav%s_far, sf%heat_cavity, sf%salt_cavity)

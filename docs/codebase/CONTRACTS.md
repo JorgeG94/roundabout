@@ -192,6 +192,10 @@ Under `"mass"` the melt is a Boussinesq volume source, `dh = m·dt/ρ₀`, added
   `bt_H_ref` stays static (it is the ice-base-to-bed datum, not a sea level).
 - `ms%p_top` is prescribed and does not respond. In a closed domain the extra volume is a real sea-level
   rise, which is why `volume_compensation = "uniform_open_ocean"` exists.
+- `t_far`, `s_far`, `t_b`, `s_b` and `s_ice` are in the model T/S convention (CT/SA under `cons_abs`), so
+  this step needs no conversion. Only the solver call in `ocean_cavity_flux_step` sees θ/SP, on the
+  liquidus from `cavity_liquidus_eos`. Never hand the solver the model `eos_t`: `S_b` reads its linear
+  coefficients and `T_b` its `tfreeze_form`.
 - Budgets: `multilayer_state_t%mass_src` is the tracked source, accumulated with the same per-stage weight
   as `mass_out`, so the console residual `(M − M₀) + mass_out − mass_src` stays at round-off while the
   total grows. Salt and heat ride the existing `salt_budget_surface` / `heat_budget_surface`.

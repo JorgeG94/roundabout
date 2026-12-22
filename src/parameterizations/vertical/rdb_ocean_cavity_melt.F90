@@ -11,7 +11,9 @@
 !!
 !! The liquidus is `eos_freezing_point(eos,S,p)` with `eos_t` coefficients chosen by
 !! `[ocean.eos] tfreeze_set` (`"seaice"` or `"isomip"`). The sets differ near S=34.5 enough to
-!! reverse melt sign, so choose deliberately. Solvers return a `CAVITY_MELT_*` status, not
+!! reverse melt sign, so choose deliberately. The quadratic reads the LINEAR coefficients
+!! directly, so the handle passed in must be linear: `cavity_liquidus_eos` builds it. Every
+!! solver here works in potential temperature and practical salinity. Solvers return a `CAVITY_MELT_*` status, not
 !! `error stop`; on failure `m_mass=0`, `S_b=S_w`, `T_b=T_f(S_w,p_b)`. Non-finite inputs are
 !! never hidden by relaxed-FP clamps: each clamp or threshold is guarded by `ieee_is_finite`.
 !!
@@ -21,7 +23,8 @@ module rdb_ocean_cavity_melt
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_eos, only: eos_t, eos_freezing_point
+   use rdb_eos, only: eos_t, eos_freezing_point, eos_apply_tfreeze_set, TS_CONS_ABS, &
+                      TFREEZE_FORM_LINEAR, TFREEZE_SET_ISOMIP
    implicit none
    private
 
@@ -29,6 +32,7 @@ module rdb_ocean_cavity_melt
    public :: ocean_cavity_exchange_t
    public :: ocean_cavity_ice_t
    public :: ocean_cavity_solution_t
+   public :: cavity_liquidus_eos
    public :: parse_cavity_exchange_law
    public :: parse_cavity_ice_mode
    public :: parse_cavity_freshwater
@@ -1016,6 +1020,28 @@ contains
          ierr = CAVITY_MELT_LAW_INVALID
       end select
    end subroutine cavity_ice_terms
+
+   pure function cavity_liquidus_eos(eos) result(eos_melt)
+      !! The EOS handle the melt solver and its diagnostics use. Under `ts_convention="pot_prac"`
+      !! it is `eos` unchanged. Under `"cons_abs"` it is a copy carrying the melt law's OWN
+      !! liquidus: linear, ISOMIP+ coefficients. The melt then never reads `tfreeze_set`,
+      !! `tfreeze_form` or `tfreeze_sat_frac`; only frazil and sea ice do, when they run. The copy
+      !! is what stops `tfreeze_form="teos_poly"` from giving `T_b` on the polynomial while `S_b`
+      !! solves the linear quadratic.
+      !! HOST function: call it before the kernel launch and pass the result by value.
+
+      ! ACCURACY against TEOS-10 (SP 34.5): -3, +2, +28, +97 mK at 0, 300, 1000, 2000 dbar.
+      ! Positive is too warm: melt is biased low at depth, and water above the true freezing point
+      ! by less than the error refreezes instead of melting.
+      type(eos_t), intent(in) :: eos
+         !! The model EOS handle.
+      type(eos_t) :: eos_melt
+      eos_melt = eos
+      if (eos%ts_convention == TS_CONS_ABS) then
+         eos_melt%tfreeze_form = TFREEZE_FORM_LINEAR
+         call eos_apply_tfreeze_set(eos_melt, TFREEZE_SET_ISOMIP)
+      end if
+   end function cavity_liquidus_eos
 
    pure subroutine cavity_safe_state(eos, S_w, p_b, T_b, S_b, m_mass)
        !! The documented SAFE STATE returned on every non-OK status: zero melt, interface salinity
