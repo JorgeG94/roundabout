@@ -11,10 +11,11 @@
 !!   * `no_leak_*`             a stopped cell beside moving ice keeps its volume; the plain corner mask leaks.
 !!   * `tensile_length`        a sheet pulled off a stopped column holds up to the length its tensile strength gives.
 !!   * `arch`                  ice held by two islands stands a wind that grows with `Ktens`, shrinks with `e`.
+!!   * `observed_map`          a map that changes in time flags and releases cells; the icebergs are ignored.
 !!   * `indicator`             day rule, window and polynya production on synthetic days; a history of a longer window.
 !!   * `indicator_engine`      the open-day means after engine steps equal means formed by hand.
 !!   * `diagnostics`           every `fast_*` history fill against the slot arrays, and the total force.
-!!   * `restart_*`             a checkpoint inside a day resumes bit for bit.
+!!   * `restart_*`             a checkpoint inside a day resumes bit for bit, with every way to hold the ice.
 module test_ice_fast
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
@@ -32,7 +33,7 @@ module test_ice_fast
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
    use rdb_ice_cice_hooks, only: ice_cice_post_enter
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
-   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_TAUX, FD_TAUY, FD_PROD
+   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
    use rdb_ice_fast_ind, only: ice_fast_ind_t, ice_fast_ind_step, fast_count_days
    implicit none
    private
@@ -40,7 +41,7 @@ module test_ice_fast
    public :: collect_ice_fast_tests
 
    character(len=1), parameter :: NL = new_line("a")
-   character(len=*), parameter :: F_BERG = "test_ice_fast_berg.nc"
+   character(len=*), parameter :: F_BERG = "test_ice_fast_berg.nc", F_MAP = "test_ice_fast_map.nc"
    character(len=*), parameter :: F_RST = "test_ice_fast_rt.nc"
    real(wp), parameter :: DT = 600.0_wp
    logical :: comm_inited = .false.
@@ -80,10 +81,12 @@ contains
                   new_unittest("no_leak_upwind", test_no_leak_upwind), &
                   new_unittest("tensile_length", test_tensile), &
                   new_unittest("arch", test_arch), &
+                  new_unittest("observed_map", test_map), &
                   new_unittest("indicator", test_indicator), &
                   new_unittest("indicator_engine", test_indicator_engine), &
                   new_unittest("diagnostics", test_diagnostics), &
-                  new_unittest("restart_mask", test_restart_mask) &
+                  new_unittest("restart_mask", test_restart_mask), &
+                  new_unittest("restart_map", test_restart_map) &
                   ]
    end subroutine collect_ice_fast_tests
 
@@ -391,33 +394,39 @@ contains
    subroutine test_refusals(error)
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: ON = "enable = true"//NL, BERG = 'berg_file = "b.nc"'//NL
-      character(len=*), parameter :: IND = "indicator = true"//NL
+      character(len=*), parameter :: MAPF = 'map_file = "m.nc"'//NL, IND = "indicator = true"//NL
       type(case_t) :: c
       type(config_t) :: cfg
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
       integer :: k, n
-      character(len=96) :: bad(10), why(10)
+      character(len=96) :: bad(13), why(13)
 
       bad(1) = ON
-      why(1) = "needs berg_file"
+      why(1) = "needs berg_file or map_file"
       bad(2) = ON//BERG//"berg_block = 0.0"//NL
       why(2) = "berg_block must be"
       bad(3) = ON//BERG//"berg_block = 1.5"//NL
       why(3) = "berg_block must be"
-      bad(4) = IND//"indicator_speed_max = 0.0"//NL
-      why(4) = "indicator_speed_max"
-      bad(5) = IND//"indicator_aice_min = 1.0"//NL
-      why(5) = "indicator_aice_min"
-      bad(6) = IND//"indicator_window = 25"//NL
-      why(6) = "indicator_window"
-      bad(7) = IND//"indicator_days = 12"//NL
-      why(7) = "indicator_days"
-      bad(8) = IND//"polynya_aice_max = 0.0"//NL
-      why(8) = "polynya_aice_max"
-      bad(9) = ON//BERG
-      why(9) = ""
-      bad(10) = IND
-      why(10) = ""
+      bad(4) = ON//MAPF//"map_threshold = 0.0"//NL
+      why(4) = "map_threshold must be"
+      bad(5) = ON//MAPF//'map_time_mode = "cyclic"'//NL
+      why(5) = "needs map_cycle_period > 0"
+      bad(6) = IND//"indicator_speed_max = 0.0"//NL
+      why(6) = "indicator_speed_max"
+      bad(7) = IND//"indicator_aice_min = 1.0"//NL
+      why(7) = "indicator_aice_min"
+      bad(8) = IND//"indicator_window = 25"//NL
+      why(8) = "indicator_window"
+      bad(9) = IND//"indicator_days = 12"//NL
+      why(9) = "indicator_days"
+      bad(10) = IND//"polynya_aice_max = 0.0"//NL
+      why(10) = "polynya_aice_max"
+      bad(11) = ON//BERG
+      why(11) = ""
+      bad(12) = ON//MAPF//IND
+      why(12) = ""
+      bad(13) = IND
+      why(13) = ""
       do k = 1, size(bad)
          c%fast = trim(bad(k))
          call expect_refusal(error, c, trim(why(k)))
@@ -891,6 +900,64 @@ contains
    end subroutine test_arch
 
    ! ------------------------------------------------------------------
+   ! observed map
+   ! ------------------------------------------------------------------
+
+   subroutine write_map(c)
+      !! Landfast fraction 1 on the patch at t = 0, 0 at 2 h; 0 then 0.6 on a second patch; a constant 0.4 (below the
+      !! threshold) on a third.
+      type(case_t), intent(in) :: c
+      real(wp), allocatable :: f(:, :, :)
+      allocate (f(c%nx, c%ny, 3), source=0.0_wp)
+      f(8:11, 6:9, 1) = 1.0_wp
+      f(16:18, 6:9, 2:3) = 0.6_wp
+      f(2:3, 2:3, :) = 0.4_wp
+      call write_file(F_MAP, "fast_frac", [0.0_wp, 7200.0_wp, 86400.0_wp], f)
+   end subroutine write_map
+
+   subroutine test_map(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp) :: t
+      integer :: ng, n, n1, n2, n3, want1, want2
+      logical :: ok
+
+      c%px = .true.
+      call write_map(c)
+      c%fast = "enable = true"//NL//'map_file = "'//F_MAP//'"'//NL//'berg_file = "not_there.nc"'//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup: the iceberg file is not read under a map")
+      if (allocated(error)) return
+      ng = e%grid%nghost
+      t = 0.0_wp
+      do n = 0, 14
+         call advance(e, cfg, t, 1, ok)
+         call check(error, ok, "step")
+         if (allocated(error)) return
+         !$acc update self(e%state%icec%fast%fast_T, e%state%ice%u_ice)
+         associate (ft => e%state%icec%fast%fast_T, u => e%state%ice%u_ice)
+            n1 = count(ft(ng + 8:ng + 11, ng + 6:ng + 9) > 0.5_wp)
+            n2 = count(ft(ng + 16:ng + 18, ng + 6:ng + 9) > 0.5_wp)
+            n3 = count(ft(ng + 1:ng + c%nx, ng + 1:ng + c%ny) > 0.5_wp) - n1 - n2
+            ! at the start of step n the time is n*600 s: fraction 1 - n/12, and 0.6 n/12
+            want1 = merge(16, 0, 1.0_wp - n/12.0_wp >= 0.5_wp)
+            want2 = merge(12, 0, 0.6_wp*min(n/12.0_wp, 1.0_wp) >= 0.5_wp)
+            call check(error, n1 == want1 .and. n2 == want2 .and. n3 == 0, "cells flagged at step "//inum(n))
+            if (allocated(error)) return
+            if (n == 6) then
+               call check(error, all(u(ng + 8:ng + 12, ng + 6:ng + 9) == 0.0_wp), "stopped under the map")
+            else if (n == 9) then
+               call check(error, any(abs(u(ng + 8:ng + 12, ng + 6:ng + 9)) > 1.0e-5_wp), "released after it")
+            end if
+            if (allocated(error)) return
+         end associate
+      end do
+      call finish_engine(e)
+   end subroutine test_map
+
+   ! ------------------------------------------------------------------
    ! indicator
    ! ------------------------------------------------------------------
 
@@ -1037,7 +1104,8 @@ contains
    end subroutine fill_checked
 
    subroutine test_diagnostics(error)
-      !! One day and one step of thin-concentration ice (0.6: a polynya day) around a stopped patch, then the fills.
+      !! One day and one step of thin-concentration ice (0.6: a polynya day) around a stopped patch, then the fills;
+      !! the two map fills from a run of one step.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t), target :: e
       type(config_t) :: cfg
@@ -1106,6 +1174,24 @@ contains
          if (allocated(error)) return
       end associate
       call finish_engine(e)
+
+      call write_map(c)
+      c%fast = "enable = true"//NL//'map_file = "'//F_MAP//'"'//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup, map")
+      if (allocated(error)) return
+      t = 0.0_wp
+      call advance(e, cfg, t, 1, ok)
+      call check(error, ok, "step, map")
+      if (allocated(error)) return
+      !$acc update self(e%state%ice%cice%aice)
+      call fill_checked(e, FD_MAP, b)
+      call check(error, all(b(p0:p1, q0:q1, 1) == 1.0_wp) .and. abs(b(i0 + 1, j0 + 1, 1) - 0.4_wp) < 1.0e-6_wp, "fast_map")
+      if (allocated(error)) return
+      call fill_checked(e, FD_OPEN, b)
+      call check(error, all(b(p0:p1, q0:q1, 1) == 1.0_wp - e%state%ice%cice%aice(p0:p1, q0:q1)) .and. &
+                 b(i0 + 1, j0 + 1, 1) == 0.0_wp .and. b(p0, q0, 1) > 0.1_wp, "fast_open")
+      call finish_engine(e)
    end subroutine test_diagnostics
 
    ! ------------------------------------------------------------------
@@ -1166,5 +1252,14 @@ contains
       c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//"indicator = true"//NL
       call restart_case(error, c, 146, 6)
    end subroutine test_restart_mask
+
+   subroutine test_restart_map(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: c
+      c%px = .true.
+      call write_map(c)
+      c%fast = "enable = true"//NL//'map_file = "'//F_MAP//'"'//NL//"indicator = true"//NL
+      call restart_case(error, c, 5, 8)
+   end subroutine test_restart_map
 
 end module test_ice_fast

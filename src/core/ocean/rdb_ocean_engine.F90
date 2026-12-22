@@ -102,7 +102,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
-   use rdb_ice_fast_input, only: ice_fast_input_configure
+   use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
                                      bulk_forcing_wants_sis2_wind
@@ -1040,8 +1040,8 @@ contains
       ! WOMBAT-lite dust iron: registers the dust-flux file in the reader (before enter_data); no-op without `dust_file`.
       call wombatlite_dust_configure(cfg, engine%state%data_input, engine%grid, engine%state%wombatlite, ierr=ierr)
       if (setup_failed(ierr)) return
-      ! Landfast ice: the iceberg field (before enter_data); no-op unless `[ocean.ice_fast] enable`.
-      call ice_fast_input_configure(cfg, engine%grid, engine%state%icec%fast, ierr=ierr)
+      ! Landfast ice: the iceberg field or the observed map (before enter_data); no-op unless `[ocean.ice_fast] enable`.
+      call ice_fast_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%icec%fast, ierr=ierr)
       if (setup_failed(ierr)) return
 #else
       if (cfg%ocean%ice_fast%enable) then
@@ -2170,6 +2170,9 @@ contains
       ! mean; no-op unless `[ocean.wombatlite] dust_file`.
       call wombatlite_dust_apply(engine%state%wombatlite, engine%state%data_input, engine%grid, &
                                  engine%state%multilayer%wet_mask, engine%state%bulk_forcing%open_water, t, dt)
+      ! Observed landfast ice of this step (reader blend, mask); no-op unless `[ocean.ice_fast] map_file`.
+      call ice_fast_input_apply(engine%state%icec%fast, engine%state%data_input, engine%grid, engine%state%bc, &
+                                engine%state%ice_cgrid, t)
 #endif
 
       ! Interval-mean treatment (`dt_therm_ratio > 1`): add this step's atmospheric components into

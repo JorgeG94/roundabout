@@ -4626,6 +4626,49 @@ class OceanIceFast(Group):
         default=0.25,
     )
 
+    map_file = Str(
+        'map_file',
+        doc='Model-grid NetCDF file of observed landfast ice; when given the icebergs are off',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    map_var = Str(
+        'map_var',
+        doc='Variable of map_file: landfast fraction 0 to 1, (x, y, t)',
+        units='',
+        required=False,
+        default='fast_frac',
+        max_len=64,
+    )
+
+    map_time_mode = Enum(
+        'map_time_mode',
+        doc='Time-axis mode of map_file, as [ocean.dataovr] time_mode',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
+    map_cycle_period = Real(
+        'map_cycle_period',
+        doc="Period of map_time_mode='cyclic'; must be > 0 then",
+        units='s',
+        required=False,
+        default=0.0,
+    )
+
+    map_threshold = Real(
+        'map_threshold',
+        doc='Landfast fraction at which the ice stops; must be in (0, 1]',
+        units='',
+        required=False,
+        default=0.5,
+    )
+
     indicator = Bool(
         'indicator',
         doc='On-line landfast indicator and polynya ice production on daily means; also runs with enable=false',
@@ -9097,4 +9140,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 70
-N_KNOBS = 995
+N_KNOBS = 1000

@@ -126,7 +126,7 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
       !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
    character(len=*), parameter :: FAST_FILE = "bitid_fast.nc", FAST_FOLD = "bitid_fast_fold.nc"
-      !! Icebergs of the `cice_ice_fast` (basin) and `cice_ice_fold_fast` (tripolar cap) cases.
+      !! Icebergs and a landfast map of the `cice_ice_fast*` cases (basin) and `cice_ice_fold_fast*` (tripolar cap).
    character(len=*), parameter :: SSS_FOLD = "bitid_sss_fold.nc"
       !! The two-record SSS restoring target on the tripolar cap (`wl_full_fold` / `wl_ice_fw`).
    character(len=*), parameter :: RUNOFF_BASIN_T = "bitid_runoff_isle_t.nc"
@@ -272,7 +272,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(263) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(265) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -339,7 +339,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fw_mass_bfold", "cice_ice_bulk_cz", &
                                                  "cice_ice_bulk_cz_fold", "cice_ice_bulk_cz_s", &
                                                  "cice_ice_bulk_cz_s_fold", "cice_ice_fast", &
-                                                 "cice_ice_fold_fast", &
+                                                 "cice_ice_fast_map", &
+                                                 "cice_ice_fold_fast", "cice_ice_fold_fastmap", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
@@ -3768,9 +3769,14 @@ contains
       end if
       if (index(lbl, "_fast") > 0) then
          ! landfast ice with the indicator on: grounded icebergs in patches across and along the rank seams, on the wrap
-         ! column and on the fold row
+         ! column and on the fold row (`_fast`), the same patches in a map that changes every few hours, before and
+         ! after the checkpoint (`_fast_map`, `_fold_fastmap`)
          nml = nml//"[ocean.ice_fast]"//NL//"enable = true"//NL//"indicator = true"//NL
-         nml = nml//'berg_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
+         if (index(lbl, "map") > 0) then
+            nml = nml//'map_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
+         else
+            nml = nml//'berg_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
+         end if
       end if
       if (lbl == "cice_ice_fold_edge") then
          ! ice only poleward of 66 N on a column at the liquidus without cooling: the southern rows carry no ice, so
@@ -7552,27 +7558,33 @@ contains
    end subroutine write_sss_target
 
    subroutine write_fast_file(path, nx, ny, box)
-      !! `path`: `berg_lambda(x, y, time)` on an nx x ny grid, icebergs that block half a 20 km cell in the cells
-      !! `box(:, b) = [i0, i1, j0, j1]`.
+      !! `path`: landfast input on an nx x ny grid, cells `box(:, b) = [i0, i1, j0, j1]`. `berg_lambda(x, y, time)`,
+      !! one static field of icebergs that block half a 20 km cell, and `fast_frac(x, y, time)`: boxes 1 and 2, then 3 and
+      !! 4 at 4 h, then 1 and 2 again at 9 h (linear between, so the flags change near steps 8 and 26).
       character(len=*), intent(in) :: path
       integer, intent(in) :: nx, ny, box(:, :)
-      real(wp), allocatable :: lam(:, :, :)
-      integer :: ncid, dx_, dy_, dt_, v1, v3, ierr, b
+      real(wp), allocatable :: lam(:, :, :), frac(:, :, :)
+      integer :: ncid, dx_, dy_, dt_, v1, v2, v3, ierr, b, m
 
-      allocate (lam(nx, ny, 1), source=0.0_wp)
+      allocate (lam(nx, ny, 4), frac(nx, ny, 4), source=0.0_wp)
       do b = 1, size(box, 2)
-         lam(box(1, b):box(2, b), box(3, b):box(4, b), 1) = 2.5e-5_wp
+         lam(box(1, b):box(2, b), box(3, b):box(4, b), :) = 2.5e-5_wp
+         do m = 1, 4
+            if ((b <= 2) .eqv. (m /= 2)) frac(box(1, b):box(2, b), box(3, b):box(4, b), m) = 0.9_wp
+         end do
       end do
       call nc_create_file(path, ncid)
       call nc_def_dim(ncid, "x", nx, dx_)
       call nc_def_dim(ncid, "y", ny, dy_)
-      call nc_def_dim(ncid, "time", 1, dt_)
+      call nc_def_dim(ncid, "time", 4, dt_)
       call nc_def_var_3d(ncid, "berg_lambda", [dx_, dy_, dt_], v1)
+      call nc_def_var_3d(ncid, "fast_frac", [dx_, dy_, dt_], v2)
       call rdb_def_var_1d(ncid, "time", dt_, v3)
       call nc_put_att(ncid, v3, "units", "seconds since 0001-01-01 00:00:00")
       call nc_enddef(ncid)
       ierr = nf90_put_var(ncid, v1, lam)
-      call rdb_put_var_1d(ncid, v3, [0.0_wp])
+      ierr = nf90_put_var(ncid, v2, frac)
+      call rdb_put_var_1d(ncid, v3, [0.0_wp, 14400.0_wp, 32400.0_wp, 1.0e7_wp])
       call nc_close(ncid)
    end subroutine write_fast_file
 

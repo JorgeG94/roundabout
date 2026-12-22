@@ -223,7 +223,7 @@ contains
          gi0 = 1
          gj0 = 1
          if (ocean_halo_is_decomposed()) call ocean_halo_global_extent(gi0, gj0, gnx, gny)
-         if (gi0 == 1 .and. gj0 == 1) then      ! one rank prints
+         if (gi0 == 1 .and. gj0 == 1 .and. state%icec%fast%bergs) then      ! one rank prints
             if (state%icec%fast%n_flagged == 0) then
                call logger%warning("ice_fast: the icebergs of [ocean.ice_fast] berg_file act on no wet cell; check its "// &
                                    "units (width per cell area, 1/m) and berg_block")

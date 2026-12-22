@@ -800,6 +800,16 @@ module rdb_config
       real(wp) :: berg_block = 0.25_wp
          !! Blocked fraction of the cell width, `berg_lambda*sqrt(area)`, above which a cell is
          !! flagged; in (0, 1].  Interim value: to be calibrated once at 1/4 degree.
+      character(len=256) :: map_file = ""
+         !! Model-grid NetCDF file of observed landfast ice.  Given: the icebergs are off.
+      character(len=64) :: map_var = "fast_frac"
+         !! Its variable: landfast fraction of the cell, 0 to 1, `(x, y, t)`.
+      character(len=16) :: map_time_mode = "linear"
+         !! `"linear"`, `"cyclic"` or `"static"`, as `[ocean.dataovr] time_mode`.
+      real(wp) :: map_cycle_period = 0.0_wp
+         !! Period of `"cyclic"` [s]; > 0 then.
+      real(wp) :: map_threshold = 0.5_wp
+         !! Landfast fraction at which the ice stops; in (0, 1].
       logical :: indicator = .false.
          !! On-line landfast indicator and polynya ice production; also runs with `enable = false`.
       real(wp) :: indicator_speed_max = 5.0e-4_wp

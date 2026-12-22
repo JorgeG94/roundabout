@@ -831,6 +831,19 @@ contains
       pr => cfg%ocean%ice_fast%berg_block
       call g%add(nml_real("berg_block", pr, "Blocked fraction of the cell width, "// &
                           "berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]"))
+      ps => cfg%ocean%ice_fast%map_file
+      call g%add(nml_string("map_file", ps, "Model-grid NetCDF file of observed landfast ice; "// &
+                            "when given the icebergs are off"))
+      ps => cfg%ocean%ice_fast%map_var
+      call g%add(nml_string("map_var", ps, "Variable of map_file: landfast fraction 0 to 1, (x, y, t)"))
+      ps => cfg%ocean%ice_fast%map_time_mode
+      call g%add(nml_enum("map_time_mode", ps, "Time-axis mode of map_file, as [ocean.dataovr] time_mode", &
+                          allowed=[character(len=8) :: "linear", "cyclic", "static"]))
+      pr => cfg%ocean%ice_fast%map_cycle_period
+      call g%add(nml_real("map_cycle_period", pr, "Period of map_time_mode='cyclic'; must be > 0 then", &
+                          units="s"))
+      pr => cfg%ocean%ice_fast%map_threshold
+      call g%add(nml_real("map_threshold", pr, "Landfast fraction at which the ice stops; must be in (0, 1]"))
       pl => cfg%ocean%ice_fast%indicator
       call g%add(nml_logical("indicator", pl, "On-line landfast indicator and polynya ice production on "// &
                              "daily means; also runs with enable=false"))

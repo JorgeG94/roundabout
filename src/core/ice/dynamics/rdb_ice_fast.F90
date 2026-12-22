@@ -11,7 +11,8 @@ module rdb_ice_fast
    !! corner velocities average the faces around, so a stopped face alone would still exchange ice.
    !!
    !! **Flag.** Static icebergs: `berg_lambda*sqrt(area) > berg_block`, `berg_lambda` [1/m] their summed width per unit
-   !! area. A function of the file, so not restart state.
+   !! area. Observed map: landfast fraction, linear in time, `>= map_threshold` (Pirlet et al. 2025), rebuilt every
+   !! step, icebergs off, no ice inserted. Both follow from file and time, so neither is restart state.
    !!
    !! **Solid earth.** `ice_fast_ground`: force per unit area on the solid earth through the stopped cells, the sum of
    !! the other terms on a stopped face. The reaction of the coast at land faces is not in it.
@@ -19,6 +20,7 @@ module rdb_ice_fast
    !! **Lifecycle** (`mem:separate`). `init` allocates only what is on; `enter_data` maps it; the masks are built on
    !! the device after that (`ice_fast_build_static`).
    use, intrinsic :: iso_fortran_env, only: int8, int64
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_config, only: config_t
    use rdb_grid, only: hgrid_t
@@ -32,10 +34,12 @@ module rdb_ice_fast
    use rdb_ice_evp_c_prep, only: ice_evp_c_work_t, ice_evp_c_const_t, EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, &
                                  EVP_BIT_FN
    use rdb_ice_evp_c, only: evp_div_x, evp_div_y
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    implicit none
    private
 
-   public :: ice_fast_t, ice_fast_build_static, ice_fast_hold, ice_fast_ground
+   public :: ice_fast_t, ice_fast_build_static, ice_fast_hold, ice_fast_map_apply, ice_fast_ground
 
    type :: ice_fast_t
       !! The landfast slot (`ice_cice_run_t%fast`).
@@ -47,10 +51,18 @@ module rdb_ice_fast
          !! Test seam (`ice_mr_test_skip`, `rdb_ice_cice_hooks`): leave the ghosts of `fast_T` stale.
       logical :: hold = .false.
          !! Flagged cells stop the ice (the mask is in force).
+      logical :: bergs = .false.
+         !! The icebergs act (no `map_file`).
+      logical :: map = .false.
+         !! The mask comes from an observed map.
       integer :: nx = 0, ny = 0, nghost = 0, nx_phys = 0, ny_phys = 0
          !! Ghosted extents, ghost width and owned extents of the T grid.
       real(wp) :: berg_block = 0.25_wp
          !! Blocked fraction of the cell width above which a cell is flagged.
+      real(wp) :: map_threshold = 0.5_wp
+         !! Landfast fraction at which the ice stops.
+      integer :: map_id = -1
+         !! Field id of the map in the data reader.
       integer(int64) :: n_flagged = 0_int64
          !! Cells of the whole domain the iceberg list acts on (stopped cells).
       real(wp), allocatable :: berg_lambda(:, :)
@@ -59,6 +71,8 @@ module rdb_ice_fast
          !! 1 where the cell is flagged, 0 elsewhere; valid on the whole ghosted extent.
       real(wp), allocatable :: uvm_fast(:, :)
          !! Wet-corner mask with the corners of flagged cells closed.
+      real(wp), allocatable :: map_frac(:, :)
+         !! Landfast fraction of the file at the current step, owned cells (`map` only).
       real(wp), allocatable :: groundE(:, :), groundN(:, :)
          !! Force of the ice on the solid earth per unit area, x at E and y at N [N/m2], last step; the west
          !! and south ghosts are valid.
@@ -89,8 +103,12 @@ contains
       this%nx_phys = grid%nx_phys
       this%ny_phys = grid%ny_phys
       this%berg_block = cfg%ocean%ice_fast%berg_block
+      this%map_threshold = cfg%ocean%ice_fast%map_threshold
+      this%map = len_trim(cfg%ocean%ice_fast%map_file) > 0
+      this%bergs = .not. this%map
       this%hold = .true.
-      allocate (this%berg_lambda(nx, ny), source=0.0_wp)
+      if (this%bergs) allocate (this%berg_lambda(nx, ny), source=0.0_wp)
+      if (this%map) allocate (this%map_frac(nx, ny), source=0.0_wp)
       allocate (this%fast_T(nx, ny), source=0.0_wp)
       allocate (this%uvm_fast(nx, ny), source=0.0_wp)
       allocate (this%groundE(nx, ny), this%groundN(nx, ny), source=0.0_wp)
@@ -112,7 +130,13 @@ contains
       !! Non-polymorphic body of `fast_enter_data`.
       type(ice_fast_t), intent(inout) :: this
       if (.not. this%is_init .or. this%mapped) return
-      !$acc enter data copyin(this%berg_lambda, this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      !$acc enter data copyin(this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      if (this%bergs) then
+         !$acc enter data copyin(this%berg_lambda)
+      end if
+      if (this%map) then
+         !$acc enter data copyin(this%map_frac)
+      end if
       this%mapped = .true.
    end subroutine fast_enter_data_impl
 
@@ -131,7 +155,13 @@ contains
       !! Non-polymorphic body of `fast_exit_data`.
       type(ice_fast_t), intent(inout) :: this
       if (.not. this%is_init .or. .not. this%mapped) return
-      !$acc exit data delete(this%berg_lambda, this%fast_T, this%uvm_fast, this%groundE, this%groundN)
+      if (this%map) then
+         !$acc exit data delete(this%map_frac)
+      end if
+      if (this%bergs) then
+         !$acc exit data delete(this%berg_lambda)
+      end if
+      !$acc exit data delete(this%fast_T, this%uvm_fast, this%groundE, this%groundN)
       this%mapped = .false.
    end subroutine fast_exit_data_impl
 
@@ -143,10 +173,14 @@ contains
       if (allocated(this%berg_lambda)) deallocate (this%berg_lambda)
       if (allocated(this%fast_T)) deallocate (this%fast_T)
       if (allocated(this%uvm_fast)) deallocate (this%uvm_fast)
+      if (allocated(this%map_frac)) deallocate (this%map_frac)
       if (allocated(this%groundE)) deallocate (this%groundE, this%groundN)
       this%is_init = .false.
       this%skip_halo = .false.
       this%hold = .false.
+      this%bergs = .false.
+      this%map = .false.
+      this%map_id = -1
       this%n_flagged = 0_int64
       this%nx = 0
       this%ny = 0
@@ -163,6 +197,7 @@ contains
                + arr_bytes(this%berg_lambda) &
                + arr_bytes(this%fast_T) &
                + arr_bytes(this%uvm_fast) &
+               + arr_bytes(this%map_frac) &
                + arr_bytes(this%groundE) &
                + arr_bytes(this%groundN) &
                + 0_int64
@@ -174,7 +209,7 @@ contains
 
    subroutine ice_fast_build_static(fast, grid, bc, cm)
       !! Flag the cells the icebergs block and close their corners. Once, after `enter_data` (device kernels;
-      !! collective: the ghost exchange and the global count).
+      !! collective: the ghost exchange and the global count). Under a map nothing is flagged until its first step.
       type(ice_fast_t), intent(inout) :: fast
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
@@ -187,9 +222,12 @@ contains
       ie = fast%nghost + fast%nx_phys
       js = fast%nghost + 1
       je = fast%nghost + fast%ny_phys
-      call fast_flag_bergs_impl(fast%nx, fast%ny, is, ie, js, je, fast%berg_block, fast%berg_lambda, &
-                                cm%tarea, cm%hm, fast%fast_T)
+      if (fast%bergs) then
+         call fast_flag_bergs_impl(fast%nx, fast%ny, is, ie, js, je, fast%berg_block, fast%berg_lambda, &
+                                   cm%tarea, cm%hm, fast%fast_T)
+      end if
       call ice_fast_refresh(fast, grid, bc, cm)
+      if (fast%map) return
       call fast_count_impl(fast%nx, fast%ny, is, ie, js, je, cm%hm, fast%fast_T, nloc)
       call halo_allreduce_sum_i8(nloc, fast%n_flagged)
    end subroutine ice_fast_build_static
@@ -205,6 +243,28 @@ contains
       if (.not. fast%skip_halo) call ocean_halo_exchange_centre_field(fast%fast_T, grid, bc)
       call fast_corner_impl(fast%nx, fast%ny, cm%uvm, fast%fast_T, fast%uvm_fast)
    end subroutine ice_fast_refresh
+
+   subroutine ice_fast_map_apply(fast, grid, bc, cm)
+      !! Once per step, after `map_frac` was filled on the owned cells for this time: flag the cells and refresh
+      !! the ghosts and the corner mask. A value on a wet cell that is no fraction stops the run: it is a fill
+      !! value, and treating it as open water or as landfast ice would both be guesses.
+      type(ice_fast_t), intent(inout) :: fast
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
+      type(ice_cgrid_metrics_t), intent(in) :: cm
+      integer(int64) :: nbad
+
+      if (.not. fast%map) return
+      call fast_flag_map_impl(fast%nx, fast%ny, fast%nghost + 1, fast%nghost + fast%nx_phys, &
+                              fast%nghost + 1, fast%nghost + fast%ny_phys, fast%map_threshold, fast%map_frac, &
+                              cm%hm, fast%fast_T, nbad)
+      if (nbad > 0_int64) then
+         call logger%error("ice_fast: "//to_string(nbad)//" wet cells of [ocean.ice_fast] map_file hold a value "// &
+                           "outside [0, 1] (write 0 where there is no landfast ice, never a fill value)")
+         error stop "ice_fast_map_apply: bad value in the landfast map"
+      end if
+      call ice_fast_refresh(fast, grid, bc, cm)
+   end subroutine ice_fast_map_apply
 
    subroutine ice_fast_hold(fast, w, u, v)
       !! Stop the owned faces of flagged cells for this step (see the module docstring). Call after `ice_evp_c_prep` and
@@ -268,6 +328,32 @@ contains
          end if
       end do
    end subroutine fast_flag_bergs_impl
+
+   subroutine fast_flag_map_impl(nx, ny, is, ie, js, je, threshold, frac, hm, fast_T, nbad)
+      !! `fast_T = 1` on the owned wet cells whose landfast fraction reaches `threshold`; `nbad` counts the wet
+      !! cells whose value is not finite or lies outside [0, 1] by more than round-off.
+      integer, intent(in) :: nx, ny, is, ie, js, je
+      real(wp), intent(in) :: threshold
+      real(wp), intent(in) :: frac(nx, ny), hm(nx, ny)
+      real(wp), intent(inout) :: fast_T(nx, ny)
+      integer(int64), intent(out) :: nbad
+      real(wp), parameter :: TOL = 1.0e-5_wp
+      integer :: i, j
+
+      nbad = 0_int64
+      do concurrent(j=js:je, i=is:ie) reduce(+:nbad)
+         fast_T(i, j) = 0.0_wp
+         if (hm(i, j) > 0.5_wp) then
+            if (.not. ieee_is_finite(frac(i, j))) then
+               nbad = nbad + 1_int64
+            else if (frac(i, j) < -TOL .or. frac(i, j) > 1.0_wp + TOL) then
+               nbad = nbad + 1_int64
+            else if (frac(i, j) >= threshold) then
+               fast_T(i, j) = 1.0_wp
+            end if
+         end if
+      end do
+   end subroutine fast_flag_map_impl
 
    pure subroutine fast_corner_impl(nx, ny, uvm, fast_T, uvm_fast)
       !! `uvm_fast(i,j) = uvm(i,j)`, or 0 where one of the four T cells around corner `U(i,j)` (`i:i+1, j:j+1`)
