@@ -656,8 +656,13 @@ set(RDB_TEST_REGIMES ocean core ocean+core)
 # Build per-test executables from the shared template. Tests that close a run
 # against `ice_ledger_mirror_t` (tests/rdb_ice_ledger.F90).
 set(RDB_ICE_LEDGER_MIRROR_TESTS
-    test_cice_flux test_cice_step_plan test_cice_tripole test_cice_engine
-    test_cice_therm1_ledger test_cice_forcing test_cice_cavity)
+    test_cice_flux
+    test_cice_step_plan
+    test_cice_tripole
+    test_cice_engine
+    test_cice_therm1_ledger
+    test_cice_forcing
+    test_cice_cavity)
 # Tests of the closures that take their scratch from a shared pool: the column
 # pool (src/framework/rdb_column_pool.F90) and the field pool
 # (src/framework/rdb_field_pool.F90). Each runs a second time as
