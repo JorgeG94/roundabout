@@ -96,9 +96,9 @@ contains
       ! `vcoord%z_top(i,j)` is the geopotential depth of the top of the WATER column: the ice
       ! base under a shelf, `z = 0` elsewhere. The draft is static, so this is a configure-time
       ! copy and the vcoord slot stays self-contained at run time (same pattern as the sponge's
-      ! `sp%z_top` in `configure_ocean_sponge`). Consumed by the `VCOORD_Z_FIXED` branch of
-      ! `compute_target_h`. Without a cavity this routine has returned, so `z_top` keeps its
-      ! zero fill. BEFORE `ocean_state_enter_data` maps it.
+      ! `sp%z_top` in `configure_ocean_sponge`). Consumed by the `VCOORD_Z_FIXED` and
+      ! `VCOORD_ZSTAR` branches of `compute_target_h`. Without a cavity this routine has
+      ! returned, so `z_top` keeps its zero fill. BEFORE `ocean_state_enter_data` maps it.
       if (allocated(ocean_state%vcoord%z_top)) then
          if (size(ocean_state%vcoord%z_top, 1) == nx .and. &
              size(ocean_state%vcoord%z_top, 2) == ny) then

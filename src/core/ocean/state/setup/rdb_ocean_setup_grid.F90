@@ -564,7 +564,7 @@ contains
       real(wp) :: h_face, sum_all, sum_open, href_max
       integer(int64) :: census_loc(4), census_glob(4)
       real(wp), allocatable :: tgt(:, :, :)
-      character(len=16) :: vcoord_label
+      character(len=32) :: vcoord_label
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. cfg%zfixed_closed_faces) then
@@ -674,6 +674,7 @@ contains
       vcoord_label = "z_fixed"
       if (ocean_state%vcoord%coord_type == VCOORD_ZSTAR_FULL) vcoord_label = "zstar_full"
       if (ocean_state%vcoord%coord_type == VCOORD_ZSTAR) vcoord_label = "zstar"
+      if (vcoord_is_sigma_shelf_zstar(cfg%vcoord_type)) vcoord_label = "sigma_shelf_zstar"
 
       call metrics_closed_faces_alloc(ocean_state%metrics, grid, nz)
 
@@ -817,8 +818,8 @@ contains
    module subroutine refuse_open_zfixed_staircase(ocean_state, grid, ierr)
       !! The `zfixed_closed_faces = .false.` leg of `configure_ocean_closed_faces`. Over a STEPPED bed (a
       !! wet face whose columns' bed lies in different nominal layers, so an open face pairs a live layer
-      !! with a bed filler): `z_fixed` is REFUSED (the step drives flow from rest within steps); `zstar`,
-      !! whose `eta = 0` target is `z_fixed`'s, WARNS: there the flow through the faces below the shallower
+      !! with a bed filler): `z_fixed` is REFUSED (the step drives flow from rest within steps); `zstar`
+      !! (and `sigma_shelf_zstar`) WARNS: there the flow through the faces below the shallower
       !! bed fills the shallow column from below and the head across a cliff grows over months (1-degree
       !! OM3 case: 15 m across a 9.5 m / 931 m Antarctic cliff, then a fatal sea-ice velocity on day 544).
       !! A step-free bed and every other coordinate are untouched; ice-draft steps are not counted. MPI:
@@ -829,8 +830,8 @@ contains
       integer, intent(out), optional :: ierr
 
       integer :: nx, ny, nz, ng, n_local
-      real(wp) :: h_nominal, steps_local, steps_global
-      real(wp), allocatable :: tgt(:, :, :), eta0(:, :)
+      real(wp) :: steps_local, steps_global
+      real(wp), allocatable :: tgt(:, :, :)
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. ocean_state%multilayer%is_init) return
@@ -843,23 +844,19 @@ contains
       ny = grid%ny_total
       ng = grid%nghost
       nz = ocean_state%multilayer%nz_ml
-      h_nominal = ocean_state%vcoord%z_fixed_h_ref/real(nz, wp)
 
+      ! The running coordinate's own target. Without a draft the `zstar` and `z_fixed` targets
+      ! are bit-identical; under one the squeezed partial bed cell can fall below the live
+      ! threshold where `z_fixed`'s does not, so the two can count different steps.
       allocate (tgt(nx, ny, nz), source=0.0_wp)
-      allocate (eta0(nx, ny), source=0.0_wp)
-      call ocean_vcoord_z_fixed_target(tgt, ocean_state%dyn%bt_work%bt_H_ref, &
-                                       eta0, ocean_state%vcoord%z_top, &
-                                       nx, ny, nz, h_nominal, &
-                                       ocean_state%vcoord%z_fixed_use_profile, &
-                                       ocean_state%vcoord%z_fixed_zi, &
-                                       ocean_state%vcoord%z_fixed_dz, &
-                                       ocean_state%vcoord%zstar_h_min)
+      call ocean_vcoord_eta0_target(ocean_state%vcoord, tgt, &
+                                    ocean_state%dyn%bt_work%bt_H_ref, nx, ny, nz)
       n_local = ocean_vcoord_count_bed_steps(tgt, ocean_state%dyn%bt_work%bt_H_ref, &
                                              ocean_state%metrics%dy_cu, &
                                              ocean_state%metrics%dx_cv, &
                                              nx, ny, nz, ng + 1, ng + grid%nx_phys, &
                                              ng + 1, ng + grid%ny_phys, H_VANISHED)
-      deallocate (tgt, eta0)
+      deallocate (tgt)
 
       ! An integer count rides the real64 sum exactly (far below 2**53).
       steps_local = real(n_local, wp)
@@ -867,7 +864,8 @@ contains
       if (steps_global < 0.5_wp) return
 
       if (ocean_state%vcoord%coord_type == VCOORD_ZSTAR) then
-         call logger%warning("[vcoord] vcoord_type='zstar' with zfixed_closed_faces = false "// &
+         call logger%warning("[vcoord] vcoord_type='zstar' (or 'sigma_shelf_zstar') with "// &
+                             "zfixed_closed_faces = false "// &
                              "over a stepped bed: "//to_string(nint(steps_global))// &
                              " wet faces join columns whose bed lies in different nominal "// &
                              "layers, and each open face pairs a live layer with a bed filler.  "// &

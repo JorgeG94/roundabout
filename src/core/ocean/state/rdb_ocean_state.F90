@@ -82,6 +82,7 @@ module rdb_ocean_state
    use rdb_ocean_vcoord, only: ocean_vcoord_t, parse_ocean_vcoord_type, &
                                ocean_vcoord_z_fixed_target, &
                                ocean_vcoord_z_fixed_target_uniform, &
+                               ocean_vcoord_zstar_target, &
                                ocean_vcoord_eta0_target
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_cavity, only: parse_cavity_draft_config, parse_cavity_draft_source, &

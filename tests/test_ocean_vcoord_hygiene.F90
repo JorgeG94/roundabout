@@ -45,6 +45,7 @@ contains
                   new_unittest("zstar_full_is_accepted", test_zstar_full_accepted), &
                   new_unittest("h_min_above_h_vanished_is_refused", test_h_min_refused), &
                   new_unittest("h_min_on_the_marker_is_accepted", test_h_min_on_marker), &
+                  new_unittest("sigma_shelf_zstar_name_and_envelope", test_sigma_shelf_zstar), &
                   new_unittest("cavity_draft_uniformity_predicate", test_draft_uniform), &
                   new_unittest("cavity_accepts_z_fixed_and_fences_it", test_cavity_z_fixed), &
                   new_unittest("z_fixed_cavity_refuses_pgf_reconstruct", &
@@ -191,6 +192,71 @@ contains
       call expect_config(error, nml_with_vcoord('vcoord_type = "lagrangian"'//new_line("a")), .true., &
                          "lagrangian")
    end subroutine test_zstar_full_accepted
+
+   subroutine test_sigma_shelf_zstar(error)
+      !! `sigma_shelf_zstar` survives the reader in full (17 characters, one more than the old
+      !! buffer), validates wherever `zstar` does, and is refused under a cavity by its OWN
+      !! message, so the refusal knows which of the two names it was given.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: LOG_NAME = "vcoord_hygiene_sigma_shelf_zstar.log"
+      character(len=*), parameter :: OWN = "'sigma_shelf_zstar' target grid"
+      character(len=:), allocatable :: draft
+      type(config_t) :: cfg
+      integer :: ierr
+      logical :: own_reason
+      call delete_file(LOG_NAME)
+      draft = 'draft_config = "flat"'//new_line("a")//"draft_depth = 200.0"//new_line("a")
+      checks: block
+         call read_config_from_toml_string( &
+            nml_with_vcoord('vcoord_type = "sigma_shelf_zstar"'//new_line("a")), cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK .and. &
+                    cfg%vcoord_type == "sigma_shelf_zstar", &
+                    "the 17-character name must reach cfg%vcoord_type untruncated")
+         if (allocated(error)) exit checks
+         call expect_config(error, nml_with_vcoord( &
+                            'vcoord_type = "sigma_shelf_zstar"'//new_line("a")// &
+                            'z_fixed_profile = "list"'//new_line("a")// &
+                            "z_fixed_dz = [100.0, 200.0, 300.0, 400.0]"//new_line("a")), &
+                            .true., "sigma_shelf_zstar without a cavity, on a listed profile")
+         if (allocated(error)) exit checks
+         ! The rules that go by the coordinate code reach the second name too.
+         call expect_config(error, nml_with_vcoord( &
+                            'vcoord_type = "sigma_shelf_zstar"'//new_line("a")// &
+                            "zstar_h_min = 1.0e-3"//new_line("a")), &
+                            .false., "sigma_shelf_zstar with zstar_h_min = 1e-3 (> H_VANISHED)")
+         if (allocated(error)) exit checks
+
+         call cavity_refusal("sigma_shelf_zstar", own_reason)
+         call check(error, ierr /= OCEAN_STATUS_OK .and. own_reason, &
+                    "sigma_shelf_zstar under a cavity must be REFUSED by its own message")
+         if (allocated(error)) exit checks
+         call cavity_refusal("zstar", own_reason)
+         call check(error, ierr /= OCEAN_STATUS_OK .and. .not. own_reason, &
+                    "plain zstar under a cavity must stay REFUSED, by zstar's message")
+      end block checks
+      call delete_file(LOG_NAME)
+
+   contains
+
+      subroutine cavity_refusal(vcoord_type, found)
+         !! Validate the stock cavity on `vcoord_type`; `found`: was `OWN` logged?
+         character(len=*), intent(in) :: vcoord_type
+         logical, intent(out) :: found
+         found = .false.
+         call read_config_from_toml_string( &
+            nml_cavity(vcoord_type, draft, "use_kpp = false"//new_line("a"), ""), cfg, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) then
+            ierr = OCEAN_STATUS_OK      ! a parse failure is not the refusal under test
+            return
+         end if
+         call global_logger%configure_file_output(LOG_NAME)
+         call validate_config(cfg, ierr)
+         call global_logger%close_log_file()
+         found = log_contains(LOG_NAME, OWN)
+         call delete_file(LOG_NAME)
+      end subroutine cavity_refusal
+
+   end subroutine test_sigma_shelf_zstar
 
    subroutine test_h_min_refused(error)
       !! On the INERT-role families the filler must stay at or below

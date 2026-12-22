@@ -378,8 +378,8 @@ contains
 
    subroutine test_displaced_top(error)
       !! The same invariants with the column top displaced to `z = −z_top`
-      !! (a rigid lid / ice base).  `VCOORD_Z_FIXED` is the one family that
-      !! READS `vcoord%z_top`; the rest are handed it and must be
+      !! (a rigid lid / ice base).  `VCOORD_Z_FIXED` and `VCOORD_ZSTAR`
+      !! READ `vcoord%z_top`; the rest are handed it and must be
       !! indifferent to it, which is itself a property worth pinning — a
       !! family that silently started consuming the slot would change every
       !! cavity answer without any test noticing.

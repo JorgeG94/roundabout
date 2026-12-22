@@ -49,6 +49,10 @@ def _vtype(nml):
     return str(_g(nml, "vcoord_nml", "vcoord_type", "sigma"))
 
 
+# One coordinate under two names; they differ only under an ice draft.
+ZSTAR_NAMES = ("zstar", "sigma_shelf_zstar")
+
+
 def _edges(nml):
     return [str(_g(nml, "ocean_bc_nml", e, "wall")) for e in ("west", "east", "south", "north")]
 
@@ -58,7 +62,7 @@ def _edges(nml):
 FEATURES = {
     # vertical coordinate
     "vc_sigma": ("sigma", lambda n: _vtype(n) == "sigma"),
-    "vc_zstar": ("z*-lite", lambda n: _vtype(n) == "zstar"),
+    "vc_zstar": ("MOM6 z* (zstar, sigma_shelf_zstar)", lambda n: _vtype(n) in ZSTAR_NAMES),
     "vc_zstar_full": ("per-column z*", lambda n: _vtype(n) == "zstar_full"),
     "vc_zstar_sigma": ("sigma shallow / z* deep", lambda n: _vtype(n) == "zstar_sigma"),
     "vc_z_fixed": ("fixed z levels", lambda n: _vtype(n) == "z_fixed"),
@@ -72,7 +76,7 @@ FEATURES = {
     "vc_lagrangian": ("pure Lagrangian", lambda n: _vtype(n) == "lagrangian"),
     "vc_zsigma": ("smoothstep sigma->z", lambda n: _vtype(n) == "zsigma"),
     "vc_zlike_open": ("a z-like / hybrid stack with open steps (zstar, hycom)",
-                      lambda n: _vtype(n) in ("zstar", "hycom")),
+                      lambda n: _vtype(n) in ZSTAR_NAMES + ("hycom",)),
     "vc_terrain_following": ("a terrain-following stack (sigma, zstar_sigma, eulerian_z, "
                              "lagrangian from its sigma IC)",
                              lambda n: _vtype(n) in ("sigma", "zstar_sigma", "eulerian_z",

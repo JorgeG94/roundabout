@@ -8,10 +8,11 @@
 !! (1) open ocean, flat bed, `η = 0`; (2) open ocean, sloping bed; (3) the same columns with
 !! the top at `z = −z_top` (a 500 m lid over 1000 m bed). Case 3 is the cavity case:
 !! sigma-like families divide the live column proportionally, z-like families vanish the
-!! layers above the lid, `e(K) = −max((NZ − K)·h_nominal, z_top)`.
+!! layers above the lid, `e(K) = −max((NZ − K)·h_nominal, z_top)`; ZSTAR squeezes its nominal
+!! depths into the live column, `e(K) = −(z_top + (b − z_top)/b · Z_K)` (MOM6 SIGMA_SHELF_ZSTAR).
 !!
-!! Families: LAGRANGIAN (no target), EULERIAN_Z, SIGMA, ZSTAR (refused under a cavity, so
-!! no lid case), ZSIGMA, ZSTAR_SIGMA, ZSTAR_FULL, Z_FIXED. Density-space families (`VCOORD_RHO`,
+!! Families: LAGRANGIAN (no target), EULERIAN_Z, SIGMA, ZSTAR, ZSIGMA, ZSTAR_SIGMA,
+!! ZSTAR_FULL, Z_FIXED. Density-space families (`VCOORD_RHO`,
 !! `VCOORD_HYCOM`) go through `compute_target_h_rho` and are gated by `test_ocean_vcoord_rho`
 !! and `test_ocean_vcoord_hycom`.
 !!
@@ -71,6 +72,7 @@ contains
                   new_unittest("sigma_under_a_lid_divides_live_column", test_sigma_lid), &
                   new_unittest("zstar_eta0_is_z_fixed", test_zstar_open), &
                   new_unittest("zstar_dilates_profile_static_pattern", test_zstar_dilation), &
+                  new_unittest("zstar_under_a_lid_squeezes_the_profile", test_zstar_lid), &
                   new_unittest("zstar_sigma_open_ocean_depths", test_zstar_sigma_open), &
                   new_unittest("zstar_sigma_under_a_lid_divides_live_column", test_zstar_sigma_lid), &
                   new_unittest("documents_zsigma_dimensionless_zref_collapse", test_zsigma_collapse), &
@@ -471,6 +473,45 @@ contains
       call vc%destroy()
       call vz%destroy()
    end subroutine test_zstar_open
+
+   subroutine test_zstar_lid(error)
+      !! Case 3 for `VCOORD_ZSTAR` (`vcoord_type = "sigma_shelf_zstar"`): the nominal depths `Z_K`
+      !! are scaled by the live fraction of the bed depth and hung from the lid. On a STRETCHED
+      !! profile, since the uniform one is SIGMA under a lid. The second bed (650 m) has a filler.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: DZ_STRETCH(NZ) = [10.0_wp, 20.0_wp, 30.0_wp, 50.0_wp, &
+                                               80.0_wp, 110.0_wp, 140.0_wp, 160.0_wp, &
+                                               190.0_wp, 210.0_wp]
+         !! Surface first; sums to 1000 m.
+      type(ocean_vcoord_t) :: vc
+      type(hgrid_t) :: grid
+      real(wp) :: total_h(NX + 2, NY + 2), eta(NX + 2, NY + 2)
+      real(wp) :: e_got(0:NZ), e_want(0:NZ)
+      integer :: i, k
+      checks: block
+         call make_slot(vc, grid, VCOORD_ZSTAR)
+         call ocean_vcoord_set_z_fixed_profile(vc, DZ_STRETCH)
+         vc%z_top = Z_TOP_LID
+         eta = 0.0_wp
+         do i = 1, grid%nx_total
+            total_h(i, :) = merge(B_SLOPE(2), B_FLAT, i == 2) - Z_TOP_LID
+         end do
+         call vc%compute_target_h(total_h(1:grid%nx_total, 1:grid%ny_total), &
+                                  eta(1:grid%nx_total, 1:grid%ny_total))
+         do i = 2, 3
+            associate (bed_depth => total_h(i, 2) + Z_TOP_LID)
+               do k = 0, NZ
+                  e_want(k) = max(-bed_depth, -(Z_TOP_LID + &
+                                                (bed_depth - Z_TOP_LID)/bed_depth*vc%z_fixed_zi(k)))
+               end do
+               call column_depths(vc%target_h(i, 2, :), bed_depth, e_got)
+               call check_depths(error, "ZSTAR under a lid", e_got, e_want, TOL_FILLER)
+            end associate
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      call vc%destroy()
+   end subroutine test_zstar_lid
 
    subroutine test_zstar_dilation(error)
       !! The z* placement under a free-surface displacement of EITHER sign:

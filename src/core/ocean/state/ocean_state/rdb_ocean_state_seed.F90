@@ -330,7 +330,7 @@ contains
       ! step 1
       ! would relamp or pressure-drive it, and a `target_source = "ic"` sponge would snapshot T/S on
       ! the wrong layers. Cases: `VCOORD_Z_FIXED` under a cavity or with a `[ocean.zinit]` overlay,
-      ! `VCOORD_ZSTAR_FULL` with `zfixed_closed_faces`, and `VCOORD_ZSTAR` with either.
+      ! `VCOORD_ZSTAR_FULL` with `zfixed_closed_faces`, and `VCOORD_ZSTAR` with any of the three.
       if (trim(cfg%thickness_config) == "uniform_z") then
          call seed_h_layer_uniform_z_impl(state%multilayer%h_layer, &
                                           water, nz_ml, &
@@ -383,13 +383,25 @@ contains
          call state%vcoord%build_zref_full(state%barotropic%b)
          call ocean_vcoord_eta0_target(state%vcoord, state%multilayer%h_layer, &
                                        water, nx, ny, nz_ml)
-      else if ((cfg%zfixed_closed_faces .or. cfg%ocean%zinit%enable) .and. &
+      else if ((state%metrics%use_cavity .or. cfg%zfixed_closed_faces .or. &
+                cfg%ocean%zinit%enable) .and. &
                state%vcoord%is_init .and. &
                state%vcoord%coord_type == VCOORD_ZSTAR .and. &
                parse_ocean_vcoord_type(cfg%vcoord_type) == VCOORD_ZSTAR .and. &
                state%vcoord%z_fixed_h_ref > 0.0_wp) then
-         call ocean_vcoord_eta0_target(state%vcoord, state%multilayer%h_layer, &
-                                       water, nx, ny, nz_ml)
+         if (state%metrics%use_cavity) then
+            ! Not `ocean_vcoord_eta0_target`: `vcoord%z_top` is still zero here
+            ! (`configure_ocean_cavity` fills it after the seed), and a trimmed IC starts at
+            ! `eta_trim`, not at 0. This is the target the first regrid will compute.
+            call ocean_vcoord_zstar_target(state%multilayer%h_layer, water, eta_trim, &
+                                           state%metrics%z_draft, nx, ny, nz_ml, &
+                                           state%vcoord%z_fixed_h_ref/real(nz_ml, wp), &
+                                           state%vcoord%z_fixed_use_profile, &
+                                           state%vcoord%z_fixed_zi, state%vcoord%zstar_h_min)
+         else
+            call ocean_vcoord_eta0_target(state%vcoord, state%multilayer%h_layer, &
+                                          water, nx, ny, nz_ml)
+         end if
       else
          call seed_h_layer_uniform_impl(state%multilayer%h_layer, &
                                         h_col, nz_ml, &

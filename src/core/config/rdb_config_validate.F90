@@ -36,7 +36,7 @@ contains
                                        harmonic_face_visc_active
       use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
       use rdb_vcoord, only: parse_vcoord_type, vcoord_h_min_is_coherent, &
-                            parse_z_fixed_profile, z_fixed_nominal_dz, &
+                            vcoord_is_sigma_shelf_zstar, parse_z_fixed_profile, z_fixed_nominal_dz, &
                             ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
                             ZFIXED_PROFILE_LIST, ZFIXED_DZ_OK, ZFIXED_DZ_ERR_COUNT, &
                             ZFIXED_DZ_ERR_TOO_DEEP
@@ -2242,16 +2242,24 @@ contains
                        cav_vcoord_code == VCOORD_Z_FIXED)) then
                select case (cav_vcoord_code)
                case (VCOORD_ZSTAR)
-                  cav_reason = "'zstar' is MOM6 z*: the fixed z_fixed nominal "// &
-                               "profile dilated by (H + eta)/H from the FREE "// &
-                               "SURFACE.  It has no rigid-top branch (MOM6's "// &
-                               "build_zstar_column z_rigid_top path is not "// &
-                               "ported), so under a draft its fine near-surface "// &
-                               "levels would hang from the ice base; it was "// &
-                               "'sigma' under another name until the z* slice, "// &
-                               "and is refused under a cavity until that branch "// &
-                               "lands.  Use 'z_fixed' (the z-like family taught "// &
+                  cav_reason = "under an ice shelf 'zstar' means MOM6's "// &
+                               "geopotential form of z* (build_zstar_column with "// &
+                               "z_rigid_top): the levels stay at their open-ocean "// &
+                               "depths and vanish where the ice displaces them.  "// &
+                               "That form is not ported.  'sigma_shelf_zstar' is "// &
+                               "the squeezed form (the whole profile scaled into "// &
+                               "the water column), also refused under a cavity "// &
+                               "for now.  Use 'z_fixed' (the z-like family taught "// &
                                "the ice base) or 'sigma'"
+                  if (vcoord_is_sigma_shelf_zstar(cfg%vcoord_type)) then
+                     cav_reason = "the 'sigma_shelf_zstar' target grid (MOM6 "// &
+                                  "SIGMA_SHELF_ZSTAR: the nominal profile squeezed "// &
+                                  "into the water column below the ice) is in place, "// &
+                                  "but no cavity run and no closure has been validated "// &
+                                  "on it yet, so it is refused under a cavity for now.  "// &
+                                  "Without a cavity it is 'zstar'.  Use 'z_fixed' or "// &
+                                  "'sigma'"
+                  end if
                case (VCOORD_LAGRANGIAN)
                   cav_reason = "'lagrangian' is geometrically datum-FREE (the target "// &
                                "IS the live h_layer and the remap is a no-op), so the "// &

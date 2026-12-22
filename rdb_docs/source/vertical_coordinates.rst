@@ -80,11 +80,12 @@ The coordinate families
 =======================
 
 ``[vcoord] vcoord_type`` selects the family. The accepted spellings are
-``sigma`` (the default), ``zsigma``, ``zstar``, ``zstar_full``,
-``zstar_sigma``, ``z``, ``eulerian_z``, ``isopycnal``, ``lagrangian``,
-``gprime``, ``z_fixed``, ``rho`` and ``hycom`` — thirteen spellings over ten
-distinct coordinate families, since ``z``/``eulerian_z``,
-``isopycnal``/``lagrangian`` and ``gprime``/``z_fixed`` are pairs of aliases.
+``sigma`` (the default), ``zsigma``, ``zstar``, ``sigma_shelf_zstar``,
+``zstar_full``, ``zstar_sigma``, ``z``, ``eulerian_z``, ``isopycnal``,
+``lagrangian``, ``gprime``, ``z_fixed``, ``rho`` and ``hycom`` — fourteen
+spellings over ten distinct coordinate families, since ``z``/``eulerian_z``,
+``isopycnal``/``lagrangian`` and ``gprime``/``z_fixed`` are pairs of aliases,
+and ``sigma_shelf_zstar`` is ``zstar`` wherever there is no ice shelf.
 
 Terrain-following
 -----------------
@@ -135,11 +136,20 @@ The z-star families stretch a reference level arrangement by the free
 surface, so that the coordinate tracks the SSH instead of being cut by it.
 
 ``zstar``
-   *z\*-lite.* A single global reference profile :math:`z_{\mathrm{ref}}`,
-   stretched per column by the local :math:`(H + \eta)/H`. SSH-tracking and
-   conservative; layers do not vanish. The pragmatic
-   general-purpose choice when ``sigma``'s pressure-gradient error is a
-   problem.
+   *MOM6 z\*.* The nominal depths of ``z_fixed`` (uniform, or
+   ``[vcoord] z_fixed_profile``), stretched per column by the local
+   :math:`(H + \eta)/H`. SSH-tracking and conservative. Layers whose nominal
+   depth is below the bed vanish: they stay as fillers of
+   ``[vcoord] zstar_h_min``. The general-purpose choice when ``sigma``'s
+   pressure-gradient error is a problem. Refused with wetting-and-drying and
+   under an ice-shelf cavity.
+
+``sigma_shelf_zstar``
+   MOM6's ``SIGMA_SHELF_ZSTAR``. Without an ice shelf it is ``zstar`` bit for
+   bit. Under an ice draft :math:`d` over a bed :math:`D` the nominal depths
+   are first scaled by :math:`(D - d)/D`, so the whole profile is squeezed
+   into the water column. It is refused with ``[ocean.cavity_dyn]`` until a
+   cavity run has been validated on it.
 
 ``zstar_full``
    *Full per-column z\*.* Each column builds its own
@@ -159,7 +169,7 @@ surface, so that the coordinate tracks the SSH instead of being cut by it.
 
       In intertidal domains with frequent wetting and drying,
       ``zstar_full`` still leaks on the order of 1–2 % of salt per
-      wet/dry cycle. Use ``sigma`` or ``zstar`` there.
+      wet/dry cycle. Use ``sigma`` there.
 
 ``zstar_sigma``
    A hybrid: sigma in shallow water, z\*-lite in deep. Conserves by
@@ -223,7 +233,7 @@ Choosing one
        whole class of failure from the picture while you debug everything
        else.
    * - Running shallow, tidal, or wetting-and-drying
-     - ``sigma``, or ``zstar`` if you need the deep column too.
+     - ``sigma``. ``zstar`` is refused with wetting-and-drying, and
        ``zstar_full`` leaks across wet/dry cycles.
    * - Fighting spurious currents over steep topography
      - ``zstar``, then ``zstar_sigma``. Also revisit

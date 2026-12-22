@@ -178,8 +178,8 @@ module rdb_ocean_vcoord
       ! Filled once at configure (`configure_ocean_cavity`), never touched again. Allocated
       ! unconditionally with `source = 0.0_wp`, so it is always safe for an explicit-shape
       ! device dummy (unlike `metrics%z_draft`, a (1,1) placeholder). Read by the
-      ! `VCOORD_Z_FIXED` branch of `compute_target_h`. `z_top == 0` reproduces the pre-cavity
-      ! arithmetic bit for bit.
+      ! `VCOORD_Z_FIXED` and `VCOORD_ZSTAR` branches of `compute_target_h`. `z_top == 0`
+      ! reproduces the pre-cavity arithmetic bit for bit.
       real(wp), allocatable :: z_top(:, :)
          !! Geopotential depth of the column top (m, positive down),
          !! shape `(nx, ny)`.  `0` = the free surface at `z = 0`.
@@ -687,7 +687,8 @@ contains
        !! which the remap relies on. Cases:
        !!   EULERIAN_Z: `H*dsig(k)`, no eta dependence (the grid the vertical advection pins to).
        !!   SIGMA: `(H + eta)*dsig(k)`. ZSIGMA / ZSTAR_SIGMA: smoothstep blends (module head).
-       !!   ZSTAR: MOM6 z* (`ocean_vcoord_zstar_target`): `z_fixed` dilated per column.
+       !!   ZSTAR: MOM6 z* (`ocean_vcoord_zstar_target`): `z_fixed` dilated per column, and
+       !!     under a draft the whole profile squeezed below the ice (MOM6 SIGMA_SHELF_ZSTAR).
        !!   ZSTAR_FULL: walks the per-column `z_ref` table from `build_zref_full`. The surface
        !!     layer absorbs eta. Shallow columns vanish bed-side layers to `zstar_h_min`.
       type(ocean_vcoord_t), intent(inout) :: this
@@ -756,7 +757,7 @@ contains
             h_nominal = this%z_fixed_h_ref/real(this%nz_ml, wp)
          end if
          if (this%z_fixed_use_profile .or. h_nominal > 0.0_wp) then
-            call ocean_vcoord_zstar_target(this%target_h, total_h, eta, &
+            call ocean_vcoord_zstar_target(this%target_h, total_h, eta, this%z_top, &
                                            this%nx_total, this%ny_total, this%nz_ml, &
                                            h_nominal, this%z_fixed_use_profile, &
                                            this%z_fixed_zi, this%zstar_h_min)
@@ -1130,16 +1131,17 @@ contains
       end do
    end subroutine ocean_vcoord_z_fixed_target
 
-   pure subroutine ocean_vcoord_zstar_target(target_h, total_h, eta, nx, ny, nz, &
+   pure subroutine ocean_vcoord_zstar_target(target_h, total_h, eta, z_top, nx, ny, nz, &
                                              h_nominal, use_profile, zi, h_min)
        !! `VCOORD_ZSTAR` target grid: MOM6 z* (`build_zstar_column`, MOM6 `coord_zlike.F90`).
-       !! The `z_fixed` nominal profile (same `z_fixed_zi` table) is dilated per column by the
-       !! free-surface stretching, over a partial bed cell and inert bed fillers. Two passes:
-       !! (1) at eta = 0, count the bed fillers `n_f` with the `z_fixed` rule; (2) lay the column
-       !! from `H + eta`, layers `k <= n_f` at `h_min` and live interfaces at `s*Z_k`, with
-       !! `s = (H + eta - n_f*h_min)/(H - n_f*h_min)`. Liveness is static in eta, so the closed-face
-       !! mask applies unchanged. At eta = 0, `s == 1` and the target is bit-identical to `z_fixed`.
-       !! `s` is floored at 0. A column drained past its fillers is dry and refused.
+       !! Two passes over the `z_fixed` nominal profile `Z_k`: (1) at eta = 0, count the bed fillers
+       !! `n_f` with the `z_fixed` rule; (2) lay the column from `H + eta`, layers `k <= n_f` at
+       !! `h_min` and live interfaces at `s*Z_k`, `s = (H + eta - n_f*h_min)/(H - n_f*h_min)`,
+       !! floored at 0. Bed fillers are static in eta, so the closed-face mask applies unchanged.
+       !! With `z_top = 0`, `s == 1` at eta = 0 and the target is bit-identical to `z_fixed`.
+       !! Under a draft (`z_top > 0`) this is MOM6 SIGMA_SHELF_ZSTAR: `Z_k` is first scaled by
+       !! `H/(H + z_top)`, water column over bed depth, and every layer keeps MOM6's minimum
+       !! thickness. No cover flag is read; the caller refuses plain `zstar` under a cavity.
       integer, intent(in) :: nx
          !! i-extent of every array (total, incl. halos).
       integer, intent(in) :: ny
@@ -1152,6 +1154,9 @@ contains
          !! Column reference thickness `H` (m) — `Σ h_layer − η`.
       real(wp), intent(in) :: eta(nx, ny)
          !! Free-surface anomaly `η` (m).
+      real(wp), intent(in) :: z_top(nx, ny)
+         !! Geopotential depth of the column top (m, positive down,
+         !! `>= 0`): the ice draft, `0` in the open ocean.
       real(wp), intent(in) :: h_nominal
          !! Uniform nominal spacing `z_fixed_h_ref/nz` (m).  Unused when
          !! `use_profile`.
@@ -1163,24 +1168,35 @@ contains
       real(wp), intent(in) :: h_min
          !! Inert-filler thickness (`zstar_h_min`, `<= H_VANISHED`).
       integer :: i, j, k, n_f
-      real(wp) :: z_below_loc, z_nom_loc, z_above_loc, stretch_loc, l0_loc
+      real(wp) :: z_below_loc, z_nom_loc, z_above_loc, stretch_loc, l0_loc, shelf_loc
+      real(wp) :: total_loc, floor_loc, lid_loc
       real(wp) :: bed_partial_min
       logical :: walking_loc
 
       bed_partial_min = max(h_min, Z_FIXED_BED_PARTIAL_MIN)
       do concurrent(j=1:ny, i=1:nx) &
          local(k, n_f, z_below_loc, z_nom_loc, z_above_loc, stretch_loc, l0_loc, &
-               walking_loc)
-         ! Pass 1 — the eta = 0 bed fillers (z_fixed's bed rule, z_top = 0).
+               shelf_loc, total_loc, floor_loc, lid_loc, walking_loc)
+         ! Shelf squeeze of the nominal profile. Branched, not divided out: without a draft
+         ! the factor is exactly 1 whatever the division rounds to. A column with no water
+         ! (grounded, or a draft below the bed) gets 0, so every layer but the top is a filler.
+         shelf_loc = 1.0_wp
+         if (z_top(i, j) > 0.0_wp) then
+            shelf_loc = 0.0_wp
+            if (total_h(i, j) > 0.0_wp) then
+               shelf_loc = total_h(i, j)/(total_h(i, j) + z_top(i, j))
+            end if
+         end if
+         ! Pass 1 — the eta = 0 bed fillers (z_fixed's bed rule on the squeezed profile).
          n_f = 0
          z_below_loc = total_h(i, j)
          walking_loc = .true.
          do k = 1, nz - 1
             if (walking_loc) then
                if (use_profile) then
-                  z_nom_loc = zi(k)
+                  z_nom_loc = shelf_loc*zi(k)
                else
-                  z_nom_loc = real(nz - k, wp)*h_nominal
+                  z_nom_loc = shelf_loc*(real(nz - k, wp)*h_nominal)
                end if
                if (z_nom_loc >= z_below_loc - bed_partial_min) then
                   n_f = n_f + 1
@@ -1199,29 +1215,72 @@ contains
             stretch_loc = 1.0_wp
          end if
          ! Pass 2 — the z_fixed walk on the dilated nominal interfaces.
-         z_below_loc = total_h(i, j) + eta(i, j)
-         do k = 1, nz
-            if (k <= n_f) then
-               target_h(i, j, k) = h_min
-               z_below_loc = z_below_loc - h_min
-            else if (k == nz) then
-               ! The surface layer closes the column (z_fixed's top rule).
-               if (0.0_wp > z_below_loc - h_min) then
+         total_loc = total_h(i, j) + eta(i, j)
+         z_below_loc = total_loc
+         if (.not. (z_top(i, j) > 0.0_wp)) then
+            do k = 1, nz
+               if (k <= n_f) then
                   target_h(i, j, k) = h_min
+                  z_below_loc = z_below_loc - h_min
+               else if (k == nz) then
+                  ! The surface layer closes the column (z_fixed's top rule).
+                  if (0.0_wp > z_below_loc - h_min) then
+                     target_h(i, j, k) = h_min
+                  else
+                     target_h(i, j, k) = z_below_loc
+                  end if
                else
-                  target_h(i, j, k) = z_below_loc
+                  if (use_profile) then
+                     z_nom_loc = zi(k)
+                  else
+                     z_nom_loc = real(nz - k, wp)*h_nominal
+                  end if
+                  z_above_loc = stretch_loc*z_nom_loc
+                  target_h(i, j, k) = z_below_loc - z_above_loc
+                  z_below_loc = z_above_loc
                end if
-            else
-               if (use_profile) then
-                  z_nom_loc = zi(k)
+            end do
+         else if (total_loc <= 0.0_wp) then
+            ! No water under the ice: a column of fillers. A NaN total goes on to the walk.
+            do k = 1, nz
+               target_h(i, j, k) = h_min
+            end do
+         else
+            ! Under a draft no layer is thinner than MOM6's `min(h_min, total/nz)`. Bed up, an
+            ! interface sits at least that floor above the one below it (MOM6's sweep), and low
+            ! enough to leave the floor to each layer above (`lid_loc`). MOM6 lacks the second
+            ! rule: its sweep can lift the top interface out of the water column.
+            ! Bed: with `D = H + z_top`, layer `k` is a filler where `(D - Z_k)*H/D` is at most
+            ! `bed_partial_min` plus the fillers below it, so thin water adds bed fillers.
+            ! Ice base: the top layer is `dz_1*H/D` thick, or the floor. It exceeds `H_VANISHED`
+            ! only for `H > H_VANISHED*D/dz_1`.
+            floor_loc = min(h_min, total_loc/real(nz, wp))
+            do k = 1, nz
+               lid_loc = real(nz - k, wp)*floor_loc
+               if (k <= n_f) then
+                  z_above_loc = z_below_loc
+               else if (k == nz) then
+                  z_above_loc = 0.0_wp
                else
-                  z_nom_loc = real(nz - k, wp)*h_nominal
+                  if (use_profile) then
+                     z_nom_loc = shelf_loc*zi(k)
+                  else
+                     z_nom_loc = shelf_loc*(real(nz - k, wp)*h_nominal)
+                  end if
+                  z_above_loc = stretch_loc*z_nom_loc
                end if
-               z_above_loc = stretch_loc*z_nom_loc
-               target_h(i, j, k) = z_below_loc - z_above_loc
-               z_below_loc = z_above_loc
-            end if
-         end do
+               if (lid_loc > min(z_above_loc, z_below_loc - floor_loc)) then
+                  target_h(i, j, k) = z_below_loc - lid_loc
+                  z_below_loc = lid_loc
+               else if (z_above_loc > z_below_loc - floor_loc) then
+                  target_h(i, j, k) = floor_loc
+                  z_below_loc = z_below_loc - floor_loc
+               else
+                  target_h(i, j, k) = z_below_loc - z_above_loc
+                  z_below_loc = z_above_loc
+               end if
+            end do
+         end if
       end do
    end subroutine ocean_vcoord_zstar_target
 
@@ -1233,7 +1292,8 @@ contains
        !!   its rigid top `z_top`, the call the closed-face configure has always made.
        !! * `VCOORD_ZSTAR_FULL`: the `ZSTAR_FULL` branch of `ocean_vcoord_geometric_target`, walking
        !!   the `z_ref` table from `build_zref_full` (the caller builds it first).
-       !! * `VCOORD_ZSTAR`: `ocean_vcoord_zstar_target` at `eta = 0`, bit-identical to `z_fixed`.
+       !! * `VCOORD_ZSTAR`: `ocean_vcoord_zstar_target` at `eta = 0` with the slot's `z_top`;
+       !!   bit-identical to `z_fixed` where `z_top = 0`.
        !! Other families leave `target_h` alone (the caller refuses them). Configure time only.
       integer, intent(in) :: nx
          !! i-extent (total, incl. halos).
@@ -1266,8 +1326,8 @@ contains
                                             vc%zsigma_blend_width, vc%zstar_h_min)
       case (VCOORD_ZSTAR)
          h_nominal = vc%z_fixed_h_ref/real(nz, wp)
-         call ocean_vcoord_zstar_target(target_h, total_h, eta0, nx, ny, nz, h_nominal, &
-                                        vc%z_fixed_use_profile, vc%z_fixed_zi, &
+         call ocean_vcoord_zstar_target(target_h, total_h, eta0, vc%z_top, nx, ny, nz, &
+                                        h_nominal, vc%z_fixed_use_profile, vc%z_fixed_zi, &
                                         vc%zstar_h_min)
       case default
       end select
@@ -1549,7 +1609,7 @@ contains
        !! `z_fixed` layers: an open face pairs a live layer with a bed filler. The closed-face mask
        !! (`zfixed_closed_faces`) closes these; left open, the pressure gradient drives flow from
        !! rest, so `configure_ocean_closed_faces` refuses the configuration. A column's bed layer is
-       !! its lowest live layer under the `z_fixed` target at eta = 0. Dry columns (`total_h <= 0`)
+       !! its lowest live layer under that coordinate's eta = 0 target. Dry columns (`total_h <= 0`)
        !! and zero-width faces are skipped; top-side (ice-draft) fillers are not counted. Only owned
        !! faces are visited (`i0:i1`, `j0:j1`; each cell's WEST and SOUTH face), so a seam is
        !! counted once across ranks.

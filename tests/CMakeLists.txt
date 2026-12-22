@@ -312,6 +312,7 @@ set(RDB_TESTS
     "test_ocean_vcoord_invariants|test_ocean_vcoord_invariants|collect_ocean_vcoord_invariants_tests|ocean_vcoord_invariants|ocean"
     "test_ocean_vcoord_hygiene|test_ocean_vcoord_hygiene|collect_ocean_vcoord_hygiene_tests|ocean_vcoord_hygiene|ocean"
     "test_ocean_vcoord_zfixed_cavity|test_ocean_vcoord_zfixed_cavity|collect_ocean_vcoord_zfixed_cavity_tests|ocean_vcoord_zfixed_cavity|ocean"
+    "test_ocean_vcoord_sigma_shelf_zstar|test_ocean_vcoord_sigma_shelf_zstar|collect_ocean_vcoord_sigma_shelf_zstar_tests|ocean_vcoord_sigma_shelf_zstar|ocean"
     "test_ocean_ktop|test_ocean_ktop|collect_ocean_ktop_tests|ocean_ktop|ocean"
     "test_ocean_ktop_consumers|test_ocean_ktop_consumers|collect_ocean_ktop_consumers_tests|ocean_ktop_consumers|ocean"
     "test_ocean_zfixed_k_bot|test_ocean_zfixed_k_bot|collect_ocean_zfixed_k_bot_tests|ocean_zfixed_k_bot|ocean"

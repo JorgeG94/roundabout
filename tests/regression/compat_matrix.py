@@ -324,6 +324,8 @@ def _vc(vtype, **extra):
 # values at the end of an axis, or every cell id moves.  Each value is
 # (name, overlay).  `compat_expect.FEATURES` reads the merged input, never
 # these names, so a row keeps matching when a value is renamed.
+# Second spellings are not values: `sigma_shelf_zstar` is `zstar` without a
+# cavity and refused under one (`compat_expect.ZSTAR_NAMES` covers both).
 AXES = [
     ("vcoord", [
         ("sigma", _vc("sigma")),
@@ -2042,6 +2044,11 @@ def cmd_self_test(args):
             if (0.77 * (s1 - s0) - 0.2 * (t1 - t0)) <= 0.0:
                 unstable += 1
     _check(unstable == 0, "the tilted-front IC is statically stable (linear EOS)", fails)
+    # The z* rows match both names of the coordinate.
+    for name in compat_expect.ZSTAR_NAMES:
+        feats = compat_expect.features(_vc(name))
+        _check(feats["vc_zstar"] and feats["vc_zlike_open"] and not feats["vc_sigma"],
+               "the z* features match vcoord_type = {}".format(name), fails)
     # Classification: an expected refusal, an unexplained one, an XPASS.
     for name, fn in compat_expect.SELF_TESTS:
         ok, what = fn(sys.modules[__name__])
