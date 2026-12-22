@@ -60,6 +60,7 @@ rounds wide ice up, and the ratio says by how much.
 
 ## Before a landfast run
 
-* Give the ice tensile strength and a converging EVP. The default EVP settings
+* Give the ice tensile strength and a converging EVP; the example is
+  `validation_examples/ocean/global_025deg_landfast/`. The default EVP settings
   jitter above the speed that counts as landfast (`../codebase/GOTCHAS.md`).
 * Do a control run with `enable = false`, `indicator = true`.
