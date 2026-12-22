@@ -2904,7 +2904,7 @@ module rdb_config
          !! never re-read.  There is NO horizontal interpolation: the file
          !! must already be on the model grid (`nx x ny` physical cells),
          !! exactly as `bathymetry_file` and `[ocean.zinit] file`
-         !! require.  Single rank only (fail-loud otherwise).
+         !! require.  Any rank count: each rank reads its own window.
       character(len=64) :: draft_var = "iceDraft"
          !! `draft_config="file"`: name of the 2-D variable to read.  The
          !! default is the ISOMIP+ geometry file's own spelling

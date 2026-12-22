@@ -65,7 +65,7 @@ module rdb_ocean_cavity
    integer, parameter :: CAVITY_DRAFT_LINEAR = 2
       !! Linear-in-x draft inside the shelf box.
    integer, parameter :: CAVITY_DRAFT_FILE = 3
-      !! Static 2-D NetCDF draft, read once at seed time (single rank only; refused on >1 rank).
+      !! Static 2-D NetCDF draft, read once at seed time (each rank its own window).
    integer, parameter :: CAVITY_DRAFT_INVALID = -1
       !! Unrecognised spelling.
 
