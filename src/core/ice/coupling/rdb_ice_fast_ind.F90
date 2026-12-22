@@ -2,11 +2,16 @@
 module rdb_ice_fast_ind
    !! A cell is landfast on a day when its daily mean ice speed is below `indicator_speed_max` and its daily mean
    !! concentration above `indicator_aice_min`; the indicator is 1 where at least `indicator_days` of the last
-   !! `indicator_window` completed days qualify (the 9-of-11 rule of the landfast literature, Lemieux et al. 2015
-   !! and later). Polynya production is the ice grown (congelation + frazil) on the days whose mean
-   !! concentration was below `polynya_aice_max`. Both need daily means, which an instantaneous diagnostic
-   !! cannot give, so the slot keeps them and carries them through a restart. It only reads the ice state: it
-   !! also runs with `enable = false`, as the control of a landfast run.
+   !! `indicator_window` completed days qualify. The speed limit is that of Lemieux et al. (2016), who apply it to a
+   !! two-week mean; counting days (9 of 11) is the persistence rule of later Antarctic studies. Polynya production
+   !! is the ice grown (congelation + frazil) on the days whose mean concentration was below `polynya_aice_max`.
+   !! Both need daily means, which an instantaneous diagnostic cannot give, so the slot keeps them and carries them
+   !! through a restart. It only reads the ice state: it also runs with `enable = false`, as the control of a
+   !! landfast run.
+   !!
+   !! **Against published extents.** The window looks BACK, so ice counts as landfast some days after it stops, where
+   !! a centred window counts it on the day. The daily mean is that of the SPEED, not the speed of the mean velocity,
+   !! so ice that oscillates without drifting does not qualify.
    !!
    !! **Day.** `ice_fast_ind_step` runs after every ice step and folds it into running means
    !! (`m <- m + (x - m)*dt/(t + dt)`). The day closes on the step that completes 86400 s of model time since the
@@ -28,8 +33,9 @@ module rdb_ice_fast_ind
    public :: fast_ind_accumulate_impl, fast_ind_close_impl, fast_count_days
 
    real(wp), parameter :: DAY = 86400.0_wp
-   real(wp), parameter :: DAY_SLACK = 5.0e-4_wp
-      !! Seconds short of a day that still close it: round-off of the summed steps.
+   real(wp), parameter :: DAY_SLACK = 1.0e-3_wp
+      !! Part of a step short of a day that still closes it: round-off of the summed steps (0.0078 s near a day in
+      !! single precision).
 
    type :: ice_fast_ind_t
       !! The indicator slot (`ice_cice_run_t%fast_ind`).
@@ -201,7 +207,7 @@ contains
                                     aice, congel, frazil, ind%speed, ind%aice, ind%grow)
       ind%t_acc = ind%t_acc + dt
       ind%t_day = ind%t_day + dt
-      if (ind%t_day < DAY - DAY_SLACK) return
+      if (ind%t_day < DAY - DAY_SLACK*dt) return
       call fast_ind_close_impl(ind%nx, ind%ny, is, ie, js, je, ind%speed_max, ind%aice_min, ind%polynya_aice_max, &
                                2.0_wp**ind%window, ind%speed, ind%aice, ind%grow, ind%hist, ind%prod)
       ind%t_acc = 0.0_wp
@@ -230,7 +236,8 @@ contains
 
    pure subroutine fast_ind_close_impl(nx, ny, is, ie, js, je, speed_max, aice_min, polynya_aice_max, span, &
                                        m_speed, m_aice, m_grow, hist, prod)
-      !! End of a day: push the verdict into the history (`span = 2**window` drops the oldest day), keep the
+      !! End of a day: push the verdict into the history (`span = 2**window`; the `mod` drops every day that
+      !! leaves the window, also those of a checkpoint written with a longer one), keep the
       !! growth if the day was a polynya day, and empty the means.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: speed_max, aice_min, polynya_aice_max, span
@@ -239,9 +246,7 @@ contains
       real(wp) :: h
 
       do concurrent(j=js:je, i=is:ie) local(h)
-         h = hist(i, j)
-         if (h >= 0.5_wp*span) h = h - 0.5_wp*span      ! before doubling, so `h` never needs more than the window
-         h = 2.0_wp*h
+         h = 2.0_wp*mod(hist(i, j), 0.5_wp*span)      ! before doubling, so `h` never needs more than the window
          if (m_speed(i, j) < speed_max .and. m_aice(i, j) > aice_min) h = h + 1.0_wp
          hist(i, j) = h
          if (m_aice(i, j) < polynya_aice_max) then

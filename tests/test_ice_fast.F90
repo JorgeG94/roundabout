@@ -944,6 +944,27 @@ contains
       end do
       !$acc update self(ind%hist)
       call check(error, fast_count_days(ind%hist(6, 6), ind%window) == 10, "days do not drift with the step")
+      if (allocated(error)) return
+      ! 24 still days kept with the longest window, then 12 moving and 11 still days counted with a window of 11
+      ind%window = 24
+      a = 0.9_wp
+      !$acc update device(a)
+      do k = 1, 24 + 23
+         if (k == 25) ind%window = 11
+         u = merge(1.0e-2_wp, 0.0_wp, k > 24 .and. k <= 36)
+         !$acc update device(u)
+         call ice_fast_ind_step(ind, u, v, a, g, z, 86400.0_wp)
+         !$acc update self(ind%hist)
+         if (k <= 24) then
+            want = min(24, k + 10)      ! with the ten days before
+         else
+            want = max(0, 35 - k)
+            if (k > 36) want = k - 36
+         end if
+         call check(error, fast_count_days(ind%hist(6, 6), ind%window) == want .and. &
+                    ind%hist(6, 6) < 2.0_wp**24, "history after a shorter window, day "//inum(k))
+         if (allocated(error)) return
+      end do
       !$acc exit data delete(u, v, a, g, z)
       call ind%destroy()
    end subroutine test_indicator

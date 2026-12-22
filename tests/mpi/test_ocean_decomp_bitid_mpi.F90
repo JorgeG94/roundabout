@@ -4279,6 +4279,12 @@ contains
       end if
    end subroutine run_one
 
+   subroutine start_landfast_day(engine)
+      !! Start the run late in a day of the landfast indicator, so that its day closes (step 30) in a run of half a day.
+      type(ocean_engine_t), intent(inout) :: engine
+      if (engine%state%icec%fast_ind%is_init) engine%state%icec%fast_ind%t_day = 86400.0_wp - 30.0_wp*DT
+   end subroutine start_landfast_day
+
    subroutine run_one_impl(nml, csize, crank, snap, ok)
       !! The body of `run_one`, run under the communicator `run_one` selects.
       character(len=*), intent(in) :: nml
@@ -4317,6 +4323,7 @@ contains
 
       if (psurf_pattern) call apply_psurf_pattern(engine)
       call engine_enter_data(engine, cfg)
+      call start_landfast_day(engine)
       if (len_trim(balance_ref) > 0) then
          call poison_velocity_ghosts(engine, crank)
          call ocean_balance_apply(engine%state, engine%grid, cfg, BALANCE_GEOSTROPHIC, &
@@ -4752,19 +4759,26 @@ contains
          end if
       end if
       if (index(label, "_fast") > 0) then
-         ! the flag must sit under the run (and on the fold row), and the earth must have taken a force in both directions
+         ! the flag must sit under the run (and on the fold row), the earth must have taken a force in both directions, and
+         ! the day of the indicator must have closed on the stopped cells
+         amin = 0.0_wp
          amax = 0.0_wp
          vmin = 0.0_wp
          vmax = 0.0_wp
          do e = 1, ref%n
             if (trim(ref%f(e)%tag) == "img:fast_T") &
                amax = maxval(ref%f(e)%a(ng + 1:ng + nxl, ng + merge(nyl, 1, index(label, "fold") > 0):ng + nyl, 1))
+            if (trim(ref%f(e)%tag) == "ice_fast_hist") amin = maxval(ref%f(e)%a)
             if (trim(ref%f(e)%tag) == "fast_groundE") vmin = maxval(abs(ref%f(e)%a))
             if (trim(ref%f(e)%tag) == "fast_groundN") vmax = maxval(abs(ref%f(e)%a))
          end do
          if (.not. (vmin > 0.0_wp .and. vmax > 0.0_wp) .or. .not. amax > 0.5_wp) then
             write (*, '(3a,3es10.2,a,i0)') "FAIL ", tag, ": landfast ice did not act (flag, force E, N): ", &
                amax, vmin, vmax, " rank ", rank
+            n_fail = n_fail + 1
+         end if
+         if ((label == "cice_ice_fast" .or. label == "cice_ice_fold_fast") .and. .not. amin >= 1.0_wp) then
+            write (*, '(3a,i0)') "FAIL ", tag, ": no landfast day was closed, rank ", rank
             n_fail = n_fail + 1
          end if
       end if
@@ -5596,6 +5610,7 @@ contains
          call engine_setup(engine, cfg, ierr, compute_rank=rank, compute_size=nprocs)
       if (ierr == OCEAN_STATUS_OK) then
          call engine_enter_data(engine, cfg)
+         call start_landfast_day(engine)
          t = 0.0_wp
          call advance(engine, cfg, t, n_ckpt_cur, ierr)
          if (ierr == OCEAN_STATUS_OK) &
