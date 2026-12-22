@@ -134,8 +134,8 @@ Wet/dry is limited to the sigma coordinate, runs on several ranks (bit-identical
 falls outside the ``pred_corr`` outer-scheme envelope — a configuration
 enabling it must also set ``[ocean.bt] split_scheme = "ssp_rk2"``,
 which ``validate_config`` will tell you. ``ssp_rk2`` drains energy from
-tides and surge, so do not trust either in a wet/dry run; see
-:doc:`discretisation`.
+tides and surge, so do not trust either in a wet/dry run without checking
+the loss rate; see :ref:`the warning <ssp_rk2_energy>`.
 
 
 Porous barriers

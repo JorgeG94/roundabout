@@ -104,7 +104,9 @@ Terrain-following
 
    **Use it for** shallow, gently sloped, or strongly tidal domains, for
    wetting-and-drying, and as the first thing to try when a run is
-   misbehaving and you suspect the vertical coordinate.
+   misbehaving and you suspect the vertical coordinate. Wetting-and-drying
+   forces ``ssp_rk2``, which damps tides; without it, ``sigma`` runs under the
+   default ``pred_corr``. See :ref:`the warning <ssp_rk2_energy>`.
 
 Fixed-depth
 -----------
@@ -121,7 +123,7 @@ Fixed-depth
       must also set ``[ocean.bt] split_scheme = "ssp_rk2"``, and
       ``validate_config`` will refuse the run fail-loud otherwise, naming
       the fix. ``ssp_rk2`` drains energy from tides and surge; see
-      :doc:`discretisation`.
+      :ref:`the warning <ssp_rk2_energy>`.
 
 ``z_fixed`` / ``gprime``
    A prescribed stack of interface depths. This is the reduced-gravity
@@ -225,7 +227,8 @@ Choosing one
        else.
    * - Running shallow, tidal, or wetting-and-drying
      - ``sigma``, or ``zstar`` if you need the deep column too.
-       ``zstar_full`` leaks across wet/dry cycles.
+       ``zstar_full`` leaks across wet/dry cycles. Wetting-and-drying forces
+       ``ssp_rk2``, which damps tides (:ref:`details <ssp_rk2_energy>`).
    * - Fighting spurious currents over steep topography
      - ``zstar``, then ``zstar_sigma``. Also revisit
        :ref:`pressure_gradient` — the coordinate and the PGF form are two
