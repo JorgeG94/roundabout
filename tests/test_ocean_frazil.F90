@@ -75,7 +75,8 @@ contains
                   new_unittest("frazil_column_reclaim_branches", test_col_reclaim), &
                   new_unittest("frazil_bound_salinity", test_bound_salinity), &
                   new_unittest("bound_salinity_fresh_column_ice_growth", test_bound_fresh_growth), &
-                  new_unittest("frazil_top_vanished_first_live", test_top_vanished) &
+                  new_unittest("frazil_top_vanished_first_live", test_top_vanished), &
+                  new_unittest("frazil_ice_mask_skips_covered", test_ice_mask) &
                   ]
    end subroutine collect_ocean_frazil_tests
 
@@ -474,6 +475,59 @@ contains
       end block checks
       call teardown(ms, eos, ice)
    end subroutine test_top_vanished
+
+   subroutine test_ice_mask(error)
+      !! Wet cells the sea ice cannot reach (`ice_mask = 0`: under an ice shelf) make no frazil: the bank,
+      !! the budget term and every temperature keep their bits, while a neighbour in the same state freezes.
+      !! Surface-layer kernel, then the full column with reclaim and pressure dependence.  Trips when a
+      !! kernel gates on `ms%wet_mask` alone.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(eos_t) :: eos
+      type(ocean_sea_ice_t) :: ice
+      real(wp), allocatable :: mask(:, :)
+      real(wp), parameter :: T_SUPER = -5.0_wp
+         !! Below every freezing point of these columns.
+      integer :: ic, io, jp, kernel
+      character(len=8) :: label
+      logical :: kept, froze
+
+      do kernel = 1, 2
+         label = merge("surface ", "column  ", kernel == 1)
+         call setup_state(grid, ms, eos, ice, T_SUPER)
+         ms%tracers(ms%idx_temperature)%c = T_SUPER
+         ic = grid%nghost + 2
+         io = ic + 1
+         jp = grid%nghost + 2
+         allocate (mask(grid%nx_total, grid%ny_total), source=1.0_wp)
+         mask(1:ic, :) = 0.0_wp
+         !$acc enter data copyin(ms, mask)
+         call ms%enter_data()
+         call ice%enter_data()
+         if (kernel == 1) then
+            call ice_frazil_accumulate(grid, eos, ms, ice%frazil_heat, ice%heat_budget_frazil, ice_mask=mask)
+         else
+            call ice_frazil_accumulate_column(grid, eos, ms, ice%frazil_heat, ice%heat_budget_frazil, &
+                                              .true., .true., ice_mask=mask)
+         end if
+         associate (hT => ms%tracers(ms%idx_temperature)%c, &
+                    fz => ice%frazil_heat, fb => ice%heat_budget_frazil)
+            !$acc update self(hT, fz, fb)
+            kept = all(hT(ic, jp, :) == T_SUPER) .and. fz(ic, jp) == 0.0_wp .and. fb(ic, jp, 1) == 0.0_wp
+            froze = hT(io, jp, NZ) > T_SUPER .and. fz(io, jp) > 0.0_wp .and. fb(io, jp, 1) > 0.0_wp
+         end associate
+         call ice%exit_data()
+         call ms%exit_data()
+         !$acc exit data delete(ms, mask)
+         deallocate (mask)
+         call teardown(ms, eos, ice)
+         call check(error, kept, trim(label)//": the masked cell keeps T, bank and budget")
+         if (allocated(error)) return
+         call check(error, froze, trim(label)//": the open cell in the same state freezes")
+         if (allocated(error)) return
+      end do
+   end subroutine test_ice_mask
 
    subroutine run_column(grid, eos, ms, ice, pdep, reclaim)
       !! Device-wrapped `ice_frazil_accumulate_column` (same mapping as

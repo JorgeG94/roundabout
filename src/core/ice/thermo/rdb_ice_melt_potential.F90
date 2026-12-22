@@ -20,7 +20,8 @@ module rdb_ice_melt_potential
    !!  5. `frzmlt = bank/dt` needs `dt` = the bank's accumulation window (SIS2: once per thermo step,
    !!     before the uptake; CICE hooks: every ice step).
    !!  6. Ghosts of `frzmlt`/`melt_potential` are NOT filled.
-   !!  7. Outputs exist only when `[ocean.ice] hfreeze > 0`; refused under an ice-shelf cavity.
+   !!  7. Outputs exist only when `[ocean.ice] hfreeze > 0`. With `ice_mask` (0 under an ice shelf)
+   !!     both are 0 there: the heat under a shelf is the shelf's, not the sea ice's.
    !!
    !! Non-finite input gives NaN for both outputs of that cell, never a silent zero. Off by default.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -36,7 +37,7 @@ module rdb_ice_melt_potential
 contains
 
    pure subroutine ice_melt_potential(grid, eos, ms, frazil_heat, hfreeze, dt, &
-                                      melt_potential, frzmlt, h_bl)
+                                      melt_potential, frzmlt, h_bl, ice_mask)
       !! Outer shim: dereference the tracer registry on the host, build the
       !! NaN scalar, forward bare explicit-shape arrays to the device kernel.
       !! No-op when T or S is unregistered.
@@ -55,6 +56,9 @@ contains
          !! Out: signed `frzmlt` [W m-2].
       real(wp), intent(in), optional :: h_bl(:, :)
          !! Boundary-layer depth [m]; absent => fixed `hfreeze`.
+      real(wp), intent(in), optional :: ice_mask(:, :)
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
+         !! `hm`, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
       real(wp) :: nan
@@ -64,10 +68,22 @@ contains
       if (idx_T <= 0 .or. idx_S <= 0) return
       nan = ieee_value(1.0_wp, ieee_quiet_nan)
 
-      if (present(h_bl)) then
+      if (present(h_bl) .and. present(ice_mask)) then
+         call ice_melt_potential_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
+                                      ms%h_layer, ice_mask, frazil_heat, h_bl, &
+                                      .true., hfreeze, dt, nan, eos, &
+                                      melt_potential, frzmlt, grid%nghost, &
+                                      ms%nz_ml, grid%nx_total, grid%ny_total)
+      else if (present(h_bl)) then
          call ice_melt_potential_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
                                       ms%h_layer, ms%wet_mask, frazil_heat, h_bl, &
                                       .true., hfreeze, dt, nan, eos, &
+                                      melt_potential, frzmlt, grid%nghost, &
+                                      ms%nz_ml, grid%nx_total, grid%ny_total)
+      else if (present(ice_mask)) then
+         call ice_melt_potential_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
+                                      ms%h_layer, ice_mask, frazil_heat, frazil_heat, &
+                                      .false., hfreeze, dt, nan, eos, &
                                       melt_potential, frzmlt, grid%nghost, &
                                       ms%nz_ml, grid%nx_total, grid%ny_total)
       else

@@ -23,7 +23,8 @@ module rdb_ice_ocean_coupler
    use rdb_constants, only: wp
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
-                                       ocean_surface_stress_refresh_mag
+                                       ocean_surface_stress_refresh_mag, &
+                                       ocean_surface_stress_apply_cover
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl
    use rdb_grid, only: hgrid_t
@@ -298,6 +299,10 @@ contains
       !! implicit ocean drag of `[ocean.ice_dyn] implicit_ocean_drag` (default), which the ocean
       !! adds in its surface row. Faces outside the owned range take the pure wind; the result is
       !! multiplied by `wet_u`/`wet_v` so closed faces carry no stress.
+      !! Under an ice-shelf cavity every face touching a covered cell is then zeroed, with the ocean
+      !! wind's own face rule: `tau_a` is the raw wind (the configure-time snapshot is taken before the
+      !! cavity masks the ocean's copy; the bulk forcing refills it unmasked), so this blend would
+      !! otherwise blow on the shelf again every ice step. The top drag owns those faces.
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_surface_stress_t), intent(inout) :: stress
       type(ocean_sea_ice_t), intent(inout) :: ice
@@ -321,6 +326,7 @@ contains
                                          bc%periodic_y .and. .not. ocean_halo_is_decomposed_y(), &
                                          stress%tau_x, stress%tau_y)
       end if
+      if (metrics%use_cavity) call ocean_surface_stress_apply_cover(stress, metrics%cover_frac)
       call ice_ocean_stress_publish(stress, ice, grid, bc)
    end subroutine ice_ocean_stress_flux_c
 

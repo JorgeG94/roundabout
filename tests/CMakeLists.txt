@@ -280,6 +280,7 @@ set(RDB_TESTS
     "test_cice_step_plan|test_cice_step_plan|collect_cice_step_plan_tests|cice_step_plan|ocean"
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"
+    "test_cice_cavity|test_cice_cavity|collect_cice_cavity_tests|cice_cavity|ocean"
     "test_cice_tripole|test_cice_tripole|collect_cice_tripole_tests|cice_tripole|ocean"
     "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
     "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
@@ -495,6 +496,7 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 # is active via -mp=multicore or -fopenmp).
 set(NETCDF_TESTS
     test_cice_diags
+    test_cice_cavity
     test_cice_engine
     test_cice_forcing
     test_cice_coupling
@@ -545,6 +547,7 @@ set(NETCDF_REQUIRED_TESTS
     # fail-loud without NetCDF.  (test_cice_closure sets OMP_NUM_THREADS itself,
     # below, next to its harness switch.)
     test_cice_engine
+    test_cice_cavity
     test_cice_coupling
     test_cice_state
     test_cice_step_plan
@@ -650,7 +653,7 @@ set(RDB_TEST_REGIMES ocean core ocean+core)
 # against `ice_ledger_mirror_t` (tests/rdb_ice_ledger.F90).
 set(RDB_ICE_LEDGER_MIRROR_TESTS
     test_cice_flux test_cice_step_plan test_cice_tripole test_cice_engine
-    test_cice_therm1_ledger test_cice_forcing)
+    test_cice_therm1_ledger test_cice_forcing test_cice_cavity)
 # Tests of the closures that take their scratch from a shared pool: the column
 # pool (src/framework/rdb_column_pool.F90) and the field pool
 # (src/framework/rdb_field_pool.F90). Each runs a second time as
@@ -752,6 +755,7 @@ foreach(row ${RDB_TESTS})
   target_link_libraries(${test_name} PRIVATE ${_core_for_test} rdb_analytical
                                              test-drive::test-drive)
   if(test_name STREQUAL "test_cice_forcing"
+     OR test_name STREQUAL "test_cice_cavity"
      OR test_name STREQUAL "test_cice_closure"
      OR test_name STREQUAL "test_ocean_surface_freshwater"
      OR test_name STREQUAL "test_ocean_restart_engine")

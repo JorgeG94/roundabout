@@ -106,6 +106,7 @@ module rdb_ocean_engine
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
    use rdb_wombatlite, only: ocean_wombatlite_step_inputs
+   use rdb_ice_config, only: ice_scheme_is_cice
    use rdb_ice_evp, only: ice_evp_params_t, ice_evp_params_from_config, ice_evp_step
    use rdb_ice_init, only: ice_ic_params_t, ice_ic_params_from_config, ice_init_apply, &
                            ICE_IC_CONC_ZERO
@@ -126,7 +127,7 @@ module rdb_ocean_engine
 #endif
    use rdb_ice_basal_flux, only: ice_compute_basal_flux
    use rdb_ice_thermo_driver, only: ice_thermo_driver_step
-   use rdb_ice_state, only: ice_aggregates_fill
+   use rdb_ice_state, only: ice_aggregates_fill, ice_cells_under_shelf
    use rdb_ice_snow, only: ice_snowfall_ocean_share
    use rdb_ice_itd, only: ice_adjust_categories
    use rdb_ice_transport, only: ice_transport_step
@@ -334,6 +335,8 @@ contains
       real(wp) :: t_restart_local
       integer :: step_restart_local
       logical :: did_restart
+      integer :: n_ice_shelf
+         !! Shelf-covered cells holding sea ice after a restart read.
       logical :: resume_q
       real(wp), allocatable :: q_heat_resume(:, :), q_salt_resume(:, :), q_salt_tr_resume(:, :)
       logical :: bt_excluded
@@ -503,6 +506,14 @@ contains
                          ierr, OCEAN_STATUS_ERR_SETUP)
                return
             end if
+         end if
+         ! CICE-port sea ice beside a cavity: each runs decomposed, the pair has no case.
+         if (cfg%ocean%cavity_dyn%enable .and. cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg)) then
+            call fail("[ocean.cavity_dyn] enable with [ocean.ice] scheme = 'cice' is "// &
+                      "unproven on a decomposed domain ("//to_string(csize)// &
+                      " ranks requested): the pair has no multi-rank bit-identity "// &
+                      "case.  Run on 1 rank.", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
          end if
          ! Sea ice runs on the ocean's decomposition: category state, EVP velocity, CAS state and
          ! surface stress are halo-exchanged (`engine_step_ice`) and folded across a tripolar seam
@@ -1542,6 +1553,19 @@ contains
          end if
       end if
 
+      ! A checkpoint written without this shelf can hold sea ice where the shelf now is.
+      if (did_restart .and. engine%state%ice%enable .and. engine%state%metrics%use_cavity) then
+         n_ice_shelf = ice_cells_under_shelf(engine%state%ice, engine%state%metrics%cover_frac, &
+                                             engine%grid%nghost)
+         if (n_ice_shelf > 0) then
+            call fail("the restart file has sea ice, snow or banked frazil under the ice shelf in "// &
+                      to_string(n_ice_shelf)//" cells: it was written without [ocean.cavity_dyn] or "// &
+                      "with another draft.  Sea ice cannot exist there; restart from a matching file "// &
+                      "or start cold.", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+      end if
+
       ! Resolve + store n_inner (does NOT fail loud here — see the
       ! n_inner docstring on ocean_engine_t; a caller wanting the C
       ! ABI's stricter "n_inner must be >= 1" contract checks it itself).
@@ -2124,12 +2148,14 @@ contains
       if (engine%state%surface_flux%sw_net_stale) then
          ! Resumed at ratio > 1 from a checkpoint without `sw_net`: form it once from this step's
          ! `q_sw + sw_ice` (the checkpoint's `q_sw` is not restart state), then the assembly owns it.
-         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true.)
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true., &
+                                                cover_frac=engine%state%metrics%cover_frac)
          call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, engine%state%bc)
          engine%state%surface_flux%sw_net_stale = .false.
       end if
       if (.not. engine%state%surface_flux%accum_on) then
-         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux)
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, &
+                                                cover_frac=engine%state%metrics%cover_frac)
          ! `q_sw` is a physical-span-only write, `sw_net` was just formed over
          ! the full array, and the boundary-layer schemes read it in the ghost
          ! columns: exchange its seam ghosts (no-op unless `use_components` and `sw_from_qsw`).
@@ -2308,7 +2334,8 @@ contains
       ! Scheme select.  The CICE-port ice steps EVERY outer step (the ice step is the outer
       ! step) and owns its own frazil spend, melt potential, dynamics, transport and hand-off:
       ! the SIS2 branch below (thermo-cadence provider call, frazil uptake, SIS2 EVP and
-      ! transport) never runs with it.  Only the ocean-side frazil bank fill is shared.
+      ! transport) never runs with it.  Only the ocean-side frazil bank fill is shared, on the
+      ! ice's own mask: no frazil is banked under an ice shelf.
       if (engine%state%ice%cice%is_init) then
          call profiler_start("ice_frazil")
          if (cfg%ocean%ice%frazil_column) then
@@ -2317,12 +2344,14 @@ contains
                                               engine%state%ice%frazil_heat, &
                                               engine%state%ice%heat_budget_frazil, &
                                               cfg%ocean%ice%pressure_dependent_frazil, &
-                                              cfg%ocean%ice%reclaim_frazil)
+                                              cfg%ocean%ice%reclaim_frazil, &
+                                              ice_mask=engine%state%ice_cgrid%hm)
          else
             call ice_frazil_accumulate(engine%grid, engine%state%eos, &
                                        engine%state%multilayer, &
                                        engine%state%ice%frazil_heat, &
-                                       engine%state%ice%heat_budget_frazil)
+                                       engine%state%ice%heat_budget_frazil, &
+                                       ice_mask=engine%state%ice_cgrid%hm)
          end if
          call profiler_stop("ice_frazil")
          call profiler_start("ice_cice")
@@ -2580,9 +2609,10 @@ contains
       ! every covered column and fill the OWNED heat_cavity/salt_cavity
       ! components.  MUST precede the assembler, which folds them into
       ! Q_heat/Q_salt.  Same thermo cadence, and a no-op (immediate
-      ! return) when [ocean.cavity_melt] enable=false  Cavity x sea
-      ! ice is refused at configure, so the ordering against
-      ! engine_step_ice's fillers is not a live question.
+      ! return) when [ocean.cavity_melt] enable=false.  With CICE-port sea
+      ! ice it runs after `engine_step_ice`: the ice fills its own
+      ! components in open water, the melt fills these under the shelf,
+      ! and neither reads the other's.
       call ocean_cavity_flux_step(engine%grid, engine%state%cavity_flux, &
                                   engine%state%metrics, engine%state%multilayer, &
                                   engine%state%eos, engine%state%surface_flux, &
@@ -2620,7 +2650,8 @@ contains
       assembling = engine%state%dyn%enable_thermodynamics .and. engine%state%dyn%is_thermo_step()
       if (engine%state%surface_flux%accum_on .and. assembling) then
          call ocean_surface_flux_apply_interval_mean(engine%state%surface_flux)
-         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true.)
+         call ocean_surface_flux_refresh_sw_net(engine%state%surface_flux, at_assembly=.true., &
+                                                cover_frac=engine%state%metrics%cover_frac)
          call ocean_seam_refresh_sw_net(engine%state%surface_flux, engine%grid, engine%state%bc)
       end if
 

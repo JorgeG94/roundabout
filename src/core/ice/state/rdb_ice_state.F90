@@ -32,6 +32,7 @@ module rdb_ice_state
    public :: ice_itd_category_bounds
    public :: ice_cell_concentration_impl
    public :: ice_aggregates_fill
+   public :: ice_cells_under_shelf
 
    type :: evp_workspace_t
       !! Persistent EVP-rheology scratch (SIS2 C-grid dynamics), held on `ocean_sea_ice_t` as the
@@ -1350,6 +1351,34 @@ contains
          end do
       end if
    end subroutine ice_aggregates_fill_impl
+
+   pure function ice_cells_under_shelf(ice, cover_frac, nghost) result(n)
+      !! Owned cells under an ice shelf (`cover_frac > 0.5`) that hold any sea ice, snow or banked frazil,
+      !! for either scheme.  Host, after a restart read: such a checkpoint was written without this shelf,
+      !! and no kernel would ever touch that ice again.  `/= 0`, so a NaN counts.
+      type(ocean_sea_ice_t), intent(in) :: ice
+      real(wp), intent(in) :: cover_frac(:, :)
+      integer, intent(in) :: nghost
+      integer :: n
+      integer :: i, j
+      logical :: held
+
+      n = 0
+      do j = nghost + 1, ice%ny_total - nghost
+         do i = nghost + 1, ice%nx_total - nghost
+            if (cover_frac(i, j) <= 0.5_wp) cycle
+            held = ice%frazil_heat(i, j) /= 0.0_wp
+            if (ice%scheme_cice) then
+               held = held .or. any(ice%cice%aicen(i, j, :) /= 0.0_wp) .or. &
+                      any(ice%cice%vicen(i, j, :) /= 0.0_wp) .or. any(ice%cice%vsnon(i, j, :) /= 0.0_wp)
+            else
+               held = held .or. any(ice%part_size(i, j, 1:) /= 0.0_wp) .or. &
+                      any(ice%m_ice(i, j, :) /= 0.0_wp) .or. any(ice%m_snow(i, j, :) /= 0.0_wp)
+            end if
+            if (held) n = n + 1
+         end do
+      end do
+   end function ice_cells_under_shelf
 
    pure subroutine ice_cell_concentration_impl(wet_T, part_size, m_ice, m_snow, &
                                                mis, mice, ci, ncat, nx, ny)

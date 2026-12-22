@@ -181,10 +181,6 @@ contains
             call add_msg(msgs, n, "[ocean.wetdry] enable=true is not supported by scheme='cice' "// &
                          "(the ice masks are static)")
          end if
-         if (cfg%ocean%cavity_dyn%enable) then
-            call add_msg(msgs, n, "[ocean.cavity_dyn] enable=true is not supported by "// &
-                         "scheme='cice' (no ice under an ice shelf)")
-         end if
          if (.not. (edge_is_closed(cfg%ocean%bc%west) .and. edge_is_closed(cfg%ocean%bc%east) .and. &
                     edge_is_closed(cfg%ocean%bc%south) .and. edge_is_closed(cfg%ocean%bc%north, fold_ok=.true.))) then
             call add_msg(msgs, n, "[ocean.bc] scheme='cice' supports 'wall' or 'periodic' edges "// &

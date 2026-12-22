@@ -534,7 +534,7 @@ contains
       integer :: n, ierr, k
       character(len=*), parameter :: NL = new_line("a")
       character(len=64), parameter :: what(15) = [character(len=64) :: &
-                                                  "transport_buffer_mib", "ndtd", "nghost", "tripolar", "wetdry", "cavity", &
+                                                  "transport_buffer_mib", "ndtd", "nghost", "tripolar", "wetdry", "cavity OK", &
                                "open edge", "thermodynamics", "components", "hfreeze", "ledger+px*py OK", "dynamics", "transport", &
                                                   "atm forcing + uniform", "dataovr wind"]
       character(len=:), allocatable :: nml
@@ -554,7 +554,7 @@ contains
          if (index(msgs(k), "not runnable") > 0) call check(error, .false., "the 'not runnable' refusal is gone")
       end do
       key = [character(len=80) :: "transport_buffer_mib", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
-             "wetdry", "cavity_dyn", "'wall' or 'periodic'", "enable_thermodynamics", "enable_components", &
+             "wetdry", "(accepted)", "'wall' or 'periodic'", "enable_thermodynamics", "enable_components", &
              "hfreeze > 0", "(accepted)", "needs dynamics=true", "needs transport=true", &
              "is ambiguous", "tau_x/tau_y files"]
       do k = 1, 15
@@ -607,10 +607,11 @@ contains
             return
          end if
          call ice_config_check(cfg, msgs, n)
-         if (k == 11) then
-            ! the named-term ledger runs on several ranks (global EFP sums): NOT a refusal any more
+         if (k == 6 .or. k == 11) then
+            ! 6: an ice-shelf cavity is land to this scheme (`test_cice_cavity`); 11: the named-term ledger runs on
+            ! several ranks (global EFP sums): NOT refusals any more
             if (allocated(error)) return
-            call check(error, n == 0, "the ledger on px*py > 1 is accepted: "//trim(msgs(max(n, 1))))
+            call check(error, n == 0, "'"//trim(what(k))//"' is accepted: "//trim(msgs(max(n, 1))))
             if (allocated(error)) return
             cycle
          end if

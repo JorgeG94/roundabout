@@ -333,16 +333,16 @@ contains
       status = 0
       if (S%epbl%enable .and. allocated(S%epbl%mld)) then
          call ice_melt_potential(G, S%eos, S%multilayer, S%ice%frazil_heat, S%icec%hfreeze, ctx%dt, &
-                                 S%ice%melt_potential, S%ice%frzmlt, h_bl=S%epbl%mld)
+                                 S%ice%melt_potential, S%ice%frzmlt, h_bl=S%epbl%mld, ice_mask=S%ice_cgrid%hm)
       else if (S%vmix%use_kpp .and. allocated(S%vmix%bl_depth)) then
          call ice_melt_potential(G, S%eos, S%multilayer, S%ice%frazil_heat, S%icec%hfreeze, ctx%dt, &
-                                 S%ice%melt_potential, S%ice%frzmlt, h_bl=S%vmix%bl_depth)
+                                 S%ice%melt_potential, S%ice%frzmlt, h_bl=S%vmix%bl_depth, ice_mask=S%ice_cgrid%hm)
       else
          call ice_melt_potential(G, S%eos, S%multilayer, S%ice%frazil_heat, S%icec%hfreeze, ctx%dt, &
-                                 S%ice%melt_potential, S%ice%frzmlt)
+                                 S%ice%melt_potential, S%ice%frzmlt, ice_mask=S%ice_cgrid%hm)
       end if
       call ice_import_ocean(G, S%eos, S%multilayer, S%ice%frzmlt, ctx%cice, S%icec%oin, ierr, &
-                            S%icec%avg, ctx%dt, pend_applied=ctx%thermo_step)
+                            S%icec%avg, ctx%dt, pend_applied=ctx%thermo_step, ice_mask=S%ice_cgrid%hm)
       if (ierr /= ICE_IMPORT_OK) then
          status = ierr
          return
