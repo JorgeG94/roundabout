@@ -1137,11 +1137,12 @@ contains
        !! Two passes over the `z_fixed` nominal profile `Z_k`: (1) at eta = 0, count the bed fillers
        !! `n_f` with the `z_fixed` rule; (2) lay the column from `H + eta`, layers `k <= n_f` at
        !! `h_min` and live interfaces at `s*Z_k`, `s = (H + eta - n_f*h_min)/(H - n_f*h_min)`,
-       !! floored at 0. Bed fillers are static in eta, so the closed-face mask applies unchanged.
-       !! With `z_top = 0`, `s == 1` at eta = 0 and the target is bit-identical to `z_fixed`.
+       !! floored at 0 (MOM6 dilates the whole column, fillers too). Bed fillers are static in eta.
+       !! With `z_top = 0`, `s == 1` at eta = 0 and the target is bit-identical to `z_fixed`; a
+       !! column drained below its fillers can get a negative layer.
        !! Under a draft (`z_top > 0`) this is MOM6 SIGMA_SHELF_ZSTAR: `Z_k` is first scaled by
-       !! `H/(H + z_top)`, water column over bed depth, and every layer keeps MOM6's minimum
-       !! thickness. No cover flag is read; the caller refuses plain `zstar` under a cavity.
+       !! `H/(H + z_top)` and every layer keeps MOM6's minimum thickness. In thin water the layers
+       !! at the ice base can cross `H_VANISHED` with eta, while the closed-face mask stays at eta = 0.
       integer, intent(in) :: nx
          !! i-extent of every array (total, incl. halos).
       integer, intent(in) :: ny
@@ -1252,8 +1253,8 @@ contains
             ! rule: its sweep can lift the top interface out of the water column.
             ! Bed: with `D = H + z_top`, layer `k` is a filler where `(D - Z_k)*H/D` is at most
             ! `bed_partial_min` plus the fillers below it, so thin water adds bed fillers.
-            ! Ice base: the top layer is `dz_1*H/D` thick, or the floor. It exceeds `H_VANISHED`
-            ! only for `H > H_VANISHED*D/dz_1`.
+            ! Ice base: once `H` is well above `nz*h_min`, the top layer is `dz_1*H/D` thick, or
+            ! the floor, and exceeds `H_VANISHED` for `H > H_VANISHED*D/dz_1`.
             floor_loc = min(h_min, total_loc/real(nz, wp))
             do k = 1, nz
                lid_loc = real(nz - k, wp)*floor_loc

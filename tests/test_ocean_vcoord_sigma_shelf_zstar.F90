@@ -324,6 +324,8 @@ contains
       !! No water under the ice (`H = 0`, or `H < 0` where the draft is below the bed, with
       !! `H + z_top` positive, zero and negative) gives a column of fillers, never a negative or
       !! non-finite thickness. A 10 cm cavity under 999.9 m of ice still conserves, all layers live.
+      !! What counts is `H + eta`: 1 m of water drained by 1.5 m is fillers too, and a grounded
+      !! column raised by 0.5 m holds that water.
       type(error_type), allocatable, intent(out) :: error
       real(wp), parameter :: WATER(NBED) = [0.0_wp, -200.0_wp, -300.0_wp, -400.0_wp, 0.1_wp, &
                                             1.0_wp]
@@ -355,6 +357,21 @@ contains
          end if
          if (allocated(error)) exit
       end do
+      total_h = 0.0_wp
+      total_h(1, :) = 1.0_wp
+      eta = 0.5_wp
+      eta(1, :) = -1.5_wp
+      vc%z_top = 500.0_wp
+      call vc%compute_target_h(total_h, eta)
+      if (.not. allocated(error)) then
+         call check(error, all(vc%target_h(1, 2, :) == H_MIN), &
+                    "a column drained by eta must be all fillers")
+      end if
+      if (.not. allocated(error)) then
+         call check(error, minval(vc%target_h(2, 2, :)) >= H_MIN*(1.0_wp - 1.0e-12_wp) .and. &
+                    abs(sum(vc%target_h(2, 2, :)) - 0.5_wp) <= 1.0e-12_wp, &
+                    "a grounded column raised by eta must hold the water")
+      end if
       call vc%destroy()
    end subroutine test_grounded_and_thin
 
