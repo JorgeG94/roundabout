@@ -344,6 +344,7 @@ AXES = [
         ("pred_corr", {"ocean_bt_nml": {"split_scheme": "pred_corr"}}),
         ("ssp_rk2", {"ocean_bt_nml": {"split_scheme": "ssp_rk2"}}),
         ("rk3", {"ocean_bt_nml": {"split_scheme": "rk3"}}),
+        ("ab3", {"ocean_bt_nml": {"split_scheme": "ab3"}}),
     ]),
     ("vmix_bl", [
         ("kpp", {"ocean_vmix_nml": {"use_closure": True, "use_kpp": True}}),

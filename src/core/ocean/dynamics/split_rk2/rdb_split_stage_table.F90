@@ -15,6 +15,8 @@ module rdb_split_stage_table
    public :: split_step_table_t
    public :: split_step_table
    public :: split_n_inner
+   public :: ab3_weights
+   public :: parse_split_scheme
 
    ! Outer split-explicit time-scheme selector (`[ocean.bt] split_scheme`).
    integer, parameter, public :: SPLIT_SCHEME_SSP_RK2 = 0
@@ -48,6 +50,16 @@ module rdb_split_stage_table
       !! Damps internal waves up to `omega*dt = 1.73`, and keeps that limit
       !! (1.62) on a current, where `pred_corr` amplifies them.
 
+   integer, parameter, public :: SPLIT_SCHEME_AB3 = 3
+      !! Third-order Adams-Bashforth (`"ab3"`): one stage per step.  Coriolis
+      !! and momentum advection are extrapolated from three time levels, the
+      !! pressure gradient comes from the current thickness, and the
+      !! thickness advances with the new velocity.  **EXPERIMENTAL** (beta):
+      !! not yet verified on several ranks or in realistic global cases.
+      !!
+      !! The cheapest scheme per step.  Internal waves stay bounded up to
+      !! `omega*dt = 1.4` at rest, but GROW on a current, as with `pred_corr`.
+
    integer, parameter :: MAX_STAGES = 3
 
    type :: split_stage_t
@@ -78,6 +90,9 @@ module rdb_split_stage_table
          !! Coriolis, advection, horizontal viscosity and the barotropic
          !! Coriolis reference read `u_av, v_av, h_av` instead of the stage
          !! state.
+      logical :: extrapolate = .false.
+         !! Replace the Coriolis + advection tendency and the barotropic
+         !! Coriolis reference by their Adams-Bashforth extrapolation.
       logical :: allow_state_fluxes = .false.
          !! `[ocean.coriolis] use_state_fluxes` may act: `mass_flux_*_layer`
          !! come from the solve that produced `u_av`.
@@ -184,6 +199,14 @@ contains
          table%stage(2:3)%compute_hvisc = .false.
          table%stage(1)%refresh_vmix = .true.
          table%stage(1)%refresh_vmix_full_dt = .true.
+      case (SPLIT_SCHEME_AB3)
+         table%n_stages = 1
+         table%budget_weight = ocean_budget_stage_weight(.true.)
+         table%stage(1)%budget_weight = table%budget_weight
+         table%stage(1)%extrapolate = .true.
+         table%stage(1)%needs_visc_rem = .true.
+         table%stage(1)%continuity_last = .true.
+         table%stage(1)%refresh_vmix = .true.
       case default
          error stop "split_step_table: unknown split_scheme"
       end select
@@ -196,5 +219,36 @@ contains
       integer :: n
       n = table%n_inner_multiple*((n_inner + table%n_inner_multiple - 1)/table%n_inner_multiple)
    end function split_n_inner
+
+   pure function parse_split_scheme(name) result(scheme)
+      !! `SPLIT_SCHEME_*` of a validated `[ocean.bt] split_scheme` value.
+      character(len=*), intent(in) :: name
+      integer :: scheme
+      select case (trim(name))
+      case ("pred_corr")
+         scheme = SPLIT_SCHEME_PRED_CORR
+      case ("rk3")
+         scheme = SPLIT_SCHEME_RK3
+      case ("ab3")
+         scheme = SPLIT_SCHEME_AB3
+      case default
+         scheme = SPLIT_SCHEME_SSP_RK2
+      end select
+   end function parse_split_scheme
+
+   pure function ab3_weights(n_old) result(w)
+      !! Weights of the current tendency and the two older ones.  With fewer
+      !! than two older levels: Euler, then second-order Adams-Bashforth.
+      real(wp), intent(in) :: n_old
+         !! Older levels stored: 0, 1 or 2.
+      real(wp) :: w(3)
+      if (n_old < 0.5_wp) then
+         w = [1.0_wp, 0.0_wp, 0.0_wp]
+      else if (n_old < 1.5_wp) then
+         w = [1.5_wp, -0.5_wp, 0.0_wp]
+      else
+         w = [23.0_wp, -16.0_wp, 5.0_wp]/12.0_wp
+      end if
+   end function ab3_weights
 
 end module rdb_split_stage_table

@@ -410,17 +410,10 @@ contains
       ! Outer split-explicit time-scheme selector. The enum registration constrains the string
       ! (and rejects both retired spellings, "mom6_pc" and "split_rk2", by name); the default is
       ! the MOM6 predictor-corrector, `pred_corr`.
-      select case (trim(cfg%ocean%bt%split_scheme))
-      case ("pred_corr")
-         ocean_state%dyn%split_scheme = SPLIT_SCHEME_PRED_CORR
-      case ("rk3")
-         ocean_state%dyn%split_scheme = SPLIT_SCHEME_RK3
-      case default
-         ocean_state%dyn%split_scheme = SPLIT_SCHEME_SSP_RK2
-      end select
+      ocean_state%dyn%split_scheme = parse_split_scheme(cfg%ocean%bt%split_scheme)
       ocean_state%dyn%pc_be = cfg%ocean%bt%pc_be
       ! Before ocean_state_enter_data, which maps what is allocated here.
-      call ocean_dyn_alloc_scheme_arrays(ocean_state%dyn, grid, map_now=.false.)
+      call ocean_dyn_alloc_scheme_arrays(ocean_state%dyn, grid, ocean_state%multilayer%nz_ml, map_now=.false.)
       ! gamma-weighted continuity transport-matching inversion.
       ocean_state%dyn%bt_work%bt_renorm_visc_rem = ocean_bt_renorm_visc_rem_on(cfg)
       if (compute_rank == 0 .and. ocean_bt_renorm_visc_rem_on(cfg)) then

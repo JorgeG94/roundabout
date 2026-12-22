@@ -136,10 +136,12 @@ Split-explicit RK2. Each outer step:
 internal gravity waves out of a stratified rest state and damps
 depth-mean waves by `cos(ω·dt)` per step, so tides and surge should not
 be trusted under it; see
-[Energy errors of `ssp_rk2`](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2))
-or `rk3` (experimental, beta — three stages over `dt/3`, `dt/2` and `dt`,
+[Energy errors of `ssp_rk2`](CAPABILITIES_AND_LIMITATIONS.md#energy-errors-of-ssp_rk2)),
+`rk3` (experimental, beta — three stages over `dt/3`, `dt/2` and `dt`,
 each from the start of the step; third order, no growth on a background
-current); see
+current) or `ab3` (experimental, beta — one stage, Coriolis and advection
+extrapolated from three time levels; the cheapest, but it grows internal
+waves on a current); see
 [`CLOSURE_MATRIX.md`](CLOSURE_MATRIX.md). The ALE remap and the thermodynamic kernels
 are gated on the thermo cadence (`[ocean.vmix] dt_therm_ratio`, MOM6
 `DT_THERM`); horizontal tracer advection has its own window
@@ -734,7 +736,7 @@ drain runs a CW-PPM flux-form advection over the accumulated mass flux.
 Multi-rank (halo-exchanged drain fields, global pass count; the tripolar
 north fold goes through the px-aware fold dispatch).  Works under every `split_scheme`: the window accumulates
 0.5 x transport per `ssp_rk2` stage, or 1.0 x the last stage's transport under
-`pred_corr` and `rk3` (whose earlier stages accumulate nothing).  A periodic checkpoint that
+`pred_corr`, `rk3` and `ab3` (earlier stages accumulate nothing).  A periodic checkpoint that
 falls inside a window waits for the step that closes it, so restarts are
 window-aligned and `restart_interval` never changes the answer (draining a
 partial window early would); only the end-of-run write flushes an open

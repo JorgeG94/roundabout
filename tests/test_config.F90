@@ -91,6 +91,7 @@ contains
                   new_unittest("atm_forcing_wired_accepted", test_atm_forcing_wired_accepted), &
                   new_unittest("inhalo_march_refusals", test_inhalo_march_refusals), &
                   new_unittest("rk3_envelope", test_rk3_envelope), &
+                  new_unittest("ab3_envelope", test_ab3_envelope), &
                   new_unittest("freshwater_mass_envelope", test_freshwater_mass_envelope) &
                   ]
    end subroutine collect_config_tests
@@ -1416,6 +1417,29 @@ contains
       call check(error, fw_mass_ierr("sigma", "ssp_rk2", KPP, "", .true., WETDRY) == OCEAN_STATUS_OK, &
                  "wet/dry is accepted by ssp_rk2")
    end subroutine test_rk3_envelope
+
+   subroutine test_ab3_envelope(error)
+      !! `split_scheme = "ab3"` has the envelope of `pred_corr`: it also
+      !! accepts the two knobs `rk3` refuses.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: REFUSED = OCEAN_STATUS_ERR_CONFIG_VALIDATE
+      character(len=*), parameter :: VOL_CFL = "[ocean.continuity]"//NL//"vol_cfl = true"//NL
+      character(len=*), parameter :: WETDRY = "[ocean.wetdry]"//NL//"enable = true"//NL// &
+                                     "[ocean.continuity]"//NL//"ppm_limit_pos = true"//NL
+      character(len=*), parameter :: HALO = "auto_n_inner = true"//NL//"bt_halo = 4"
+      character(len=*), parameter :: KPP = "use_kpp = true"
+
+      call check(error, fw_mass_ierr("zstar", "ab3", KPP, "", .true., "") == OCEAN_STATUS_OK, "ab3 baseline")
+      if (allocated(error)) return
+      call check(error, fw_mass_ierr("zstar", "ab3", KPP, "", .true., VOL_CFL) == OCEAN_STATUS_OK, "ab3 with vol_cfl")
+      if (allocated(error)) return
+      call check(error, fw_mass_ierr("zstar", "ab3", KPP, "", .true., "", bt_keys=HALO) == OCEAN_STATUS_OK, &
+                 "ab3 with bt_halo")
+      if (allocated(error)) return
+      call check(error, fw_mass_ierr("eulerian_z", "ab3", KPP, "", .true., "") == REFUSED, "refused: eulerian_z")
+      if (allocated(error)) return
+      call check(error, fw_mass_ierr("sigma", "ab3", KPP, "", .true., WETDRY) == REFUSED, "refused: wet/dry")
+   end subroutine test_ab3_envelope
 
    subroutine test_freshwater_mass_envelope(error)
       !! `[ocean.forcing] freshwater = 'mass'`: what `validate_config` accepts and the holes it

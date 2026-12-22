@@ -114,6 +114,7 @@ contains
                   new_unittest("restart_engine_bit_exact_visc_rem_chain", &
                                test_engine_bit_exact_visc_rem), &
                   new_unittest("restart_engine_bit_exact_rk3", test_engine_bit_exact_rk3), &
+                  new_unittest("restart_engine_bit_exact_ab3", test_engine_bit_exact_ab3), &
                   new_unittest("restart_engine_bit_exact_visc_rem_kshear_vertex", &
                                test_engine_bit_exact_visc_rem_kshear_vertex), &
                   new_unittest("restart_engine_bit_exact_bkgnd_profile", &
@@ -1667,6 +1668,24 @@ contains
       if (allocated(error)) return
       call run_round_trip(error, "sea_ice_periodic:rk3", 6, 3, n_ice)
    end subroutine test_engine_bit_exact_rk3
+
+   subroutine test_engine_bit_exact_ab3(error)
+      !! `ab3` carries two older tendencies.  Checkpoints after 1, 2 and 3
+      !! steps fall in its Euler, second-order and third-order phases; a run
+      !! that restarted the sequence would differ at once.  The zstar case
+      !! remaps the stored tendencies every step.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice, nw
+      do nw = 1, 3
+         call run_round_trip(error, "island_periodic_zfixed:ab3", nw, 3, n_ice)
+         if (allocated(error)) return
+         call run_round_trip(error, "seamount_periodic_zstar_visc_rem_kshear_vertex:ab3", nw, 3, n_ice)
+         if (allocated(error)) return
+      end do
+      call run_round_trip(error, "island_periodic_zfixed_visc_rem:ab3", 6, 3, n_ice)
+      if (allocated(error)) return
+      call run_round_trip(error, "sea_ice_periodic:ab3", 6, 3, n_ice)
+   end subroutine test_engine_bit_exact_ab3
 
    subroutine test_engine_bit_exact_visc_rem(error)
       !! `visc_rem_chain` live, so the visc_rem fields are non-trivial at checkpoint. Checkpointing

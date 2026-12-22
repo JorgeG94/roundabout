@@ -32,7 +32,8 @@ module test_ocean_periodic
    use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
    use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_ocean_vmix, only: ocean_vmix_t
-   use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3
+   use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3, &
+                            SPLIT_SCHEME_AB3
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, &
                                        ocean_bc_state_destroy, OBC_PERIODIC, OBC_WALL, &
                                        OBC_SPONGE, ocean_bc_validate_periodic, &
@@ -63,11 +64,13 @@ contains
                   new_unittest("periodic_uniform_flow", test_uniform_flow), &
                   new_unittest("periodic_shifted_domain_identity", test_shifted_domain), &
                   new_unittest("periodic_shifted_domain_identity_rk3", test_shifted_domain_rk3), &
+                  new_unittest("periodic_shifted_domain_identity_ab3", test_shifted_domain_ab3), &
                   new_unittest("periodic_conservation", test_conservation), &
                   new_unittest("periodic_geostrophic_jet", test_geostrophic_jet), &
                   new_unittest("periodic_validation_rejections", test_validation_rejections), &
                   new_unittest("periodic_bathy_seam", test_bathy_seam), &
-                  new_unittest("periodic_bathy_seam_rk3", test_bathy_seam_rk3) &
+                  new_unittest("periodic_bathy_seam_rk3", test_bathy_seam_rk3), &
+                  new_unittest("periodic_bathy_seam_ab3", test_bathy_seam_ab3) &
                   ]
    end subroutine collect_ocean_periodic_tests
 
@@ -533,6 +536,11 @@ contains
       call shifted_domain(error, SPLIT_SCHEME_RK3, 0.5_wp)
    end subroutine test_shifted_domain_rk3
 
+   subroutine test_shifted_domain_ab3(error)
+      type(error_type), allocatable, intent(out) :: error
+      call shifted_domain(error, SPLIT_SCHEME_AB3, 0.5_wp)
+   end subroutine test_shifted_domain_ab3
+
    subroutine shifted_domain(error, scheme, t_amp)
       !! Two runs with the same physical IC, run B's domain shifted by
       !! nx_phys/2 in x.  After N_STEPS outer steps, shift(B) == A
@@ -989,6 +997,11 @@ contains
       type(error_type), allocatable, intent(out) :: error
       call bathy_seam(error, SPLIT_SCHEME_RK3)
    end subroutine test_bathy_seam_rk3
+
+   subroutine test_bathy_seam_ab3(error)
+      type(error_type), allocatable, intent(out) :: error
+      call bathy_seam(error, SPLIT_SCHEME_AB3)
+   end subroutine test_bathy_seam_ab3
 
    subroutine bathy_seam(error, scheme)
       !! Bathymetry-seam test: shifted-domain bit-identity with non-uniform-in-x

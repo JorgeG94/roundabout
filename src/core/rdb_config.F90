@@ -1368,14 +1368,14 @@ module rdb_config
          !! `rescale_strong_drag` stay separate. Mutually exclusive with `substep_drag`;
          !! `.false.` restores the linear-piston `bt_rem` behaviour.
       character(len=16) :: split_scheme = "pred_corr"
-         !! Outer time integration of the split-explicit ocean path (SPEC §4 S3/S4).
-         !! `"pred_corr"` (default): MOM6 predictor-corrector, neutrally stable to `ω·dt = 2`.
-         !! Refused fail-loud by `validate_config` with `eulerian_z` and `[ocean.wetdry] enable`.
-         !! `"rk3"` (experimental, beta): Wicker-Skamarock stages of `dt/3`, `dt/2` and `dt`; the
-         !! internal-wave limit `ω·dt = 1.73` survives a current. Same refusals, plus `vol_cfl`
-         !! and `bt_halo > 0`; `n_inner` is rounded up to a multiple of 6.
-         !! `"ssp_rk2"` (experimental, fully tested): two identical stages plus an SSP average;
-         !! accepts `eulerian_z` and wet/dry. It amplifies internal waves by
+         !! Outer time scheme of the split-explicit ocean path (SPEC §4 S3/S4).
+         !! `"pred_corr"` (default): MOM6 predictor-corrector, stable to `ω·dt = 2` at rest.
+         !! Refuses `eulerian_z` and `[ocean.wetdry] enable`. `"rk3"` (experimental, beta):
+         !! stages of `dt/3`, `dt/2` and `dt`; the limit `ω·dt = 1.73` survives a current. Also
+         !! refuses `vol_cfl` and `bt_halo > 0`; rounds `n_inner` up to a multiple of 6. `"ab3"`
+         !! (experimental, beta): one stage, Adams-Bashforth Coriolis and advection; it amplifies
+         !! internal waves on a current. `"ssp_rk2"` (experimental, fully tested): two stages plus
+         !! an average; accepts `eulerian_z` and wet/dry. It amplifies internal waves by
          !! `sqrt(1 + (ω·dt)^4/4)` per step, so it makes energy from a motionless stratified
          !! state. All support `dt_tracer_advect_ratio > 1`.
       real(wp) :: pc_be = 0.6_wp

@@ -113,7 +113,7 @@ module rdb_ocean_dyn
                                        ocean_pressure_force_compute, &
                                        ocean_pressure_force_apply
    use rdb_ocean_redi, only: ocean_redi_t, redi_calc_coeffs, redi_apply_flux
-   use rdb_ocean_remap, only: ocean_apply_ale_remap_step, &
+   use rdb_ocean_remap, only: ocean_apply_ale_remap_step, ocean_remap_face_tendencies, &
                               ocean_remap_scan_preconditions, &
                               OCEAN_REMAP_PRECOND_RTOL
    use rdb_ocean_sponge, only: ocean_sponge_apply, ocean_sponge_apply_tracers, &
@@ -153,7 +153,8 @@ module rdb_ocean_dyn
    use rdb_ocean_wave_speed, only: ocean_wave_speed_t, wavespeed_compute
    use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_split_stage_table, only: split_stage_t, split_step_table_t, split_step_table, split_n_inner, &
-                                    SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3
+                                    SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3, &
+                                    SPLIT_SCHEME_AB3, ab3_weights
    use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink
    use rdb_wombatlite_types, only: ocean_wombatlite_t
    implicit none
@@ -200,6 +201,7 @@ module rdb_ocean_dyn
    public :: SPLIT_SCHEME_SSP_RK2
    public :: SPLIT_SCHEME_PRED_CORR
    public :: SPLIT_SCHEME_RK3
+   public :: SPLIT_SCHEME_AB3
 
    type :: ocean_dyn_t
       logical :: is_init = .false.
@@ -311,6 +313,18 @@ module rdb_ocean_dyn
       real(wp), allocatable :: bt_eta_start(:, :)
       real(wp), allocatable :: bt_ubt_start(:, :)
       real(wp), allocatable :: bt_vbt_start(:, :)
+      ! Older time levels of `ab3`: Coriolis + advection tendency (m/s2) and
+      ! barotropic Coriolis reference velocity (m/s), one step back (`1`) and
+      ! two (`2`).  Prognostic: in the restart file, and remapped with the
+      ! layers.  Allocated only for a scheme that extrapolates.
+      real(wp), allocatable :: ab_cor_u1(:, :, :), ab_cor_u2(:, :, :)
+      real(wp), allocatable :: ab_cor_v1(:, :, :), ab_cor_v2(:, :, :)
+      real(wp), allocatable :: ab_ref_u1(:, :), ab_ref_u2(:, :)
+      real(wp), allocatable :: ab_ref_v1(:, :), ab_ref_v2(:, :)
+      real(wp) :: ab_n_old = 0.0_wp
+         !! Older levels stored so far: 0, 1 or 2 (real for the restart
+         !! file).  A checkpoint of another scheme has none, so `ab3` then
+         !! starts with an Euler step again.
       logical :: accel_visc_rem = .false.
          !! MOM6 `MOM_dynamics_split_RK2` parity: attenuate the slow explicit
          !! accelerations by the per-layer viscous remnant, `u_new = u_entry +
@@ -679,6 +693,11 @@ contains
       if (allocated(this%avr_u0)) deallocate (this%avr_u0)
       if (allocated(this%avr_v0)) deallocate (this%avr_v0)
       if (allocated(this%bt_eta_start)) deallocate (this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
+      if (allocated(this%ab_cor_u1)) then
+         deallocate (this%ab_cor_u1, this%ab_cor_u2, this%ab_cor_v1, this%ab_cor_v2)
+         deallocate (this%ab_ref_u1, this%ab_ref_u2, this%ab_ref_v1, this%ab_ref_v2)
+      end if
+      this%ab_n_old = 0.0_wp
    end subroutine ocean_dyn_destroy
 
    subroutine ocean_dyn_enter_data(this)
@@ -701,6 +720,10 @@ contains
       end if
       if (allocated(this%bt_eta_start)) then
          !$acc enter data copyin(this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
+      end if
+      if (allocated(this%ab_cor_u1)) then
+         !$acc enter data copyin(this%ab_cor_u1, this%ab_cor_u2, this%ab_cor_v1, this%ab_cor_v2)
+         !$acc enter data copyin(this%ab_ref_u1, this%ab_ref_u2, this%ab_ref_v1, this%ab_ref_v2)
       end if
       ! bt_wide is attached by ocean_dyn_enable_bt_wide (AFTER enter_data
       ! for the rest of dyn); no attach here — see ocean_dyn_enable_bt_wide.
@@ -726,27 +749,45 @@ contains
       if (allocated(this%bt_eta_start)) then
          !$acc exit data delete(this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
       end if
+      if (allocated(this%ab_cor_u1)) then
+         !$acc exit data delete(this%ab_cor_u1, this%ab_cor_u2, this%ab_cor_v1, this%ab_cor_v2)
+         !$acc exit data delete(this%ab_ref_u1, this%ab_ref_u2, this%ab_ref_v1, this%ab_ref_v2)
+      end if
       call barotropic_workstate_exit_data_impl(this%bt_work)
    end subroutine ocean_dyn_exit_data_impl
 
-   subroutine ocean_dyn_alloc_scheme_arrays(dyn, grid, map_now)
+   subroutine ocean_dyn_alloc_scheme_arrays(dyn, grid, nz, map_now)
       !! Allocate the arrays only the selected `split_scheme` needs (none for
       !! `pred_corr` and `ssp_rk2`).  Setup calls it before `enter_data`,
       !! which maps them; the step calls it with `map_now` for a caller that
       !! assigned `split_scheme` later.  Does nothing once they exist.
       type(ocean_dyn_t), intent(inout) :: dyn
       type(hgrid_t), intent(in) :: grid
+      integer, intent(in) :: nz
       logical, intent(in) :: map_now
       type(split_step_table_t) :: table
+      integer :: nx, ny
 
       table = split_step_table(dyn%split_scheme, dyn%pc_be)
-      if (.not. table%from_start) return
-      if (allocated(dyn%bt_eta_start)) return
-      allocate (dyn%bt_eta_start(grid%nx_total, grid%ny_total), source=0.0_wp)
-      allocate (dyn%bt_ubt_start(grid%nx_total + 1, grid%ny_total), source=0.0_wp)
-      allocate (dyn%bt_vbt_start(grid%nx_total, grid%ny_total + 1), source=0.0_wp)
-      if (map_now) then
-         !$acc enter data copyin(dyn%bt_eta_start, dyn%bt_ubt_start, dyn%bt_vbt_start)
+      nx = grid%nx_total
+      ny = grid%ny_total
+      if (table%from_start .and. .not. allocated(dyn%bt_eta_start)) then
+         allocate (dyn%bt_eta_start(nx, ny), source=0.0_wp)
+         allocate (dyn%bt_ubt_start(nx + 1, ny), source=0.0_wp)
+         allocate (dyn%bt_vbt_start(nx, ny + 1), source=0.0_wp)
+         if (map_now) then
+            !$acc enter data copyin(dyn%bt_eta_start, dyn%bt_ubt_start, dyn%bt_vbt_start)
+         end if
+      end if
+      if (any(table%stage(:)%extrapolate) .and. .not. allocated(dyn%ab_cor_u1)) then
+         allocate (dyn%ab_cor_u1(nx + 1, ny, nz), dyn%ab_cor_u2(nx + 1, ny, nz), source=0.0_wp)
+         allocate (dyn%ab_cor_v1(nx, ny + 1, nz), dyn%ab_cor_v2(nx, ny + 1, nz), source=0.0_wp)
+         allocate (dyn%ab_ref_u1(nx + 1, ny), dyn%ab_ref_u2(nx + 1, ny), source=0.0_wp)
+         allocate (dyn%ab_ref_v1(nx, ny + 1), dyn%ab_ref_v2(nx, ny + 1), source=0.0_wp)
+         if (map_now) then
+            !$acc enter data copyin(dyn%ab_cor_u1, dyn%ab_cor_u2, dyn%ab_cor_v1, dyn%ab_cor_v2)
+            !$acc enter data copyin(dyn%ab_ref_u1, dyn%ab_ref_u2, dyn%ab_ref_v1, dyn%ab_ref_v2)
+         end if
       end if
    end subroutine ocean_dyn_alloc_scheme_arrays
 
@@ -3323,8 +3364,8 @@ contains
       ! caller may assign them directly at any time after `init`.
       table = split_step_table(dyn%split_scheme, dyn%pc_be)
       n_loop = split_n_inner(table, n_inner)
+      call ocean_dyn_alloc_scheme_arrays(dyn, grid, ms%nz_ml, map_now=.true.)
       if (table%from_start) then
-         call ocean_dyn_alloc_scheme_arrays(dyn, grid, map_now=.true.)
          ! The stages update from the thickness and velocity saved below,
          ! ghosts included, so those must be valid before the copy is taken.
          call fill_start_ghosts(grid, bc, ms)
@@ -3433,6 +3474,7 @@ contains
          if (table%stage(stage)%restore_start) then
             call restore_state(ms)
          end if
+         if (table%stage(stage)%extrapolate) dyn%ab_n_old = min(dyn%ab_n_old + 1.0_wp, 2.0_wp)
       end do
 
       ! pred_corr takes no average: the corrector's single full-dt update IS
@@ -3600,6 +3642,11 @@ contains
          ! bit-identity default).
          call ocean_apply_ale_remap_step(grid, vcoord, ms, dyn%bt_work%bt_eta, dyn%bt_work%bt_H_ref, &
                                          method=vcoord%remap_method, eos=eos, dt=dyn%therm_dt(dt))
+         ! The stored tendencies of `ab3` belong to the layers just remapped.
+         if (allocated(dyn%ab_cor_u1)) then
+            call ocean_remap_face_tendencies(grid, vcoord, ms%nz_ml, vcoord%remap_method, dyn%ab_cor_u1, dyn%ab_cor_v1)
+            call ocean_remap_face_tendencies(grid, vcoord, ms%nz_ml, vcoord%remap_method, dyn%ab_cor_u2, dyn%ab_cor_v2)
+         end if
          call check_remap_preconditions_or_die(grid, vcoord, ms%nz_ml, &
                                                dyn%outer_step_count + 1)
          call profiler_stop("ocean_ale_remap")
@@ -4629,6 +4676,7 @@ contains
       real(wp) :: dt_inner, therm_dt
       real(wp) :: h_min_floor
       real(wp) :: dt_stage, dt_vel, dt_mix
+      real(wp) :: w_ab(3)
 
       fold_top = .false.
       if (present(td)) fold_top = td%implicit_fold
@@ -4822,6 +4870,15 @@ contains
                                                                 .and. row%allow_state_fluxes))
       else
          call coriolis_adv_compute_tendencies(grid, metrics, cor, ms)
+      end if
+      ! `ab3`: extrapolate it.  The pressure gradient below is NOT
+      ! extrapolated (that would halve the internal-wave limit).
+      if (row%extrapolate) then
+         w_ab = ab3_weights(dyn%ab_n_old)
+         call extrapolate_impl(grid%nx_total + 1, grid%ny_total, ms%nz_ml, w_ab(1), w_ab(2), w_ab(3), &
+                               cor%pv_flux_x%data, dyn%ab_cor_u1, dyn%ab_cor_u2)
+         call extrapolate_impl(grid%nx_total, grid%ny_total + 1, ms%nz_ml, w_ab(1), w_ab(2), w_ab(3), &
+                               cor%pv_flux_y%data, dyn%ab_cor_v1, dyn%ab_cor_v2)
       end if
       call profiler_stop("ocean_coriolis_adv")
       call profiler_start("ocean_pgf")
@@ -5080,6 +5137,14 @@ contains
       ! `u_av/v_av` (what step 2 evaluated `cor%pv_flux_*` on) when the stage reads the time means; a
       ! mismatch forces every substep and pumps the gravest Poincare seiche.
       call set_cor_ref_velocity(grid, dyn%bt_work, ms, row%reads_time_means, metrics, n_inner)
+      ! `ab3`: the layer tendency was extrapolated, so its reference is too,
+      ! with the same weights.
+      if (row%extrapolate) then
+         call extrapolate_impl(nx_face, ny_uface, 1, w_ab(1), w_ab(2), w_ab(3), &
+                               dyn%bt_work%cor_ref_u, dyn%ab_ref_u1, dyn%ab_ref_u2)
+         call extrapolate_impl(nx_vface, ny_face, 1, w_ab(1), w_ab(2), w_ab(3), &
+                               dyn%bt_work%cor_ref_v, dyn%ab_ref_v1, dyn%ab_ref_v2)
+      end if
       call subtract_fast_cor_ref(grid, metrics, dyn%bt_work, cor%f_corner, &
                                  bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, &
                                  has_w_drv, has_e_drv, has_s_drv, has_n_drv)
@@ -5572,6 +5637,23 @@ contains
       end if
    end subroutine run_stage_split
 
+   pure subroutine extrapolate_impl(n1, n2, n3, w0, w1, w2, f, f_old1, f_old2)
+      !! `f = w0*f + w1*f_old1 + w2*f_old2`, then shift the two older levels.
+      !! Point by point, ghosts included.
+      integer, intent(in) :: n1, n2, n3
+      real(wp), intent(in) :: w0, w1, w2
+      real(wp), intent(inout) :: f(n1, n2, n3), f_old1(n1, n2, n3), f_old2(n1, n2, n3)
+      real(wp) :: f_now
+      integer :: i, j, k
+
+      do concurrent(k=1:n3, j=1:n2, i=1:n1) local(f_now)
+         f_now = f(i, j, k)
+         f(i, j, k) = w0*f_now + w1*f_old1(i, j, k) + w2*f_old2(i, j, k)
+         f_old2(i, j, k) = f_old1(i, j, k)
+         f_old1(i, j, k) = f_now
+      end do
+   end subroutine extrapolate_impl
+
    pure subroutine rss_f_bt_fast_impl(nx_face, ny_uface, nx_vface, ny_face, F_bt_u, F_bt_v, &
                                       F_bt_u_fast, F_bt_v_fast)
       !! `run_stage_split` slow-forcing assembly: `F_bt_*_fast = F_bt_* - F_bt_*_fast`.
@@ -5701,6 +5783,10 @@ contains
       nbytes = nbytes + arr_bytes(this%avr_u0) + arr_bytes(this%avr_v0)
       nbytes = nbytes + arr_bytes(this%bt_eta_start) + arr_bytes(this%bt_ubt_start) &
                + arr_bytes(this%bt_vbt_start)
+      nbytes = nbytes + arr_bytes(this%ab_cor_u1) + arr_bytes(this%ab_cor_u2) &
+               + arr_bytes(this%ab_cor_v1) + arr_bytes(this%ab_cor_v2) &
+               + arr_bytes(this%ab_ref_u1) + arr_bytes(this%ab_ref_u2) &
+               + arr_bytes(this%ab_ref_v1) + arr_bytes(this%ab_ref_v2)
       ! Wide-halo BT march-in shadow state (`[ocean.bt] bt_halo > 0`).
       ! Allocated + device-mapped by `ocean_dyn_enable_bt_wide`, which the
       ! driver runs AFTER `ocean_state_enter_data`; the driver therefore

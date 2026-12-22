@@ -286,7 +286,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_INHALO_STRIDE`, `RDB_BITID_NINNER`: in-halo march axes.
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
-   character(len=16), parameter :: SCHEMES(3) = [character(len=16) :: "pred_corr", "ssp_rk2", "rk3"]
+   character(len=16), parameter :: SCHEMES(4) = [character(len=16) :: "pred_corr", "ssp_rk2", "rk3", "ab3"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
    character(len=24), parameter :: CASES(289) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
@@ -454,14 +454,15 @@ program test_ocean_decomp_bitid_mpi
           (index(base, "icecav_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
 #endif
-      ! eulerian_z refuses pred_corr and rk3 (validate_config): ssp_rk2 only.  Dynamic wet/dry
-      ! runs under pred_corr and refuses rk3.
+      ! eulerian_z refuses every scheme but ssp_rk2 (validate_config).  Dynamic wet/dry runs
+      ! under pred_corr and ssp_rk2 only.
       if (base(1:4) /= "eulz") then
          call run_case(base, trim(SCHEMES(1)))
          ! rk3 refuses a wide barotropic halo, which the `bth*` / `+w` cases pin, and wet/dry.
          if (index(base, "bth") /= 1 .and. forced_width() <= 0 .and. .not. wl_sources_on(base) .and. &
              .not. is_wetdry_case(base)) &
             call run_case(base, trim(SCHEMES(3)))
+         if (.not. wl_sources_on(base) .and. .not. is_wetdry_case(base)) call run_case(base, trim(SCHEMES(4)))
       end if
       ! diabatic_first = .false. is refused under ssp_rk2 (validate_config).
       ! (drain_ratio_h3 pins it too.)
@@ -6541,7 +6542,7 @@ contains
             glob = [1, 0, 1]
          else
             call compare(dec, ref, nbad, nfin, trim(tag))
-            if (is_bth_case(label)) call check_bth_counters(dec, label, tag, nbad, px)
+            if (is_bth_case(label)) call check_bth_counters(dec, label, scheme, tag, nbad, px)
             if (.not. is_bth_case(label)) call check_auto_resolution(dec, label, scheme, tag, nbad, px, case_wide)
             if (is_wetdry_case(label)) then
                call compare_ghosts(dec, ref, nghost_bad, trim(tag))
@@ -6786,19 +6787,19 @@ contains
       end if
    end subroutine check_auto_resolution
 
-   subroutine check_bth_counters(dec, label, tag, nbad, px)
+   subroutine check_bth_counters(dec, label, scheme, tag, nbad, px)
       !! Non-vacuity AND message-count check of a `bth_*` case.  Per BT solve
       !! the wide march does exactly `2 + floor((n_inner - 1)/cadence)` packed
       !! exchanges (1 entry + the in-loop ones + 1 exit), `cadence` =
       !! `bt_wide_cycle_len(nghost + W)` (stretched by the thousands digit of
       !! `RDB_BT_INHALO_POISON` in the cadence-limit legs); two solves per outer
-      !! step.  It must never use the grouped `bt_group` exchange nor the
+      !! step, one under `ab3`.  It must never use the grouped `bt_group` exchange nor the
       !! mid-substep u exchange of the `bt_halo = 0` loop, and the static
       !! `H_ref` is exchanged once (centre_2d == 1).  At least four in-loop
       !! cycles per solve (three in the cadence-limit legs, where the cadence is
       !! stretched), so a stale front would have time to reach the owned cells.
       type(snap_t), intent(in) :: dec
-      character(len=*), intent(in) :: label, tag
+      character(len=*), intent(in) :: label, scheme, tag
       integer, intent(inout) :: nbad
       integer, intent(in) :: px
          !! East-west process count of this layout.
@@ -6811,7 +6812,7 @@ contains
       ninn = BTH_NINNER
       if (index(label, "bthx_dtbtinit") == 1) ninn = cur_n_inner
       cycles = (ninn - 1)/cad
-      solves = 2*n_steps_cur
+      solves = merge(1, 2, scheme == "ab3")*n_steps_cur
       expect = int(solves, int64)*int(2 + cycles, int64)
       ! Centre-2D exchanges: `H_ref` once, plus the wide `eta_forcing` once per
       ! solve when a body tide / surface pressure is on.  Face-2D exchanges: the

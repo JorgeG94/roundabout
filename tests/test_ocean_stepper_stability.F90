@@ -32,7 +32,8 @@ module test_ocean_stepper_stability
    use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_ocean_vmix, only: ocean_vmix_t
    use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, &
-                            SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_RK3
+                            SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_RK3, &
+                            SPLIT_SCHEME_AB3
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_LAGRANGIAN
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, OBC_PERIODIC, ocean_bc_validate_periodic
    use, intrinsic :: iso_fortran_env, only: output_unit
@@ -111,7 +112,11 @@ contains
                   new_unittest("rk3_stability_limit", test_rk3_limit), &
                   new_unittest("rk3_limit_on_current", test_rk3_limit_on_current), &
                   new_unittest("rk3_many_layers", test_rk3_many_layers), &
-                  new_unittest("rk3_order", test_rk3_order) &
+                  new_unittest("rk3_order", test_rk3_order), &
+                  new_unittest("ab3_small_steps", test_ab3_small_steps), &
+                  new_unittest("ab3_grows_on_current", test_ab3_on_current), &
+                  new_unittest("ab3_stability_limit", test_ab3_limit), &
+                  new_unittest("ab3_many_layers", test_ab3_many_layers) &
                   ]
    end subroutine collect_ocean_stepper_stability_tests
 
@@ -404,6 +409,8 @@ contains
          name = "ssp_rk2"
       case (SPLIT_SCHEME_RK3)
          name = "rk3"
+      case (SPLIT_SCHEME_AB3)
+         name = "ab3"
       case default
          name = "unknown"
       end select
@@ -654,11 +661,17 @@ contains
    end subroutine test_rk3_limit_on_current
 
    subroutine test_rk3_many_layers(error)
+      type(error_type), allocatable, intent(out) :: error
+      call many_layers(error, SPLIT_SCHEME_RK3)
+   end subroutine test_rk3_many_layers
+
+   subroutine many_layers(error, scheme)
       !! All vertical modes of 30 layers at once, first mode at theta = 1.4
       !! for the shortest wave on the grid: the high modes, which Ducousso et
       !! al. (2024) find unstable in some split schemes, must not grow for
       !! any `bebt`.
       type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: scheme
       real(wp), parameter :: BEBTS(3) = [0.0_wp, 0.01_wp, 0.1_wp]
       character(len=4) :: tag
       type(case_t) :: cs
@@ -668,14 +681,14 @@ contains
 
       do n = 1, size(BEBTS)
          write (tag, '(f4.2)') BEBTS(n)
-         cs = case_t(kind=KIND_MODES, scheme=SPLIT_SCHEME_RK3, nz=30, nx=12, ny=2, n_steps=300, bebt=BEBTS(n))
+         cs = case_t(kind=KIND_MODES, scheme=scheme, nz=30, nx=12, ny=2, n_steps=300, bebt=BEBTS(n))
          c1 = sqrt(GRAVITY*DRHO/eos%rho0*2.0_wp*H1)/PI_L
          cs%dt = 1.4_wp*DX_WAVE/(2.0_wp*c1)
          cs%n_inner = ceiling(1.5_wp*sqrt(2.0_wp*GRAVITY*2.0_wp*H1)*cs%dt/DX_WAVE)
-         call check_no_growth(error, "rk3 30 layers bebt="//tag, cs, [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_SSP_RK2])
+         call check_no_growth(error, scheme_name(scheme)//" 30 layers bebt="//tag, cs, [scheme], [SPLIT_SCHEME_SSP_RK2])
          if (allocated(error)) return
       end do
-   end subroutine test_rk3_many_layers
+   end subroutine many_layers
 
    subroutine test_rk3_order(error)
       !! Third order in dt, split included, from dt/3, dt/6 and dt/12.  (dt/4
@@ -695,5 +708,78 @@ contains
       if (allocated(error)) return
       call check(error,.not. near(p_ssp, 3.2_wp, 0.4_wp), "order: the rk3 bound also accepts ssp_rk2")
    end subroutine test_rk3_order
+
+   subroutine test_ab3_small_steps(error)
+      !! `ab3` at rest.  Without rotation it is the forward-backward pairing
+      !! of `pred_corr`, so a wave keeps its energy.  An inertial oscillation
+      !! loses 3/8 phi**4 per step: 3.75e-5 at 0.1 and 16 times that at 0.2,
+      !! which is third order.
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: cs
+      call check_no_growth(error, "ab3 internal wave theta=0.4", &
+                           internal_case(SPLIT_SCHEME_AB3, 0.4_wp, 0.0_wp, WAVE_CELLS, WAVE_STEPS), &
+                           [SPLIT_SCHEME_AB3], [SPLIT_SCHEME_SSP_RK2])
+      if (allocated(error)) return
+      cs = case_t(kind=KIND_INERTIAL, nx=6, ny=6, n_steps=600, n_inner=20, dt=1000.0_wp, f0=1.0e-4_wp)
+      call check_rows(error, "ab3 inertial phi=0.1", cs, &
+                      [expect_t(SPLIT_SCHEME_AB3, -3.75e-5_wp, 0.2e-5_wp, SPLIT_SCHEME_RK3)], .false.)
+      if (allocated(error)) return
+      cs%dt = 2000.0_wp
+      call check_rows(error, "ab3 inertial phi=0.2", cs, &
+                      [expect_t(SPLIT_SCHEME_AB3, -5.9e-4_wp, 0.3e-4_wp, SPLIT_SCHEME_PRED_CORR)], .false.)
+      if (allocated(error)) return
+      cs = case_t(kind=KIND_BAROTROPIC, nx=32, ny=8, n_steps=720, n_inner=20, dx=69000.0_wp, dt=600.0_wp)
+      call check_rows(error, "ab3 barotropic wave", cs, &
+                      [expect_t(SPLIT_SCHEME_AB3, 1.0_wp, 5.0e-3_wp, SPLIT_SCHEME_SSP_RK2)], .true.)
+   end subroutine test_ab3_small_steps
+
+   subroutine test_ab3_on_current(error)
+      !! The known weakness, recorded: on a current `ab3` amplifies a wave as
+      !! `pred_corr` does, slightly faster.  Not a bound to improve on by
+      !! changing the numbers here; `rk3` is the scheme that does not grow.
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: cs
+      cs = internal_case(SPLIT_SCHEME_AB3, 0.1_wp, 0.1_wp, WAVE_CELLS, WAVE_STEPS)
+      call check_rows(error, "ab3 wave on current theta=0.1", cs, &
+                      [expect_t(SPLIT_SCHEME_AB3, 2.9e-3_wp, 0.4e-3_wp, SPLIT_SCHEME_RK3)], .false.)
+      if (allocated(error)) return
+      cs = internal_case(SPLIT_SCHEME_AB3, 0.2_wp, 0.1_wp, WAVE_CELLS, WAVE_STEPS)
+      call check_rows(error, "ab3 wave on current theta=0.2", cs, &
+                      [expect_t(SPLIT_SCHEME_AB3, 4.8e-3_wp, 0.4e-3_wp, SPLIT_SCHEME_PRED_CORR)], .false.)
+   end subroutine test_ab3_on_current
+
+   subroutine test_ab3_limit(error)
+      !! At rest with phi = f*dt = 0.05 theory puts the limit at theta = 1.4.
+      !! No growth to 1.2; by 1.9 it grows by 5e-3 per step, where
+      !! `pred_corr` still holds.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: THETAS(3) = [0.8_wp, 1.0_wp, 1.2_wp]
+      character(len=4) :: tag
+      type(case_t) :: cs
+      type(result_t) :: res
+      integer :: n
+
+      do n = 1, size(THETAS)
+         write (tag, '(f4.2)') THETAS(n)
+         cs = internal_case(SPLIT_SCHEME_AB3, THETAS(n), 0.0_wp, 3, 1000)
+         cs%f0 = 0.05_wp/cs%dt
+         call check_no_growth(error, "ab3 limit theta="//tag, cs, [SPLIT_SCHEME_AB3], [SPLIT_SCHEME_SSP_RK2])
+         if (allocated(error)) return
+      end do
+      cs = internal_case(SPLIT_SCHEME_AB3, 1.9_wp, 0.0_wp, 3, 1000)
+      cs%f0 = 0.05_wp/cs%dt
+      call probe("ab3 limit theta=1.90 ab3", cs, res)
+      call check(error,.not. (res%finite .and. res%growth < 2.0e-3_wp), "ab3 limit: no limit found by theta = 1.9")
+      if (allocated(error)) return
+      cs%scheme = SPLIT_SCHEME_PRED_CORR
+      call probe("ab3 limit theta=1.90 pred_corr", cs, res)
+      call check(error, res%finite .and. res%growth < 2.0e-3_wp, "ab3 limit: the bound also refuses pred_corr")
+   end subroutine test_ab3_limit
+
+   subroutine test_ab3_many_layers(error)
+      !! As `rk3_many_layers`: no high vertical mode grows for any `bebt`.
+      type(error_type), allocatable, intent(out) :: error
+      call many_layers(error, SPLIT_SCHEME_AB3)
+   end subroutine test_ab3_many_layers
 
 end module test_ocean_stepper_stability

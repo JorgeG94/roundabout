@@ -51,7 +51,8 @@ contains
    subroutine collect_ocean_rk3_sloping_layers_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
-                  new_unittest("rk3_sloping_layers_stay_bounded", test_rk3) &
+                  new_unittest("rk3_sloping_layers_stay_bounded", test_rk3), &
+                  new_unittest("ab3_sloping_layers_stay_bounded", test_ab3) &
                   ]
    end subroutine collect_ocean_rk3_sloping_layers_tests
 
@@ -252,5 +253,15 @@ contains
       if (allocated(error)) return
       call check(error, abs(ke - KE_SMALL_DT) > MARGIN, "the bound also accepts ssp_rk2")
    end subroutine test_rk3
+
+   subroutine test_ab3(error)
+      !! `ab3` steps T and S with the new velocity, like the thickness, so the
+      !! density part of the restoring force stays neutral too.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: ke
+      call run_slope(error, "ab3", ke)
+      if (allocated(error)) return
+      call check(error, abs(ke - KE_SMALL_DT) <= MARGIN, "ab3 at dt = 3600 s is off its small-dt energy")
+   end subroutine test_ab3
 
 end module test_ocean_rk3_sloping_layers

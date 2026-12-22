@@ -41,7 +41,8 @@ module rdb_ocean_engine
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
                                    diag_col_workspace_reserve
-   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
+   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_alloc_scheme_arrays, ocean_dyn_step, ocean_dyn_step_split, &
+                            ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
@@ -97,6 +98,7 @@ module rdb_ocean_engine
    use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
+   use rdb_split_stage_table, only: parse_split_scheme
    use rdb_state, only: register_default_tracers
    use rdb_vcoord, only: parse_remap_method
 #ifndef RDB_NO_NETCDF
@@ -648,6 +650,14 @@ contains
          call engine%state%vdiff%bbl_mix%init(size(engine%state%multilayer%h_layer, 1), &
                                               size(engine%state%multilayer%h_layer, 2), &
                                               size(engine%state%multilayer%h_layer, 3))
+      end if
+
+      ! Same for the older time levels of `split_scheme = "ab3"`: without this
+      ! a resumed run would silently start again with an Euler step.
+      if (engine%state%use_multilayer) then
+         engine%state%dyn%split_scheme = parse_split_scheme(cfg%ocean%bt%split_scheme)
+         call ocean_dyn_alloc_scheme_arrays(engine%state%dyn, engine%grid, &
+                                            engine%state%multilayer%nz_ml, map_now=.false.)
       end if
 
       ! Warm restart (optional — absent/blank restart_file => cold start,

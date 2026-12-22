@@ -86,6 +86,7 @@ FEATURES = {
                   lambda n: _g(n, "ocean_bt_nml", "split_scheme", "pred_corr") == "pred_corr"),
     "ssp_rk2": ("SSP-RK2 split", lambda n: _g(n, "ocean_bt_nml", "split_scheme", "pred_corr") == "ssp_rk2"),
     "rk3": ("RK3 split", lambda n: _g(n, "ocean_bt_nml", "split_scheme", "pred_corr") == "rk3"),
+    "ab3": ("AB3 split", lambda n: _g(n, "ocean_bt_nml", "split_scheme", "pred_corr") == "ab3"),
     # vertical mixing
     "kpp": ("KPP boundary layer", lambda n: bool(_g(n, "ocean_vmix_nml", "use_closure", True))
             and bool(_g(n, "ocean_vmix_nml", "use_kpp", True))),
@@ -278,6 +279,11 @@ ROWS = [
          "h-rescale path is not wired into its stages.",
          "NOT TRACKED (docs/CLOSURE_MATRIX.md section 1)",
          message=r"split_scheme='rk3' requires an ALE vertical coordinate"),
+    _gap("ab3_eulerian_z", "refused", ("vc_eulerian_z", "ab3"),
+         "ab3 has pred_corr's envelope: the legacy eulerian_z per-stage vertical-advection + "
+         "h-rescale path is not wired into its step.",
+         "NOT TRACKED (docs/CLOSURE_MATRIX.md section 1)",
+         message=r"split_scheme='ab3' requires an ALE vertical coordinate"),
     _gap("mle_needs_epbl", "refused", ("mle",),
          "Fox-Kemper MLE reads epbl%mld only; MOM6 takes the mixed-layer depth from any "
          "boundary-layer scheme (KPP included).",

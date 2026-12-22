@@ -25,7 +25,7 @@ module rdb_ocean_console
    use rdb_ocean_vmix, only: vmix_resolve_kd_min
    use rdb_sim_clock, only: sim_clock_t
    use rdb_split_stage_table, only: split_step_table_t, split_step_table, SPLIT_SCHEME_SSP_RK2, &
-                                    SPLIT_SCHEME_RK3
+                                    SPLIT_SCHEME_RK3, SPLIT_SCHEME_AB3
    implicit none
    private
 
@@ -262,6 +262,8 @@ contains
          call logger%info("  Split: ssp_rk2 (experimental; can grow internal gravity waves)")
       case (SPLIT_SCHEME_RK3)
          call logger%info("  Split: rk3 (experimental; not yet verified on several ranks)")
+      case (SPLIT_SCHEME_AB3)
+         call logger%info("  Split: ab3 (experimental; can grow internal waves on a current)")
       case default
          call logger%info("  Split: "//trim(cfg%ocean%bt%split_scheme))
       end select
