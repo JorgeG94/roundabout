@@ -133,7 +133,9 @@ from exporting more water than it contains.
 Wet/dry is limited to the sigma coordinate, runs on several ranks (bit-identical to one on wall, periodic, Flather-open and tidal edges; not with the tripolar fold, a clamped/chapman/sponge/nested/inflow/discharge edge, or Orlanski radiation, full Flather, nudging or tracer reservoirs on an open edge), and
 falls outside the ``pred_corr`` outer-scheme envelope — a configuration
 enabling it must also set ``[ocean.bt] split_scheme = "ssp_rk2"``,
-which ``validate_config`` will tell you.
+which ``validate_config`` will tell you. ``ssp_rk2`` drains energy from
+tides and surge, so do not trust either in a wet/dry run; see
+:doc:`discretisation`.
 
 
 Porous barriers

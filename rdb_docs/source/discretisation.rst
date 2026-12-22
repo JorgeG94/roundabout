@@ -372,14 +372,16 @@ with the updated velocities. That ordering is the forward-backward
 gravity-wave pairing.
 
 **The v1 envelope.** ``pred_corr`` is refused **fail-loud** at configure in
-three cases, each of which names the fix in the error message:
+these cases, each of which names the fix in the error message:
 
 * ``[vcoord] vcoord_type = "eulerian_z"``
 * ``[ocean.wetdry] enable = true``
-* ``[ocean.vmix] dt_tracer_advect_ratio > 1``
+* ``[vcoord] zfixed_closed_faces = true`` with
+  ``[ocean.bc] mask_wall_velocity = false``
 
-In each case the remedy is to set
-``[ocean.bt] split_scheme = "ssp_rk2"`` explicitly.
+For the first two the remedy is to set
+``[ocean.bt] split_scheme = "ssp_rk2"`` explicitly. For the third, keep
+``mask_wall_velocity`` at its default, ``true``.
 
 ``ssp_rk2``
 -----------
@@ -397,6 +399,17 @@ applied to :math:`h`, :math:`u`, :math:`v` and every tracer. Here the
 continuity-and-tracer chain runs *before* the velocity update.
 
 Its configuration envelope is the wider of the two: every vertical
-coordinate including ``eulerian_z``, wetting and drying, and windowed
-tracer advection. The six shipped inputs that use one of those features
-pin it explicitly.
+coordinate including ``eulerian_z``, and wetting and drying. Windowed
+tracer advection works under both schemes.
+
+.. warning::
+
+   Do not trust tides or surge under ``ssp_rk2``, and so in any wet/dry or
+   ``eulerian_z`` run. Each stage runs the barotropic loop over the full
+   :math:`\Delta t`, so the final average combines a state two steps ahead
+   with the starting state. That multiplies the energy of a depth-mean wave
+   of frequency :math:`\omega` by :math:`\cos^2(\omega \Delta t)` every step.
+   A frictionless wave with a 12.4-hour period keeps 0.6 % of its energy after
+   5 days at :math:`\Delta t = 600` s, where ``pred_corr`` keeps 98 %.
+   Internal gravity waves gain energy instead, by a fraction of about
+   :math:`(\omega \Delta t)^4/4` per step while :math:`\omega \Delta t` is small.
