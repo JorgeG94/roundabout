@@ -70,6 +70,11 @@ contains
       integer :: ng
 
       k = ice_evp_c_constants(ice%dync%p, 1.0_wp)
+      if (.not. ice%cice%is_init) then
+         ! SIS2-derived state: its own densities, as in `ice_dyn_c_step`.
+         k%rhoi = ICE_RHO_ICE
+         k%rhos = ICE_RHO_SNOW
+      end if
       ng = grid%nghost
       call ice_evp_c_face_fraction(ice%dync%w, k, grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, &
                                    ng + 1, ng + grid%ny_phys, cm%hm, ice%aice, ice%vice, ice%vsno, cm%tarea, &

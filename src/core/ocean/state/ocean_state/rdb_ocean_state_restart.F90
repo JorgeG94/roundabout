@@ -391,9 +391,10 @@ contains
       end if
 
       ! --- Sea-ice C-grid EVP prognostics. `u_ice`/`v_ice` are prognostic under dynamics; `str_d`,
-      !     `str_t`, `str_s` are the H&D stress tensor. `fxoc`/`fyoc` are diagnostic continuity
-      !     only. All optional: an older checkpoint re-seeds 0 (a one-window cold start).
-      !     `tau_a_x/y` are NOT registered (rebuilt from the wind-stress config on every run).
+      !     `str_t`, `str_s` are the H&D stress tensor. `fxoc`/`fyoc` are the drag that
+      !     `rdb_ocean_set_wind` blends with a new wind before the first resumed step. All optional:
+      !     an older checkpoint re-seeds 0 (a one-window cold start). `tau_a_x/y` are NOT registered:
+      !     a resumed run starts from the configured wind, not from the last `rdb_ocean_set_wind`.
       !
       !`tau_ocn_x/y` + `tau_ocn_valid` make the ice->ocean stress mediation restart-exact:
       !`ice_ocean_stress_resume_apply` copies them into `surface_stress%tau_x/y` after the wind

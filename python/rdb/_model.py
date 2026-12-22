@@ -105,9 +105,9 @@ _FIELDS_2D = {
     "eta": ("rdb_ocean_get_bt_eta_ptr", (C, C), "m",
             "sea-surface height (diagnostic, sum_k h - b)", None),
     "tau_x": ("rdb_ocean_get_tau_x_ptr", (F, C), "N/m^2",
-              "east-face wind stress", None),
+              "east-face surface stress the ocean consumes", None),
     "tau_y": ("rdb_ocean_get_tau_y_ptr", (C, F), "N/m^2",
-              "north-face wind stress", None),
+              "north-face surface stress the ocean consumes", None),
     "Q_heat": ("rdb_ocean_get_q_heat_ptr", (C, C), "W/m^2",
                "net surface heat flux", "rdb_ocean_set_heat_flux"),
     "Q_salt": ("rdb_ocean_get_q_salt_ptr", (C, C), "",
@@ -864,7 +864,22 @@ class Model:
     def set_wind(self, tau_x, tau_y):
         """Overwrite wind stress. Two arrays together -- the ABI has no
         single-component wind setter, so `tau_x`/`tau_y` are read-only
-        Fields and this is the writer."""
+        Fields and this is the writer. The wind holds until the next call.
+
+        Pass the atmosphere's stress only. Under moving sea ice the ocean
+        gets ``(1 - a) * wind + ice drag`` (``a``: ice concentration), and
+        that blend is what the `tau_x`/`tau_y` Fields then read, not the
+        arrays given here.
+
+        SIS2-derived ice feels this wind too. Ice under ``scheme="cice"``
+        does not: it keeps the wind of its own atmosphere
+        (`[ocean.ice_atm]`), so this call never drives it, and in a cell
+        fully covered by ice the wind given here reaches nothing (logged
+        as a warning, once per model).
+
+        No lasting effect with `[ocean.bulk_flux]` on: the next step
+        overwrites it. A wind-stress file overwrites only the component it
+        supplies; the other one holds, unless the sea ice moves."""
         self._check_alive()
         nx_p, ny_p = self._nx, self._ny
         taux_arr = _ffi.as_double_buffer(tau_x, (nx_p + 1, ny_p))
