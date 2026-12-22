@@ -793,6 +793,12 @@ Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' o
 | `berg_file` | `""` |  | Model-grid NetCDF file of the grounded-iceberg field |
 | `berg_var` | `"berg_lambda"` | 1/m | Variable of berg_file: summed iceberg width per unit cell area, (x, y, t), record 1 |
 | `berg_block` | `0.25` |  | Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1] |
+| `indicator` | `false` |  | On-line landfast indicator and polynya ice production on daily means; also runs with enable=false |
+| `indicator_speed_max` | `5.0e-4` | m/s | Daily mean ice speed below which a day counts as landfast; must be > 0 |
+| `indicator_aice_min` | `0.15` |  | Daily mean concentration above which a day counts; must be in [0, 1) |
+| `indicator_days` | `9` | days | Days that must count out of indicator_window; must be in [1, indicator_window] |
+| `indicator_window` | `11` | days | Length of the indicator window; must be in [1, 24] |
+| `polynya_aice_max` | `0.7` |  | Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1] |
 
 ### [ocean.ice_ic]
 

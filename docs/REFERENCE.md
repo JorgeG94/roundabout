@@ -971,6 +971,16 @@ to round-off. Definitions and signs in the docstring of
 `uvel`/`vvel` are the cell-centre drift velocities under the CICE names
 (CICE's own `uvel`/`vvel` sit on the U/V points).
 
+**Landfast-ice diagnostics** (`[ocean.ice_fast]`, `scheme = "cice"`; default
+on when the part that computes them is). With `indicator`: `fast_ind` (0/1,
+the cell met the speed rule on enough of the last days) and `fast_prod`
+(cm day⁻¹, daily mean of congelation plus frazil growth where the daily-mean
+concentration is below `polynya_aice_max`), both of the last complete day of
+model time. With `enable`: `fast_taux`, `fast_tauy` (N m⁻², force per unit
+cell area on icebergs and coast, positive in the direction the ice pushes),
+`fast_hold` (0/1, stopped cells) and `fast_hi` (m, grid-mean ice thickness in
+the stopped cells).
+
 **Sea-surface temperature and salinity** (opt in through `diags`): `SST`
 (degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live
 layer at or below the column top (`rdb_vl_first_live` from `k_top`, the layer

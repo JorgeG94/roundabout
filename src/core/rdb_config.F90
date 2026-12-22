@@ -796,6 +796,19 @@ module rdb_config
       real(wp) :: berg_block = 0.25_wp
          !! Blocked fraction of the cell width, `berg_lambda*sqrt(area)`, above which a cell is
          !! flagged; in (0, 1].  Interim value: to be calibrated once at 1/4 degree.
+      logical :: indicator = .false.
+         !! On-line landfast indicator and polynya ice production; also runs with `enable = false`.
+      real(wp) :: indicator_speed_max = 5.0e-4_wp
+         !! Daily mean ice speed below which a day counts as landfast [m/s]; > 0.
+      real(wp) :: indicator_aice_min = 0.15_wp
+         !! Daily mean concentration above which a day counts; in [0, 1).
+      integer :: indicator_days = 9
+         !! Days that must count, out of the last `indicator_window`.
+      integer :: indicator_window = 11
+         !! Length of the window [days]; at most 24.
+      real(wp) :: polynya_aice_max = 0.7_wp
+         !! Daily mean concentration below which the day's ice production is polynya production;
+         !! in (0, 1].
    end type ocean_ice_fast_config_t
 
    type :: ocean_ice_ic_config_t

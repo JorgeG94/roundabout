@@ -46,6 +46,7 @@ module rdb_ice_cice_hooks
                                  ice_atm_stress_to_faces
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
    use rdb_ice_fast, only: ice_fast_build_static
+   use rdb_ice_fast_ind, only: ice_fast_ind_step
    use rdb_ice_transport_cice, only: ice_step_transport, transport_result_t, TRANSPORT_CFG_OK
    use rdb_ice_transport_seam, only: seam_max_one
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind, ice_halo_category_state, ice_halo_centre_pair, &
@@ -173,7 +174,14 @@ contains
       type(ice_step_result_t) :: res
 
       call ice_cice_step_result(dt, thermo_step, istep, res)
-      if (res%status == ICE_STEP_OK) return
+      if (res%status == ICE_STEP_OK) then
+         ! landfast indicator and polynya production: the step's final velocity, concentration and growth
+         if (S%icec%fast_ind%is_init) then
+            call ice_fast_ind_step(S%icec%fast_ind, S%ice%u_ice, S%ice%v_ice, S%ice%cice%aice, S%icec%flux%congel, &
+                                   S%icec%flux%frazil_vol, S%icec%flux%dt_step)
+         end if
+         return
+      end if
       if (res%status == ICE_STEP_FATAL) call ice_err_enforce(res%summary, S%ice%cice%nx_global, ICE_ERR_FATAL_MASK)
       call logger%error("ice_step_cice: step "//to_string(istep)//" stopped, status "//to_string(res%status)// &
                         ", stage '"//trim(ice_stage_name(res%stage))//"' (raw status "// &

@@ -435,6 +435,30 @@ contains
       end select
 
       ! ---- landfast ice ----
+      if (cfg%ocean%ice_fast%indicator) then
+         if (.not. ice_scheme_is_cice(cfg)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator=true needs [ocean.ice] scheme='cice' (it reads the "// &
+                         "CICE-port ice velocity and growth)")
+         end if
+         if (.not. cfg%ocean%ice_fast%indicator_speed_max > 0.0_wp) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_speed_max must be > 0")
+         end if
+         if (.not. (cfg%ocean%ice_fast%indicator_aice_min >= 0.0_wp .and. &
+                    cfg%ocean%ice_fast%indicator_aice_min < 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_aice_min must be in [0, 1)")
+         end if
+         if (cfg%ocean%ice_fast%indicator_window < 1 .or. cfg%ocean%ice_fast%indicator_window > 24) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_window must be in [1, 24] days (the history is "// &
+                         "packed into one real number)")
+         else if (cfg%ocean%ice_fast%indicator_days < 1 .or. &
+                  cfg%ocean%ice_fast%indicator_days > cfg%ocean%ice_fast%indicator_window) then
+            call add_msg(msgs, n, "[ocean.ice_fast] indicator_days must be in [1, indicator_window]")
+         end if
+         if (.not. (cfg%ocean%ice_fast%polynya_aice_max > 0.0_wp .and. &
+                    cfg%ocean%ice_fast%polynya_aice_max <= 1.0_wp)) then
+            call add_msg(msgs, n, "[ocean.ice_fast] polynya_aice_max must be in (0, 1]")
+         end if
+      end if
       if (cfg%ocean%ice_fast%enable) then
          if (.not. ice_scheme_is_cice(cfg)) then
             call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs [ocean.ice] scheme='cice' (the stop flag "// &

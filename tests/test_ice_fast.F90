@@ -11,6 +11,9 @@
 !!   * `no_leak_*`             a stopped cell beside moving ice keeps its volume; the plain corner mask leaks.
 !!   * `tensile_length`        a sheet pulled off a stopped column holds up to the length its tensile strength gives.
 !!   * `arch`                  ice held by two islands stands a wind that grows with `Ktens`, shrinks with `e`.
+!!   * `indicator`             day rule, window and polynya production on synthetic days; a history of a longer window.
+!!   * `indicator_engine`      the open-day means after engine steps equal means formed by hand.
+!!   * `diagnostics`           every `fast_*` history fill against the slot arrays, and the total force.
 !!   * `restart_*`             a checkpoint inside a day resumes bit for bit.
 module test_ice_fast
    use, intrinsic :: iso_fortran_env, only: int64
@@ -29,6 +32,8 @@ module test_ice_fast
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
    use rdb_ice_cice_hooks, only: ice_cice_post_enter
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
+   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_TAUX, FD_TAUY, FD_PROD
+   use rdb_ice_fast_ind, only: ice_fast_ind_t, ice_fast_ind_step, fast_count_days
    implicit none
    private
 
@@ -75,6 +80,9 @@ contains
                   new_unittest("no_leak_upwind", test_no_leak_upwind), &
                   new_unittest("tensile_length", test_tensile), &
                   new_unittest("arch", test_arch), &
+                  new_unittest("indicator", test_indicator), &
+                  new_unittest("indicator_engine", test_indicator_engine), &
+                  new_unittest("diagnostics", test_diagnostics), &
                   new_unittest("restart_mask", test_restart_mask) &
                   ]
    end subroutine collect_ice_fast_tests
@@ -383,11 +391,12 @@ contains
    subroutine test_refusals(error)
       type(error_type), allocatable, intent(out) :: error
       character(len=*), parameter :: ON = "enable = true"//NL, BERG = 'berg_file = "b.nc"'//NL
+      character(len=*), parameter :: IND = "indicator = true"//NL
       type(case_t) :: c
       type(config_t) :: cfg
       character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
       integer :: k, n
-      character(len=96) :: bad(4), why(4)
+      character(len=96) :: bad(10), why(10)
 
       bad(1) = ON
       why(1) = "needs berg_file"
@@ -395,8 +404,20 @@ contains
       why(2) = "berg_block must be"
       bad(3) = ON//BERG//"berg_block = 1.5"//NL
       why(3) = "berg_block must be"
-      bad(4) = ON//BERG
-      why(4) = ""
+      bad(4) = IND//"indicator_speed_max = 0.0"//NL
+      why(4) = "indicator_speed_max"
+      bad(5) = IND//"indicator_aice_min = 1.0"//NL
+      why(5) = "indicator_aice_min"
+      bad(6) = IND//"indicator_window = 25"//NL
+      why(6) = "indicator_window"
+      bad(7) = IND//"indicator_days = 12"//NL
+      why(7) = "indicator_days"
+      bad(8) = IND//"polynya_aice_max = 0.0"//NL
+      why(8) = "polynya_aice_max"
+      bad(9) = ON//BERG
+      why(9) = ""
+      bad(10) = IND
+      why(10) = ""
       do k = 1, size(bad)
          c%fast = trim(bad(k))
          call expect_refusal(error, c, trim(why(k)))
@@ -406,9 +427,11 @@ contains
       cfg%ocean%ice%enable = .true.
       cfg%ocean%ice%dynamics = .true.
       cfg%ocean%ice_fast%enable = .true.
+      cfg%ocean%ice_fast%indicator = .true.
       cfg%ocean%ice_fast%berg_file = "b.nc"
       call ice_config_check(cfg, msgs, n)
-      call check(error, any(index(msgs(1:n), "enable=true needs [ocean.ice] scheme='cice'") > 0), "SIS2 refused")
+      call check(error, any(index(msgs(1:n), "enable=true needs [ocean.ice] scheme='cice'") > 0) .and. &
+                 any(index(msgs(1:n), "indicator=true needs [ocean.ice] scheme='cice'") > 0), "SIS2 refused")
    end subroutine test_refusals
 
    ! ------------------------------------------------------------------
@@ -427,7 +450,8 @@ contains
       call make_engine(ea, cfg, nml_of(c), ok)
       call check(error, ok, "setup, off")
       if (allocated(error)) return
-      call check(error,.not. ea%state%icec%fast%is_init .and. ea%state%icec%fast%bytes() == 0_int64, &
+      call check(error,.not. ea%state%icec%fast%is_init .and. ea%state%icec%fast%bytes() == 0_int64 .and. &
+                 .not. ea%state%icec%fast_ind%is_init .and. ea%state%icec%fast_ind%bytes() == 0_int64, &
                  "off: nothing allocated")
       if (allocated(error)) return
       t = 0.0_wp
@@ -867,6 +891,203 @@ contains
    end subroutine test_arch
 
    ! ------------------------------------------------------------------
+   ! indicator
+   ! ------------------------------------------------------------------
+
+   subroutine test_indicator(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ice_fast_ind_t) :: ind
+      type(hgrid_t) :: grid
+      type(config_t) :: cfg
+      real(wp), allocatable :: u(:, :), v(:, :), a(:, :), g(:, :), z(:, :)
+      integer :: day, k, n, slow(20), want
+      real(wp) :: want_prod
+
+      call grid%init(4, 4, 3, 1000.0_wp, 1000.0_wp)
+      cfg%ocean%ice_fast%indicator = .true.
+      call ind%init(grid, cfg)
+      call ind%enter_data()
+      allocate (u(11, 10), v(10, 11), a(10, 10), g(10, 10), z(10, 10), source=0.0_wp)
+      !$acc enter data copyin(u, v, a, g, z)
+      slow = 1
+      slow([3, 7, 8]) = 0
+      do day = 1, 20
+         do k = 1, 96
+            ! cell (4,4): landfast on the slow days, a day of 0.6 mean speed ratio otherwise; (5,5): slow, no ice
+            u = 0.0_wp
+            u(4:5, 4) = merge(3.0e-4_wp, 8.0e-4_wp, slow(day) == 1)
+            a = 0.9_wp
+            a(5, 5) = 0.1_wp
+            g = 1.0e-3_wp*day      ! m per step
+            !$acc update device(u, a, g)
+            call ice_fast_ind_step(ind, u, v, a, g, z, 900.0_wp)
+         end do
+         !$acc update self(ind%hist, ind%prod)
+         want = sum(slow(max(1, day - 10):day))
+         n = fast_count_days(ind%hist(4, 4), ind%window)
+         call check(error, n == want, "qualifying days of the last 11 on day "//inum(day))
+         if (allocated(error)) return
+         call check(error, fast_count_days(ind%hist(5, 5), ind%window) == 0, "no ice is not landfast")
+         if (allocated(error)) return
+         call check(error, fast_count_days(ind%hist(6, 6), ind%window) == min(day, 11), "still ice counts every day")
+         if (allocated(error)) return
+         want_prod = 1.0e-3_wp*day/900.0_wp
+         call check(error, abs(ind%prod(5, 5) - want_prod) < 1.0e-12_wp .and. ind%prod(4, 4) == 0.0_wp, &
+                    "production counts below the polynya concentration only")
+         if (allocated(error)) return
+      end do
+      ! a step that does not divide the day: 7000 s closes 10 days in 864000 s, not 9 or 11
+      call ind%init(grid, cfg)
+      call ind%enter_data()
+      do k = 1, 124
+         call ice_fast_ind_step(ind, u, v, a, g, z, 7000.0_wp)
+      end do
+      !$acc update self(ind%hist)
+      call check(error, fast_count_days(ind%hist(6, 6), ind%window) == 10, "days do not drift with the step")
+      !$acc exit data delete(u, v, a, g, z)
+      call ind%destroy()
+   end subroutine test_indicator
+
+   subroutine test_indicator_engine(error)
+      !! Eight engine steps: the slot's open means against means of the ice state after each step.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      integer, parameter :: NSTEP = 8
+      real(wp), allocatable :: ms(:, :), ma(:, :), mg(:, :)
+      real(wp) :: t
+      integer :: i, j, n, i0, i1, j0, j1
+      logical :: ok
+
+      c%px = .true.
+      c%tw = -1.84_wp
+      call write_berg_patch(c, 8, 11, 6, 9, 0.5_wp)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//"indicator = true"//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup")
+      if (allocated(error)) return
+      i0 = e%grid%nghost + 1
+      i1 = e%grid%nghost + c%nx
+      j0 = e%grid%nghost + 1
+      j1 = e%grid%nghost + c%ny
+      allocate (ms(c%nx, c%ny), ma(c%nx, c%ny), mg(c%nx, c%ny), source=0.0_wp)
+      t = 0.0_wp
+      do n = 1, NSTEP
+         call advance(e, cfg, t, 1, ok)
+         call check(error, ok, "step")
+         if (allocated(error)) return
+         !$acc update self(e%state%ice%u_ice, e%state%ice%v_ice, e%state%ice%cice%aice)
+         !$acc update self(e%state%icec%flux%congel, e%state%icec%flux%frazil_vol)
+         do j = 1, c%ny
+            do i = 1, c%nx
+               ms(i, j) = ms(i, j) + cell_speed(e, i, j)/NSTEP
+            end do
+         end do
+         ma = ma + e%state%ice%cice%aice(i0:i1, j0:j1)/NSTEP
+         mg = mg + (e%state%icec%flux%congel(i0:i1, j0:j1) + e%state%icec%flux%frazil_vol(i0:i1, j0:j1))/(NSTEP*DT)
+      end do
+      associate (ind => e%state%icec%fast_ind)
+         !$acc update self(ind%speed, ind%aice, ind%grow)
+         write (*, '(a,3es11.3)') "ice_fast indicator: largest mean speed, concentration, growth ", maxval(ms), &
+            maxval(ma), maxval(mg)
+         call check(error, maxval(ms) > 1.0e-2_wp .and. maxval(ma) > 0.5_wp .and. maxval(mg) > 0.0_wp, &
+                    "the ice moves and grows")
+         if (allocated(error)) return
+         call check(error, maxval(abs(ind%speed(i0:i1, j0:j1) - ms)) < 1.0e-6_wp*maxval(ms) .and. &
+                    maxval(abs(ind%aice(i0:i1, j0:j1) - ma)) < 1.0e-6_wp .and. &
+                    maxval(abs(ind%grow(i0:i1, j0:j1) - mg)) < 1.0e-6_wp*maxval(mg), "open-day means")
+         if (allocated(error)) return
+         call check(error, abs(ind%t_day - NSTEP*DT) < 1.0e-3_wp, "clock of the day")
+      end associate
+      call finish_engine(e)
+   end subroutine test_indicator_engine
+
+   subroutine fill_checked(e, id, buf)
+      !! One history fill on the device, copied back.
+      type(ocean_engine_t), intent(in) :: e
+      integer, intent(in) :: id
+      real(wp), intent(inout) :: buf(:, :, :)
+
+      buf = -999.0_wp
+      !$acc enter data copyin(buf)
+      call fast_fill(e%state, id, buf)
+      !$acc exit data copyout(buf)
+   end subroutine fill_checked
+
+   subroutine test_diagnostics(error)
+      !! One day and one step of thin-concentration ice (0.6: a polynya day) around a stopped patch, then the fills.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp), allocatable :: b(:, :, :)
+      real(wp) :: t, sx, sy, fx, fy
+      integer :: i0, i1, j0, j1, p0, p1, q0, q1
+      logical :: ok
+
+      c%px = .true.
+      c%tw = -1.84_wp
+      c%conc = 0.6_wp
+      call write_berg_patch(c, 8, 11, 6, 9, 0.5_wp)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//"indicator = true"//NL// &
+               "indicator_days = 1"//NL//"polynya_aice_max = 1.0"//NL
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup")
+      if (allocated(error)) return
+      i0 = e%grid%nghost + 1
+      i1 = e%grid%nghost + c%nx
+      j0 = e%grid%nghost + 1
+      j1 = e%grid%nghost + c%ny
+      p0 = i0 + 7
+      p1 = i0 + 10
+      q0 = j0 + 5
+      q1 = j0 + 8
+      t = 0.0_wp
+      call advance(e, cfg, t, 145, ok)
+      call check(error, ok, "a day of steps")
+      if (allocated(error)) return
+      !$acc update self(e%state%icec%fast%groundE, e%state%icec%fast%groundN, e%state%ice%cice%vice)
+      !$acc update self(e%state%icec%fast_ind%prod, e%state%ice_cgrid%tarea, e%state%ice_cgrid%earea)
+      !$acc update self(e%state%ice_cgrid%narea)
+      allocate (b(e%grid%nx_total, e%grid%ny_total, 1))
+      associate (f => e%state%icec%fast, cg => e%state%ice_cgrid, vice => e%state%ice%cice%vice, &
+                 prod => e%state%icec%fast_ind%prod)
+         call fill_checked(e, FD_HOLD, b)
+         call check(error, all(b(p0:p1, q0:q1, 1) == 1.0_wp) .and. sum(b(i0:i1, j0:j1, 1)) == 16.0_wp, "fast_hold")
+         if (allocated(error)) return
+         call fill_checked(e, FD_HI, b)
+         call check(error, all(b(p0:p1, q0:q1, 1) == vice(p0:p1, q0:q1)) .and. b(p0 - 1, q0, 1) == 0.0_wp .and. &
+                    b(p0, q0, 1) > 0.5_wp, "fast_hi")
+         if (allocated(error)) return
+         call fill_checked(e, FD_IND, b)
+         call check(error, all(b(p0:p1, q0:q1, 1) == 1.0_wp) .and. b(p1 + 6, q0, 1) == 0.0_wp, "fast_ind")
+         if (allocated(error)) return
+         call fill_checked(e, FD_PROD, b)
+         call check(error, maxval(prod(i0:i1, j0:j1)) > 0.0_wp .and. &
+                    maxval(abs(b(i0:i1, j0:j1, 1) - 8.64e6_wp*prod(i0:i1, j0:j1))) < 1.0e-6_wp, "fast_prod")
+         if (allocated(error)) return
+         call fill_checked(e, FD_TAUX, b)
+         sx = sum(b(i0:i1, j0:j1, 1)*cg%tarea(i0:i1, j0:j1))
+         fx = sum(cg%earea(i0:i1, j0:j1)*f%groundE(i0:i1, j0:j1))
+         call check(error, b(p0 - 1, q0, 1) == 0.5_wp*cg%earea(p0 - 1, q0)*f%groundE(p0 - 1, q0)/cg%tarea(p0 - 1, q0) &
+                    .and. b(p0 - 1, q0, 1) /= 0.0_wp .and. b(p1 + 2, q0, 1) == 0.0_wp, "fast_taux beside the patch")
+         if (allocated(error)) return
+         call fill_checked(e, FD_TAUY, b)
+         sy = sum(b(i0:i1, j0:j1, 1)*cg%tarea(i0:i1, j0:j1))
+         fy = sum(cg%narea(i0:i1, j0:j1)*f%groundN(i0:i1, j0:j1))
+         call check(error, b(p0, q0 - 1, 1) == 0.5_wp*cg%narea(p0, q0 - 1)*f%groundN(p0, q0 - 1)/cg%tarea(p0, q0 - 1) &
+                    .and. b(p0, q0 - 1, 1) /= 0.0_wp .and. b(p0, q1 + 2, 1) == 0.0_wp, "fast_tauy beside the patch")
+         if (allocated(error)) return
+         write (*, '(a,4es12.4)') "ice_fast force on the solid earth [N], cells and faces, x then y ", sx, fx, sy, fy
+         call check(error, fx > 0.0_wp .and. abs(sx - fx) < 1.0e-5_wp*abs(fx) .and. abs(sy - fy) < 1.0e-5_wp*abs(fx), &
+                    "the area sum over the cells is the total over the faces, along the wind")
+         if (allocated(error)) return
+      end associate
+      call finish_engine(e)
+   end subroutine test_diagnostics
+
+   ! ------------------------------------------------------------------
    ! restart
    ! ------------------------------------------------------------------
 
@@ -879,7 +1100,7 @@ contains
       type(config_t) :: ca, cb
       type(field_t), allocatable :: sa(:), sb(:)
       real(wp) :: t, tb
-      integer :: ierr
+      integer :: ierr, k, n
       logical :: ok
 
       call make_engine(ea, ca, nml_of(c), ok)
@@ -903,6 +1124,16 @@ contains
       if (allocated(error)) return
       call take_snapshot(eb, sb)
       call finish_engine(eb)
+      n = 0
+      do k = 1, size(sa)
+         if (index(sa(k)%tag, "ice_fast_") == 1) n = n + 1
+         if (sa(k)%tag == "ice_fast_hist" .and. n1 + n2 >= 144) then
+            call check(error, maxval(sa(k)%a) == 1.0_wp, "one day closed, and the stopped ice qualified")
+            if (allocated(error)) return
+         end if
+      end do
+      call check(error, n == 7, "the indicator's seven entries are in the comparison")
+      if (allocated(error)) return
       call compare(error, sa, sb, "after the restart")
    end subroutine restart_case
 
@@ -911,8 +1142,8 @@ contains
       type(case_t) :: c
       c%px = .true.
       call write_berg_patch(c, 8, 11, 6, 9, 0.5_wp)
-      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL
-      call restart_case(error, c, 5, 8)
+      c%fast = "enable = true"//NL//'berg_file = "'//F_BERG//'"'//NL//"indicator = true"//NL
+      call restart_case(error, c, 146, 6)
    end subroutine test_restart_mask
 
 end module test_ice_fast

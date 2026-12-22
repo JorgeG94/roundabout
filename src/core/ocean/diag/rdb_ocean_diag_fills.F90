@@ -49,6 +49,7 @@ module rdb_ocean_diag_fills
                                    WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS, WLD_HTOTAL, WLD_OMEGA_CAL, WLD_OMEGA_ARA, WLD_RADBIO, &
                                    WLD_DET_VMOVE, WLD_CACO3_VMOVE, WLD_PCO2, WLD_DIC_STF, WLD_O2_STF, WLD_DIC_CSURF, WLD_ZEUPHOT, &
                                    WLD_DET_SEDIMENT, WLD_DETFE_SEDIMENT, WLD_CACO3_SEDIMENT
+   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_TAUX, FD_TAUY, FD_PROD
    use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
                                       CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD, CD_DAIDTT, &
                                       CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
@@ -142,7 +143,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 117
+   integer, parameter :: N_CANONICAL_DIAGS = 123
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -172,7 +173,8 @@ module rdb_ocean_diag_fills
                                     "dic_stf", "o2_stf", "dic_csurf", "zeuphot", "det_sediment", &
                                     "detfe_sediment", "caco3_sediment", &
                                     "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", &
-                                    "caco3", "dic", "alk", "fe", "pchl"]
+                                    "caco3", "dic", "alk", "fe", "pchl", &
+                                    "fast_ind", "fast_prod", "fast_taux", "fast_tauy", "fast_hold", "fast_hi"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -1420,6 +1422,66 @@ contains
          call cice_fill(state, CD_EVAPS, buf)
       end select
    end subroutine fill_ice_evaps
+
+   subroutine fill_fast_ind(state_handle, buf)
+      !! `fast_ind`: 1 where the ice is landfast: slow and present on `indicator_days` of the last `indicator_window` days (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_IND, buf)
+      end select
+   end subroutine fill_fast_ind
+
+   subroutine fill_fast_hold(state_handle, buf)
+      !! `fast_hold`: 1 where the ice of a flagged cell is stopped (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_HOLD, buf)
+      end select
+   end subroutine fill_fast_hold
+
+   subroutine fill_fast_hi(state_handle, buf)
+      !! `fast_hi`: ice volume per cell area in stopped cells, 0 elsewhere (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_HI, buf)
+      end select
+   end subroutine fill_fast_hi
+
+   subroutine fill_fast_taux(state_handle, buf)
+      !! `fast_taux`: x force of the ice on the solid earth per cell area (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_TAUX, buf)
+      end select
+   end subroutine fill_fast_taux
+
+   subroutine fill_fast_tauy(state_handle, buf)
+      !! `fast_tauy`: y force of the ice on the solid earth per cell area (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_TAUY, buf)
+      end select
+   end subroutine fill_fast_tauy
+
+   subroutine fill_fast_prod(state_handle, buf)
+      !! `fast_prod`: ice growth of the last completed day where it was a polynya day (see `rdb_ocean_diag_ice_fast`).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fast_fill(state, FD_PROD, buf)
+      end select
+   end subroutine fill_fast_prod
 
    subroutine fill_ice_melts(state_handle, buf)
       !! CICE `melts`: top snow melt, snow thickness (cm/day), per cell area.  Registered only under
@@ -3332,6 +3394,25 @@ contains
                                         fill_ice_fswdn, 1, DIAG_OP_MEAN, &
                                         "incoming_shortwave_on_ice_cell_mean")
          end if
+         ! Landfast ice (`[ocean.ice_fast]`), each name registered only while the slot it reads is live.
+         if (state%icec%fast_ind%is_init) then
+            call register_one_canonical(state, specs, dcoord, dtout, "fast_ind", "1", &
+                                        fill_fast_ind, 1, DIAG_OP_MEAN, "landfast_ice_indicator")
+            call register_one_canonical(state, specs, dcoord, dtout, "fast_prod", "cm/day", &
+                                        fill_fast_prod, 1, DIAG_OP_MEAN, "polynya_ice_production_rate")
+         end if
+         if (state%icec%fast%is_init) then
+            call register_one_canonical(state, specs, dcoord, dtout, "fast_taux", "N m-2", &
+                                        fill_fast_taux, 1, DIAG_OP_MEAN, "x_force_of_ice_on_solid_earth_cell_mean")
+            call register_one_canonical(state, specs, dcoord, dtout, "fast_tauy", "N m-2", &
+                                        fill_fast_tauy, 1, DIAG_OP_MEAN, "y_force_of_ice_on_solid_earth_cell_mean")
+            if (state%icec%fast%hold) then
+               call register_one_canonical(state, specs, dcoord, dtout, "fast_hold", "1", &
+                                           fill_fast_hold, 1, DIAG_OP_MEAN, "fraction_of_time_ice_is_stopped")
+               call register_one_canonical(state, specs, dcoord, dtout, "fast_hi", "m", &
+                                           fill_fast_hi, 1, DIAG_OP_MEAN, "ice_volume_per_area_in_stopped_cells")
+            end if
+         end if
       end if
       if (state%surface_flux%fw_mass) then
          call register_one_canonical(state, specs, dcoord, dtout, "net_fw", "kg m-2 s-1", &
@@ -3546,6 +3627,12 @@ contains
       case ("dvidtd", "daidtt", "daidtd", "albsni", "fswabs_ai", "fswthru_ai", "flwup_ai", "fsens_ai", &
             "flat_ai", "fhocn_ai", "fresh_ai", "fsalt_ai", "evap_ai", "evapi_ai", "evaps_ai", "melts", "fswdn_ai")
          hint = "[ocean.ice] scheme = 'cice'"
+      case ("fast_ind", "fast_prod")
+         hint = "[ocean.ice_fast] indicator"
+      case ("fast_taux", "fast_tauy")
+         hint = "[ocean.ice_fast] enable"
+      case ("fast_hold", "fast_hi")
+         hint = "[ocean.ice_fast] enable"
       case ("atm_tas", "atm_huss", "atm_uas", "atm_vas", "atm_psl", &
             "atm_rlds", "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz")
          hint = "[ocean.atm_forcing] enable"
