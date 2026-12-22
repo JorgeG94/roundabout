@@ -933,7 +933,14 @@ What is on the model
    * - ``Q_heat``, ``Q_salt``
      - ``(nx, ny)``
      - yes
-     - Net surface heat flux (W/m²) and salt flux.
+     - Net surface heat flux (W/m²) and salt flux (g/m²/s, positive makes the
+       ocean saltier). Reading gives the total. Writing gives the external
+       part alone, held until the next write; the model adds its own shares
+       (sea ice, bulk fluxes, ice-shelf melt). With
+       ``SurfaceFluxComponents()`` (``[ocean.forcing] enable_components``)
+       write the whole field, since a partial write is refused. A model with
+       sea ice needs that switch to take an external flux, and so does a flux
+       that varies between two thermodynamic steps (``dt_therm_ratio`` > 1).
    * - ``wet_mask``
      - ``(nx, ny)``
      - no

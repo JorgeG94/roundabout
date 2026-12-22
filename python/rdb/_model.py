@@ -22,7 +22,7 @@ from pathlib import Path
 from . import _compose, _ffi
 from ._config import Config
 from ._errors import (AlreadyExistsError, NotInitialisedError,
-                       RdbReadOnlyError, RdbUnsupportedError, check)
+                       RdbUnsupportedError, check)
 from ._field import DiagnosticField, Field, Loc
 from ._toml_load import (config_from_toml_text, merge_explicit,
                           resolve_relative_file_paths)
@@ -109,9 +109,9 @@ _FIELDS_2D = {
     "tau_y": ("rdb_ocean_get_tau_y_ptr", (C, F), "N/m^2",
               "north-face surface stress the ocean consumes", None),
     "Q_heat": ("rdb_ocean_get_q_heat_ptr", (C, C), "W/m^2",
-               "net surface heat flux", "rdb_ocean_set_heat_flux"),
-    "Q_salt": ("rdb_ocean_get_q_salt_ptr", (C, C), "",
-               "net surface salt flux", "rdb_ocean_set_salt_flux"),
+               "net surface heat flux, total", "rdb_ocean_set_heat_flux"),
+    "Q_salt": ("rdb_ocean_get_q_salt_ptr", (C, C), "g/m^2/s",
+               "net surface salt flux, total", "rdb_ocean_set_salt_flux"),
     "wet_mask": ("rdb_ocean_get_wet_t_ptr", (C, C), "",
                  "wet mask at T points (1=wet, 0=land)", None),
 }
@@ -291,7 +291,6 @@ class Model:
         self._nx = self._ny = self._nz = self._nghost = None
         self._config = None
         self._composed = None
-        self._flux_components_enabled = False
 
     def _adopt_composed(self, composed, *, defer):
         """Record a `_compose.Composed` result WITHOUT creating the
@@ -300,7 +299,6 @@ class Model:
         `model.config`)."""
         self._config = composed.config
         self._composed = composed
-        self._flux_components_enabled = composed.flux_components_enabled
         self._uncreated = True
         self._auto_create_on_enter = not defer
 
@@ -372,16 +370,13 @@ class Model:
             needs_pending = composed.needs_pending
             bathymetry_stage = composed.bathymetry_stage
             periodic_x, periodic_y = composed.periodic_x, composed.periodic_y
-            flux_components_enabled = composed.flux_components_enabled
         else:
             needs_pending = False
             bathymetry_stage = None
             periodic_x = periodic_y = False
-            flux_components_enabled = False
 
         final = _compose.Composed(file_cfg, needs_pending, bathymetry_stage,
-                                   periodic_x, periodic_y,
-                                   flux_components_enabled)
+                                   periodic_x, periodic_y)
         self = cls.__new__(cls)
         self._bootstrap()
         self._adopt_composed(final, defer=defer)
@@ -784,6 +779,13 @@ class Model:
             "restart_interval before create().")
 
     # ---- fields -------------------------------------------------------
+    def _surface_flux_components(self):
+        """True when `[ocean.forcing] enable_components` is on."""
+        on = ctypes.c_int()
+        check(self._lib.rdb_ocean_get_flux_components(
+            self._handle, ctypes.byref(on)), "rdb_ocean_get_flux_components")
+        return on.value == 1
+
     def _get_field(self, name, getter_name, ndim, location, units,
                     long_name, setter_name):
         self._check_alive()
@@ -797,18 +799,7 @@ class Model:
         check(status, getter_name)
         full_shape = tuple(d.value for d in dims)
         setter = None
-        if name in ("Q_heat", "Q_salt") and self._flux_components_enabled:
-            def setter(handle, arr, *shape, _name=name):
-                raise RdbReadOnlyError(
-                    f"{_name!r} is DERIVED while "
-                    f"SurfaceFluxComponents() is enabled -- "
-                    f"ocean_surface_flux_assemble computes it every "
-                    f"thermo step from the component fluxes, so a "
-                    f"direct write would be silently overwritten at the "
-                    f"next thermo step (see the component-ownership notes in rdb_ocean_surface_flux.F90). "
-                    f"Set the component fluxes instead, or drop "
-                    f"SurfaceFluxComponents() from forcing=[...].")
-        elif setter_name is not None:
+        if setter_name is not None:
             fn = getattr(self._lib, setter_name)
 
             # The C ABI takes the PHYSICAL cell counts (nx_p, ny_p, nz_p) and
@@ -821,8 +812,24 @@ class Model:
                 return _fn(handle, arr, shape[0] - _dx, shape[1] - _dy,
                            *shape[2:])
 
+        # `Q_heat`/`Q_salt` read as the TOTAL but are written as the external
+        # flux alone. With the component set on the two differ (sea ice, bulk
+        # fluxes, ice-shelf melt), so a read-modify-write would count the
+        # model's own shares again.
+        whole_only = None
+        if name in ("Q_heat", "Q_salt"):
+            def whole_only():
+                if not self._surface_flux_components():
+                    return ""
+                return (
+                    f"{name}: write the whole field ({name}[...] = x). It "
+                    f"reads back as the total surface flux, but is written "
+                    f"as the external flux alone, so a partial write would "
+                    f"count the model's own shares twice.")
+
         return Field(self, name, ptr.value, full_shape, gen.value, location,
-                     units=units, long_name=long_name, setter=setter)
+                     units=units, long_name=long_name, setter=setter,
+                     whole_only=whole_only)
 
     def __getattr__(self, name):
         # Declarative field table -- __getattr__ only fires when the
@@ -856,6 +863,16 @@ class Model:
     # setup-time snapshots (sponge reference, pseudo-salt, land-face mask)
     # describing the OLD state: call rebaseline() once before step(), or
     # use the staged path (stage_h/u/v/tracer on Model.pending).
+    # Writing Q_heat (W/m^2) / Q_salt (g/m^2/s) gives the EXTERNAL flux, held
+    # until the next write; reading them gives the total, with the sea ice's
+    # and the model's other shares (see rdb_ocean_set_heat_flux in
+    # include/rdb_ocean.h). At dt_therm_ratio > 1 without the component set
+    # only the flux held at a thermodynamic step counts, for the whole
+    # interval; for a flux that varies inside one turn enable_components on.
+    # Q_heat and shortwave ([ocean.thermo] sw_pen_frac > 0): with sw_source
+    # "net_heat" (default) include it in what you write, and sw_pen_frac of the
+    # total net flux penetrates; with "q_sw" leave out the shortwave the model
+    # has itself, the only part that penetrates: yours heats the surface layer.
     writable_fields = frozenset({
         "h", "u", "v", "bathymetry", "Q_heat", "Q_salt",
         "temperature", "salinity",

@@ -115,3 +115,52 @@ def test_field_taken_after_step_reads_current_state(ocean_toml):
         u = m.u.copy()  # first Field touch happens after the steps
         umax = max(abs(v) for plane in u for col in plane for v in col)
         assert umax > 0.0
+
+
+def test_surface_flux_components_hold_an_external_flux(ocean_toml):
+    """With the component set on, `Q_heat[...] = x` once raised, since the
+    assembler overwrote it. It now sets the external component: it outlives
+    the assembly and warms the water. The field reads back as the total, so
+    a partial write (read-modify-write) is refused."""
+    cfg_text = ocean_toml + (
+        "[ocean.thermo]\nenable_thermodynamics = true\n"
+        "[ocean.forcing]\nenable_components = true\n")
+    with rdb.Model(cfg_text) as m:
+        nx, ny = m.Q_heat.shape
+        top = m.temperature.shape[2] - 1
+        t0 = m.temperature[0, 0, top]
+        m.Q_heat[...] = [[80.0] * ny for _ in range(nx)]
+        m.step(3)
+        assert m.Q_heat[0, 0] == 80.0
+        assert m.temperature[0, 0, top] > t0
+        try:
+            m.Q_heat[0, 0] = 5.0
+            assert False, "expected RdbUnsupportedError"
+        except rdb.RdbUnsupportedError:
+            pass
+        assert m.Q_heat[0, 0] == 80.0
+
+
+def test_surface_flux_needs_no_toml_parser(ocean_toml, monkeypatch):
+    """Reading `Q_heat`/`Q_salt` and writing them, whole or in part, never
+    parses the config text (`tomllib` needs Python 3.11)."""
+    def no_parser(text):
+        raise ImportError("no TOML parser")
+
+    monkeypatch.setattr("rdb._model.config_from_toml_text", no_parser)
+    with rdb.Model(ocean_toml) as m:
+        assert m.Q_heat[0, 0] == 0.0
+        assert m.Q_salt.units == "g/m^2/s"
+        nx, ny = m.Q_salt.shape
+        m.Q_salt[...] = [[0.5] * ny for _ in range(nx)]
+        assert m.Q_salt[0, 0] == 0.5
+        m.Q_heat[0, 0] = 5.0
+        assert m.Q_heat[0, 0] == 5.0
+
+
+def test_surface_flux_partial_write_without_components(ocean_toml):
+    """Component set off, no ice: `Q_heat` is what was written, so partial
+    writes stay allowed."""
+    with rdb.Model(ocean_toml) as m:
+        m.Q_heat[0, 0] = 5.0
+        assert m.Q_heat[0, 0] == 5.0

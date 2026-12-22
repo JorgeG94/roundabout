@@ -285,6 +285,9 @@ int rdb_ocean_get_time(rdb_ocean_handle handle, double *t_out);
 /* Outer-step counter. */
 int rdb_ocean_get_step_count(rdb_ocean_handle handle, int *step_out);
 
+/* 1 when [ocean.forcing] enable_components is on, else 0. */
+int rdb_ocean_get_flux_components(rdb_ocean_handle handle, int *on_out);
+
 /* Physical (ghost-excluded) grid shape + ghost width. */
 int rdb_ocean_get_grid_info(rdb_ocean_handle handle, int *nx, int *ny,
                                int *nz, int *nghost);
@@ -371,10 +374,13 @@ int rdb_ocean_get_tau_x_ptr(rdb_ocean_handle handle, void **ptr,
  * ny_total+1). See rdb_ocean_get_tau_x_ptr. */
 int rdb_ocean_get_tau_y_ptr(rdb_ocean_handle handle, void **ptr,
                                int *nx, int *ny, int *gen);
-/* Net surface heat flux (W/m^2): (nx_total, ny_total). */
+/* Net surface heat flux (W/m^2): (nx_total, ny_total). The TOTAL the ocean
+ * takes, the sea ice's and every other share included, not just what
+ * rdb_ocean_set_heat_flux was given. */
 int rdb_ocean_get_q_heat_ptr(rdb_ocean_handle handle, void **ptr,
                                 int *nx, int *ny, int *gen);
-/* Net surface salt flux: (nx_total, ny_total). */
+/* Net surface salt flux (g/m^2/s): (nx_total, ny_total). The TOTAL, see
+ * rdb_ocean_get_q_heat_ptr. */
 int rdb_ocean_get_q_salt_ptr(rdb_ocean_handle handle, void **ptr,
                                 int *nx, int *ny, int *gen);
 /* Vertical viscosity (m^2/s): (nx_total, ny_total, nz_ml+1), interfaces. */
@@ -446,10 +452,42 @@ int rdb_ocean_set_bathymetry(rdb_ocean_handle handle,
  * other one holds, unless the sea ice moves. */
 int rdb_ocean_set_wind(rdb_ocean_handle handle, const double *taux_data,
                           const double *tauy_data, int nx_p, int ny_p);
-/* Overwrite net surface heat flux (nx_p, ny_p). */
+/* Set the EXTERNAL net surface heat flux (nx_p, ny_p): W/m^2 of cell area,
+ * positive into the ocean. It holds until the next call and replaces
+ * [ocean.thermo] q_heat from then on; give it before the first step to
+ * replace that from the start. This API cannot resume a run from a restart
+ * file. The model adds its own shares once: sea ice, bulk fluxes,
+ * ice-shelf melt. Do not pass a total read back from the model, and under
+ * sea ice weight the flux by the open-water fraction yourself. Cells under
+ * an ice shelf take none of it, but with [ocean.forcing] enable_components
+ * a configured q_heat still heats them in the first step.
+ * Shortwave, when [ocean.thermo] sw_pen_frac > 0: with sw_source = "net_heat"
+ * (default) INCLUDE it; the fraction sw_pen_frac of the total net flux is
+ * then spread in depth, cooling too. With sw_source = "q_sw" LEAVE OUT the
+ * shortwave the model has itself (bulk fluxes, through sea ice): only that
+ * part penetrates, and all of the flux given here heats the surface layer.
+ * sw_scheme = "manizza05" acts as sw_pen_frac = 1.
+ * When it acts: at [ocean.vmix] dt_therm_ratio = 1 from the next step. At a
+ * ratio N > 1 the ocean takes heat every N steps, for N steps at once:
+ *  - enable_components = true: the flux is averaged over the N steps before,
+ *    so each value is spent once, up to N steps late, whenever it changes.
+ *    What the last N steps gave is still unspent when the run ends. If the
+ *    first call comes after the first step, a configured q_heat is spent for
+ *    up to N steps more than it was held.
+ *  - enable_components = false: the flux held at that step counts for all N
+ *    steps; one replaced before it is never used. Set enable_components =
+ *    true for a flux that varies inside an interval.
+ * RDB_OCEAN_ERR_SETUP, with nothing changed: a NaN or an infinity (land cells
+ * count too), or a flux that would be lost ([ocean.thermo]
+ * enable_thermodynamics = false, sea ice without enable_components, an
+ * [ocean.dataovr] heat_file). A flux that is zero everywhere is accepted in
+ * those runs and changes nothing; with sea ice or a file it is refused if a
+ * q_heat is configured, which it would have to replace. */
 int rdb_ocean_set_heat_flux(rdb_ocean_handle handle,
                                const double *q_data, int nx_p, int ny_p);
-/* Overwrite net surface salt flux (nx_p, ny_p). */
+/* Set the EXTERNAL net surface salt flux (nx_p, ny_p): g/m^2/s, that is
+ * salinity units times kg/m^2/s (dS/dt = Q/(rho0*h)), positive makes the
+ * ocean saltier. Same rules as rdb_ocean_set_heat_flux (q_salt, salt_file). */
 int rdb_ocean_set_salt_flux(rdb_ocean_handle handle,
                                const double *q_data, int nx_p, int ny_p);
 /* Set the tracer named `name` (concentration, its own units — degC/PSU/

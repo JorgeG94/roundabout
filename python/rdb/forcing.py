@@ -174,11 +174,19 @@ class SurfaceFluxComponents:
     """``SurfaceFluxComponents()`` -> `[ocean.forcing]
     enable_components`.
 
-    Turning this on makes `Q_heat`/`Q_salt` DERIVED: a direct
-    `model.Q_heat[:] = ...` write would be overwritten at the next
-    thermo step. `Model` records this knob and the `Q_heat`/`Q_salt`
-    setters then refuse with that reason, rather than writing into the
-    void.
+    Turning this on makes `Q_heat`/`Q_salt` DERIVED: the sum of every
+    component, sea ice included. `model.Q_heat[:] = x` then sets the
+    external component, held until the next write, and reading the field
+    gives the sum. Partial writes are refused, since they would read the
+    sum and write it back as the external flux. Needed to give a heat or
+    salt flux to a model with sea ice, and to give one that varies inside a
+    thermodynamic interval (`dt_therm_ratio` > 1): with this on the flux is
+    averaged over the interval and spent in the next one; without it only
+    the flux held at the thermodynamic step counts, for the whole interval.
+
+    Shortwave: with ``sw_source = "net_heat"`` (default) include it in what
+    you write to `Q_heat`; with ``"q_sw"`` leave out the model's own (bulk
+    fluxes, through sea ice), and yours is absorbed in the surface layer.
     """
 
     def apply(self, config):

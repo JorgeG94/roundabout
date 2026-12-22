@@ -3,20 +3,20 @@
 !! EPBL also read these fields for buoyancy forcing.
 !!
 !! With `[ocean.forcing] enable_components`, the assembler alone writes `Q_heat`, `Q_salt` and the
-!! derived mass-enthalpy fields. Fillers own their components, update device data before assembly,
-!! set the matching `has_*` flags and give enthalpy for mass inputs. Runoff enters at the layer
-!! temperature in mass mode and is refused in freshwater `"none"`. Time-varying input components
-!! belong in the restart registry; assembled outputs do not, except the mass-mode snapshots below.
-!! The engine refreshes assembled flux and `sw_net` ghosts after formation.
+!! derived mass-enthalpy fields; only the C API setters below also add their change where the next step
+!! must spend it. Fillers own their components, update device data before assembly, set the matching
+!! `has_*` flags and give enthalpy for mass inputs. Runoff enters at the layer temperature in mass mode
+!! and is refused in freshwater `"none"`. Restart state: the assembled flux, the interval sums and, of the
+!! components, `heat_cavity`, `salt_cavity` and (CICE) `sw_ice`. The engine refreshes the assembled
+!! flux and `sw_net` ghosts after formation.
 !!
 !! The assembler masks atmospheric and sea-ice contributions by ice-shelf cover, never the cavity's
 !! heat and salt. Shortwave penetration and restoring apply their own cover mask.
 !!
-!! Component ownership is exclusive: data-override or bulk forcing supplies atmospheric and
-!! freshwater inputs; the ice coupler supplies ice fluxes; the cavity supplies `heat_cavity` and
-!! `salt_cavity`; the virtual freshwater step supplies `salt_fw`. Frozen precipitation and runoff
-!! carry their fusion heat in `q_fus`/`q_fus_rof`. No filler writes an assembler-owned sum (see
-!! `ocean_surface_flux_t` and `ocean_surface_flux_assemble`).
+!! Component ownership is exclusive. Data override or bulk forcing: atmosphere and fresh water. Data
+!! override or `rdb_ocean_set_heat_flux` / `_set_salt_flux`, never both: `heat_added`, `salt_flux`. Ice
+!! coupler: `heat_ice`, `salt_ice`, `sw_ice`. Cavity: `heat_cavity`, `salt_cavity`. Virtual freshwater
+!! step: `salt_fw`. Frozen precipitation and runoff carry their fusion heat in `q_fus`/`q_fus_rof`.
 !!
 !! Under freshwater `"mass"`, assembled `fw_net` and `Q_salt_tracer` are restartable, seam-exchanged
 !! snapshots for the real-volume and tracer steps. `Q_salt` keeps the virtual term for KPP/EPBL;
@@ -44,7 +44,7 @@ module rdb_ocean_surface_flux
    public :: ocean_surface_flux_apply_sw_penetration
    public :: ocean_surface_flux_refresh_sw_net
    public :: ocean_surface_flux_accumulate, ocean_surface_flux_apply_interval_mean
-   public :: ocean_surface_flux_clear_accum
+   public :: ocean_surface_flux_clear_accum, ocean_surface_flux_complete_interval
    public :: SF_NACC
    public :: ocean_surface_restore_apply_tracers
    public :: ocean_surface_flux_assemble
@@ -70,6 +70,8 @@ module rdb_ocean_surface_flux
       !! accumulator (`sf%accum`), in this slot order: `q_sw, q_lw, q_lat, q_sens, q_fus, q_fus_rof,
       !! heat_added, evap, lprec, fprec, lrunoff, frunoff, salt_flux, heat_content_lprec,
       !! heat_content_fprec`.
+   integer, parameter :: SF_ACC_HEAT_ADDED = 7, SF_ACC_SALT_FLUX = 13
+      !! Slots of `heat_added` and `salt_flux` in `sf%accum`.
    real(wp), parameter, public :: SW_VIS_FRAC = 0.42_wp
 
    ! Seconds per day — converts the MOM6 `FLUXCONST` piston velocity
@@ -335,9 +337,9 @@ module rdb_ocean_surface_flux
       real(wp), allocatable :: heat_added(:, :)
          !! Restoring / flux-adjustment / "other" net heat term not
          !! decomposed into the radiative/turbulent bands above (W/m^2,
-         !! either sign; MOM6 `heat_added`).  The v1 ice coupler's
-         !! `heat_flux_diag` lands here; it is already a net W/m^2,
-         !! not further decomposable.
+         !! either sign; MOM6 `heat_added`).  Written by the
+         !! `[ocean.dataovr] heat` reader or by `rdb_ocean_set_heat_flux`,
+         !! never both.  The sea ice's heat goes into `heat_ice`.
       real(wp), allocatable :: sw_net(:, :)
          !! **Total shortwave the `sw_source="q_sw"` consumers read**
          !! (W/m^2, >= 0): `q_sw + sw_ice`, the open-water share plus the
@@ -376,9 +378,8 @@ module rdb_ocean_surface_flux
          !! `[ocean.cavity_melt]`). OWNED by `rdb_ocean_cavity_flux`: `heat_cavity = -q_ocean`,
          !! where `q_ocean = rho_w*c_w*gamma_t*(T_w - T_b) > 0` is the turbulent flux OCEAN ->
          !! INTERFACE, so warm water under a shelf COOLS the column top. A SEPARATE field from
-         !! `heat_added`: the sea-ice coupler full-overwrites `heat_added`, and two writers on one
-         !! slot clobber silently (the CICE-port sea ice runs beside a cavity). Zero unless a cavity
-         !! melt step ran.
+         !! `heat_added`, which the data-override reader and `rdb_ocean_set_heat_flux` overwrite:
+         !! two writers on one slot clobber silently. Zero unless a cavity melt step ran.
 
       real(wp), allocatable :: evap(:, :)
          !! Evaporative mass flux (kg/m^2/s, **<= 0** — MOM6 convention,
@@ -431,8 +432,9 @@ module rdb_ocean_surface_flux
 
       real(wp), allocatable :: salt_flux(:, :)
          !! Net surface salt-flux COMPONENT (g salt/m^2/s, **positive
-         !! salinifies**) — a filler writes this (e.g. the ice brine
-         !! coupler); the assembler adds `Q_salt_const` to produce
+         !! salinifies**), written by the `[ocean.dataovr] salt` reader or by
+         !! `rdb_ocean_set_salt_flux`, never both (the sea ice's salt goes into
+         !! `salt_ice`); the assembler adds `Q_salt_const` to produce
          !! `Q_salt`.  Virtual in v1 (no column-mass change).
       real(wp), allocatable :: salt_cavity(:, :)
          !! **Ice-shelf cavity basal-melt salt component**, same units and sign as `salt_flux`
@@ -2023,6 +2025,34 @@ contains
       sf%accum_n = sf%accum_n + 1.0_wp
    end subroutine ocean_surface_flux_accumulate
 
+   subroutine ocean_surface_flux_complete_interval(grid, sf, n_steps, heat, salt)
+      !! For a flux that must be spent exactly once: `heat_added` (`heat`) and `salt_flux` (`salt`) when
+      !! an API caller gives them.  An interval with fewer than `n_steps` samples (the first one under
+      !! `diabatic_first = false`) is spent over `n_steps` all the same, so its mean would count too
+      !! much.  Scale the sums to `accum_n/n_steps`; each missing sample enters as minus the configured
+      !! constant, which the assembler adds and the caller's flux replaces.  The other slots keep their
+      !! plain mean.  Call after `ocean_surface_flux_accumulate`, before the assembling finalize.
+      !! No-op for a full interval.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_surface_flux_t), intent(inout) :: sf
+      integer, intent(in) :: n_steps
+      logical, intent(in) :: heat, salt
+      real(wp) :: missing, scale_f
+
+      if (.not. sf%accum_on) return
+      missing = real(n_steps, wp) - sf%accum_n
+      if (sf%accum_n < 0.5_wp .or. missing < 0.5_wp) return
+      scale_f = sf%accum_n/real(n_steps, wp)
+      if (heat) then
+         call ocean_surfflux_accum_complete_impl(sf%accum, SF_ACC_HEAT_ADDED, -missing*sf%Q_heat_const, &
+                                                 scale_f, grid%nx_total, grid%ny_total, grid%nghost)
+      end if
+      if (salt) then
+         call ocean_surfflux_accum_complete_impl(sf%accum, SF_ACC_SALT_FLUX, -missing*sf%Q_salt_const, &
+                                                 scale_f, grid%nx_total, grid%ny_total, grid%nghost)
+      end if
+   end subroutine ocean_surface_flux_complete_interval
+
    subroutine ocean_surface_flux_apply_interval_mean(sf)
       !! Replace the accumulated components by their means over the dynamic steps summed since the
       !! last assembly (`sum / accum_n`).  Call at the assembling finalize, before
@@ -2078,6 +2108,19 @@ contains
          acc(i, j, 15) = acc(i, j, 15) + hc_fprec(i, j)
       end do
    end subroutine ocean_surfflux_accum_add_impl
+
+   pure subroutine ocean_surfflux_accum_complete_impl(acc, slot, add, scale_f, nx, ny, ng)
+      !! `acc = (acc + add)*scale_f` on the physical cells of accumulator slot `slot`.
+      integer, intent(in) :: nx, ny, ng
+      real(wp), intent(inout) :: acc(nx, ny, SF_NACC)
+      integer, intent(in), value :: slot
+      real(wp), intent(in), value :: add, scale_f
+      integer :: i, j
+
+      do concurrent(j=ng + 1:ny - ng, i=ng + 1:nx - ng)
+         acc(i, j, slot) = (acc(i, j, slot) + add)*scale_f
+      end do
+   end subroutine ocean_surfflux_accum_complete_impl
 
    pure subroutine ocean_surfflux_accum_mean_impl(acc, q_sw, q_lw, q_lat, q_sens, q_fus, q_fus_rof, &
                                                   heat_added, evap, lprec, fprec, lrunoff, frunoff, &

@@ -191,7 +191,7 @@ contains
    end subroutine ice_adapt_heat_impl
 
    pure subroutine ice_adapt_set_impl(nx, ny, is, ie, js, je, src, dst)
-      !! `dst = src` over the owned cells: `heat_added <- fhocn`, `q_sw <- fswthru`,
+      !! `dst = src` over the owned cells: `heat_ice <- fhocn`, `sw_ice <- fswthru`,
       !! the mass flux `<- fresh`.  Signs unchanged (ice sign = ocean sign).
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: src(nx, ny)

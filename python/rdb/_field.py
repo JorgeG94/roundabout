@@ -55,10 +55,11 @@ class Field:
 
     __slots__ = ("_model", "_name", "_ptr", "_full_shape", "_gen",
                  "location", "units", "long_name", "_ghost", "_setter",
-                 "_interior", "_epoch")
+                 "_interior", "_epoch", "_whole_only")
 
     def __init__(self, model, name, ptr, full_shape, generation, location,
-                 units="", long_name="", setter=None, interior=True):
+                 units="", long_name="", setter=None, interior=True,
+                 whole_only=None):
         self._model = model
         self._name = name
         self._ptr = ptr
@@ -71,6 +72,9 @@ class Field:
         self._ghost = model.nghost
         self._setter = setter
         self._interior = interior
+        # Callable or None: called on a partial write (read-modify-write) only,
+        # it returns the reason to refuse it, or "" to allow it.
+        self._whole_only = whole_only
 
     # ---- lifetime -----------------------------------------------------
     def _alive(self):
@@ -256,6 +260,9 @@ class Field:
         if full:
             arr = _ffi.as_double_buffer(value, shape)
         else:
+            refusal = self._whole_only() if self._whole_only else ""
+            if refusal:
+                raise RdbUnsupportedError(refusal)
             nested = self.copy()
             _assign_into(nested, idx, value)
             arr = _ffi.as_double_buffer(nested, shape)

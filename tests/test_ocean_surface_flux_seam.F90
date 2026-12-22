@@ -7,8 +7,8 @@
 !!
 !! Cases: KPP; EPBL; KPP and EPBL with `sw_source = 'q_sw'` (EPBL also with `epbl_sw_ctke`,
 !! whose TKE ledger reads `sw_net`); KPP with a data-override SALT file (non-zero `Q_salt`);
-!! and a components-OFF data-override HEAT file. Plus `api_setters`: `rdb_ocean_set_heat_flux`,
-!! `set_salt_flux` and `set_wind` write physical cells only and must leave valid ghosts.
+!! and a components-OFF data-override HEAT file. Plus `api_setters` (the heat, salt and wind setters
+!! must leave valid ghosts) and `api_setters_cavity[_off]` (a shelf keeps the flux off its cells).
 !!
 !! Two gates per case:
 !!   * `ghost_flux_is_the_wrapped_interior`: after the steps, the west ghost columns of `Q_heat`
@@ -89,7 +89,9 @@ contains
                   new_unittest("seam_flux_ghost_dataovr_heat", test_ghost_dataovr_heat), &
                   new_unittest("seam_flux_shift_invariant_dataovr_heat", test_shift_dataovr_heat), &
                   new_unittest("seam_flux_api_setters", test_api_setters), &
-                  new_unittest("seam_flux_ghost_cavity_periodic", test_ghost_cavity) &
+                  new_unittest("seam_flux_ghost_cavity_periodic", test_ghost_cavity), &
+                  new_unittest("seam_flux_api_setters_cavity", test_api_setters_cavity), &
+                  new_unittest("seam_flux_api_setters_cavity_off", test_api_setters_cavity_off) &
                   ]
    end subroutine collect_ocean_surface_flux_seam_tests
 
@@ -572,14 +574,31 @@ contains
       status = rdb_ocean_destroy(handle)
    end subroutine test_api_setters
 
-   function cavity_nml() result(nml)
+   function cavity_nml(geometry_only) result(nml)
       !! The decomposition harness's `cavity_periodic` (under `ssp_rk2`, where the
       !! unexchanged ghost lags the owner by ~8e-2 W/m2; ~1e-7 under pred_corr): a 26 x 18, 20 km sigma
       !! basin, re-entrant in x, under a sloping ice-shelf draft with virtual
       !! melt, KPP live under the ice.  The shelf box sits against the wrap, so
       !! the cavity bands (`heat_cavity`/`salt_cavity`, written on physical
       !! cells only) differ across the seam unless the assembled flux is exchanged.
-      character(len=:), allocatable :: nml
+      !! `geometry_only`: the shelf without melt, component set off.
+      logical, intent(in), optional :: geometry_only
+      character(len=:), allocatable :: nml, melt
+
+      melt = "[ocean.forcing]"//NL// &
+             "enable_components = true"//NL// &
+             "[ocean.cavity_melt]"//NL// &
+             "enable = true"//NL// &
+             'exchange_law = "const_gamma"'//NL// &
+             "gamma_t = 2.2e-2"//NL// &
+             "gamma_s = -1.0"//NL// &
+             "cdrag_top = 2.5e-3"//NL// &
+             'ice_conduction = "insulating"'//NL// &
+             "s_ice = 0.0"//NL// &
+             "far_field_depth = 10.0"//NL
+      if (present(geometry_only)) then
+         if (geometry_only) melt = "[ocean.forcing]"//NL//"enable_components = false"//NL
+      end if
       nml = "[sim]"//NL// &
             'sim_type = "ocean"'//NL// &
             "[time]"//NL// &
@@ -626,17 +645,7 @@ contains
             "draft_x1 = 380000.0"//NL// &
             "draft_y1 = 260000.0"//NL// &
             "h_min_cavity = 100.0"//NL// &
-            "[ocean.forcing]"//NL// &
-            "enable_components = true"//NL// &
-            "[ocean.cavity_melt]"//NL// &
-            "enable = true"//NL// &
-            'exchange_law = "const_gamma"'//NL// &
-            "gamma_t = 2.2e-2"//NL// &
-            "gamma_s = -1.0"//NL// &
-            "cdrag_top = 2.5e-3"//NL// &
-            'ice_conduction = "insulating"'//NL// &
-            "s_ice = 0.0"//NL// &
-            "far_field_depth = 10.0"//NL// &
+            melt// &
             "[ocean.tdrag]"//NL// &
             "enable = true"//NL// &
             'form = "quadratic"'//NL// &
@@ -722,6 +731,193 @@ contains
                  "cavity: the ghost Q_salt is not the wrapped interior (or the melt salt is zero)")
       status = rdb_ocean_destroy(handle)
    end subroutine test_ghost_cavity
+
+   subroutine test_api_setters_cavity(error)
+      !! Ice-shelf cavity: `rdb_ocean_set_heat_flux` / `_set_salt_flux` add the flux to `Q_heat` / `Q_salt`
+      !! on the open cells, leave the covered cells (their melt flux) alone, right after the call and after
+      !! the next assembly, and leave valid periodic ghosts.  No flux was configured, so an open cell's
+      !! net flux is the caller's.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: NXC = 26, NYC = 18
+      type(c_ptr) :: handle
+      type(ocean_handle_t), pointer :: h
+      integer(c_int) :: status, nx_p, ny_p, nz_p, ng
+      character(len=:), allocatable :: nml
+      real(c_double) :: q(NXC, NYC), s(NXC, NYC)
+      real(wp), allocatable :: melt_q(:, :), melt_s(:, :)
+      integer :: i, j, pass
+
+      nml = cavity_nml()
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      call check(error, status == OCEAN_STATUS_OK, "cavity setter: the config must build")
+      if (allocated(error)) return
+      status = rdb_ocean_get_grid_info(handle, nx_p, ny_p, nz_p, ng)
+      call check(error, handle_check(handle, h) == HANDLE_OK, "cavity setter: handle")
+      if (allocated(error)) return
+      status = rdb_ocean_step(handle, 3_c_int)
+      status = rdb_ocean_refresh_host(handle)
+      melt_q = h%state%surface_flux%Q_heat
+      melt_s = h%state%surface_flux%Q_salt
+      do j = 1, NYC
+         do i = 1, NXC
+            q(i, j) = 50.0_wp + real(i, wp) - 0.5_wp*real(j, wp)
+            s(i, j) = 1.0e-3_wp*q(i, j)
+         end do
+      end do
+      status = rdb_ocean_set_heat_flux(handle, q, int(NXC, c_int), int(NYC, c_int))
+      call check(error, status == OCEAN_STATUS_OK, "cavity setter: set_heat_flux")
+      if (allocated(error)) return
+      status = rdb_ocean_set_salt_flux(handle, s, int(NXC, c_int), int(NYC, c_int))
+      call check(error, status == OCEAN_STATUS_OK, "cavity setter: set_salt_flux")
+      if (allocated(error)) return
+      do pass = 1, 2
+         if (pass == 2) then
+            status = rdb_ocean_step(handle, 1_c_int)
+            status = rdb_ocean_refresh_host(handle)
+            !$acc update self(h%state%surface_flux%heat_cavity, h%state%surface_flux%salt_cavity)
+            melt_q = h%state%surface_flux%heat_cavity
+            melt_s = h%state%surface_flux%salt_cavity
+         end if
+         call check_shelf_flux(error, "heat", h, h%state%surface_flux%Q_heat, melt_q, q)
+         if (allocated(error)) return
+         call check_shelf_flux(error, "salt", h, h%state%surface_flux%Q_salt, melt_s, s)
+         if (allocated(error)) return
+      end do
+      status = rdb_ocean_destroy(handle)
+   end subroutine test_api_setters_cavity
+
+   subroutine check_shelf_flux(error, what, h, q_net, melt, given)
+      !! Net flux of the cavity basin: `given` on the open cells, `melt` on the covered ones, and ghosts
+      !! that are the wrapped interior.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: what
+      type(ocean_handle_t), pointer, intent(in) :: h
+      real(wp), intent(in) :: q_net(:, :), melt(:, :)
+      real(c_double), intent(in) :: given(:, :)
+      real(wp) :: open_err, shelf_err, ghost_err, tol
+      integer :: i, j, g, ii, jj, ng, nxc, n_open, n_shelf
+
+      ng = h%grid%nghost
+      nxc = size(given, 1)
+      open_err = 0.0_wp
+      shelf_err = 0.0_wp
+      ghost_err = 0.0_wp
+      n_open = 0
+      n_shelf = 0
+      tol = 1.0e-12_wp*maxval(abs(given))
+      associate (wet => h%state%multilayer%wet_mask, cover => h%state%metrics%cover_frac)
+         do j = 1, size(given, 2)
+            jj = ng + j
+            do i = 1, nxc
+               ii = ng + i
+               if (wet(ii, jj) < 0.5_wp) cycle
+               if (cover(ii, jj) > 0.5_wp) then
+                  n_shelf = n_shelf + 1
+                  shelf_err = max(shelf_err, abs(q_net(ii, jj) - melt(ii, jj)))
+               else
+                  n_open = n_open + 1
+                  open_err = max(open_err, abs(q_net(ii, jj) - given(i, j)))
+               end if
+            end do
+            do g = 1, ng
+               ghost_err = max(ghost_err, abs(q_net(g, jj) - q_net(g + nxc, jj)))
+            end do
+         end do
+      end associate
+      call check(error, n_open > 0 .and. n_shelf > 0, "cavity setter: both kinds of cell exist")
+      if (allocated(error)) return
+      call check(error, open_err <= tol, "cavity setter, "//what//": open cells take the caller's flux")
+      if (allocated(error)) return
+      call check(error, shelf_err <= tol, "cavity setter, "//what//": covered cells keep the melt flux alone")
+      if (allocated(error)) return
+      call check(error, ghost_err == 0.0_wp, "cavity setter, "//what//": the ghosts are the wrapped interior")
+   end subroutine check_shelf_flux
+
+   subroutine shelf_run(error, where_to, tt, ss, cover, wet, qh, qs)
+      !! Four steps of the geometry-only cavity, component set off.  Heat and salt flux given before the
+      !! first step: none (`where_to` = 0), on the covered cells alone (1), or on every cell (2).
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: where_to
+      real(wp), allocatable, intent(out) :: tt(:, :, :), ss(:, :, :), cover(:, :), wet(:, :), qh(:, :), qs(:, :)
+      integer, parameter :: NXC = 26, NYC = 18
+      type(c_ptr) :: handle
+      type(ocean_handle_t), pointer :: h
+      integer(c_int) :: status
+      character(len=:), allocatable :: nml
+      real(c_double) :: q(NXC, NYC)
+      integer :: ng
+
+      nml = cavity_nml(geometry_only=.true.)
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      call check(error, status == OCEAN_STATUS_OK, "cavity, components off: the config must build")
+      if (allocated(error)) return
+      call check(error, handle_check(handle, h) == HANDLE_OK, "cavity, components off: handle")
+      if (allocated(error)) return
+      ng = h%grid%nghost
+      cover = h%state%metrics%cover_frac(ng + 1:ng + NXC, ng + 1:ng + NYC)
+      wet = h%state%multilayer%wet_mask(ng + 1:ng + NXC, ng + 1:ng + NYC)
+      if (where_to > 0) then
+         q = 200.0_c_double
+         if (where_to == 1) q = 200.0_c_double*cover
+         status = rdb_ocean_set_heat_flux(handle, q, int(NXC, c_int), int(NYC, c_int))
+         call check(error, status == OCEAN_STATUS_OK, "cavity, components off: set_heat_flux")
+         if (allocated(error)) return
+         status = rdb_ocean_set_salt_flux(handle, 1.0e-3_wp*q, int(NXC, c_int), int(NYC, c_int))
+         call check(error, status == OCEAN_STATUS_OK, "cavity, components off: set_salt_flux")
+         if (allocated(error)) return
+      end if
+      status = rdb_ocean_step(handle, 4_c_int)
+      call check(error, status == OCEAN_STATUS_OK, "cavity, components off: step")
+      if (allocated(error)) return
+      status = rdb_ocean_refresh_host(handle)
+      associate (ms => h%state%multilayer)
+         tt = ms%tracers(ms%idx_temperature)%c(ng + 1:ng + NXC, ng + 1:ng + NYC, :)
+         ss = ms%tracers(ms%idx_salinity)%c(ng + 1:ng + NXC, ng + 1:ng + NYC, :)
+      end associate
+      qh = h%state%surface_flux%Q_heat(ng + 1:ng + NXC, ng + 1:ng + NYC)
+      qs = h%state%surface_flux%Q_salt(ng + 1:ng + NXC, ng + 1:ng + NYC)
+      status = rdb_ocean_destroy(handle)
+   end subroutine shelf_run
+
+   subroutine test_api_setters_cavity_off(error)
+      !! Geometry-only cavity, component set off, where only the setters can mask the shelf.  A flux given
+      !! on covered cells alone changes no bit of T or S anywhere; one given everywhere is zero under the
+      !! shelf, whole on the open cells, and does change T and S there.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), allocatable :: t0(:, :, :), s0(:, :, :), tt(:, :, :), ss(:, :, :)
+      real(wp), allocatable :: cover(:, :), wet(:, :), qh(:, :), qs(:, :)
+      logical, allocatable :: shelf(:, :), open_sea(:, :)
+      integer :: k
+
+      call shelf_run(error, 0, t0, s0, cover, wet, qh, qs)
+      if (allocated(error)) return
+      shelf = cover > 0.5_wp .and. wet > 0.5_wp
+      open_sea = cover < 0.5_wp .and. wet > 0.5_wp
+      call check(error, any(shelf) .and. any(open_sea), "cavity, components off: both kinds of cell exist")
+      if (allocated(error)) return
+
+      call shelf_run(error, 1, tt, ss, cover, wet, qh, qs)
+      if (allocated(error)) return
+      call check(error, all(tt == t0), "cavity, components off: heat given on the shelf leaves T alone")
+      if (allocated(error)) return
+      call check(error, all(ss == s0), "cavity, components off: salt given on the shelf leaves S alone")
+      if (allocated(error)) return
+
+      call shelf_run(error, 2, tt, ss, cover, wet, qh, qs)
+      if (allocated(error)) return
+      call check(error, all(qh == merge(0.0_wp, 200.0_wp, cover > 0.5_wp)), &
+                 "cavity, components off: Q_heat is the given flux, zero under the shelf")
+      if (allocated(error)) return
+      call check(error, maxval(abs(qs), mask=shelf) == 0.0_wp .and. minval(qs, mask=open_sea) > 0.1_wp, &
+                 "cavity, components off: Q_salt is the given flux, zero under the shelf")
+      if (allocated(error)) return
+      k = size(tt, 3)
+      call check(error, any(tt(:, :, k) /= t0(:, :, k) .and. open_sea) .and. &
+                 any(ss(:, :, k) /= s0(:, :, k) .and. open_sea), &
+                 "cavity, components off: the open cells take the flux")
+   end subroutine test_api_setters_cavity_off
 
    subroutine write_flux_files()
       !! The atmosphere plus the data-override heat / salt files (wavenumber 2

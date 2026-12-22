@@ -42,16 +42,15 @@ class Composed:
     pending/stage/finalize."""
 
     __slots__ = ("config", "needs_pending", "bathymetry_stage",
-                 "periodic_x", "periodic_y", "flux_components_enabled")
+                 "periodic_x", "periodic_y")
 
     def __init__(self, config, needs_pending, bathymetry_stage,
-                 periodic_x, periodic_y, flux_components_enabled):
+                 periodic_x, periodic_y):
         self.config = config
         self.needs_pending = needs_pending
         self.bathymetry_stage = bathymetry_stage
         self.periodic_x = periodic_x
         self.periodic_y = periodic_y
-        self.flux_components_enabled = flux_components_enabled
 
 
 def _compose_closures(closures, config, grid):
@@ -294,4 +293,4 @@ def compose(*, grid=None, bathymetry=None, timestep=None, coriolis=None,
         periodic_x or periodic_y or forced_edges
         or bathymetry_stage is not None)
     return Composed(cfg, needs_pending, bathymetry_stage, periodic_x,
-                     periodic_y, flux_components_enabled)
+                     periodic_y)

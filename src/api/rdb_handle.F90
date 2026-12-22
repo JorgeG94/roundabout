@@ -79,6 +79,10 @@ module rdb_handle
       logical :: warned_cice_wind = .false.
          !! Latched by `rdb_ocean_set_wind` once it has logged that the wind
          !! does not drive the CICE scheme's ice.
+      real(wp), allocatable :: held_heat(:, :), held_salt(:, :)
+         !! Physical interior, host only: what `rdb_ocean_set_heat_flux` / `_set_salt_flux` last put
+         !! into `heat_added` / `salt_flux` (component set on). `rdb_ocean_step` writes it back after
+         !! an interval mean (`dt_therm_ratio > 1`) has replaced it. Unallocated until the first call.
    end type ocean_handle_t
 
 contains

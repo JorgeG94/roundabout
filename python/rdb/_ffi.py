@@ -264,6 +264,9 @@ def _declare_prototypes(lib):
     lib.rdb_ocean_get_step_count.argtypes = [HANDLE, p_int]
     lib.rdb_ocean_get_step_count.restype = c_int
 
+    lib.rdb_ocean_get_flux_components.argtypes = [HANDLE, p_int]
+    lib.rdb_ocean_get_flux_components.restype = c_int
+
     lib.rdb_ocean_get_grid_info.argtypes = [HANDLE, p_int, p_int, p_int, p_int]
     lib.rdb_ocean_get_grid_info.restype = c_int
 

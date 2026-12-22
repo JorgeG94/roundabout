@@ -21,6 +21,7 @@
 module rdb_ocean_api
    use, intrinsic :: iso_c_binding, only: c_char, c_double, c_int, c_loc, c_null_ptr, c_ptr
    use, intrinsic :: iso_fortran_env, only: output_unit
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_handle, only: ocean_handle_t, handle_create, handle_destroy, handle_check, &
                          HANDLE_OK
@@ -29,6 +30,7 @@ module rdb_ocean_api
                                engine_step_ice, engine_step_finalize, engine_exit_data, &
                                engine_teardown
    use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_complete_interval
    use rdb_comm_env, only: comm_env_init
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                                OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_HANDLE, &
@@ -81,6 +83,7 @@ module rdb_ocean_api
    public :: rdb_ocean_required_halo
    public :: rdb_ocean_get_time
    public :: rdb_ocean_get_step_count
+   public :: rdb_ocean_get_flux_components
    public :: rdb_ocean_get_grid_info
    public :: rdb_ocean_get_total_mass
    public :: rdb_working_precision
@@ -820,11 +823,13 @@ contains
             status = int(step_ierr, c_int)
             return
          end if
+         call complete_short_interval(h)
          call engine_step_finalize(h%engine, dt, h%t_current, ierr=step_ierr)
          if (step_ierr /= OCEAN_STATUS_OK) then
             status = int(step_ierr, c_int)
             return
          end if
+         call restore_held_fluxes(h)
          h%t_current = h%t_current + dt
       end do
       ! P2 D<->H contract (docs/ocean_python_api_plan.md S3): a step only
@@ -909,6 +914,21 @@ contains
       if (status /= OCEAN_STATUS_OK) return
       step_out = int(h%state%dyn%outer_step_count, c_int)
    end function rdb_ocean_get_step_count
+
+   function rdb_ocean_get_flux_components(c_handle, on_out) result(status) &
+      bind(c, name="rdb_ocean_get_flux_components")
+      !! 1 when `[ocean.forcing] enable_components` is on, else 0.
+      type(c_ptr), intent(in), value :: c_handle
+      integer(c_int), intent(out) :: on_out
+      integer(c_int) :: status
+
+      type(ocean_handle_t), pointer :: h
+
+      on_out = 0_c_int
+      status = resolve_ocean(c_handle, h)
+      if (status /= OCEAN_STATUS_OK) return
+      if (h%state%surface_flux%use_components) on_out = 1_c_int
+   end function rdb_ocean_get_flux_components
 
    function rdb_ocean_get_grid_info(c_handle, nx, ny, nz, nghost) result(status) &
       bind(c, name="rdb_ocean_get_grid_info")
@@ -1343,7 +1363,8 @@ contains
 
    function rdb_ocean_get_q_heat_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_q_heat_ptr")
-      !! Net surface heat flux (W/m^2): `h%state%surface_flux%Q_heat`.
+      !! Net surface heat flux (W/m^2): `h%state%surface_flux%Q_heat`, the TOTAL the ocean takes, sea
+      !! ice's and every other share included, not just what `rdb_ocean_set_heat_flux` was given.
       !! Shape `(nx_total, ny_total)`.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
@@ -1365,7 +1386,8 @@ contains
 
    function rdb_ocean_get_q_salt_ptr(c_handle, ptr, nx, ny, gen) result(status) &
       bind(c, name="rdb_ocean_get_q_salt_ptr")
-      !! Net surface salt flux: `h%state%surface_flux%Q_salt`.
+      !! Net surface salt flux: `h%state%surface_flux%Q_salt`, the TOTAL (see
+      !! `rdb_ocean_get_q_heat_ptr`).
       !! Shape `(nx_total, ny_total)`.
       type(c_ptr), intent(in), value :: c_handle
       type(c_ptr), intent(out) :: ptr
@@ -1871,15 +1893,24 @@ contains
 
    function rdb_ocean_set_heat_flux(c_handle, q_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_heat_flux")
-      !! Overwrite `h%state%surface_flux%Q_heat` (W/m^2) on the physical
-      !! interior, narrow-push.
+      !! Set the EXTERNAL net surface heat flux (W/m^2 of cell area, positive into the ocean), held until
+      !! the next call, in place of `[ocean.thermo] q_heat`. The model adds its own shares; `Q_heat` is the
+      !! total. Shortwave and refusals (`check_setter_flux`): see `include/rdb_ocean.h`.
+      !!
+      !! Component set off: written into `Q_heat`, zero under an ice shelf. A thermodynamic step spends
+      !! the flux held then over its whole interval; at `dt_therm_ratio > 1` one replaced before that step
+      !! is never used, so a flux that varies inside an interval needs `enable_components = true`.
+      !! Component set on: written into `heat_added`. At ratio 1 `Q_heat` takes the change at once, for the
+      !! next step; at a ratio > 1 only through the interval mean, spent by the next thermodynamic step.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: q_data(nx_p, ny_p)
       integer(c_int) :: status
 
       type(ocean_handle_t), pointer :: h
+      real(wp), allocatable :: change(:, :)
       integer :: ng, ierr_local
+      logical :: first_call, at_once, ignore
 
       status = resolve_ocean(c_handle, h)
       if (status /= OCEAN_STATUS_OK) return
@@ -1890,9 +1921,33 @@ contains
          return
       end if
 
+      call check_setter_flux(h, "rdb_ocean_set_heat_flux", "heat", q_data, status, ignore)
+      if (status /= OCEAN_STATUS_OK .or. ignore) return
+
+      ! The tracer deposit runs only when latched (left alone for an all-zero flux).
+      if (any(q_data /= 0.0_c_double)) h%state%surface_flux%has_heat = .true.
+
       ng = h%grid%nghost
+      if (h%state%surface_flux%use_components) then
+         ! The assembler adds `Q_heat_const`, which the caller's flux replaces.
+         first_call = .not. allocated(h%held_heat)
+         h%held_heat = real(q_data, wp) - h%state%surface_flux%Q_heat_const
+         allocate (change(nx_p, ny_p))
+         call write_flux_component(h%grid%nx_total, h%grid%ny_total, int(nx_p), int(ny_p), ng, &
+                                   h%held_heat, h%state%surface_flux%heat_added, change)
+         call net_flux_change(h, first_call, h%state%surface_flux%Q_heat_const, change, at_once)
+         if (at_once) call add_to_net_flux(h, change, h%state%surface_flux%Q_heat)
+         status = int(OCEAN_STATUS_OK, c_int)
+         return
+      end if
+
       associate (qh => h%state%surface_flux%Q_heat)
          qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = real(q_data, wp)
+         if (h%state%metrics%use_cavity) then
+            ! Nothing later masks the shelf here: with the component set on, the assembler does.
+            qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qh(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
+               (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
+         end if
          !$acc update device(qh)
       end associate
       ! Physical cells only were written; KPP/EPBL read the ghost columns.
@@ -1904,15 +1959,20 @@ contains
 
    function rdb_ocean_set_salt_flux(c_handle, q_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_salt_flux")
-      !! Overwrite `h%state%surface_flux%Q_salt` on the physical interior,
-      !! narrow-push.
+      !! Salt twin of `rdb_ocean_set_heat_flux`: the external surface salt flux, positive salinifying,
+      !! in g/m^2/s (salinity units times kg/m^2/s: `dS/dt = Q_salt/(rho0*h)`). Same rules on when it
+      !! acts and when it is refused. It replaces `[ocean.thermo] q_salt` and goes into `Q_salt`, or with
+      !! the component set on into `salt_flux`; under `freshwater = "mass"` the salt the tracer deposit
+      !! reads (`Q_salt_tracer`) follows as well.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: q_data(nx_p, ny_p)
       integer(c_int) :: status
 
       type(ocean_handle_t), pointer :: h
+      real(wp), allocatable :: change(:, :)
       integer :: ng, ierr_local
+      logical :: first_call, at_once, ignore
 
       status = resolve_ocean(c_handle, h)
       if (status /= OCEAN_STATUS_OK) return
@@ -1923,15 +1983,197 @@ contains
          return
       end if
 
+      call check_setter_flux(h, "rdb_ocean_set_salt_flux", "salt", q_data, status, ignore)
+      if (status /= OCEAN_STATUS_OK .or. ignore) return
+
+      ! The tracer deposit runs only when latched (left alone for an all-zero flux).
+      if (any(q_data /= 0.0_c_double)) h%state%surface_flux%has_salt = .true.
+
       ng = h%grid%nghost
+      if (h%state%surface_flux%use_components) then
+         ! The assembler adds `Q_salt_const`, which the caller's flux replaces.
+         first_call = .not. allocated(h%held_salt)
+         h%held_salt = real(q_data, wp) - h%state%surface_flux%Q_salt_const
+         allocate (change(nx_p, ny_p))
+         call write_flux_component(h%grid%nx_total, h%grid%ny_total, int(nx_p), int(ny_p), ng, &
+                                   h%held_salt, h%state%surface_flux%salt_flux, change)
+         call net_flux_change(h, first_call, h%state%surface_flux%Q_salt_const, change, at_once)
+         if (at_once) then
+            call add_to_net_flux(h, change, h%state%surface_flux%Q_salt)
+            if (h%state%surface_flux%fw_mass) then
+               call add_to_net_flux(h, change, h%state%surface_flux%Q_salt_tracer)
+            end if
+         end if
+         status = int(OCEAN_STATUS_OK, c_int)
+         return
+      end if
+
       associate (qs => h%state%surface_flux%Q_salt)
          qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = real(q_data, wp)
+         if (h%state%metrics%use_cavity) then
+            ! Nothing later masks the shelf here: with the component set on, the assembler does.
+            qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = qs(ng + 1:ng + nx_p, ng + 1:ng + ny_p)* &
+               (1.0_wp - h%state%metrics%cover_frac(ng + 1:ng + nx_p, ng + 1:ng + ny_p))
+         end if
          !$acc update device(qs)
       end associate
       call ocean_halo_exchange_centre_field(h%state%surface_flux%Q_salt, h%grid, h%state%bc)
       !$acc update self(h%state%surface_flux%Q_salt)
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_set_salt_flux
+
+   subroutine check_setter_flux(h, caller, tag, flux, status, ignore)
+      !! Refuse a flux with a NaN or an infinity, which the component set would keep in the net flux
+      !! (it adds new minus old), and the runs in which the caller's heat / salt flux (`tag` = "heat" or
+      !! "salt") would be lost: no thermodynamics (an all-zero flux passes), sea ice without the
+      !! component set (the ice couplers overwrite `Q_heat` / `Q_salt`, and the call would erase the
+      !! ice's share), and an `[ocean.dataovr]` file for the same flux (it rewrites the same array at
+      !! every step).  In the last two an all-zero flux asks for nothing, unless it would replace a
+      !! configured flux: `ignore` tells the setter to return without writing.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      character(len=*), intent(in) :: caller, tag
+      real(c_double), intent(in) :: flux(:, :)
+      integer(c_int), intent(out) :: status
+      logical, intent(out) :: ignore
+
+      integer :: ierr_local
+      logical :: from_file, asks_nothing
+
+      status = int(OCEAN_STATUS_OK, c_int)
+      ignore = .false.
+      if (any(.not. ieee_is_finite(flux))) then
+         call fail(caller//": refused, the flux holds a NaN or an infinity (land cells count too).", &
+                   ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+         return
+      end if
+
+      if (.not. h%state%dyn%enable_thermodynamics .and. any(flux /= 0.0_c_double)) then
+         call fail(caller//": refused with [ocean.thermo] enable_thermodynamics = false: the "//tag// &
+                   " flux would never reach the ocean.  Set enable_thermodynamics = true.", &
+                   ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+         return
+      end if
+
+      asks_nothing = all(flux == 0.0_c_double)
+      if (tag == "heat") then
+         asks_nothing = asks_nothing .and. h%state%surface_flux%Q_heat_const == 0.0_wp
+      else
+         asks_nothing = asks_nothing .and. h%state%surface_flux%Q_salt_const == 0.0_wp
+      end if
+
+      if (h%state%ice%enable .and. .not. h%state%surface_flux%use_components) then
+         ignore = asks_nothing
+         if (ignore) return
+         call fail(caller//": refused with sea ice and [ocean.forcing] enable_components = false: "// &
+                   "the ice and the caller would overwrite each other's flux.  Set "// &
+                   "enable_components = true.", ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+         return
+      end if
+
+      from_file = .false.
+#ifndef RDB_NO_NETCDF
+      if (tag == "heat") then
+         from_file = h%state%data_forcing%id_heat > 0
+      else
+         from_file = h%state%data_forcing%id_salt > 0
+      end if
+#endif
+      if (from_file) then
+         ignore = asks_nothing
+         if (ignore) return
+         call fail(caller//": refused with [ocean.dataovr] "//tag//"_file: the file rewrites this "// &
+                   "flux at every step, so the caller's would be lost.  Use one or the other.", &
+                   ierr_local, OCEAN_STATUS_ERR_SETUP)
+         status = int(ierr_local, c_int)
+      end if
+   end subroutine check_setter_flux
+
+   pure subroutine net_flux_change(h, first_call, q_const, change, at_once)
+      !! Component set on: what the assembled `Q_heat` / `Q_salt` takes from a setter call, and whether
+      !! it takes anything. At `dt_therm_ratio = 1` the component's own `change`. At a ratio > 1 nothing,
+      !! since the flux is spent through the interval mean, except that the first call takes the
+      !! configured constant it replaces out of the seed the first thermodynamic step spends.
+      !! Not for a resumed run: its `Q_heat` would hold the caller's flux already, `heat_added` be 0.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      logical, intent(in) :: first_call
+      real(wp), intent(in) :: q_const
+      real(wp), intent(inout) :: change(:, :)
+      logical, intent(out) :: at_once
+
+      at_once = .true.
+      if (.not. h%state%surface_flux%accum_on) return
+      change = -q_const
+      at_once = first_call .and. q_const /= 0.0_wp .and. h%state%surface_flux%q_assembled < 0.5_wp
+   end subroutine net_flux_change
+
+   subroutine write_flux_component(nx, ny, nx_p, ny_p, ng, flux, slot, change)
+      !! `slot = flux` on the physical interior of a surface-flux component, host and device; `change`
+      !! is new minus old. Ghosts stay: the engine exchanges the assembled flux, not the components.
+      integer, intent(in) :: nx, ny, nx_p, ny_p, ng
+      real(wp), intent(in) :: flux(nx_p, ny_p)
+      real(wp), intent(inout) :: slot(nx, ny)
+      real(wp), intent(out), optional :: change(nx_p, ny_p)
+
+      !$acc update self(slot)
+      if (present(change)) change = flux - slot(ng + 1:ng + nx_p, ng + 1:ng + ny_p)
+      slot(ng + 1:ng + nx_p, ng + 1:ng + ny_p) = flux
+      !$acc update device(slot)
+   end subroutine write_flux_component
+
+   subroutine add_to_net_flux(h, change, q_net)
+      !! Add the change of a component to an assembled flux with the assembler's own weights (wet mask,
+      !! and `1 - cover_frac` under an ice shelf), so every other share, the sea ice's included, stays.
+      type(ocean_handle_t), pointer, intent(in) :: h
+      real(wp), intent(in) :: change(:, :)
+      real(wp), intent(inout) :: q_net(h%grid%nx_total, h%grid%ny_total)
+
+      integer :: i, j, ng
+      real(wp) :: share
+
+      ng = h%grid%nghost
+      !$acc update self(q_net)
+      do j = 1, size(change, 2)
+         do i = 1, size(change, 1)
+            share = h%state%multilayer%wet_mask(ng + i, ng + j)
+            if (h%state%metrics%use_cavity) share = share*(1.0_wp - h%state%metrics%cover_frac(ng + i, ng + j))
+            q_net(ng + i, ng + j) = q_net(ng + i, ng + j) + share*change(i, j)
+         end do
+      end do
+      !$acc update device(q_net)
+      call ocean_halo_exchange_centre_field(q_net, h%grid, h%state%bc)
+      !$acc update self(q_net)
+   end subroutine add_to_net_flux
+
+   subroutine complete_short_interval(h)
+      !! Before the assembly of a thermodynamic interval that has fewer samples than steps (the first
+      !! one under `diabatic_first = false`): keep the caller's flux exact. No-op otherwise.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      if (.not. (allocated(h%held_heat) .or. allocated(h%held_salt))) return
+      if (.not. h%state%dyn%is_thermo_step()) return
+      call ocean_surface_flux_complete_interval(h%grid, h%state%surface_flux, h%state%dyn%dt_therm_ratio, &
+                                                heat=allocated(h%held_heat), salt=allocated(h%held_salt))
+   end subroutine complete_short_interval
+
+   subroutine restore_held_fluxes(h)
+      !! After an assembly at `dt_therm_ratio > 1` the components hold the mean of the interval. Put the
+      !! caller's flux back, so that a flux changed inside an interval holds in full from then on.
+      type(ocean_handle_t), pointer, intent(in) :: h
+
+      if (.not. h%state%surface_flux%accum_on) return
+      if (h%state%surface_flux%accum_n > 0.5_wp) return
+      if (allocated(h%held_heat)) then
+         call write_flux_component(h%grid%nx_total, h%grid%ny_total, h%grid%nx_phys, h%grid%ny_phys, &
+                                   h%grid%nghost, h%held_heat, h%state%surface_flux%heat_added)
+      end if
+      if (allocated(h%held_salt)) then
+         call write_flux_component(h%grid%nx_total, h%grid%ny_total, h%grid%nx_phys, h%grid%ny_phys, &
+                                   h%grid%nghost, h%held_salt, h%state%surface_flux%salt_flux)
+      end if
+   end subroutine restore_held_fluxes
 
    function rdb_ocean_set_tracer(c_handle, name, name_len, data, nx_p, ny_p, nz_p) &
       result(status) bind(c, name="rdb_ocean_set_tracer")

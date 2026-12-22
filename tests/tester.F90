@@ -327,6 +327,8 @@ program rdb_tests
    use test_vcoord_target, only: vcoord_target_collect => collect_vcoord_target_tests
    use test_vcoord_zstar_full, only: vcoord_zstar_full_collect => collect_vcoord_zstar_full_tests
    use test_decomp_extras, only: decomp_extras_collect => collect_decomp_extras_tests
+   use test_ocean_api_heat_salt_flux, only: ocean_api_heat_salt_flux_collect => &
+                                            collect_ocean_api_heat_salt_flux_tests
    use test_rdb_ocean_api, only: rdb_ocean_api_collect => collect_rdb_ocean_api_tests
    use test_ocean_api_p2, only: ocean_api_p2_collect => collect_ocean_api_p2_tests
    use test_ocean_api_wind_ice, only: ocean_api_wind_ice_collect => collect_ocean_api_wind_ice_tests
@@ -725,6 +727,7 @@ program rdb_tests
                 new_testsuite("vcoord_target", vcoord_target_collect), &
                 new_testsuite("vcoord_zstar_full", vcoord_zstar_full_collect), &
                 new_testsuite("decomp_extras", decomp_extras_collect), &
+                new_testsuite("ocean_api_heat_salt_flux", ocean_api_heat_salt_flux_collect), &
                 new_testsuite("rdb_ocean_api", rdb_ocean_api_collect), &
                 new_testsuite("ocean_api_p2", ocean_api_p2_collect), &
                 new_testsuite("ocean_api_wind_ice", ocean_api_wind_ice_collect), &
