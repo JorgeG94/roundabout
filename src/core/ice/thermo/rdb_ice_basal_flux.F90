@@ -29,29 +29,32 @@ module rdb_ice_basal_flux
    use rdb_eos, only: eos_t, eos_freezing_point, TS_CONS_ABS
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    use rdb_ice_column, only: ICE_RHO_ICE
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    implicit none
    private
    public :: ice_compute_basal_flux
 contains
-   pure subroutine ice_compute_basal_flux(grid, eos, ms, ice, dt_therm)
+   subroutine ice_compute_basal_flux(grid, eos, ms, ice, dt_therm)
       !! Outer shim (outer-shim + flat-impl pattern): dereference the tracer registry
       !! (`ms%tracers(idx)%c`) on the HOST and forward bare arrays to the device kernel, as in
       !! `ice_frazil_accumulate` / `ice_frazil_uptake`.  No-op when either S or T is unregistered.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
          !! READ-ONLY: SST/SSS are sampled here, never written.
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
          !! Writes ice%fb and the sst_seam/ssurf_seam/tfw_seam sample seam.
       real(wp), intent(in) :: dt_therm
          !! Effective thermo timestep (s) — `ocean_dyn_t%therm_dt(dt)`.
       integer :: idx_T, idx_S
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
       idx_T = ms%idx_temperature
       idx_S = ms%idx_salinity
       if (idx_T <= 0 .or. idx_S <= 0) return
+      call ice_select_mask(ice, ms%wet_mask, open_t)
       call ice_compute_basal_flux_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
-                                       ms%h_layer, ms%wet_mask, ice%m_ice, eos, &
+                                       ms%h_layer, open_t, ice%m_ice, eos, &
                                        ice%fb, ice%sst_seam, ice%ssurf_seam, ice%tfw_seam, &
                                        dt_therm, grid%nghost, ice%ncat, ms%nz_ml, &
                                        grid%nx_total, grid%ny_total)

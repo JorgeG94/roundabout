@@ -32,6 +32,7 @@ module rdb_ice_state
    public :: ice_itd_category_bounds
    public :: ice_cell_concentration_impl
    public :: ice_aggregates_fill
+   public :: ice_select_mask
    public :: ice_cells_under_shelf
 
    type :: evp_workspace_t
@@ -109,6 +110,8 @@ module rdb_ice_state
          !! Latched before `init` from `[ocean.ice] hfreeze > 0`: allocate,
          !! map and count `melt_potential` / `frzmlt` only then (knob off =>
          !! the slot is byte-for-byte what it was).
+      logical :: ice_mask_enable = .false.
+         !! Latched before `init`: SIS2 ice beside an ice-shelf cavity.  Gates `ice_mask`.
       logical :: dynamics = .false.
          !! EVP rheology master switch (`[ocean.ice] dynamics`), set
          !! from config BEFORE `init` (same convention as `enable`/
@@ -275,6 +278,11 @@ module rdb_ice_state
          !! Meridional twin of `tr_flux_x_work`, shape (nx_total,
          !! ny_total+1, ncat).
 
+      real(wp), allocatable :: ice_mask(:, :)
+         !! The SIS2 sea-ice mask, T-cells, shape (nx_total, ny_total): 1 where sea ice may exist, 0 on
+         !! land and under an ice shelf (`wet_T*(1 - cover_frac)`).  Static; `engine_setup` fills it with
+         !! `ice_open_mask_fill` before the initial state.  Allocated only under `ice_mask_enable`: every
+         !! SIS2 kernel takes the mask `ice_select_mask` returns, the ocean's own mask otherwise.
       real(wp), allocatable :: frazil_heat(:, :)
          !! Ocean-side frazil supercooling BANK (J/m², T-cells, shape
          !! (nx_total, ny_total)).  `ice_frazil_accumulate` clamps the
@@ -611,6 +619,7 @@ contains
          allocate (this%melt_potential(this%nx_total, this%ny_total), source=0.0_wp)
          allocate (this%frzmlt(this%nx_total, this%ny_total), source=0.0_wp)
       end if
+      if (this%ice_mask_enable) allocate (this%ice_mask(this%nx_total, this%ny_total), source=1.0_wp)
 
       ! The SIS2 category state, its atmosphere/ocean seams, per-category column scratch and
       ! transport workspace are never touched by the CICE-port ice (`scheme_cice`, latched before
@@ -746,6 +755,7 @@ contains
       if (allocated(this%heat_budget_frazil)) deallocate (this%heat_budget_frazil)
       if (allocated(this%melt_potential)) deallocate (this%melt_potential)
       if (allocated(this%frzmlt)) deallocate (this%frzmlt)
+      if (allocated(this%ice_mask)) deallocate (this%ice_mask)
       if (allocated(this%part_size)) deallocate (this%part_size)
       if (allocated(this%aice)) deallocate (this%aice)
       if (allocated(this%vice)) deallocate (this%vice)
@@ -842,6 +852,9 @@ contains
       if (allocated(this%melt_potential)) then
          !$acc enter data copyin(this%melt_potential, this%frzmlt)
       end if
+      if (allocated(this%ice_mask)) then
+         !$acc enter data copyin(this%ice_mask)
+      end if
       !$acc enter data copyin(this%aice, this%vice, this%vsno, this%aice0)
       !$acc enter data copyin(this%m_frozen_diag, this%salt_flux_diag)
       if (.not. this%scheme_cice) then   ! the SIS2-only arrays (not allocated under cice)
@@ -912,6 +925,9 @@ contains
       if (allocated(this%melt_potential)) then
          !$acc exit data delete(this%melt_potential, this%frzmlt)
       end if
+      if (allocated(this%ice_mask)) then
+         !$acc exit data delete(this%ice_mask)
+      end if
       !$acc exit data copyout(this%m_frozen_diag, this%salt_flux_diag)
       if (.not. this%scheme_cice) then   ! the SIS2-only arrays (not allocated under cice)
          !$acc exit data copyout(this%part_size, this%m_ice, this%m_snow)
@@ -953,6 +969,7 @@ contains
                + arr_bytes(this%heat_budget_frazil) &
                + arr_bytes(this%melt_potential) &
                + arr_bytes(this%frzmlt) &
+               + arr_bytes(this%ice_mask) &
                + arr_bytes(this%part_size) &
                + arr_bytes(this%aice) &
                + arr_bytes(this%vice) &
@@ -1351,6 +1368,18 @@ contains
          end do
       end if
    end subroutine ice_aggregates_fill_impl
+
+   subroutine ice_select_mask(ice, wet, mask)
+      !! The mask a SIS2 kernel reads: `ice%ice_mask` beside an ice-shelf cavity, else the ocean mask `wet`
+      !! the caller passes, so a run without a cavity reads the same array as before.  Both are on the
+      !! device; the caller hands `mask` to an explicit-shape kernel.
+      type(ocean_sea_ice_t), intent(in), target :: ice
+      real(wp), intent(in), target, contiguous :: wet(:, :)
+      real(wp), pointer, contiguous, intent(out) :: mask(:, :)
+
+      mask => wet
+      if (allocated(ice%ice_mask)) mask => ice%ice_mask
+   end subroutine ice_select_mask
 
    pure function ice_cells_under_shelf(ice, cover_frac, nghost) result(n)
       !! Owned cells under an ice shelf (`cover_frac > 0.5`) that hold any sea ice, snow or banked frazil,

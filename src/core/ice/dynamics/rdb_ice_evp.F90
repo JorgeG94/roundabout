@@ -18,7 +18,8 @@ module rdb_ice_evp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, evp_workspace_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, evp_workspace_t, &
+                            ice_select_mask
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_face_x_2d, &
@@ -165,10 +166,10 @@ contains
       !! `par` is an explicit argument, not a module singleton: the driver builds it once via
       !! `ice_evp_params_from_config` and passes it to every call.
       type(hgrid_t), intent(in) :: grid
-      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_metrics_t), intent(in), target :: metrics
       real(wp), intent(in) :: f_corner(:, :)
          !! Coriolis parameter at corners, shape (nx+1,ny+1) (`coriolis_adv_t%f_corner`).
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       type(multilayer_state_t), intent(in) :: ms
       real(wp), intent(in) :: dt_slow
       type(ice_evp_params_t), intent(in) :: par
@@ -189,6 +190,8 @@ contains
 
       integer :: nx, ny, nz
       logical :: halo_x, halo_y
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       if (.not. ice%is_init .or. .not. ice%dynamics) then
          if (present(n_trunc)) n_trunc = 0
@@ -217,7 +220,8 @@ contains
       ! F3: gather into the dedicated INPUT buffers on the workspace slot,
       ! distinct from the `mis_w`/`mice_w`/`ci_w` that `ice_evp_dynamics`
       ! fills from these — no dummy-argument aliasing.
-      call ice_cell_concentration_impl(metrics%wet_T, ice%part_size, ice%m_ice, &
+      call ice_select_mask(ice, metrics%wet_T, open_t)
+      call ice_cell_concentration_impl(open_t, ice%part_size, ice%m_ice, &
                                        ice%m_snow, ice%evp_ws%mis_in_w, ice%evp_ws%mice_in_w, &
                                        ice%evp_ws%ci_in_w, ice%ncat, nx, ny)
 
@@ -233,7 +237,7 @@ contains
                             land_s=bc%has_south .and. .not. bc%periodic_y, &
                             land_n=bc%has_north .and. .not. bc%periodic_y &
                             .and. .not. bc%north_fold, &
-                            bc=bc)
+                            bc=bc, ice_mask=open_t)
    end subroutine ice_evp_step
 
    ! =====================================================================
@@ -244,13 +248,13 @@ contains
                                tau_ax, tau_ay, ui, vi, str_d, str_t, str_s, &
                                fxoc, fyoc, dt_slow, par, periodic_x, periodic_y, ws, &
                                dt_transport, n_trunc, halo_x, halo_y, &
-                               land_w, land_e, land_s, land_n, bc)
+                               land_w, land_e, land_s, land_n, bc, ice_mask)
       !! One outer (slow) EVP call: `evp_sub_steps` subcycles advancing `ui`/`vi`/`str_d`/`str_t`/`str_s`,
       !! plus the subcycle-averaged ice->ocean stress `fxoc`/`fyoc`. Thin shim (test seam) that unpacks `ws`
       !! into the explicit-shape args of `ice_evp_dynamics_impl`. Never read `ws%component` inside a
       !! `do concurrent`. `ws` must be `init`+`enter_data`'d for `(grid%nx_total, grid%ny_total)`.
       type(hgrid_t), intent(in) :: grid
-      type(ocean_metrics_t), intent(in) :: metrics
+      type(ocean_metrics_t), intent(in), target :: metrics
       real(wp), intent(in) :: f_corner(:, :)
       real(wp), intent(in) :: mis(:, :), mice(:, :), ci(:, :)
       real(wp), intent(in) :: uo(:, :), vo(:, :)
@@ -279,8 +283,12 @@ contains
          !! Absent => no fold (the 30 pre-A6 EVP tests compile and run
          !! unchanged -- this is why `ice_evp_dynamics` keeps its
          !! periodic-flag signature rather than requiring `bc`).
+      real(wp), intent(in), optional, target, contiguous :: ice_mask(:, :)
+         !! T mask of the ice, shape (nx, ny): faces and corners touching a 0 are closed.
+         !! Absent => `metrics%wet_T`.
       integer :: nx, ny
       logical :: hx, hy, lw, le, ls, ln
+      real(wp), pointer, contiguous :: open_t(:, :)
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -296,8 +304,10 @@ contains
       if (present(land_s)) ls = land_s
       ln = .not. periodic_y
       if (present(land_n)) ln = land_n
+      open_t => metrics%wet_T
+      if (present(ice_mask)) open_t => ice_mask
 
-      call ice_evp_dynamics_impl(grid, metrics, f_corner, mis, mice, ci, uo, vo, &
+      call ice_evp_dynamics_impl(grid, metrics, open_t, f_corner, mis, mice, ci, uo, vo, &
                                  tau_ax, tau_ay, ui, vi, str_d, str_t, str_s, &
                                  fxoc, fyoc, dt_slow, par, periodic_x, periodic_y, nx, ny, &
                                  ws%mis_w, ws%mice_w, ws%ci_w, ws%pres_mice_w, &
@@ -308,7 +318,7 @@ contains
                                  hx, hy, lw, le, ls, ln, dt_transport, n_trunc, bc)
    end subroutine ice_evp_dynamics
 
-   subroutine ice_evp_dynamics_impl(grid, metrics, f_corner, mis, mice, ci, uo, vo, &
+   subroutine ice_evp_dynamics_impl(grid, metrics, open_t, f_corner, mis, mice, ci, uo, vo, &
                                     tau_ax, tau_ay, ui, vi, str_d, str_t, str_s, &
                                     fxoc, fyoc, dt_slow, par, periodic_x, periodic_y, nx, ny, &
                                     mis_w, mice_w, ci_w, pres_mice_w, del_sh_min_pr_w, &
@@ -339,6 +349,8 @@ contains
       integer, intent(in) :: nx, ny
          !! T-cell extents (declared before the explicit-shape scratch that
          !! uses them — decl-order rule).
+      real(wp), intent(in) :: open_t(nx, ny)
+         !! T mask the face and corner masks are built from (see `ice_evp_dynamics`).
       real(wp), intent(inout) :: mis_w(nx, ny), mice_w(nx, ny), ci_w(nx, ny)
       real(wp), intent(inout) :: pres_mice_w(nx, ny), del_sh_min_pr_w(nx, ny)
       real(wp), intent(inout) :: sh_dd_w(nx, ny), sh_dt_w(nx, ny)
@@ -424,7 +436,7 @@ contains
       do_trunc_fin = (par%cfl_trunc > 0.0_wp) .and. (dt_tr > 0.0_wp)
 
       ! ---- Effective masks (SIS2 mask2dT/Cu/Cv/Bu), built once ----
-      call evp_build_masks_impl(metrics%wet_T, mask_t_w, mask_u_w, mask_v_w, mask_q_w, &
+      call evp_build_masks_impl(open_t, mask_t_w, mask_u_w, mask_v_w, mask_q_w, &
                                 nx_phys, ny_phys, nghost, wrap_x, wrap_y, &
                                 land_w, land_e, land_s, land_n, nx, ny)
 

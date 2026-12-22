@@ -28,7 +28,7 @@ module rdb_ice_init
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    use rdb_ice_column, only: ICE_RHO_ICE, ICE_RHO_SNOW, ICE_BULK_SALINITY
    use rdb_ice_enthalpy, only: ice_enth_from_ts
    implicit none
@@ -161,23 +161,26 @@ contains
    ! Outer shim
    ! =====================================================================
 
-   pure subroutine ice_init_apply(grid, ms, metrics, ice, par)
+   subroutine ice_init_apply(grid, ms, metrics, ice, par)
       !! Outer shim (outer-shim + flat-impl pattern).  No-op when the ice slot is not live (`is_init`
       !! gate) or when `par%conc_config == ICE_IC_CONC_ZERO` (nothing is written, not even
       !! `sal_ice`/`enth_ice`).  `ice` is `intent(inout)`: `h_lim`/`mh_lim` were filled at `init` and must
       !! survive.
       type(hgrid_t), intent(in) :: grid
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
          !! READ-ONLY: only `wet_mask` is read.
       type(ocean_metrics_t), intent(in) :: metrics
          !! READ-ONLY: only `geolatT` is read (`"latitudes"` mode).
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       type(ice_ic_params_t), intent(in) :: par
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       if (.not. ice%is_init) return
       if (par%conc_config == ICE_IC_CONC_ZERO) return
 
-      call ice_init_apply_impl(ms%wet_mask, metrics%geolatT, &
+      call ice_select_mask(ice, ms%wet_mask, open_t)
+      call ice_init_apply_impl(open_t, metrics%geolatT, &
                                ice%part_size, ice%m_ice, ice%m_snow, &
                                ice%enth_ice, ice%enth_snow, ice%sal_ice, &
                                ice%mh_lim, &

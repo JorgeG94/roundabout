@@ -2641,13 +2641,25 @@ contains
                               "combination is unvalidated.")
             has_error = .true.
          end if
-         ! scheme='cice' treats the shelf as land (`ice_cgrid%hm`); SIS2 has no such mask.
+         ! Both sea-ice schemes treat the shelf as land (`ice_cgrid%hm`, `ice%ice_mask`).  Two limits are
+         ! SIS2's own.
          if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.ice] scheme='sis2': the SIS2 "// &
-                              "ice has no ice-shelf mask, so it would grow and "// &
-                              "drift under the shelf.  Use scheme='cice'.")
-            has_error = .true.
+            if (.not. cfg%ocean%forcing%enable_components) then
+               call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
+                                 "scheme='sis2' requires [ocean.forcing] "// &
+                                 "enable_components=true: without the component set "// &
+                                 "the ice overwrites the net surface flux, and the "// &
+                                 "shelf's cover is applied when the components are "// &
+                                 "assembled.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%bulk_flux%enable) then
+               call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
+                                 "scheme='sis2' is refused with [ocean.bulk_flux] "// &
+                                 "enable=true: that combination has not been "// &
+                                 "tested.  Use scheme='cice'.")
+               has_error = .true.
+            end if
          end if
          if (cfg%ocean%tides%enable .and. cfg%ocean%tides%use_sal) then
             call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
@@ -2889,14 +2901,7 @@ contains
          ! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]
          !   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes
          !   with the ice load rather than clobbering it.
-         if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
-            call logger%error("[ocean.cavity_melt] enable=true is mutually "// &
-                              "exclusive with [ocean.ice] scheme='sis2': the SIS2 "// &
-                              "ice runs its own basal flux under the shelf too, and "// &
-                              "two interface thermodynamics in one column is not a "// &
-                              "configuration.  Use scheme='cice'.")
-            has_error = .true.
-         end if
+
          ! (E4) Constant α/β under a NONLINEAR EOS in a cavity — a WARNING,
          ! deliberately, not a refusal.  ISOMIP+ prescribes the LINEAR EOS
          ! (Asay-Davis et al. 2016 Table 4), and there the constants ARE

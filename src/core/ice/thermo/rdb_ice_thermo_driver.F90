@@ -28,40 +28,43 @@ module rdb_ice_thermo_driver
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t
    use rdb_ice_column, only: ice_thermo_columns, ICE_BULK_SALINITY, ICE_RHO_ICE
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    implicit none
    private
    public :: ice_thermo_driver_step
 contains
 
-   pure subroutine ice_thermo_driver_step(grid, eos, ms, ice, dt_therm)
+   subroutine ice_thermo_driver_step(grid, eos, ms, ice, dt_therm)
       !! Outer shim (outer-shim + flat-impl pattern): `ms`/`eos` are accepted for call-site parity with the
       !! other thermo-cadence kernels (`ice_compute_basal_flux`, `ice_frazil_uptake`), though this step
       !! reads its ocean-surface sample from the `ice%sst_seam`/`ssurf_seam`/`tfw_seam` scratch filled by
       !! `ice_compute_basal_flux` earlier in the same window.  `eos` is unused.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
-      type(multilayer_state_t), intent(in) :: ms
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(multilayer_state_t), intent(in), target :: ms
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       real(wp), intent(in) :: dt_therm
          !! Effective thermo timestep (s) — `ocean_dyn_t%therm_dt(dt)`.
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       associate (unused => eos)
       end associate
 
+      call ice_select_mask(ice, ms%wet_mask, open_t)
       if (ice%ncat > 1) then
-         call ice_fb_part_sum_fill_impl(ms%wet_mask, ice%part_size, ice%m_ice, ice%fb_part_sum, &
+         call ice_fb_part_sum_fill_impl(open_t, ice%part_size, ice%m_ice, ice%fb_part_sum, &
                                         grid%nghost, ice%ncat, grid%nx_total, grid%ny_total)
       end if
 
       if (ice%has_snowfall) then
-         call ice_snow_part_ocn_fill_impl(ms%wet_mask, ice%part_size, ice%m_ice, &
+         call ice_snow_part_ocn_fill_impl(open_t, ice%part_size, ice%m_ice, &
                                           ice%snow_part_ocn, grid%nghost, ice%ncat, &
                                           grid%nx_total, grid%ny_total)
       end if
 
       call ice_thermo_columns(grid%nghost, grid%nx_total, grid%ny_total, &
-                              ice%ncat, ice%nk_ice, dt_therm, ice%snow_ice, ms%wet_mask, &
+                              ice%ncat, ice%nk_ice, dt_therm, ice%snow_ice, open_t, &
                               ice%m_ice, ice%m_snow, ice%enth_ice, ice%enth_snow, &
                               ice%sal_ice, ice%atm_sf0, ice%atm_dsfdt, ice%atm_sw_dn, &
                               ice%atm_fprec, ice%tfw_seam, ice%fb, ice%sst_seam, &
@@ -74,14 +77,14 @@ contains
       ! rate fills can divide by it, and the per-cell part-weighted masses
       ! are written fresh on every thermo step (zero on land/ghost).
       ice%dt_win = dt_therm
-      call ice_thermo_window_mass_impl(ms%wet_mask, ice%part_size, ice%h2o_ocn_to_ice, &
+      call ice_thermo_window_mass_impl(open_t, ice%part_size, ice%h2o_ocn_to_ice, &
                                        ice%melt_top_ice, ice%melt_bot_ice, ice%snow_to_ice, &
                                        ice%m_congel_win, ice%m_meltt_win, ice%m_meltb_win, &
                                        ice%m_snoice_win, grid%nghost, ice%ncat, &
                                        grid%nx_total, grid%ny_total)
 
       if (ice%ncat == 1) then
-         call ice_thermo_driver_reduce_impl(ms%wet_mask, ice%h2o_ocn_to_ice, &
+         call ice_thermo_driver_reduce_impl(open_t, ice%h2o_ocn_to_ice, &
                                             ice%h2o_ice_to_ocn, ice%heat_to_ocn, &
                                             ice%sw_thru, ice%ssurf_seam, ice%fb, &
                                             ice%heat_flux_diag, ice%sw_thru_diag, &
@@ -89,7 +92,7 @@ contains
                                             ice%salt_flux_diag, dt_therm, grid%nghost, &
                                             ice%ncat, grid%nx_total, grid%ny_total)
       else
-         call ice_thermo_driver_reduce_multicat_impl(ms%wet_mask, ice%part_size, &
+         call ice_thermo_driver_reduce_multicat_impl(open_t, ice%part_size, &
                                                      ice%h2o_ocn_to_ice, ice%h2o_ice_to_ocn, &
                                                      ice%heat_to_ocn, ice%sw_thru, &
                                                      ice%ssurf_seam, ice%fb, &

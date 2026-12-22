@@ -27,7 +27,7 @@ module rdb_ice_transport
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    use rdb_ice_itd, only: ice_adjust_categories
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_continuity, only: ppm_mirror_h, volcfl_face, ppm_limited_slope, &
@@ -74,10 +74,10 @@ contains
       !! host-visible `ok` fail-loud signal.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
          !! READ-ONLY: `wet_mask` (physical-cell gate) + the surface-layer
          !! face velocities the v1 sampler reads.
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       real(wp), intent(in) :: dt
          !! The thermo-step dt (cadence = the ice slow step).
       integer, intent(in) :: adv_substeps
@@ -98,6 +98,8 @@ contains
       integer :: nx, ny, nz, nghost, n
       real(wp) :: dt_adv, vmax, vglob
       logical :: wall_w, wall_e, wall_s, wall_n, x4
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       ok = .true.
       if (.not. ice%is_init) return
@@ -139,6 +141,11 @@ contains
          call ice_sample_velocity_impl(ms%u_face_x_layer(:, :, nz), ms%v_face_y_layer(:, :, nz), &
                                        metrics%wet_u, metrics%wet_v, ice%u_ice, ice%v_ice, nx, ny)
       end if
+      ! Beside an ice-shelf cavity the sampler's ocean velocity crosses the shelf front.  Ice advected
+      ! into a shelf cell would be dropped by the CAS -> IST gate, so every such face is closed here,
+      ! whichever dynamics wrote it (both EVP schemes already leave it at zero).
+      call ice_select_mask(ice, ms%wet_mask, open_t)
+      if (allocated(ice%ice_mask)) call ice_close_faces_impl(open_t, ice%u_ice, ice%v_ice, nx, ny)
 
       ! ---- Zero-velocity exact no-op (D6): the CAS<->IST round trip
       ! re-derives part_size by division and would otherwise perturb
@@ -154,7 +161,7 @@ contains
       if (vmax == 0.0_wp) return
 
       ! ---- Phase 1: IST -> CAS ----
-      call ice_ist_to_cas_impl(ms%wet_mask, ice%part_size, ice%m_ice, ice%m_snow, &
+      call ice_ist_to_cas_impl(open_t, ice%part_size, ice%m_ice, ice%m_snow, &
                                ice%mca_ice, ice%mca_snow, nghost, ice%ncat, nx, ny)
 
       ! ---- Phase 2: adv_substeps advective iterations, x-pass then y-pass ----
@@ -172,12 +179,12 @@ contains
       end do
 
       ! ---- Phase 3: CAS -> IST ----
-      call ice_cas_to_ist_impl(ms%wet_mask, metrics%areaT, ice%mca_ice, ice%mca_snow, &
+      call ice_cas_to_ist_impl(open_t, metrics%areaT, ice%mca_ice, ice%mca_snow, &
                                ice%part_size, ice%m_ice, ice%m_snow, ice%mh_lim, roll_factor, &
                                nghost, ice%ncat, nx, ny)
 
       ! ---- Phase 4: compress_ice ----
-      call ice_compress_impl(ms%wet_mask, ice%part_size, ice%m_ice, ice%m_snow, &
+      call ice_compress_impl(open_t, ice%part_size, ice%m_ice, ice%m_snow, &
                              ice%enth_ice, ice%enth_snow, ice%sal_ice, ice%mh_lim, &
                              nghost, ice%ncat, ice%nk_ice, nx, ny, ok)
       call ok_all_ranks(ok)
@@ -226,6 +233,23 @@ contains
          v_ice(i, j) = v_surf(i, j)*wet_v(i, j)
       end do
    end subroutine ice_sample_velocity_impl
+
+   pure subroutine ice_close_faces_impl(open_t, u_ice, v_ice, nx, ny)
+      !! Zero the ice velocity on every face that touches a cell sea ice may not enter (`open_t = 0`).
+      !! The array-rim faces have one neighbour in range and take its mask.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: open_t(nx, ny)
+      real(wp), intent(inout) :: u_ice(nx + 1, ny)
+      real(wp), intent(inout) :: v_ice(nx, ny + 1)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx + 1)
+         if (min(open_t(max(i - 1, 1), j), open_t(min(i, nx), j)) < 0.5_wp) u_ice(i, j) = 0.0_wp
+      end do
+      do concurrent(j=1:ny + 1, i=1:nx)
+         if (min(open_t(i, max(j - 1, 1)), open_t(i, min(j, ny))) < 0.5_wp) v_ice(i, j) = 0.0_wp
+      end do
+   end subroutine ice_close_faces_impl
 
    pure subroutine ice_max_speed_impl(u_ice, v_ice, nghost, nx_phys, ny_phys, nx, ny, vmax)
       !! Max |u_ice|/|v_ice| over PHYSICAL faces only (the array-edge
@@ -292,30 +316,33 @@ contains
    ! Phase 2: one directional pass (x then y)
    ! ======================================================================
 
-   pure subroutine ice_pass_x(grid, metrics, ice, dt_adv, wall_w, wall_e, ok)
+   subroutine ice_pass_x(grid, metrics, ice, dt_adv, wall_w, wall_e, ok)
       !! One zonal pass: total-mass PPM + proportionate ice-flux split,
       !! the snow twin + co-located mask, PCM tracer riding (gather then
       !! cell update), the mass update (AFTER every ride reads the
       !! pre-update mass), and the post-pass validity reduction.
       type(hgrid_t), intent(in) :: grid
-      type(ocean_metrics_t), intent(in) :: metrics
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_metrics_t), intent(in), target :: metrics
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       real(wp), intent(in) :: dt_adv
       logical, intent(in) :: wall_w, wall_e
          !! Zero the west / east tile-edge face (a physical, non-periodic
          !! edge); a seam face is an ordinary face.
       logical, intent(out) :: ok
       integer :: nx, ny, nghost, l
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       nx = grid%nx_total
       ny = grid%ny_total
       nghost = grid%nghost
 
-      call ice_cat_flux_x_impl(metrics%wet_T, metrics%dy_cu, metrics%idxT, ice%u_ice, &
+      call ice_select_mask(ice, metrics%wet_T, open_t)
+      call ice_cat_flux_x_impl(open_t, metrics%dy_cu, metrics%idxT, ice%u_ice, &
                                ice%mca_ice, ice%htot_work, ice%hl_x_work, ice%hr_x_work, &
                                ice%uhtot_work, ice%uh_ice, dt_adv, nghost, grid%nx_phys, &
                                ice%ncat, nx, ny, wall_w, wall_e)
-      call ice_cat_flux_x_impl(metrics%wet_T, metrics%dy_cu, metrics%idxT, ice%u_ice, &
+      call ice_cat_flux_x_impl(open_t, metrics%dy_cu, metrics%idxT, ice%u_ice, &
                                ice%mca_snow, ice%htot_work, ice%hl_x_work, ice%hr_x_work, &
                                ice%uhtot_work, ice%uh_snow, dt_adv, nghost, grid%nx_phys, &
                                ice%ncat, nx, ny, wall_w, wall_e)
@@ -353,27 +380,30 @@ contains
                                     grid%ny_phys, ice%ncat, nx, ny, ok)
    end subroutine ice_pass_x
 
-   pure subroutine ice_pass_y(grid, metrics, ice, dt_adv, wall_s, wall_n, ok)
+   subroutine ice_pass_y(grid, metrics, ice, dt_adv, wall_s, wall_n, ok)
       !! Meridional twin of `ice_pass_x`.  Reads the POST-x-pass masses
       !! (SIS2 `SIS_continuity.F90:170-216`).
       type(hgrid_t), intent(in) :: grid
-      type(ocean_metrics_t), intent(in) :: metrics
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_metrics_t), intent(in), target :: metrics
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       real(wp), intent(in) :: dt_adv
       logical, intent(in) :: wall_s, wall_n
          !! Zero the south / north tile-edge face (physical, non-periodic).
       logical, intent(out) :: ok
       integer :: nx, ny, nghost, l
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       nx = grid%nx_total
       ny = grid%ny_total
       nghost = grid%nghost
 
-      call ice_cat_flux_y_impl(metrics%wet_T, metrics%dx_cv, metrics%idyT, ice%v_ice, &
+      call ice_select_mask(ice, metrics%wet_T, open_t)
+      call ice_cat_flux_y_impl(open_t, metrics%dx_cv, metrics%idyT, ice%v_ice, &
                                ice%mca_ice, ice%htot_work, ice%hl_y_work, ice%hr_y_work, &
                                ice%vhtot_work, ice%vh_ice, dt_adv, nghost, grid%ny_phys, &
                                ice%ncat, nx, ny, wall_s, wall_n)
-      call ice_cat_flux_y_impl(metrics%wet_T, metrics%dx_cv, metrics%idyT, ice%v_ice, &
+      call ice_cat_flux_y_impl(open_t, metrics%dx_cv, metrics%idyT, ice%v_ice, &
                                ice%mca_snow, ice%htot_work, ice%hl_y_work, ice%hr_y_work, &
                                ice%vhtot_work, ice%vh_snow, dt_adv, nghost, grid%ny_phys, &
                                ice%ncat, nx, ny, wall_s, wall_n)

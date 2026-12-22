@@ -13,7 +13,7 @@ module rdb_ice_cgrid_metrics
    !!
    !! **Ice-shelf cavity.** A shelf is ocean to the ocean model and LAND to the sea ice: under
    !! `metrics%use_cavity` the T mask is also 0 where `cover_frac > 0.5`, so `epm, npm, uvm` close every face and
-   !! corner that touches the shelf. `hm` is the one sea-ice mask: the column, ridging, transport, initial state,
+   !! corner that touches the shelf. `hm` is the CICE port's one ice mask: the column, ridging, transport, initial state,
    !! frazil, melt potential and ocean import all take it, not the ocean's `wet_T`/`wet_mask`.
    !!
    !! `ratiodxN(i,j) = -dxN(i+1,j)/dxN(i,j)` and `ratiodyE(i,j) = -dyE(i,j+1)/dyE(i,j)` (and reciprocals; one
@@ -42,6 +42,7 @@ module rdb_ice_cgrid_metrics
 
    public :: ice_cgrid_metrics_t
    public :: ice_halo_faces
+   public :: ice_open_mask_fill
 
    type :: ice_cgrid_metrics_t
       !! Ice C-grid metric set, all `(nx_total, ny_total)`, built once.
@@ -96,6 +97,30 @@ contains
       end if
    end function safe_recip
 
+   subroutine ice_open_mask_fill(metrics, mask)
+      !! Where sea ice may exist: 1 on ocean cells, 0 on land and, beside an ice-shelf cavity, under the
+      !! shelf (`cover_frac > 0.5`).  The one definition for both schemes: `hm` starts from it and SIS2's
+      !! `ice%ice_mask` is it, so the two agree on every cell except the wall ghost bands `hm` then pins.
+      !! Host, configure time.
+      type(ocean_metrics_t), intent(in) :: metrics
+      real(wp), intent(out) :: mask(:, :)
+      integer :: i, j
+
+      do j = 1, size(mask, 2)
+         do i = 1, size(mask, 1)
+            mask(i, j) = merge(1.0_wp, 0.0_wp, metrics%wet_T(i, j) > 0.5_wp)
+         end do
+      end do
+      ! `cover_frac` is a (1,1) placeholder without a cavity.
+      if (metrics%use_cavity) then
+         do j = 1, size(mask, 2)
+            do i = 1, size(mask, 1)
+               if (metrics%cover_frac(i, j) > 0.5_wp) mask(i, j) = 0.0_wp
+            end do
+         end do
+      end if
+   end subroutine ice_open_mask_fill
+
    subroutine ice_cgrid_metrics_init(this, grid, metrics, bc, ierr)
       !! Build the ice names from the ocean metrics (host, configure time), after the metrics are final
       !! and BEFORE `enter_data`. Re-initialising is refused (`exit_data` and `destroy` first).
@@ -147,19 +172,7 @@ contains
       land_s = bc%has_south .and. .not. bc%periodic_y
       land_n = bc%has_north .and. .not. bc%periodic_y .and. .not. bc%north_fold
       allocate (tm(nx, ny))
-      do j = 1, ny
-         do i = 1, nx
-            tm(i, j) = merge(1.0_wp, 0.0_wp, metrics%wet_T(i, j) > 0.5_wp)
-         end do
-      end do
-      ! An ice shelf is land to the sea ice.  `cover_frac` is a (1,1) placeholder without a cavity.
-      if (metrics%use_cavity) then
-         do j = 1, ny
-            do i = 1, nx
-               if (metrics%cover_frac(i, j) > 0.5_wp) tm(i, j) = 0.0_wp
-            end do
-         end do
-      end if
+      call ice_open_mask_fill(metrics, tm)
       ! the physical-edge ghost bands, each in a loop of its own (never an in-loop edge guard)
       if (land_w) tm(1:ng, :) = 0.0_wp
       if (land_e) tm(ng + ni + 1:nx, :) = 0.0_wp
