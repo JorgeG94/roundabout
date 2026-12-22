@@ -270,8 +270,10 @@ contains
                fld2d(i, j) = real(i, wp)*100.0_wp + real(j, wp)
             end do
          end do
+         !$acc enter data copyin(fld2d)
          call ocean_periodic_wrap_centre_2d(fld2d, nx, ny, nx_phys, ny_phys, nghost, &
                                             wrap_x=.true., wrap_y=.false.)
+         !$acc exit data copyout(fld2d)
          ! West ghosts should equal interior
          do j = 1, ny
             do i = 1, nghost
@@ -297,8 +299,10 @@ contains
                face_x2d(i, j) = real(i, wp)*1000.0_wp + real(j, wp)
             end do
          end do
+         !$acc enter data copyin(face_x2d)
          call ocean_periodic_wrap_face_x_2d(face_x2d, nx + 1, ny, nx_phys, ny_phys, nghost, &
                                             wrap_x=.true., wrap_y=.false.)
+         !$acc exit data copyout(face_x2d)
          ! Seam invariant: i_w == i_e after belt-and-braces copy
          do j = 1, ny
             call check(error, face_x2d(i_w, j) == face_x2d(i_e, j), &
@@ -322,8 +326,10 @@ contains
                face_y2d(i, j) = real(i, wp) + real(j, wp)*1000.0_wp
             end do
          end do
+         !$acc enter data copyin(face_y2d)
          call ocean_periodic_wrap_face_y_2d(face_y2d, nx, ny + 1, nx_phys, ny_phys, nghost, &
                                             wrap_x=.false., wrap_y=.true.)
+         !$acc exit data copyout(face_y2d)
          do i = 1, nx
             call check(error, face_y2d(i, j_s) == face_y2d(i, j_n), &
                        "wrap_face_y_2d: j_s /= j_n seam violation")
@@ -340,8 +346,10 @@ contains
                end do
             end do
          end do
+         !$acc enter data copyin(fld3d)
          call ocean_periodic_wrap_centre_3d(fld3d, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                             wrap_x=.true., wrap_y=.true.)
+         !$acc exit data copyout(fld3d)
          do k = 1, nz
             do j = 1, ny
                do i = 1, nghost
@@ -369,8 +377,10 @@ contains
                end do
             end do
          end do
+         !$acc enter data copyin(face_x3d)
          call ocean_periodic_wrap_face_x_3d(face_x3d, nx + 1, ny, nz, nx_phys, ny_phys, nghost, &
                                             wrap_x=.true., wrap_y=.false.)
+         !$acc exit data copyout(face_x3d)
          do k = 1, nz
             do j = 1, ny
                call check(error, face_x3d(i_w, j, k) == face_x3d(i_e, j, k), &
@@ -389,8 +399,10 @@ contains
                end do
             end do
          end do
+         !$acc enter data copyin(face_y3d)
          call ocean_periodic_wrap_face_y_3d(face_y3d, nx, ny + 1, nz, nx_phys, ny_phys, nghost, &
                                             wrap_x=.false., wrap_y=.true.)
+         !$acc exit data copyout(face_y3d)
          do k = 1, nz
             do i = 1, nx
                call check(error, face_y3d(i, j_s, k) == face_y3d(i, j_n, k), &
@@ -455,14 +467,15 @@ contains
          dyn%bt_work%bt_H_ref = real(NZ, wp)*H0
 
          call make_bc_periodic_x(bc, grid)
+
+         call map_in(grid, metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
+         !$acc update device(dyn%bt_work%bt_H_ref)
+         ! The wraps are device kernels, so they run after the map.
          ! Wrap bt_H_ref init-time ghost fill (design §1.5 last bullet)
          call ocean_periodic_wrap_centre_2d(dyn%bt_work%bt_H_ref, &
                                             grid%nx_total, grid%ny_total, &
                                             grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, .true., .false.)
-
-         call map_in(grid, metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
-         !$acc update device(dyn%bt_work%bt_H_ref)
 
          do step = 1, N_STEPS
             call ocean_dyn_step_split( &
@@ -611,6 +624,10 @@ contains
          end do
          dyn_b%bt_work%bt_H_ref = real(NZ, wp)*H0
 
+         call map_in(grid, metrics_a, ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, dyn_a)
+         call map_in(grid, metrics_b, ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, dyn_b)
+         !$acc update device(dyn_a%bt_work%bt_H_ref, dyn_b%bt_work%bt_H_ref)
+         ! The wraps are device kernels, so they run after the map.
          ! Wrap bt_H_ref for both (flat bath, same everywhere — wrap is trivial)
          call ocean_periodic_wrap_centre_2d(dyn_a%bt_work%bt_H_ref, &
                                             grid%nx_total, grid%ny_total, &
@@ -620,10 +637,6 @@ contains
                                             grid%nx_total, grid%ny_total, &
                                             grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, .true., .false.)
-
-         call map_in(grid, metrics_a, ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, dyn_a)
-         call map_in(grid, metrics_b, ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, dyn_b)
-         !$acc update device(dyn_a%bt_work%bt_H_ref, dyn_b%bt_work%bt_H_ref)
 
          block
             integer :: stp
@@ -753,12 +766,6 @@ contains
             ms%tracers(ms%idx_temperature)%c(:, :, k) = eos%T_ref
          end do
          dyn%bt_work%bt_H_ref = real(NZ, wp)*H0
-         ! Wrap ghosts at init (uniform H, so trivial but correct)
-         call ocean_periodic_wrap_centre_2d(dyn%bt_work%bt_H_ref, &
-                                            grid%nx_total, grid%ny_total, &
-                                            grid%nx_phys, grid%ny_phys, &
-                                            grid%nghost, .true., .true.)
-         call ocean_periodic_wrap_state(grid, bc, ms)
 
          ! Total over physical interior only (ghost cells would double-count)
          total_h0 = sum(ms%h_layer(i0:i1, j0:j1, :))*grid%dx*grid%dy
@@ -766,6 +773,13 @@ contains
 
          call map_in(grid, metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
          !$acc update device(dyn%bt_work%bt_H_ref)
+         ! The wraps are device kernels, so they run after the map.
+         ! Wrap ghosts at init (uniform H, so trivial but correct)
+         call ocean_periodic_wrap_centre_2d(dyn%bt_work%bt_H_ref, &
+                                            grid%nx_total, grid%ny_total, &
+                                            grid%nx_phys, grid%ny_phys, &
+                                            grid%nghost, .true., .true.)
+         call ocean_periodic_wrap_state(grid, bc, ms)
 
          do step = 1, N_STEPS
             call ocean_dyn_step_split( &
@@ -852,13 +866,14 @@ contains
             ms%tracers(ms%idx_temperature)%c(:, :, k) = eos%T_ref
          end do
          dyn%bt_work%bt_H_ref = real(NZ, wp)*H0
+
+         call map_in(grid, metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
+         !$acc update device(dyn%bt_work%bt_H_ref)
+         ! The wraps are device kernels, so they run after the map.
          call ocean_periodic_wrap_centre_2d(dyn%bt_work%bt_H_ref, &
                                             grid%nx_total, grid%ny_total, &
                                             grid%nx_phys, grid%ny_phys, &
                                             grid%nghost, .true., .false.)
-
-         call map_in(grid, metrics, ms, ct, cor, pgf, hv, bd, ss, va, hd, vd, vmix, dyn)
-         !$acc update device(dyn%bt_work%bt_H_ref)
 
          do step = 1, N_STEPS
             call ocean_dyn_step_split( &
@@ -985,6 +1000,7 @@ contains
       integer :: i, j, k
       integer :: ng, nx_t, ny_t, nx_p, i0, i1, shift
       real(wp) :: ridge, max_diff
+      logical :: west_ok, east_ok
       real(wp), allocatable :: h_a(:, :, :), h_b_shifted(:, :, :)
       real(wp), allocatable :: ridge_prof(:)
 
@@ -1048,42 +1064,35 @@ contains
             end do
          end do
 
-         ! Init-time wrap of bathymetry ghosts (design §1.5): without this
-         ! the seam ghost H_ref stays 0 and the seam blows the bit-identity.
-         call ocean_periodic_wrap_centre_2d(dyn_a%bt_work%bt_H_ref, &
-                                            nx_t, ny_t, nx_p, grid%ny_phys, ng, .true., .false.)
-         call ocean_periodic_wrap_centre_2d(dyn_b%bt_work%bt_H_ref, &
-                                            nx_t, ny_t, nx_p, grid%ny_phys, ng, .true., .false.)
-
-         ! Verify ghost columns equal their physical partners after the wrap.
-         do j = 1, ny_t
-            do i = 1, ng
-               call check(error, &
-                          dyn_a%bt_work%bt_H_ref(i, j) == dyn_a%bt_work%bt_H_ref(i + nx_p, j), &
-                          "bathy_seam: west ghost bt_H_ref /= partner after wrap")
-               if (allocated(error)) exit checks
-            end do
-            do i = nx_p + ng + 1, nx_t
-               call check(error, &
-                          dyn_a%bt_work%bt_H_ref(i, j) == dyn_a%bt_work%bt_H_ref(i - nx_p, j), &
-                          "bathy_seam: east ghost bt_H_ref /= partner after wrap")
-               if (allocated(error)) exit checks
-            end do
-         end do
-
-         ! Seed tracers proportional to h, then wrap the multilayer state ghosts.
+         ! Seed tracers proportional to h.
          do k = 1, NZ
             ms_a%tracers(ms_a%idx_salinity)%c(:, :, k) = eos_a%S_ref
             ms_a%tracers(ms_a%idx_temperature)%c(:, :, k) = eos_a%T_ref
             ms_b%tracers(ms_b%idx_salinity)%c(:, :, k) = eos_b%S_ref
             ms_b%tracers(ms_b%idx_temperature)%c(:, :, k) = eos_b%T_ref
          end do
-         call ocean_periodic_wrap_state(grid, bc, ms_a)
-         call ocean_periodic_wrap_state(grid, bc, ms_b)
 
          call map_in(grid, metrics_a, ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, dyn_a)
          call map_in(grid, metrics_b, ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, dyn_b)
          !$acc update device(dyn_a%bt_work%bt_H_ref, dyn_b%bt_work%bt_H_ref)
+
+         ! Init-time wrap of bathymetry ghosts (design §1.5): without this
+         ! the seam ghost H_ref stays 0 and the seam blows the bit-identity.
+         ! The wraps are device kernels, so they run after the map.
+         call ocean_periodic_wrap_centre_2d(dyn_a%bt_work%bt_H_ref, &
+                                            nx_t, ny_t, nx_p, grid%ny_phys, ng, .true., .false.)
+         call ocean_periodic_wrap_centre_2d(dyn_b%bt_work%bt_H_ref, &
+                                            nx_t, ny_t, nx_p, grid%ny_phys, ng, .true., .false.)
+         call ocean_periodic_wrap_state(grid, bc, ms_a)
+         call ocean_periodic_wrap_state(grid, bc, ms_b)
+
+         ! Compare ghosts with their physical partners now; assert after `map_out`, so
+         ! a failure does not leave the state mapped.
+         !$acc update self(dyn_a%bt_work%bt_H_ref)
+         west_ok = all(dyn_a%bt_work%bt_H_ref(1:ng, :) == &
+                       dyn_a%bt_work%bt_H_ref(nx_p + 1:nx_p + ng, :))
+         east_ok = all(dyn_a%bt_work%bt_H_ref(nx_p + ng + 1:nx_t, :) == &
+                       dyn_a%bt_work%bt_H_ref(ng + 1:nx_t - nx_p, :))
 
          do i = 1, N_STEPS
             call ocean_dyn_step_split( &
@@ -1097,6 +1106,13 @@ contains
          !$acc update self(ms_a%h_layer, ms_b%h_layer)
          call map_out(metrics_a, ms_a, ct_a, cor_a, pgf_a, hv_a, bd_a, ss_a, va_a, hd_a, vd_a, vmix_a, dyn_a)
          call map_out(metrics_b, ms_b, ct_b, cor_b, pgf_b, hv_b, bd_b, ss_b, va_b, hd_b, vd_b, vmix_b, dyn_b)
+
+         call check(error, west_ok, &
+                    "bathy_seam: west ghost bt_H_ref /= partner after wrap")
+         if (allocated(error)) exit checks
+         call check(error, east_ok, &
+                    "bathy_seam: east ghost bt_H_ref /= partner after wrap")
+         if (allocated(error)) exit checks
 
          ! Un-shift B and compare to A in the physical interior — bit-for-bit.
          allocate (h_a(nx_p, ny_t, NZ), h_b_shifted(nx_p, ny_t, NZ))
