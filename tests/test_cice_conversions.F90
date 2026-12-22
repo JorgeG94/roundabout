@@ -228,13 +228,13 @@ contains
       if (allocated(error)) return
       ! A NaN residual is never hidden, and overflowing the ledger is never silent.
       call l2%add("nan", ieee_value(1.0_wp, ieee_quiet_nan), 1.0_wp)
-      call check(error,.not. l2%closed(1.0_wp) .and. l2%worst_of("nan") > 1.0e300_wp, "NaN residual fails")
+      call check(error,.not. l2%closed(1.0_wp) .and. l2%worst_of("nan") > 0.5_wp*huge(1.0_wp), "NaN residual fails")
       if (allocated(error)) return
       do c = 1, ICE_LEDGER_MAX + 1
          write (nm, '(a,i0)') "line", c
          call l3%add(trim(nm), 0.0_wp, 1.0_wp)
       end do
-      call check(error,.not. l3%closed(1.0_wp) .and. l3%worst_of("line1") > 1.0e300_wp, "ledger overflow fails")
+      call check(error,.not. l3%closed(1.0_wp) .and. l3%worst_of("line1") > 0.5_wp*huge(1.0_wp), "ledger overflow fails")
       if (allocated(error)) return
       call check(error, ice_golden_first_bad([1.0_wp, 2.0_wp], [1.0_wp, 2.0_wp + 1.0e-3_wp], 1.0e-6_wp, 0.0_wp) == 2, &
                  "golden check detects a mismatch")

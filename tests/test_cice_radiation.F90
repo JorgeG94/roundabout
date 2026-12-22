@@ -113,7 +113,7 @@ contains
          do i = 1, f%nx
             s = lcg_next(s)
             u = lcg_unit(s)
-            f%work%sw_down(i, j) = merge(0.0_wp, 400.0_wp*lcg_unit(lcg_next(s)), u < 0.08_wp)
+            f%work%sw_down(i, j) = merge(0.0_wp, real(400.0_wp*lcg_unit(lcg_next(s)), wp), u < 0.08_wp)
             do n = 1, NC
                s = lcg_next(s)
                u = lcg_unit(s)
@@ -132,7 +132,8 @@ contains
                   h = 0.05_wp + 5.0_wp*lcg_unit(s)**2
                   f%cice%vicen(i, j, n) = f%cice%aicen(i, j, n)*h
                   s = lcg_next(s)
-                  f%cice%vsnon(i, j, n) = merge(0.0_wp, f%cice%aicen(i, j, n)*0.6_wp*lcg_unit(s), lcg_unit(lcg_next(s)) < 0.33_wp)
+                  f%cice%vsnon(i, j, n) = merge(0.0_wp, real(f%cice%aicen(i, j, n)*0.6_wp*lcg_unit(s), wp), &
+                                                lcg_unit(lcg_next(s)) < 0.33_wp)
                end if
                s = lcg_next(s)
                f%cice%Tsfcn(i, j, n) = -25.0_wp*lcg_unit(s)*merge(1.0_wp, 0.1_wp, lcg_unit(lcg_next(s)) < 0.7_wp)

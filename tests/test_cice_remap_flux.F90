@@ -33,7 +33,7 @@ module test_cice_remap_flux
    !! field raises the bit and leaves the state; (11) CFL violations are refused; (12) the category
    !! batch does not change one bit; (13) configuration refusals and the halo requirement; (14)
    !! throughput, launches per step and memory.
-   use, intrinsic :: iso_fortran_env, only: int8, int32, int64, error_unit
+   use, intrinsic :: iso_fortran_env, only: int8, int32, int64, real64, error_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check, test_failed
    use rdb_constants, only: wp
@@ -1151,21 +1151,21 @@ contains
       real(wp) :: ar
 
       do n = 1, 7
-         q(n) = efp_from_real(0.0_wp)
+         q(n) = efp_from_real(0.0_real64)
       end do
       do j = s%js, s%je
          do i = s%is, s%ie
             ar = s%tarea(i, j)
-            q(1) = efp_plus(q(1), efp_from_real(ar*s%aice0(i, j)))
+            q(1) = efp_plus(q(1), efp_from_real(real(ar*s%aice0(i, j), real64)))
             do n = 1, s%ncat
-               q(1) = efp_plus(q(1), efp_from_real(ar*s%aicen(i, j, n)))
-               q(2) = efp_plus(q(2), efp_from_real(ar*s%vicen(i, j, n)))
-               q(3) = efp_plus(q(3), efp_from_real(ar*s%vsnon(i, j, n)))
-               q(5) = efp_plus(q(5), efp_from_real(ar*s%vsnon(i, j, n)*s%qsnon(i, j, n, 1)))
-               q(7) = efp_plus(q(7), efp_from_real(ar*s%aicen(i, j, n)*s%Tsfcn(i, j, n)))
+               q(1) = efp_plus(q(1), efp_from_real(real(ar*s%aicen(i, j, n), real64)))
+               q(2) = efp_plus(q(2), efp_from_real(real(ar*s%vicen(i, j, n), real64)))
+               q(3) = efp_plus(q(3), efp_from_real(real(ar*s%vsnon(i, j, n), real64)))
+               q(5) = efp_plus(q(5), efp_from_real(real(ar*s%vsnon(i, j, n)*s%qsnon(i, j, n, 1), real64)))
+               q(7) = efp_plus(q(7), efp_from_real(real(ar*s%aicen(i, j, n)*s%Tsfcn(i, j, n), real64)))
                do k = 1, s%nil
-                  q(4) = efp_plus(q(4), efp_from_real(ar*s%vicen(i, j, n)*s%qicen(i, j, n, k)))
-                  q(6) = efp_plus(q(6), efp_from_real(ar*s%vicen(i, j, n)*s%sicen(i, j, n, k)))
+                  q(4) = efp_plus(q(4), efp_from_real(real(ar*s%vicen(i, j, n)*s%qicen(i, j, n, k), real64)))
+                  q(6) = efp_plus(q(6), efp_from_real(real(ar*s%vicen(i, j, n)*s%sicen(i, j, n, k), real64)))
                end do
             end do
          end do
