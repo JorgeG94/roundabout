@@ -1782,17 +1782,8 @@ contains
                                x0_g, x1_g, y0_g, y1_g)
       case (CAVITY_DRAFT_FILE)
 #ifndef RDB_NO_NETCDF
-         ! Static 2-D NetCDF draft. Decomposed reads are unsupported;
-         ! enforce the single-rank restriction here as well as in
-         ! `engine_setup`, so every rank receives the same refusal.
-         if (grid%nx_phys /= grid%nx_global .or. grid%ny_phys /= grid%ny_global) then
-            call fail("[ocean.cavity_dyn] draft_config='file' is "// &
-                      "unproven on a decomposed domain (no multi-rank bit-identity "// &
-                      "case covers the windowed draft read).  Run on one rank or "// &
-                      "use an analytic draft.", &
-                      ierr, OCEAN_STATUS_ERR_IC_SEED)
-            return
-         end if
+         ! Static 2-D NetCDF draft.  The reader is windowed: each tile reads its own cells, and
+         ! the ghost cells of a tile seam are filled by the engine's halo exchange of `z_draft`.
          sign_code = parse_cavity_draft_sign(cfg%ocean%cavity_dyn%draft_sign)
          if (sign_code == CAVITY_SIGN_INVALID) then
             call fail("[ocean.cavity_dyn] draft_sign='"// &
