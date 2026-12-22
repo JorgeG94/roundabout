@@ -737,6 +737,9 @@ contains
       !! A huge FINITE stress overflows `tau**2` to Inf, `ustar` = Inf; with `sst = Tf` the product
       !! `0*Inf` is NaN and the clamp would launder it into a plausible number.  `ustar` must be tested.
       type(error_type), allocatable, intent(out) :: error
+      ! Scaled to the range of `wp`: the square of the first overflows, that of the second does not.
+      real(wp), parameter :: TAU_OVERFLOWS = 10.0_wp**(2*range(1.0_wp)/3)
+      real(wp), parameter :: TAU_LARGE = 10.0_wp**(range(1.0_wp)/3)
       type(ice_params_t) :: p
       real(wp) :: a(NC), v(NC), vs(NC), qi(NIL, NC), qs(1, NC)
       real(wp) :: fb, rs, wl
@@ -745,20 +748,20 @@ contains
       p = ice_params_default(ICE_CONSTANTS_ICEPACK, NC, NIL, NSL)
       call simple_state(a, v, vs, qi, qs, .true.)
       ie = 0_int32
-      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, -1.8_wp, -1.8_wp, 1.0e200_wp, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, &
+      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, -1.8_wp, -1.8_wp, TAU_OVERFLOWS, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, &
                     fb, rs, wl, ie)
-      call check(error, iand(ie, ICE_ERR_NONFINITE) /= 0, "dT = 0, tau = 1e200: ICE_ERR_NONFINITE")
+      call check(error, iand(ie, ICE_ERR_NONFINITE) /= 0, "dT = 0, overflowing tau: ICE_ERR_NONFINITE")
       if (allocated(error)) return
       ie = 0_int32
-      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, 1.0_wp, -1.8_wp, 1.0e200_wp, 1.0e200_wp, 5.0e-4_wp, a, v, vs, qi, qs, &
+      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, 1.0_wp, -1.8_wp, TAU_OVERFLOWS, TAU_OVERFLOWS, 5.0e-4_wp, a, v, vs, qi, qs, &
                     fb, rs, wl, ie)
-      call check(error, iand(ie, ICE_ERR_NONFINITE) /= 0, "dT > 0, tau = 1e200: ICE_ERR_NONFINITE")
+      call check(error, iand(ie, ICE_ERR_NONFINITE) /= 0, "dT > 0, overflowing tau: ICE_ERR_NONFINITE")
       if (allocated(error)) return
       ! a large stress that does not overflow is fine
       ie = 0_int32
-      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, 1.0_wp, -1.8_wp, 1.0e100_wp, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, &
+      call run_cell(p, NC, NIL, 900.0_wp, -300.0_wp, 1.0_wp, -1.8_wp, TAU_LARGE, 0.0_wp, 5.0e-4_wp, a, v, vs, qi, qs, &
                     fb, rs, wl, ie)
-      call check(error, ie == 0_int32 .and. fb < 0.0_wp, "tau = 1e100: no error")
+      call check(error, ie == 0_int32 .and. fb < 0.0_wp, "large finite tau: no error")
    end subroutine test_huge_stress
 
    subroutine golden(error, set, gchk, gfbot, grs, gwl)

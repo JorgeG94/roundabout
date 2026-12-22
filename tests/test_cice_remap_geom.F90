@@ -1804,10 +1804,10 @@ contains
                do j = 1, g%ny
                   do i = 1, g%nx
                      st = lcg_next(st)
-                     h = merge(1.0_wp, 1.0_wp + 0.02_wp*(2.0_wp*lcg_unit(st) - 1.0_wp), efa == 1)
+                     h = merge(1.0_wp, real(1.0_wp + 0.02_wp*(2.0_wp*lcg_unit(st) - 1.0_wp), wp), efa == 1)
                      g%ws%edgearea_e(i, j) = qe(i, j)*h
                      st = lcg_next(st)
-                     h = merge(1.0_wp, 1.0_wp + 0.02_wp*(2.0_wp*lcg_unit(st) - 1.0_wp), efa == 1)
+                     h = merge(1.0_wp, real(1.0_wp + 0.02_wp*(2.0_wp*lcg_unit(st) - 1.0_wp), wp), efa == 1)
                      g%ws%edgearea_n(i, j) = qn(i, j)*h
                   end do
                end do
