@@ -461,9 +461,9 @@ contains
       call evp_mi_face_impl(mis_w, mi_u_w, mi_v_w, nx, ny)
 
       ! ---- PR 62: face ice concentration a_u/a_v, ONLY when a_face_stress.
-      ! Reuses evp_mi_face_impl's 0.5-face-average — same expression/edge
-      ! convention `ice_ocean_stress_flux_impl`'s `a_u` already uses, so the
-      ! momentum budget it closes matches the coupler bit-for-bit (§5.4). ----
+      ! Reuses evp_mi_face_impl's 0.5-face-average: on every open face the
+      ! same bits as `ice_ocean_stress_flux_impl`'s `a_u`, so the momentum
+      ! budget it closes matches the coupler's (§5.4). ----
       if (a_face_on) call evp_mi_face_impl(ci_w, a_u_w, a_v_w, nx, ny)
 
       ! ---- q + mi_ratio_A_q (:926-982) ----

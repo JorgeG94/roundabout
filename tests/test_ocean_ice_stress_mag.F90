@@ -13,6 +13,11 @@
 !!   3. `partial_cover_consistent`: mixed cover, `stress_mag` matches the magnitude of the tau
 !!      pair the blend produced and differs from both the pure-wind and pure-drag magnitudes,
 !!      so gate 1 cannot pass on a stale field.
+!!   4. `coast_full_cover_no_wind`: coasts and one-cell straits at full cover, no drag, wind on:
+!!      `stress_mag` is 0 in every wet cell (a closed face keeps no wind).
+!!   5. `wall_full_cover_no_wind`: the same at the domain walls, with dry and with wet wall ghosts.
+!!   6. `coast_partial_cover`: every wet/dry pair of a face at partial cover, against the host.
+!!   7. `periodic_seam_mean`, `periodic_y_seam_mean`, `fold_seam_mean`: a seam face keeps the two-cell mean.
 !!
 !! mem:separate (template `test_open_boundary_out_closes`): every object and its scratch
 !! companion is mapped before each kernel call, host inputs ride on `copyin`, and assertions
@@ -28,6 +33,9 @@ module test_ocean_ice_stress_mag
    use rdb_ice_state, only: ocean_sea_ice_t
    use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_cleanup
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_decomp, only: decomp_t, decomp_init
+   use rdb_ocean_halo, only: ocean_halo_init, ocean_halo_destroy
    implicit none
    private
 
@@ -35,6 +43,9 @@ module test_ocean_ice_stress_mag
 
    integer, parameter :: NGHOST = 3
    integer, parameter :: NXP = 4, NYP = 4
+   integer, parameter :: NCOAST = 6
+      !! Physical extent, in both directions, of the coast and wall cases.
+   real(wp), parameter :: COVER = 0.6_wp
    real(wp), parameter :: DX = 2000.0_wp
 
    ! Ice->ocean drag (Pa) the EVP core would have left in `fxoc`/`fyoc`.
@@ -54,7 +65,13 @@ contains
       testsuite = [ &
                   new_unittest("full_cover_tracks_drag", test_full_cover_tracks_drag), &
                   new_unittest("ice_free_wind_bitident", test_ice_free_wind_bitident), &
-                  new_unittest("partial_cover_consistent", test_partial_cover_consistent) &
+                  new_unittest("partial_cover_consistent", test_partial_cover_consistent), &
+                  new_unittest("coast_full_cover_no_wind", test_coast_full_cover), &
+                  new_unittest("wall_full_cover_no_wind", test_wall_full_cover), &
+                  new_unittest("coast_partial_cover", test_coast_partial_cover), &
+                  new_unittest("periodic_seam_mean", test_periodic_seam_mean), &
+                  new_unittest("periodic_y_seam_mean", test_periodic_y_seam_mean), &
+                  new_unittest("fold_seam_mean", test_fold_seam_mean) &
                   ]
    end subroutine collect_ocean_ice_stress_mag_tests
 
@@ -110,10 +127,7 @@ contains
          ! Component arrays only — never `update self(stress)`.
          !$acc update self(stress%tau_x, stress%tau_y, stress%stress_mag)
 
-         ! Physical faces / cells only.  The blend gives the two ARRAY-edge
-         ! faces (i = 1, i = nx+1) a deliberate half weight — they have only
-         ! one abutting cell — so the full-cover identity `tau == fxoc` is a
-         ! statement about the physical band, not about the padding.
+         ! Physical faces / cells only: the padding carries no ocean state.
          call check(error, all(abs(stress%tau_x(NGHOST + 1:NGHOST + NXP + 1, &
                                                 NGHOST + 1:NGHOST + NYP) - FXOC) <= TOL), &
                     "full_cover_tracks_drag: blend did not hand the ocean fxoc")
@@ -272,19 +286,273 @@ contains
    end subroutine test_partial_cover_consistent
 
    ! =====================================================================
+   ! Gates 4-7: closed faces, domain walls and the periodic seam
+   ! =====================================================================
+
+   subroutine test_coast_full_cover(error)
+      !! Full cover and no drag: the ocean may feel no wind, next to a coast or in a one-cell strait
+      !! (land on both sides).  The land pattern is applied across x, then across y, so both faces are met.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      real(wp), allocatable :: wet(:, :), mag(:, :)
+      real(wp) :: worst
+      integer :: dir, n
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      do dir = 1, 2
+         call coast_mask(grid, dir, wet)
+         call run_blend(grid, wet, 1, 1.0_wp, 0.0_wp, mag)
+         n = count(wet(NGHOST + 1:NGHOST + NCOAST, NGHOST + 1:NGHOST + NCOAST) > 0.5_wp)
+         call check(error, n == 3*NCOAST, "coast_full_cover_no_wind: the mask has two coast columns and a strait")
+         if (allocated(error)) return
+         worst = maxval(mag(NGHOST + 1:NGHOST + NCOAST, NGHOST + 1:NGHOST + NCOAST), &
+                        mask=wet(NGHOST + 1:NGHOST + NCOAST, NGHOST + 1:NGHOST + NCOAST) > 0.5_wp)
+         write (*, '(a,i0,a,es12.5)') "  land across dimension ", dir, ": largest stress_mag under full cover ", worst
+         call check(error, worst == 0.0_wp, "coast_full_cover_no_wind: wind reaches the ocean under full cover")
+         if (allocated(error)) return
+      end do
+   end subroutine test_coast_full_cover
+
+   subroutine test_wall_full_cover(error)
+      !! Full cover and no drag in a basin closed by the domain walls.  The ghost cells beyond a wall hold no
+      !! ice; they are dry with `mask_wall_velocity` on (default) and wet with it off.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_bc_state_t) :: bc
+      real(wp), allocatable :: wet(:, :), mag(:, :)
+      real(wp) :: worst
+      integer :: ghosts
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      allocate (wet(grid%nx_total, grid%ny_total))
+      do ghosts = 0, 1
+         wet = real(ghosts, wp)
+         wet(NGHOST + 1:NGHOST + NCOAST, NGHOST + 1:NGHOST + NCOAST) = 1.0_wp
+         call run_blend(grid, wet, 1, 1.0_wp, 0.0_wp, mag, bc)
+         worst = maxval(mag(NGHOST + 1:NGHOST + NCOAST, NGHOST + 1:NGHOST + NCOAST))
+         write (*, '(a,i0,a,es12.5)') "  wet wall ghosts = ", ghosts, ": largest stress_mag under full cover ", worst
+         call check(error, worst == 0.0_wp, "wall_full_cover_no_wind: wind reaches the ocean along a wall")
+         if (allocated(error)) return
+      end do
+   end subroutine test_wall_full_cover
+
+   subroutine test_coast_partial_cover(error)
+      !! Partial cover `COVER` with a drag on every face.  Open face: `(1 - c) wind + c drag`; coast face: the
+      !! same, from its one wet cell; face between two land cells: the wind, unchanged.  A neighbour without
+      !! ice halves the weight of an open face only.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      real(wp), allocatable :: wet(:, :), mag(:, :), tau_x(:, :)
+      real(wp) :: blend
+      integer :: j
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      call coast_mask(grid, 1, wet)
+      wet(NGHOST + NCOAST + 1, :) = 0.0_wp      ! the last column is land already
+      call run_blend(grid, wet, 2, COVER, FXOC, mag, tau_x=tau_x)
+      j = NGHOST + 2
+      blend = (1.0_wp - COVER)*WIND_X + COVER*FXOC
+      call check(error, abs(tau_x(NGHOST + 2, j) - blend) <= TOL, "coast_partial_cover: land-wet face")
+      if (allocated(error)) return
+      call check(error, abs(tau_x(NGHOST + 3, j) - blend) <= TOL, "coast_partial_cover: open face")
+      if (allocated(error)) return
+      call check(error, abs(tau_x(NGHOST + 4, j) - blend) <= TOL, "coast_partial_cover: wet-land face")
+      if (allocated(error)) return
+      call check(error, tau_x(NGHOST + NCOAST + 1, j) == WIND_X, "coast_partial_cover: land-land face")
+      if (allocated(error)) return
+
+      ! the second wet column without ice
+      call run_blend(grid, wet, 2, COVER, FXOC, mag, tau_x=tau_x, bare_col=NGHOST + 3)
+      blend = (1.0_wp - 0.5_wp*COVER)*WIND_X + 0.5_wp*COVER*FXOC
+      call check(error, abs(tau_x(NGHOST + 3, j) - blend) <= TOL, "coast_partial_cover: open face, one bare cell")
+      if (allocated(error)) return
+      call check(error, tau_x(NGHOST + 4, j) == WIND_X, "coast_partial_cover: coast of a bare cell")
+   end subroutine test_coast_partial_cover
+
+   subroutine test_periodic_seam_mean(error)
+      !! Periodic in x: the seam is an open face, so its weight is the mean of the last and the first cell.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_bc_state_t) :: bc
+      real(wp), allocatable :: wet(:, :), mag(:, :), tau_x(:, :)
+      real(wp) :: blend
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)
+      bc%periodic_x = .true.
+      ! ice everywhere but in the first physical column and its ghost image
+      call run_blend(grid, wet, 2, COVER, FXOC, mag, bc, tau_x, bare_col=NGHOST + 1)
+      blend = (1.0_wp - 0.5_wp*COVER)*WIND_X + 0.5_wp*COVER*FXOC
+      call check(error, abs(tau_x(NGHOST + 1, NGHOST + 2) - blend) <= TOL, "periodic_seam_mean: west seam face")
+      if (allocated(error)) return
+      call check(error, abs(tau_x(NGHOST + NCOAST + 1, NGHOST + 2) - blend) <= TOL, &
+                 "periodic_seam_mean: east seam face")
+   end subroutine test_periodic_seam_mean
+
+   subroutine test_periodic_y_seam_mean(error)
+      !! The y twin: the weight of the south/north seam face is the mean of the last and the first row.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_bc_state_t) :: bc
+      real(wp), allocatable :: wet(:, :), mag(:, :), tau_y(:, :)
+      real(wp) :: blend
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)
+      bc%periodic_y = .true.
+      ! ice everywhere but in the first physical row and its ghost image
+      call run_blend(grid, wet, 2, COVER, FXOC, mag, bc, bare_row=NGHOST + 1, tau_y=tau_y)
+      blend = (1.0_wp - 0.5_wp*COVER)*WIND_Y + 0.5_wp*COVER*FXOC
+      call check(error, abs(tau_y(NGHOST + 2, NGHOST + 1) - blend) <= TOL, "periodic_y_seam_mean: south seam face")
+      if (allocated(error)) return
+      call check(error, abs(tau_y(NGHOST + 2, NGHOST + NCOAST + 1) - blend) <= TOL, &
+                 "periodic_y_seam_mean: north seam face")
+   end subroutine test_periodic_y_seam_mean
+
+   subroutine test_fold_seam_mean(error)
+      !! Tripolar fold: the north face of the last row lies between a cell and its mirror image `i -> nx+1-i`,
+      !! so its weight is the mean of the two.  The fold keeps the east half of that row and gives the west
+      !! half its negative.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_bc_state_t) :: bc
+      real(wp), allocatable :: wet(:, :), mag(:, :), tau_y(:, :)
+      real(wp) :: blend
+      integer :: jf
+
+      call grid%init(NCOAST, NCOAST, NGHOST, DX, DX)
+      allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)
+      bc%periodic_x = .true.
+      bc%north_fold = .true.
+      jf = NGHOST + NCOAST + 1
+      ! the first column is bare: across the fold it faces the last column, which has ice
+      call run_blend(grid, wet, 2, COVER, FXOC, mag, bc, bare_col=NGHOST + 1, tau_y=tau_y)
+      blend = (1.0_wp - 0.5_wp*COVER)*WIND_Y + 0.5_wp*COVER*FXOC
+      call check(error, abs(tau_y(NGHOST + NCOAST, jf) - blend) <= TOL, "fold_seam_mean: ice facing a bare cell")
+      if (allocated(error)) return
+      call check(error, abs(tau_y(NGHOST + 1, jf) + blend) <= TOL, "fold_seam_mean: its mirror face")
+      if (allocated(error)) return
+      blend = (1.0_wp - COVER)*WIND_Y + COVER*FXOC
+      call check(error, abs(tau_y(NGHOST + NCOAST - 1, jf) - blend) <= TOL, "fold_seam_mean: ice facing ice")
+   end subroutine test_fold_seam_mean
+
+   subroutine coast_mask(grid, dir, wet)
+      !! Along dimension `dir`: land, wet, wet, land, wet (a one-cell strait), land.  Ghosts are wet otherwise.
+      type(hgrid_t), intent(in) :: grid
+      integer, intent(in) :: dir
+      real(wp), allocatable, intent(out) :: wet(:, :)
+      integer :: n
+      integer, parameter :: LAND(3) = [1, 4, 6]
+
+      allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)
+      do n = 1, size(LAND)
+         if (dir == 1) then
+            wet(NGHOST + LAND(n), :) = 0.0_wp
+         else
+            wet(:, NGHOST + LAND(n)) = 0.0_wp
+         end if
+      end do
+   end subroutine coast_mask
+
+   subroutine run_blend(grid, wet, ncat, conc, drag, mag, bc, tau_x, bare_col, bare_row, tau_y)
+      !! One call of the production hand-off with the wind on.  Without `bc` ice of concentration `conc`
+      !! covers the whole array; with it the ghosts beyond a wall stay ice-free.  `ncat = 1` is the lumped
+      !! mode (`conc` must be 1).  `bare_col`, `bare_row`: a column, a row without ice, with its periodic
+      !! images; the ghost rows beyond a fold hold the mirrored columns.
+      type(hgrid_t), intent(in) :: grid
+      real(wp), intent(in) :: wet(:, :)
+      integer, intent(in) :: ncat
+      real(wp), intent(in) :: conc, drag
+      real(wp), allocatable, intent(out) :: mag(:, :)
+      type(ocean_bc_state_t), intent(in), optional :: bc
+      real(wp), allocatable, intent(out), optional :: tau_x(:, :)
+      integer, intent(in), optional :: bare_col, bare_row
+      real(wp), allocatable, intent(out), optional :: tau_y(:, :)
+      type(ocean_metrics_t) :: metrics
+      type(ocean_sea_ice_t) :: ice
+      type(ocean_surface_stress_t) :: stress
+      type(decomp_t) :: decomp
+      integer :: i, j, ic, i0, i1, j0, j1
+
+      call make_cartesian_metrics(metrics, grid, wet_mask=wet)
+      call make_ice(ice, grid, ncat)
+      call stress%init(grid, nz_ml=1)
+      call stress%set_wind_stress_const(WIND_X, WIND_Y)
+      ice%tau_a_x = WIND_X
+      ice%tau_a_y = WIND_Y
+      ice%fxoc = drag
+      ice%fyoc = drag
+      i0 = 1
+      i1 = grid%nx_total
+      j0 = 1
+      j1 = grid%ny_total
+      if (present(bc)) then
+         if (.not. bc%periodic_x) then
+            i0 = NGHOST + 1
+            i1 = NGHOST + grid%nx_phys
+         end if
+         if (.not. bc%periodic_y) then
+            j0 = NGHOST + 1
+            if (.not. bc%north_fold) j1 = NGHOST + grid%ny_phys
+         end if
+      end if
+      ice%m_ice = 0.0_wp
+      ice%m_snow = 0.0_wp
+      ice%part_size = 0.0_wp
+      ice%part_size(:, :, 0) = 1.0_wp
+      do j = j0, j1
+         do i = i0, i1
+            ic = i
+            if (present(bc)) then
+               if (bc%north_fold .and. j > NGHOST + grid%ny_phys) ic = 2*NGHOST + grid%nx_phys + 1 - i
+            end if
+            if (present(bare_col)) then
+               if (modulo(ic - bare_col, grid%nx_phys) == 0) cycle
+            end if
+            if (present(bare_row)) then
+               if (modulo(j - bare_row, grid%ny_phys) == 0) cycle
+            end if
+            ice%m_ice(i, j, 1) = 3.0_wp*ICE_RHO_ICE
+            ice%part_size(i, j, 1) = conc
+            ice%part_size(i, j, 0) = 1.0_wp - conc
+         end do
+      end do
+
+      !$acc enter data copyin(ice)
+      call ice%enter_data()
+      !$acc enter data copyin(stress)
+      call stress%enter_data()
+      if (present(bc)) then
+         call decomp_init(decomp, grid%nx_phys, grid%ny_phys, 1, 1, 0)
+         call ocean_halo_init(decomp, grid%nghost, bc%periodic_x, bc%periodic_y)
+         call ice_ocean_stress_flux(metrics, stress, ice, grid, bc)
+         call ocean_halo_destroy()
+      else
+         call ice_ocean_stress_flux(metrics, stress, ice)
+      end if
+      !$acc update self(stress%tau_x, stress%tau_y, stress%stress_mag)
+      mag = stress%stress_mag
+      if (present(tau_x)) tau_x = stress%tau_x
+      if (present(tau_y)) tau_y = stress%tau_y
+      call teardown(ice, stress, metrics)
+   end subroutine run_blend
+
+   ! =====================================================================
    ! Shared harness
    ! =====================================================================
 
-   subroutine make_ice(ice, grid)
-      !! Minimal lumped (`ncat == 1`) sea-ice slot: the coupler only ever
+   subroutine make_ice(ice, grid, ncat)
+      !! Minimal sea-ice slot, lumped (`ncat == 1`) unless `ncat` is given: the coupler only ever
       !! reads `part_size`/`m_ice`/`m_snow` (through
       !! `ice_cell_concentration_impl`) plus `tau_a_*`/`fxoc`/`fyoc`, and
       !! `dynamics` stays `.false.` so no EVP workspace is allocated or
       !! mapped.
       type(ocean_sea_ice_t), intent(inout) :: ice
       type(hgrid_t), intent(in) :: grid
+      integer, intent(in), optional :: ncat
       ice%enable = .true.
       ice%ncat = 1
+      if (present(ncat)) ice%ncat = ncat
       ice%nk_ice = 1
       call ice%init(grid)
    end subroutine make_ice

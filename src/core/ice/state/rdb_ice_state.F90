@@ -63,8 +63,8 @@ module rdb_ice_state
       real(wp), allocatable :: a_u_w(:, :), a_v_w(:, :)
          !! PR 62: face ice concentration, `a_u_w(i,j) = 0.5*(ci_w(i-1,j) +
          !! ci_w(i,j))` (same expression/edge convention as
-         !! `evp_mi_face_impl`'s `mi_u`, and as `ice_ocean_stress_flux_impl`'s
-         !! `a_u`). Filled by `evp_mi_face_impl(ci_w, ...)` ONLY when
+         !! `evp_mi_face_impl`'s `mi_u`; equal to `ice_ocean_stress_flux_impl`'s
+         !! `a_u` on every open face). Filled by `evp_mi_face_impl(ci_w, ...)` ONLY when
          !! `par%a_face_stress`; read ONLY under the same gate — uninitialised
          !! device memory is unreachable when the knob is off.
    contains

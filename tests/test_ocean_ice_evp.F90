@@ -1532,8 +1532,8 @@ contains
 
          ! Interior faces only (NGHOST+2 .. NGHOST+NXP): both neighbouring
          ! T-cells are physical + fully covered there.  The two boundary
-         ! faces (NGHOST+1, NGHOST+NXP+1) straddle a ghost T-cell that was
-         ! never given m_ice ⇒ ci=0 there ⇒ a genuine (and correct) 0.5
+         ! faces (NGHOST+1, NGHOST+NXP+1) straddle a WET ghost T-cell that was
+         ! never given m_ice ⇒ ci=0 there ⇒ (no `bc` passed: no wall) a 0.5
          ! blend, not a full-cover a_u=1 — those are exercised by the
          ! half-cover case below instead.
          !$acc update self(stress%tau_x, stress%tau_y)
@@ -2102,7 +2102,8 @@ contains
          call ws%destroy()
 
          tau_x = 0.0_wp; tau_y = 0.0_wp
-         call ice_ocean_stress_flux_impl(tau_x, tau_y, tau_ax, tau_ay, fxoc, fyoc, ci, nx, ny)
+         call ice_ocean_stress_flux_impl(tau_x, tau_y, tau_ax, tau_ay, fxoc, fyoc, ci, metrics%wet_T, &
+                                         1, nx, 1, ny, nx, ny)
 
          worst_residual = 0.0_wp
          do j = NGHOST + 1, NGHOST + NYP
@@ -2138,7 +2139,8 @@ contains
          call ws%destroy()
 
          tau_x = 0.0_wp; tau_y = 0.0_wp
-         call ice_ocean_stress_flux_impl(tau_x, tau_y, tau_ax, tau_ay, fxoc, fyoc, ci, nx, ny)
+         call ice_ocean_stress_flux_impl(tau_x, tau_y, tau_ax, tau_ay, fxoc, fyoc, ci, metrics%wet_T, &
+                                         1, nx, 1, ny, nx, ny)
 
          worst_leak_mismatch = 0.0_wp
          do j = NGHOST + 1, NGHOST + NYP

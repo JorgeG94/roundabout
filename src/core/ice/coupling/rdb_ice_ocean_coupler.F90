@@ -239,7 +239,7 @@ contains
 
    subroutine ice_ocean_stress_flux(metrics, stress, ice, grid, bc)
       !! Ice->ocean momentum blend (mirror of `ice_ocean_brine_flux`): FULL overwrite each step,
-      !! `tau_x = (1-a_u)*tau_a_x + a_u*fxoc` with `a_u = 0.5*(ci(i-1,j)+ci(i,j))`, likewise in y.
+      !! `tau_x = (1-a_u)*tau_a_x + a_u*fxoc`, `a_u` the mean of `ci` over the face's wet cells, likewise in y.
       !! The overwrite also owns `stress_mag` (`|tau|`), read by KPP and EPBL.
       !! **Caveat.** With `[ocean.ice] a_face_stress = .false.` (default) the ice takes the full
       !! `tau_a` and sheds the full `fxoc`, leaking `(1-a)*(tau_a - fxoc)` per face. `a_face_stress
@@ -255,14 +255,27 @@ contains
       type(ocean_bc_state_t), intent(in), optional :: bc
       real(wp), pointer, contiguous :: open_t(:, :)
          !! Where sea ice may exist (`ice_select_mask`).
+      integer :: i_lo, i_hi, j_lo, j_hi
 
+      ! Cells beyond a wall carry no ice state; periodic, fold and rank-seam ghosts hold their owner's.
+      i_lo = 1
+      i_hi = ice%nx_total
+      j_lo = 1
+      j_hi = ice%ny_total
+      if (present(grid) .and. present(bc)) then
+         if (bc%has_west .and. .not. bc%periodic_x) i_lo = grid%nghost + 1
+         if (bc%has_east .and. .not. bc%periodic_x) i_hi = grid%nghost + grid%nx_phys
+         if (bc%has_south .and. .not. bc%periodic_y) j_lo = grid%nghost + 1
+         if (bc%has_north .and. .not. bc%periodic_y .and. .not. bc%north_fold) j_hi = grid%nghost + grid%ny_phys
+      end if
       call stress_scratch_ensure(ice%nx_total, ice%ny_total)
       call ice_select_mask(ice, metrics%wet_T, open_t)
       call ice_cell_concentration_impl(open_t, ice%part_size, ice%m_ice, ice%m_snow, &
                                        mis_scratch, mice_scratch, ci_scratch, ice%ncat, &
                                        ice%nx_total, ice%ny_total)
       call ice_ocean_stress_flux_impl(stress%tau_x, stress%tau_y, ice%tau_a_x, ice%tau_a_y, &
-                                      ice%fxoc, ice%fyoc, ci_scratch, ice%nx_total, ice%ny_total)
+                                      ice%fxoc, ice%fyoc, ci_scratch, metrics%wet_T, i_lo, i_hi, j_lo, j_hi, &
+                                      ice%nx_total, ice%ny_total)
       if (metrics%use_cavity) call ocean_surface_stress_apply_cover(stress, metrics%cover_frac)
       call ice_ocean_stress_publish(stress, ice, grid, bc)
    end subroutine ice_ocean_stress_flux
@@ -385,10 +398,14 @@ contains
       end do
    end subroutine ice_ocean_stress_face_impl
 
-   pure subroutine ice_ocean_stress_flux_impl(tau_x, tau_y, tau_a_x, tau_a_y, fxoc, fyoc, ci, &
-                                              nx, ny)
-      !! Face-blend kernel. `a_u`/`a_v` interpolate `ci` onto the u/v faces (Adcroft-style simple
-      !! average; no mask needed since `ci` is already 0 on land).  Explicit-shape + decl-order.
+   pure subroutine ice_ocean_stress_flux_impl(tau_x, tau_y, tau_a_x, tau_a_y, fxoc, fyoc, ci, wet_T, &
+                                              i_lo, i_hi, j_lo, j_hi, nx, ny)
+      !! Face-blend kernel: `tau = (1-a)*tau_a + a*f_oc`, `a` the mean of `ci` over the WET cells of the face:
+      !! two wet cells give `0.5*(ci_1+ci_2)`; one (a coast) gives that cell's `ci`, so no wind is left on the
+      !! closed face of a fully covered cell (`stress_mag` averages both faces of a cell); none gives 0, the
+      !! wind.  The stress is not masked: an ice-free face keeps `tau_a` bit for bit, closed or not.
+      !! Along its normal only, a face at or beyond the cell range takes the nearest cell in it: `i_lo:i_hi`
+      !! holds for x faces, `j_lo:j_hi` for y faces.  Rows of faces beyond a wall read their own cells.
       !!
       !! PUBLIC TEST SEAM: exported so a test can drive the real blend on plain arrays (matching a raw
       !! `ci_evp_dynamics` call bit-for-bit) without building a full `ocean_sea_ice_t`.
@@ -400,27 +417,26 @@ contains
       real(wp), intent(in) :: fxoc(nx + 1, ny)
       real(wp), intent(in) :: fyoc(nx, ny + 1)
       real(wp), intent(in) :: ci(nx, ny)
-      integer :: i, j
+         !! Ice concentration, 0 on land.
+      real(wp), intent(in) :: wet_T(nx, ny)
+         !! T-cell wet mask (0/1).
+      integer, intent(in) :: i_lo, i_hi, j_lo, j_hi
+         !! Cells that hold ice state: the whole array, less the ghost cells beyond a wall.
+      integer :: i, j, i1, i2, j1, j2
       real(wp) :: a_u, a_v
 
-      do concurrent(j=1:ny, i=1:nx + 1) local(a_u)
-         if (i == 1) then
-            a_u = 0.5_wp*ci(1, j)
-         else if (i == nx + 1) then
-            a_u = 0.5_wp*ci(nx, j)
-         else
-            a_u = 0.5_wp*(ci(i - 1, j) + ci(i, j))
-         end if
+      do concurrent(j=1:ny, i=1:nx + 1) local(i1, i2, a_u)
+         i1 = min(max(i - 1, i_lo), i_hi)
+         i2 = min(max(i, i_lo), i_hi)
+         a_u = ci(i1, j) + ci(i2, j)
+         if (wet_T(i1, j) > 0.5_wp .and. wet_T(i2, j) > 0.5_wp) a_u = 0.5_wp*a_u
          tau_x(i, j) = (1.0_wp - a_u)*tau_a_x(i, j) + a_u*fxoc(i, j)
       end do
-      do concurrent(j=1:ny + 1, i=1:nx) local(a_v)
-         if (j == 1) then
-            a_v = 0.5_wp*ci(i, 1)
-         else if (j == ny + 1) then
-            a_v = 0.5_wp*ci(i, ny)
-         else
-            a_v = 0.5_wp*(ci(i, j - 1) + ci(i, j))
-         end if
+      do concurrent(j=1:ny + 1, i=1:nx) local(j1, j2, a_v)
+         j1 = min(max(j - 1, j_lo), j_hi)
+         j2 = min(max(j, j_lo), j_hi)
+         a_v = ci(i, j1) + ci(i, j2)
+         if (wet_T(i, j1) > 0.5_wp .and. wet_T(i, j2) > 0.5_wp) a_v = 0.5_wp*a_v
          tau_y(i, j) = (1.0_wp - a_v)*tau_a_y(i, j) + a_v*fyoc(i, j)
       end do
    end subroutine ice_ocean_stress_flux_impl

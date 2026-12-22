@@ -781,7 +781,14 @@ friction velocity from the result:
 .. math::
 
    \tau \;=\; (1 - a)\,\tau_a \;+\; a\,\tau_{io},
-   \qquad a_u = \tfrac12\bigl(c_{i-1,j} + c_{i,j}\bigr) .
+   \qquad a_u = \frac{m_{i-1,j}\,c_{i-1,j} + m_{i,j}\,c_{i,j}}
+                     {m_{i-1,j} + m_{i,j}} ,
+
+with :math:`m` the wet mask: the mean over the wet cells of the face, so a
+coast or wall face takes the concentration of its one wet cell. A face
+between two land cells keeps the wind. This is the blend of
+``dyn_scheme = "sis2_c"``; ``"cice_c"`` and ``scheme = "cice"`` use the CICE
+face concentration and leave no stress on a closed face.
 
 Without ``dynamics`` the ocean sees the unmodified wind stress.
 

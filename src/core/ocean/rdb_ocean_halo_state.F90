@@ -160,7 +160,7 @@ contains
       !! `enth_ice`, `sal_ice`, `enth_snow` (two-pass centre exchange each, all categories and
       !! layers in one message per direction), then the tripolar north fold of each.
       !! Nothing in the ice step refreshes these ghosts, yet the EVP category gather and the stress
-      !! coupler's face concentration `a_u = (ci(i-1)+ci(i))/2` read one cell into the halo.
+      !! coupler's face concentration (mean of `ci` over the face's wet cells) read one cell into the halo.
       !! The fold needs its own 180-degree mirror (`rdb_ocean_fold`) that `ocean_halo_centre` does
       !! not supply, so every field here is a per-category SCALAR (`negate=.false.` copy contract).
       !! Call at the end of every thermo block and once at cold-start configure, host-side, BEFORE
