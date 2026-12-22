@@ -52,11 +52,14 @@ module test_safe_math
 #ifdef RDB_DOUBLE_PRECISION
    integer, parameter :: NHEX = 16, BK = int64
       !! Hex digits of a golden bit pattern, and the integer kind that holds one.
+   character(len=*), parameter :: HEXFMT = '(Z16.16)'
+      !! Format that writes one. Not a `merge`: nvfortran rejects a character one here.
    real(wp), parameter :: X_EXP = 700.0_wp, X_COSH = 710.0_wp
       !! Half-width of the exp and cosh sweeps (near their overflow).
 #include "test_safe_math_golden.inc"
 #else
    integer, parameter :: NHEX = 8, BK = int32
+   character(len=*), parameter :: HEXFMT = '(Z8.8)'
    real(wp), parameter :: X_EXP = 87.0_wp, X_COSH = 89.0_wp
 #include "test_safe_math_golden_sp.inc"
 #endif
@@ -151,7 +154,6 @@ contains
       integer :: i, nbad, ncol, firstbad
       real(wp) :: x, y, want, got
       character(len=NHEX) :: hw, hg
-      character(len=*), parameter :: HEXFMT = merge('(Z16.16)', '(Z8.8)  ', NHEX == 16)
 #ifdef RDB_GPU_OFFLOAD
       ! The GPU build contracts a*b+c (host and device): the table, produced by the
       ! contraction-off CPU builds, is not a contract here.  It is reported as SKIPPED
