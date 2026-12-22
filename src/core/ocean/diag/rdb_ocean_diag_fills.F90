@@ -3667,7 +3667,7 @@ contains
       case ("fast_taux", "fast_tauy")
          hint = "[ocean.ice_fast] enable"
       case ("fast_hold", "fast_hi")
-         hint = "[ocean.ice_fast] enable"
+         hint = "[ocean.ice_fast] enable (not berg_method = 'force')"
       case ("fast_map", "fast_open")
          hint = "[ocean.ice_fast] enable + map_file"
       case ("atm_tas", "atm_huss", "atm_uas", "atm_vas", "atm_psl", &

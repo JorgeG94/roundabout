@@ -478,10 +478,24 @@ contains
          if (.not. (cfg%ocean%ice_fast%berg_block > 0.0_wp .and. cfg%ocean%ice_fast%berg_block <= 1.0_wp)) then
             call add_msg(msgs, n, "[ocean.ice_fast] berg_block must be in (0, 1] (a fraction of the cell width)")
          end if
+         select case (trim(adjustl(cfg%ocean%ice_fast%berg_method)))
+         case ("mask")
+            continue
+         case ("force")
+            if (.not. (cfg%ocean%ice_fast%berg_k > 0.0_wp .and. cfg%ocean%ice_fast%berg_u0 > 0.0_wp)) then
+               call add_msg(msgs, n, "[ocean.ice_fast] berg_k and berg_u0 must be > 0 (berg_method='force')")
+            end if
+         case default
+            call add_msg(msgs, n, "[ocean.ice_fast] berg_method must be 'mask' or 'force'")
+         end select
          if (len_trim(cfg%ocean%ice_fast%map_file) > 0) then
             if (.not. (cfg%ocean%ice_fast%map_threshold > 0.0_wp .and. &
                        cfg%ocean%ice_fast%map_threshold <= 1.0_wp)) then
                call add_msg(msgs, n, "[ocean.ice_fast] map_threshold must be in (0, 1]")
+            end if
+            if (trim(adjustl(cfg%ocean%ice_fast%berg_method)) == "force") then
+               call add_msg(msgs, n, "[ocean.ice_fast] berg_method='force' cannot act under map_file (a map turns "// &
+                            "the icebergs off); drop one of the two")
             end if
             select case (trim(adjustl(cfg%ocean%ice_fast%map_time_mode)))
             case ("linear", "static")

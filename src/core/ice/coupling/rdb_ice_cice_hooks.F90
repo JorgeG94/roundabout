@@ -227,10 +227,14 @@ contains
             if (state%icec%fast%n_flagged == 0) then
                call logger%warning("ice_fast: the icebergs of [ocean.ice_fast] berg_file act on no wet cell; check its "// &
                                    "units (width per cell area, 1/m) and berg_block")
-            else
+            else if (state%icec%fast%hold) then
                call logger%info("ice_fast: "//to_string(state%icec%fast%n_flagged)// &
                                 " cells stopped by grounded icebergs (berg_block = "// &
                                 to_string(state%icec%fast%berg_block)//")")
+            else
+               call logger%info("ice_fast: "//to_string(state%icec%fast%n_flagged)// &
+                                " cells with the holding force of grounded icebergs (berg_k = "// &
+                                to_string(state%icec%fast%berg_k)//")")
             end if
          end if
       end if
