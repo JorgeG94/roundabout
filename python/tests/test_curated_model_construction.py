@@ -33,6 +33,19 @@ def _make(**kwargs):
     return model
 
 
+def test_barotropic_solver_defaults_match_the_model_defaults():
+    """`BarotropicSolver()` writes every knob it owns explicitly, so a
+    default that drifts from the schema (as `split_scheme` did) silently
+    changes the run."""
+    config = rdb.Config()
+    BarotropicSolver().apply(config)
+    knobs = list(config.explicit_knobs())
+    assert knobs
+    for group, name, value in knobs:
+        assert value == getattr(getattr(rdb.Config, group), name).default, (
+            f"{group}.{name}")
+
+
 def test_curated_and_raw_config_together_raises_type_error():
     with pytest.raises(TypeError, match="not both"):
         rdb.Model("[sim]\nsim_type = \"ocean\"\n", grid=_grid())
