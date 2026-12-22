@@ -899,12 +899,12 @@ contains
       call g%add(nml_real("aspect_ratio", pr, "Crystal thickness over diameter, in [1e-3, 1)"))
       pr => cfg%ocean%ice_frazil%nusselt
       call g%add(nml_real("nusselt", pr, "Heat transfer to a crystal relative to molecular diffusion "// &
-                          "(> 0); 0.2 stands for salt rejected at the crystal"))
+                          "(0 to 1e3); 0.2 = slowed by salt rejected at the crystal"))
       pr => cfg%ocean%ice_frazil%growth_factor
-      call g%add(nml_real("growth_factor", pr, "Edge-growth geometry factor (> 0); -1 = from "// &
+      call g%add(nml_real("growth_factor", pr, "Edge-growth geometry factor (up to 1e6); -1 = from "// &
                           "aspect_ratio (Rees Jones and Wells 2015)"))
       pr => cfg%ocean%ice_frazil%rise_velocity
-      call g%add(nml_real("rise_velocity", pr, "Crystal rise speed (>= 0); -1 = from radius "// &
+      call g%add(nml_real("rise_velocity", pr, "Crystal rise speed (0 to 1); -1 = from radius "// &
                           "(Morse and Richard 2009)", units="m/s"))
       pr => cfg%ocean%ice_frazil%seed
       call g%add(nml_real("seed", pr, "Crystal mass fraction assumed present in supercooled water "// &

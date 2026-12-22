@@ -724,7 +724,7 @@ contains
                                                           "atm_cosz", &
                                                           "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", &
                                                           "detfe", "caco3", "dic", "alk", "fe", "pchl", &
-                                                  "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
+                                                          "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
       integer :: i, n_hinted
       checks: block
          do i = 1, size(gated)

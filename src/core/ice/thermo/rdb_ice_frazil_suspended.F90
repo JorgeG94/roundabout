@@ -45,8 +45,8 @@ module rdb_ice_frazil_suspended
       !! Molecular heat diffusivity of sea water at the freezing point [m2/s].
    real(wp), parameter :: C_FLUSH = 1.0e-20_wp
       !! Crystal fraction below which a layer is emptied (its heat is still booked).
-   real(wp), parameter :: MELT_EXPONENT_MAX = 100.0_wp
-      !! Cap of the melt exponent: `exp(-100)` of any crystal fraction is below `C_FLUSH`.
+   real(wp), parameter :: MELT_EXPONENT_MAX = 80.0_wp
+      !! Cap of the melt exponent (`exp(80)` fits single precision too): `exp(-80)` of any crystal fraction is below `C_FLUSH`.
    real(wp), parameter :: T_SKIP = 1.0_wp
       !! A crystal-free layer warmer than this [degC] cannot freeze and is skipped.
 
@@ -220,8 +220,8 @@ contains
                                          surfacing, eos, p, dt, nghost, nz, nx, ny)
       !! Device kernel: one thread per PHYSICAL wet column, one bottom-up pass (`k = 1` is the bed).
       !! Live layer `k`, with `W = w_rise dt` and `c_in` the risen concentration of the live layer below:
-      !! 1. rise: `c = (h c + W c_in)/(h + W)`, implicit upwind, stable for any `W/h`. The top live layer
-      !!    only receives here. Vanished layers are skipped, the flux passes through them.
+      !! 1. rise: `c = (h c + W c_in)/(h + W)`, implicit upwind, stable for any `W/h`; it spreads crystals like
+      !!    a diffusivity `w h/2`, so layers want `h < K/w`. The top live layer only receives here. Vanished layers are skipped, the flux passes through them.
       !! 2. growth / melt (`frazil_conc_after`), `T += (Lfresh/cp) dc`.
       !! 3. the top live layer sheds `rho h c W/(h + W)` [kg/m2], times `Lfresh` into the bank. In a top layer
       !!    warmer than its freezing point the shed ice melts there first, as far as the layer's heat
