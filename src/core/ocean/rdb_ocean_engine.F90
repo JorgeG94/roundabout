@@ -43,7 +43,8 @@ module rdb_ocean_engine
    use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
    use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
                                        ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
-                                       OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL
+                                       OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL, &
+                                       OBC_CLAMPED, OBC_SPONGE
    use rdb_ocean_metrics, only: metrics_assemble_from_supergrid_arrays, metrics_finalize, &
                                 metrics_fold_periodic_ghosts
    use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
@@ -323,7 +324,6 @@ contains
       integer :: rank, csize, mrank, sss_net_mode, ie, n_grp_levels
       integer :: xw_min
          !! Narrowest tile column (`decomp_split_min_width`): nx/px, or the smallest `[mpi] x_widths`.
-      integer :: cav_edges(4)
       character(len=32) :: edge_name
       logical :: no_output, sss_conv_sp
       character(len=512) :: restart_filename
@@ -483,44 +483,19 @@ contains
             end if
          end if
          ! Ice-shelf cavity (dyn + melt, virtual or real-mass freshwater + top drag) runs decomposed,
-         ! bitwise (`cavity_*` cases of `test_ocean_decomp_bitid_mpi`).  The
-         ! combinations below have NO case yet; each is refused narrowly,
-         ! keyed on the rank count and on rank-uniform config, so every rank
+         ! bitwise (`cavity_*` cases of `test_ocean_decomp_bitid_mpi`): analytic and file drafts,
+         ! bulk forcing, and every edge type `cavity_edge_is_unproven` accepts.  The edge types with
+         ! no case are refused, keyed on the rank count and on rank-uniform config, so every rank
          ! fails together.
          if (cfg%ocean%cavity_dyn%enable) then
-            if (trim(cfg%ocean%cavity_dyn%draft_config) == "file") then
-               call fail("[ocean.cavity_dyn] draft_config = 'file' is unproven on a "// &
-                         "decomposed domain ("//to_string(csize)//" ranks requested): "// &
-                         "the windowed draft reader has no multi-rank bit-identity "// &
-                         "case.  Use an analytic draft or run on 1 rank.", &
-                         ierr, OCEAN_STATUS_ERR_SETUP)
-               return
-            end if
-            if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_TRIPOLAR_FOLD) then
-               call fail("[ocean.cavity_dyn] enable with [ocean.bc] north = "// &
-                         "'tripolar_fold' is unproven on a decomposed domain ("// &
-                         to_string(csize)//" ranks requested): the cavity face "// &
-                         "twins are never folded and no case covers it.  Run on 1 rank.", &
-                         ierr, OCEAN_STATUS_ERR_SETUP)
-               return
-            end if
-            if (cfg%ocean%bulk_flux%enable) then
-               call fail("[ocean.cavity_dyn] enable with [ocean.bulk_flux] enable "// &
-                         "is unproven on a decomposed domain ("//to_string(csize)// &
-                         " ranks requested): the bulk stress carries no ice-cover "// &
-                         "mask and has no cavity case.  Run on 1 rank.", &
-                         ierr, OCEAN_STATUS_ERR_SETUP)
-               return
-            end if
-            cav_edges = [ocean_bc_type_from_string(cfg%ocean%bc%west), &
-                         ocean_bc_type_from_string(cfg%ocean%bc%east), &
-                         ocean_bc_type_from_string(cfg%ocean%bc%south), &
-                         ocean_bc_type_from_string(cfg%ocean%bc%north)]
-            if (any(cav_edges /= OBC_WALL .and. cav_edges /= OBC_PERIODIC)) then
-               call fail("[ocean.cavity_dyn] enable with an [ocean.bc] edge that "// &
-                         "is not 'wall' or 'periodic' (open / tidal / clamped / chapman "// &
-                         "/ sponge) is unproven on a decomposed domain ("// &
-                         to_string(csize)//" ranks requested).  Run on 1 rank.", &
+            if (cavity_edge_is_unproven(cfg%ocean%bc%west) .or. &
+                cavity_edge_is_unproven(cfg%ocean%bc%east) .or. &
+                cavity_edge_is_unproven(cfg%ocean%bc%south) .or. &
+                cavity_edge_is_unproven(cfg%ocean%bc%north)) then
+               call fail("[ocean.cavity_dyn] enable with a nested / inflow / discharge "// &
+                         "[ocean.bc] edge is unproven on a decomposed domain ("// &
+                         to_string(csize)//" ranks requested): no decomposition case "// &
+                         "covers it.  Run on 1 rank.", &
                          ierr, OCEAN_STATUS_ERR_SETUP)
                return
             end if
@@ -1713,6 +1688,20 @@ contains
       t = ocean_bc_type_from_string(edge_name)
       unproven = (t /= OBC_WALL .and. t /= OBC_PERIODIC .and. t /= OBC_OPEN .and. t /= OBC_TIDAL)
    end function wetdry_edge_is_unproven
+
+   pure function cavity_edge_is_unproven(edge_name) result(unproven)
+      !! `.true.` iff the edge string parses to a type the multi-rank ice-shelf cavity has no
+      !! decomposition case for (nested, inflow, discharge, an unparsable name).
+      character(len=*), intent(in) :: edge_name
+      logical :: unproven
+      select case (ocean_bc_type_from_string(edge_name))
+      case (OBC_WALL, OBC_PERIODIC, OBC_TRIPOLAR_FOLD, OBC_OPEN, OBC_TIDAL, OBC_CLAMPED, &
+            OBC_CHAPMAN, OBC_SPONGE)
+         unproven = .false.
+      case default
+         unproven = .true.
+      end select
+   end function cavity_edge_is_unproven
 
    pure function wetdry_has_open_edge(cfg) result(has_open)
       !! `.true.` iff any edge is OPEN (Flather) or TIDAL.

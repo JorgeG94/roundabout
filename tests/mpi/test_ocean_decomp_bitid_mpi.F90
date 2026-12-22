@@ -97,6 +97,9 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: WDO_BATHY_FILE = "bitid_wdo_bathy.nc"
       !! The `wetdry_open_flat` beach (south tidal + east Flather edges), written by rank 0.
       !! The `wetdry_file` case's emergent-shoal bathymetry (written by rank 0).
+   character(len=*), parameter :: DRAFT_FILE = "bitid_draft.nc"
+   character(len=*), parameter :: DRAFT_FOLD_FILE = "bitid_draft_fold.nc"
+      !! Ice drafts of the `cavity_file*` / `cavity_bulk` and the `cavity_*_fold` cases (rank 0).
    character(len=*), parameter :: ZINIT_FILE = "bitid_zinit.nc"
    character(len=*), parameter :: SSS_FILE = "bitid_sss.nc"
    character(len=*), parameter :: TIDE_FILE = "bitid_tide.nc"
@@ -170,6 +173,9 @@ program test_ocean_decomp_bitid_mpi
       integer :: ncav(6) = 0
          !! Cavity non-vacuity counts over the OWNED cells: covered wet, open wet,
          !! grounded, melting, top-drag stress > 0, k_top < nz.
+      real(wp) :: tau_cov = 0.0_wp, tau_open = 0.0_wp
+         !! Cavity: largest |wind stress| over the owned west/south faces that touch a covered cell
+         !! (must be 0) and over the other ones (must not be, under `cavity_bulk*`).
       integer(int64) :: cnt_bt_group = 0_int64, cnt_bt_u = 0_int64, cnt_pk = 0_int64, cnt_c2d = 0_int64, &
                         cnt_fx2 = 0_int64, cnt_fy2 = 0_int64
          !! Halo counters of the run (`bt_group` calls, mid-substep u exchanges,
@@ -245,7 +251,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(223) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(238) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -314,7 +320,13 @@ program test_ocean_decomp_bitid_mpi
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
                                                  "sea_ice_fold_nodyn+w2", "sea_ice_fold_nodyn+w4", &
-                                                 "bulk_flux_ice+w4", "uneven_x", "perturb_temp_tripolar"]
+                                                 "bulk_flux_ice+w4", "uneven_x", "perturb_temp_tripolar", &
+                                                 "cavity_file", "cavity_file_zfixed", "cavity_sigma_fold", &
+                                                 "cavity_zfixed_fold", "cavity_melt_only_fold", &
+                                                 "cavity_mass_fold", "cavity_mass_comp_fold", "cavity_bulk", &
+                                                 "cavity_bulk_fold", "cavity_obc_open", "cavity_obc_orlanski", &
+                                                 "cavity_obc_clamped", "cavity_obc_chapman", &
+                                                 "cavity_obc_sponge", "cavity_obc_zfixed"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -371,6 +383,8 @@ program test_ocean_decomp_bitid_mpi
           base == "tidal_files" .or. &
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
+          index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
+          (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
 #endif
       ! Dynamic wet/dry and eulerian_z refuse pred_corr (validate_config): ssp_rk2 only.
@@ -3650,18 +3664,19 @@ contains
    end subroutine replace_all
 
    function cavity_nml(label, scheme, spx, spy, gfrac) result(nml)
-      !! Ice-shelf cavity cases (dyn + virtual melt + quadratic top drag, walls). Text is
-      !! `cavity_case_nml` of `test_ocean_cavity_engine`, which places the geometry on the
-      !! 2x2 seams. `cavity_zfixed` (z_fixed faces, nz 8, PP81); `cavity_sigma` (sigma,
-      !! nz 4, KPP); `cavity_sigma_ratio2` (`dt_therm_ratio = 2`); `cavity_melt_only` (top
-      !! drag off); `cavity_periodic` (re-entrant in x); `cavity_combo` (EPBL, `hj99`,
-      !! `implicit_top_drag`, tracer ratio 2); `cavity_gall` (deep sloping draft, west 14 of
-      !! 26 columns grounded, `gfrac` sets `grounded_max_frac`).
+      !! Ice-shelf cavity cases: `cavity_case_nml` of `test_ocean_cavity_engine` (geometry on the
+      !! 2x2 seams). `zfixed` / `sigma` pick the coordinate; `sigma_ratio2` (`dt_therm_ratio = 2`),
+      !! `melt_only` (no top drag), `periodic`, `combo` (EPBL, `hj99`, `implicit_top_drag`, tracer
+      !! ratio 2), `gall` (`gfrac` sets `grounded_max_frac`), `mass*` (real freshwater mass).
+      !!
+      !! `file*`: NetCDF draft with a grounded block on the 2x2 corner. `*_fold`: tripolar cap, the
+      !! melting shelf straddling the fold line. `bulk*`: atmosphere through the bulk formulae.
+      !! `obc_*`: open / tidal / clamped / Chapman / sponge edges, some cut by the shelf.
       character(len=*), intent(in) :: label, scheme, spx, spy
       real(wp), intent(in), optional :: gfrac
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
-      character(len=:), allocatable :: vc, nzl, cav, vm, topo, draft, tdrag
+      character(len=:), allocatable :: vc, nzl, cav, vm, topo, draft, tdrag, edges, atm
       character(len=24) :: sfrac
       character(len=8) :: xedge
       character(len=48) :: vdf, xlaw
@@ -3677,7 +3692,7 @@ contains
               "enable = true"//NL// &
               'form = "quadratic"'//NL// &
               "cd = 2.5e-3"//NL
-      if (label == "cavity_melt_only") tdrag = ""
+      if (index(label, "cavity_melt_only") == 1) tdrag = ""
       fw = ""
       pst = ""
       if (index(label, "cavity_mass") == 1) then
@@ -3685,11 +3700,11 @@ contains
          ! pseudo-salt tracer runs the mass step's pseudo-salt mirror.  Both
          ! cases are in the checkpoint/resume leg.
          fw = 'freshwater = "mass"'//NL//'volume_compensation = "'// &
-              trim(str_merge("uniform_open_ocean", "none              ", label == "cavity_mass_comp"))//'"'//NL
+              trim(str_merge("uniform_open_ocean", "none              ", index(label, "cavity_mass_comp") == 1))//'"'//NL
          pst = "[ocean.tracers]"//NL// &
                "enable_pseudo_salt = true"//NL
       end if
-      if (label == "cavity_zfixed") then
+      if (index(label, "zfixed") > 0) then
          nzl = "8"
          vc = "[vcoord]"//NL// &
               'vcoord_type = "z_fixed"'//NL// &
@@ -3800,10 +3815,97 @@ contains
             'eos = "linear"'//NL// &
             'tfreeze_set = "isomip"'//NL// &
             "[ocean.bc]"//NL// &
-            'west = "'//xedge//'"'//NL// &
-            'east = "'//xedge//'"'//NL// &
+            'west = "'//trim(xedge)//'"'//NL// &
+            'east = "'//trim(xedge)//'"'//NL// &
             'south = "wall"'//NL// &
             'north = "wall"'//NL
+      if (index(label, "cavity_file") == 1 .or. index(label, "cavity_bulk") == 1 .or. &
+          index(label, "_fold") > 0) then
+         call replace_once(nml, 'draft_config = "linear"'//NL//draft, 'draft_config = "file"'//NL// &
+                           'draft_file = "'//str_merge(DRAFT_FOLD_FILE, DRAFT_FILE, index(label, "_fold") > 0)// &
+                           '"'//NL//'draft_var = "iceDraft"'//NL//'draft_sign = "elevation"'//NL)
+      end if
+      if (index(label, "_fold") > 0) then
+         call replace_once(nml, "nx = 26"//NL//"ny = 18", "nx = 30"//NL//"ny = 24")
+         call replace_once(nml, "dx = 20000.0"//NL//"dy = 20000.0"//NL, "dx = 12.0"//NL//"dy = 1.0"//NL// &
+                           "[ocean.grid]"//NL// &
+                           'grid_config = "tripolar"'//NL// &
+                           "lon_west = 0.0"//NL// &
+                           "lat_south = 59.0"//NL// &
+                           "phi_join = 74.0"//NL// &
+                           "lon_pole = 0.0"//NL// &
+                           "rad_earth = 6.371e6"//NL// &
+                           'coriolis_scheme = "planetary"'//NL)
+         call replace_once(nml, "coriolis_f = -1.409e-4"//NL, "")
+         call replace_once(nml, 'topo_config = "seamount"'//NL//"max_depth = 1000.0"//NL// &
+                           "edge_depth = 400.0"//NL//"slope_scale = 80000.0", &
+                           'topo_config = "double_drake"'//NL//"max_depth = 1000.0"//NL//"slope_scale = 0.2")
+         call replace_once(nml, 'west = "wall"'//NL//'east = "wall"'//NL//'south = "wall"'//NL//'north = "wall"', &
+                           'west = "periodic"'//NL//'east = "periodic"'//NL//'south = "wall"'//NL// &
+                           'north = "tripolar_fold"')
+      end if
+      if (index(label, "cavity_bulk") == 1) then
+         atm = str_merge(ATM_CRSE_COLD_LIST, ATM_COLD_LIST, index(label, "_fold") > 0)
+         call replace_once(nml, "dt_fixed = 900.0"//NL, "dt_fixed = 900.0"//NL//'start_date = "2000-06-21"'//NL)
+         call replace_once(nml, 'wind_config = "constant"'//NL//"taux_magnitude = 0.05"//NL, "")
+         if (index(label, "_fold") == 0) then
+            call replace_once(nml, "dx = 20000.0"//NL//"dy = 20000.0"//NL, "dx = 1.0"//NL//"dy = 1.0"//NL// &
+                              "[ocean.grid]"//NL// &
+                              'grid_config = "spherical"'//NL// &
+                              "lon_west = 0.0"//NL// &
+                              "lat_south = -78.0"//NL// &
+                              "rad_earth = 6.371e6"//NL// &
+                              'coriolis_scheme = "planetary"'//NL)
+            call replace_once(nml, "coriolis_f = -1.409e-4"//NL, "")
+            call replace_once(nml, "slope_scale = 80000.0", "slope_scale = 400000.0")
+         end if
+         nml = nml//"[ocean.thermo]"//NL// &
+               "enable_thermodynamics = true"//NL// &
+               "sw_pen_frac = 0.6"//NL// &
+               'sw_source = "q_sw"'//NL// &
+               "[ocean.bulk_flux]"//NL// &
+               "enable = true"//NL// &
+               "n_iter = 5"//NL// &
+               "z_wind = 10.0"//NL// &
+               "z_ta = 10.0"//NL// &
+               "[ocean.atm_forcing]"//NL// &
+               "enable = true"//NL// &
+               'time_mode = "interannual"'//NL// &
+               'filelist_tas = "'//atm//'"'//NL// &
+               'filelist_huss = "'//atm//'"'//NL// &
+               'filelist_uas = "'//atm//'"'//NL// &
+               'filelist_vas = "'//atm//'"'//NL// &
+               'filelist_psl = "'//atm//'"'//NL// &
+               'filelist_rlds = "'//atm//'"'//NL// &
+               'filelist_rsds = "'//atm//'"'//NL// &
+               'filelist_prra = "'//atm//'"'//NL// &
+               'filelist_prsn = "'//atm//'"'//NL
+      end if
+      if (index(label, "cavity_obc_") == 1) then
+         select case (label)
+         case ("cavity_obc_open", "cavity_obc_zfixed")
+            edges = 'west = "wall"'//NL//'east = "tidal"'//NL//'south = "open"'//NL//'north = "wall"'//NL// &
+                    "east_n_tidal = 1"//NL//"east_tidal_amp = [0.5]"//NL//"east_tidal_phase = [0.0]"//NL// &
+                    "east_tidal_omega = [1.4051890e-4]"//NL
+         case ("cavity_obc_orlanski")
+            edges = 'west = "wall"'//NL//'east = "open"'//NL//'south = "open"'//NL//'north = "wall"'//NL// &
+                    'radiation_scheme = "orlanski"'//NL//'flather_form = "full"'//NL// &
+                    "res_lscale_out = 20000.0"//NL//"res_lscale_in = 20000.0"//NL
+         case ("cavity_obc_clamped")
+            edges = 'west = "wall"'//NL//'east = "clamped"'//NL//"east_clamped_u = -0.01"//NL// &
+                    'south = "clamped"'//NL//"south_clamped_v = 0.01"//NL//'north = "wall"'//NL
+         case ("cavity_obc_chapman")
+            edges = 'west = "tidal"'//NL//'east = "chapman"'//NL//'south = "wall"'//NL//'north = "chapman"'//NL// &
+                    "west_n_tidal = 1"//NL//"west_tidal_amp = [0.5]"//NL//"west_tidal_phase = [0.0]"//NL// &
+                    "west_tidal_omega = [1.4051890e-4]"//NL
+         case default
+            edges = 'west = "sponge"'//NL//'east = "sponge"'//NL//'south = "open"'//NL//'north = "clamped"'//NL// &
+                    "north_clamped_v = -0.01"//NL//"sponge_width = 3"//NL//"sponge_strength = 1.0e-4"//NL// &
+                    "sponge_relax_tracers = true"//NL
+         end select
+         call replace_once(nml, 'west = "wall"'//NL//'east = "wall"'//NL//'south = "wall"'//NL//'north = "wall"'//NL, &
+                           edges)
+      end if
    end function cavity_nml
 
    subroutine run_one(nml, csize, crank, snap, ok)
@@ -4040,7 +4142,7 @@ contains
       !! restart registry does not carry: the slot arrays (melt rate, friction
       !! velocity, interface temperature, under-ice stress, drag stress),
       !! compared on owned cells like every other field, and the four face
-      !! twins `cover_u/v`, `k_top_u/v` (tag `img:`), additionally compared over
+      !! twins `cover_u/v`, `k_top_u/v` and the cover-masked wind stress pair (tag `img:`), additionally compared over
       !! the SEAM GHOSTS by `check_ghost_images`.  Also fills the non-vacuity
       !! counts.  Component arrays only are pulled from the device.
       type(ocean_engine_t), intent(inout), target :: engine
@@ -4061,8 +4163,33 @@ contains
       call push_field(s, "img:k_top_u", real(engine%state%multilayer%k_top_u, wp))
       call push_field(s, "img:k_top_v", real(engine%state%multilayer%k_top_v, wp))
 
+      !$acc update self(engine%state%surface_stress%tau_x, engine%state%surface_stress%tau_y)
+      !$acc update self(engine%state%surface_stress%stress_mag)
+      call push_field(s, "img:tau_x", engine%state%surface_stress%tau_x)
+      call push_field(s, "img:tau_y", engine%state%surface_stress%tau_y)
+      call push_field(s, "cav:stress_mag", engine%state%surface_stress%stress_mag)
+
       ng = engine%grid%nghost
       nz = engine%state%multilayer%nz_ml
+      s%tau_cov = 0.0_wp
+      s%tau_open = 0.0_wp
+      do j = ng + 1, ng + engine%grid%ny_phys
+         do i = ng + 1, ng + engine%grid%nx_phys
+            associate (cov => engine%state%metrics%cover_frac, tx => engine%state%surface_stress%tau_x, &
+                       ty => engine%state%surface_stress%tau_y)
+               if (max(cov(i - 1, j), cov(i, j)) > 0.0_wp) then
+                  s%tau_cov = max(s%tau_cov, abs(tx(i, j)))
+               else
+                  s%tau_open = max(s%tau_open, abs(tx(i, j)))
+               end if
+               if (max(cov(i, j - 1), cov(i, j)) > 0.0_wp) then
+                  s%tau_cov = max(s%tau_cov, abs(ty(i, j)))
+               else
+                  s%tau_open = max(s%tau_open, abs(ty(i, j)))
+               end if
+            end associate
+         end do
+      end do
       s%ncav = 0
       do j = ng + 1, ng + engine%grid%ny_phys
          do i = ng + 1, ng + engine%grid%nx_phys
@@ -5358,24 +5485,19 @@ contains
             ! The wide-band fold groups of the `bth*_trip*` cases too (the
             ! wide context's reserve is `2*(nghost + W + 1)` slabs).
             if (is_ice_fold_case(label) .or. index(label, "drain_ratio_fold") == 1 .or. &
+                (index(label, "cavity_") == 1 .and. index(label, "_fold") > 0) .or. &
                 (is_bth_case(label) .and. index(label, "_trip") > 0)) &
                nbad = nbad + dec%ngrow
             glob = [nbad, nfin, 0]
 #ifndef RDB_NO_NETCDF
-            ! Cavity: only `cavity_sigma_ratio2` (melt + top drag, checkpoint
-            ! mid thermo window).  The ratio-1 cavity cases (`cavity_zfixed`,
-            ! `cavity_sigma`, `cavity_gall`, `cavity_melt_only`) are NOT in the
-            ! list: measured on ONE rank (np 1, same failure decomposed), their
-            ! resume differs from the straight run (tracers ~1e-3, u/v ~3e-8,
-            ! `sf_heat_cavity` ~9e-2) while the same input with the melt off
-            ! (dyn + draft only) resumes bit-identically and the ratio-2 twin
-            ! does too: a serial warm-restart defect of the melt path at
-            ! `dt_therm_ratio = 1`, not a decomposition defect.
+            ! Cavity: melt + top drag with the checkpoint mid thermo window (`cavity_sigma_ratio2`),
+            ! real-mass meltwater, and one case each of the file draft, the fold and the bulk forcing.
             if ((label == "sea_ice" .or. label == "sea_ice_transport" .or. index(label, "sea_ice_cdyn") == 1 .or. &
                  label == "bulk_flux_ice" .or. label == "bulk_flux_ice_fw" .or. label == "dtbt_reset" .or. &
                  index(label, "cice_ice") == 1 .or. &
                  label == "cavity_sigma_ratio2" .or. label == "cavity_mass" .or. &
-                 label == "cavity_mass_comp" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
+                 label == "cavity_mass_comp" .or. label == "cavity_file" .or. label == "cavity_zfixed_fold" .or. &
+                 label == "cavity_mass_fold" .or. label == "cavity_bulk" .or. is_wetdry_case(label) .or. is_ice_fold_case(label) .or. &
                  label == "bthx_tripsea_w4" .or. &
                  ! AUTO-resolved cases: the checkpoint is written and resumed with the
                  ! wide march (both legs AUTO), plain walls / spherical / the fold.
@@ -5747,14 +5869,22 @@ contains
 
       need = .true.
       if (index(label, "cavity_gall") == 1) need(2) = .false.
-      if (label /= "cavity_zfixed") need(6) = .false.
-      if (label == "cavity_melt_only") need(5) = .false.
+      if (index(label, "zfixed") == 0) need(6) = .false.
+      if (index(label, "cavity_melt_only") == 1) need(5) = .false.
       do c = 1, 6
          if (need(c) .and. ref%ncav(c) == 0) then
             write (*, '(3a,i0,a)') "FAIL ", tag, ": cavity non-vacuity count #", c, " is 0"
             n_fail = n_fail + 1
          end if
       end do
+      if (ref%tau_cov /= 0.0_wp) then
+         write (*, '(3a,es12.4)') "FAIL ", tag, ": wind stress reaches the ice-covered faces, max = ", ref%tau_cov
+         n_fail = n_fail + 1
+      end if
+      if (index(label, "cavity_bulk") == 1 .and. ref%tau_open <= 0.0_wp) then
+         write (*, '(3a)') "FAIL ", tag, ": no wind stress on the open faces (vacuous bulk case)"
+         n_fail = n_fail + 1
+      end if
       if (index(label, "cavity_mass") == 1) then
          if (rank == 0) write (*, '(3a,4(1x,es12.4),2(1x,i0))') "case ", tag, &
             ": mass step range (vol_max vol_min dw_max dw_min, #changes vol dw) =", &
@@ -5763,7 +5893,7 @@ contains
             write (*, '(3a)') "FAIL ", tag, ": melt volume is zero or constant (vacuous mass case)"
             n_fail = n_fail + 1
          end if
-         if (label == "cavity_mass_comp" .and. (ref%dw_max <= 0.0_wp .or. ref%dw_nvar == 0)) then
+         if (index(label, "cavity_mass_comp") == 1 .and. (ref%dw_max <= 0.0_wp .or. ref%dw_nvar == 0)) then
             write (*, '(3a)') "FAIL ", tag, ": compensation dw is zero or constant (vacuous)"
             n_fail = n_fail + 1
          end if
@@ -6144,7 +6274,7 @@ contains
       ! refused by `validate_config` before `engine_setup` runs, which made
       ! that fence vacuous.  The validate-accepts check below keeps every
       ! entry honest.  The cavity itself RUNS decomposed (the `cavity_*` cases);
-      ! each entry below is one narrow combination that has no case yet.
+      ! entry 1 is an ill-posed input, the others the edge types with no case.
       character(len=*), parameter :: CAV = &
                                      "[vcoord]"//new_line("a")// &
                                      'vcoord_type = "sigma"'//new_line("a")// &
@@ -6178,67 +6308,31 @@ contains
                                      'ice_conduction = "insulating"'//new_line("a")// &
                                      "s_ice = 0.0"//new_line("a")// &
                                      "far_field_depth = 10.0"//new_line("a")
-      character(len=2400), parameter :: KNOBS(6) = [character(len=2400) :: &
+      character(len=2400), parameter :: KNOBS(4) = [character(len=2400) :: &
                                                     ! cavity covering every wet column + uniform_open_ocean (global open area 0)
                                                     CAV//CAV_DYN// &
                                                     CAV_MELT//'freshwater = "mass"'//new_line("a")// &
                                                     'volume_compensation = "uniform_open_ocean"'//new_line("a"), &
-                                                    ! cavity + a file draft
-                                                    CAV//"[ocean.cavity_dyn]"//new_line("a")// &
-                                                    "enable = true"//new_line("a")// &
-                                                    'draft_config = "file"'//new_line("a")// &
-                                                    'draft_file = "draft.nc"'//new_line("a")// &
-                                                    'draft_var = "draft"'//new_line("a")// &
-                                                    "h_min_cavity = 10.0"//new_line("a"), &
-                                                    ! cavity + bulk forcing
-                                                    CAV//CAV_DYN// &
-                                                    "[ocean.grid]"//new_line("a")// &
-                                                    'grid_config = "spherical"'//new_line("a")// &
-                                                    "lon_west = 0.0"//new_line("a")// &
-                                                    "lat_south = 0.0"//new_line("a")// &
-                                                    "[ocean.atm_forcing]"//new_line("a")// &
-                                                    "enable = true"//new_line("a")// &
-                                                    'filelist_tas = "a.txt"'//new_line("a")// &
-                                                    'filelist_huss = "a.txt"'//new_line("a")// &
-                                                    'filelist_uas = "a.txt"'//new_line("a")// &
-                                                    'filelist_vas = "a.txt"'//new_line("a")// &
-                                                    'filelist_psl = "a.txt"'//new_line("a")// &
-                                                    'filelist_rlds = "a.txt"'//new_line("a")// &
-                                                    'filelist_rsds = "a.txt"'//new_line("a")// &
-                                                    'filelist_prra = "a.txt"'//new_line("a")// &
-                                                    'filelist_prsn = "a.txt"'//new_line("a")// &
-                                                    "[ocean.bulk_flux]"//new_line("a")// &
-                                                    "enable = true"//new_line("a"), &
-                                                    ! cavity + an open edge
+                                                    ! cavity + a nested edge
                                                     CAV//CAV_DYN// &
                                                     "[ocean.bc]"//new_line("a")// &
-                                                    'east = "open"'//new_line("a"), &
-                                                    ! cavity + a sponge edge
+                                                    'east = "nested"'//new_line("a"), &
+                                                    ! cavity + an inflow edge
                                                     CAV//CAV_DYN// &
                                                     "[ocean.bc]"//new_line("a")// &
-                                                    'north = "sponge"'//new_line("a"), &
-                                                    ! cavity + the tripolar fold
+                                                    'south = "inflow"'//new_line("a"), &
+                                                    ! cavity + a discharge edge
                                                     CAV//CAV_DYN// &
-                                                    "[ocean.grid]"//new_line("a")// &
-                                                    'grid_config = "tripolar"'//new_line("a")// &
-                                                    "lat_south = 59.0"//new_line("a")// &
-                                                    "phi_join = 74.0"//new_line("a")// &
-                                                    'coriolis_scheme = "planetary"'//new_line("a")// &
                                                     "[ocean.bc]"//new_line("a")// &
-                                                    'west = "periodic"'//new_line("a")// &
-                                                    'east = "periodic"'//new_line("a")// &
-                                                    'north = "tripolar_fold"'//new_line("a")// &
-                                                    new_line("a")]
+                                                    'north = "discharge"'//new_line("a")]
       ! One distinctive substring of the message each entry must produce, so a
       ! fence that is deleted while a LATER, more generic refusal still fires
-      ! (the bulk-forcing one, the validate envelope) cannot pass unnoticed.
-      character(len=64), parameter :: WHY(6) = [character(len=64) :: &
+      ! (the validate envelope) cannot pass unnoticed.
+      character(len=64), parameter :: WHY(4) = [character(len=64) :: &
                                                 "global open area is 0", &
-                                                "draft_config = 'file' is unproven", &
-                                                "enable with [ocean.bulk_flux] enable is unproven", &
-                                                "is not 'wall' or 'periodic'", &
-                                                "is not 'wall' or 'periodic'", &
-                                                "'tripolar_fold' is unproven"]
+                                                "nested / inflow / discharge [ocean.bc] edge is unproven", &
+                                                "nested / inflow / discharge [ocean.bc] edge is unproven", &
+                                                "nested / inflow / discharge [ocean.bc] edge is unproven"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml
@@ -6262,8 +6356,8 @@ contains
                   "nx = 26"//NL// &
                   "ny = 18"//NL// &
                   "nghost = 3"//NL// &
-                  trim(str_merge("dx = 1.0"//NL//"dy = 1.0"//NL//repeat(" ", 8), "dx = 20000.0"//NL//"dy = 20000.0"//NL, &
-                                 index(KNOBS(ik), '"spherical"') > 0))// &
+                  "dx = 20000.0"//NL// &
+                  "dy = 20000.0"//NL// &
                   "[time]"//NL// &
                   "t_end = 86400.0"//NL// &
                   "dt_fixed = 900.0"//NL// &
@@ -6467,6 +6561,8 @@ contains
       call nc_enddef(ncid)
       call nc_put_var_2d(ncid, v1, byx)
       call nc_close(ncid)
+
+      call write_draft_files()
 
       ! `bthx_coast_*` bathymetry on the wide-halo grid (C-order (y, x)): a
       ! seamount-like bed, and two land peninsulas that TOUCH the east (open)
@@ -6713,6 +6809,53 @@ contains
       call write_runoff_file(RUNOFF_FOLD, 30, 24, PF, 2)
       call write_runoff_file(RUNOFF_FOLD_W, 30, 24, PFW, 2)
    end subroutine write_runoff_files
+
+   subroutine write_draft_files()
+      !! Ice drafts as ELEVATIONS (m, <= 0), dims (x, y, t). `DRAFT_FILE`: a shelf in the south-west
+      !! whose thickness and calving front vary in both directions, with a grounded block on the 2x2
+      !! corner. `DRAFT_FOLD_FILE`: a shelf over the last eight rows below the fold line; the draft
+      !! on that line is mirror-symmetric (smooth across it) and turns asymmetric away from it, so an
+      !! unfolded or wrongly mirrored ghost shows; plus an asymmetric grounded block.
+      integer, parameter :: NXF = 30, NYF = 24
+      real(wp), parameter :: TWO_PI = 6.283185307179586_wp
+      real(wp) :: d(NX_G, NY_G), df(NXF, NYF), th, r
+      integer :: i, j
+
+      do j = 1, NY_G
+         do i = 1, NX_G
+            d(i, j) = max(0.0_wp, 420.0_wp - 14.0_wp*real(i, wp) - 9.0_wp*real(j, wp) - 0.6_wp*real(i*j, wp))
+         end do
+      end do
+      d(13:14, 9:10) = 990.0_wp
+      do j = 1, NYF
+         r = real(NYF, wp) + 0.5_wp - real(j, wp)
+         do i = 1, NXF
+            th = TWO_PI*(real(i, wp) - 0.5_wp)/real(NXF, wp)
+            df(i, j) = max(0.0_wp, 300.0_wp + 40.0_wp*cos(th) - 35.0_wp*r + 5.0_wp*r*sin(th))
+         end do
+      end do
+      df(12:13, 20:21) = 990.0_wp
+      call write_draft_file(DRAFT_FILE, -d)
+      call write_draft_file(DRAFT_FOLD_FILE, -df)
+   end subroutine write_draft_files
+
+   subroutine write_draft_file(path, z)
+      !! One static `(x, y, time)` draft file, variable `iceDraft`.
+      character(len=*), intent(in) :: path
+      real(wp), intent(in) :: z(:, :)
+      integer :: ncid, dx_, dy_, dt_, vt, vz
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", size(z, 1), dx_)
+      call nc_def_dim(ncid, "y", size(z, 2), dy_)
+      call nc_def_dim(ncid, "time", 1, dt_)
+      call rdb_def_var_1d(ncid, "time", dt_, vt)
+      call nc_def_var_3d(ncid, "iceDraft", [dx_, dy_, dt_], vz)
+      call nc_enddef(ncid)
+      call rdb_put_var_1d(ncid, vt, [0.0_wp])
+      if (nf90_put_var(ncid, vz, reshape(z, [size(z, 1), size(z, 2), 1])) /= 0) &
+         error stop "write_draft_file: write failed"
+      call nc_close(ncid)
+   end subroutine write_draft_file
 
    subroutine write_atm_file(path, listname, tas0, huss0, nlon, nlat, rsds_time, bucket_s)
       !! One global lon-lat file (5 degrees, NT three-hourly records stamped at
