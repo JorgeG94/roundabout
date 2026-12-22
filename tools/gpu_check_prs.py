@@ -292,7 +292,8 @@ def reason(text):
 
 # ---- build ------------------------------------------------------------------
 def configure(build, args):
-    if (build / "CMakeCache.txt").exists():
+    # a configure that failed leaves the cache but no Makefile
+    if any((build / name).exists() for name in ("Makefile", "build.ninja")):
         cache = (build / "CMakeCache.txt").read_text(errors="replace")
         gpu = re.search(r"^RDB_ENABLE_GPU:BOOL=(ON|TRUE|1)$", cache, re.MULTILINE) is not None
         if gpu == args.cpu:
@@ -309,7 +310,8 @@ def configure(build, args):
     print(f"==> configuring {build.name}", flush=True)
     code, text, _ = run(cmd, OUT / f"configure_{build.name}.log")
     if code != 0:
-        print(f"configure failed: {reason(text)}\nlog: {OUT / f'configure_{build.name}.log'}")
+        print("\n".join(text.rstrip().splitlines()[-25:]))
+        print(f"configure failed; log: {OUT / f'configure_{build.name}.log'}")
         sys.exit(2)
 
 
