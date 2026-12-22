@@ -281,6 +281,7 @@ set(RDB_TESTS
     "test_cice_coupling|test_cice_coupling|collect_cice_coupling_tests|cice_coupling|ocean"
     "test_cice_engine|test_cice_engine|collect_cice_engine_tests|cice_engine|ocean"
     "test_cice_cavity|test_cice_cavity|collect_cice_cavity_tests|cice_cavity|ocean"
+    "test_sis2_cavity|test_sis2_cavity|collect_sis2_cavity_tests|sis2_cavity|ocean"
     "test_cice_tripole|test_cice_tripole|collect_cice_tripole_tests|cice_tripole|ocean"
     "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
     "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
@@ -501,6 +502,7 @@ set(RDB_STATIC_CORE_TESTS test_remap_pqm)
 set(NETCDF_TESTS
     test_cice_diags
     test_cice_cavity
+    test_sis2_cavity
     test_cice_engine
     test_cice_forcing
     test_cice_coupling
@@ -552,6 +554,7 @@ set(NETCDF_REQUIRED_TESTS
     # below, next to its harness switch.)
     test_cice_engine
     test_cice_cavity
+    test_sis2_cavity
     test_cice_coupling
     test_cice_state
     test_cice_step_plan

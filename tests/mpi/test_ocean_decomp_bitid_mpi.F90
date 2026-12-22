@@ -7006,7 +7006,7 @@ contains
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
-                                                "scheme = 'cice' is unproven on a decomposed domain"]
+                                                "[ocean.ice] enable is unproven on a decomposed domain"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml

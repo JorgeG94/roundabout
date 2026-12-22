@@ -106,7 +106,6 @@ module rdb_ocean_engine
    use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
 #endif
    use rdb_wombatlite, only: ocean_wombatlite_step_inputs
-   use rdb_ice_config, only: ice_scheme_is_cice
    use rdb_ice_evp, only: ice_evp_params_t, ice_evp_params_from_config, ice_evp_step
    use rdb_ice_init, only: ice_ic_params_t, ice_ic_params_from_config, ice_init_apply, &
                            ICE_IC_CONC_ZERO
@@ -127,7 +126,8 @@ module rdb_ocean_engine
 #endif
    use rdb_ice_basal_flux, only: ice_compute_basal_flux
    use rdb_ice_thermo_driver, only: ice_thermo_driver_step
-   use rdb_ice_state, only: ice_aggregates_fill, ice_cells_under_shelf
+   use rdb_ice_state, only: ice_aggregates_fill, ice_select_mask, ice_cells_under_shelf
+   use rdb_ice_cgrid_metrics, only: ice_open_mask_fill
    use rdb_ice_snow, only: ice_snowfall_ocean_share
    use rdb_ice_itd, only: ice_adjust_categories
    use rdb_ice_transport, only: ice_transport_step
@@ -507,9 +507,9 @@ contains
                return
             end if
          end if
-         ! CICE-port sea ice beside a cavity: each runs decomposed, the pair has no case.
-         if (cfg%ocean%cavity_dyn%enable .and. cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg)) then
-            call fail("[ocean.cavity_dyn] enable with [ocean.ice] scheme = 'cice' is "// &
+         ! Sea ice (either scheme) beside a cavity: each runs decomposed, the pair has no case.
+         if (cfg%ocean%cavity_dyn%enable .and. cfg%ocean%ice%enable) then
+            call fail("[ocean.cavity_dyn] enable with [ocean.ice] enable is "// &
                       "unproven on a decomposed domain ("//to_string(csize)// &
                       " ranks requested): the pair has no multi-rank bit-identity "// &
                       "case.  Run on 1 rank.", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -1370,6 +1370,11 @@ contains
       ! seeded wet_mask + zero the 6 face metrics at land faces.
       call configure_ocean_land_mask(cfg, engine%state, engine%grid, rank, &
                                      warm_restart=did_restart)
+
+      ! SIS2 ice beside an ice-shelf cavity: its static mask, from the final `wet_T` and the draft's
+      ! cover.  Before the ice IC and `enter_data`; allocated only for that pair.
+      if (allocated(engine%state%ice%ice_mask)) &
+         call ice_open_mask_fill(engine%state%metrics, engine%state%ice%ice_mask)
 
       ! D9.2: the C-grid metric set of the CICE EVP slot needs the FINAL
       ! metrics (land mask applied) and the edge flags, and must exist before
@@ -2327,6 +2332,8 @@ contains
       logical :: ice_ok
       integer :: ice_n_trunc
       integer(int64) :: n_trunc_loc, n_trunc_glob
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where SIS2 ice may exist (`ice_select_mask`).
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. engine%state%ice%enable) return
@@ -2369,7 +2376,8 @@ contains
       ! (post-RK2-average, post-ALE-remap) tracer state of the outer step —
       ! clamping inside the RK2 stages would not bound the averaged result —
       ! so T(k=nz) >= T_f(S) holds at every step boundary the ice model
-      ! observes.
+      ! observes.  Beside an ice-shelf cavity the mask leaves covered cells to the shelf melt solve.
+      call ice_select_mask(engine%state%ice, engine%state%multilayer%wet_mask, open_t)
       call profiler_start("ice_frazil")
       if (cfg%ocean%ice%frazil_column) then
          call ice_frazil_accumulate_column(engine%grid, engine%state%eos, &
@@ -2377,12 +2385,12 @@ contains
                                            engine%state%ice%frazil_heat, &
                                            engine%state%ice%heat_budget_frazil, &
                                            cfg%ocean%ice%pressure_dependent_frazil, &
-                                           cfg%ocean%ice%reclaim_frazil)
+                                           cfg%ocean%ice%reclaim_frazil, ice_mask=open_t)
       else
          call ice_frazil_accumulate(engine%grid, engine%state%eos, &
                                     engine%state%multilayer, &
                                     engine%state%ice%frazil_heat, &
-                                    engine%state%ice%heat_budget_frazil)
+                                    engine%state%ice%heat_budget_frazil, ice_mask=open_t)
       end if
       call profiler_stop("ice_frazil")
 
@@ -2512,18 +2520,19 @@ contains
                                        engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
                                        engine%state%dyn%therm_dt(dt), &
                                        engine%state%ice%melt_potential, engine%state%ice%frzmlt, &
-                                       h_bl=engine%state%epbl%mld)
+                                       h_bl=engine%state%epbl%mld, ice_mask=open_t)
             else if (engine%state%vmix%use_kpp .and. allocated(engine%state%vmix%bl_depth)) then
                call ice_melt_potential(engine%grid, engine%state%eos, engine%state%multilayer, &
                                        engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
                                        engine%state%dyn%therm_dt(dt), &
                                        engine%state%ice%melt_potential, engine%state%ice%frzmlt, &
-                                       h_bl=engine%state%vmix%bl_depth)
+                                       h_bl=engine%state%vmix%bl_depth, ice_mask=open_t)
             else
                call ice_melt_potential(engine%grid, engine%state%eos, engine%state%multilayer, &
                                        engine%state%ice%frazil_heat, cfg%ocean%ice%hfreeze, &
                                        engine%state%dyn%therm_dt(dt), &
-                                       engine%state%ice%melt_potential, engine%state%ice%frzmlt)
+                                       engine%state%ice%melt_potential, engine%state%ice%frzmlt, &
+                                       ice_mask=open_t)
             end if
          end if
          call ice_frazil_uptake(engine%grid, engine%state%eos, engine%state%multilayer, &
@@ -2609,7 +2618,7 @@ contains
       ! every covered column and fill the OWNED heat_cavity/salt_cavity
       ! components.  MUST precede the assembler, which folds them into
       ! Q_heat/Q_salt.  Same thermo cadence, and a no-op (immediate
-      ! return) when [ocean.cavity_melt] enable=false.  With CICE-port sea
+      ! return) when [ocean.cavity_melt] enable=false.  With sea
       ! ice it runs after `engine_step_ice`: the ice fills its own
       ! components in open water, the melt fills these under the shelf,
       ! and neither reads the other's.

@@ -22,7 +22,7 @@
 !!                           the shelf's heat and salt only: drop the cover from the stress blend, from
 !!                           `sw_net` (formed every step under `_ratio1`) or from the flux assembler.
 !!   * `restart_*`           stop and restart equals the continuous run bit for bit; a file with ice under the shelf fails.
-!!   * `config`              CICE + cavity is accepted, SIS2 + cavity and more than one rank are refused.
+!!   * `config`              CICE + cavity is accepted, more than one rank is refused (SIS2: `test_sis2_cavity`).
 module test_cice_cavity
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -101,8 +101,8 @@ contains
    ! input and engine plumbing
    ! ------------------------------------------------------------------
 
-   function case_nml(adv, temp, conc, ice_keys, scheme, cavity, melt) result(nml)
-      !! The case text. `scheme` "cice" (default) or "sis2"; `cavity`, `melt` default `.true.`.
+   function case_nml(adv, temp, conc, ice_keys, melt) result(nml)
+      !! The case text. `melt` defaults to `.true.`.
       character(len=*), intent(in) :: adv
          !! `[ocean.ice_dyn] advection`.
       character(len=*), intent(in) :: temp
@@ -111,33 +111,23 @@ contains
          !! Initial ice concentration outside the shelf ("0.0": no ice).
       character(len=*), intent(in), optional :: ice_keys
          !! Extra `[ocean.ice]` lines.
-      character(len=*), intent(in), optional :: scheme
-      logical, intent(in), optional :: cavity, melt
+      logical, intent(in), optional :: melt
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
       character(len=:), allocatable :: ice
-      logical :: sis2, with_cavity, with_melt
+      logical :: with_melt
 
-      sis2 = .false.
-      if (present(scheme)) sis2 = scheme == "sis2"
-      with_cavity = .true.
-      if (present(cavity)) with_cavity = cavity
-      with_melt = with_cavity
+      with_melt = .true.
       if (present(melt)) with_melt = melt
 
-      if (sis2) then
-         ice = "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "sis2"'//NL// &
-               "ncat = 5"//NL//"nk_ice = 2"//NL
-      else
-         ice = "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "cice"'//NL// &
-               "ncat = 5"//NL//"nilyr = 4"//NL//"hfreeze = 10.0"//NL// &
-               "dynamics = true"//NL//"transport = true"//NL
-         if (present(ice_keys)) ice = ice//ice_keys
-         ice = ice//"[ocean.ice_thermo]"//NL//"update_ocn_f = true"//NL// &
-               "[ocean.ice_dyn]"//NL//'advection = "'//adv//'"'//NL//"ndte = 40"//NL// &
-               "[ocean.ice_atm]"//NL//"uni_tas = 255.0"//NL//"uni_rlds = 180.0"//NL// &
-               "uni_uas = -14.0"//NL//"uni_vas = -10.0"//NL
-      end if
+      ice = "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "cice"'//NL// &
+            "ncat = 5"//NL//"nilyr = 4"//NL//"hfreeze = 10.0"//NL// &
+            "dynamics = true"//NL//"transport = true"//NL
+      if (present(ice_keys)) ice = ice//ice_keys
+      ice = ice//"[ocean.ice_thermo]"//NL//"update_ocn_f = true"//NL// &
+            "[ocean.ice_dyn]"//NL//'advection = "'//adv//'"'//NL//"ndte = 40"//NL// &
+            "[ocean.ice_atm]"//NL//"uni_tas = 255.0"//NL//"uni_rlds = 180.0"//NL// &
+            "uni_uas = -14.0"//NL//"uni_vas = -10.0"//NL
       ice = ice//"[ocean.ice_ic]"//NL
       if (conc == "0.0") then
          ice = ice//'conc_config = "zero"'//NL
@@ -167,12 +157,11 @@ contains
             "[ocean.eos]"//NL//'eos = "linear"'//NL//'tfreeze_set = "isomip"'//NL// &
             "[ocean.bc]"//NL//'west = "wall"'//NL//'east = "wall"'//NL// &
             'south = "wall"'//NL//'north = "wall"'//NL// &
-            "[output]"//NL//"output_to_file = false"//NL//ice
-      if (with_cavity) nml = nml// &
-                             "[ocean.cavity_dyn]"//NL//"enable = true"//NL//'draft_config = "linear"'//NL// &
-                             "draft_depth = 100.0"//NL//"draft_slope = 0.0"//NL//"draft_x0 = 0.0"//NL// &
-                             "draft_x1 = 160000.0"//NL//"draft_y1 = 200000.0"//NL//"h_min_cavity = 50.0"//NL// &
-                             "[ocean.tdrag]"//NL//"enable = true"//NL//'form = "quadratic"'//NL//"cd = 2.5e-3"//NL
+            "[output]"//NL//"output_to_file = false"//NL//ice// &
+            "[ocean.cavity_dyn]"//NL//"enable = true"//NL//'draft_config = "linear"'//NL// &
+            "draft_depth = 100.0"//NL//"draft_slope = 0.0"//NL//"draft_x0 = 0.0"//NL// &
+            "draft_x1 = 160000.0"//NL//"draft_y1 = 200000.0"//NL//"h_min_cavity = 50.0"//NL// &
+            "[ocean.tdrag]"//NL//"enable = true"//NL//'form = "quadratic"'//NL//"cd = 2.5e-3"//NL
       if (with_melt) nml = nml// &
                            "[ocean.cavity_melt]"//NL//"enable = true"//NL//'exchange_law = "const_gamma"'//NL// &
                            "gamma_t = 2.2e-2"//NL//"gamma_s = -1.0"//NL//"cdrag_top = 2.5e-3"//NL// &
@@ -414,8 +403,7 @@ contains
    end function verdict
 
    subroutine test_config(error)
-      !! Every pair differs in one thing, so the refusal is the cavity's and not another key's. The engine
-      !! refuses the pair on two ranks before it builds anything, so one process can ask for them.
+      !! The engine refuses the pair on two ranks before it builds anything, so one process can ask for them.
       type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
@@ -426,15 +414,6 @@ contains
       if (allocated(error)) return
       call check(error, verdict(case_nml("remap", "-1.5", "0.9", melt=.false.)), "CICE + cavity accepted")
       if (allocated(error)) return
-      call check(error, verdict(case_nml("remap", "-1.5", "0.9", scheme="sis2", cavity=.false.)), &
-                 "SIS2 without a cavity accepted")
-      if (allocated(error)) return
-      call check(error,.not. verdict(case_nml("remap", "-1.5", "0.9", scheme="sis2", melt=.false.)), &
-                 "SIS2 + cavity refused")
-      if (allocated(error)) return
-      call check(error,.not. verdict(case_nml("remap", "-1.5", "0.9", scheme="sis2")), &
-                 "SIS2 + cavity + melt refused")
-      if (allocated(error)) return
       call read_config_from_toml_string(case_nml("remap", "-1.5", "0.9"), cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "the pair validates")
@@ -443,7 +422,7 @@ contains
       call engine_setup(engine, cfg, ierr, compute_rank=0, compute_size=2)
       named = .false.
       do m = 0, error_ring_count() - 1
-         if (index(error_ring_get(m), "scheme = 'cice' is unproven on a decomposed domain") > 0) named = .true.
+         if (index(error_ring_get(m), "[ocean.ice] enable is unproven on a decomposed domain") > 0) named = .true.
       end do
       call engine_teardown(engine)
       call check(error, ierr /= OCEAN_STATUS_OK .and. named, "CICE + cavity refused on two ranks, by name")

@@ -54,8 +54,8 @@ contains
          !! Heat-budget contributor accumulator (K·m per cell) —
          !! `ocean_sea_ice_t%heat_budget_frazil`.
       real(wp), intent(in), optional :: ice_mask(:, :)
-         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
-         !! `hm`, which is 0 under an ice shelf.
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  Both ice schemes pass
+         !! their own mask, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
 
@@ -145,8 +145,8 @@ contains
       logical, intent(in) :: reclaim
          !! Spend the standing bank F on a warm surface layer first.
       real(wp), intent(in), optional :: ice_mask(:, :)
-         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
-         !! `hm`, which is 0 under an ice shelf.
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  Both ice schemes pass
+         !! their own mask, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
 

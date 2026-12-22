@@ -26,7 +26,7 @@ module rdb_ice_ocean_coupler
                                        ocean_surface_stress_refresh_mag, &
                                        ocean_surface_stress_apply_cover
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, ice_select_mask
    use rdb_grid, only: hgrid_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
@@ -247,18 +247,23 @@ contains
       !! the leak permanent, `-(1-a)*a*tau_a`.
       !! Correct only on owned faces: `ocean_seam_refresh_surface_stress` exchanges halos and folds,
       !! and the `tau_ocn_x/y` mirror is taken after it. Without `grid`/`bc` only `stress_mag` is refreshed.
-      type(ocean_metrics_t), intent(in) :: metrics
+      !! No face touching an ice shelf carries wind or ice stress (`cover_frac`).
+      type(ocean_metrics_t), intent(in), target :: metrics
       type(ocean_surface_stress_t), intent(inout) :: stress
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       type(hgrid_t), intent(in), optional :: grid
       type(ocean_bc_state_t), intent(in), optional :: bc
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       call stress_scratch_ensure(ice%nx_total, ice%ny_total)
-      call ice_cell_concentration_impl(metrics%wet_T, ice%part_size, ice%m_ice, ice%m_snow, &
+      call ice_select_mask(ice, metrics%wet_T, open_t)
+      call ice_cell_concentration_impl(open_t, ice%part_size, ice%m_ice, ice%m_snow, &
                                        mis_scratch, mice_scratch, ci_scratch, ice%ncat, &
                                        ice%nx_total, ice%ny_total)
       call ice_ocean_stress_flux_impl(stress%tau_x, stress%tau_y, ice%tau_a_x, ice%tau_a_y, &
                                       ice%fxoc, ice%fyoc, ci_scratch, ice%nx_total, ice%ny_total)
+      if (metrics%use_cavity) call ocean_surface_stress_apply_cover(stress, metrics%cover_frac)
       call ice_ocean_stress_publish(stress, ice, grid, bc)
    end subroutine ice_ocean_stress_flux
 

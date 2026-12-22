@@ -24,7 +24,7 @@ module rdb_ice_itd
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    implicit none
    private
 
@@ -32,19 +32,22 @@ module rdb_ice_itd
 
 contains
 
-   pure subroutine ice_adjust_categories(grid, ms, ice)
+   subroutine ice_adjust_categories(grid, ms, ice)
       !! Outer shim (outer-shim + flat-impl pattern).  No-op when the ice slot is not live (`is_init`
       !! gate) or when `ice%ncat == 1` (bit-identity contract, see module docstring).  A pure area/mass
       !! reshuffle: no `dt`/`eos`.
       type(hgrid_t), intent(in) :: grid
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
          !! READ-ONLY: only `wet_mask` is read (the gate).
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       if (.not. ice%is_init) return
       if (ice%ncat == 1) return
 
-      call ice_adjust_categories_impl(ms%wet_mask, ice%part_size, ice%m_ice, ice%m_snow, &
+      call ice_select_mask(ice, ms%wet_mask, open_t)
+      call ice_adjust_categories_impl(open_t, ice%part_size, ice%m_ice, ice%m_snow, &
                                       ice%enth_ice, ice%enth_snow, ice%sal_ice, ice%mh_lim, &
                                       grid%nghost, ice%ncat, ice%nk_ice, &
                                       grid%nx_total, grid%ny_total)

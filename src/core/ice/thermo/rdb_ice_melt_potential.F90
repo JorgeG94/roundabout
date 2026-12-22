@@ -57,8 +57,8 @@ contains
       real(wp), intent(in), optional :: h_bl(:, :)
          !! Boundary-layer depth [m]; absent => fixed `hfreeze`.
       real(wp), intent(in), optional :: ice_mask(:, :)
-         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  The CICE-port scheme passes its
-         !! `hm`, which is 0 under an ice shelf.
+         !! Where sea ice may exist (0/1); absent: `ms%wet_mask`.  Both ice schemes pass
+         !! their own mask, which is 0 under an ice shelf.
 
       integer :: idx_T, idx_S
       real(wp) :: nan

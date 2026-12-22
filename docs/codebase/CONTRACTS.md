@@ -24,6 +24,7 @@ is the bug.
 | Frozen-reference subtraction in the fast loop (PGF `η_PF`, Coriolis `cor_ref`) | `subtract_fast_cor_ref`, `set_cor_ref_velocity`, `set_fast_forcing_eta_pf`, same file |
 | Cavity datum (`bt_H_ref = b − z_draft`, counted-once load) | module header of `src/core/ocean/state/rdb_ocean_cavity.F90`; assembly in `configure_ocean_cavity` |
 | Sea-ice mask of the CICE port (`ice_cgrid%hm` = wet AND not under an ice shelf): what makes, moves or feeds that ice takes it, not `wet_T` / `wet_mask` (`dync_ssh_impl` and `dync_impl_drag_impl` still read `wet_T` and `wet_u`/`wet_v`, harmlessly: the tilt acts only on faces open to the ice, and the drag carries the ice's face concentration, 0 at the shelf) | module header of `src/core/ice/cice/rdb_ice_cgrid_metrics.F90` |
+| Sea-ice mask of the SIS2-derived ice beside a cavity (`ice%ice_mask`, unallocated without one): its kernels take what `ice_select_mask` returns, and both masks come from `ice_open_mask_fill` | `ice_mask` in `src/core/ice/state/rdb_ice_state.F90` |
 | Surface-flux component ownership (one writer per component) | module header of `src/parameterizations/vertical/rdb_ocean_surface_flux.F90` |
 | Real freshwater mass from basal melt | module header of `src/parameterizations/vertical/rdb_ocean_cavity_flux.F90`; summary below |
 | Real surface fresh-water mass (P − E, runoff slots) | module header of `src/parameterizations/vertical/rdb_ocean_surface_fw_mass.F90`; summary below |

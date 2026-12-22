@@ -861,6 +861,9 @@ contains
       ! The CICE-port ice never touches the SIS2 category arrays; latched before init so they
       ! are not allocated (`ocean_sea_ice_t%scheme_cice`).
       this%ice%scheme_cice = cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg)
+      ! SIS2 ice beside an ice-shelf cavity has a mask of its own (the CICE port has `ice_cgrid%hm`).
+      this%ice%ice_mask_enable = cfg%ocean%ice%enable .and. cfg%ocean%cavity_dyn%enable .and. &
+                                 .not. this%ice%scheme_cice
 
       call this%init(grid)
       ! CICE-port ice (`scheme = "cice"`): the category state and the run slots.  The

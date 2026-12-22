@@ -28,7 +28,7 @@ module rdb_ice_frazil_uptake
                                ice_enth_from_ts, ice_t_freeze
    use rdb_ice_column, only: ICE_BULK_SALINITY, ICE_NK_MAX
    use rdb_ice_mass, only: ice_rebalance_layers
-   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    implicit none
    private
 
@@ -42,7 +42,7 @@ module rdb_ice_frazil_uptake
 
 contains
 
-   pure subroutine ice_frazil_uptake(grid, eos, ms, ice, dt_therm)
+   subroutine ice_frazil_uptake(grid, eos, ms, ice, dt_therm)
       !! Outer shim (outer-shim + flat-impl pattern): dereference the tracer registry
       !! (`ms%tracers(idx)%c`) on the HOST and forward bare arrays to the device kernel (NVHPC stdpar
       !! cannot follow the array-of-derived-types indirection inside a do-concurrent body, as in
@@ -52,24 +52,27 @@ contains
       !! `ice_frazil_uptake_multicat_impl`.  The branch lives ONLY here, never inside a kernel.
       type(hgrid_t), intent(in) :: grid
       type(eos_t), intent(in) :: eos
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
          !! READ-ONLY: SST/SSS are SAMPLED here, never written — the
          !! ocean-side effect of the uptake (brine rejection) arrives
          !! only via `Q_salt` on the NEXT thermo window, through
          !! `ice_ocean_brine_flux` + `ocean_surface_flux_apply_tracers`.
-      type(ocean_sea_ice_t), intent(inout) :: ice
+      type(ocean_sea_ice_t), intent(inout), target :: ice
       real(wp), intent(in) :: dt_therm
          !! Effective thermo timestep (s) — `ocean_dyn_t%therm_dt(dt)`.
 
       integer :: idx_T, idx_S
+      real(wp), pointer, contiguous :: open_t(:, :)
+         !! Where sea ice may exist (`ice_select_mask`).
 
       idx_T = ms%idx_temperature
       idx_S = ms%idx_salinity
       if (idx_T <= 0 .or. idx_S <= 0) return
 
+      call ice_select_mask(ice, ms%wet_mask, open_t)
       if (ice%ncat == 1) then
          call ice_frazil_uptake_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
-                                     ms%h_layer, ms%wet_mask, eos, &
+                                     ms%h_layer, open_t, eos, &
                                      ice%frazil_heat, ice%m_ice, ice%m_snow, &
                                      ice%enth_ice, ice%sal_ice, &
                                      ice%m_frozen_diag, ice%salt_flux_diag, &
@@ -77,7 +80,7 @@ contains
                                      ms%nz_ml, grid%nx_total, grid%ny_total)
       else
          call ice_frazil_uptake_multicat_impl(ms%tracers(idx_T)%c, ms%tracers(idx_S)%c, &
-                                              ms%h_layer, ms%wet_mask, eos, &
+                                              ms%h_layer, open_t, eos, &
                                               ice%frazil_heat, ice%part_size, ice%m_ice, &
                                               ice%m_snow, ice%enth_ice, ice%sal_ice, &
                                               ice%m_frozen_diag, ice%salt_flux_diag, &

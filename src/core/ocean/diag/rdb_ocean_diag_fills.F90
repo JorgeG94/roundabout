@@ -1117,7 +1117,8 @@ contains
       !! the open-water share of the cell at the seawater freezing
       !! temperature (a cell-mean blend; it is NOT CICE's definition, which
       !! is the ice-area mean with the freezing point only where there is no
-      !! ice, as `scheme = "cice"` computes).  Land/ghost = NaN.
+      !! ice, as `scheme = "cice"` computes).  Land/ghost = NaN, and so are
+      !! cells under an ice shelf, where the ice has no freezing point.
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1130,10 +1131,17 @@ contains
             call cice_fill(state, CD_TSFC, buf)
             return
          end if
-         call fill_ice_tsfc_impl(state%ice%ncat, size(state%ice%m_ice, 1), &
-                                 size(state%ice%m_ice, 2), state%metrics%wet_T, &
-                                 state%ice%part_size, state%ice%m_ice, state%ice%tsurf_out, &
-                                 state%ice%tfw_seam, buf)
+         if (allocated(state%ice%ice_mask)) then
+            call fill_ice_tsfc_impl(state%ice%ncat, size(state%ice%m_ice, 1), &
+                                    size(state%ice%m_ice, 2), state%ice%ice_mask, &
+                                    state%ice%part_size, state%ice%m_ice, state%ice%tsurf_out, &
+                                    state%ice%tfw_seam, buf)
+         else
+            call fill_ice_tsfc_impl(state%ice%ncat, size(state%ice%m_ice, 1), &
+                                    size(state%ice%m_ice, 2), state%metrics%wet_T, &
+                                    state%ice%part_size, state%ice%m_ice, state%ice%tsurf_out, &
+                                    state%ice%tfw_seam, buf)
+         end if
       end select
    end subroutine fill_ice_tsfc
 
@@ -1879,14 +1887,14 @@ contains
       end do
    end subroutine fill_ice_hs_impl
 
-   pure subroutine fill_ice_tsfc_impl(ncat, nx, ny, wet_T, part_size, m_ice, tsurf, tfw, buf)
+   pure subroutine fill_ice_tsfc_impl(ncat, nx, ny, open_t, part_size, m_ice, tsurf, tfw, buf)
        !! Cell-mean aggregate surface temperature (SIS2 path; NOT the CICE definition, which is
        !! the ice-area mean): ice-covered categories (the column's own entry gate, m_ice >
        !! ICE_RHO_ICE*H_VANISHED) weighted by their area, plus the open-water share at the seawater
        !! freezing temperature `tfw`. ncat==1 is the lumped cell (one category, or `tfw` when the
-       !! cell is ice-free). NaN on land/ghost.
+       !! cell is ice-free). NaN where `open_t` is 0 (land, ghost, ice shelf).
       integer, intent(in) :: ncat, nx, ny
-      real(wp), intent(in) :: wet_T(nx, ny)
+      real(wp), intent(in) :: open_t(nx, ny)
       real(wp), intent(in) :: part_size(nx, ny, 0:ncat)
       real(wp), intent(in) :: m_ice(nx, ny, ncat)
       real(wp), intent(in) :: tsurf(nx, ny, ncat)
@@ -1899,7 +1907,7 @@ contains
       nyl = min(ny, size(buf, 2))
       qnan = ieee_value(0.0_wp, ieee_quiet_nan)
       do concurrent(j=1:nyl, i=1:nxl) local(c, t_ice, cover)
-         if (wet_T(i, j) > 0.5_wp) then
+         if (open_t(i, j) > 0.5_wp) then
             t_ice = 0.0_wp
             cover = 0.0_wp
             do c = 1, ncat
