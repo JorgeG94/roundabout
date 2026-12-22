@@ -23,6 +23,7 @@ module rdb_ocean_engine
    use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
    use rdb_field_pool, only: field_pool_cleanup
    use rdb_grid, only: hgrid_t
+   use rdb_grid_reduce, only: grid_allreduce_sum_i8
    use rdb_halo, only: halo_allreduce_sum_i8, halo_allreduce_min
    use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
@@ -343,7 +344,9 @@ contains
       integer :: step_restart_local
       logical :: did_restart
       integer :: n_ice_shelf
-         !! Shelf-covered cells holding sea ice after a restart read.
+         !! Shelf-covered cells holding sea ice after a restart read (owned cells of this rank).
+      integer(int64) :: n_ice_glob
+         !! The same count over all ranks.
       logical :: bt_excluded
       character(len=:), allocatable :: bt_excl_reason
       integer :: bt_halo_req, bt_halo_res
@@ -1268,11 +1271,13 @@ contains
 
       ! A checkpoint written without this shelf can hold sea ice where the shelf now is.
       if (did_restart .and. engine%state%ice%enable .and. engine%state%metrics%use_cavity) then
+         ! Owned cells only on each rank: reduce, so that every rank refuses together.
          n_ice_shelf = ice_cells_under_shelf(engine%state%ice, engine%state%metrics%cover_frac, &
                                              engine%grid%nghost)
-         if (n_ice_shelf > 0) then
+         call grid_allreduce_sum_i8(engine%grid, int(n_ice_shelf, int64), n_ice_glob)
+         if (n_ice_glob > 0) then
             call fail("the restart file has sea ice, snow or banked frazil under the ice shelf in "// &
-                      to_string(n_ice_shelf)//" cells: it was written without [ocean.cavity_dyn] or "// &
+                      to_string(int(n_ice_glob))//" cells: it was written without [ocean.cavity_dyn] or "// &
                       "with another draft.  Sea ice cannot exist there; restart from a matching file "// &
                       "or start cold.", ierr, OCEAN_STATUS_ERR_SETUP)
             return
@@ -1428,14 +1433,6 @@ contains
                          ierr, OCEAN_STATUS_ERR_SETUP)
                return
             end if
-         end if
-         ! Sea ice (either scheme) beside a cavity: each runs decomposed, the pair has no case.
-         if (cfg%ocean%cavity_dyn%enable .and. cfg%ocean%ice%enable) then
-            call fail("[ocean.cavity_dyn] enable with [ocean.ice] enable is "// &
-                      "unproven on a decomposed domain ("//to_string(csize)// &
-                      " ranks requested): the pair has no multi-rank bit-identity "// &
-                      "case.  Run on 1 rank.", ierr, OCEAN_STATUS_ERR_SETUP)
-            return
          end if
          ! Sea ice runs on the ocean's decomposition: category state, EVP velocity, CAS state and
          ! surface stress are halo-exchanged (`engine_step_ice`) and folded across a tripolar seam

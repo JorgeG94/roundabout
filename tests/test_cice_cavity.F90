@@ -22,7 +22,7 @@
 !!                           the shelf's heat and salt only: drop the cover from the stress blend, from
 !!                           `sw_net` (formed every step under `_ratio1`) or from the flux assembler.
 !!   * `restart_*`           stop and restart equals the continuous run bit for bit; a file with ice under the shelf fails.
-!!   * `config`              CICE + cavity is accepted, more than one rank is refused (SIS2: `test_sis2_cavity`).
+!!   * `config`              CICE + cavity is accepted (decomposition: `icecav_*` of `test_ocean_decomp_bitid_mpi`; SIS2: `test_sis2_cavity`).
 module test_cice_cavity
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
@@ -35,7 +35,6 @@ module test_cice_cavity
    use rdb_ocean_state, only: ocean_state_restart_write, ocean_state_build_restart_registry
    use rdb_ocean_restart, only: restart_registry_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK
-   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
    use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, rdb_def_var_1d, nc_enddef, &
@@ -403,12 +402,10 @@ contains
    end function verdict
 
    subroutine test_config(error)
-      !! The engine refuses the pair on two ranks before it builds anything, so one process can ask for them.
+      !! Accepted inputs and the refusals that remain.
       type(error_type), allocatable, intent(out) :: error
-      type(ocean_engine_t) :: engine
       type(config_t) :: cfg
-      integer :: ierr, m
-      logical :: named
+      integer :: ierr
       call ensure_comm()
       call check(error, verdict(case_nml("remap", "-1.5", "0.9")), "CICE + cavity + melt accepted")
       if (allocated(error)) return
@@ -417,15 +414,6 @@ contains
       call read_config_from_toml_string(case_nml("remap", "-1.5", "0.9"), cfg, ierr=ierr)
       if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "the pair validates")
-      if (allocated(error)) return
-      call error_ring_clear()
-      call engine_setup(engine, cfg, ierr, compute_rank=0, compute_size=2)
-      named = .false.
-      do m = 0, error_ring_count() - 1
-         if (index(error_ring_get(m), "[ocean.ice] enable is unproven on a decomposed domain") > 0) named = .true.
-      end do
-      call engine_teardown(engine)
-      call check(error, ierr /= OCEAN_STATUS_OK .and. named, "CICE + cavity refused on two ranks, by name")
    end subroutine test_config
 
    subroutine test_mask(error)

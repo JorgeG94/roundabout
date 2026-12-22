@@ -351,7 +351,7 @@ The configuration check refuses, among others (all are reported together):
 * ``ncat < 2``, ``nilyr < 2``, either above 8, ``nslyr /= 1``,
   ``kcatbound`` outside 0 to 3, and ``hlim`` (a SIS2 knob; use
   ``kcatbound``);
-* wet/dry and the ice-shelf cavity;
+* wet/dry;
 * the uniform and the prescribed atmosphere together, and wind-stress
   files;
 * ``freshwater = "mass"`` without ``update_ocn_f``, ``[ocean.psurf]
@@ -925,9 +925,9 @@ The other keys are ``h_snow`` (0.0 m), ``t_ice`` (−4.0 °C), ``s_ice``
 Refused with either scheme
 ==========================
 
-Sea ice is mutually exclusive with the ice-shelf cavity
-(``[ocean.cavity_dyn]``, ``[ocean.cavity_melt]``), with ``[ocean.psurf]
-in_eos``, and with the pseudo-salt tracer (``[ocean.tracers]
+Sea ice runs beside an ice-shelf cavity (the shelf is land to the ice;
+see ``docs/CAPABILITIES_AND_LIMITATIONS.md``), but is mutually exclusive
+with ``[ocean.psurf] in_eos``, and with the pseudo-salt tracer (``[ocean.tracers]
 enable_pseudo_salt``). ``hfreeze > 0`` and ``[ocean.ice_ic] conc_config``
 other than ``"zero"`` need ``[ocean.ice] enable``.
 

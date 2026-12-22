@@ -583,8 +583,8 @@ per-path test names, and which closure is active in which regime — lives in
   `sf%p_surf`, so the
   `eta_forcing` seam carries the load ANOMALY only and the datum carries
   the rest exactly once.  `fv_mom6` + sigma / z_fixed only; runs decomposed,
-  bit-identical to one rank (refused on more than one rank: a file draft, the
-  tripolar fold, bulk forcing, any edge other than wall or periodic).
+  bit-identical to one rank (refused on more than one rank: a nested, inflow or
+  discharge `[ocean.bc]` edge).
 - **Ice-shelf basal melt** (`[ocean.cavity_melt]`, default off ⇒
   bit-identical) — the Holland & Jenkins (1999) three-equation
   interface on every ice-covered column, once per thermo step,
@@ -1217,9 +1217,9 @@ knob list with defaults is in [`docs/generated_nml_knobs.md`](generated_nml_knob
 
 | Key | Meaning |
 |---|---|
-| `enable` | Master switch. Requires `sim_type='ocean'`, the split solver, `[ocean.pgf] form="fv_mom6"` with `gfs_scale = 1`, `vcoord_type` ∈ {sigma, z_fixed} (`zstar` — MOM6 z\* since 2026-10 — is refused, and so is its shelf form `sigma_shelf_zstar` until a cavity run is validated on it), and a single rank; mutually exclusive with wet/dry, porous barriers, sea ice, `bt_halo > 0`, tidal SAL and the z-level T/S IC. Every one of those is a fail-loud configure error naming the knob and the reason. |
+| `enable` | Master switch. Requires `sim_type='ocean'`, the split solver, `[ocean.pgf] form="fv_mom6"` with `gfs_scale = 1`, `vcoord_type` ∈ {sigma, z_fixed} (`zstar` — MOM6 z\* since 2026-10 — is refused, and so is its shelf form `sigma_shelf_zstar` until a cavity run is validated on it), runs on any rank count and beside sea ice (either scheme); mutually exclusive with wet/dry, porous barriers, `bt_halo > 0`, tidal SAL and the z-level T/S IC. Every one of those is a fail-loud configure error naming the knob and the reason. A nested, inflow or discharge `[ocean.bc]` edge, and `[ocean.dataovr] enable`, are refused on more than one rank. |
 | `draft_config` | `none` (identity) / `flat` / `linear` / `file`. |
-| `draft_file`, `draft_var`, `draft_sign` | `draft_config="file"` only. Static 2-D NetCDF on the model grid, read once through the PR-14 static reader. The variable must be rank 3 in FORTRAN storage order `(x, y, t)` — `(nTime, ny, nx)` as `ncdump` spells it, which IS the ISOMIP+ file's layout — with a time coordinate variable; record 1 is read. **No horizontal interpolation**: regrid offline first, as for `bathymetry_file`. `draft_sign` is explicit with no data-sniffing default: `"depth"`/`"positive_down"` (values are `z_draft ≥ 0`, the default) or `"elevation"`/`"positive_up"` (values are `z_d ≤ 0`, negated on load — **what ISOMIP+'s `iceDraft` needs**). The wrong convention gives a negative draft and is rejected by the existing non-negativity guard. Single rank. |
+| `draft_file`, `draft_var`, `draft_sign` | `draft_config="file"` only. Static 2-D NetCDF on the model grid, read once through the PR-14 static reader. The variable must be rank 3 in FORTRAN storage order `(x, y, t)` — `(nTime, ny, nx)` as `ncdump` spells it, which IS the ISOMIP+ file's layout — with a time coordinate variable; record 1 is read. **No horizontal interpolation**: regrid offline first, as for `bathymetry_file`. `draft_sign` is explicit with no data-sniffing default: `"depth"`/`"positive_down"` (values are `z_draft ≥ 0`, the default) or `"elevation"`/`"positive_up"` (values are `z_d ≤ 0`, negated on load — **what ISOMIP+'s `iceDraft` needs**). The wrong convention gives a negative draft and is rejected by the existing non-negativity guard. Any rank count: each rank reads its own window. |
 | `draft_source` | `draft` (the formula IS the ice-base depth) or `thickness` (an ice thickness, converted by flotation `ρ_ice·h/ρ₀`). `in_situ` is deferred. |
 | `draft_depth`, `draft_slope` | Draft amplitude (m) and, for `linear`, `d(draft)/dx` (dimensionless). |
 | `draft_x0/x1`, `draft_y0/y1` | Shelf box in METRES of GLOBAL physical position (`draft_x1` is the calving front; `draft_x0` also anchors the `linear` profile). Converted to grid units — degrees on a spherical grid — at the dispatch. `±1e30` (the default) means "no limit on that side", which is what a shelf that reaches a wall needs: a box stopping at `x = 0` would put a phantom calving front one cell outside the west wall. |

@@ -3023,10 +3023,12 @@ module rdb_config
       logical :: enable = .false.
          !! Master switch.  Requires the ocean multilayer path, the split
          !! solver, `[ocean.pgf] form="fv_mom6"`, `vcoord_type` in
-         !! {sigma, z_fixed} and a single rank; mutually exclusive with
-         !! wet/dry, porous barriers, sea ice, `bt_halo > 0`, tidal SAL
-         !! and `gfs_scale /= 1` (every one of those fails loud at
-         !! configure, naming the knob and the reason).
+         !! {sigma, z_fixed}; runs on any rank count and beside sea ice (either
+         !! scheme), except with a nested / inflow / discharge `[ocean.bc]` edge or
+         !! `[ocean.dataovr] enable`, which are refused on more than one rank.  Mutually
+         !! exclusive with wet/dry, porous barriers, `bt_halo > 0`, tidal SAL and
+         !! `gfs_scale /= 1` (every one of those fails loud at configure, naming the
+         !! knob and the reason).
       character(len=32) :: draft_config = "none"
          !! Analytic draft shape. `"none"` (default): `z_draft = 0` everywhere, the identity.
          !! `"flat"`: uniform `draft_depth` inside the shelf box `[draft_x0, draft_x1] x [draft_y0,

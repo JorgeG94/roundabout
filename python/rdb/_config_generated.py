@@ -2439,7 +2439,7 @@ class OceanCavityDyn(Group):
 
     draft_config = Enum(
         'draft_config',
-        doc="Draft source: analytic shape, or 'file' (static 2-D NetCDF on the model grid, single rank)",
+        doc="Draft source: analytic shape, or 'file' (static 2-D NetCDF on the model grid)",
         units='',
         required=False,
         default='none',
@@ -3876,7 +3876,7 @@ class OceanIce(Group):
 
     scheme = Enum(
         'scheme',
-        doc="Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port, single rank; see docs/CAPABILITIES_AND_LIMITATIONS.md)",
+        doc="Ice model: 'sis2' (default) or 'cice' (CICE6/Icepack port; see docs/CAPABILITIES_AND_LIMITATIONS.md)",
         units='',
         required=False,
         default='sis2',
