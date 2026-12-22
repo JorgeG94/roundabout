@@ -791,16 +791,17 @@ module rdb_config
       logical :: enable = .false.
          !! Master switch.
       real(wp) :: radius = 5.0e-4_wp
-         !! Crystal radius [m], one size per run; sets the rise speed and the growth rate. In (0, 3.5e-3].
+         !! Crystal radius [m], one size per run; sets the rise speed and the growth rate. In [1e-5, 3.5e-3].
       real(wp) :: aspect_ratio = 0.02_wp
          !! Crystal thickness over diameter; in [1e-3, 1).
-      real(wp) :: nusselt = 1.0_wp
-         !! Turbulent enhancement of the molecular heat transfer to a crystal; > 0. Below 1 it can stand
-         !! for the slowing by salt rejected at the crystal edge.
+      real(wp) :: nusselt = 0.2_wp
+         !! Heat transfer to a crystal relative to molecular diffusion in fresh water; in (0, 1e3]. The
+         !! default is the slowing by salt rejected at the crystal edge (Rees Jones and Wells 2015, eq. 37:
+         !! about 1/6; 0.2 in earlier models); above 1 for turbulence.
       real(wp) :: growth_factor = -1.0_wp
-         !! Edge-growth geometry factor; > 0, or -1 for the fit in `aspect_ratio` (`frazil_edge_factor`).
+         !! Edge-growth geometry factor; in (0, 1e6], or -1 for the fit in `aspect_ratio` (`frazil_edge_factor`).
       real(wp) :: rise_velocity = -1.0_wp
-         !! Rise speed [m/s]; >= 0, or -1 for the fit in `radius` (`frazil_rise_speed`).
+         !! Rise speed [m/s]; in [0, 1], or -1 for the fit in `radius` (`frazil_rise_speed`).
       real(wp) :: seed = 1.0e-9_wp
          !! Crystal mass fraction assumed present in any supercooled layer (nuclei); in (0, 1e-3].
       logical :: pressure_dependent = .true.

@@ -4609,15 +4609,15 @@ class OceanIceFrazil(Group):
 
     nusselt = Real(
         'nusselt',
-        doc='Heat transfer to a crystal relative to molecular diffusion (> 0); 0.2 stands for salt rejected at the crystal',
+        doc='Heat transfer to a crystal relative to molecular diffusion (0 to 1e3); 0.2 = slowed by salt rejected at the crystal',
         units='',
         required=False,
-        default=1.0,
+        default=0.2,
     )
 
     growth_factor = Real(
         'growth_factor',
-        doc='Edge-growth geometry factor (> 0); -1 = from aspect_ratio (Rees Jones and Wells 2015)',
+        doc='Edge-growth geometry factor (up to 1e6); -1 = from aspect_ratio (Rees Jones and Wells 2015)',
         units='',
         required=False,
         default=-1.0,
@@ -4625,7 +4625,7 @@ class OceanIceFrazil(Group):
 
     rise_velocity = Real(
         'rise_velocity',
-        doc='Crystal rise speed (>= 0); -1 = from radius (Morse and Richard 2009)',
+        doc='Crystal rise speed (0 to 1); -1 = from radius (Morse and Richard 2009)',
         units='m/s',
         required=False,
         default=-1.0,
