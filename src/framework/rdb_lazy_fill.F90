@@ -19,7 +19,9 @@ module rdb_lazy_fill
    !!
    !! Use it only for arrays the HOST never reads or writes between allocation and device fill,
    !! and reads afterwards only through `!$acc update self`.  Arrays set on the host at setup
-   !! (initial conditions, metrics, file reads) keep `source=` + `copyin`.  The fills take a flat
+   !! (initial conditions, metrics, file reads) and restart state (restored on the host before
+   !! the map) keep `source=` + `copyin`: never `alloc_fill` + `copyin`, which ships an unfilled
+   !! host array to the device on the offload build.  The fills take a flat
    !! explicit-shape dummy (sequence association with a whole contiguous allocatable), so one
    !! routine serves every rank.
    use rdb_constants, only: wp
