@@ -21,6 +21,9 @@
 #   * pull_request  -- the per-PR SLICE: only the cells holding an axis value
 #     whose source paths the PR touches (`compat_expect.VALUE_PATHS`; a
 #     touched shared source runs everything, a docs-only PR nothing);
+#     only on a PR labelled `full-ci` (see the note at `on:`);
+#   * push to beta  -- the same slice against main: everything merged into
+#     beta since the last main sync;
 #   * nightly       -- the full pairwise set, every CPU/MPI leg;
 #   * weekly        -- the t = 3 slice (vcoord x eddy x vertical mixing in
 #     full, `--design t3`);
@@ -29,7 +32,16 @@
 name: compatibility matrix
 
 on:
+  # Heavy CI runs on demand (maintainer decision, 2026-12-22; the hosted
+  # runners were saturated). A pull request runs this workflow only while it
+  # carries the `full-ci` label: adding the label starts it, and later pushes
+  # re-run it. Every push to beta (each merge) runs it, and so does
+  # workflow_dispatch. Without the label a PR gets pre-commit and the OpenMP
+  # lint only; the jobs below show as skipped.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [beta]
   workflow_dispatch:
     inputs:
       design:
@@ -46,12 +58,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: compat-matrix-${{ github.ref }}-${{ github.event.schedule || github.event_name }}
+  group: compat-matrix-${{ github.ref }}-${{ github.event.schedule || github.event_name }}-${{ (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   matrix:
-    name: ${{ github.event.schedule == '11 17 * * 6' && 't=3 slice' || (github.event_name == 'pull_request' && 'per-PR slice' || 'pairwise') }} (gfortran + OpenMPI)
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+    name: ${{ github.event.schedule == '11 17 * * 6' && 't=3 slice' || (github.event_name == 'pull_request' && 'per-PR slice' || (github.event_name == 'push' && 'beta slice' || 'pairwise')) }} (gfortran + OpenMPI)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     defaults:
@@ -152,6 +166,11 @@ jobs:
             esac
           elif [ "$EVENT_NAME" = "pull_request" ]; then
             args=(--design pairwise --diff-base "origin/$BASE_REF")
+          elif [ "$EVENT_NAME" = "push" ]; then
+            # A push to beta: the slice of everything beta holds that main
+            # does not. Diffing against main rather than the previous beta
+            # commit keeps a merge covered when a later merge cancels its run.
+            args=(--design pairwise --diff-base origin/main)
           fi
           python3 tests/regression/compat_matrix.py run "${args[@]}" \
             --build-dir build --mpi-build-dir build \

@@ -36,9 +36,10 @@
 name: ocean stability (tier 2)
 
 # Two cadences (maintainer decision, 2026-09-22):
-#   * every pull request -- the tier-2 sweep WITHOUT the vcoord rest matrix
-#     (`--exclude-tags vcoord_matrix`: 107 cases incl. the ssp_rk2 twins,
-#     the same set PRs ran before the matrix existed);
+#   * a pull request labelled `full-ci`, and every push to beta -- the
+#     tier-2 sweep WITHOUT the vcoord rest matrix (`--exclude-tags
+#     vcoord_matrix`: 107 cases incl. the ssp_rk2 twins, the same set PRs
+#     ran before the matrix existed); see the note at `on:`;
 #   * NIGHTLY ON MAIN (cron) -- the FULL tier-2 corpus, matrix included
 #     (227 cases; 907 s wall on 3 workers of a contended 4-core box,
 #     2026-09-22).  A scheduled workflow always runs on the default branch.
@@ -50,17 +51,28 @@ name: ocean stability (tier 2)
 # integration branch or sitting in a stack.  Those are exactly the PRs a
 # stability gate is most useful on.
 on:
+  # Heavy CI runs on demand (maintainer decision, 2026-12-22; the hosted
+  # runners were saturated). A pull request runs this workflow only while it
+  # carries the `full-ci` label: adding the label starts it, and later pushes
+  # re-run it. Every push to beta (each merge) runs it, and so does
+  # workflow_dispatch. Without the label a PR gets pre-commit and the OpenMP
+  # lint only; the jobs below show as skipped.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [beta]
   workflow_dispatch:
   schedule:
     - cron: "17 14 * * *"   # nightly, full corpus incl. the vcoord rest matrix
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   tier2:
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     name: gfortran CPU build + tier-2 stability sweep
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -172,10 +184,10 @@ jobs:
         env:
           OMP_NUM_THREADS: "1"
         run: |
-          # Per-PR: everything but the rest matrix.  Nightly (schedule) and
-          # manual (workflow_dispatch): the full corpus.
+          # Per-PR and push to beta: everything but the rest matrix.  Nightly
+          # (schedule) and manual (workflow_dispatch): the full corpus.
           extra=""
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "push" ]; then
             extra="--exclude-tags vcoord_matrix"
           fi
           python3 tests/regression/stability.py \

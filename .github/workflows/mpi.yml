@@ -57,15 +57,26 @@
 name: MPI (multi-rank)
 
 on:
+  # Heavy CI runs on demand (maintainer decision, 2026-12-22; the hosted
+  # runners were saturated). A pull request runs this workflow only while it
+  # carries the `full-ci` label: adding the label starts it, and later pushes
+  # re-run it. Every push to beta (each merge) runs it, and so does
+  # workflow_dispatch. Without the label a PR gets pre-commit and the OpenMP
+  # lint only; the jobs below show as skipped.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  push:
+    branches: [beta]
   workflow_dispatch:
 
 concurrency:
-  group: mpi-${{ github.ref }}
+  group: mpi-${{ github.ref }}-${{ (github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) && 'run' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   mpi:
+    if: >-
+      github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     name: ${{ matrix.compiler }} + ${{ matrix.mpi }}
     runs-on: ubuntu-latest
     defaults:

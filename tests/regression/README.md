@@ -1774,6 +1774,10 @@ driver or `app/main.F90` runs everything. The self-test fails when a
 slice. Example: a diff touching `rdb_ocean_mle.F90` runs 16 cells (eddy=mle)
 in 33 s.
 
+In CI the slice runs on a pull request labelled `full-ci` (against its base)
+and on every push to `beta` (against `main`, so a merge whose run a later
+merge cancelled is still covered).
+
 ## Cost (measured 2026-10-04, a shared 4-core box under load 8-13, one V100)
 
 | leg | design | cells | wall | serial sums |

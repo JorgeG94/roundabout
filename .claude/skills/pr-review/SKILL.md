@@ -55,7 +55,10 @@ must be specific and true.
 gcc 15, intel 2025, ifx + Intel MPI, nvidia-hpc, nvfortran + HPC-X, gfortran
 + OpenMPI, plus **flang-new and LFortran with NetCDF off**; `ocean-stability.yml`
 runs the gfortran tier-2 stability sweep; `pre-commit.yml` runs the hooks.
-Read them with `gh pr checks <N>` and quote failures verbatim.
+Only `pre-commit.yml` and the OpenMP lint run on every PR: the others run once
+the PR carries the `full-ci` label (and on every push to `beta`), and show as
+skipped until then. A skipped check is not a pass; say so rather than calling
+the PR green. Read them with `gh pr checks <N>` and quote failures verbatim.
 
 Report hook and CI hits as **"CI will fail on this"**, separate from your own
 findings. When running inside the GitHub workflow, the Fortran tools are not
