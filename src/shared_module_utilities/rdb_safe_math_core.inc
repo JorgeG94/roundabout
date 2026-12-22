@@ -3,6 +3,7 @@
 ! built only from IEEE + - * /, `sqrt`, `anint`/`nint`, `scale`/`exponent`/`fraction` and tables:
 ! no libm, no FMA intrinsic. NaN propagates; non-finite inputs are tested before any exponent
 ! extraction. THE FLUSH RULE: any result with |r| < tiny is exactly zero (`rdb_sm_flush`).
+! Numbers in the docstrings are for real64; a real32 build differs where it says so.
 ! Refs: Cody & Waite (1980); Muller (2016); Dekker (1971); Kahan (1991); Cody (1969).
 
    pure function rdb_sm_flush(r_sm) result(y_sm)
@@ -31,7 +32,7 @@
 
    pure subroutine rdb_sm_two_prod(a_sm, b_sm, p_sm, e_sm)
       !! Exact product without FMA: `p + e == a * b`, `p = fl(a*b)` (Dekker/Veltkamp
-      !! split; valid while |a|,|b| < 1e290 and the product does not under/overflow).
+      !! split; valid while |a|,|b| < 1e290, real32 8e34, and the product does not under/overflow).
       !$acc routine seq
       real(wp), intent(in) :: a_sm, b_sm
       real(wp), intent(out) :: p_sm, e_sm
@@ -48,7 +49,7 @@
 
    pure function rdb_sm_exp_core(x_sm, c_sm) result(y_sm)
       !! `exp(x + c)` for finite `x` in [-745.2, 709.8] and a small correction `c`
-      !! (|c| <= ~2e-5: erfc hands in up to 1.1e-5, pow below one ulp of the
+      !! (|c| <= ~2e-5: erfc hands in up to 1.1e-5, 0.04 in real32; pow below one ulp of the
       !! head, so |r| stays within ln2/2 + |c| where the polynomial is accurate; pass
       !! 0 for plain exp).  A result below `tiny` is returned as exactly 0.
       !! `x` is reduced by k*ln2 (k = nearest integer) with the split ln2, and `c` is added to
@@ -65,13 +66,13 @@
       r_sm = x_sm - kr_sm*SM_LN2_HI                  ! exact
       r_sm = r_sm - kr_sm*SM_LN2_LO
       r_sm = r_sm + c_sm
-      p_sm = SM_EXP_C(13)
-      do i_sm = 12, 0, -1
+      p_sm = SM_EXP_C(SM_N_EXP)
+      do i_sm = SM_N_EXP - 1, 0, -1
          p_sm = p_sm*r_sm + SM_EXP_C(i_sm)
       end do
       ! 2**k in two steps near the top of the range: scale() overflowing is
       ! processor-dependent, a multiplication overflowing is IEEE.
-      if (k_sm > 1000) then
+      if (k_sm > SM_K_TOP) then
          y_sm = 2.0_wp*scale(p_sm, k_sm - 1)
       else
          y_sm = scale(p_sm, k_sm)
@@ -84,9 +85,9 @@
 
    pure function rdb_sm_exp(x_sm) result(y_sm)
       !! Exponential.  Defined for every real: NaN -> NaN, `+Inf` -> `+Inf`,
-      !! `-Inf` -> 0, overflow -> `+Inf` (x > 709.78271289338), underflow -> 0
+      !! `-Inf` -> 0, overflow -> `+Inf` (x > 709.78271289338, real32 88.722832), underflow -> 0
       !! (x < -745.13321910194).  Results below `tiny` (2.2e-308, i.e. x below about
-      !! -708.4) are flushed to exactly 0 on every compiler: the library never produces
+      !! -708.4, real32 -87.3) are flushed to exactly 0 on every compiler: the library never produces
       !! a subnormal, so gfortran and nvfortran `-fast` (which flushes) agree bitwise
       !! and no consumer stalls on denormals.  Accuracy <= 1.2 ulp over
       !! the whole range (Cody & Waite 1980 ch. 6: k = nint(x/ln2), r = x - k ln2
@@ -109,7 +110,7 @@
       !! `x = m * 2**k` with m in [sqrt(1/2), sqrt(2)); `x` finite and > 0 and, if it is
       !! subnormal, not read as zero by the compiler (callers guard that: log and
       !! log_dd return `-Inf` for a subnormal that the compiler's denormals-are-zero
-      !! mode turns into 0).  Subnormals are scaled by 2**54 first.
+      !! mode turns into 0).  Subnormals are scaled by `SM_SUBN_SCALE` first.
       !$acc routine seq
       real(wp), intent(in) :: x_sm
       real(wp), intent(out) :: m_sm
@@ -117,8 +118,8 @@
       real(wp) :: xs_sm
       integer :: kadj_sm
       if (x_sm < tiny(x_sm)) then
-         xs_sm = x_sm*SM_TWO54
-         kadj_sm = -54
+         xs_sm = x_sm*SM_SUBN_SCALE
+         kadj_sm = -SM_SUBN_BITS
       else
          xs_sm = x_sm
          kadj_sm = 0
@@ -133,7 +134,7 @@
 
    pure function rdb_sm_log(x_sm) result(y_sm)
       !! Natural logarithm.  NaN -> NaN, x < 0 -> NaN, 0 -> `-Inf`, `+Inf` ->
-      !! `+Inf`.  A subnormal x is evaluated exactly (scaled by 2**54) unless the
+      !! `+Inf`.  A subnormal x is evaluated exactly (scaled up first) unless the
       !! compiler is in denormals-are-zero mode, where it is read as 0 and the result
       !! is `-Inf`.  Accuracy <= 3 ulp for every positive finite x (Cody & Waite 1980
       !! ch. 5 / Muller 2016 ch. 4: x = m 2**k, m in [sqrt(1/2), sqrt(2)),
@@ -149,7 +150,7 @@
          y_sm = SM_NAN
       else if (x_sm == 0.0_wp) then
          y_sm = -SM_INF
-      else if (x_sm < tiny(x_sm) .and. x_sm*SM_TWO54 == 0.0_wp) then
+      else if (x_sm < tiny(x_sm) .and. x_sm*SM_SUBN_SCALE == 0.0_wp) then
          y_sm = -SM_INF                    ! subnormal read as zero (denormals-are-zero)
       else if (.not. ieee_is_finite(x_sm)) then
          y_sm = x_sm
@@ -157,8 +158,8 @@
          call rdb_sm_reduce_log(x_sm, m_sm, k_sm)
          f_sm = (m_sm - 1.0_wp)/(m_sm + 1.0_wp)
          u_sm = f_sm*f_sm
-         p_sm = SM_LOG_C(9)
-         do i_sm = 8, 1, -1
+         p_sm = SM_LOG_C(SM_N_LOG)
+         do i_sm = SM_N_LOG - 1, 1, -1
             p_sm = p_sm*u_sm + SM_LOG_C(i_sm)
          end do
          kr_sm = real(k_sm, wp)
@@ -183,7 +184,7 @@
       real(wp) :: m_sm, a_sm, bh_sm, bl_sm, q1_sm, q2_sm, p1_sm, p2_sm, rr_sm
       real(wp) :: fh_sm, fl_sm, u_sm, p_sm, tail_sm, kr_sm, s_sm, e_sm
       integer :: k_sm, i_sm
-      if (x_sm < tiny(x_sm) .and. x_sm*SM_TWO54 == 0.0_wp) then
+      if (x_sm < tiny(x_sm) .and. x_sm*SM_SUBN_SCALE == 0.0_wp) then
          lh_sm = -SM_INF                   ! subnormal read as zero (denormals-are-zero)
          ll_sm = 0.0_wp
          return
@@ -198,8 +199,8 @@
       fh_sm = q1_sm + q2_sm
       fl_sm = q2_sm - (fh_sm - q1_sm)
       u_sm = fh_sm*fh_sm
-      p_sm = SM_LOG_C(9)
-      do i_sm = 8, 1, -1
+      p_sm = SM_LOG_C(SM_N_LOG)
+      do i_sm = SM_N_LOG - 1, 1, -1
          p_sm = p_sm*u_sm + SM_LOG_C(i_sm)
       end do
       tail_sm = (2.0_wp*fh_sm)*u_sm*p_sm

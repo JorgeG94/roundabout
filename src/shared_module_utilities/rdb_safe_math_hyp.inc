@@ -10,8 +10,8 @@
       real(wp) :: y_sm
       real(wp) :: p_sm
       integer :: i_sm
-      p_sm = SM_EXP_C(13)
-      do i_sm = 12, 2, -1
+      p_sm = SM_EXP_C(SM_N_EXP)
+      do i_sm = SM_N_EXP - 1, 2, -1
          p_sm = p_sm*x_sm + SM_EXP_C(i_sm)
       end do
       y_sm = x_sm + (x_sm*x_sm)*p_sm
@@ -30,9 +30,9 @@
          return
       end if
       ax_sm = abs(x_sm)
-      if (ax_sm < 7.0e-9_wp) then
+      if (ax_sm < SM_TANH_TINY) then
          y_sm = rdb_sm_flush(x_sm)
-      else if (ax_sm > 22.0_wp) then
+      else if (ax_sm > SM_TANH_ONE) then
          y_sm = sign(1.0_wp, x_sm)
       else
          if (ax_sm < 0.18_wp) then
@@ -45,7 +45,7 @@
    end function rdb_sm_tanh
 
    pure function rdb_sm_cosh(x_sm) result(y_sm)
-      !! Hyperbolic cosine.  NaN -> NaN, +-Inf -> +Inf, overflow (|x| > 710.4758)
+      !! Hyperbolic cosine.  NaN -> NaN, +-Inf -> +Inf, overflow (|x| > 710.4758, real32 89.416)
       !! -> +Inf.  <= 2.5 ulp.
       !$acc routine seq
       real(wp), intent(in) :: x_sm
@@ -56,9 +56,9 @@
          return
       end if
       ax_sm = abs(x_sm)
-      if (ax_sm > 710.5_wp) then
+      if (ax_sm > SM_COSH_MAX) then
          y_sm = SM_INF
-      else if (ax_sm > 700.0_wp) then
+      else if (ax_sm > SM_COSH_SPLIT) then
          ! 0.5 exp(a) = exp(a - 1) * (e/2): a-1 is exact here
          y_sm = rdb_sm_exp_core(ax_sm - 1.0_wp, 0.0_wp)*SM_HALF_E
       else
@@ -85,7 +85,7 @@
    pure function rdb_sm_acosh(x_sm) result(y_sm)
       !! Inverse hyperbolic cosine for x >= 1.  NaN -> NaN, x < 1 -> NaN,
       !! `+Inf` -> `+Inf`.  <= 5 ulp.  With t = x-1: log1p(t + sqrt(2t + t*t)) up
-      !! to x = 2, log(2x - 1/(x + sqrt(x*x-1))) beyond, log(x) + ln2 above 2**28
+      !! to x = 2, log(2x - 1/(x + sqrt(x*x-1))) beyond, log(x) + ln2 above `SM_ACOSH_BIG`
       !! (Cody & Waite 1980 ch. 13).
       !$acc routine seq
       real(wp), intent(in) :: x_sm
@@ -100,7 +100,7 @@
       else if (x_sm <= 2.0_wp) then
          t_sm = x_sm - 1.0_wp
          y_sm = rdb_sm_log1p(t_sm + sqrt((t_sm + t_sm) + t_sm*t_sm))
-      else if (x_sm <= 268435456.0_wp) then
+      else if (x_sm <= SM_ACOSH_BIG) then
          y_sm = rdb_sm_log((x_sm + x_sm) - 1.0_wp/(x_sm + sqrt(x_sm*x_sm - 1.0_wp)))
       else
          y_sm = rdb_sm_log(x_sm) + (SM_LN2_HI + SM_LN2_LO)

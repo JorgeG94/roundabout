@@ -6,9 +6,9 @@
 
    pure function rdb_sm_atan(x_sm) result(y_sm)
       !! Arctangent in (-pi/2, pi/2).  NaN -> NaN, +-Inf -> +-pi/2, atan(-0) = -0.
-      !! <= 2.5 ulp.  Method (Cody & Waite 1980 ch. 11): |x| > 1 -> pi/2 - atan(1/|x|);
+      !! <= 2.5 ulp (real32: 3).  Method (Cody & Waite 1980 ch. 11): |x| > 1 -> pi/2 - atan(1/|x|);
       !! t > 2-sqrt(3) -> pi/6 + atan((sqrt(3) t - 1)/(sqrt(3) + t)); then
-      !! a*P(a**2), a fitted degree-11 polynomial on |a| <= 2-sqrt(3).
+      !! a*P(a**2), a fitted degree-11 (real32: 6) polynomial on |a| <= 2-sqrt(3).
       !$acc routine seq
       real(wp), intent(in) :: x_sm
       real(wp) :: y_sm
@@ -33,8 +33,8 @@
          a_sm = t_sm
       end if
       u_sm = a_sm*a_sm
-      p_sm = SM_ATAN_C(11)
-      do i_sm = 10, 0, -1
+      p_sm = SM_ATAN_C(SM_N_ATAN)
+      do i_sm = SM_N_ATAN - 1, 0, -1
          p_sm = p_sm*u_sm + SM_ATAN_C(i_sm)
       end do
       y_sm = a_sm*p_sm

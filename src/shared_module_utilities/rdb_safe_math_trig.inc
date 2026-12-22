@@ -9,48 +9,50 @@
       !! `x = k pi/2 + r`, |r| <= pi/4, `q = k mod 4`, for |x| <= SM_TRIG_MAX.
       !! Three-part Cody & Waite (1980, ch. 8) reduction: k*P1 and k*P2 are exact
       !! (31- and 32-bit constants, |k| < 2**20) so only the last, rounded, subtraction
-      !! contributes error.
+      !! contributes error.  Evaluated in real64 whatever `wp` is, so the range is the same.
       !$acc routine seq
       real(wp), intent(in) :: x_sm
       real(wp), intent(out) :: r_sm
       integer, intent(out) :: q_sm
-      real(wp) :: kr_sm
-      kr_sm = anint(x_sm*SM_INV_PIO2)
+      real(SM_RK) :: xr_sm, rr_sm, kr_sm
+      xr_sm = real(x_sm, SM_RK)
+      kr_sm = anint(xr_sm*SM_INV_PIO2)
       q_sm = iand(nint(kr_sm), 3)
-      if (kr_sm == 0.0_wp) then
+      if (kr_sm == 0.0_SM_RK) then
          r_sm = x_sm                                 ! keeps the sign of a zero argument
       else
-         r_sm = x_sm - kr_sm*SM_PIO2_1               ! k*P1 exact, so is the difference
-         r_sm = r_sm - kr_sm*SM_PIO2_2               ! likewise
-         r_sm = r_sm - kr_sm*SM_PIO2_3
+         rr_sm = xr_sm - kr_sm*SM_PIO2_1             ! k*P1 exact, so is the difference
+         rr_sm = rr_sm - kr_sm*SM_PIO2_2             ! likewise
+         rr_sm = rr_sm - kr_sm*SM_PIO2_3
+         r_sm = real(rr_sm, wp)
       end if
    end subroutine rdb_sm_reduce_pio2
 
    pure function rdb_sm_sin_poly(r_sm) result(y_sm)
-      !! sin(r), |r| <= pi/4: degree-17 odd Taylor polynomial.
+      !! sin(r), |r| <= pi/4: degree-17 (real32: 9) odd Taylor polynomial.
       !$acc routine seq
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
       real(wp) :: u_sm, p_sm
       integer :: i_sm
       u_sm = r_sm*r_sm
-      p_sm = SM_SIN_C(8)
-      do i_sm = 7, 0, -1
+      p_sm = SM_SIN_C(SM_N_SIN)
+      do i_sm = SM_N_SIN - 1, 0, -1
          p_sm = p_sm*u_sm + SM_SIN_C(i_sm)
       end do
       y_sm = r_sm*p_sm
    end function rdb_sm_sin_poly
 
    pure function rdb_sm_cos_poly(r_sm) result(y_sm)
-      !! cos(r), |r| <= pi/4: degree-16 even Taylor polynomial.
+      !! cos(r), |r| <= pi/4: degree-16 (real32: 10) even Taylor polynomial.
       !$acc routine seq
       real(wp), intent(in) :: r_sm
       real(wp) :: y_sm
       real(wp) :: u_sm, p_sm
       integer :: i_sm
       u_sm = r_sm*r_sm
-      p_sm = SM_COS_C(8)
-      do i_sm = 7, 0, -1
+      p_sm = SM_COS_C(SM_N_COS)
+      do i_sm = SM_N_COS - 1, 0, -1
          p_sm = p_sm*u_sm + SM_COS_C(i_sm)
       end do
       y_sm = p_sm

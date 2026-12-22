@@ -25,9 +25,9 @@
       end if
       ax_sm = abs(x_sm)
       ay_sm = abs(y_sm)
-      ! integer-ness and parity of y (every |y| >= 2**53 is an even integer)
+      ! integer-ness and parity of y (every |y| >= SM_ALL_EVEN is an even integer)
       if (ieee_is_finite(y_sm)) then
-         if (ay_sm >= 9007199254740992.0_wp) then
+         if (ay_sm >= SM_ALL_EVEN) then
             yint_sm = .true.
             yodd_sm = .false.
          else
@@ -75,9 +75,9 @@
       ! finite ax > 0, finite y: exp(y log ax)
       call rdb_sm_log_dd(ax_sm, lh_sm, ll_sm)
       t_sm = y_sm*lh_sm
-      if (t_sm > 800.0_wp) then
+      if (t_sm > SM_POW_T_MAX) then
          r_sm = SM_INF
-      else if (t_sm < -800.0_wp) then
+      else if (t_sm < -SM_POW_T_MAX) then
          r_sm = 0.0_wp
       else
          call rdb_sm_two_prod(y_sm, lh_sm, ph_sm, pl_sm)
