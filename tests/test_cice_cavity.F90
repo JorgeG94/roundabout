@@ -1025,8 +1025,8 @@ contains
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
       character(len=*), parameter :: Q = '"'
-      character(len=5), parameter :: FIELD(9) = [character(len=5) :: "tas", "huss", "uas", "vas", "psl", &
-                                                 "rlds", "rsds", "prra", "prsn"]
+      character(len=5), parameter :: FIELD(9) = [character(len=5) :: &
+                                                 "tas", "huss", "uas", "vas", "psl", "rlds", "rsds", "prra", "prsn"]
       character(len=:), allocatable :: atm
       integer :: k
 
