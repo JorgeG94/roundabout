@@ -672,7 +672,9 @@ contains
       pr => cfg%ocean%hvisc%nu_h
       call g%add(nml_real("nu_h", pr, "Constant horizontal eddy viscosity", units="m^2/s"))
       pr => cfg%ocean%hvisc%nu_4
-      call g%add(nml_real("nu_4", pr, "Constant biharmonic eddy viscosity", units="m^4/s"))
+      call g%add(nml_real("nu_4", pr, &
+                          "Constant biharmonic eddy viscosity (a floor under smag_ah / leith_biharm)", &
+                          units="m^4/s"))
       pl => cfg%ocean%hvisc%no_slip
       call g%add(nml_logical("no_slip", pl, &
                              "Coastal lateral BC: false=free-slip (×wet_q), true=no-slip (×(2-wet_q))"))

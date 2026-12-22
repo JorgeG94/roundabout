@@ -71,7 +71,7 @@
 # Known issue (open, found 2026-09-13 while re-baselining): with
 # eady_dT_dy = 0 — a RESTING, stably stratified channel seeded with the
 # same +-0.5 mK white-noise T perturbation — and nu_h = 0 (Smagorinsky
-# KH + AH and nu_4 = 5e8 still on), En grows from 0 to 3e-5 m²/s² in 25
+# KH + AH still on, nu_4 not acting), En grows from 0 to 3e-5 m²/s² in 25
 # days (max|v| 2 cm/s, e-folding 2.5 days, broadband in x, symmetric
 # high vertical mode). A motionless stratified fluid has no energy
 # source; that growth is numerical. nu_h lowers its LEVEL, not its rate:
@@ -221,13 +221,15 @@ maxvel        = 2.0      # Velocity-clamp sanity cap (m/s); never
                             # 0.21 m/s at day 60).
 
 [ocean.hvisc]
-# Dissipation stack.  The Smagorinsky pair controls the IG-wave
-# transient of the unbalanced IC and the grid scale; the constant
+# Dissipation stack.  The Smagorinsky Laplacian and the biharmonic
+# control the IG-wave transient of the unbalanced IC and the grid scale.
+# nu_4 floors the per-face biharmonic and equals its cap nu_4_max, so
+# smag_ah adds nothing here: nu4 is 5e8 on every face.  The constant
 # Laplacian floor is what holds the resting-state growth down (header)
 # and MUST NOT be raised to the point of competing with the mode:
 # nu_h k² at 125 km is 5e-8 at 20 (2.5% of sigma), 2.5e-7 at 100.
 nu_h          = 20.0     # Laplacian momentum visc (m²/s); was 100
-nu_4          = 5.0e8    # Background biharmonic (m⁴/s)
+nu_4          = 5.0e8    # Background biharmonic (m⁴/s), = nu_4_max
 lateral_closure = "smagorinsky"  # Flow-aware Laplacian
 c_smag        = 0.15     # MOM6 default
 smag_ah       = true   # Flow-aware biharmonic

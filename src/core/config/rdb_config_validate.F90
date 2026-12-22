@@ -973,6 +973,14 @@ contains
                               "Leith-biharmonic fill; enable only one")
             has_error = .true.
          end if
+         ! `nu_4` floors the per-face biharmonic: a floor at the cap leaves a constant.
+         if ((cfg%ocean%hvisc%smag_ah .or. lateral_closure_code == LMIX_LEITH_BIHARM) .and. &
+             .not. cfg%ocean%hvisc%biharm_stress .and. &
+             max(cfg%ocean%hvisc%nu_4_bg, cfg%ocean%hvisc%nu_4) >= cfg%ocean%hvisc%nu_4_max) then
+            call logger%warning("[ocean.hvisc] max(nu_4_bg, nu_4) >= nu_4_max: the "// &
+                                "flow-aware biharmonic (smag_ah / leith_biharm) is a "// &
+                                "constant nu_4_max everywhere")
+         end if
          ! OM3 viscosity floors + Coriolis bound (all default off).  The
          ! biharmonic knobs live inside the Smagorinsky biharmonic kernel, so
          ! without `smag_ah` they would be silently ignored.  The latitude
@@ -1080,8 +1088,7 @@ contains
                                            cfg%ocean%hvisc%nu_4_bg)) then
             call logger%error("[ocean.meke] backscatter=true requires a "// &
                               "biharmonic backstop with a NON-ZERO coefficient "// &
-                              "([ocean.hvisc] nu_4>0 with no flow-aware "// &
-                              "closure selected, or smag_ah=true with "// &
+                              "([ocean.hvisc] nu_4>0, or smag_ah=true with "// &
                               "smag_bi_const>0, or lateral_closure='leith_biharm' "// &
                               "with c_leith_bi>0 — or nu_4_bg>0 as a floor in "// &
                               "either flow-aware case) — the negative harmonic "// &

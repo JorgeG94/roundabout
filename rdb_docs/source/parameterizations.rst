@@ -584,7 +584,9 @@ with :math:`C_S` = ``c_smag``, default 0.15. The biharmonic companion,
 
 with :math:`C_b` = ``smag_bi_const``, default 0.06. Deliberately *not*
 resolution-scaled — a :math:`k^4` operator already spares the resolved
-scales.
+scales. The result is clamped to
+``[max(nu_4_bg, nu_4), nu_4_max]``, so a constant ``nu_4`` stays on as a
+floor.
 
 **Leith.** Viscosity from the vorticity gradient instead of the strain,
 which targets enstrophy rather than energy:

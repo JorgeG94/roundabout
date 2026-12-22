@@ -79,7 +79,9 @@ contains
          ocean_state%lateral_mix%smag_ah_active = .false.
       end if
       ocean_state%lateral_mix%c_leith_bi = cfg%ocean%hvisc%c_leith_bi
-      ocean_state%lateral_mix%nu4_bg = cfg%ocean%hvisc%nu_4_bg
+      ! The per-face biharmonic path replaces the scalar `nu_4` arm, so a constant `nu_4` enters
+      ! as its floor (MOM6 max-combines `AH` with the flow-aware value the same way).
+      ocean_state%lateral_mix%nu4_bg = max(cfg%ocean%hvisc%nu_4_bg, cfg%ocean%hvisc%nu_4)
       ocean_state%lateral_mix%nu4_max = cfg%ocean%hvisc%nu_4_max
       ocean_state%lateral_mix%resoln_scaled_visc = cfg%ocean%hvisc%resoln_scaled_visc
       if (compute_rank == 0) then
@@ -109,7 +111,7 @@ contains
          if (ocean_state%lateral_mix%smag_ah_active) then
             call logger%verbose("Biharmonic closure: Smagorinsky_AH  C_b="// &
                                 to_string(cfg%ocean%hvisc%smag_bi_const)// &
-                                "  nu4_bg="//to_string(cfg%ocean%hvisc%nu_4_bg)// &
+                                "  nu4_bg="//to_string(ocean_state%lateral_mix%nu4_bg)// &
                                 "  nu4_max="//to_string(cfg%ocean%hvisc%nu_4_max)//" m⁴/s")
          end if
       end if

@@ -52,10 +52,17 @@ max|v| fit over days 30–60 is 1.885e-6 with the hash against 1.861e-6 with
 the old `random_number` noise (whole-array max|v| from `bench_ocean`, not
 the console `[diag]` line); the growth rate does not change.
 
+They also predate `nu_4` acting under `smag_ah` (2026-12): until then the
+files' `nu_4 = 5e8` was silently dropped. It now applies, and since it equals
+`nu_4_max` the biharmonic is a constant 5e8. On a gfortran 15 CPU build the
+console `max|v|` fit over days 30–60 goes from 1.889e-6 to 1.887e-6 for
+`eady.toml` (1.887 to 1.886 for `eady_weno5`, 1.882 to 1.883 for
+`eady_weno7`), and `En` at day 60 drops by 0.5 to 0.9 %.
+
 ## What to look for
 
 - **Day 0–1** — IG-wave shedding from the unbalanced IC (no balanced η,
-  see "Known caveats"). Smag_AH absorbs the worst of it.
+  see "Known caveats"). The biharmonic absorbs the worst of it.
 - **Day 1–10** — `max|v|` sits at the random-noise floor (~1e-4 m/s)
   while the kx = 2 mode grows underneath it; kx ≥ 5 decay.
 - **Day 10–60** — clean exponential growth of `max|v|` at σ ≈ 1.9–2.0e-6
@@ -86,7 +93,7 @@ construction.
 - **Resting-state growth at low viscosity (open, 2026-09-13).** With
   `eady_dT_dy = 0` — a motionless, stably stratified channel seeded with
   the same ±0.5 mK white-noise T perturbation — and `nu_h = 0`
-  (Smagorinsky + `nu_4 = 5e8` still on), `En` grows from 0 to 3e-5 m²/s²
+  (Smagorinsky still on, `nu_4` not acting), `En` grows from 0 to 3e-5 m²/s²
   in 25 days (`max|v|` 2 cm/s, e-folding 2.5 days, broadband in x,
   symmetric high vertical mode). A motionless stratified fluid has no
   energy source; that growth is numerical. It is what the earlier
@@ -119,4 +126,4 @@ Knobs in the input:
 | `eady_pert_amp` ↑ | Stronger perturbation seed; the mode clears the noise earlier |
 | `nu_h` | 10–50 leaves the mode's rate alone (1.99 → 1.89e-6); ≥ 100 drains the jet through the side walls (−8 % En / 25 d) and delays the mode ~10 days; ≤ 10 lets the short waves creep (resting-state growth, above) |
 | `c_smag` ↓ | Less Smag_KH damping; sharper eddies |
-| `smag_bi_const` ↓ | Less Smag_AH damping; rougher fields |
+| `smag_bi_const` ↓ | No effect while `nu_4 = nu_4_max`; with `nu_4` lowered, less Smag_AH damping and rougher fields |

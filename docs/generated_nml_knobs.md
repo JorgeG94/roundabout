@@ -1120,7 +1120,7 @@ Lateral-viscosity closure + coefficients.
 | `nu_4_bg` | `0.0` | m^4/s | Background biharmonic viscosity floor |
 | `nu_4_max` | `1.0e+12` | m^4/s | Cap on per-face biharmonic viscosity |
 | `nu_h` | `0.0` | m^2/s | Constant horizontal eddy viscosity |
-| `nu_4` | `0.0` | m^4/s | Constant biharmonic eddy viscosity |
+| `nu_4` | `0.0` | m^4/s | Constant biharmonic eddy viscosity (a floor under smag_ah / leith_biharm) |
 | `no_slip` | `false` |  | Coastal lateral BC: false=free-slip (×wet_q), true=no-slip (×(2-wet_q)) |
 | `stress_tensor` | `false` |  | MOM6 thickness-weighted stress-div operator + per-cell CFL + coast-mask |
 | `bound_coef` | `0.8` |  | Per-cell viscosity-CFL safety coefficient (MOM6 HORVISC_BOUND_COEF) |
