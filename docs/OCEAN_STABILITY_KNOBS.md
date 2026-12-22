@@ -82,6 +82,11 @@ classic σ/z* shelf-break PGE). `[ocean.pgf]` `form = "fv_mom6"`, `mass_weight =
 cutting the shelf-break PGF error ~50×. `hWght=0` on aligned columns ⇒
 bit-identical.
 
+With the linear EOS, `linear_eos_exact_face = true` undoes most of that gain. In
+the shelf-break column of `test_ocean_pgf_fv_mom6` the bed-layer error is 2.7e-3
+m/s² without mass weighting and 4.8e-5 with it; with the exact face it is 3.9e-3
+and 8.7e-4 (about 4× less, not ~50×). Leave that knob off for a steep shelf break.
+
 ## #4 — Coastline grid-noise / momentum across land (`stress_tensor`)
 
 The default lateral viscosity is a velocity Laplacian with global static

@@ -627,6 +627,7 @@ contains
          cfg%ocean%pgf%reconstruct_for_pressure
       ocean_state%pressure_force%insitu_density = cfg%ocean%pgf%insitu_density
       ocean_state%pressure_force%recon_scheme = cfg%ocean%pgf%recon_scheme
+      ocean_state%pressure_force%linear_eos_exact_face = cfg%ocean%pgf%linear_eos_exact_face
       ocean_state%pressure_force%p_top_in_bc = cfg%ocean%pgf%p_top_in_bc
       ! The top-of-column load enters the `pa` stack's surface boundary condition, which only
       ! the FV_MOM6 family builds. Mirrors the `validate_config` refusal so an in-memory / API
@@ -649,6 +650,14 @@ contains
                    "pressure response from the FV_MOM6 interface-height stack "// &
                    "(pgf%e_face), which no other PGF form fills.", &
                    ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      ! Same reason: only FV_MOM6 has the along-face integral that the knob changes.
+      if (cfg%ocean%pgf%linear_eos_exact_face .and. &
+          ocean_state%pressure_force%variant /= OPGF_VARIANT_FV_MOM6) then
+         call fail("configure_ocean_pgf: linear_eos_exact_face=true requires "// &
+                   "form='fv_mom6'. Other PGF variants have no along-face "// &
+                   "pressure integral.", ierr, OCEAN_STATUS_ERR_SETUP)
          return
       end if
       ! In-layer T/S reconstruction wires into the FV_MOM6 layer-integrated form only (it

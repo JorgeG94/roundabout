@@ -72,6 +72,8 @@ program rdb_tests
                                         collect_ocean_pgf_roquet_rho_tests
    use test_ocean_pgf_sigma_rest, only: ocean_pgf_sigma_rest_collect => &
                                         collect_ocean_pgf_sigma_rest_tests
+   use test_ocean_pgf_linear_face, only: ocean_pgf_linear_face_collect => &
+                                         collect_ocean_pgf_linear_face_tests
    use test_ocean_pgf_p_top_bc, only: ocean_pgf_p_top_bc_collect => &
                                       collect_ocean_pgf_p_top_bc_tests
    use test_ocean_cavity_draft, only: ocean_cavity_draft_collect => &
@@ -517,6 +519,7 @@ program rdb_tests
                 new_testsuite("ocean_pgf_eos_fast", ocean_pgf_eos_fast_collect), &
                 new_testsuite("ocean_pgf_roquet_rho", ocean_pgf_roquet_rho_collect), &
                 new_testsuite("ocean_pgf_sigma_rest", ocean_pgf_sigma_rest_collect), &
+                new_testsuite("ocean_pgf_linear_face", ocean_pgf_linear_face_collect), &
                 new_testsuite("ocean_pgf_p_top_bc", ocean_pgf_p_top_bc_collect), &
                 new_testsuite("ocean_cavity_draft", ocean_cavity_draft_collect), &
                 new_testsuite("ocean_cavity_equivalence", ocean_cavity_equivalence_collect), &

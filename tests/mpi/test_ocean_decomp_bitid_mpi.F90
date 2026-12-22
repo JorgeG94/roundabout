@@ -268,7 +268,7 @@ program test_ocean_decomp_bitid_mpi
       !! `RDB_BITID_CASES`: run only the cases whose name contains this substring.
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
-   character(len=24), parameter :: CASES(256) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(257) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -352,7 +352,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "wl_loads", "wl_loads_instage", &
                                                  "wl_dust", &
                                                  "wl_full", "wl_full_fold", "wl_ice", &
-                                                 "wl_ice_fw"]
+                                                 "wl_ice_fw", &
+                                                 "cavity_sigma_exact_face"]
 
    call comm_env_init()
    call comm_env_setup_roles(.false.)
@@ -3963,7 +3964,8 @@ contains
       !! Ice-shelf cavity cases: `cavity_case_nml` of `test_ocean_cavity_engine` (geometry on the
       !! 2x2 seams). `zfixed` / `sigma` pick the coordinate; `sigma_ratio2` (`dt_therm_ratio = 2`),
       !! `melt_only` (no top drag), `periodic`, `combo` (EPBL, `hj99`, `implicit_top_drag`, tracer
-      !! ratio 2), `gall` (`gfrac` sets `grounded_max_frac`), `mass*` (real freshwater mass).
+      !! ratio 2), `sigma_exact_face` (`linear_eos_exact_face`), `gall` (`gfrac` sets
+      !! `grounded_max_frac`), `mass*` (real freshwater mass).
       !!
       !! `file*`: NetCDF draft with a grounded block on the 2x2 corner. `*_fold`: tripolar cap, the
       !! melting shelf straddling the fold line. `bulk*`: atmosphere through the bulk formulae.
@@ -4107,6 +4109,7 @@ contains
             "[ocean.pgf]"//NL// &
             'form = "fv_mom6"'//NL// &
             "p_top_in_bc = true"//NL// &
+            str_merge("linear_eos_exact_face = true"//NL, "", label == "cavity_sigma_exact_face")// &
             "[ocean.eos]"//NL// &
             'eos = "linear"'//NL// &
             'tfreeze_set = "isomip"'//NL// &

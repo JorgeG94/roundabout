@@ -1019,6 +1019,7 @@ Pressure-gradient-force kernel selector + knobs.
 | `reconstruct_for_pressure` | `false` |  | FV_MOM6 in-layer PLM/PPM T/S reconstruction for the density integral |
 | `recon_scheme` | `1` |  | In-layer reconstruction scheme: 1=PLM, 2=PPM |
 | `insitu_density` | `true` |  | FV_MOM6 constant-by-layer density at its in-situ pressure (MOM6 PCM parity); false = legacy potential density at [ocean.eos] p_ref. Inert for the linear EOS |
+| `linear_eos_exact_face` | `false` |  | FV_MOM6 with the linear EOS: exact along-face integral of the layer pressure increment (MOM6 parity); false = average of the two columns |
 | `p_top_in_bc` | `false` |  | FV_MOM6: add the top-of-column load ms%p_top to the pressure-stack surface boundary condition pa(nz+1) = rho_ref*g*eta + p_top |
 
 ### [ocean.eos]

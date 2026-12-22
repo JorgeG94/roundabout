@@ -6062,6 +6062,14 @@ class OceanPgf(Group):
         default=True,
     )
 
+    linear_eos_exact_face = Bool(
+        'linear_eos_exact_face',
+        doc='FV_MOM6 with the linear EOS: exact along-face integral of the layer pressure increment (MOM6 parity); false = average of the two columns',
+        units='',
+        required=False,
+        default=False,
+    )
+
     p_top_in_bc = Bool(
         'p_top_in_bc',
         doc='FV_MOM6: add the top-of-column load ms%p_top to the pressure-stack surface boundary condition pa(nz+1) = rho_ref*g*eta + p_top',
@@ -8990,4 +8998,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 983
+N_KNOBS = 984
