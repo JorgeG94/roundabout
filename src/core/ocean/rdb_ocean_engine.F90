@@ -117,6 +117,7 @@ module rdb_ocean_engine
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step, ice_cice_ic_apply, ice_cice_post_enter, &
                                  ice_cice_unbind
+   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_step
    use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
    use rdb_ice_melt_potential, only: ice_melt_potential
    use rdb_ice_frazil_uptake, only: ice_frazil_uptake
@@ -2311,7 +2312,11 @@ contains
       ! transport) never runs with it.  Only the ocean-side frazil bank fill is shared.
       if (engine%state%ice%cice%is_init) then
          call profiler_start("ice_frazil")
-         if (cfg%ocean%ice%frazil_column) then
+         if (engine%state%ice_frazil%enable) then
+            call ice_frazil_suspended_step(engine%state%ice_frazil, engine%state%multilayer, &
+                                           engine%state%eos, dt, engine%state%ice%frazil_heat, &
+                                           engine%state%ice%heat_budget_frazil)
+         else if (cfg%ocean%ice%frazil_column) then
             call ice_frazil_accumulate_column(engine%grid, engine%state%eos, &
                                               engine%state%multilayer, &
                                               engine%state%ice%frazil_heat, &
@@ -2542,9 +2547,16 @@ contains
       !! on where the seams fall. Exchange, then the north fold. Collective; `ice%enable` is
       !! rank-uniform.
       type(ocean_engine_t), intent(inout) :: engine
-      integer :: it
+      call refresh_tracer_ghosts(engine, engine%state%multilayer%idx_temperature)
+      ! The suspended-frazil kernel writes its crystal tracer on physical cells only, too.
+      if (engine%state%ice_frazil%enable) call refresh_tracer_ghosts(engine, engine%state%ice_frazil%idx)
+   end subroutine engine_refresh_temperature_ghosts
 
-      it = engine%state%multilayer%idx_temperature
+   subroutine refresh_tracer_ghosts(engine, it)
+      !! Halo exchange, then the north fold, of tracer `it`. Collective.
+      type(ocean_engine_t), intent(inout) :: engine
+      integer, intent(in) :: it
+
       if (it <= 0) return
       call profiler_start("ocean_comms_ml")
       call ocean_halo_centre(engine%state%multilayer%tracers(it)%c, engine%state%multilayer%nz_ml)
@@ -2554,7 +2566,7 @@ contains
                                           engine%grid%nx_total, engine%grid%ny_total, &
                                           engine%state%multilayer%nz_ml)
       end if
-   end subroutine engine_refresh_temperature_ghosts
+   end subroutine refresh_tracer_ghosts
 
    subroutine engine_step_finalize(engine, dt, t, ierr)
       !! Second half of one outer step: derive `Q_heat`/`Q_salt` from
