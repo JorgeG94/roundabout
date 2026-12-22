@@ -280,8 +280,8 @@ module rdb_config
       real(wp) :: q_heat = 0.0_wp
          !! Scalar net surface heat flux (W/m^2, positive down).
       real(wp) :: q_salt = 0.0_wp
-         !! Scalar net surface salt flux (kg salt/m^2/s, positive =
-         !! surface salinifies).
+         !! Scalar net surface salt flux (g salt/m^2/s, positive =
+         !! surface salinifies): 1000 times the salt mass flux in kg/m^2/s.
       real(wp) :: sw_pen_frac = 0.0_wp
          !! Penetrating fraction of `q_heat` as a two-band exponential
          !! (Paulson & Simpson 1977).  0 = off.
@@ -3491,7 +3491,7 @@ module rdb_config
       type(dataovr_entry_config_t) :: lprec
          !! Liquid precipitation (kg/m^2/s, >= 0) -> `surface_flux%lprec`.
       type(dataovr_entry_config_t) :: salt
-         !! Surface salt flux (kg salt/m^2/s, positive salinifies) ->
+         !! Surface salt flux (g salt/m^2/s, positive salinifies) ->
          !! `surface_flux%salt_flux`.
       type(dataovr_entry_config_t) :: lrunoff
          !! Liquid runoff mass flux (kg/m^2/s, >= 0, INTO the ocean) ->

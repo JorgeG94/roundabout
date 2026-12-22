@@ -498,7 +498,7 @@ contains
                           units="W/m^2"))
       pr => cfg%ocean%thermo%q_salt
       call g%add(nml_real("q_salt", pr, "Net surface salt flux (positive salinifies)", &
-                          units="kg/m^2/s"))
+                          units="g/m^2/s"))
       pr => cfg%ocean%thermo%sw_pen_frac
       call g%add(nml_real("sw_pen_frac", pr, &
                           "Penetrating fraction of q_heat (0 = off, all at surface)"))

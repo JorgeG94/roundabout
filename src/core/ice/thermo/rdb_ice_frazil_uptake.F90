@@ -313,7 +313,7 @@ contains
       real(wp), intent(out) :: m_frozen
          !! Total new-ice mass formed this call (kg/m² of cell).
       real(wp), intent(out) :: salt_to_ice
-         !! Salt content retained by the new ice (kg/m² of cell) —
+         !! Salt content retained by the new ice (g/m² of cell) —
          !! `m_frozen * ICE_BULK_SALINITY`.
 
       real(wp) :: m_lay(0:ICE_NK_MAX), enthalpy(0:ICE_NK_MAX), salin(0:ICE_NK_MAX)

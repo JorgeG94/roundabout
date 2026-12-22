@@ -960,7 +960,7 @@ contains
       real(wp), intent(in) :: inv_rho0_cp
          !! Precomputed 1/(rho0·cp) multiplier.
       real(wp), intent(in) :: Q_salt_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
-         !! 2D salt-flux field (kg/m²/s), host-dereferenced from sf%Q_salt.
+         !! 2D salt-flux field (g salt/m²/s), host-dereferenced from sf%Q_salt.
       real(wp), intent(in) :: inv_rho0
          !! Precomputed 1/rho0 multiplier.
       real(wp), intent(in) :: sw_src_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence

@@ -80,7 +80,7 @@ class SurfaceHeatFlux:
 
 
 class SurfaceSaltFlux:
-    """``SurfaceSaltFlux(q=0.0)`` -> `q_salt` (kg/m^2/s, positive
+    """``SurfaceSaltFlux(q=0.0)`` -> `q_salt` (g of salt/m^2/s, positive
     salinifies)."""
 
     def __init__(self, q=0.0):

@@ -892,7 +892,7 @@ contains
           (cfg%ocean%thermo%q_heat /= 0.0_wp .or. cfg%ocean%thermo%q_salt /= 0.0_wp)) then
          call logger%info("Surface flux:     Q_heat = "// &
                           to_string(cfg%ocean%thermo%q_heat)//" W/m2, Q_salt = "// &
-                          to_string(cfg%ocean%thermo%q_salt)//" kg/m2/s")
+                          to_string(cfg%ocean%thermo%q_salt)//" g/m2/s")
       end if
 
       ! Sea-ice: resume-fold the restart-carried brine/heat/shortwave

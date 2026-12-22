@@ -178,7 +178,7 @@ contains
       type(eos_t) :: eos
       real(wp), parameter :: H_LAYER = 10.0_wp
       real(wp), parameter :: DT = 3600.0_wp
-      real(wp), parameter :: Q_SALT = 1.0e-5_wp   ! kg salt / m² / s
+      real(wp), parameter :: Q_SALT = 1.0e-5_wp   ! g salt / m² / s
       real(wp) :: expected_dhS, max_top_err, max_other_drift
       integer :: i_probe, j_probe, k
       checks: block

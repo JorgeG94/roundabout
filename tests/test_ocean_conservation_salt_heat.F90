@@ -307,7 +307,7 @@ contains
       real(wp), parameter :: T0 = 15.0_wp
       real(wp), parameter :: DT = 600.0_wp
       real(wp), parameter :: Q_HEAT = 50.0_wp   !! W/m² surface heat flux
-      real(wp), parameter :: Q_SALT = 1.0e-6_wp  !! kg/(m²·s) surface salt flux
+      real(wp), parameter :: Q_SALT = 1.0e-6_wp  !! g/(m²·s) surface salt flux
       real(wp), parameter :: TOL = 1.0e-10_wp
       integer, parameter :: N_OUTER = 4
       integer, parameter :: NX_PHYS = 8
@@ -443,7 +443,7 @@ contains
       real(wp), parameter :: T0 = 15.0_wp
       real(wp), parameter :: DT = 600.0_wp
       real(wp), parameter :: Q_HEAT = 200.0_wp   !! W/m² surface heat flux
-      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! kg/(m²·s) surface salt flux
+      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! g/(m²·s) surface salt flux
       real(wp), parameter :: TOL = 1.0e-10_wp
       integer, parameter :: NX_PHYS = 8
       integer, parameter :: NY_PHYS = 6
@@ -1241,7 +1241,7 @@ contains
       real(wp), parameter :: T0 = 15.0_wp
       real(wp), parameter :: DT = 600.0_wp
       real(wp), parameter :: Q_HEAT = 200.0_wp   !! W/m² surface heat flux
-      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! kg/(m²·s) surface salt flux
+      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! g/(m²·s) surface salt flux
       real(wp), parameter :: TOL = 1.0e-10_wp
       integer, parameter :: NX_PHYS = 8
       integer, parameter :: NY_PHYS = 6
@@ -1386,7 +1386,7 @@ contains
       real(wp), parameter :: T0 = 15.0_wp
       real(wp), parameter :: DT = 600.0_wp
       real(wp), parameter :: Q_HEAT = 200.0_wp   !! W/m² surface heat flux
-      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! kg/(m²·s) surface salt flux
+      real(wp), parameter :: Q_SALT = 1.0e-4_wp  !! g/(m²·s) surface salt flux
       real(wp), parameter :: TOL = 1.0e-10_wp
       integer, parameter :: NX_PHYS = 8
       integer, parameter :: NY_PHYS = 6

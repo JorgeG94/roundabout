@@ -235,8 +235,9 @@ module rdb_ocean_surface_flux
          !! spatially-uniform forcing (the default); Area-A3 override
          !! or Area-A4 restoring writes the field directly.
       real(wp), allocatable :: Q_salt(:, :)
-         !! 2D net surface salt flux (kg salt/m^2/s, positive salinifies),
-         !! shape `(nx, ny)`.
+         !! 2D net surface salt flux (g salt/m^2/s, positive salinifies),
+         !! shape `(nx, ny)`: salinity (g/kg) times kg/m^2/s, 1000 times the
+         !! salt mass flux in kg/m^2/s, since `dS/dt = Q_salt/(rho0*h)`.
 
       ! ---- Component set — allocated iff `use_components` ----
       logical :: use_components = .false.
@@ -355,7 +356,7 @@ module rdb_ocean_surface_flux
          !! never clobbered. Zero when ice is off. Not restart state: re-derived from
          !! `ice%heat_flux_diag` before reads.
       real(wp), allocatable :: salt_ice(:, :)
-         !! **Sea-ice salt component** (kg salt/m^2/s, positive SALINIFIES):
+         !! **Sea-ice salt component** (g salt/m^2/s, as `Q_salt`, positive SALINIFIES):
          !! the brine-rejection / net-melt flux (`salt_flux_diag`, SIS2-derived)
          !! or the virtual-salt form `1000*fsalt - S_surf*fresh` (CICE-port).
          !! Same ownership as `heat_ice` (`ice_ocean_brine_flux` /
@@ -429,7 +430,7 @@ module rdb_ocean_surface_flux
          !! `ocean_surface_flux_assemble`.
 
       real(wp), allocatable :: salt_flux(:, :)
-         !! Net surface salt-flux COMPONENT (kg salt/m^2/s, **positive
+         !! Net surface salt-flux COMPONENT (g salt/m^2/s, **positive
          !! salinifies**) — a filler writes this (e.g. the ice brine
          !! coupler); the assembler adds `Q_salt_const` to produce
          !! `Q_salt`.  Virtual in v1 (no column-mass change).
@@ -445,7 +446,7 @@ module rdb_ocean_surface_flux
          !! reader is corrected.
 
       real(wp), allocatable :: salt_fw(:, :)
-         !! **Virtual fresh-water salt component** (kg salt/m^2/s, positive SALINIFIES):
+         !! **Virtual fresh-water salt component** (g salt/m^2/s, positive SALINIFIES):
          !! `-S_surf*F`, `F = lprec + fprec + evap + lrunoff + frunoff` (kg m-2 s-1, into the
          !! ocean), `S_surf` the first LIVE layer's salinity. OWNED by
          !! `ocean_surface_flux_fw_virtual_step` alone; a FULL OVERWRITE of the owned cells every

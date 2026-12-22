@@ -603,7 +603,7 @@ Thermodynamics master switch + scalar surface fluxes.
 | `epbl_sw_ctke` | `true` |  | Charge the EPBL TKE ledger for penetrating shortwave |
 | `enable_thermodynamics` | `true` |  | Run EOS + tracer advection + vertical mixing |
 | `q_heat` | `0.0` | W/m^2 | Net surface heat flux (positive down) |
-| `q_salt` | `0.0` | kg/m^2/s | Net surface salt flux (positive salinifies) |
+| `q_salt` | `0.0` | g/m^2/s | Net surface salt flux (positive salinifies) |
 | `sw_pen_frac` | `0.0` |  | Penetrating fraction of q_heat (0 = off, all at surface) |
 | `sw_band_ratio` | `0.58` |  | Two-band shortwave band-1 weight R (Jerlov type I) |
 | `sw_zeta1` | `0.35` | m | Shortwave band-1 e-folding depth |
@@ -1320,8 +1320,8 @@ File-backed surface forcing (PR-15): wind stress, heat, freshwater.
 | `lprec_add` | `0.0` | kg m-2 s-1 | Offset added to the liquid precipitation (>= 0) slab after scale |
 | `salt_file` | `""` |  | Path to the surface salt flux (positive salinifies) NetCDF (blank ⇒ tag not file-driven) |
 | `salt_var` | `""` |  | Variable name inside salt_file (required when it is set) |
-| `salt_scale` | `1.0` | kg m-2 s-1 | Multiplier applied to the surface salt flux (positive salinifies) slab at read |
-| `salt_add` | `0.0` | kg m-2 s-1 | Offset added to the surface salt flux (positive salinifies) slab after scale |
+| `salt_scale` | `1.0` | g m-2 s-1 | Multiplier applied to the surface salt flux (positive salinifies) slab at read |
+| `salt_add` | `0.0` | g m-2 s-1 | Offset added to the surface salt flux (positive salinifies) slab after scale |
 | `lrunoff_file` | `""` |  | Path to the liquid runoff mass flux (>= 0, on wet cells only) NetCDF (blank ⇒ tag not file-driven) |
 | `lrunoff_var` | `""` |  | Variable name inside lrunoff_file (required when it is set) |
 | `lrunoff_scale` | `1.0` | kg m-2 s-1 | Multiplier applied to the liquid runoff mass flux (>= 0, on wet cells only) slab at read |

@@ -603,7 +603,7 @@ contains
          !! (`heat_cavity = -q_ocean`).  Cooling the surface is
          !! DEstabilising on its own.
       real(wp), parameter :: Q_SALT_CAV = 2.0e-3_wp
-         !! kg/m^2/s of salt INTO the ocean — brine rejection, the
+         !! g/m^2/s of salt INTO the ocean — brine rejection, the
          !! freezing (marine-ice-accretion) sign.  Chosen so the net
          !! `B_0` is clearly destabilising and the recovery below is
          !! well conditioned.
@@ -698,7 +698,7 @@ contains
       real(wp), parameter :: Q_HEAT_CAV = -40.0_wp
          !! W/m^2 — melting cools the ocean.
       real(wp), parameter :: Q_SALT_CAV = -3.0e-3_wp
-         !! kg/m^2/s — melting FRESHENS (a virtual salt sink).
+         !! g/m^2/s — melting FRESHENS (a virtual salt sink).
       integer :: nx, ny, i_p, j_p
       real(wp) :: q_t_kin, q_s_kin, dsv_dt, dsv_ds, rho_s, b0_expect
       checks: block
@@ -978,7 +978,7 @@ contains
       real(wp), parameter :: U0 = 0.20_wp
       real(wp), parameter :: SALT_LADDER(4) = &
                              [0.0_wp, -2.0e-3_wp, -6.0e-3_wp, -2.0e-2_wp]
-         !! kg/m^2/s of salt into the ocean; negative = FRESHENING, which
+         !! g/m^2/s of salt into the ocean; negative = FRESHENING, which
          !! is the melt sign and is stabilising.
       real(wp) :: mld(4)
       integer :: n

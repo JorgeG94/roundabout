@@ -160,7 +160,7 @@ contains
       integer, parameter :: NZ = 8
       real(wp), parameter :: DZ = 20.0_wp
       real(wp), parameter :: Q_HEAT = -150.0_wp   ! W/m^2, upward (cooling)
-      real(wp), parameter :: Q_SALT = 2.0e-5_wp   ! kg/m^2/s, salting
+      real(wp), parameter :: Q_SALT = 2.0e-5_wp   ! g/m^2/s, salting
       real(wp) :: b0_kpp, b0_epbl, scale
       integer :: i_probe, j_probe
 

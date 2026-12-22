@@ -258,7 +258,7 @@ module rdb_ocean_state
          !! placeholders, no kernel.
       type(ocean_surface_flux_t) :: surface_flux
          !! Surface heat + salt flux slot: 2D `Q_heat(:,:)` / `Q_salt(:,:)` (W/m^2 and
-         !! kg/m^2/s, positive downward / salinifying). Seeded at configure from
+         !! g salt/m^2/s, positive downward / salinifying). Seeded at configure from
          !! `[ocean.thermo] q_heat / q_salt`; data-override / restoring may overwrite them.
       type(ocean_vertical_advection_t) :: vert_advect
          !! Vertical advection: diagnoses `w_interface` from horizontal continuity and advects

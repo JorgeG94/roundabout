@@ -3397,7 +3397,7 @@ class OceanThermo(Group):
     q_salt = Real(
         'q_salt',
         doc='Net surface salt flux (positive salinifies)',
-        units='kg/m^2/s',
+        units='g/m^2/s',
         required=False,
         default=0.0,
     )
@@ -7894,7 +7894,7 @@ class OceanDataovr(Group):
     salt_scale = Real(
         'salt_scale',
         doc='Multiplier applied to the surface salt flux (positive salinifies) slab at read',
-        units='kg m-2 s-1',
+        units='g m-2 s-1',
         required=False,
         default=1.0,
     )
@@ -7902,7 +7902,7 @@ class OceanDataovr(Group):
     salt_add = Real(
         'salt_add',
         doc='Offset added to the surface salt flux (positive salinifies) slab after scale',
-        units='kg m-2 s-1',
+        units='g m-2 s-1',
         required=False,
         default=0.0,
     )
