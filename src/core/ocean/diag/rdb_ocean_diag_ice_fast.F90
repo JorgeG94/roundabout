@@ -24,8 +24,8 @@ module rdb_ocean_diag_ice_fast
    public :: fast_fill
    public :: FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
 
-   integer, parameter :: FD_IND = 1, FD_HOLD = 2, FD_HI = 3, FD_MAP = 4, FD_OPEN = 5
-   integer, parameter :: FD_TAUX = 6, FD_TAUY = 7, FD_PROD = 8
+   integer, parameter :: FD_IND = 1, FD_HOLD = 2, FD_HI = 3, FD_MAP = 4, FD_OPEN = 5, FD_TAUX = 6, FD_TAUY = 7, &
+                         FD_PROD = 8
       !! Which diagnostic `fast_fill` computes.
 
 contains

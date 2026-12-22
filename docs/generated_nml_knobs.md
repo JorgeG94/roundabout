@@ -796,7 +796,7 @@ Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' o
 | `berg_block` | `0.25` |  | Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1] |
 | `map_file` | `""` |  | Model-grid NetCDF file of observed landfast ice; when given the icebergs are off |
 | `map_var` | `"fast_frac"` |  | Variable of map_file: landfast fraction 0 to 1, (x, y, t) |
-| `map_time_mode` | `"linear"` |  | Time-axis mode of map_file, as [ocean.dataovr] time_mode |
+| `map_time_mode` | `"linear"` |  | Time-axis mode of map_file, as [ocean.dataovr] time_mode; the axis counts from [time] start_date, the date in its units is not read |
 | `map_cycle_period` | `0.0` | s | Period of map_time_mode='cyclic'; must be > 0 then |
 | `map_threshold` | `0.5` |  | Landfast fraction at which the ice stops; must be in (0, 1] |
 | `indicator` | `false` |  | On-line landfast indicator and polynya ice production on daily means; also runs with enable=false |

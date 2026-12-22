@@ -7,7 +7,9 @@ module rdb_ice_fast_input
    !! nothing is interpolated: the file must have the size of the model grid. With `map_file` it registers the
    !! landfast fraction in the shared data reader instead (windowed per rank, device-resident, interpolated in time),
    !! and `ice_fast_input_apply` blends it into the slot once per step, right after `ocean_data_input_update_all(t)`,
-   !! and rebuilds the mask. A time outside the axis stops the run: maps are never held past their last record.
+   !! and rebuilds the mask. A time outside the axis stops the run: maps are never held past their last record, and a
+   !! file with a single record needs `map_time_mode = "static"`. The axis counts from model time 0; the reference
+   !! date in its units is not read.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_config, only: config_t
@@ -48,13 +50,20 @@ contains
                                            grid%nghost + 1, grid%nghost + 1, fast%map_id, &
                                            time_mode=trim(cfg%ocean%ice_fast%map_time_mode), &
                                            cycle_period=cfg%ocean%ice_fast%map_cycle_period, oor=DATA_OOR_ERROR, &
-                                           ierr=ierr_l)
-         if (ierr_l /= OCEAN_STATUS_OK) then
+                                           whole_grid=.true., ierr=ierr_l)
+         if (any_rank(grid, ierr_l /= OCEAN_STATUS_OK)) then
             call fail("ice_fast_input_configure: [ocean.ice_fast] map_file could not be registered", ierr, &
                       OCEAN_STATUS_ERR_SETUP)
             return
          end if
-         if (len_trim(cfg%ocean%ice_fast%berg_file) > 0) then
+         ! the shared reader holds a single record for ever, whatever the mode
+         if (reader%fields(fast%map_id)%nt == 1 .and. trim(cfg%ocean%ice_fast%map_time_mode) /= "static") then
+            call fail("ice_fast_input_configure: [ocean.ice_fast] map_file has one record, which would be held for "// &
+                      "the whole run; set map_time_mode = 'static' if that is meant", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+         if (len_trim(cfg%ocean%ice_fast%berg_file) > 0 .and. grid%i_offset_global == 0 .and. &
+             grid%j_offset_global == 0) then      ! one rank prints
             call logger%warning("[ocean.ice_fast] map_file is given: berg_file is ignored (the observed map is "// &
                                 "the only landfast ice)")
          end if
