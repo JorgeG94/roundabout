@@ -32,7 +32,7 @@ module test_ocean_stepper_stability
    use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_ocean_vmix, only: ocean_vmix_t
    use rdb_ocean_dyn, only: ocean_dyn_t, ocean_dyn_step_split, &
-                            SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_SSP_RK2
+                            SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_RK3
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_LAGRANGIAN
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, OBC_PERIODIC, ocean_bc_validate_periodic
    use, intrinsic :: iso_fortran_env, only: output_unit
@@ -43,19 +43,21 @@ module test_ocean_stepper_stability
    public :: collect_ocean_stepper_stability_tests
 
    integer, parameter :: NGHOST = 3
-   integer, parameter :: NZ = 2
    integer, parameter :: KIND_INTERNAL = 1
    integer, parameter :: KIND_BAROTROPIC = 2
    integer, parameter :: KIND_INERTIAL = 3
+   integer, parameter :: KIND_MODES = 4
+      !! Every vertical mode at once: a different small displacement of each
+      !! interface in each column.
    integer, parameter :: WAVE_CELLS = 12
       !! Grid cells per internal wave length.
    integer, parameter :: WAVE_STEPS = 200
    real(wp), parameter :: PI_L = 3.14159265358979324_wp
    real(wp), parameter :: H1 = 500.0_wp
-      !! Thickness of each layer (m).
+      !! Half the depth (m): the thickness of each layer when there are two.
    real(wp), parameter :: DX_WAVE = 5000.0_wp
    real(wp), parameter :: DRHO = 1.0_wp
-      !! Density step between the layers (kg/m3).
+      !! Density difference from top to bottom (kg/m3).
    real(wp), parameter :: AMP = 0.01_wp
       !! Interface or surface amplitude (m): linear.
 
@@ -64,6 +66,7 @@ module test_ocean_stepper_stability
       integer :: scheme = SPLIT_SCHEME_PRED_CORR
       integer :: nx = WAVE_CELLS
       integer :: ny = 6
+      integer :: nz = 2
       integer :: n_steps = WAVE_STEPS
       integer :: n_inner = 1
       real(wp) :: dx = DX_WAVE
@@ -103,7 +106,12 @@ contains
                   new_unittest("internal_wave_on_current_resolution", test_wave_resolution), &
                   new_unittest("barotropic_standing_wave", test_barotropic_wave), &
                   new_unittest("inertial_oscillation", test_inertial), &
-                  new_unittest("halving_dt_order", test_order) &
+                  new_unittest("halving_dt_order", test_order), &
+                  new_unittest("rk3_small_steps", test_rk3_small_steps), &
+                  new_unittest("rk3_stability_limit", test_rk3_limit), &
+                  new_unittest("rk3_limit_on_current", test_rk3_limit_on_current), &
+                  new_unittest("rk3_many_layers", test_rk3_many_layers), &
+                  new_unittest("rk3_order", test_rk3_order) &
                   ]
    end subroutine collect_ocean_stepper_stability_tests
 
@@ -151,29 +159,29 @@ contains
       type(ocean_vcoord_t) :: vc
       type(ocean_bc_state_t) :: bc
 
-      integer :: i, step
-      real(wp) :: x, wave, e0, e, s_n, s_y, s_nn, s_ny, y, rn
+      integer :: i, k, step
+      real(wp) :: x, wave, hk, e0, e, s_n, s_y, s_nn, s_ny, y, rn
       logical :: periodic
 
       periodic = cs%kind /= KIND_BAROTROPIC
       call grid%init(cs%nx, cs%ny, NGHOST, cs%dx, cs%dx)
-      ms%nz_ml = NZ
+      ms%nz_ml = cs%nz
       call ms%init(grid)
-      call ct%init(grid, nz_ml=NZ)
+      call ct%init(grid, nz_ml=cs%nz)
       cor%f_0 = cs%f0
-      call cor%init(grid, nz_ml=NZ)
-      call pgf%init(grid, nz_ml=NZ)
+      call cor%init(grid, nz_ml=cs%nz)
+      call pgf%init(grid, nz_ml=cs%nz)
       pgf%variant = OPGF_VARIANT_FV_LITE
-      call hv%init(grid, nz_ml=NZ)
-      call bd%init(grid, nz_ml=NZ)
-      call ss%init(grid, nz_ml=NZ)
-      call va%init(grid, nz_ml=NZ)
-      call hd%init(grid, nz_ml=NZ)
-      call vd%init(grid, nz_ml=NZ)
-      call vmix%init(grid, nz_ml=NZ)
+      call hv%init(grid, nz_ml=cs%nz)
+      call bd%init(grid, nz_ml=cs%nz)
+      call ss%init(grid, nz_ml=cs%nz)
+      call va%init(grid, nz_ml=cs%nz)
+      call hd%init(grid, nz_ml=cs%nz)
+      call vd%init(grid, nz_ml=cs%nz)
+      call vmix%init(grid, nz_ml=cs%nz)
       call eos%init(grid)
-      call dyn%init(grid, nz_ml=NZ)
-      call vc%init(grid, nz_ml=NZ)
+      call dyn%init(grid, nz_ml=cs%nz)
+      call vc%init(grid, nz_ml=cs%nz)
       vc%coord_type = VCOORD_LAGRANGIAN
       dyn%split_scheme = cs%scheme
       dyn%bt_work%bebt = cs%bebt
@@ -188,10 +196,14 @@ contains
       bd%r_linear = 0.0_wp
       call ss%set_wind_stress_const(0.0_wp, 0.0_wp)
 
-      ms%rho_layer(:, :, 1) = eos%rho0
-      ms%rho_layer(:, :, 2) = eos%rho0
-      if (periodic) ms%rho_layer(:, :, 1) = eos%rho0 + DRHO
-      ms%h_layer = H1
+      hk = 2.0_wp*H1/real(cs%nz, wp)
+      ms%rho_layer = eos%rho0
+      if (periodic) then
+         do k = 1, cs%nz
+            ms%rho_layer(:, :, k) = eos%rho0 + DRHO*real(cs%nz - k, wp)/real(cs%nz - 1, wp)
+         end do
+      end if
+      ms%h_layer = hk
       ms%u_face_x_layer = cs%current
       ms%v_face_y_layer = 0.0_wp
       if (cs%kind == KIND_INERTIAL) then
@@ -205,9 +217,16 @@ contains
                wave = AMP*sin(x)
                ms%h_layer(i, :, 1) = H1 + wave
                ms%h_layer(i, :, 2) = H1 - wave
+            else if (cs%kind == KIND_MODES) then
+               ! Interface k moves by the same amount in layers k and k + 1.
+               do k = 1, cs%nz - 1
+                  wave = AMP*sin(37.0_wp*real(k, wp) + 11.0_wp*real(modulo(i - NGHOST - 1, cs%nx)*(k + 2), wp))
+                  ms%h_layer(i, :, k) = ms%h_layer(i, :, k) + wave
+                  ms%h_layer(i, :, k + 1) = ms%h_layer(i, :, k + 1) - wave
+               end do
             else
                x = PI_L*(real(i - NGHOST, wp) - 0.5_wp)/real(cs%nx, wp)
-               ms%h_layer(i, :, :) = H1 + 0.5_wp*AMP*cos(x)
+               ms%h_layer(i, :, :) = hk + 0.5_wp*AMP*cos(x)
             end if
          end do
       end if
@@ -216,7 +235,7 @@ contains
 
       if (periodic) then
          call make_cartesian_metrics(metrics, grid)
-         call ocean_bc_state_init(bc, grid, nz_ml=NZ, n_tracers=2)
+         call ocean_bc_state_init(bc, grid, nz_ml=cs%nz, n_tracers=2)
          bc%west%bc_type = OBC_PERIODIC
          bc%east%bc_type = OBC_PERIODIC
          bc%south%bc_type = OBC_PERIODIC
@@ -284,7 +303,7 @@ contains
       real(wp), intent(out) :: e
       complex(wp), intent(out) :: amp_h, amp_u
       integer :: i, j, k
-      real(wp) :: x, eta, gp
+      real(wp) :: x, eta, gp, hk, zi
       complex(wp) :: rot
 
       e = 0.0_wp
@@ -304,14 +323,19 @@ contains
          e = abs(amp_h)**2 + abs(amp_u)**2
          return
       end if
+      hk = 2.0_wp*H1/real(cs%nz, wp)
       do j = NGHOST + 1, NGHOST + cs%ny
          do i = NGHOST + 1, NGHOST + cs%nx
             eta = -2.0_wp*H1
-            do k = 1, NZ
+            zi = 0.0_wp
+            do k = 1, cs%nz
                eta = eta + ms%h_layer(i, j, k)
                e = e + 0.25_wp*ms%h_layer(i, j, k)* &
-                   (ms%u_face_x_layer(i, j, k)**2 + ms%u_face_x_layer(i + 1, j, k)**2 + &
+                   ((ms%u_face_x_layer(i, j, k) - cs%current)**2 + (ms%u_face_x_layer(i + 1, j, k) - cs%current)**2 + &
                     ms%v_face_y_layer(i, j, k)**2 + ms%v_face_y_layer(i, j + 1, k)**2)
+               if (cs%kind /= KIND_MODES .or. k == cs%nz) cycle
+               zi = zi + ms%h_layer(i, j, k) - hk
+               e = e + 0.5_wp*gp/real(cs%nz - 1, wp)*zi*zi
             end do
             e = e + 0.5_wp*GRAVITY*eta*eta
          end do
@@ -378,6 +402,8 @@ contains
          name = "pred_corr"
       case (SPLIT_SCHEME_SSP_RK2)
          name = "ssp_rk2"
+      case (SPLIT_SCHEME_RK3)
+         name = "rk3"
       case default
          name = "unknown"
       end select
@@ -457,13 +483,14 @@ contains
                        expect_t(SPLIT_SCHEME_SSP_RK2, 1.25e-5_wp, 0.2e-5_wp, SPLIT_SCHEME_PRED_CORR)], .false.)
    end subroutine test_inertial
 
-   subroutine measure_order(scheme, a, order, finite)
+   subroutine measure_order(scheme, a, m0, order, finite)
       !! Convergence order of the wave state after 16*theta radians, theta =
-      !! 0.4, from three runs with dt/4, dt/8 and dt/16.  The barotropic
+      !! 0.4, from three runs with dt/m0, dt/(2*m0) and dt/(4*m0).  The barotropic
       !! substep length is the same in all three, so the order is that of
       !! the outer step.
       integer, intent(in) :: scheme
       real(wp), intent(in) :: a
+      integer, intent(in) :: m0
       real(wp), intent(out) :: order
       logical, intent(out) :: finite
       type(case_t) :: cs
@@ -473,7 +500,7 @@ contains
 
       finite = .true.
       do n = 1, 3
-         m = 2**(n + 1)
+         m = m0*2**(n - 1)
          cs = internal_case(scheme, 0.4_wp, a, WAVE_CELLS, 16*m)
          cs%dt = cs%dt/real(m, wp)
          cs%n_inner = 144/m
@@ -494,10 +521,10 @@ contains
       real(wp) :: p_pc, p_ssp
       logical :: ok
 
-      call measure_order(SPLIT_SCHEME_PRED_CORR, 0.0_wp, p_pc, ok)
+      call measure_order(SPLIT_SCHEME_PRED_CORR, 0.0_wp, 4, p_pc, ok)
       call check(error, ok, "order: pred_corr did not stay finite")
       if (allocated(error)) return
-      call measure_order(SPLIT_SCHEME_SSP_RK2, 0.0_wp, p_ssp, ok)
+      call measure_order(SPLIT_SCHEME_SSP_RK2, 0.0_wp, 4, p_ssp, ok)
       call check(error, ok, "order: ssp_rk2 did not stay finite")
       if (allocated(error)) return
       call check(error, near(p_ssp, 2.0_wp, 0.2_wp), "order: ssp_rk2 is not second order")
@@ -508,5 +535,165 @@ contains
       if (allocated(error)) return
       call check(error,.not. near(p_ssp, 1.4_wp, 0.2_wp), "order: the pred_corr bound also accepts ssp_rk2")
    end subroutine test_order
+
+   subroutine test_rk3_small_steps(error)
+      !! `rk3` where the other schemes have a stated value.  Theory: an
+      !! undamped wave loses theta**4/24 per step (4.2e-6 at 0.1, 6.7e-5 at
+      !! 0.2), an inertial oscillation phi**4/24 = 4.2e-6, and the barotropic
+      !! wave keeps its energy, as with `pred_corr` at the same `bebt`.
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: cs
+      call check_rows(error, "rk3 internal wave theta=0.2", &
+                      internal_case(SPLIT_SCHEME_RK3, 0.2_wp, 0.0_wp, WAVE_CELLS, WAVE_STEPS), &
+                      [expect_t(SPLIT_SCHEME_RK3, -6.4e-5_wp, 1.5e-5_wp, SPLIT_SCHEME_SSP_RK2), &
+                       expect_t(SPLIT_SCHEME_SSP_RK2, 2.1e-4_wp, 0.3e-4_wp, SPLIT_SCHEME_RK3)], .false.)
+      if (allocated(error)) return
+      cs = internal_case(SPLIT_SCHEME_RK3, 0.2_wp, 0.1_wp, WAVE_CELLS, WAVE_STEPS)
+      call check_rows(error, "rk3 wave on current theta=0.2", cs, &
+                      [expect_t(SPLIT_SCHEME_RK3, -3.0e-4_wp, 1.0e-4_wp, SPLIT_SCHEME_PRED_CORR), &
+                       expect_t(SPLIT_SCHEME_PRED_CORR, 3.6e-3_wp, 0.3e-3_wp, SPLIT_SCHEME_RK3)], .false.)
+      if (allocated(error)) return
+      cs = case_t(kind=KIND_INERTIAL, nx=6, ny=6, n_steps=600, n_inner=20, dt=1000.0_wp, f0=1.0e-4_wp)
+      call check_rows(error, "rk3 inertial", cs, &
+                      [expect_t(SPLIT_SCHEME_RK3, -4.2e-6_wp, 0.5e-6_wp, SPLIT_SCHEME_SSP_RK2), &
+                       expect_t(SPLIT_SCHEME_PRED_CORR, -1.0e-3_wp, 0.5e-4_wp, SPLIT_SCHEME_RK3), &
+                       expect_t(SPLIT_SCHEME_SSP_RK2, 1.25e-5_wp, 0.2e-5_wp, SPLIT_SCHEME_RK3)], .false.)
+      if (allocated(error)) return
+      cs = case_t(kind=KIND_BAROTROPIC, nx=32, ny=8, n_steps=720, n_inner=20, dx=69000.0_wp, dt=600.0_wp)
+      call check_rows(error, "rk3 barotropic wave", cs, &
+                      [expect_t(SPLIT_SCHEME_RK3, 1.0_wp, 5.0e-3_wp, SPLIT_SCHEME_SSP_RK2), &
+                       expect_t(SPLIT_SCHEME_SSP_RK2, 5.8e-3_wp, 1.0e-3_wp, SPLIT_SCHEME_RK3)], .true.)
+      if (allocated(error)) return
+      cs%bebt = 0.1_wp
+      call check_rows(error, "rk3 barotropic wave bebt=0.1", cs, &
+                      [expect_t(SPLIT_SCHEME_RK3, 0.981_wp, 5.0e-3_wp, SPLIT_SCHEME_SSP_RK2), &
+                       expect_t(SPLIT_SCHEME_PRED_CORR, 0.981_wp, 5.0e-3_wp, SPLIT_SCHEME_SSP_RK2), &
+                       expect_t(SPLIT_SCHEME_SSP_RK2, 5.8e-3_wp, 2.0e-3_wp, SPLIT_SCHEME_RK3)], .true.)
+   end subroutine test_rk3_small_steps
+
+   subroutine check_no_growth(error, label, cs_in, schemes, refused)
+      !! `schemes` must grow by no more than 1e-4 per step; `refused` must
+      !! grow by more or not stay finite.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: label
+      type(case_t), intent(in) :: cs_in
+      integer, intent(in) :: schemes(:), refused(:)
+      type(case_t) :: cs
+      type(result_t) :: res
+      integer :: n
+
+      cs = cs_in
+      do n = 1, size(schemes)
+         cs%scheme = schemes(n)
+         call probe(label//" "//scheme_name(cs%scheme), cs, res)
+         call check(error, res%finite .and. res%growth <= 1.0e-4_wp, label//": grows with "//scheme_name(cs%scheme))
+         if (allocated(error)) return
+      end do
+      do n = 1, size(refused)
+         cs%scheme = refused(n)
+         call probe(label//" "//scheme_name(cs%scheme), cs, res)
+         call check(error,.not. (res%finite .and. res%growth <= 1.0e-4_wp), &
+                    label//": the bound also accepts "//scheme_name(cs%scheme))
+         if (allocated(error)) return
+      end do
+   end subroutine check_no_growth
+
+   subroutine test_rk3_limit(error)
+      !! Three-stage Runge-Kutta is neutral up to theta = sqrt(3).  Three
+      !! cells per wave, so that the seeded wave is the shortest on the grid
+      !! and no shorter one breaks first.  Past the limit the growth is the
+      !! linear one, 3.4e-2 per step at 1.8, where `pred_corr` still holds.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: THETAS(3) = [0.8_wp, 1.4_wp, 1.7_wp]
+      character(len=4) :: tag
+      type(case_t) :: cs
+      type(result_t) :: res
+      integer :: n
+
+      do n = 1, size(THETAS)
+         write (tag, '(f4.2)') THETAS(n)
+         call check_no_growth(error, "rk3 limit theta="//tag, &
+                              internal_case(SPLIT_SCHEME_RK3, THETAS(n), 0.0_wp, 3, 60), &
+                              [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_SSP_RK2])
+         if (allocated(error)) return
+      end do
+      cs = internal_case(SPLIT_SCHEME_RK3, 1.8_wp, 0.0_wp, 3, 60)
+      call probe("rk3 limit theta=1.80 rk3", cs, res)
+      call check(error, near(res%growth, 3.4e-2_wp, 0.4e-2_wp), "rk3 limit: not the linear growth at theta = 1.8")
+      if (allocated(error)) return
+      cs%scheme = SPLIT_SCHEME_PRED_CORR
+      call probe("rk3 limit theta=1.80 pred_corr", cs, res)
+      call check(error,.not. near(res%growth, 3.4e-2_wp, 0.4e-2_wp), "rk3 limit: the bound also accepts pred_corr")
+   end subroutine test_rk3_limit
+
+   subroutine test_rk3_limit_on_current(error)
+      !! The same with a = 0.1 and the default `bebt = 0.1`.  Theory puts the
+      !! limit at 1.62; the upwind-biased thickness flux adds damping, so
+      !! the wave still decays there and grows at 1.9.  `pred_corr` grows
+      !! from 1.5 on.  The 12-cell wave has the shortest grid wave at 1.35.
+      type(error_type), allocatable, intent(out) :: error
+      type(case_t) :: cs
+      type(result_t) :: res
+
+      cs = internal_case(SPLIT_SCHEME_RK3, 0.35_wp, 0.1_wp, WAVE_CELLS, WAVE_STEPS)
+      cs%bebt = 0.1_wp
+      call check_no_growth(error, "rk3 on current 12 cells", cs, [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_PRED_CORR])
+      if (allocated(error)) return
+      cs = internal_case(SPLIT_SCHEME_RK3, 1.4_wp, 0.1_wp, 3, 60)
+      cs%bebt = 0.1_wp
+      call check_no_growth(error, "rk3 on current theta=1.4", cs, [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_SSP_RK2])
+      if (allocated(error)) return
+      cs = internal_case(SPLIT_SCHEME_RK3, 1.6_wp, 0.1_wp, 3, 60)
+      cs%bebt = 0.1_wp
+      call check_no_growth(error, "rk3 on current theta=1.6", cs, [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_PRED_CORR])
+      if (allocated(error)) return
+      cs = internal_case(SPLIT_SCHEME_RK3, 1.9_wp, 0.1_wp, 3, 60)
+      cs%bebt = 0.1_wp
+      call probe("rk3 on current theta=1.9 rk3", cs, res)
+      call check(error,.not. (res%finite .and. res%growth < 1.0e-2_wp), "rk3 on current: no limit found by theta = 1.9")
+   end subroutine test_rk3_limit_on_current
+
+   subroutine test_rk3_many_layers(error)
+      !! All vertical modes of 30 layers at once, first mode at theta = 1.4
+      !! for the shortest wave on the grid: the high modes, which Ducousso et
+      !! al. (2024) find unstable in some split schemes, must not grow for
+      !! any `bebt`.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: BEBTS(3) = [0.0_wp, 0.01_wp, 0.1_wp]
+      character(len=4) :: tag
+      type(case_t) :: cs
+      type(eos_t) :: eos
+      real(wp) :: c1
+      integer :: n
+
+      do n = 1, size(BEBTS)
+         write (tag, '(f4.2)') BEBTS(n)
+         cs = case_t(kind=KIND_MODES, scheme=SPLIT_SCHEME_RK3, nz=30, nx=12, ny=2, n_steps=300, bebt=BEBTS(n))
+         c1 = sqrt(GRAVITY*DRHO/eos%rho0*2.0_wp*H1)/PI_L
+         cs%dt = 1.4_wp*DX_WAVE/(2.0_wp*c1)
+         cs%n_inner = ceiling(1.5_wp*sqrt(2.0_wp*GRAVITY*2.0_wp*H1)*cs%dt/DX_WAVE)
+         call check_no_growth(error, "rk3 30 layers bebt="//tag, cs, [SPLIT_SCHEME_RK3], [SPLIT_SCHEME_SSP_RK2])
+         if (allocated(error)) return
+      end do
+   end subroutine test_rk3_many_layers
+
+   subroutine test_rk3_order(error)
+      !! Third order in dt, split included, from dt/3, dt/6 and dt/12.  (dt/4
+      !! is avoided: there the barotropic wave turns a whole number of times
+      !! per step and the error peaks, whatever the number of substeps.)
+      type(error_type), allocatable, intent(out) :: error
+      real(wp) :: p_rk3, p_ssp
+      logical :: ok
+
+      call measure_order(SPLIT_SCHEME_RK3, 0.0_wp, 3, p_rk3, ok)
+      call check(error, ok, "order: rk3 did not stay finite")
+      if (allocated(error)) return
+      call measure_order(SPLIT_SCHEME_SSP_RK2, 0.0_wp, 3, p_ssp, ok)
+      call check(error, ok, "order: ssp_rk2 did not stay finite")
+      if (allocated(error)) return
+      call check(error, near(p_rk3, 3.2_wp, 0.4_wp), "order: rk3 is not third order")
+      if (allocated(error)) return
+      call check(error,.not. near(p_ssp, 3.2_wp, 0.4_wp), "order: the rk3 bound also accepts ssp_rk2")
+   end subroutine test_rk3_order
 
 end module test_ocean_stepper_stability

@@ -1634,20 +1634,29 @@ contains
                            "form fills.")
          has_error = .true.
       end if
-      ! pred_corr (SPEC S4) envelope: any ALE / Lagrangian-within-step vcoord (lagrangian, sigma,
+      ! pred_corr (SPEC S4) and rk3 envelope: any ALE / Lagrangian-within-step vcoord (lagrangian, sigma,
       ! zstar, zsigma, zstar_sigma, zstar_full), as in MOM6: the pc corrector flows into the
       ! thermo-cadence ALE remap. The LEGACY pure Eulerian-z path stays refused: its per-stage
       ! vertical advection and BT-fold h-rescale would double-apply eta inside the loop (untested).
-      if (trim(cfg%ocean%bt%split_scheme) == "pred_corr") then
+      ! Also refused for rk3: dynamic wet/dry (the mask restart is wired for the discarded `pred_corr`
+      ! predictor only, and rk3 is untested with it).
+      if (trim(cfg%ocean%bt%split_scheme) /= "ssp_rk2") then
          if (parse_vcoord_type(cfg%vcoord_type, &
                                default_code=VCOORD_EULERIAN_Z) == VCOORD_EULERIAN_Z) then
-            call report_error("[ocean.bt] split_scheme='pred_corr' requires an ALE "// &
+            call report_error("[ocean.bt] split_scheme='"//trim(cfg%ocean%bt%split_scheme)// &
+                              "' requires an ALE "// &
                               "vertical coordinate (lagrangian/sigma/zstar/zsigma/"// &
                               "zstar_sigma/zstar_full) — the legacy 'eulerian_z' "// &
                               "per-stage vertical-advection + h-rescale path is not "// &
-                              "wired through the restructured pc loop; got '"// &
-                              trim(cfg%vcoord_type)//"'. pred_corr is the DEFAULT, so "// &
-                              "set split_scheme='ssp_rk2' to keep this configuration.")
+                              "wired through its stages; got '"// &
+                              trim(cfg%vcoord_type)//"'. Set split_scheme='ssp_rk2' "// &
+                              "to keep this configuration (pred_corr is the DEFAULT).")
+            has_error = .true.
+         end if
+         if (cfg%ocean%wetdry%enable .and. trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
+            call report_error("[ocean.bt] split_scheme='"//trim(cfg%ocean%bt%split_scheme)// &
+                              "' is incompatible with [ocean.wetdry] enable: wetting and drying "// &
+                              "runs under split_scheme='pred_corr' (the DEFAULT) or 'ssp_rk2'.")
             has_error = .true.
          end if
          ! z-level closed faces need their SOLID WALLS to be walls. With `mask_wall_velocity =
@@ -1657,25 +1666,45 @@ contains
          ! rotating ledge basin (`tests/test_ocean_zfixed_cor_ref.F90`): masked walls stay bounded,
          ! unmasked ones grow. The mask is the DEFAULT; refused rather than silently overridden.
          if (cfg%zfixed_closed_faces .and. .not. cfg%ocean%bc%mask_wall_velocity) then
-            call report_error("[ocean.bt] split_scheme='pred_corr' with "// &
-                              "[vcoord] zfixed_closed_faces=true requires "// &
+            call report_error("[ocean.bt] split_scheme='"//trim(cfg%ocean%bt%split_scheme)// &
+                              "' with [vcoord] zfixed_closed_faces=true requires "// &
                               "[ocean.bc] mask_wall_velocity=true (the default): "// &
                               "an unmasked solid-wall face carries a baroclinic layer "// &
-                              "velocity that pred_corr's u_av-evaluated Coriolis never "// &
-                              "rotates, so it grows without bound. Set "// &
+                              "velocity that carries no mass, and under pred_corr it "// &
+                              "grows without bound. Set "// &
                               "mask_wall_velocity=true, or split_scheme='ssp_rk2'.")
+            has_error = .true.
+         end if
+      end if
+      if (trim(cfg%ocean%bt%split_scheme) == "rk3") then
+         ! The stage state already stands for the middle of the interval, so
+         ! averaging the face thickness over the swept volume as well would
+         ! count the time shift twice: third order becomes first.
+         if (cfg%ocean%continuity%vol_cfl) then
+            call report_error("[ocean.bt] split_scheme='rk3' needs the instantaneous "// &
+                              "face thickness: [ocean.continuity] vol_cfl=true averages "// &
+                              "it over the swept volume, which counts the time shift "// &
+                              "twice. Set vol_cfl=false, or split_scheme='pred_corr'.")
+            has_error = .true.
+         end if
+         if (cfg%ocean%bt%bt_halo > 0) then
+            call report_error("[ocean.bt] bt_halo > 0 is mutually exclusive with "// &
+                              "split_scheme='rk3': its stages run different numbers of "// &
+                              "barotropic substeps, and the wide halo is sized for one. "// &
+                              "Leave bt_halo unset (it resolves to 0).")
             has_error = .true.
          end if
       end if
       ! diabatic_first = .false. (thermo work after the tracer drain): the
       ! deferred tracer applies are single (per outer step) and weighted 1.0 in
-      ! the console budget, which is the pred_corr convention; the real-mass
+      ! the console budget, as for every scheme but ssp_rk2; the real-mass
       ! cavity coupling is interleaved with the in-stage surface-flux apply.
       if (.not. cfg%ocean%vmix%diabatic_first .and. cfg%ocean%vmix%dt_therm_ratio > 1) then
-         if (trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
+         if (trim(cfg%ocean%bt%split_scheme) == "ssp_rk2") then
             call report_error("[ocean.vmix] diabatic_first=false with dt_therm_ratio > 1 "// &
-                              "requires split_scheme='pred_corr' (the deferred thermo applies "// &
-                              "run once per outer step; the ssp_rk2 budget weight assumes two).")
+                              "is not available with split_scheme='ssp_rk2' (the deferred thermo "// &
+                              "applies run once per outer step; the ssp_rk2 budget weight assumes "// &
+                              "two). Use split_scheme='pred_corr'.")
             has_error = .true.
          end if
          if (cfg%ocean%cavity_melt%enable) then
@@ -4801,7 +4830,7 @@ contains
          call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires [ocean.bt] "// &
                         "split_scheme = 'pred_corr': a non-linear source applied on the two "// &
                         "identical stages of 'ssp_rk2' and averaged is not one application "// &
-                        "(v1 refuses it rather than approximate it)")
+                        "(v1 refuses it rather than approximate it), and 'rk3' has not been verified with it")
       end if
       if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
          call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires the split-explicit solver "// &
@@ -5393,6 +5422,8 @@ contains
          reason = "chapman [ocean.bc] edge"
       else if (cfg%ocean%cavity_dyn%enable) then
          reason = "cavity_dyn enable"
+      else if (trim(cfg%ocean%bt%split_scheme) == "rk3") then
+         reason = "split_scheme = rk3 (stage-dependent n_inner)"
       else if (cfg%ocean%psurf%rigid_ice) then
          reason = "[ocean.psurf] rigid_ice"
       else if (len_trim(cfg%ocean%obc_data%west_file) + len_trim(cfg%ocean%obc_data%east_file) + &

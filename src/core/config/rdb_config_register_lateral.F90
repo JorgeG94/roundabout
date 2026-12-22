@@ -477,14 +477,18 @@ contains
                           "Outer split-explicit time scheme: pred_corr (DEFAULT; MOM6 "// &
                           "predictor-corrector, slow tendencies on the u_av/h_av step "// &
                           "time-means, forward-backward gravity-wave pairing; lifts the "// &
-                          "internal-wave dt ceiling) or ssp_rk2 (EXPERIMENTAL; two-stage "// &
+                          "internal-wave dt ceiling), rk3 (EXPERIMENTAL, beta: not yet verified "// &
+                          "on several ranks or in global cases; three Wicker-Skamarock stages of "// &
+                          "dt/3, dt/2 and dt, each restarted from the start of the step; does "// &
+                          "not amplify internal waves on a current, as pred_corr does) or "// &
+                          "ssp_rk2 (EXPERIMENTAL; two-stage "// &
                           "SSP average, the only scheme wired through eulerian_z, but it "// &
                           "spuriously grows internal gravity waves out of a stratified "// &
                           "REST state, En 2.992E-05 vs 1.739E-09 at day 25 on "// &
                           "resting_stratified_channel.toml; a (omega*dt)^4 noise floor, "// &
                           "so forced viscous runs sit decades above it and quiescent or "// &
                           "long spin-up runs do not)", &
-                          allowed=[character(len=9) :: "pred_corr", "ssp_rk2"], &
+                          allowed=[character(len=9) :: "pred_corr", "ssp_rk2", "rk3"], &
                           retired=[character(len=9) :: "mom6_pc", "split_rk2"], &
                           retired_hint="the MOM6 predictor-corrector is now spelled "// &
                           "'pred_corr' and is the DEFAULT, so this key can also simply "// &

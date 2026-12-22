@@ -36,7 +36,7 @@ module rdb_ocean_dyn
                              continuity_tracer_step_split, &
                              continuity_gm_apply, &
                              continuity_tracer_drain, &
-                             TR_MODE_ADVECT, TR_MODE_ACCUMULATE, TR_MODE_NONE
+                             TR_MODE_ADVECT, TR_MODE_ACCUMULATE, TR_MODE_NONE, TR_MODE_PROVISIONAL
    use rdb_coriolis_adv, only: coriolis_adv_t, &
                                coriolis_adv_compute_tendencies_barotropic, &
                                coriolis_adv_apply_tendencies_barotropic, &
@@ -152,8 +152,8 @@ module rdb_ocean_dyn
                              VMIX_INTERIOR_PP81, VMIX_INTERIOR_NONE
    use rdb_ocean_wave_speed, only: ocean_wave_speed_t, wavespeed_compute
    use rdb_profiler, only: profiler_start, profiler_stop
-   use rdb_split_stage_table, only: split_stage_t, split_step_table_t, split_step_table, &
-                                    SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR
+   use rdb_split_stage_table, only: split_stage_t, split_step_table_t, split_step_table, split_n_inner, &
+                                    SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR, SPLIT_SCHEME_RK3
    use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink
    use rdb_wombatlite_types, only: ocean_wombatlite_t
    implicit none
@@ -169,6 +169,7 @@ module rdb_ocean_dyn
    public :: ocean_dyn_flush_tracer_window
    public :: isopycnal_vanish_tol
    public :: ocean_dyn_enable_bt_wide
+   public :: ocean_dyn_alloc_scheme_arrays
    public :: accel_visc_rem_snapshot
    public :: accel_visc_rem_reweight
 
@@ -198,6 +199,7 @@ module rdb_ocean_dyn
    ! Outer time-scheme selector values, re-exported from the stage table.
    public :: SPLIT_SCHEME_SSP_RK2
    public :: SPLIT_SCHEME_PRED_CORR
+   public :: SPLIT_SCHEME_RK3
 
    type :: ocean_dyn_t
       logical :: is_init = .false.
@@ -302,6 +304,13 @@ module rdb_ocean_dyn
          !! (`[ocean.debug] chksum` + step window).  Default off ⇒
          !! bit-identical; when on, waits the device + reduces at each
          !! phase seam — the first-diverging-operator attribution probe.
+      ! Barotropic part of the start-of-step state (surface height and
+      ! depth-mean velocities), from which every `rk3` stage restarts its
+      ! barotropic loop.  Allocated only for a `from_start` scheme
+      ! (`ocean_dyn_alloc_scheme_arrays`).
+      real(wp), allocatable :: bt_eta_start(:, :)
+      real(wp), allocatable :: bt_ubt_start(:, :)
+      real(wp), allocatable :: bt_vbt_start(:, :)
       logical :: accel_visc_rem = .false.
          !! MOM6 `MOM_dynamics_split_RK2` parity: attenuate the slow explicit
          !! accelerations by the per-layer viscous remnant, `u_new = u_entry +
@@ -669,6 +678,7 @@ contains
       end if
       if (allocated(this%avr_u0)) deallocate (this%avr_u0)
       if (allocated(this%avr_v0)) deallocate (this%avr_v0)
+      if (allocated(this%bt_eta_start)) deallocate (this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
    end subroutine ocean_dyn_destroy
 
    subroutine ocean_dyn_enter_data(this)
@@ -688,6 +698,9 @@ contains
       ! exit_data delete.
       if (allocated(this%avr_u0)) then
          !$acc enter data copyin(this%avr_u0, this%avr_v0)
+      end if
+      if (allocated(this%bt_eta_start)) then
+         !$acc enter data copyin(this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
       end if
       ! bt_wide is attached by ocean_dyn_enable_bt_wide (AFTER enter_data
       ! for the rest of dyn); no attach here — see ocean_dyn_enable_bt_wide.
@@ -710,8 +723,32 @@ contains
       if (allocated(this%avr_u0)) then
          !$acc exit data delete(this%avr_u0, this%avr_v0)
       end if
+      if (allocated(this%bt_eta_start)) then
+         !$acc exit data delete(this%bt_eta_start, this%bt_ubt_start, this%bt_vbt_start)
+      end if
       call barotropic_workstate_exit_data_impl(this%bt_work)
    end subroutine ocean_dyn_exit_data_impl
+
+   subroutine ocean_dyn_alloc_scheme_arrays(dyn, grid, map_now)
+      !! Allocate the arrays only the selected `split_scheme` needs (none for
+      !! `pred_corr` and `ssp_rk2`).  Setup calls it before `enter_data`,
+      !! which maps them; the step calls it with `map_now` for a caller that
+      !! assigned `split_scheme` later.  Does nothing once they exist.
+      type(ocean_dyn_t), intent(inout) :: dyn
+      type(hgrid_t), intent(in) :: grid
+      logical, intent(in) :: map_now
+      type(split_step_table_t) :: table
+
+      table = split_step_table(dyn%split_scheme, dyn%pc_be)
+      if (.not. table%from_start) return
+      if (allocated(dyn%bt_eta_start)) return
+      allocate (dyn%bt_eta_start(grid%nx_total, grid%ny_total), source=0.0_wp)
+      allocate (dyn%bt_ubt_start(grid%nx_total + 1, grid%ny_total), source=0.0_wp)
+      allocate (dyn%bt_vbt_start(grid%nx_total, grid%ny_total + 1), source=0.0_wp)
+      if (map_now) then
+         !$acc enter data copyin(dyn%bt_eta_start, dyn%bt_ubt_start, dyn%bt_vbt_start)
+      end if
+   end subroutine ocean_dyn_alloc_scheme_arrays
 
    subroutine ocean_dyn_enable_bt_wide(dyn, grid, metrics, f_corner, refresh_widths, &
                                        ring_poison, eta_forcing_on)
@@ -1511,7 +1548,7 @@ contains
    subroutine vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt, stage, sf, epbl, kshear, vmix_tidal, bt_work, &
                                   lambda_top_u, lambda_top_v, cover_u, cover_v, &
                                   apply_tracers, metrics, dt_remnant, bc, &
-                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, refresh_slow)
+                                  ice_lam_u, ice_uref_u, ice_lam_v, ice_uref_v, refresh_slow, dt_refresh)
       !! Per-stage vmix closure, KPP overlay, KV_ML_INVZ2, assembly gate and vdiff
       !! dispatch, in one call (`vmix_apply_in_stage`).
       !!
@@ -1625,12 +1662,17 @@ contains
       logical, intent(in), optional :: refresh_slow
          !! Run the once-per-step slow column solves in this call.  Absent =>
          !! `stage == 1`.
+      real(wp), intent(in), optional :: dt_refresh
+         !! Interval those solves see.  Absent => `dt`.
 
       logical :: kshear_active, do_remnant, do_refresh
       logical :: do_tracers, vertex_kv, split_remnant, request_remnant
+      real(wp) :: dt_slow
 
       do_refresh = stage == 1
       if (present(refresh_slow)) do_refresh = refresh_slow
+      dt_slow = dt
+      if (present(dt_refresh)) dt_slow = dt_refresh
 
       do_tracers = .true.
       if (present(apply_tracers)) do_tracers = apply_tracers
@@ -1660,7 +1702,7 @@ contains
          ! interval, at its end (`apply_deferred_thermo`), and carried; every
          ! dynamics stage after the very first step reuses them.
          if (.not. (dyn%thermo_deferred() .and. dyn%outer_step_count > 0)) then
-            call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, &
+            call vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt_slow, &
                                          dyn%enable_thermodynamics .and. dyn%is_thermo_step() &
                                          .and. do_refresh .and. .not. dyn%thermo_deferred(), &
                                          sf, epbl, kshear, vmix_tidal, metrics)
@@ -3052,6 +3094,8 @@ contains
 
       integer :: it, stage
       type(split_step_table_t) :: table
+      integer :: n_loop
+         !! `n_inner` rounded up to what the scheme's stages divide.
       integer :: nx_ptop, ny_ptop
          !! Extents for the E3 `ms%p_top` refresh below.
       logical :: tide_on, psurf_on, p_top_live
@@ -3278,6 +3322,13 @@ contains
       ! Built from the two selector fields on every step, never cached: a
       ! caller may assign them directly at any time after `init`.
       table = split_step_table(dyn%split_scheme, dyn%pc_be)
+      n_loop = split_n_inner(table, n_inner)
+      if (table%from_start) then
+         call ocean_dyn_alloc_scheme_arrays(dyn, grid, map_now=.true.)
+         ! The stages update from the thickness and velocity saved below,
+         ! ghosts included, so those must be valid before the copy is taken.
+         call fill_start_ghosts(grid, bc, ms)
+      end if
 
       ! SPEC S1 seed (pred_corr): before the first step the time-mean family must hold
       ! the initial state, or the first predictor reads zero-thickness `h_av`.  The seed
@@ -3338,7 +3389,7 @@ contains
             ! stage `eta_ib` so the MOM6-split forcing counts it once
             ! (`set_fast_forcing_eta_pf`).
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
+                                 va, hd, vd, vmix, ms, dt, n_loop/table%stage(stage)%n_inner_div, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3350,7 +3401,7 @@ contains
             ! p_surf_update_seam above), so this single branch subsumes the
             ! tide-on case; the two branches below are the pre-PR-17 code.
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
+                                 va, hd, vd, vmix, ms, dt, n_loop/table%stage(stage)%n_inner_div, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3358,7 +3409,7 @@ contains
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else if (tide_on) then
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
+                                 va, hd, vd, vmix, ms, dt, n_loop/table%stage(stage)%n_inner_div, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, &
@@ -3366,7 +3417,7 @@ contains
                                  ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v, wl=wl)
          else
             call run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
-                                 va, hd, vd, vmix, ms, dt, n_inner, table%stage(stage), &
+                                 va, hd, vd, vmix, ms, dt, n_loop/table%stage(stage)%n_inner_div, table%stage(stage), &
                                  sf=sf, geo=geo, stage=stage, vcoord=vcoord, bc=bc, sp=sp, t=t, &
                                  lateral_mix=lateral_mix, epbl=epbl, kshear=kshear, mle=mle, &
                                  redi=redi, varmix=varmix, vmix_tidal=vmix_tidal, meke=meke, td=td, &
@@ -3713,13 +3764,13 @@ contains
 
    subroutine run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, mass_out_weight, tracers_on, &
+                                   h_min_floor, mass_out_weight, row, &
                                    stage_id, step_id, bc, mle)
       !! The slow horizontal continuity + tracer chain (ghost fills, constrained
       !! continuity+tracer split, reservoirs, halo/wrap, tracer hdiff, Redi, vertical
       !! advection), extracted from `run_stage_split`.  pred_corr runs it AFTER the
       !! velocity update and implicit friction (forward-backward pairing, SPEC §2 C8);
-      !! ssp_rk2 keeps it before the applies (bit-identical).  `tracers_on = .false.` selects
+      !! ssp_rk2 keeps it before the applies (bit-identical).  `row%tracers = .false.` selects
       !! the predictor's TR_MODE_NONE (SPEC §2 P9); `mass_out_weight` is the stage's budget
       !! and tracer-window weight (`split_stage_t%budget_weight`).
       type(hgrid_t), intent(in) :: grid
@@ -3734,7 +3785,7 @@ contains
       real(wp), intent(in) :: dt, therm_dt
       logical, intent(in) :: therm_active, is_lagrangian
       real(wp), intent(in) :: h_min_floor, mass_out_weight
-      logical, intent(in) :: tracers_on
+      type(split_stage_t), intent(in) :: row
       integer, intent(in) :: stage_id, step_id
       type(ocean_bc_state_t), intent(inout), optional :: bc
       type(ocean_mle_t), intent(inout), optional :: mle
@@ -3780,11 +3831,12 @@ contains
       ! stage, c frozen).  The drain runs once per window in `ocean_dyn_step_split`.
       ! Window weight = the stage's budget weight: ssp_rk2 averages two stages (0.5 each);
       ! pred_corr accumulates only in its corrector (1.0), the predictor being TR_MODE_NONE.
-      if (.not. tracers_on) then
+      if (.not. row%tracers) then
          ! pred_corr PREDICTOR (SPEC §2 P9): continuity advances h (into the
          ! provisional hp, discarded after the stage) and produces u_av via
          ! u_cor, but must not touch tracers or the advect window.
          tr_mode = TR_MODE_NONE
+         if (carries_density(dyn, row)) tr_mode = TR_MODE_PROVISIONAL
       else if (dyn%dt_tracer_advect_ratio <= 1) then
          tr_mode = TR_MODE_ADVECT
       else
@@ -3818,7 +3870,8 @@ contains
                                               visc_rem_u=dyn%bt_work%visc_rem_u, &
                                               visc_rem_v=dyn%bt_work%visc_rem_v, &
                                               u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                              tr_accum_weight=mass_out_weight)
+                                              tr_accum_weight=mass_out_weight, &
+                                              from_start=row%from_start)
          else
             call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
                                               uhbt=dyn%bt_work%bt_uhbt, &
@@ -3829,7 +3882,8 @@ contains
                                               visc_rem_u=dyn%bt_work%visc_rem_u, &
                                               visc_rem_v=dyn%bt_work%visc_rem_v, &
                                               u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                              tr_accum_weight=mass_out_weight)
+                                              tr_accum_weight=mass_out_weight, &
+                                              from_start=row%from_start)
          end if
       else if (present(bc)) then
          call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
@@ -3839,7 +3893,8 @@ contains
                                            tracer_mode=tr_mode, &
                                            h_min=h_min_pass, &
                                            u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                           tr_accum_weight=mass_out_weight)
+                                           tr_accum_weight=mass_out_weight, &
+                                           from_start=row%from_start)
       else
          call continuity_tracer_step_split(grid, metrics, ct, ms, dt, &
                                            uhbt=dyn%bt_work%bt_uhbt, &
@@ -3848,7 +3903,8 @@ contains
                                            tracer_mode=tr_mode, &
                                            h_min=h_min_pass, &
                                            u_cor=ms%u_av_layer, v_cor=ms%v_av_layer, &
-                                           tr_accum_weight=mass_out_weight)
+                                           tr_accum_weight=mass_out_weight, &
+                                           from_start=row%from_start)
       end if
       ! MOM6 C9: h_av = 0.5*(h_in + h_out).
       call rk2_average_field_3d(ms%h_layer, ms%h_av_layer, &
@@ -3884,7 +3940,7 @@ contains
       ! the stage's wall-face mass_flux_*_layer values.  Called while those
       ! arrays still hold this stage's fluxes (before any overwrite).
       ! No-op when res_lscale_out == 0 and res_lscale_in == 0 (default).
-      if (present(bc)) call ocean_obc_update_reservoirs(grid, bc, ms, dt)
+      if (present(bc) .and. row%relax_tracers) call ocean_obc_update_reservoirs(grid, bc, ms, dt)
 
       ! Post-continuity periodic wrap (design §1.5): re-wrap h_layer and
       ! tracers after the Lie-split continuity step and before hdiff, so
@@ -4572,7 +4628,7 @@ contains
          !! Extents for the `stress_shelf` publish and the tilt shift.
       real(wp) :: dt_inner, therm_dt
       real(wp) :: h_min_floor
-      real(wp) :: dt_stage, dt_vel
+      real(wp) :: dt_stage, dt_vel, dt_mix
 
       fold_top = .false.
       if (present(td)) fold_top = td%implicit_fold
@@ -4604,6 +4660,8 @@ contains
       if (row%dt_frac /= 1.0_wp) dt_stage = row%dt_frac*dt
       dt_vel = dt
       if (row%dt_vel_frac /= 1.0_wp) dt_vel = row%dt_vel_frac*dt
+      dt_mix = dt_vel
+      if (row%refresh_vmix_full_dt) dt_mix = dt
 
       call probe_dS(grid, ms, "entry", stage_id, step_id)
 
@@ -4720,6 +4778,12 @@ contains
       ny_face = size(dyn%bt_work%bt_vbt, 2)
       call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_work%bt_ubt, dyn%bt_work%ubt_at_n)
       call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%bt_vbt, dyn%bt_work%vbt_at_n)
+
+      if (row%at_start) then
+         call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%bt_eta, dyn%bt_eta_start)
+         call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_work%bt_ubt, dyn%bt_ubt_start)
+         call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%bt_vbt, dyn%bt_vbt_start)
+      end if
 
       ! Snapshot η before the slow PGF runs — used by the bc-PGF
       ! correction below to form `e_anom = (η_avg − eta_PF)`.
@@ -5029,6 +5093,13 @@ contains
       ! below renormalises its per-layer mass fluxes to vertically
       ! sum to those, so the layer h evolution is consistent with
       ! the barotropic-substep η evolution by construction (MOM6 split-RK2).
+      ! `rk3`: the references subtracted above belong to the stage state, but
+      ! the loop restarts from the start of the step.
+      if (row%from_start .and. .not. row%at_start) then
+         call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_eta_start, dyn%bt_work%bt_eta)
+         call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_ubt_start, dyn%bt_work%ubt_at_n)
+         call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_vbt_start, dyn%bt_work%vbt_at_n)
+      end if
       call dyn_copy_2d_impl(nx_face, ny_uface, dyn%bt_work%ubt_at_n, dyn%bt_work%bt_ubt)
       call dyn_copy_2d_impl(nx_vface, ny_face, dyn%bt_work%vbt_at_n, dyn%bt_work%bt_vbt)
       ! bt_eta is fresh from derive_bt_from_layers — leave it.
@@ -5167,10 +5238,19 @@ contains
       ! bit-identical).  pred_corr: deferred to AFTER the velocity update +
       ! implicit friction — the forward-backward pairing (SPEC §2 C8).
       if (.not. row%continuity_last) then
+         ! T and S advance from the start of the step in every stage.
+         if (.not. row%at_start .and. carries_density(dyn, row)) call restore_density_tracers(ms)
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt_stage, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, row%budget_weight, row%tracers, &
+                                   h_min_floor, row%budget_weight, row, &
                                    stage_id, step_id, bc=bc, mle=mle)
+      end if
+
+      ! `rk3`: the fluxes above used the stage velocity; the update starts
+      ! from the start-of-step one.
+      if (row%from_start .and. .not. row%at_start) then
+         call copy_field_3d(ms%u_face_x_layer0, ms%u_face_x_layer, nx_face, ny_uface, ms%nz_ml)
+         call copy_field_3d(ms%v_face_y_layer0, ms%v_face_y_layer, nx_vface, ny_face, ms%nz_ml)
       end if
 
       ! ---- 6. Velocity-tendency applies ----
@@ -5304,7 +5384,7 @@ contains
       ! apply_bt_correction so it sees the recombined per-layer velocity.
       ! No-op when bc is absent or no edge is open-ish.
       if (present(bc)) then
-         call ocean_obc_apply_baroclinic(grid, bc, dyn%bt_work, ms, dt)
+         call ocean_obc_apply_baroclinic(grid, bc, dyn%bt_work, ms, dt_stage)
          ! The open-edge face values were just rewritten on this tile's
          ! physical rows only; the same faces in a seam ghost (an MPI seam,
          ! OR the local wrap of a single-rank periodic axis) still hold the
@@ -5326,10 +5406,10 @@ contains
       sponge_maps_on = .false.
       if (present(sp)) sponge_maps_on = sp%enable
       if (sponge_maps_on) then
-         call ocean_sponge_apply_maps(grid, sp, ms, dt)
+         call ocean_sponge_apply_maps(grid, sp, ms, dt_stage, tracers=row%relax_tracers)
       else if (present(bc)) then
-         call ocean_sponge_apply(grid, bc, ms, dt)
-         call ocean_sponge_apply_tracers(grid, bc, ms, dt)
+         call ocean_sponge_apply(grid, bc, ms, dt_stage)
+         if (row%relax_tracers) call ocean_sponge_apply_tracers(grid, bc, ms, dt_stage)
       end if
       ! Both sponges relax this tile's PHYSICAL cells only; the copies of
       ! those cells in a seam ghost (an MPI seam, OR the local wrap of a
@@ -5426,14 +5506,14 @@ contains
                                   apply_tracers=(row%tracers .and. .not. dyn%thermo_deferred()), &
                                   lambda_top_u=td%lambda_top_u, lambda_top_v=td%lambda_top_v, &
                                   cover_u=td%cover_u, cover_v=td%cover_v, &
-                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, &
+                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, dt_refresh=dt_mix, &
                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       else
          call vmix_apply_in_stage(grid, dyn, vmix, vd, ss, bd, ms, dt_vel, stage, sf, epbl=epbl, &
                                   kshear=kshear, vmix_tidal=vmix_tidal, bt_work=dyn%bt_work, &
                                   metrics=metrics, &
                                   apply_tracers=(row%tracers .and. .not. dyn%thermo_deferred()), &
-                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, &
+                                  dt_remnant=dt_stage, bc=bc, refresh_slow=row%refresh_vmix, dt_refresh=dt_mix, &
                                   ice_lam_u=ice_lam_u, ice_uref_u=ice_uref_u, ice_lam_v=ice_lam_v, ice_uref_v=ice_uref_v)
       end if
       ! WOMBAT-lite: the coupled sinking solve of the particles `vdiff_apply_tracers` skipped, in the
@@ -5464,7 +5544,7 @@ contains
          call refresh_tracer_ghosts(grid, ms, bc)
          call run_continuity_chain(grid, metrics, dyn, ct, hd, va, redi, varmix, ms, &
                                    dt_stage, therm_dt, therm_active, is_lagrangian, &
-                                   h_min_floor, row%budget_weight, row%tracers, &
+                                   h_min_floor, row%budget_weight, row, &
                                    stage_id, step_id, bc=bc, mle=mle)
          ! The renormaliser skips a face whose upwind column is empty, which would keep that
          ! face's old `u_av`; a blocked face carries no mean velocity.
@@ -5544,6 +5624,51 @@ contains
       end do
    end subroutine rss_wall_zero_impl
 
+   pure function carries_density(dyn, row) result(ok)
+      !! Whether T and S advance provisionally between the stages of this
+      !! step.  Not in a tracer window (`dt_tracer_advect_ratio > 1`), where
+      !! they are held for several steps anyway.
+      type(ocean_dyn_t), intent(in) :: dyn
+      type(split_stage_t), intent(in) :: row
+      logical :: ok
+      ok = row%carry_density .and. dyn%enable_thermodynamics .and. dyn%dt_tracer_advect_ratio <= 1
+   end function carries_density
+
+   subroutine restore_density_tracers(ms)
+      !! Put the start-of-step temperature and salinity back.
+      type(multilayer_state_t), intent(inout) :: ms
+      integer :: n, it, idx(2)
+
+      if (.not. allocated(ms%tracers)) return
+      idx = [ms%idx_temperature, ms%idx_salinity]
+      do n = 1, 2
+         it = idx(n)
+         if (it <= 0) cycle
+         call copy_field_3d(ms%tracers(it)%c0, ms%tracers(it)%c, size(ms%tracers(it)%c, 1), &
+                            size(ms%tracers(it)%c, 2), size(ms%tracers(it)%c, 3))
+      end do
+   end subroutine restore_density_tracers
+
+   subroutine fill_start_ghosts(grid, bc, ms)
+      !! Give `h, u, v` and the tracers valid ghosts before `save_state`:
+      !! the seam fill a stage does at its entry, then the open-edge fill
+      !! `run_continuity_chain` does ahead of its fluxes.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(inout), optional :: bc
+      type(multilayer_state_t), intent(inout) :: ms
+
+      call ocean_halo_exchange_ml_state(ms)
+      if (.not. present(bc)) return
+      call ocean_periodic_wrap_state(grid, bc, ms, &
+                                     skip_x=ocean_halo_is_decomposed_x(), skip_y=ocean_halo_is_decomposed_y())
+      call ocean_fold_wrap_state(grid, bc, ms)
+      call ocean_obc_fill_ghosts(grid, bc, ms)
+      if (ocean_obc_any_open_edge(bc)) then
+         call ocean_halo_centre(ms%h_layer, ms%nz_ml)
+         call refresh_tracer_ghosts(grid, ms, bc=bc)
+      end if
+   end subroutine fill_start_ghosts
+
    subroutine refresh_tracer_ghosts(grid, ms, bc)
       !! Re-fill every tracer's ghost band from its owners: the halo
       !! exchange (MPI seams, and the local periodic wrap on an undecomposed
@@ -5574,6 +5699,8 @@ contains
       ! accel_visc_rem stage-entry snapshots (allocated at setup when the
       ! knob is on; 0 on the default-off path where they stay unallocated).
       nbytes = nbytes + arr_bytes(this%avr_u0) + arr_bytes(this%avr_v0)
+      nbytes = nbytes + arr_bytes(this%bt_eta_start) + arr_bytes(this%bt_ubt_start) &
+               + arr_bytes(this%bt_vbt_start)
       ! Wide-halo BT march-in shadow state (`[ocean.bt] bt_halo > 0`).
       ! Allocated + device-mapped by `ocean_dyn_enable_bt_wide`, which the
       ! driver runs AFTER `ocean_state_enter_data`; the driver therefore

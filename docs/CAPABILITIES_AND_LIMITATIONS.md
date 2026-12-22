@@ -117,6 +117,7 @@ The ocean path is **not** bound by the gravity-wave CFL. The barotropic (gravity
 |---|---|---|---|
 | Predictor-corrector outer step (MOM6 style) | **Shipped, default since 2026-09-14** | `[ocean.bt] split_scheme = "pred_corr"` | Refused with `eulerian_z`. `dt_tracer_advect_ratio > 1` is supported, also multi-rank (the corrector accumulates the full step transport, weight 1.0). A periodic checkpoint that falls inside a window waits for the step that closes it, so a checkpoint is window-aligned and `restart_interval` does not change the answer; only the end-of-run write flushes an open window. Slows the resting-state growth about 36 times but does not remove it. |
 | Two-stage SSP-RK2 outer step | **Experimental** (fully supported and tested) | `split_scheme = "ssp_rk2"` | Damps tides, surge and other depth-mean waves, and makes energy out of a motionless stratified state (see [below](#energy-errors-of-ssp_rk2)). Needed for `eulerian_z`. |
+| Three-stage Runge-Kutta outer step | **Experimental** (beta) | `split_scheme = "rk3"` | Third order. Refused with `eulerian_z`, wet/dry, `[ocean.continuity] vol_cfl` and `bt_halo > 0` (`bt_halo` resolves to 0). With `dt_tracer_advect_ratio > 1`, T and S stay fixed through the stages: on sloping layers that amplifies waves at a long step. Not yet verified on several ranks or in realistic global cases. |
 | Fixed outer step | Shipped | `[time] dt_fixed > 0` | Required. There is no adaptive-CFL helper on this path. |
 | Barotropic sub-cycling | Shipped | `[ocean.bt] auto_n_inner`, `n_inner` | `n_inner` is set once at configure and is never re-derived. CFL truncation is counted, not controlled. |
 | Backward-Euler vertical viscosity and diffusion | Shipped | `[ocean.vdiff] implicit_drag`, `implicit_stress` | Stable for any layer thickness. Bottom drag and wind stress can be folded into the same solve. |
@@ -129,9 +130,11 @@ The ocean path is **not** bound by the gravity-wave CFL. The barotropic (gravity
 
 Use the default `pred_corr` unless your case needs `eulerian_z`. That needs `ssp_rk2`, and `validate_config` tells you so. Wet/dry runs under both, and tidal flats should use `pred_corr`. **Do not trust tides or surge in `ssp_rk2` runs:** `ssp_rk2` drains energy from depth-mean waves. How much depends on the wave period, `dt` and the run length; the next section gives the rate.
 
-Two features work only with `pred_corr`, so an `eulerian_z` run cannot have them: `[ocean.wombatlite] sources`, and `[ocean.vmix] diabatic_first = false` with `dt_therm_ratio > 1`.
+Two features are refused with `ssp_rk2`, so an `eulerian_z` run cannot have them: `[ocean.wombatlite] sources`, which only `pred_corr` accepts, and `[ocean.vmix] diabatic_first = false` with `dt_therm_ratio > 1`.
 
-Both schemes wrap the same nonlinear barotropic fast loop. The stability suite runs an `ssp_rk2` twin of every case whose input does not pin a scheme, so neither branch can rot.
+`rk3` keeps an internal wave from growing up to `ω·dt = 1.73`, with or without a background current. `pred_corr` amplifies a wave on a current at every step size (2.2e-3 per step at `ω·dt = k·U·dt = 0.1`). `rk3` costs three evaluations of the pressure gradient, Coriolis and continuity per step instead of two: 1.29 times the run time per step on `eady` and 1.39 times on `acc_channel` (one GH200). Whether a longer step pays for that depends on the case. On `eady`, `pred_corr` holds to 2700 s and `rk3` only to 2400 s. On `acc_channel` as shipped, the viscous limit stops both just above 6600 s. With `nu_h = 5000` there, `pred_corr` holds to 7200 s and `rk3` to 15600 s, where it takes 0.85 times the run time per simulated day. On a density-following coordinate (`rho`, `hycom`) over a steep bed, `rk3` goes non-finite in 12 cases of the stability suite. `pred_corr` stops in the same 12, at the remap check.
+
+All schemes wrap the same nonlinear barotropic fast loop. The stability suite runs an `ssp_rk2` twin of every case whose input does not pin a scheme, so that branch cannot rot; `stability.py --split-scheme rk3` covers `rk3`.
 
 #### Energy errors of `ssp_rk2`
 

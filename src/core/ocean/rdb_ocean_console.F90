@@ -24,7 +24,8 @@ module rdb_ocean_console
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_vmix, only: vmix_resolve_kd_min
    use rdb_sim_clock, only: sim_clock_t
-   use rdb_split_stage_table, only: split_step_table_t, split_step_table, SPLIT_SCHEME_PRED_CORR
+   use rdb_split_stage_table, only: split_step_table_t, split_step_table, SPLIT_SCHEME_SSP_RK2, &
+                                    SPLIT_SCHEME_RK3
    implicit none
    private
 
@@ -256,11 +257,14 @@ contains
       else
          call logger%info("  n_inner: unsplit")
       end if
-      if (engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR) then
-         call logger%info("  Split: pred_corr")
-      else
+      select case (engine%state%dyn%split_scheme)
+      case (SPLIT_SCHEME_SSP_RK2)
          call logger%info("  Split: ssp_rk2 (experimental; can grow internal gravity waves)")
-      end if
+      case (SPLIT_SCHEME_RK3)
+         call logger%info("  Split: rk3 (experimental; not yet verified on several ranks)")
+      case default
+         call logger%info("  Split: "//trim(cfg%ocean%bt%split_scheme))
+      end select
       call logger%info("  BEBT: bebt="//trim(format_startup_real(cfg%ocean%bt%bebt)))
       call logger%info("  Halo: "//to_string(cfg%ocean%bt%bt_halo))
 

@@ -1371,15 +1371,17 @@ module rdb_config
          !! Outer time integration of the split-explicit ocean path (SPEC §4 S3/S4).
          !! `"pred_corr"` (default): MOM6 predictor-corrector, neutrally stable to `ω·dt = 2`.
          !! Refused fail-loud by `validate_config` with `eulerian_z` and `[ocean.wetdry] enable`.
-         !! `"ssp_rk2"` (EXPERIMENTAL label on the answer; the path is fully tested): two
-         !! identical stages plus an SSP average, with the widest envelope (accepts `eulerian_z`
-         !! and wet/dry). It amplifies internal gravity waves by `sqrt(1 + (ω·dt)^4/4)` per
-         !! step, so it manufactures energy from a motionless stratified state. That matters
-         !! only for quiescent or weakly damped runs. Both support `dt_tracer_advect_ratio > 1`.
+         !! `"rk3"` (experimental, beta): Wicker-Skamarock stages of `dt/3`, `dt/2` and `dt`; the
+         !! internal-wave limit `ω·dt = 1.73` survives a current. Same refusals, plus `vol_cfl`
+         !! and `bt_halo > 0`; `n_inner` is rounded up to a multiple of 6.
+         !! `"ssp_rk2"` (experimental, fully tested): two identical stages plus an SSP average;
+         !! accepts `eulerian_z` and wet/dry. It amplifies internal waves by
+         !! `sqrt(1 + (ω·dt)^4/4)` per step, so it makes energy from a motionless stratified
+         !! state. All support `dt_tracer_advect_ratio > 1`.
       real(wp) :: pc_be = 0.6_wp
          !! pred_corr predictor fraction (MOM6 `BE`, 0.6 in the control run):
          !! the predictor's provisional velocity advances to `BE·dt`; only
-         !! the corrector takes the full step.  Unused under ssp_rk2.
+         !! the corrector takes the full step.  Unused by the other schemes.
       logical :: renorm_visc_rem = .false.
          !! MOM6 continuity-inversion parity (SPEC §4 S2b): pass `visc_rem_u/v` into the
          !! slow-continuity transport renormaliser, which then uses the gamma-weighted form

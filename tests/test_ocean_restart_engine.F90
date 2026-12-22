@@ -113,6 +113,7 @@ contains
                                test_engine_bit_exact_gm), &
                   new_unittest("restart_engine_bit_exact_visc_rem_chain", &
                                test_engine_bit_exact_visc_rem), &
+                  new_unittest("restart_engine_bit_exact_rk3", test_engine_bit_exact_rk3), &
                   new_unittest("restart_engine_bit_exact_visc_rem_kshear_vertex", &
                                test_engine_bit_exact_visc_rem_kshear_vertex), &
                   new_unittest("restart_engine_bit_exact_bkgnd_profile", &
@@ -161,11 +162,18 @@ contains
       end if
    end subroutine ensure_comm
 
-   function case_nml(label) result(nml)
+   recursive function case_nml(label) result(nml)
       !! The input of one variant (see the module docstring).
+      !! `<label>:<scheme>` is `<label>` with that `split_scheme`.
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
+      integer :: n
+      n = index(label, ":")
+      if (n > 0) then
+         nml = with_scheme(case_nml(label(1:n - 1)), label(n + 1:))
+         return
+      end if
       if (index(label, "cavity_") == 1) then
          nml = cavity_nml(label)
          return
@@ -1628,6 +1636,37 @@ contains
       integer :: n_ice
       call run_round_trip(error, "wl_gasex_def", 6, 4, n_ice)
    end subroutine test_engine_bit_exact_wl_gasex_def
+
+   pure function with_scheme(base, scheme) result(nml)
+      !! `base` with `[ocean.bt] split_scheme` replaced or added.
+      character(len=*), intent(in) :: base, scheme
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a"), KEY = "split_scheme = ", GROUP = "[ocean.bt]"//NL
+      integer :: n, m
+      nml = base
+      n = index(nml, KEY)
+      if (n > 0) then
+         m = index(nml(n:), NL)
+         nml = nml(1:n - 1)//nml(n + m:)
+      end if
+      n = index(nml, GROUP) + len(GROUP)
+      nml = nml(1:n - 1)//KEY//'"'//scheme//'"'//NL//nml(n:)
+   end function with_scheme
+
+   subroutine test_engine_bit_exact_rk3(error)
+      !! `rk3` carries nothing between steps beyond the prognostic state, `kv`
+      !! and the closures' own memory.  Checkpoints after 1 and 6 steps, with
+      !! the viscous remnant live and with the vertex kappa-shear.
+      type(error_type), allocatable, intent(out) :: error
+      integer :: n_ice
+      call run_round_trip(error, "island_periodic_zfixed:rk3", 1, 3, n_ice)
+      if (allocated(error)) return
+      call run_round_trip(error, "island_periodic_zfixed_visc_rem:rk3", 6, 3, n_ice)
+      if (allocated(error)) return
+      call run_round_trip(error, "seamount_periodic_zstar_visc_rem_kshear_vertex:rk3", 6, 3, n_ice)
+      if (allocated(error)) return
+      call run_round_trip(error, "sea_ice_periodic:rk3", 6, 3, n_ice)
+   end subroutine test_engine_bit_exact_rk3
 
    subroutine test_engine_bit_exact_visc_rem(error)
       !! `visc_rem_chain` live, so the visc_rem fields are non-trivial at checkpoint. Checkpointing
