@@ -22,6 +22,7 @@ module rdb_ocean_state
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
+   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_t, ice_frazil_suspended_register
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
    use rdb_coriolis_adv, only: coriolis_adv_t
@@ -290,6 +291,10 @@ module rdb_ocean_state
          !! transport workspace, grid rotation, uniform atmosphere).  Initialised ONLY under
          !! `[ocean.ice] scheme = "cice"`; under the default `"sis2"` nothing is allocated,
          !! mapped, registered or counted.
+
+      type(ice_frazil_suspended_t) :: ice_frazil
+         !! Suspended frazil (`[ocean.ice_frazil]`): crystal tracer handle, constants and hand-off
+         !! diagnostic. `enable` is latched from cfg BEFORE `init`; off => nothing registered or mapped.
 
       type(ice_cgrid_metrics_t) :: ice_cgrid
          !! C-grid metric set of the CICE EVP dynamics under the SIS2-derived ice state
@@ -594,6 +599,8 @@ contains
          call this%wombatlite%init()
          if (this%wombatlite%enable) call ocean_wombatlite_register(this%multilayer, grid, this%wombatlite)
          call this%wombatlite%alloc(grid, this%multilayer%nz_ml)
+         ! Last tracer: the others keep their registry positions, hence their restart tags.
+         if (this%ice_frazil%enable) call ice_frazil_suspended_register(this%ice_frazil, this%multilayer, grid)
          call this%dyn%init(grid, nz_ml=this%multilayer%nz_ml)
       else
          call this%dyn%init(grid)
@@ -866,6 +873,8 @@ contains
       ! SIS2 ice beside an ice-shelf cavity has a mask of its own (the CICE port has `ice_cgrid%hm`).
       this%ice%ice_mask_enable = cfg%ocean%ice%enable .and. cfg%ocean%cavity_dyn%enable .and. &
                                  .not. this%ice%scheme_cice
+      ! Latched before init: it gates the crystal tracer's registration.
+      this%ice_frazil%enable = cfg%ocean%ice_frazil%enable .and. this%ice%scheme_cice
 
       call this%init(grid)
       ! CICE-port ice (`scheme = "cice"`): the category state and the run slots.  The
@@ -878,6 +887,10 @@ contains
                "from ice_cice_state_t%init); validate_config should have caught it"
             call this%icec%init(grid, cfg, this%ice%cice, ierr_c)
             if (ierr_c /= 0) error stop "ocean_state_init_from_config: CICE-port run slots refused"
+            if (this%ice_frazil%enable) then
+               call this%ice_frazil%init(grid, cfg%ocean%ice_frazil, this%ice%cice%p%c%Lfresh, &
+                                         this%ice%cice%p%c%rhoi)
+            end if
          end block
       end if
 #ifndef RDB_NO_NETCDF
@@ -1035,6 +1048,7 @@ contains
                + this%meke%bytes() &
                + this%ice%bytes() &
                + this%icec%bytes() &
+               + this%ice_frazil%bytes() &
                + this%ice_cgrid%bytes() &
                + this%tides%bytes() &
                + this%p_surf%bytes() &
@@ -1157,6 +1171,7 @@ contains
       if (state%ice_cgrid%is_init) call state%ice_cgrid%enter_data()
       if (state%ice%enable) call state%ice%enter_data()
       if (state%icec%is_init) call state%icec%enter_data()
+      if (state%ice_frazil%enable) call state%ice_frazil%enter_data()
       call profiler_stop("ed_ice")
       call profiler_start("ed_bc", nvtx_only=.true.)
       call ocean_bc_state_enter_data(state%bc)
@@ -1202,6 +1217,7 @@ contains
       call ocean_bc_state_exit_data(state%bc)
       call profiler_stop("xd_bc")
       call profiler_start("xd_ice", nvtx_only=.true.)
+      if (state%ice_frazil%mapped) call state%ice_frazil%exit_data()
       if (state%icec%is_init) call state%icec%exit_data()
       if (state%ice%enable) call state%ice%exit_data()
       if (state%ice_cgrid%mapped) call state%ice_cgrid%exit_data()
@@ -1319,6 +1335,7 @@ contains
       call this%sponge%destroy()
       call ocean_bc_state_destroy(this%bc)
       call this%obc%destroy()
+      call this%ice_frazil%destroy()
       call this%icec%destroy()
       call this%ice%destroy()
       call this%ice_cgrid%destroy()

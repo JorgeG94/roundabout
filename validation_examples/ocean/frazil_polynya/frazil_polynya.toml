@@ -1,0 +1,95 @@
+# Idealised coastal polynya: where and when does supercooled water become sea ice?
+#
+# A 64 x 48 km, 200 m deep box: coast in the south, wall in the north, periodic
+# along the coast. A steady offshore wind stress pushes the ice off the coast, a
+# prescribed uniform heat loss of 400 W/m2 freezes the water. Starts ice free, at
+# the surface freezing point and weakly stratified in salinity.
+#
+# This file is the REFERENCE (the default surface freezing-point clamp). The
+# controls and the two suspended-frazil runs differ from it in one or two keys:
+#
+#   python3 make_frazil_cases.py frazil_polynya.toml ../../../tmp_local_artifacts/frazil
+#
+# The heat loss is prescribed, so ice cover does not reduce it: the set isolates
+# the freezing path (timing, depth, where ice lands), not the feedback of open water
+# on the heat loss. See README.md.
+#
+# Run:  rdb frazil_polynya.toml          (5 days, dt = 300 s, 1440 steps)
+
+[sim]
+sim_type = "ocean"
+[time]
+t_end = 432000.0
+dt_fixed = 300.0
+[nonhydrostatic]
+nz_layers = 20
+[tracer]
+initial_temperature = -1.87
+initial_salinity = 34.3
+T_init_surface = -1.87
+T_init_bottom = -1.87
+S_init_surface = 34.25
+S_init_bottom = 34.35
+[ocean.bt]
+auto_n_inner = true
+[ocean.hvisc]
+nu_h = 20.0
+[grid]
+nx = 32
+ny = 24
+nghost = 3
+dx = 2000.0
+dy = 2000.0
+[physics]
+coriolis_f = -1.35e-4
+wind_stress_x = 0.0
+wind_stress_y = 0.3
+[vcoord]
+vcoord_type = "sigma"
+[ocean.topo]
+topo_config = "flat"
+max_depth = 200.0
+[ocean.thermo]
+enable_thermodynamics = true
+q_heat = -400.0
+[ocean.forcing]
+enable_components = true
+[ocean.vmix]
+dt_therm_ratio = 1
+use_kpp = false
+[ocean.epbl]
+enable = true
+[ocean.bdrag]
+form = "quadratic"
+cd = 2.5e-3
+[ocean.ice]
+enable = true
+scheme = "cice"
+ncat = 5
+nilyr = 4
+hfreeze = 10.0
+dynamics = true
+transport = true
+[ocean.ice_thermo]
+update_ocn_f = true
+[ocean.ice_dyn]
+advection = "remap"
+[ocean.ice_ic]
+conc_config = "zero"
+[ocean.ice_atm]
+uni_tas = 248.15
+uni_rlds = 180.0
+uni_huss = 3.0e-4
+uni_uas = 0.0
+uni_vas = 15.0
+[ocean.bc]
+west = "periodic"
+east = "periodic"
+south = "wall"
+north = "wall"
+[ocean.diag]
+enabled = true
+dt_out = 21600.0
+filename = "frazil_polynya"
+[output]
+output_to_file = true

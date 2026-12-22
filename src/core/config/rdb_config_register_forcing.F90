@@ -877,6 +877,44 @@ contains
       call schema%add_group(g)
    end subroutine register_ocean_ice_fast
 
+   module subroutine register_ocean_ice_frazil(cfg, schema)
+      !! `[ocean.ice_frazil]`: suspended frazil ice. Default off = byte-identical. Ranges are refused
+      !! by `ice_config_check`, together with the rest of the ice envelope.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      logical, pointer :: pl
+      real(wp), pointer :: pr
+
+      g%name = "ocean_ice_frazil"
+      g%doc = "Suspended frazil ice: crystals as a rising, growing and melting tracer, "// &
+              "instead of the freezing-point clamp (needs [ocean.ice] scheme='cice')."
+      pl => cfg%ocean%ice_frazil%enable
+      call g%add(nml_logical("enable", pl, "Carry frazil crystals as a tracer; sea ice forms where "// &
+                             "they surface"))
+      pr => cfg%ocean%ice_frazil%radius
+      call g%add(nml_real("radius", pr, "Crystal radius, one size per run (in [1e-5, 3.5e-3])", &
+                          units="m"))
+      pr => cfg%ocean%ice_frazil%aspect_ratio
+      call g%add(nml_real("aspect_ratio", pr, "Crystal thickness over diameter, in [1e-3, 1)"))
+      pr => cfg%ocean%ice_frazil%nusselt
+      call g%add(nml_real("nusselt", pr, "Heat transfer to a crystal relative to molecular diffusion "// &
+                          "(> 0); 0.2 stands for salt rejected at the crystal"))
+      pr => cfg%ocean%ice_frazil%growth_factor
+      call g%add(nml_real("growth_factor", pr, "Edge-growth geometry factor (> 0); -1 = from "// &
+                          "aspect_ratio (Rees Jones and Wells 2015)"))
+      pr => cfg%ocean%ice_frazil%rise_velocity
+      call g%add(nml_real("rise_velocity", pr, "Crystal rise speed (>= 0); -1 = from radius "// &
+                          "(Morse and Richard 2009)", units="m/s"))
+      pr => cfg%ocean%ice_frazil%seed
+      call g%add(nml_real("seed", pr, "Crystal mass fraction assumed present in supercooled water "// &
+                          "(0 < seed <= 1e-3)", units="kg/kg"))
+      pl => cfg%ocean%ice_frazil%pressure_dependent
+      call g%add(nml_logical("pressure_dependent", pl, "Freezing point at the layer's pressure "// &
+                             "instead of the surface value"))
+      call schema%add_group(g)
+   end subroutine register_ocean_ice_frazil
+
    module subroutine register_ocean_ice_ic(cfg, schema)
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
       !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs

@@ -809,6 +809,21 @@ Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' o
 | `indicator_window` | `11` | days | Length of the indicator window; must be in [1, 24] |
 | `polynya_aice_max` | `0.7` |  | Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1] |
 
+### [ocean.ice_frazil]
+
+Suspended frazil ice: crystals as a rising, growing and melting tracer, instead of the freezing-point clamp (needs [ocean.ice] scheme='cice').
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Carry frazil crystals as a tracer; sea ice forms where they surface |
+| `radius` | `5.0e-4` | m | Crystal radius, one size per run (in [1e-5, 3.5e-3]) |
+| `aspect_ratio` | `0.02` |  | Crystal thickness over diameter, in [1e-3, 1) |
+| `nusselt` | `1.0` |  | Heat transfer to a crystal relative to molecular diffusion (> 0); 0.2 stands for salt rejected at the crystal |
+| `growth_factor` | `-1.0` |  | Edge-growth geometry factor (> 0); -1 = from aspect_ratio (Rees Jones and Wells 2015) |
+| `rise_velocity` | `-1.0` | m/s | Crystal rise speed (>= 0); -1 = from radius (Morse and Richard 2009) |
+| `seed` | `1.0e-9` | kg/kg | Crystal mass fraction assumed present in supercooled water (0 < seed <= 1e-3) |
+| `pressure_dependent` | `true` |  | Freezing point at the layer's pressure instead of the surface value |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).
