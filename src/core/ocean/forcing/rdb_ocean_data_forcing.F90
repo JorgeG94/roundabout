@@ -204,7 +204,8 @@ contains
       ! Latches the consuming kernels gate on. Set HERE, not per step: they are host-side gates on
       ! a device-mapped derived type, and a host write to a mapped component never reaches the
       ! device. Registration is for the whole run, so the latch is too.
-      if (this%id_heat > 0) sf%has_heat = .true.
+      ! `frunoff` puts its heat of fusion into `Q_heat` through the assembler.
+      if (this%id_heat > 0 .or. this%id_frunoff > 0) sf%has_heat = .true.
       if (this%id_salt > 0) sf%has_salt = .true.
       if (this%id_evap > 0 .or. this%id_lprec > 0 .or. &
           this%id_lrunoff > 0 .or. this%id_frunoff > 0) sf%has_mass_flux = .true.

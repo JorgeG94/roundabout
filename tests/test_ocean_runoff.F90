@@ -123,7 +123,7 @@ contains
 
    subroutine setup_unit(grid, ms, sf, ss, at, reader, df, cfg, ierr)
       !! A components-on, `freshwater = "mass"` slot over a 6x4 tile with the runoff tags of `cfg`
-      !! registered.  Uniform thickness, stratified T and S.
+      !! registered and no other flux.  Uniform thickness, stratified T and S.
       type(hgrid_t), intent(out) :: grid
       type(multilayer_state_t), intent(inout) :: ms
       type(ocean_surface_flux_t), intent(inout) :: sf
@@ -150,7 +150,6 @@ contains
          ms%tracers(ms%idx_temperature)%c(:, :, k) = T0 + 0.5_wp*real(k, wp)
          ms%tracers(ms%idx_salinity)%c(:, :, k) = S0 - 0.1_wp*real(k, wp)
       end do
-      sf%has_heat = .true.
       call reader%init()
       call ocean_data_forcing_configure(cfg, reader, grid, ss, sf, bc, df, ierr=ierr)
    end subroutine setup_unit
@@ -334,6 +333,8 @@ contains
       cfg%frunoff%var = "field"
       call setup_unit(grid, ms, sf, ss, at, reader, df, cfg, ierr)
       call check(error, ierr == OCEAN_STATUS_OK .and. df%id_frunoff > 0, "frunoff registers")
+      if (allocated(error)) return
+      call check(error, sf%has_heat, "registration latches has_heat")
       if (allocated(error)) return
       ip = NGHOST + PI_FILE
       jp = NGHOST + PJ_FILE
