@@ -801,7 +801,7 @@ module rdb_config
       character(len=64) :: map_var = "fast_frac"
          !! Its variable: landfast fraction of the cell, 0 to 1, `(x, y, t)`.
       character(len=16) :: map_time_mode = "linear"
-         !! `"linear"`, `"cyclic"` or `"static"`, as `[ocean.dataovr] time_mode`.
+         !! `"linear"`, `"cyclic"` or `"static"`, as `[ocean.dataovr] time_mode`; the axis counts from `[time] start_date`.
       real(wp) :: map_cycle_period = 0.0_wp
          !! Period of `"cyclic"` [s]; > 0 then.
       real(wp) :: map_threshold = 0.5_wp

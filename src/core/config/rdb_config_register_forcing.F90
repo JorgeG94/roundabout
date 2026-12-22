@@ -827,7 +827,8 @@ contains
       ps => cfg%ocean%ice_fast%map_var
       call g%add(nml_string("map_var", ps, "Variable of map_file: landfast fraction 0 to 1, (x, y, t)"))
       ps => cfg%ocean%ice_fast%map_time_mode
-      call g%add(nml_enum("map_time_mode", ps, "Time-axis mode of map_file, as [ocean.dataovr] time_mode", &
+      call g%add(nml_enum("map_time_mode", ps, "Time-axis mode of map_file, as [ocean.dataovr] time_mode; "// &
+                          "the axis counts from [time] start_date, the date in its units is not read", &
                           allowed=[character(len=8) :: "linear", "cyclic", "static"]))
       pr => cfg%ocean%ice_fast%map_cycle_period
       call g%add(nml_real("map_cycle_period", pr, "Period of map_time_mode='cyclic'; must be > 0 then", &

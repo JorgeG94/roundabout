@@ -12,12 +12,14 @@
 !!   * `tensile_length`        a sheet pulled off a stopped column holds up to the length its tensile strength gives.
 !!   * `arch`                  ice held by two islands stands a wind that grows with `Ktens`, shrinks with `e`.
 !!   * `observed_map`          a map that changes in time flags and releases cells; the icebergs are ignored.
+!!   * `map_values`            bad values are counted on wet cells; a file of one record needs the static mode.
 !!   * `indicator`             day rule, window and polynya production on synthetic days; a history of a longer window.
 !!   * `indicator_engine`      the open-day means after engine steps equal means formed by hand.
 !!   * `diagnostics`           every `fast_*` history fill against the slot arrays, and the total force.
 !!   * `restart_*`             a checkpoint inside a day resumes bit for bit, with every way to hold the ice.
 module test_ice_fast
    use, intrinsic :: iso_fortran_env, only: int64
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, nf90_put_var, nf90_close, nf90_clobber, &
                      nf90_double, nf90_noerr
@@ -34,6 +36,7 @@ module test_ice_fast
    use rdb_ice_cice_hooks, only: ice_cice_post_enter
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
    use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
+   use rdb_ice_fast, only: fast_flag_map_impl
    use rdb_ice_fast_ind, only: ice_fast_ind_t, ice_fast_ind_step, fast_count_days
    implicit none
    private
@@ -82,6 +85,7 @@ contains
                   new_unittest("tensile_length", test_tensile), &
                   new_unittest("arch", test_arch), &
                   new_unittest("observed_map", test_map), &
+                  new_unittest("map_values", test_map_values), &
                   new_unittest("indicator", test_indicator), &
                   new_unittest("indicator_engine", test_indicator_engine), &
                   new_unittest("diagnostics", test_diagnostics), &
@@ -956,6 +960,55 @@ contains
       end do
       call finish_engine(e)
    end subroutine test_map
+
+   subroutine test_map_values(error)
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: N = 6
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp) :: frac(N, N), hm(N, N), ft(N, N), one(24, 16, 1)
+      integer(int64) :: nbad
+      integer :: k
+      logical :: ok
+
+      hm = 1.0_wp
+      hm(5, 5) = 0.0_wp
+      frac = 0.0_wp
+      frac(2, 2) = 0.6_wp - 1.0e-9_wp      ! the threshold less the round-off of a blend
+      frac(3, 2) = 0.59_wp
+      frac(1, 1) = -999.0_wp               ! a ghost
+      frac(5, 5) = -999.0_wp               ! land
+      ft = 0.0_wp
+      !$acc enter data copyin(frac, hm, ft)
+      call fast_flag_map_impl(N, N, 2, N - 1, 2, N - 1, 0.6_wp, frac, hm, ft, nbad)
+      !$acc update self(ft)
+      call check(error, nbad == 0_int64 .and. ft(2, 2) == 1.0_wp .and. sum(ft) == 1.0_wp, "good values")
+      if (.not. allocated(error)) then
+         frac(2, 3) = 1.0e20_wp
+         frac(3, 3) = -0.1_wp
+         frac(4, 4) = ieee_value(1.0_wp, ieee_quiet_nan)
+         !$acc update device(frac)
+         call fast_flag_map_impl(N, N, 2, N - 1, 2, N - 1, 0.6_wp, frac, hm, ft, nbad)
+         !$acc update self(ft)
+         call check(error, nbad == 3_int64 .and. sum(ft) == 1.0_wp, "three bad values")
+      end if
+      !$acc exit data delete(frac, hm, ft)
+      if (allocated(error)) return
+      one = 0.0_wp
+      call check(error, c%nx == size(one, 1) .and. c%ny == size(one, 2), "the default grid")
+      if (allocated(error)) return
+      call write_file(F_MAP, "fast_frac", [0.0_wp], one)
+      do k = 1, 2
+         c%fast = "enable = true"//NL//'map_file = "'//F_MAP//'"'//NL//'map_time_mode = "'// &
+                  trim(merge("linear", "static", k == 1))//'"'//NL
+         call make_engine(e, cfg, nml_of(c), ok)
+         call check(error, ok .eqv. k == 2, "a file of one record: refused as linear, taken as static")
+         if (ok) call finish_engine(e)
+         if (.not. ok) call engine_teardown(e)
+         if (allocated(error)) return
+      end do
+   end subroutine test_map_values
 
    ! ------------------------------------------------------------------
    ! indicator

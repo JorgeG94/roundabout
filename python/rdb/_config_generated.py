@@ -4637,7 +4637,7 @@ class OceanIceFast(Group):
 
     map_time_mode = Enum(
         'map_time_mode',
-        doc='Time-axis mode of map_file, as [ocean.dataovr] time_mode',
+        doc='Time-axis mode of map_file, as [ocean.dataovr] time_mode; the axis counts from [time] start_date, the date in its units is not read',
         units='',
         required=False,
         default='linear',

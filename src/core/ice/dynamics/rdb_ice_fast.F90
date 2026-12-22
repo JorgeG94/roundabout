@@ -40,6 +40,7 @@ module rdb_ice_fast
    private
 
    public :: ice_fast_t, ice_fast_build_static, ice_fast_hold, ice_fast_map_apply, ice_fast_ground
+   public :: fast_flag_map_impl
 
    type :: ice_fast_t
       !! The landfast slot (`ice_cice_run_t%fast`).
@@ -247,17 +248,19 @@ contains
    subroutine ice_fast_map_apply(fast, grid, bc, cm)
       !! Once per step, after `map_frac` was filled on the owned cells for this time: flag the cells and refresh
       !! the ghosts and the corner mask. A value on a wet cell that is no fraction stops the run: it is a fill
-      !! value, and treating it as open water or as landfast ice would both be guesses.
+      !! value, and treating it as open water or as landfast ice would both be guesses. The count is summed over
+      !! the ranks first (collective), so all of them stop together. A bad value is found when its record is reached.
       type(ice_fast_t), intent(inout) :: fast
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(in) :: bc
       type(ice_cgrid_metrics_t), intent(in) :: cm
-      integer(int64) :: nbad
+      integer(int64) :: nloc, nbad
 
       if (.not. fast%map) return
       call fast_flag_map_impl(fast%nx, fast%ny, fast%nghost + 1, fast%nghost + fast%nx_phys, &
                               fast%nghost + 1, fast%nghost + fast%ny_phys, fast%map_threshold, fast%map_frac, &
-                              cm%hm, fast%fast_T, nbad)
+                              cm%hm, fast%fast_T, nloc)
+      call halo_allreduce_sum_i8(nloc, nbad)
       if (nbad > 0_int64) then
          call logger%error("ice_fast: "//to_string(nbad)//" wet cells of [ocean.ice_fast] map_file hold a value "// &
                            "outside [0, 1] (write 0 where there is no landfast ice, never a fill value)")
@@ -330,8 +333,9 @@ contains
    end subroutine fast_flag_bergs_impl
 
    subroutine fast_flag_map_impl(nx, ny, is, ie, js, je, threshold, frac, hm, fast_T, nbad)
-      !! `fast_T = 1` on the owned wet cells whose landfast fraction reaches `threshold`; `nbad` counts the wet
-      !! cells whose value is not finite or lies outside [0, 1] by more than round-off.
+      !! `fast_T = 1` on the owned wet cells whose landfast fraction reaches `threshold` to round-off (the blend of two
+      !! equal records can fall just short of them); `nbad` counts the wet cells whose value is not finite or lies
+      !! outside [0, 1] by more than round-off.
       integer, intent(in) :: nx, ny, is, ie, js, je
       real(wp), intent(in) :: threshold
       real(wp), intent(in) :: frac(nx, ny), hm(nx, ny)
@@ -348,7 +352,7 @@ contains
                nbad = nbad + 1_int64
             else if (frac(i, j) < -TOL .or. frac(i, j) > 1.0_wp + TOL) then
                nbad = nbad + 1_int64
-            else if (frac(i, j) >= threshold) then
+            else if (frac(i, j) >= threshold - TOL) then
                fast_T(i, j) = 1.0_wp
             end if
          end if
