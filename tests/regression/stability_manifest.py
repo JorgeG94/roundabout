@@ -796,12 +796,15 @@ STABILITY_CASES = [
                   "nu_h = 6.0 and a dx^4-scaled biharmonic nu_4 = 1e7 each "
                   "only DELAY it ~10 days; and the flat-lid "
                   "(En = 0.000E+00) and uniform-density (1.34E-20) siblings "
-                  "are bit-zero, so the sloping-lid PGF error is the whole "
-                  "source. The MAGNITUDE gate energy:rest is deliberately "
-                  "NOT excused -- it is what separates the schemes "
+                  "are bit-zero, so the sloping-lid PGF error is the seed. "
+                  "It is not the cause of the growth: with that error "
+                  "lowered by decades ([ocean.pgf] linear_eos_exact_face or "
+                  "reconstruct_for_pressure) En still e-folds in ~2 days, "
+                  "and what drives that is open. The MAGNITUDE gate "
+                  "energy:rest is deliberately NOT excused -- it is what "
+                  "separates the schemes "
                   "(2.298E-08 vs ssp_rk2's 1.850E-04) and pred_corr passes "
-                  "it with margin. The fix is Yung et al. (2026)'s three "
-                  "corrections, not a tolerance.",
+                  "it with margin. Do not close it with a tolerance.",
               "ref": "validation_examples/ocean/ice_shelf_cavity/README.md",
           },
           note="THE Phase-5 physics gate and the Phase-6 baseline: a "

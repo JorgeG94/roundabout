@@ -33,7 +33,8 @@ module rdb_ocean_pressure_force
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
    use rdb_eos, only: eos_wright_pgf_column_sweep_impl, eos_t, &
-                      EOS_VARIANT_WRIGHT_97, EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_ROQUET_RHO, &
+                      EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97, &
+                      EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_ROQUET_RHO, &
                       TS_CONS_ABS, &
                       WRIGHT_A0, WRIGHT_A1, WRIGHT_A2, &
                       WRIGHT_B0, WRIGHT_B1, WRIGHT_B2, WRIGHT_B3, WRIGHT_B4, WRIGHT_B5, &
@@ -242,6 +243,11 @@ module rdb_ocean_pressure_force
           !! level. Consulted only by FV_MOM6 with `reconstruct_for_pressure = .false.`
           !! and a pressure-dependent EOS (Wright, Roquet); for a linear EOS both coincide
           !! and the legacy path is bit-identical.
+      logical :: linear_eos_exact_face = .false.
+          !! FV_MOM6 with a linear EOS (`[ocean.pgf] linear_eos_exact_face`): `intx_dpa` /
+          !! `inty_dpa` by `linear_dpa_face`, exact for density and thickness linear along the
+          !! face (MOM6 parity). `.false.` (default): average of the two columns. Also the
+          !! average on a face with a vanished layer. Consulted only by `compute_fv_mom6_impl`.
       logical :: p_top_in_bc = .false.
           !! FV_MOM6 top-of-column pressure in the surface BC (`[ocean.pgf] p_top_in_bc`).
           !! `.false.` (default): `pa(nz+1) = rho_ref*g*eta_geo`. `.true.`: the load
@@ -581,6 +587,7 @@ contains
       integer(int64) :: fn
       real(wp) :: inv_rho0, g_over_rho0
       real(wp) :: vtol
+      logical :: exact_face
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -670,6 +677,9 @@ contains
                                                  ms%p_top, pgf%p_top_in_bc, &
                                                  metrics%idxCu, metrics%idyCv, nx, ny, nz)
          else
+            ! A nonlinear EOS with `insitu_density = .false.` lands here too: no effect there.
+            exact_face = pgf%linear_eos_exact_face
+            if (present(eos)) exact_face = exact_face .and. eos%variant == EOS_VARIANT_LINEAR
             call compute_fv_mom6_impl(ms%h_layer, ms%rho_layer, pgf%b, &
                                       pgf%e_face%data, pgf%pa%data, &
                                       pgf%intz_dpa%data, &
@@ -677,7 +687,7 @@ contains
                                       fld_pool(fo(3)), fld_pool(fo(4)), &
                                       pgf%dpdx_face%data, pgf%dpdy_face%data, &
                                       pgf%rho0, pgf%rho_ref, pgf%h_neglect, &
-                                      pgf%gfs_scale, pgf%mass_weight, &
+                                      pgf%gfs_scale, pgf%mass_weight, exact_face, &
                                       ms%p_top, pgf%p_top_in_bc, &
                                       metrics%idxCu, metrics%idyCv, nx, ny, nz)
          end if
@@ -1129,7 +1139,7 @@ contains
                                         intx_dpa, inty_dpa, &
                                         dpdx_face, dpdy_face, &
                                         rho0, rho_ref, h_neglect, &
-                                        gfs_scale, mass_weight, &
+                                        gfs_scale, mass_weight, exact_face, &
                                         p_top, p_top_in_bc, &
                                         idxCu, idyCv, nx, ny, nz)
        !! Hydrostatic per-layer PGF, a port of MOM6's `PressureForce_FV_Bouss` (Boussinesq,
@@ -1157,6 +1167,8 @@ contains
       real(wp), intent(inout) :: dpdy_face(nx, ny + 1, nz)
       real(wp), intent(in)    :: rho0, rho_ref, h_neglect, gfs_scale
       logical, intent(in)    :: mass_weight
+      logical, intent(in)    :: exact_face
+         !! Pass 2 takes the exact integral `linear_dpa_face` instead of the two-column average.
       real(wp), intent(in)    :: p_top(nx, ny)
          !! Top-of-column pressure (Pa, `>= 0`), `multilayer_state_t%p_top`.
          !! Consulted only when `p_top_in_bc`; the zero array otherwise.
@@ -1173,7 +1185,7 @@ contains
       real(wp) :: pa_h_intz_L, pa_h_intz_R, numer, denom
       real(wp) :: dM_coeff, ddM_dx, ddM_dy
       real(wp) :: hwght, hwl, hwr, idenom_hw, hwt_ll, hwt_lr, hwt_rr, hwt_rl
-      real(wp) :: rho_face_l, rho_face_r
+      real(wp) :: rho_face_l, rho_face_r, ra_l, ra_r
 
       inv_rho0 = 1.0_wp/rho0
 
@@ -1198,54 +1210,74 @@ contains
       end do
 
       ! ---- Pass 2a: u-face horizontal integrals ----
-      do concurrent(j=1:ny, i=2:nx) local(k, dpa_L, dpa_R, hwght, hwl, hwr, &
-                                          idenom_hw, hwt_ll, hwt_lr, hwt_rr, hwt_rl, &
-                                          rho_face_l, rho_face_r)
-         intx_pa(i, j, nz + 1) = 0.5_wp*(pa(i - 1, j, nz + 1) + pa(i, j, nz + 1))
-         do k = nz, 1, -1
-            ! hWght: hydrostatic-inconsistency measure at this u-face for
-            ! layer k.  Bed height = e_face(.,1); layer-k top = e_face(.,k+1).
-            ! MOM6 form: max(0, bed_R - top_L, bed_L - top_R).
-            hwght = 0.0_wp
-            if (mass_weight) then
-               hwght = max(0.0_wp, &
-                           e_face(i, j, 1) - e_face(i - 1, j, k + 1), &
-                           e_face(i - 1, j, 1) - e_face(i, j, k + 1))
-            end if
-            if (hwght > 0.0_wp) then
-               ! Hydrostatically-inconsistent face: blend the layer
-               ! density toward the thinner column (MOM6 hWt_*) and
-               ! integrate with the face-interpolated thickness
-               ! dz = 0.5·(h_L + h_R).  The interpolated thickness is
-               ! what makes the blend non-trivial — the plain per-cell
-               ! form `0.5·g·(ρ_L'·h_L + ρ_R'·h_R)` is invariant under
-               ! the (Σρh-conserving) hWt blend, so the cancellation
-               ! only appears when the SAME dz multiplies both samples
-               ! (MOM6 `dz_x · rho_anom`).
-               hwl = h_layer(i - 1, j, k) + h_neglect
-               hwr = h_layer(i, j, k) + h_neglect
-               hwght = hwght*((hwl - hwr)/(hwl + hwr))**2
-               idenom_hw = 1.0_wp/(hwght*(hwr + hwl) + hwl*hwr)
-               hwt_ll = (hwght*hwl + hwr*hwl)*idenom_hw
-               hwt_lr = (hwght*hwr)*idenom_hw
-               hwt_rr = (hwght*hwr + hwr*hwl)*idenom_hw
-               hwt_rl = (hwght*hwl)*idenom_hw
-               rho_face_l = hwt_ll*rho_layer(i - 1, j, k) + hwt_lr*rho_layer(i, j, k)
-               rho_face_r = hwt_rl*rho_layer(i - 1, j, k) + hwt_rr*rho_layer(i, j, k)
-               dpa_L = (rho_face_l - rho_ref)*GRAVITY* &
-                       (0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k)))
-               dpa_R = (rho_face_r - rho_ref)*GRAVITY* &
-                       (0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k)))
-            else
-               ! Aligned / equal-depth face: exact layer-midpoint
-               ! average (bit-identical to the pre-knob FV_MOM6 form).
-               dpa_L = (rho_layer(i - 1, j, k) - rho_ref)*GRAVITY*h_layer(i - 1, j, k)
-               dpa_R = (rho_layer(i, j, k) - rho_ref)*GRAVITY*h_layer(i, j, k)
-            end if
-            intx_dpa(i, j, k) = 0.5_wp*(dpa_L + dpa_R)
-            intx_pa(i, j, k) = intx_pa(i, j, k + 1) + intx_dpa(i, j, k)
+      ! Two loop copies: a branch inside one loop changed the last bits of the default answer.
+      if (exact_face) then
+         do concurrent(j=1:ny, i=2:nx) local(k, hwt_ll, hwt_lr, hwt_rr, hwt_rl, ra_l, ra_r)
+            intx_pa(i, j, nz + 1) = 0.5_wp*(pa(i - 1, j, nz + 1) + pa(i, j, nz + 1))
+            do k = nz, 1, -1
+               call fv_mom6_mass_weights(mass_weight, e_face(i - 1, j, 1), e_face(i, j, 1), &
+                                         e_face(i - 1, j, k + 1), e_face(i, j, k + 1), &
+                                         h_layer(i - 1, j, k), h_layer(i, j, k), h_neglect, &
+                                         hwt_ll, hwt_lr, hwt_rr, hwt_rl)
+               ra_l = rho_layer(i - 1, j, k) - rho_ref
+               ra_r = rho_layer(i, j, k) - rho_ref
+               intx_dpa(i, j, k) = linear_dpa_face(h_layer(i - 1, j, k), h_layer(i, j, k), ra_l, ra_r, &
+                                                   hwt_ll*ra_l + hwt_lr*ra_r, &
+                                                   hwt_rl*ra_l + hwt_rr*ra_r, &
+                                                   hwt_lr + hwt_rl > 0.0_wp)
+               intx_pa(i, j, k) = intx_pa(i, j, k + 1) + intx_dpa(i, j, k)
+            end do
          end do
-      end do
+      else
+         do concurrent(j=1:ny, i=2:nx) local(k, dpa_L, dpa_R, hwght, hwl, hwr, &
+                                             idenom_hw, hwt_ll, hwt_lr, hwt_rr, hwt_rl, &
+                                             rho_face_l, rho_face_r)
+            intx_pa(i, j, nz + 1) = 0.5_wp*(pa(i - 1, j, nz + 1) + pa(i, j, nz + 1))
+            do k = nz, 1, -1
+               ! hWght: hydrostatic-inconsistency measure at this u-face for
+               ! layer k.  Bed height = e_face(.,1); layer-k top = e_face(.,k+1).
+               ! MOM6 form: max(0, bed_R - top_L, bed_L - top_R).
+               hwght = 0.0_wp
+               if (mass_weight) then
+                  hwght = max(0.0_wp, &
+                              e_face(i, j, 1) - e_face(i - 1, j, k + 1), &
+                              e_face(i - 1, j, 1) - e_face(i, j, k + 1))
+               end if
+               if (hwght > 0.0_wp) then
+                  ! Hydrostatically-inconsistent face: blend the layer
+                  ! density toward the thinner column (MOM6 hWt_*) and
+                  ! integrate with the face-interpolated thickness
+                  ! dz = 0.5·(h_L + h_R).  The interpolated thickness is
+                  ! what makes the blend non-trivial — the plain per-cell
+                  ! form `0.5·g·(ρ_L'·h_L + ρ_R'·h_R)` is invariant under
+                  ! the (Σρh-conserving) hWt blend, so the cancellation
+                  ! only appears when the SAME dz multiplies both samples
+                  ! (MOM6 `dz_x · rho_anom`).
+                  hwl = h_layer(i - 1, j, k) + h_neglect
+                  hwr = h_layer(i, j, k) + h_neglect
+                  hwght = hwght*((hwl - hwr)/(hwl + hwr))**2
+                  idenom_hw = 1.0_wp/(hwght*(hwr + hwl) + hwl*hwr)
+                  hwt_ll = (hwght*hwl + hwr*hwl)*idenom_hw
+                  hwt_lr = (hwght*hwr)*idenom_hw
+                  hwt_rr = (hwght*hwr + hwr*hwl)*idenom_hw
+                  hwt_rl = (hwght*hwl)*idenom_hw
+                  rho_face_l = hwt_ll*rho_layer(i - 1, j, k) + hwt_lr*rho_layer(i, j, k)
+                  rho_face_r = hwt_rl*rho_layer(i - 1, j, k) + hwt_rr*rho_layer(i, j, k)
+                  dpa_L = (rho_face_l - rho_ref)*GRAVITY* &
+                          (0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k)))
+                  dpa_R = (rho_face_r - rho_ref)*GRAVITY* &
+                          (0.5_wp*(h_layer(i - 1, j, k) + h_layer(i, j, k)))
+               else
+                  ! Aligned / equal-depth face: exact layer-midpoint
+                  ! average (bit-identical to the pre-knob FV_MOM6 form).
+                  dpa_L = (rho_layer(i - 1, j, k) - rho_ref)*GRAVITY*h_layer(i - 1, j, k)
+                  dpa_R = (rho_layer(i, j, k) - rho_ref)*GRAVITY*h_layer(i, j, k)
+               end if
+               intx_dpa(i, j, k) = 0.5_wp*(dpa_L + dpa_R)
+               intx_pa(i, j, k) = intx_pa(i, j, k + 1) + intx_dpa(i, j, k)
+            end do
+         end do
+      end if
       do concurrent(k=1:nz, j=1:ny)
          intx_dpa(1, j, k) = 0.0_wp
          intx_dpa(nx + 1, j, k) = 0.0_wp
@@ -1256,43 +1288,62 @@ contains
       end do
 
       ! ---- Pass 2b: v-face horizontal integrals ----
-      do concurrent(j=2:ny, i=1:nx) local(k, dpa_L, dpa_R, hwght, hwl, hwr, &
-                                          idenom_hw, hwt_ll, hwt_lr, hwt_rr, hwt_rl, &
-                                          rho_face_l, rho_face_r)
-         inty_pa(i, j, nz + 1) = 0.5_wp*(pa(i, j - 1, nz + 1) + pa(i, j, nz + 1))
-         do k = nz, 1, -1
-            hwght = 0.0_wp
-            if (mass_weight) then
-               hwght = max(0.0_wp, &
-                           e_face(i, j, 1) - e_face(i, j - 1, k + 1), &
-                           e_face(i, j - 1, 1) - e_face(i, j, k + 1))
-            end if
-            if (hwght > 0.0_wp) then
-               ! Hydrostatically-inconsistent face: hWt density blend +
-               ! face-interpolated thickness (see Pass 2a comment).
-               hwl = h_layer(i, j - 1, k) + h_neglect
-               hwr = h_layer(i, j, k) + h_neglect
-               hwght = hwght*((hwl - hwr)/(hwl + hwr))**2
-               idenom_hw = 1.0_wp/(hwght*(hwr + hwl) + hwl*hwr)
-               hwt_ll = (hwght*hwl + hwr*hwl)*idenom_hw
-               hwt_lr = (hwght*hwr)*idenom_hw
-               hwt_rr = (hwght*hwr + hwr*hwl)*idenom_hw
-               hwt_rl = (hwght*hwl)*idenom_hw
-               rho_face_l = hwt_ll*rho_layer(i, j - 1, k) + hwt_lr*rho_layer(i, j, k)
-               rho_face_r = hwt_rl*rho_layer(i, j - 1, k) + hwt_rr*rho_layer(i, j, k)
-               dpa_L = (rho_face_l - rho_ref)*GRAVITY* &
-                       (0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k)))
-               dpa_R = (rho_face_r - rho_ref)*GRAVITY* &
-                       (0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k)))
-            else
-               ! Aligned / equal-depth face: exact layer-midpoint average.
-               dpa_L = (rho_layer(i, j - 1, k) - rho_ref)*GRAVITY*h_layer(i, j - 1, k)
-               dpa_R = (rho_layer(i, j, k) - rho_ref)*GRAVITY*h_layer(i, j, k)
-            end if
-            inty_dpa(i, j, k) = 0.5_wp*(dpa_L + dpa_R)
-            inty_pa(i, j, k) = inty_pa(i, j, k + 1) + inty_dpa(i, j, k)
+      if (exact_face) then
+         do concurrent(j=2:ny, i=1:nx) local(k, hwt_ll, hwt_lr, hwt_rr, hwt_rl, ra_l, ra_r)
+            inty_pa(i, j, nz + 1) = 0.5_wp*(pa(i, j - 1, nz + 1) + pa(i, j, nz + 1))
+            do k = nz, 1, -1
+               call fv_mom6_mass_weights(mass_weight, e_face(i, j - 1, 1), e_face(i, j, 1), &
+                                         e_face(i, j - 1, k + 1), e_face(i, j, k + 1), &
+                                         h_layer(i, j - 1, k), h_layer(i, j, k), h_neglect, &
+                                         hwt_ll, hwt_lr, hwt_rr, hwt_rl)
+               ra_l = rho_layer(i, j - 1, k) - rho_ref
+               ra_r = rho_layer(i, j, k) - rho_ref
+               inty_dpa(i, j, k) = linear_dpa_face(h_layer(i, j - 1, k), h_layer(i, j, k), ra_l, ra_r, &
+                                                   hwt_ll*ra_l + hwt_lr*ra_r, &
+                                                   hwt_rl*ra_l + hwt_rr*ra_r, &
+                                                   hwt_lr + hwt_rl > 0.0_wp)
+               inty_pa(i, j, k) = inty_pa(i, j, k + 1) + inty_dpa(i, j, k)
+            end do
          end do
-      end do
+      else
+         do concurrent(j=2:ny, i=1:nx) local(k, dpa_L, dpa_R, hwght, hwl, hwr, &
+                                             idenom_hw, hwt_ll, hwt_lr, hwt_rr, hwt_rl, &
+                                             rho_face_l, rho_face_r)
+            inty_pa(i, j, nz + 1) = 0.5_wp*(pa(i, j - 1, nz + 1) + pa(i, j, nz + 1))
+            do k = nz, 1, -1
+               hwght = 0.0_wp
+               if (mass_weight) then
+                  hwght = max(0.0_wp, &
+                              e_face(i, j, 1) - e_face(i, j - 1, k + 1), &
+                              e_face(i, j - 1, 1) - e_face(i, j, k + 1))
+               end if
+               if (hwght > 0.0_wp) then
+                  ! Hydrostatically-inconsistent face: hWt density blend +
+                  ! face-interpolated thickness (see Pass 2a comment).
+                  hwl = h_layer(i, j - 1, k) + h_neglect
+                  hwr = h_layer(i, j, k) + h_neglect
+                  hwght = hwght*((hwl - hwr)/(hwl + hwr))**2
+                  idenom_hw = 1.0_wp/(hwght*(hwr + hwl) + hwl*hwr)
+                  hwt_ll = (hwght*hwl + hwr*hwl)*idenom_hw
+                  hwt_lr = (hwght*hwr)*idenom_hw
+                  hwt_rr = (hwght*hwr + hwr*hwl)*idenom_hw
+                  hwt_rl = (hwght*hwl)*idenom_hw
+                  rho_face_l = hwt_ll*rho_layer(i, j - 1, k) + hwt_lr*rho_layer(i, j, k)
+                  rho_face_r = hwt_rl*rho_layer(i, j - 1, k) + hwt_rr*rho_layer(i, j, k)
+                  dpa_L = (rho_face_l - rho_ref)*GRAVITY* &
+                          (0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k)))
+                  dpa_R = (rho_face_r - rho_ref)*GRAVITY* &
+                          (0.5_wp*(h_layer(i, j - 1, k) + h_layer(i, j, k)))
+               else
+                  ! Aligned / equal-depth face: exact layer-midpoint average.
+                  dpa_L = (rho_layer(i, j - 1, k) - rho_ref)*GRAVITY*h_layer(i, j - 1, k)
+                  dpa_R = (rho_layer(i, j, k) - rho_ref)*GRAVITY*h_layer(i, j, k)
+               end if
+               inty_dpa(i, j, k) = 0.5_wp*(dpa_L + dpa_R)
+               inty_pa(i, j, k) = inty_pa(i, j, k + 1) + inty_dpa(i, j, k)
+            end do
+         end do
+      end if
       do concurrent(k=1:nz, i=1:nx)
          inty_dpa(i, 1, k) = 0.0_wp
          inty_dpa(i, ny + 1, k) = 0.0_wp
@@ -3209,6 +3260,39 @@ contains
       end do
       dpa_face = acc/90.0_wp
    end subroutine roquet_rho_recon_dpa_face
+
+   pure function linear_dpa_face(h_l, h_r, ra_l, ra_r, rf_l, rf_r, weighted) result(dpa_face)
+      !$acc routine seq
+      !! Along-face mean of `g * r * h` over one layer (Pa) for a linear EOS, with density
+      !! anomaly and thickness linear between the two columns: the integrand is quadratic, so
+      !! the first line is exact (Adcroft, Hallberg & Harrison 2008).
+      !!
+      !! Where mass weighting acts, `rf_*` differ from `ra_*`. The rule is then the one of
+      !! `boole_dpa_face_pcm` (as in MOM6): weighted density at the inner Boole points, own density
+      !! at the ends. The second line is that end-point difference (weight 7/90), else zero.
+      !!
+      !! A face with a vanished layer keeps the default average, not the filler's reference density
+      !! over the live thickness; the force jumps a little when a layer crosses `H_VANISHED`.
+      real(wp), intent(in) :: h_l, h_r
+         !! Layer thickness in the left / right column (m).
+      real(wp), intent(in) :: ra_l, ra_r
+         !! The columns' own density anomalies (kg/m^3).
+      real(wp), intent(in) :: rf_l, rf_r
+         !! Mass-weighted density anomalies at the two ends of the face (kg/m^3).
+      logical, intent(in) :: weighted
+         !! Mass weighting acts on this face.
+      real(wp) :: dpa_face
+      real(wp), parameter :: C1_6 = 1.0_wp/6.0_wp, C7_90 = 7.0_wp/90.0_wp
+
+      if (rdb_vl_is_live(h_l) .and. rdb_vl_is_live(h_r)) then
+         dpa_face = GRAVITY*(C1_6*(h_l*(2.0_wp*rf_l + rf_r) + h_r*(2.0_wp*rf_r + rf_l)) &
+                             + C7_90*(h_l*(ra_l - rf_l) + h_r*(ra_r - rf_r)))
+      else if (weighted) then
+         dpa_face = 0.5_wp*GRAVITY*(rf_l + rf_r)*(0.5_wp*(h_l + h_r))
+      else
+         dpa_face = 0.5_wp*GRAVITY*(ra_l*h_l + ra_r*h_r)
+      end if
+   end function linear_dpa_face
 
    pure subroutine fv_mom6_mass_weights(mass_weight, e_bed_l, e_bed_r, e_top_l, e_top_r, &
                                         h_l, h_r, h_neglect, &

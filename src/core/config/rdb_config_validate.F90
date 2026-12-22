@@ -1975,6 +1975,25 @@ contains
             has_error = .true.
          end select
       end if
+      ! ---- Exact along-face integral for the linear EOS ----
+      if (cfg%ocean%pgf%linear_eos_exact_face) then
+         if (trim(adjustl(cfg%ocean%pgf%form)) /= "fv_mom6") then
+            call logger%error("[ocean.pgf] linear_eos_exact_face=true requires "// &
+                              "form='fv_mom6' (got '"// &
+                              trim(adjustl(cfg%ocean%pgf%form))//"'). No other form "// &
+                              "integrates pressure along the face.")
+            has_error = .true.
+         else if (trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
+            call logger%warning("[ocean.pgf] linear_eos_exact_face=true has no effect "// &
+                                "with [ocean.eos] eos='"// &
+                                trim(adjustl(cfg%ocean%eos%eos))//"': it changes the "// &
+                                "linear EOS only.")
+         else if (cfg%ocean%pgf%reconstruct_for_pressure) then
+            call logger%warning("[ocean.pgf] linear_eos_exact_face=true has no effect "// &
+                                "with reconstruct_for_pressure=true, which already uses "// &
+                                "a five-point rule along the face.")
+         end if
+      end if
       ! ---- Top-of-column load in the PGF surface boundary condition (P5.0) ----
       ! `pa(nz+1) = rho_ref*g*eta_geo + ms%p_top`.  Only the FV_MOM6 family
       ! builds a `pa` stack at all — `mont` hard-zeroes `M(nz)` and

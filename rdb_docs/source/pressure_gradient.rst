@@ -364,6 +364,33 @@ Options specific to this form:
    Default ``.false.``. Enables the MOM6 shelf-break mass-weighting blend
    in the face integrals.
 
+``linear_eos_exact_face``
+   Default ``.false.``. With ``eos = "linear"`` the along-face integral of
+   the layer pressure increment is by default the average of the two
+   columns. This knob replaces it by the exact integral for density and
+   thickness that both vary linearly along the face:
+
+   .. math::
+
+      \frac{g}{6} \Bigl[ h_L (2 r_L + r_R) + h_R (2 r_R + r_L) \Bigr] ,
+
+   with :math:`r = \rho - \rho_{\mathrm{ref}}`. Where ``mass_weight`` acts,
+   it follows MOM6: Boole's rule with weighted density inside the face and
+   the columns' own density at its two ends. That can be worse at rest than
+   the default weighted average: in the shelf-break column of
+   ``test_ocean_pgf_fv_mom6`` the bed-layer error is 4.8e-5 m/s² by default
+   and 8.7e-4 m/s² with the knob, about 18 times more. A face with a
+   vanished layer keeps the default average, because a vanished layer has
+   only the reference density. On vertically stretched
+   layers the layer-mean density still leaves an error that differs from
+   layer to layer; ``reconstruct_for_pressure`` removes that too.
+
+   Another ``form`` is refused. A nonlinear EOS or
+   ``reconstruct_for_pressure`` gives a warning and no effect. The
+   reconstruction and a nonlinear EOS with ``insitu_density = .true.`` have
+   their own five-point rule; a nonlinear EOS with
+   ``insitu_density = .false.`` uses the average.
+
 ``gfs_scale``
    Default ``1.0``, at which the corresponding correction is a no-op. Below
    one it subtracts a Montgomery-style

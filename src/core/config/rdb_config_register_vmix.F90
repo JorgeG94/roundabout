@@ -623,6 +623,11 @@ contains
                              "FV_MOM6 constant-by-layer density at its in-situ pressure "// &
                              "(MOM6 PCM parity); false = legacy potential density at "// &
                              "[ocean.eos] p_ref. Inert for the linear EOS"))
+      pl => cfg%ocean%pgf%linear_eos_exact_face
+      call g%add(nml_logical("linear_eos_exact_face", pl, &
+                             "FV_MOM6 with the linear EOS: exact along-face integral of "// &
+                             "the layer pressure increment (MOM6 parity); false = "// &
+                             "average of the two columns"))
       pl => cfg%ocean%pgf%p_top_in_bc
       call g%add(nml_logical("p_top_in_bc", pl, &
                              "FV_MOM6: add the top-of-column load ms%p_top to "// &

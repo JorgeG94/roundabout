@@ -113,7 +113,7 @@ the plateau below.
 `|u|_rms = sqrt(2·En)`. Default MOM6 barotropic split; the sloping lid with
 the trimmed IC.
 
-| case | scheme | day 10 | day 30 | day 60 | `|u|_rms` at day 30 |
+| case | scheme | day 10 | day 30 | day 60 | `\|u\|_rms` at day 30 |
 |---|---|---|---|---|---|
 | flat lid | pred_corr | `0.000E+00` | `0.000E+00` | — | 0 |
 | flat lid | ssp_rk2 | `0.000E+00` | `0.000E+00` | — | 0 |
@@ -174,12 +174,34 @@ runaway. Characterised by substitution (legacy split, 2026-09-20):
 | flat lid | `0.000E+00` | the mode needs the sloping lid |
 | uniform density | `1.34E-20` | the mode needs the stratification |
 
-So the sloping-lid PGF truncation is the **source**, and no defensible
-dissipation removes it — it only postpones it. `ssp_rk2` then amplifies the
+So the sloping-lid PGF truncation is the **seed** (see the next section), and
+no defensible dissipation removes the mode — it only postpones it. `ssp_rk2` then amplifies the
 same internal-wave field catastrophically from day 12 (`1.85E-04` at day 30,
 8000× the default), which is what EXPERIMENTAL on that scheme means, stated as
 a number; the same separation `validation_examples/ocean/eady/resting_stratified_channel.toml`
 records for a lid-free channel.
+
+### With the exact along-face integral (`linear_eos_exact_face`)
+
+The trapezoid error above goes away with `[ocean.pgf] linear_eos_exact_face =
+true`. The growth does not. Measured on the GPU build (nvfortran 26.9, `cc90`,
+2026-12-21, default split, trimmed IC); `max|u|` is the largest cell-centre
+speed in the daily output:
+
+| day | En, default | En, exact face | `max\|u\|`, default | `max\|u\|`, exact face |
+|---|---|---|---|---|
+| 10 | `1.877E-09` | `2.782E-14` | 3.4e-04 m/s | 8.9e-07 m/s |
+| 20 | `1.645E-09` | `3.153E-13` | 3.4e-04 m/s | 7.3e-06 m/s |
+| 30 | `2.296E-08` | `3.950E-11` | 2.2e-03 m/s | 8.5e-05 m/s |
+| 40 | `6.432E-07` | `4.440E-09` | 1.1e-02 m/s | 9.1e-04 m/s |
+| 60 | `3.492E-06` | `1.953E-06` | 1.3e-02 m/s | 1.4e-02 m/s |
+
+The plateau drops by about five decades at day 10, but the same kind of growth
+starts from the smaller seed, with a 2.1-day e-folding of En. With
+`reconstruct_for_pressure = true`, whose rest error is round-off, En still
+grows at 2.2 days per e-folding (`2.0E-14` at day 30, `9.8E-09` at day 60).
+So the rest error of the pressure gradient sets the starting size of this
+mode, not its growth. What drives the growth is open.
 
 ### The gate, and what it deliberately does not do
 

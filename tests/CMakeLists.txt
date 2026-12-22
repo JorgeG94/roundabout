@@ -157,6 +157,7 @@ set(RDB_TESTS
     "test_ocean_pgf_eos_fast|test_ocean_pgf_eos_fast|collect_ocean_pgf_eos_fast_tests|ocean_pgf_eos_fast|ocean"
     "test_ocean_pgf_roquet_rho|test_ocean_pgf_roquet_rho|collect_ocean_pgf_roquet_rho_tests|ocean_pgf_roquet_rho|ocean"
     "test_ocean_pgf_sigma_rest|test_ocean_pgf_sigma_rest|collect_ocean_pgf_sigma_rest_tests|ocean_pgf_sigma_rest|ocean"
+    "test_ocean_pgf_linear_face|test_ocean_pgf_linear_face|collect_ocean_pgf_linear_face_tests|ocean_pgf_linear_face|ocean"
     "test_ocean_pgf_p_top_bc|test_ocean_pgf_p_top_bc|collect_ocean_pgf_p_top_bc_tests|ocean_pgf_p_top_bc|ocean"
     "test_ocean_cavity_draft|test_ocean_cavity_draft|collect_ocean_cavity_draft_tests|ocean_cavity_draft|ocean"
     "test_ocean_cavity_draft_file|test_ocean_cavity_draft_file|collect_ocean_cavity_draft_file_tests|ocean_cavity_draft_file|ocean"

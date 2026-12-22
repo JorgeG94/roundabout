@@ -1479,6 +1479,13 @@ module rdb_config
          !! only by `form = "fv_mom6"` with `reconstruct_for_pressure = .false.` and a
          !! pressure-dependent EOS (`wright`, `roquet_spv`); for `linear` the two coincide.
          !! `wright` integrates analytically; `roquet_spv` uses a 5-point Boole rule (costlier).
+      logical :: linear_eos_exact_face = .false.
+         !! FV_MOM6 with `eos = "linear"`: exact along-face integral of the layer pressure
+         !! increment for density and thickness linear along the face, as in MOM6. `.false.`
+         !! (default) = average of the two columns, whose error on tilted layers differs from
+         !! layer to layer. Mass-weighted faces follow MOM6 too. `validate_config` refuses other
+         !! forms. No effect (warning) with a nonlinear EOS or `reconstruct_for_pressure`. A face
+         !! with a vanished layer keeps the average.
       logical :: p_top_in_bc = .false.
          !! Add the top-of-column load `multilayer_state_t%p_top` (Pa) to the FV_MOM6 pressure-stack
          !! surface BC: `pa(nz+1) = rho_ref*g*eta_geo + p_top`. Default `.false.` gives
