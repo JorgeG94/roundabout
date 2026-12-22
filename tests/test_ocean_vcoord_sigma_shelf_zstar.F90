@@ -21,6 +21,7 @@ module test_ocean_vcoord_sigma_shelf_zstar
    use rdb_ocean_setup, only: configure_ocean_z_fixed_profile, configure_ocean_bt_split, &
                               configure_ocean_closed_faces
    use pic_logger, only: global_logger
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
@@ -28,6 +29,8 @@ module test_ocean_vcoord_sigma_shelf_zstar
 
    public :: collect_ocean_vcoord_sigma_shelf_zstar_tests
 
+   logical :: comm_inited = .false.
+      !! `test_seed` and `test_staircase` reach collectives; an MPI build needs the comm set up first.
    integer, parameter :: NZ = 10
    integer, parameter :: NBED = 6
       !! Beds of the column sweep, one per i-column of the slot.
@@ -586,6 +589,15 @@ contains
       call ocean_state_seed_from_cfg(state, grid, cfg, ierr=ierr)
    end subroutine build_seeded
 
+   subroutine ensure_comm()
+      !! Set up the comm environment once, as the engine does before any collective.
+      if (.not. comm_inited) then
+         call comm_env_init()
+         call comm_env_setup_roles(.false.)
+         comm_inited = .true.
+      end if
+   end subroutine ensure_comm
+
    subroutine test_seed(error)
       !! The seeded `h_layer` is the target the first regrid computes, with the draft AND the
       !! trimmed free surface. Any other seed (the sigma split, or an `eta = 0` or draft-blind
@@ -597,6 +609,8 @@ contains
       real(wp), allocatable :: water(:, :), eta(:, :)
       character(len=100) :: msg
       integer :: ierr
+
+      call ensure_comm()
       checks: block
          call build_seeded(cfg, grid, state, ierr)
          call check(error, ierr == OCEAN_STATUS_OK, "the shelf input must seed")
@@ -633,6 +647,8 @@ contains
       type(ocean_state_t) :: state
       integer :: ierr
       logical :: warned
+
+      call ensure_comm()
       call delete_file(LOG_NAME)
       checks: block
          call build_seeded(cfg, grid, state, ierr)
