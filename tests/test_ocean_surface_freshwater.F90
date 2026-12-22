@@ -22,6 +22,7 @@
 !!   6. `cice_no_double_count`: the CICE-port sea ice under the prescribed atmosphere through the
 !!      production engine: the ice-covered share of the rain dilutes through `salt_ice`, the open
 !!      share through `salt_fw`, and the two add to the whole precipitation.
+!!   7. `cover_assembler`, `cover_runoff`: under an ice shelf all but the cavity and runoff terms are masked.
 module test_ocean_surface_freshwater
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: output_unit
@@ -35,7 +36,8 @@ module test_ocean_surface_freshwater
                                      ocean_surface_flux_assemble, &
                                      ocean_surface_flux_fw_virtual_step, &
                                      parse_surface_freshwater, SURF_FW_NONE, SURF_FW_VIRTUAL, &
-                                     SURF_FW_MASS, SURF_FW_INVALID, SEAWATER_CP
+                                     SURF_FW_MASS, SURF_FW_INVALID, SEAWATER_CP, &
+                                     ROF_SHELF_CONSERVE, ROF_SHELF_MOM6
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown
@@ -72,6 +74,7 @@ contains
                   new_unittest("fw_knob_off_bitident", test_knob_off_bitident), &
                   new_unittest("fw_validate", test_validate), &
                   new_unittest("fw_cover_assembler", test_cover_assembler), &
+                  new_unittest("fw_cover_runoff", test_cover_runoff), &
                   new_unittest("fw_cice_salt_closure", test_cice_salt_closure), &
                   new_unittest("fw_cice_no_double_count", test_cice_no_double_count) &
                   ]
@@ -502,8 +505,9 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_cover_assembler(error)
-      !! `salt_fw` is an ATMOSPHERIC term: under a shelf it is scaled by the open fraction `1 - cover_frac`,
-      !! like `salt_flux`/`salt_ice`, while the cavity's own `salt_cavity`/`heat_cavity` pass unmasked; the
+      !! Without runoff `salt_fw` is an ATMOSPHERIC term: under a shelf its writer scales it by the open
+      !! fraction `1 - cover_frac`, as the assembler does `salt_flux`/`salt_ice`, while the cavity's own
+      !! `salt_cavity`/`heat_cavity` pass unmasked; the
       !! mass enthalpy that stays (`vprec`, `seaice_melt`) is masked too.  Independent values per cell.
       type(error_type), allocatable, intent(out) :: error
       type(hgrid_t) :: grid
@@ -535,9 +539,9 @@ contains
       call map_all(ms, sf)
       !$acc update device(sf%lprec, sf%evap, sf%salt_flux, sf%salt_cavity, sf%heat_cavity, sf%heat_content_vprec)
       !$acc update device(sf%heat_content_seaice_melt, sf%q_sw, sf%heat_content_lprec)
-      call ocean_surface_flux_fw_virtual_step(grid, sf, ms)
-      ! the cover twin reads `cover_frac` inside a `do concurrent`: a host-only allocatable is not device data
+      ! the cover twins read `cover_frac` inside a `do concurrent`: a host-only allocatable is not device data
       !$acc enter data copyin(cover)
+      call ocean_surface_flux_fw_virtual_step(grid, sf, ms, cover_frac=cover)
       call ocean_surface_flux_assemble(grid, sf, ms, cover_frac=cover)
       !$acc exit data delete(cover)
       !$acc update self(sf%Q_salt, sf%Q_heat, sf%salt_fw)
@@ -563,6 +567,112 @@ contains
       call check(error, worst_h < 1.0e-12_wp, "cover twin: Q_heat masks the remaining mass enthalpy, keeps heat_cavity")
       call sf%destroy(); call ms%destroy()
    end subroutine test_cover_assembler
+
+   subroutine test_cover_runoff(error)
+      !! Runoff under a shelf, all three fresh-water modes, both latent-heat options. A nonuniform cover, an
+      !! empty top layer with an absurd salinity, and different values in every term. Expected: the runoff terms
+      !! in full, the latent heat times `(1 - c) + c*share`, everything else times `1 - c`.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: MODES(3) = [SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS]
+      integer :: m
+
+      do m = 1, size(MODES)
+         call cover_runoff_case(error, MODES(m), ROF_SHELF_CONSERVE, 1.0_wp)
+         if (allocated(error)) return
+         call cover_runoff_case(error, MODES(m), ROF_SHELF_MOM6, 0.0_wp)
+         if (allocated(error)) return
+      end do
+   end subroutine test_cover_runoff
+
+   subroutine cover_runoff_case(error, mode, option, share)
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: mode
+         !! `SURF_FW_*` code.
+      integer, intent(in) :: option
+         !! `ROF_SHELF_*` code.
+      real(wp), intent(in) :: share
+         !! Share of the latent heat a covered cell keeps under `option`.
+      type(hgrid_t) :: grid
+      type(multilayer_state_t) :: ms
+      type(ocean_surface_flux_t) :: sf
+      real(wp), parameter :: S_LIVE = 33.0_wp, T_TOP = 5.0_wp
+      real(wp), allocatable :: cover(:, :)
+      real(wp) :: of, c, rof, atm, e_h, e_s, e_t, e_n, w_h, w_s, w_t, w_n
+      integer :: i, j, ng
+
+      call setup_column(grid, ms, sf, .false., 999.0_wp, T_TOP)
+      call sf%set_freshwater(mode)
+      call sf%set_runoff_under_shelf(option)
+      ng = grid%nghost
+      allocate (cover(grid%nx_total, grid%ny_total))
+      do j = 1, grid%ny_total
+         do i = 1, grid%nx_total
+            cover(i, j) = 0.25_wp*real(mod(i + 2*j, 5), wp)
+            sf%lrunoff(i, j) = 3.0e-4_wp + 1.0e-5_wp*real(i, wp)
+            sf%frunoff(i, j) = 1.0e-4_wp + 1.0e-5_wp*real(j, wp)
+         end do
+      end do
+      ms%h_layer(:, :, NZ) = 1.0e-9_wp
+      ms%tracers(ms%idx_salinity)%c(:, :, NZ - 1) = S_LIVE
+      sf%lprec = 2.0e-5_wp
+      sf%fprec = 3.0e-5_wp
+      sf%evap = -1.0e-5_wp
+      sf%seaice_melt = 5.0e-5_wp
+      sf%vprec = 7.0e-6_wp
+      sf%q_fus_rof = -60.0_wp
+      sf%q_sw = 100.0_wp
+      sf%heat_cavity = -3.0_wp
+      sf%salt_cavity = 4.0e-7_wp
+      sf%salt_flux = 1.0e-7_wp
+      sf%heat_content_lprec = 11.0_wp
+      sf%heat_content_lrunoff = 7.0_wp
+      sf%heat_content_frunoff = 5.0_wp
+
+      call map_all(ms, sf)
+      !$acc enter data copyin(cover)
+      call ocean_surface_flux_fw_virtual_step(grid, sf, ms, cover_frac=cover)
+      call ocean_surface_flux_assemble(grid, sf, ms, cover_frac=cover)
+      !$acc exit data delete(cover)
+      !$acc update self(sf%Q_salt, sf%Q_heat, sf%fw_net, sf%Q_salt_tracer)
+      call unmap_all(ms, sf)
+
+      w_h = 0.0_wp
+      w_s = 0.0_wp
+      w_t = 0.0_wp
+      w_n = 0.0_wp
+      do j = ng + 1, grid%ny_total - ng
+         do i = ng + 1, grid%nx_total - ng
+            c = cover(i, j)
+            of = 1.0_wp - c
+            rof = sf%lrunoff(i, j) + sf%frunoff(i, j)
+            atm = 4.0e-5_wp
+            if (mode == SURF_FW_MASS) atm = atm + 5.7e-5_wp
+            e_n = of*atm + rof
+            e_h = of*100.0_wp - 3.0_wp - 60.0_wp*(of + c*share)
+            ! the enthalpy of the mass fluxes: legacy sums only
+            if (mode == SURF_FW_NONE) e_h = e_h + of*(11.0_wp - SEAWATER_CP*T_TOP*1.0e-5_wp) + 12.0_wp
+            e_t = of*1.0e-7_wp + 4.0e-7_wp
+            e_s = e_t
+            if (mode /= SURF_FW_NONE) e_s = e_s - S_LIVE*e_n
+            w_h = max(w_h, abs(sf%Q_heat(i, j) - e_h)/100.0_wp)
+            w_s = max(w_s, abs(sf%Q_salt(i, j) - e_s)/abs(e_s))
+            if (mode == SURF_FW_MASS) then
+               w_t = max(w_t, abs(sf%Q_salt_tracer(i, j) - e_t)/e_t)
+               w_n = max(w_n, abs(sf%fw_net(i, j) - e_n)/e_n)
+            end if
+         end do
+      end do
+      call check(error, maxval(cover) == 1.0_wp .and. minval(cover) == 0.0_wp, "open and fully covered cells")
+      if (allocated(error)) return
+      call check(error, w_h < 1.0e-12_wp, "heat: the runoff's in full, its latent heat by the option")
+      if (allocated(error)) return
+      call check(error, w_s < 1.0e-12_wp, "salt: the runoff in full, at the salinity of the first live layer")
+      if (allocated(error)) return
+      call check(error, w_n < 1.0e-12_wp, "real mass: the runoff in full")
+      if (allocated(error)) return
+      call check(error, w_t < 1.0e-12_wp, "real mass: no virtual salt in the tracer's flux")
+      call sf%destroy(); call ms%destroy()
+   end subroutine cover_runoff_case
 
    ! -----------------------------------------------------------------
    ! 5. configure-time refusal

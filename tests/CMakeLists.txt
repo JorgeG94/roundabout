@@ -171,6 +171,7 @@ set(RDB_TESTS
     "test_ocean_surface_fw_mass|test_ocean_surface_fw_mass|collect_ocean_surface_fw_mass_tests|ocean_surface_fw_mass|ocean"
     "test_ocean_surface_flux_interval_mean|test_ocean_surface_flux_interval_mean|collect_ocean_surface_flux_interval_mean_tests|ocean_surface_flux_interval_mean|ocean"
     "test_ocean_runoff|test_ocean_runoff|collect_ocean_runoff_tests|ocean_runoff|ocean"
+    "test_ocean_cavity_file_forcing|test_ocean_cavity_file_forcing|collect_ocean_cavity_file_forcing_tests|ocean_cavity_file_forcing|ocean"
     "test_ocean_pgf_wright|test_ocean_pgf_wright|collect_ocean_pgf_wright_tests|ocean_pgf_wright|ocean"
     "test_ocean_pgf_gprime|test_ocean_pgf_gprime|collect_ocean_pgf_gprime_tests|ocean_pgf_gprime|ocean"
     "test_ocean_pgf_gfs_scale|test_ocean_pgf_gfs_scale|collect_ocean_pgf_gfs_scale_tests|ocean_pgf_gfs_scale|ocean"
@@ -528,6 +529,7 @@ set(NETCDF_TESTS
     test_ocean_data_input
     test_ocean_data_forcing
     test_ocean_runoff
+    test_ocean_cavity_file_forcing
     test_ocean_sss_restore
     test_ocean_sw_chl
     test_ocean_atm_state
@@ -584,6 +586,7 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_data_input
     test_ocean_data_forcing
     test_ocean_runoff
+    test_ocean_cavity_file_forcing
     test_ocean_sss_restore
     test_ocean_sw_chl
     test_ocean_atm_state
@@ -774,6 +777,7 @@ foreach(row ${RDB_TESTS})
      OR test_name STREQUAL "test_cice_cavity"
      OR test_name STREQUAL "test_cice_closure"
      OR test_name STREQUAL "test_ocean_surface_freshwater"
+     OR test_name STREQUAL "test_ocean_cavity_file_forcing"
      OR test_name STREQUAL "test_ocean_restart_engine")
     # the synthetic prescribed atmosphere shared by the two engine tests
     target_sources(${test_name}

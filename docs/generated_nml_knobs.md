@@ -627,6 +627,7 @@ Surface-flux component-set gate (PR-12): allocate the q_sw/evap/heat_content_*/.
 | `enable_components` | `false` |  | Allocate the surface-flux component set and run the assembler (default off => byte-identical) |
 | `freshwater` | `"none"` |  | Surface fresh-water mass fluxes (lprec/fprec/evap/lrunoff/frunoff): 'none' (default, enthalpy only), 'virtual' (virtual salt flux -S_surf*F, fixed column mass; needs enable_components) or 'mass' (real volume with the evaporation pass-down; open-ocean fluxes, needs enable_components) |
 | `fw_evap_cfl_limit` | `0.8` |  | freshwater='mass': largest fraction of a live layer one evaporative withdrawal may take, range (0,1) (OM3/MOM6 EVAP_CFL_LIMIT); the unmet remainder is passed down the column |
+| `runoff_under_shelf` | `"conserve"` |  | Runoff (lrunoff/frunoff) on a cell covered by an ice shelf: the water enters under the shelf in full, 'conserve' (default) with the cooling from melting frunoff, 'mom6' without it (as MOM6); no effect without [ocean.cavity_dyn] |
 
 ### [ocean.ice]
 

@@ -76,7 +76,7 @@ does it offline, after the remap and the land-to-coast move, and the model reade
 
 ## Limits
 
-- Runoff files are refused together with an ice-shelf cavity.
+- With an ice-shelf cavity, runoff files run on one rank only (see the last section).
 - The coastal test wraps in i on a periodic mosaic and mirrors across a tripolar north fold.
   "Nearest coast" (the move of mass that fell on land) is by great-circle distance between cell
   centres, so it can still pick the wrong basin across a land bridge: check the redirect report.
@@ -88,3 +88,21 @@ does it offline, after the remap and the land-to-coast move, and the model reade
   in the global total; the check is internal to the tool and cannot see it.
 - A point poleward of the mosaic (a lon-lat mosaic ending at, say, 80N) is outside and is
   discarded.
+
+## Beside an ice-shelf cavity
+
+- Ice-shelf basal melt that a runoff product already contains (Antarctic
+  freshwater files often do): with `[ocean.cavity_melt]` on, take it out of the
+  file, or it is counted twice; with it off, leave it in, the file is then its
+  only source.
+- A cell under the shelf may hold runoff; it enters the water there
+  (`[ocean.forcing] runoff_under_shelf`) as a virtual salt flux, at the
+  temperature of its layer. It adds no volume, also when the melt does
+  (`[ocean.cavity_melt] freshwater = "mass"`).
+- A column the shelf grounds (less water than `[ocean.cavity_dyn] h_min_cavity`)
+  is land to the model, and a value there stops the run: give the tool a
+  topography with depth 0 in those columns.
+- The tool does not know the shelf. The move to the nearest wet cell can put
+  runoff at the grounding line, and the spreading (500 km by default) carries
+  it under the shelf and out from there. To keep it in front of the ice, give
+  the tool a topography with depth 0 under the whole shelf.

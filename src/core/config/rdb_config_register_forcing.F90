@@ -298,8 +298,8 @@ contains
    end subroutine register_ocean_cavity_melt
 
    module subroutine register_ocean_forcing(cfg, schema)
-      !! `[ocean.forcing]`: surface-flux component-set gate. One knob, deliberately: components
-      !! are filled by fillers, not by scalar input knobs.
+      !! `[ocean.forcing]`: surface-flux component-set gate and the treatment of the fresh-water
+      !! fluxes. Components are filled by fillers, not by scalar input knobs.
       type(config_t), target, intent(in) :: cfg
       type(nml_schema_t), intent(inout) :: schema
       type(nml_group_t) :: g
@@ -330,6 +330,13 @@ contains
                           "one evaporative withdrawal may take, range (0,1) "// &
                           "(OM3/MOM6 EVAP_CFL_LIMIT); the unmet remainder is "// &
                           "passed down the column"))
+      ps => cfg%ocean%forcing%runoff_under_shelf
+      call g%add(nml_enum("runoff_under_shelf", ps, &
+                          "Runoff (lrunoff/frunoff) on a cell covered by an ice shelf: "// &
+                          "the water enters under the shelf in full, 'conserve' "// &
+                          "(default) with the cooling from melting frunoff, 'mom6' "// &
+                          "without it (as MOM6); no effect without [ocean.cavity_dyn]", &
+                          allowed=[character(len=8) :: "conserve", "mom6"]))
       call schema%add_group(g)
    end subroutine register_ocean_forcing
 

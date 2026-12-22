@@ -150,8 +150,8 @@ contains
       !     fold and MLE sampler, which read `ss%tau_x` raw.
       !   * scalar `[ocean.thermo] q_heat`/`q_salt`, ONLY when components are off (else the mask
       !     belongs in `ocean_surface_flux_assemble`, which no-ops here).
-      ! Host-side, idempotent, before `ocean_state_enter_data`; the time-varying wind mask is in
-      ! `ocean_seam_refresh_surface_stress`.
+      ! Host-side, idempotent, before `ocean_state_enter_data`.  Later wind updates are masked in
+      ! `ocean_seam_refresh_surface_stress` or in the sea-ice stress blends.
       call ocean_surface_stress_apply_cover(ocean_state%surface_stress, &
                                             ocean_state%metrics%cover_frac)
       call ocean_surface_flux_apply_cover_const(ocean_state%surface_flux, &

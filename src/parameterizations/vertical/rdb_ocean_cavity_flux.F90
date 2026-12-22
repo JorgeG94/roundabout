@@ -746,10 +746,10 @@ contains
          !! Far-field salinity (g/kg) the solve used.  The VIRTUAL salt
          !! component `-melt*(s_far - s_ice)` is REBUILT from it here,
          !! with the same expression `cavity_flux_fill_impl` uses, rather
-         !! than read back off `sf`: on a covered column the assembler's
-         !! open-water factor is exactly zero, so `Q_salt` IS that
-         !! component bit for bit, and rebuilding it keeps this kernel
-         !! free of the surface-flux slot.
+         !! than read back off `sf`: `Q_salt` on a covered column can also
+         !! hold the virtual salt flux of runoff, which must stay, and
+         !! rebuilding the melt part keeps this kernel free of the
+         !! surface-flux slot.
       real(wp), intent(in) :: t_b(nx, ny)
          !! Interface temperature (degC): the temperature the meltwater
          !! joins the column at.

@@ -11,7 +11,8 @@
 !! flux and `sw_net` ghosts after formation.
 !!
 !! The assembler masks atmospheric and sea-ice contributions by ice-shelf cover, never the cavity's
-!! heat and salt. Shortwave penetration and restoring apply their own cover mask.
+!! heat and salt. Shortwave penetration and restoring apply their own cover mask. Runoff enters
+!! under the shelf in full; `[ocean.forcing] runoff_under_shelf` rules on its `q_fus_rof` there.
 !!
 !! Component ownership is exclusive. Data override or bulk forcing: atmosphere and fresh water. Data
 !! override or `rdb_ocean_set_heat_flux` / `_set_salt_flux`, never both: `heat_added`, `salt_flux`. Ice
@@ -62,6 +63,8 @@ module rdb_ocean_surface_flux
    public :: ocean_surface_flux_set_ice_ground, ocean_surface_flux_ice_load_floating
    public :: parse_surface_freshwater
    public :: SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID
+   public :: parse_runoff_under_shelf
+   public :: ROF_SHELF_CONSERVE, ROF_SHELF_MOM6, ROF_SHELF_INVALID
 
    ! Visible share of the total shortwave when only the total is carried
    ! (Manizza et al. 2005): SW_vis = 0.42*SW, SW_nir = SW - SW_vis.
@@ -83,6 +86,11 @@ module rdb_ocean_surface_flux
    integer, parameter :: SURF_FW_VIRTUAL = 1
    integer, parameter :: SURF_FW_MASS = 2
    integer, parameter :: SURF_FW_INVALID = -1
+
+   ! `[ocean.forcing] runoff_under_shelf` codes (mirrors the `nml_enum` list).
+   integer, parameter :: ROF_SHELF_CONSERVE = 0
+   integer, parameter :: ROF_SHELF_MOM6 = 1
+   integer, parameter :: ROF_SHELF_INVALID = -1
 
    ! Specific heat capacity of seawater (J/kg/K): alias of
    ! `SEAWATER_CP_DEFAULT` (MOM6 `C_P` as set by ACCESS-OM3).
@@ -300,6 +308,9 @@ module rdb_ocean_surface_flux
          !! Largest fraction of a live layer's thickness one evaporative
          !! withdrawal may take (`[ocean.forcing] fw_evap_cfl_limit`, range
          !! (0, 1) -- 1 is refused, it could empty a layer); the unmet remainder is passed down the column.
+      real(wp) :: rof_shelf_latent = 1.0_wp
+         !! Share of `q_fus_rof` kept on ice-shelf-covered cells: 1 under `[ocean.forcing]
+         !! runoff_under_shelf = "conserve"`, 0 under `"mom6"` (`set_runoff_under_shelf`).
       logical :: has_q_sw = .false.
          !! Host-side latch — set by a filler after writing `q_sw`
          !! (e.g. an ice `sw_thru` coupler).  **Not** the same as
@@ -331,8 +342,8 @@ module rdb_ocean_surface_flux
          !! `q_fus`, kept separate so each has ONE owner: this one is written by
          !! the `[ocean.dataovr] frunoff` consumer (`ocean_data_forcing_apply`)
          !! and nobody else, `q_fus` by the writer of `fprec`.  Summed into
-         !! `Q_heat` by the assembler (atmospheric group: masked by the shelf
-         !! cover).  Rewritten every outer step, so not restart state.  Zero
+         !! `Q_heat` by the assembler; under an ice shelf it is scaled by
+         !! `rof_shelf_latent`, not masked.  Rewritten every outer step, so not restart state.  Zero
          !! unless a `frunoff` file is registered.
       real(wp), allocatable :: heat_added(:, :)
          !! Restoring / flux-adjustment / "other" net heat term not
@@ -412,9 +423,10 @@ module rdb_ocean_surface_flux
       real(wp), allocatable :: heat_content_vprec(:, :)
          !! Enthalpy carried by `vprec` (W/m^2).
       real(wp), allocatable :: heat_content_lrunoff(:, :)
-         !! Enthalpy carried by `lrunoff` (W/m^2).
+         !! Enthalpy carried by `lrunoff` (W/m^2). No writer: zero, so runoff enters at the
+         !! temperature of its layer.
       real(wp), allocatable :: heat_content_frunoff(:, :)
-         !! Enthalpy carried by `frunoff` (W/m^2).
+         !! Enthalpy carried by `frunoff` (W/m^2). No writer: zero, as for `lrunoff`.
       real(wp), allocatable :: heat_content_seaice_melt(:, :)
          !! Enthalpy carried by `seaice_melt` (W/m^2).
       real(wp), allocatable :: heat_content_massin(:, :)
@@ -456,11 +468,13 @@ module rdb_ocean_surface_flux
          !! (nothing reads the ghosts of `Q_salt`). Zero unless `fw_virtual` or `fw_mass`. Under
          !! `fw_virtual` the excluded terms are `vprec` (restoring, owed to its own consumer),
          !! `seaice_melt` (carried in `salt_ice`) and every cavity term; under `fw_mass`
-         !! `seaice_melt + vprec` are added.
+         !! `seaice_melt + vprec` are added.  On an ice-shelf-covered cell only the two runoff
+         !! terms are left in `F`: the mask is applied here, not in the assembler.
       real(wp), allocatable :: fw_net(:, :)
          !! **Assembler output — do NOT write.**  Net open-ocean fresh-water mass
          !! flux (kg m-2 s-1, positive INTO the ocean), `wet*(lprec + fprec + evap
-         !! + lrunoff + frunoff + (seaice_melt + vprec))`, the ONE assembled
+         !! + lrunoff + frunoff + (seaice_melt + vprec))` (under an ice shelf only
+         !! `lrunoff + frunoff`), the ONE assembled
          !! snapshot `ocean_surface_fw_mass_step` spends.  Written only under
          !! `freshwater = "mass"` (zero otherwise).  Carried between thermo steps,
          !! so it is restart state (`sf_fw_net`), and its seam ghosts are exchanged
@@ -475,6 +489,7 @@ module rdb_ocean_surface_flux
          !! by `ocean_data_forcing_apply` (its only writer) and ONLY when `river_runoff_on`
          !! (otherwise zero and never read); read by EPBL's river-mixing term in the
          !! ghost columns, which `lrunoff`/`frunoff` (physical cells only) cannot serve.
+         !! Not masked by an ice shelf, because the water itself enters there.
       logical :: river_runoff_on = .false.
          !! `[ocean.epbl] rivermix_depth > 0` (set by `configure_ocean_epbl`): builds +
          !! exchanges `runoff` each step.  `.false.` => nothing built, bit-identical.
@@ -556,6 +571,7 @@ module rdb_ocean_surface_flux
       procedure, non_overridable :: set_interval_mean => ocean_surfflux_set_interval_mean
       procedure, non_overridable :: set_p_surf_const => ocean_surfflux_set_p_surf_const
       procedure, non_overridable :: set_freshwater => ocean_surfflux_set_freshwater
+      procedure, non_overridable :: set_runoff_under_shelf => ocean_surfflux_set_runoff_under_shelf
       procedure, non_overridable :: bytes => ocean_surface_flux_bytes
    end type ocean_surface_flux_t
 
@@ -2204,18 +2220,19 @@ contains
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)
       !! Mask the STATIC scalar `Q_heat`/`Q_salt` fill with the ice-shelf cover, for `use_components
-      !! = .false.` only. With components on, `Q_heat`/`Q_salt` are assembler outputs and the mask
+      !! = .false.` only. Two callers: the cavity setup, for the configure-time fill, and
+      !! `ocean_data_forcing_apply`, after a file has rewritten either array.
+      !! With components on, `Q_heat`/`Q_salt` are assembler outputs and the mask
       !! belongs there (the `cover_frac` of `ocean_surface_flux_assemble`); writing here would be a
-      !! second writer on an assembler-owned slot. With components off nothing rewrites the
-      !! configure-time fill per step, so masking it once here is the whole job; without it a
-      !! geometry-only cavity run would push a uniform `[ocean.thermo] q_heat` through the ice.
+      !! second writer on an assembler-owned slot. Without it a geometry-only cavity run would
+      !! push the `[ocean.thermo] q_heat` or file flux through the ice.
       !! No-op when components are on, the fields are unallocated, or `cover_frac` is the `(1,1)`
-      !! placeholder. Idempotent. Host-side at configure: call BEFORE `enter_data` (or follow with
-      !! `!$acc update device`).
+      !! placeholder. Idempotent for a 0/1 cover. Runs where the data lives: on the host before
+      !! `enter_data`, on the device after it.
       type(ocean_surface_flux_t), intent(inout) :: sf
       real(wp), intent(in) :: cover_frac(:, :)
          !! Ice-cover fraction at cell centres (`metrics%cover_frac`).
-      ! assumed-shape-ok: configure-time, one call per run.
+      ! assumed-shape-ok: shim, forwarded to an explicit-shape `_impl`.
       integer :: nx, ny
 
       if (sf%use_components) return
@@ -2513,6 +2530,30 @@ contains
       end select
    end function parse_surface_freshwater
 
+   pure function parse_runoff_under_shelf(name) result(code)
+      !! Translate a `[ocean.forcing] runoff_under_shelf` string into a `ROF_SHELF_*` code.  The
+      !! accepted set is EXACTLY the `nml_enum` list of `register_ocean_forcing`.
+      character(len=*), intent(in) :: name
+      integer :: code
+      select case (trim(adjustl(name)))
+      case ("conserve")
+         code = ROF_SHELF_CONSERVE
+      case ("mom6")
+         code = ROF_SHELF_MOM6
+      case default
+         code = ROF_SHELF_INVALID
+      end select
+   end function parse_runoff_under_shelf
+
+   subroutine ocean_surfflux_set_runoff_under_shelf(this, code)
+      !! Latch `[ocean.forcing] runoff_under_shelf` (a `ROF_SHELF_*` code) as the share of
+      !! `q_fus_rof` a covered cell keeps.  Host only.  Read by the cover form of the assembler
+      !! alone, so it changes nothing without an ice-shelf cavity.
+      class(ocean_surface_flux_t), intent(inout) :: this
+      integer, intent(in) :: code
+      this%rof_shelf_latent = merge(0.0_wp, 1.0_wp, code == ROF_SHELF_MOM6)
+   end subroutine ocean_surfflux_set_runoff_under_shelf
+
    subroutine ocean_surfflux_set_freshwater(this, code, evap_cfl_limit)
       !! Latch `[ocean.forcing] freshwater` (a `SURF_FW_*` code).  Host
       !! only.  `SURF_FW_VIRTUAL` sets `fw_virtual` and `has_salt` (the
@@ -2538,10 +2579,10 @@ contains
       end if
    end subroutine ocean_surfflux_set_freshwater
 
-   pure subroutine ocean_surface_flux_fw_virtual_step(grid, sf, ms, active)
+   pure subroutine ocean_surface_flux_fw_virtual_step(grid, sf, ms, active, cover_frac)
       !! **The one writer of `salt_fw`** (virtual fresh-water salt flux, `freshwater = "virtual"` or
       !! `"mass"`). Full overwrite of the owned cells before `ocean_surface_flux_assemble` each
-      !! thermo step; seam ghosts not exchanged.
+      !! thermo step; seam ghosts not exchanged.  `F` is masked by an ice shelf, all but the runoff.
       !!   F       = lprec + fprec + evap + lrunoff + frunoff  (kg m-2 s-1, into the ocean)
       !!   salt_fw = -wet * S_surf * F  (`S_surf`: first LIVE layer at or below `k_top`)
       !! Dilution of a fixed-volume surface layer by `F` gives `dS/dt = -S*F/(rho0*h)` to first
@@ -2555,6 +2596,11 @@ contains
       logical, intent(in), optional :: active
          !! Thermo-cadence gate (present-and-false => early return), the
          !! `ocean_surface_flux_assemble` convention.
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! Ice-shelf cover fraction (`metrics%cover_frac`), the same one the assembler gets: it adds
+         !! `salt_fw` as it stands.  Absent or the `(1,1)` placeholder: the unmasked kernel.
+      ! assumed-shape-ok: thermo-cadence shim, forwarded to an
+      ! explicit-shape `_impl` before the device loop.
 
       integer :: nx, ny, nz, idx_S, ng
 
@@ -2571,6 +2617,16 @@ contains
       ny = grid%ny_total
       nz = ms%nz_ml
       ng = grid%nghost
+      if (present(cover_frac)) then
+         if (size(cover_frac, 1) == nx .and. size(cover_frac, 2) == ny) then
+            call ocean_surfflux_fw_virtual_cover_impl( &
+               sf%salt_fw, sf%lprec, sf%fprec, sf%evap, sf%lrunoff, sf%frunoff, &
+               sf%seaice_melt, sf%vprec, sf%fw_mass, ms%tracers(idx_S)%c, &
+               ms%h_layer, ms%wet_mask, cover_frac, ms%k_top, &
+               ng + 1, ng + grid%nx_phys, ng + 1, ng + grid%ny_phys, nz, nx, ny)
+            return
+         end if
+      end if
       call ocean_surfflux_fw_virtual_impl(sf%salt_fw, sf%lprec, sf%fprec, sf%evap, &
                                           sf%lrunoff, sf%frunoff, sf%seaice_melt, sf%vprec, &
                                           sf%fw_mass, ms%tracers(idx_S)%c, &
@@ -2607,6 +2663,33 @@ contains
       end do
    end subroutine ocean_surfflux_fw_virtual_impl
 
+   pure subroutine ocean_surfflux_fw_virtual_cover_impl(salt_fw, lprec, fprec, evap, lrunoff, &
+                                                        frunoff, seaice_melt, vprec, fw_mass, &
+                                                        c_S, h_layer, wet_mask, cover_frac, k_top, &
+                                                        is, ie, js, je, nz, nx, ny)
+      !! Ice-shelf-cover twin of `ocean_surfflux_fw_virtual_impl`: every term of `F` but the runoff
+      !! is scaled by `1 - cover_frac`.  Same terms and order, so an uncovered cell is bit-identical.
+      integer, intent(in)    :: nz, nx, ny, is, ie, js, je
+      real(wp), intent(inout) :: salt_fw(nx, ny)
+      real(wp), intent(in)    :: lprec(nx, ny), fprec(nx, ny), evap(nx, ny)
+      real(wp), intent(in)    :: lrunoff(nx, ny), frunoff(nx, ny)
+      real(wp), intent(in)    :: seaice_melt(nx, ny), vprec(nx, ny)
+      logical, intent(in)    :: fw_mass
+      real(wp), intent(in)    :: c_S(nx, ny, nz), h_layer(nx, ny, nz), wet_mask(nx, ny)
+      real(wp), intent(in)    :: cover_frac(nx, ny)
+      integer, intent(in)    :: k_top(nx, ny)
+      integer :: i, j, kt
+      real(wp) :: fw, open_f
+
+      do concurrent(j=js:je, i=is:ie) local(kt, fw, open_f)
+         open_f = 1.0_wp - cover_frac(i, j)
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         fw = open_f*(lprec(i, j) + fprec(i, j) + evap(i, j)) + lrunoff(i, j) + frunoff(i, j)
+         if (fw_mass) fw = fw + open_f*(seaice_melt(i, j) + vprec(i, j))
+         salt_fw(i, j) = -wet_mask(i, j)*c_S(i, j, kt)*fw
+      end do
+   end subroutine ocean_surfflux_fw_virtual_cover_impl
+
    pure subroutine ocean_surface_flux_assemble(grid, sf, ms, active, cover_frac)
       !! **The single gate** that derives `Q_heat`/`Q_salt` from the component set (analogue of
       !! `vmix_assemble`). No-op unless `sf%use_components`; with components off nothing is touched.
@@ -2628,10 +2711,12 @@ contains
       real(wp), intent(in), optional :: cover_frac(:, :)
          !! Optional ice-shelf cover fraction (`metrics%cover_frac`, v1 binary). Present ⇒ every
          !! ATMOSPHERIC term (`Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`,
-         !! `q_fus_rof`, `heat_added`, both mass-enthalpy terms, `Q_salt_const`, `salt_flux`) is
+         !! `heat_added`, both mass-enthalpy terms, `Q_salt_const`, `salt_flux`) is
          !! scaled by `1 - cover_frac`; the cavity's `heat_cavity`/`salt_cavity` pass unmasked. The
-         !! one place those groups are still distinguishable. Absent ⇒ the original kernel,
-         !! byte-identical.
+         !! one place those groups are still distinguishable. Runoff passes too, in full and at its
+         !! layer's temperature (nothing writes its `heat_content_*`), `q_fus_rof` times
+         !! `rof_shelf_latent` where covered. `salt_fw` is added as it stands (masked where formed).
+         !! Absent ⇒ the original kernel, byte-identical.
       ! assumed-shape-ok: thermo-cadence shim, forwarded to an
       ! explicit-shape `_impl` before the device loop.
 
@@ -2674,7 +2759,8 @@ contains
             sf%lprec, sf%fprec, sf%lrunoff, sf%frunoff, sf%seaice_melt, sf%vprec, &
             sf%fw_net, sf%Q_salt_tracer, &
             ms%tracers(idx_T)%c, ms%h_layer, ms%wet_mask, cover_frac, &
-            sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%h_min, sf%fw_mode, ms%k_top, nz, nx, ny)
+            sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%h_min, sf%rof_shelf_latent, &
+            sf%fw_mode, ms%k_top, nz, nx, ny)
          sf%q_assembled = 1.0_wp
          return
       end if
@@ -2794,17 +2880,16 @@ contains
                                                       lprec, fprec, lrunoff, frunoff, seaice_melt, vprec, &
                                                       fw_net, Q_salt_tracer, &
                                                       c_T, h_layer, wet_mask, cover_frac, &
-                                                      Q_heat_const, Q_salt_const, cp, h_min, fw_mode, k_top, &
-                                                      nz, nx, ny)
+                                                      Q_heat_const, Q_salt_const, cp, h_min, rof_lat, &
+                                                      fw_mode, k_top, nz, nx, ny)
       !! Ice-shelf-cover twin of `ocean_surfflux_assemble_impl`: `open_f = 1 - cover_frac`
-      !! multiplies the ATMOSPHERIC group and NOT the cavity group.
-      !!   masked   — `Q_heat_const`, `q_sw`, `q_lw`, `q_lat`, `q_sens`, `q_fus`, `q_fus_rof`,
-      !!              `heat_added`, the six mass-enthalpy companions, `heat_content_massout`
-      !!              (`cp·SST·evap`), `Q_salt_const`, `salt_flux`, `salt_ice`, `salt_fw`
-      !!   UNmasked — `heat_cavity`, `salt_cavity`
+      !! multiplies the ATMOSPHERIC group, NOT the cavity group and NOT the runoff group.
+      !! UNmasked: `heat_cavity`, `salt_cavity`, `lrunoff`, `frunoff` and their `heat_content_*`
+      !! (zero: no writer), and `salt_fw` (masked by its own writer). `q_fus_rof` is in full
+      !! where open and times `rof_lat` where covered. The covered share of the runoff terms is added
+      !! after the `open_f` sums: zero on an open cell, whose result keeps the same bits.
       !! The `heat_content_mass*` outputs carry the factor too, so the ledger adds up next to a
-      !! masked `Q_heat`. Separate `_impl`, not an in-loop `present()` test (house idiom), so the
-      !! cover-off path is byte-identical.
+      !! masked `Q_heat`. Separate `_impl`, so the cover-off path is byte-identical.
       integer, intent(in)    :: nz, nx, ny
       real(wp), intent(inout) :: heat_content_massin(nx, ny), heat_content_massout(nx, ny)
       real(wp), intent(inout) :: Q_heat(nx, ny), Q_salt(nx, ny)
@@ -2823,6 +2908,8 @@ contains
       real(wp), intent(in)    :: c_T(nx, ny, nz), h_layer(nx, ny, nz), wet_mask(nx, ny)
       real(wp), intent(in)    :: cover_frac(nx, ny)
       real(wp), intent(in)    :: Q_heat_const, Q_salt_const, cp, h_min
+      real(wp), intent(in)    :: rof_lat
+         !! `sf%rof_shelf_latent`: share of `q_fus_rof` a covered cell keeps.
       integer, intent(in)    :: fw_mode
          !! `sf%fw_mode`, by value: `SURF_FW_NONE` (legacy sums), `SURF_FW_VIRTUAL`
          !! (virtual-salt form) or `SURF_FW_MASS` (virtual salt for `B_0`, real
@@ -2836,7 +2923,8 @@ contains
          open_f = 1.0_wp - cover_frac(i, j)
          massin = open_f*(heat_content_lprec(i, j) + heat_content_fprec(i, j) &
                           + heat_content_vprec(i, j) + heat_content_lrunoff(i, j) &
-                          + heat_content_frunoff(i, j) + heat_content_seaice_melt(i, j))
+                          + heat_content_frunoff(i, j) + heat_content_seaice_melt(i, j)) &
+                  + cover_frac(i, j)*(heat_content_lrunoff(i, j) + heat_content_frunoff(i, j))
          ! same caller-supplied `h_min` floor — the SST carrying the
          ! evaporative heat content must stay a temperature.
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
@@ -2855,20 +2943,21 @@ contains
                         (open_f*(Q_heat_const + (q_sw(i, j) + sw_ice(i, j)) + q_lw(i, j) + &
                                  q_lat(i, j) + q_sens(i, j) + q_fus(i, j) + q_fus_rof(i, j) + &
                                  (heat_added(i, j) + heat_ice(i, j))) + &
+                         cover_frac(i, j)*rof_lat*q_fus_rof(i, j) + &
                          heat_cavity(i, j) + massin + massout)
          if (fw_mode == SURF_FW_MASS) then
-            fw_net(i, j) = wet_mask(i, j)*open_f*((lprec(i, j) + fprec(i, j) + evap(i, j) &
-                                                   + lrunoff(i, j) + frunoff(i, j)) &
-                                                  + (seaice_melt(i, j) + vprec(i, j)))
+            fw_net(i, j) = wet_mask(i, j)*(open_f*((lprec(i, j) + fprec(i, j) + evap(i, j) &
+                                                    + lrunoff(i, j) + frunoff(i, j)) &
+                                                   + (seaice_melt(i, j) + vprec(i, j))) &
+                                           + cover_frac(i, j)*(lrunoff(i, j) + frunoff(i, j)))
             Q_salt_tracer(i, j) = wet_mask(i, j)*(open_f*(Q_salt_const + &
                                                           (salt_flux(i, j) + salt_ice(i, j))) + &
                                                   salt_cavity(i, j))
          end if
          if (fw_mode /= SURF_FW_NONE) then
             Q_salt(i, j) = wet_mask(i, j)*(open_f*(Q_salt_const + &
-                                                   (salt_flux(i, j) + salt_ice(i, j)) + &
-                                                   salt_fw(i, j)) + &
-                                           salt_cavity(i, j))
+                                                   (salt_flux(i, j) + salt_ice(i, j))) + &
+                                           salt_fw(i, j) + salt_cavity(i, j))
          else
             Q_salt(i, j) = wet_mask(i, j)*(open_f*(Q_salt_const + &
                                                    (salt_flux(i, j) + salt_ice(i, j))) + &

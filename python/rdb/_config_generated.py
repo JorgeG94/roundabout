@@ -3553,6 +3553,15 @@ class OceanForcing(Group):
         default=0.8,
     )
 
+    runoff_under_shelf = Enum(
+        'runoff_under_shelf',
+        doc="Runoff (lrunoff/frunoff) on a cell covered by an ice shelf: the water enters under the shelf in full, 'conserve' (default) with the cooling from melting frunoff, 'mom6' without it (as MOM6); no effect without [ocean.cavity_dyn]",
+        units='',
+        required=False,
+        default='conserve',
+        allowed=('conserve', 'mom6'),
+    )
+
 
 class OceanIce(Group):
     """`[ocean.ice]` -- Sea-ice model (SIS2 port) master switch + category/layer counts."""
@@ -8998,4 +9007,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 69
-N_KNOBS = 984
+N_KNOBS = 985

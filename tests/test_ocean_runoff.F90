@@ -9,7 +9,9 @@
 !!      `dT = -L_f*frunoff*dt/(rho0*cp*h)` (the deposit sees the old thickness), the other layers
 !!      and columns keep their exact bits.
 !!   3. `runoff_on_land_fatal`: the verdict function and the OWNED-cell counting kernel (a ghost
-!!      land cell and a wet cell do not count, a NaN on land does).  The abort itself is not run.
+!!      land cell and a wet cell do not count, a NaN on land does).
+!!      `runoff_on_land_api`: `rdb_ocean_step` returns the error, in the first step or a later one,
+!!      and the host fields fetched after it are the live ones.
 !!   4. `runoff_cyclic_interp`: `time_mode = "cyclic"` blends linearly mid-record, across the year
 !!      wrap (last record to first) and reproduces itself one period later.
 !!   5. `runoff_config_gates`: accepted under "mass" and "virtual", refused under "none", a blank
@@ -19,6 +21,7 @@
 !!      step) raises a closed basin's mass by exactly the runoff, and the console residual closes.
 module test_ocean_runoff
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_c_binding, only: c_double, c_f_pointer, c_int, c_null_ptr, c_ptr
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use rdb_constants, only: wp, RHO_WATER
@@ -45,7 +48,11 @@ module test_ocean_runoff
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown
    use rdb_ocean_console_stats, only: compute_total_h
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE
+   use rdb_ocean_api, only: rdb_ocean_create_from_string, rdb_ocean_step, rdb_ocean_destroy, &
+                            rdb_ocean_refresh_host, rdb_ocean_get_h_layer_ptr, &
+                            rdb_ocean_get_total_mass, rdb_ocean_get_time, rdb_ocean_get_step_count
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE, OCEAN_STATUS_ERR_SETUP
+   use rdb_error_ring, only: error_ring_get, ERROR_RING_MSG_LEN
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_3d, &
                             rdb_def_var_1d, nc_enddef, rdb_put_var_1d
    use netcdf, only: nf90_put_var
@@ -80,6 +87,7 @@ contains
                   new_unittest("runoff_point_source_exact", test_point_source_exact), &
                   new_unittest("runoff_calving_latent_heat_known_answer", test_calving_latent_heat), &
                   new_unittest("runoff_on_land_fatal", test_runoff_on_land_fatal), &
+                  new_unittest("runoff_on_land_api", test_runoff_on_land_api), &
                   new_unittest("runoff_cyclic_interp", test_cyclic_interp), &
                   new_unittest("runoff_config_gates", test_config_gates), &
                   new_unittest("runoff_engine_closed_basin", test_engine_closed_basin) &
@@ -380,7 +388,7 @@ contains
    ! -----------------------------------------------------------------
 
    subroutine test_runoff_on_land_fatal(error)
-      !! The verdict and the counting kernel (an abort is not run).  Owned cells only: a land cell in
+      !! The verdict and the counting kernel.  Owned cells only: a land cell in
       !! the halo is its neighbour's to count, and a wet cell never counts.
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: NX = NXP + 2*NGHOST, NY = NYP + 2*NGHOST
@@ -489,11 +497,16 @@ contains
       end if
    end subroutine ensure_comm
 
-   function basin_nml(freshwater, extra, tail) result(nml)
+   function basin_nml(freshwater, extra, tail, topo) result(nml)
       !! A closed 12 x 8 x 4 basin, `ssp_rk2`, sigma, components on, with `freshwater` as given;
       !! `extra` is appended to `[ocean.forcing]`'s group as further groups.
       character(len=*), intent(in) :: freshwater, extra, tail
-      character(len=:), allocatable :: nml
+      character(len=*), intent(in), optional :: topo
+         !! The `topo_config` lines of `[ocean.topo]`; default flat.
+      character(len=:), allocatable :: nml, bed
+
+      bed = 'topo_config = "flat"'//NL
+      if (present(topo)) bed = topo
 
       nml = "[sim]"//NL// &
             'sim_type = "ocean"'//NL// &
@@ -513,7 +526,7 @@ contains
             "wind_stress_x = 0.0"//NL// &
             "wind_stress_y = 0.0"//NL// &
             "[ocean.topo]"//NL// &
-            'topo_config = "flat"'//NL// &
+            bed// &
             "max_depth = 400.0"//NL// &
             'wind_config = "constant"'//NL// &
             "taux_magnitude = 0.0"//NL// &
@@ -616,15 +629,16 @@ contains
                                            'lrunoff_var = "field"'//NL, "")) == REFUSED, &
                  "refused: a runoff file that does not exist")
       if (allocated(error)) return
-      ! Runoff with an ice-shelf cavity.  The cavity input below is valid on its own (twin accepted first: the
-      ! cavity needs the fv_mom6 PGF with the ice load in the boundary condition).  The refusal stands on the
-      ! mutual exclusion of `[ocean.cavity_dyn]` and `[ocean.dataovr] enable`: every runoff file input goes
-      ! through `[ocean.dataovr]`, so a runoff file can never reach a cavity run.
+      ! Runoff with an ice-shelf cavity: accepted under 'virtual' (what it does there is in
+      ! `test_ocean_cavity_file_forcing`), refused under 'mass', which has no cavity form.
       call check(error, nml_ierr(basin_nml("virtual", CAVITY, "")) == OCEAN_STATUS_OK, &
                  "accepted: the ice-shelf cavity under 'virtual' with no runoff file")
       if (allocated(error)) return
-      call check(error, nml_ierr(basin_nml("virtual", LR//CAVITY, "")) == REFUSED, &
-                 "refused: runoff file with an ice-shelf cavity under 'virtual' (the cover twin would drop it)")
+      call check(error, nml_ierr(basin_nml("virtual", LR//CAVITY, "")) == OCEAN_STATUS_OK, &
+                 "accepted: runoff file with an ice-shelf cavity under 'virtual'")
+      if (allocated(error)) return
+      call check(error, nml_ierr(basin_nml("mass", LR//CAVITY, "")) == REFUSED, &
+                 "refused: runoff file with an ice-shelf cavity under 'mass'")
       if (allocated(error)) return
 
       ! Not an atmosphere-forcing prerequisite: the runoff tags are exempt from the
@@ -652,6 +666,83 @@ contains
       cfg%ocean%dataovr%lprec%file = FN
       call check(error, atm_forcing_prereq_code(cfg) == ATM_PREREQ_DATAOVR, "an lprec file still conflicts")
    end subroutine test_config_gates
+
+   ! -----------------------------------------------------------------
+   ! 3b. runoff on land through the C API
+   ! -----------------------------------------------------------------
+
+   subroutine test_runoff_on_land_api(error)
+      !! An island (cells 5-8 x 3-6) in the basin, no ice shelf, runoff in one wet cell and one island cell.  On land from
+      !! the first record: the first step fails.  From the third record: the third of five steps fails,
+      !! the two before it stay done, and `refresh_host` brings their thickness to the host although the
+      !! host was current before the call (seen only on a GPU build).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: FN = "fwb_runoff_land.nc"
+      integer, parameter :: LAND(2) = [6, 4], WET(2) = [2, 2]
+      real(wp), parameter :: DTE = 300.0_wp
+      type(c_ptr) :: handle, ptr
+      character(len=:), allocatable :: nml
+      character(len=ERROR_RING_MSG_LEN) :: msg
+      character(len=16) :: when
+      real(wp), pointer :: h(:, :, :)
+      real(wp), allocatable :: h0(:, :, :), h_seen(:, :, :)
+      real(wp) :: f(12, 8, 3)
+      real(c_double) :: mass, t
+      integer(c_int) :: status, nx, ny, nz, gen, nstep
+      integer :: first, done
+
+      nml = basin_nml("mass", "[ocean.dataovr]"//NL//"enable = true"//NL// &
+                      'lrunoff_file = "'//FN//'"'//NL//'lrunoff_var = "field"'//NL, "", &
+                      topo='topo_config = "island"'//NL//"slope_scale = 0.2"//NL)
+      do first = 1, 3, 2
+         done = first - 1
+         when = merge("first step: ", "third step: ", first == 1)
+         f = 0.0_wp
+         f(WET(1), WET(2), :) = RATE
+         f(LAND(1), LAND(2), first:) = RATE
+         ! the third record is read, with a non-zero weight, at t = 2*DTE
+         call write_field_file(FN, 12, 8, 3, [0.0_wp, 1.5_wp*DTE, 3.5_wp*DTE], f)
+         handle = c_null_ptr
+         status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+         run: block
+            call check(error, status == OCEAN_STATUS_OK, trim(when)//" create")
+            if (allocated(error)) exit run
+            status = rdb_ocean_get_h_layer_ptr(handle, ptr, nx, ny, nz, gen)
+            call check(error, status == OCEAN_STATUS_OK, trim(when)//" the thickness getter")
+            if (allocated(error)) exit run
+            call c_f_pointer(ptr, h, [int(nx), int(ny), int(nz)])
+            h0 = h
+
+            status = rdb_ocean_step(handle, 5_c_int)
+            call check(error, status == OCEAN_STATUS_ERR_SETUP, trim(when)//" the error is returned")
+            if (allocated(error)) exit run
+            msg = error_ring_get(0)
+            call check(error, index(msg, " 1 land cell(s) carry runoff") > 0 .and. index(msg, "ice shelf") == 0, &
+                       trim(when)//" the message counts the cell and names no shelf")
+            if (allocated(error)) exit run
+            status = rdb_ocean_get_time(handle, t)
+            if (status == OCEAN_STATUS_OK) status = rdb_ocean_get_step_count(handle, nstep)
+            call check(error, status == OCEAN_STATUS_OK .and. nstep == done .and. t == real(done, wp)*DTE, &
+                       trim(when)//" the steps before it stay done")
+            if (allocated(error)) exit run
+
+            status = rdb_ocean_refresh_host(handle)
+            call check(error, status == OCEAN_STATUS_OK, trim(when)//" refresh_host")
+            if (allocated(error)) exit run
+            h_seen = h
+            ! `get_total_mass` copies the live thickness into the same host array
+            status = rdb_ocean_get_total_mass(handle, mass)
+            call check(error, status == OCEAN_STATUS_OK .and. all(h_seen == h), &
+                       trim(when)//" the refreshed host thickness is the live one")
+            if (allocated(error)) exit run
+            call check(error, any(h /= h0) .eqv. done > 0, trim(when)//" the thickness moved only if a step was done")
+         end block run
+         status = rdb_ocean_destroy(handle)
+         if (allocated(error)) return
+         call check(error, status == OCEAN_STATUS_OK, trim(when)//" destroy")
+         if (allocated(error)) return
+      end do
+   end subroutine test_runoff_on_land_api
 
    ! -----------------------------------------------------------------
    ! 6. engine path

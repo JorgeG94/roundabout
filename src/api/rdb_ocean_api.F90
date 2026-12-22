@@ -811,6 +811,11 @@ contains
       if (status /= OCEAN_STATUS_OK) return
       if (n_steps <= 0_c_int) return
 
+      ! P2 D<->H contract (docs/ocean_python_api_plan.md S3): a step only
+      ! CLEARS the lazy-sync flag, never syncs — the next accessor that
+      ! needs a live host view calls rdb_ocean_refresh_host itself.
+      ! Before the loop: a failed step returns with the device state changed.
+      h%host_is_current = .false.
       dt = h%cfg%dt_fixed
       do i = 1, int(n_steps)
          call engine_step(h%engine, dt, h%t_current, ierr=step_ierr)
@@ -832,10 +837,6 @@ contains
          call restore_held_fluxes(h)
          h%t_current = h%t_current + dt
       end do
-      ! P2 D<->H contract (docs/ocean_python_api_plan.md S3): a step only
-      ! CLEARS the lazy-sync flag, never syncs — the next accessor that
-      ! needs a live host view calls rdb_ocean_refresh_host itself.
-      h%host_is_current = .false.
       status = int(OCEAN_STATUS_OK, c_int)
    end function rdb_ocean_step
 
@@ -1800,15 +1801,14 @@ contains
 
    function rdb_ocean_set_wind(c_handle, taux_data, tauy_data, nx_p, ny_p) result(status) &
       bind(c, name="rdb_ocean_set_wind")
-      !! Overwrite the C-grid surface WIND stress (N/m^2) mid-run: `taux_data` is `(nx_p+1, ny_p)`
-      !! (east faces), `tauy_data` is `(nx_p, ny_p+1)` (north faces) over the physical interior;
-      !! ghost faces beyond a wall keep the configured wind. The wind holds until the next call.
-      !! Under moving sea ice the ocean gets `(1 - a) wind + ice drag`, see `blend_wind_with_moving_ice`;
-      !! pass the atmosphere's stress, never a blend. Ice under `scheme = "cice"` keeps the wind of its
-      !! own atmosphere: this call never drives it, and in a cell fully covered by ice the wind given
-      !! here reaches nothing (one warning per handle). Under `[ocean.bulk_flux]` the next step
-      !! overwrites the stress; a `[ocean.dataovr]` stress file overwrites only its own component, and
-      !! the other one holds unless the ice moves. Both leave the ice's wind alone.
+      !! Overwrite the C-grid surface WIND stress (N/m^2) mid-run: `taux_data` is `(nx_p+1, ny_p)` (east faces), `tauy_data`
+      !! is `(nx_p, ny_p+1)` (north faces) over the physical interior; ghost faces beyond a wall keep the configured wind. The
+      !! wind holds until the next call. Under moving sea ice the ocean gets `(1 - a) wind + ice drag`, see
+      !! `blend_wind_with_moving_ice`; pass the atmosphere's stress, never a blend. Ice under `scheme = "cice"` keeps the wind
+      !! of its own atmosphere: this call never drives it, and in a cell fully covered by ice the wind given here reaches
+      !! nothing (one warning per handle). Under `[ocean.bulk_flux]` the next step overwrites the stress; a `[ocean.dataovr]`
+      !! stress file overwrites only its own component, and the other one holds unless the ice moves. Both leave the ice's
+      !! wind alone. With an ice-shelf cavity, faces touching a covered cell get no wind: the values given there are zero.
       type(c_ptr), intent(in), value :: c_handle
       integer(c_int), intent(in), value :: nx_p, ny_p
       real(c_double), intent(in) :: taux_data(nx_p + 1, ny_p)
@@ -1849,7 +1849,8 @@ contains
       end associate
       ! Physical faces only were written: exchange / wrap / fold the ghost faces
       ! and re-derive `stress_mag` (the `u_*` KPP/EPBL read).
-      call ocean_seam_refresh_surface_stress(h%state%surface_stress, h%grid, h%state%bc)
+      call ocean_seam_refresh_surface_stress(h%state%surface_stress, h%grid, h%state%bc, &
+                                             cover_frac=h%state%metrics%cover_frac)
       if (moving_ice) call blend_wind_with_moving_ice(h)
       !$acc update self(h%state%surface_stress%tau_x, h%state%surface_stress%tau_y, h%state%surface_stress%stress_mag)
       status = int(OCEAN_STATUS_OK, c_int)

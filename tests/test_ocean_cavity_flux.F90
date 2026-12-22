@@ -1464,18 +1464,6 @@ contains
                                     "q_heat = 10.0"//new_line('a'), .true.), error)
       if (allocated(error)) return
 
-      ! --- the ONE atmospheric-forcing path the mask does not reach ---
-      ! `ocean_data_forcing_apply` rewrites tau_x/tau_y (and Q_heat) per
-      ! time bracket and is handed no metrics slot, so it would restore
-      ! the unmasked atmosphere under the shelf.  Refused on the GEOMETRY
-      ! group, because that is where the cover comes from.
-      call expect_refused("the file-driven data override, which re-writes tau "// &
-                          "per bracket with no cover", &
-                          melt_nml("enable = true", "isomip", .true., &
-                                   "[ocean.dataovr]"//new_line('a')// &
-                                   "enable = true"//new_line('a'), .true.), error)
-      if (allocated(error)) return
-
       ! --- NOT a gap: the psurf seam composes, it does not clobber ---
       ! `ms%p_top` is assembled as `p_ice_ref + sf%p_surf` by the cavity
       ! (P5.2), so the seam can no longer overwrite the ice load with the

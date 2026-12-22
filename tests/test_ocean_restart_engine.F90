@@ -52,6 +52,8 @@ module test_ocean_restart_engine
    character(len=*), parameter :: ATM_LIST = "rsw_atm.list"
    character(len=*), parameter :: ATM_SW0_FILE = "rsw_atm_sw0.nc"
    character(len=*), parameter :: ATM_SW0_LIST = "rsw_atm_sw0.list"
+   character(len=*), parameter :: CAVF_TAUX = "rsw_cavf_taux.nc", CAVF_LIQ = "rsw_cavf_liq.nc", &
+                                  CAVF_FRZ = "rsw_cavf_frz.nc"
    integer, parameter :: MAXF = 160
    character(len=*), parameter :: NL = new_line("a")
 
@@ -137,6 +139,10 @@ contains
                                test_engine_bit_exact_cavity_mass), &
                   new_unittest("restart_engine_bit_exact_cavity_mass_uniform_open", &
                                test_engine_bit_exact_cavity_mass_uo), &
+                  new_unittest("restart_engine_bit_exact_cavity_files_window_end", &
+                               test_engine_bit_exact_cavity_files_end), &
+                  new_unittest("restart_engine_bit_exact_cavity_files_mid_window", &
+                               test_engine_bit_exact_cavity_files_mid), &
                   new_unittest("restart_engine_bit_exact_cavity_ustar", &
                                test_engine_bit_exact_cavity_ustar), &
                   new_unittest("restart_engine_bit_exact_cavity_ssp_rk2", &
@@ -1178,11 +1184,12 @@ contains
       !! cavity. `ustar` is sigma with 16 thin layers and a large tidal friction velocity
       !! (`u_tide = 0.2`), so the under-ice KPP boundary layer is active. `therm2` is
       !! `dt_therm_ratio = 2`, `ssp` is `ssp_rk2` (else `pred_corr`), `mass` is
-      !! `freshwater = 'mass'`, and `_uo` is `volume_compensation = 'uniform_open_ocean'`.
+      !! `freshwater = 'mass'`, and `_uo` is `volume_compensation = 'uniform_open_ocean'`. `files` adds
+      !! the wind and runoff files of `write_cavity_files`.
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: nml
       character(len=*), parameter :: NL = new_line("a")
-      character(len=:), allocatable :: vc, nzl, cav, vm, td, bt, melt_extra, vk
+      character(len=:), allocatable :: vc, nzl, cav, vm, td, bt, melt_extra, vk, frc
       logical :: zfixed, top_drag
       zfixed = index(label, "zfixed") > 0
       top_drag = zfixed .or. index(label, "tdrag") > 0
@@ -1223,6 +1230,12 @@ contains
                          "enable = true"//NL// &
                          'form = "quadratic"'//NL// &
                          "cd = 2.5e-3"//NL
+      frc = ""
+      if (index(label, "files") > 0) frc = 'freshwater = "virtual"'//NL//"[ocean.dataovr]"//NL// &
+                                           "enable = true"//NL// &
+                                           'tau_x_file = "'//CAVF_TAUX//'"'//NL//'tau_x_var = "field"'//NL// &
+                                           'lrunoff_file = "'//CAVF_LIQ//'"'//NL//'lrunoff_var = "field"'//NL// &
+                                           'frunoff_file = "'//CAVF_FRZ//'"'//NL//'frunoff_var = "field"'//NL
       nml = "[sim]"//NL// &
             'sim_type = "ocean"'//NL// &
             "[time]"//NL// &
@@ -1269,6 +1282,7 @@ contains
             cav// &
             "[ocean.forcing]"//NL// &
             "enable_components = true"//NL// &
+            frc// &
             "[ocean.cavity_melt]"//NL// &
             "enable = true"//NL// &
             'exchange_law = "const_gamma"'//NL// &
@@ -1410,8 +1424,9 @@ contains
          !! the ice variants really reach the ice state).
       logical, intent(in), optional :: skip_stress
          !! `.true.`: leave the `surface_stress_*` snapshot rows out.  The bulk consumer without sea ice
-         !! recomputes the wind stress at the top of every step and nothing carries it, so a freshly
-         !! resumed engine holds zero there until its first step; the cases that set this assert
+         !! recomputes the wind stress at the top of every step and nothing carries it, nor the stress
+         !! of a file, so a freshly resumed engine holds the configured one until its first step; the
+         !! cases that set this assert
          !! the carried state at the resume point and the whole state after the resumed steps.
       integer :: e, i, j, k, nbad_fields, nb
       character(len=:), allocatable :: msg
@@ -1530,7 +1545,7 @@ contains
       if (allocated(error)) return
       call take_snapshot(eb, sb0)
       call compare(error, sa0, sb0, n_ice, trim(label)//" nw="//itoa(n_write)//": at the resume point", &
-                   skip_stress=(index(label, "fw_mass_") == 1))
+                   skip_stress=(index(label, "fw_mass_") == 1 .or. index(label, "files") > 0))
       if (allocated(error) .or. point_only) then
          call engine_exit_data(eb)
          call engine_teardown(eb)
@@ -1946,6 +1961,91 @@ contains
       if (allocated(error)) return
       call run_round_trip(error, "cavity_zfixed_mass_uo_therm2", 5, 4, n_ice)
    end subroutine test_engine_bit_exact_cavity_mass_uo
+
+   subroutine write_cavity_files()
+      !! Zonal wind over the whole box, liquid and frozen runoff in one cell each under the shelf and one
+      !! in open water. All change with every step, so a thermo interval mean needs each of its steps.
+      integer, parameter :: NXC = 26, NYC = 18
+      real(wp) :: tau(NXC + 1, NYC), liq(NXC, NYC), frz(NXC, NYC)
+
+      tau = 0.05_wp
+      liq = 0.0_wp
+      liq(3, 3) = 1.0e-3_wp
+      liq(23, 16) = 1.0e-3_wp
+      frz = 0.0_wp
+      frz(4, 9) = 5.0e-4_wp
+      frz(24, 6) = 5.0e-4_wp
+      call write_ramp_file(CAVF_TAUX, tau)
+      call write_ramp_file(CAVF_LIQ, liq)
+      call write_ramp_file(CAVF_FRZ, frz)
+   end subroutine write_cavity_files
+
+   subroutine write_ramp_file(filename, f)
+      !! `field(x, y, time)`: `f` at t = 0, growing linearly to `5*f` after 12000 s.
+      character(len=*), intent(in) :: filename
+      real(wp), intent(in) :: f(:, :)
+      integer :: ncid, dim_x, dim_y, dim_t, vid_f, vid_t, ierr
+      real(wp) :: buf(size(f, 1), size(f, 2), 2)
+
+      buf(:, :, 1) = f
+      buf(:, :, 2) = 5.0_wp*f
+      call nc_create_file(filename, ncid)
+      call nc_def_dim(ncid, "x", size(f, 1), dim_x)
+      call nc_def_dim(ncid, "y", size(f, 2), dim_y)
+      call nc_def_dim(ncid, "time", 2, dim_t)
+      call nc_def_var_3d(ncid, "field", [dim_x, dim_y, dim_t], vid_f)
+      call rdb_def_var_1d(ncid, "time", dim_t, vid_t)
+      call nc_enddef(ncid)
+      ierr = nf90_put_var(ncid, vid_f, buf)
+      if (ierr /= 0) error stop "test_ocean_restart_engine: write of a forcing file failed"
+      call rdb_put_var_1d(ncid, vid_t, [0.0_wp, 12000.0_wp])
+      call nc_close(ncid)
+   end subroutine write_ramp_file
+
+   subroutine cavity_files_round_trip(error, n_write)
+      !! Files of `write_cavity_files`, melt and top drag at `dt_therm_ratio = 2`; a guard that the
+      !! runoff under the shelf reached the assembled flux.
+      type(error_type), allocatable, intent(out) :: error
+      integer, intent(in) :: n_write
+      type(ocean_engine_t), target :: e
+      type(config_t) :: cfg
+      real(wp) :: t, q_liq, q_frz
+      integer :: n_ice, ng
+      logical :: ok
+
+      call write_cavity_files()
+      call run_round_trip(error, "cavity_zfixed_therm2_files", n_write, 4, n_ice)
+      if (.not. allocated(error)) then
+         call make_engine(e, cfg, case_nml("cavity_zfixed_therm2_files"), ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call advance(e, cfg, t, 2, ok)
+         !$acc update self(e%state%surface_flux%q_fus_rof, e%state%surface_flux%salt_fw)
+         ng = e%grid%nghost
+         q_liq = e%state%surface_flux%salt_fw(ng + 3, ng + 3)*e%state%metrics%cover_frac(ng + 3, ng + 3)
+         q_frz = e%state%surface_flux%q_fus_rof(ng + 4, ng + 9)*e%state%metrics%cover_frac(ng + 4, ng + 9)
+         call engine_exit_data(e)
+         call engine_teardown(e)
+         call check(error, ok .and. q_liq < -1.0e-2_wp .and. q_frz < -100.0_wp, &
+                    "not vacuous: runoff and iceberg melt under the shelf")
+      end if
+      call delete_file(CAVF_TAUX)
+      call delete_file(CAVF_LIQ)
+      call delete_file(CAVF_FRZ)
+   end subroutine cavity_files_round_trip
+
+   subroutine test_engine_bit_exact_cavity_files_end(error)
+      !! Checkpoint at the end of a thermo interval (even N_WRITE).
+      type(error_type), allocatable, intent(out) :: error
+      call cavity_files_round_trip(error, 4)
+   end subroutine test_engine_bit_exact_cavity_files_end
+
+   subroutine test_engine_bit_exact_cavity_files_mid(error)
+      !! Checkpoint in the middle of one (odd): the sums of its first step come from the checkpoint.
+      type(error_type), allocatable, intent(out) :: error
+      call cavity_files_round_trip(error, 5)
+   end subroutine test_engine_bit_exact_cavity_files_mid
 
    subroutine test_engine_bit_exact_cavity_ustar(error)
       !! Melt-only under-ice `u_*` made REAL: sigma, 16 thin layers,

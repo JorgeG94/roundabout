@@ -896,7 +896,8 @@ class Model:
 
         No lasting effect with `[ocean.bulk_flux]` on: the next step
         overwrites it. A wind-stress file overwrites only the component it
-        supplies; the other one holds, unless the sea ice moves."""
+        supplies; the other one holds, unless the sea ice moves. Faces
+        touching an ice shelf get no wind."""
         self._check_alive()
         nx_p, ny_p = self._nx, self._ny
         taux_arr = _ffi.as_double_buffer(tau_x, (nx_p + 1, ny_p))

@@ -158,8 +158,6 @@ FEATURES = {
     "spherical": ("spherical sector", lambda n: _g(n, "ocean_grid_nml", "grid_config", "cartesian") == "spherical"),
     "sw_pen": ("penetrating shortwave", lambda n: float(_g(n, "ocean_thermo_nml", "sw_pen_frac", 0.0)) > 0.0),
     "cooling": ("surface cooling", lambda n: float(_g(n, "ocean_thermo_nml", "q_heat", 0.0)) < 0.0),
-    "dataovr": ("file-backed surface forcing ([ocean.dataovr])",
-                lambda n: bool(_g(n, "ocean_dataovr_nml", "enable", False))),
     "fw_mass": ("real fresh-water mass (freshwater = 'mass')",
                 lambda n: _g(n, "ocean_forcing_nml", "freshwater", "none") == "mass"),
 }
@@ -325,11 +323,6 @@ ROWS = [
     _phys("fw_mass_cavity", ("fw_mass", "cavity"),
           "the ice-shelf cover twin of the fresh-water mass step is untested.",
           r"freshwater='mass' is refused with the ice-shelf cavity"),
-    _phys("cavity_dataovr", ("cavity", "dataovr"),
-          "file-backed surface forcing rewrites tau / Q_heat per time bracket with no ice-cover "
-          "mask, so it is refused alongside a cavity (the matrix's fw_mass value feeds P - E "
-          "through it).",
-          r"mutually exclusive with \[ocean\.dataovr\] enable=true"),
     Row("cavity_needs_fv_mom6", "PHYSICAL", "refused", ("cavity", "pgf_mont"),
         "The ice load enters through the FV pressure-stack top boundary condition "
         "pa(nz+1); Montgomery hard-zeroes M(nz), so it has nowhere to put it.",

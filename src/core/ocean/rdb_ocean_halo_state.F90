@@ -26,7 +26,8 @@ module rdb_ocean_halo_state
                                  ocean_periodic_wrap_face_y_2d
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_stress, ocean_fold_wrap_centre_flat
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
-                                       ocean_surface_stress_set_derived
+                                       ocean_surface_stress_set_derived, &
+                                       ocean_surface_stress_apply_cover
    use rdb_ice_state, only: ocean_sea_ice_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_constants, only: wp
@@ -98,14 +99,14 @@ contains
 
    end subroutine ocean_halo_exchange_ml_state
 
-   subroutine ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident)
+   subroutine ocean_seam_refresh_surface_stress(ss, grid, bc, device_resident, cover_frac)
       !! Make the surface-stress pair valid in every ghost cell, then re-derive `stress_mag` from it.
       !! `tau_x`/`tau_y` are C-grid faces read ONE CELL BEYOND the cell written (`stress_mag`
       !! averages `tau_x(i)`+`tau_x(i+1)`; Fox-Kemper/Bodner corner averages reach `tau_y(i-1,:)`).
       !! At an MPI seam those reads need the neighbour's data: NEVER extrapolate (decomposition-
       !! dependent, invisible to single-rank tests).
       !!
-      !! Order is load-bearing, as in `ocean_dyn_step_split`: exchange, THEN periodic wrap on any
+      !! Order is load-bearing, as in `ocean_dyn_step_split`: mask, exchange, THEN periodic wrap on any
       !! axis the exchange did not own, THEN the north fold (periodic kernels are skipped on a
       !! decomposed axis, else a local wrap overwrites neighbour data; `rdb_ocean_periodic`).
       !! `stress_mag` is recomputed LAST; safe before `enter_data` if `device_resident = .false.`.
@@ -117,6 +118,13 @@ contains
          !! Supplies `periodic_x`/`periodic_y`/`north_fold`.
       logical, intent(in), optional :: device_resident
          !! Forwarded to the halo primitives; `.false.` for host-side configure-time calls.
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! Ice-shelf cover at cell centres, ghosts valid (`metrics%cover_frac`): zeroes the pair on
+         !! every face touching a covered cell, BEFORE the ghosts are filled: the mask leaves the
+         !! array's outermost faces alone, and at a tile seam, a periodic wrap or the fold those
+         !! then arrive masked by their owner. Whoever puts an unmasked wind into `ss` while the
+         !! model runs passes it. Absent or the `(1,1)` placeholder of a run without a cavity: no mask.
+      ! assumed-shape-ok: per-step shim, forwarded to an explicit-shape `_impl`.
 
       integer :: nxt, nyt, nxp, nyp, ng
       logical :: wrap_x, wrap_y
@@ -128,6 +136,9 @@ contains
       nxp = grid%nx_phys
       nyp = grid%ny_phys
       ng = grid%nghost
+
+      ! No-op on a placeholder-sized cover.
+      if (present(cover_frac)) call ocean_surface_stress_apply_cover(ss, cover_frac)
 
       call profiler_start("ocean_comms_stress")
       call oh_count_suppress_on()

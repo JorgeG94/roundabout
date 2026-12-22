@@ -318,9 +318,9 @@ contains
       !! adds in its surface row. Faces outside the owned range take the pure wind; the result is
       !! multiplied by `wet_u`/`wet_v` so closed faces carry no stress.
       !! Under an ice-shelf cavity every face touching a covered cell is then zeroed, with the ocean
-      !! wind's own face rule: `tau_a` is the raw wind (the configure-time snapshot is taken before the
-      !! cavity masks the ocean's copy; the bulk forcing refills it unmasked), so this blend would
-      !! otherwise blow on the shelf again every ice step. The top drag owns those faces.
+      !! wind's own face rule: the configure-time `tau_a` is taken before the cavity masks the ocean's
+      !! copy, so this blend would otherwise blow on the shelf again every ice step (the wind of the
+      !! bulk forcing arrives masked). The top drag owns those faces.
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_surface_stress_t), intent(inout) :: stress
       type(ocean_sea_ice_t), intent(inout) :: ice

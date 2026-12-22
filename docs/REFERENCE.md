@@ -624,7 +624,8 @@ per-path test names, and which closure is active in which regime — lives in
   `q_heat`/`q_salt`, shortwave penetration and surface restoring are
   all multiplied by `1 − cover_frac`, while the cavity's own
   `heat_cavity`/`salt_cavity` are not. The wind pair is masked at its
-  SOURCE once at configure (so the implicit vdiff stress fold, the
+  SOURCE, at configure and again after every file, bulk-formula or C API
+  update (so the implicit vdiff stress fold, the
   top-drag path and the MLE front sampler — all of which read `tau`
   raw — are covered too) with `stress_mag` refreshed in the same call
   ⇒ KPP/EPBL `u*` is exactly zero under cover. The FACE rule is the
@@ -634,8 +635,24 @@ per-path test names, and which closure is active in which regime — lives in
   are masked in `ocean_surface_flux_assemble` — not at apply time — so
   that the `Q_heat`/`Q_salt` the boundary-layer schemes read for `B_0`
   are the masked values. Cover is binary (no partial calving-front
-  cells) and `[ocean.dataovr]` file forcing is refused alongside a
-  cavity (it rewrites `tau`/`Q_heat` per bracket with no cover).
+  cells).
+- **Runoff under an ice shelf** (`[ocean.forcing] runoff_under_shelf`,
+  default `"conserve"`; no effect without a cavity) — `lrunoff` and
+  `frunoff` on a covered cell are not masked: `salt_fw = −S·(lrunoff +
+  frunoff)` there, with `S` the salinity of the first live layer under
+  the ice. This is a virtual salt flux: the runoff adds no volume, also
+  when the melt does (`[ocean.cavity_melt] freshwater = "mass"`). It
+  enters at the temperature of its layer; no heat content of its own is
+  read or booked. `"conserve"` also applies the cooling from melting the
+  frozen part, `q_fus_rof = −L_f·frunoff`, so heat and salt close.
+  `"mom6"` leaves that term out on covered cells: MOM6 passes the runoff
+  through its ice shelf but scales the latent heat, which holds
+  `−L_f·frunoff`, by the open fraction. The console heat budget closes
+  in this mode too: the dropped heat is never booked. Ice-shelf basal
+  melt that a runoff product already contains (Antarctic freshwater
+  files often do) must be taken out of the file when
+  `[ocean.cavity_melt]` is on, or it is counted twice; with it off,
+  leave it in: the file is then its only source.
 - **Ice-shelf top drag** (`[ocean.tdrag]`, default off ⇒
   bit-identical) — a quadratic (ISOMIP+ `C_d = 2.5e-3`) or linear
   (`form="linear"`, rate `r`) momentum sink at `k = nz` on ice-covered
@@ -1196,7 +1213,7 @@ full knob list with defaults is in
 
 | Key | Meaning |
 |---|---|
-| `enable` | Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"` (not under `ts_convention="cons_abs"`, where the melt always uses its own ISOMIP+ set) and `[ocean.forcing] enable_components`; composes with `[ocean.ice]`, for which the shelf is land (one interface thermodynamics per column). Wind stress, `[ocean.restore]` restoring, `sw_pen_frac > 0` and a non-zero `q_heat`/`q_salt` were refused until the ice-cover mask shipped and are now ACCEPTED and masked; `[ocean.psurf] enable` composes (the cavity assembles `p_top = p_ice_ref + sf%p_surf`). The remaining refusal lives on the geometry group: `[ocean.dataovr]` file forcing rewrites `tau`/`Q_heat` per time bracket with no cover. Every one is a fail-loud configure error naming the knob and the follow-up. |
+| `enable` | Master switch. Requires `[ocean.cavity_dyn] enable`, `[ocean.eos] tfreeze_set="isomip"` (not under `ts_convention="cons_abs"`, where the melt always uses its own ISOMIP+ set) and `[ocean.forcing] enable_components`; composes with `[ocean.ice]`, for which the shelf is land (one interface thermodynamics per column). Wind stress, `[ocean.restore]` restoring, `sw_pen_frac > 0` and a non-zero `q_heat`/`q_salt` were refused until the ice-cover mask shipped and are now ACCEPTED and masked; `[ocean.psurf] enable` composes (the cavity assembles `p_top = p_ice_ref + sf%p_surf`). `[ocean.dataovr]` file forcing is accepted and masked too. Every refusal is a fail-loud configure error naming the knob and the follow-up. |
 | `exchange_law` | `const_gamma` (default, `γ = Γ·u*`, ISOMIP+) / `hj99` (needs a non-zero Coriolis under the cover) / `yung25`. The six reserved names parse and are refused by name (`CAVITY_MELT_NOT_IMPLEMENTED`). |
 | `gamma_t`, `gamma_s` | Dimensionless transfer coefficients. `gamma_s < 0` (default) resolves to the ISOMIP+ `gamma_t/35`; `gamma_s = 0` is refused (the three-equation form divides by it). `gamma_t = 2.2e-2` is the ISOMIP+ STARTING GUESS — re-derive it per vertical coordinate. |
 | `cdrag_top`, `u_tide`, `ustar_min` | The melt friction velocity `u* = max(√(C_d(u²+v²+u_tide²)), u*_min)`. The tidal term belongs to the melt `u*` ONLY (ISOMIP+ p. 2486); `cdrag_top` drives no momentum drag in this release. |

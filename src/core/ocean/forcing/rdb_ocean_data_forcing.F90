@@ -7,7 +7,6 @@ module rdb_ocean_data_forcing
     !! `ocean_data_forcing_configure` runs once at configure, BEFORE `ocean_state_enter_data` (it
     !! opens files and allocates the reader's bracket buffers); `ocean_data_forcing_apply` runs each
     !! outer step after `ocean_data_input_update_all`.
-    !!
     !! Ghosts are EXCHANGED, never extrapolated (the reader fills physical cells only). The stress
     !! halo comes from `ocean_seam_refresh_surface_stress`; the ASSEMBLED `Q_heat`/`Q_salt` seam
     !! ghosts that the boundary-layer schemes read are exchanged after the write.
@@ -15,8 +14,11 @@ module rdb_ocean_data_forcing
     !! Runoff (`lrunoff`, `frunoff`, kg m-2 s-1): files must be on the model grid with values on WET
     !! cells only (`tools/om_runoff_to_model.f90`); routed to `fw_net` or virtual salt per
     !! `freshwater` (`"none"` refuses). `frunoff` also writes `q_fus_rof = -L_f*frunoff`. Non-zero
-    !! on land is FATAL (`check_runoff_on_land`).
+    !! on land is FATAL (`check_runoff_on_land`); an ice-shelf column grounded into land counts as
+    !! land.
     !!
+    !! Under an ice shelf (`cover_frac`) the stress and direct `Q_heat`/`Q_salt` are masked here
+    !! after every update, the components by the assembler, which lets the runoff through.
     !! `register_tag` wraps `ocean_data_input_register_2d` so a Python/C driver can register its own
     !! fields; `ocean_data_forcing_configure` stays a pure translation of config.
     !!
@@ -38,7 +40,7 @@ module rdb_ocean_data_forcing
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress, &
                                    ocean_halo_exchange_centre_field
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, ocean_surface_flux_apply_cover_const
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_error_ring, only: fail
    use pic_logger, only: logger => global_logger
@@ -343,7 +345,7 @@ contains
    ! Per-step apply (immediately after ocean_data_input_update_all)
    ! ======================================================================
 
-   subroutine ocean_data_forcing_apply(this, reader, grid, ss, sf, bc, t, wet_mask)
+   subroutine ocean_data_forcing_apply(this, reader, grid, ss, sf, bc, t, wet_mask, cover_frac, ierr)
        !! Blend every active tag's current bracket into its slot. `t` must be the same model time
        !! `ocean_data_input_update_all` was just called with; the reader aborts otherwise.
        !!
@@ -365,9 +367,16 @@ contains
       real(wp), intent(in), optional :: wet_mask(grid%nx_total, grid%ny_total)
          !! `multilayer_state_t%wet_mask`.  Present, with a runoff tag registered, it
          !! arms the land-cell check (see below); the engine always passes it.
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! `metrics%cover_frac`: ice-shelf cover, ghosts valid.  Absent or the `(1,1)`
+         !! placeholder of a run without a cavity: nothing is masked.
+      ! assumed-shape-ok: per-step shim, forwarded to explicit-shape kernels.
+      integer, intent(out), optional :: ierr
+         !! `OCEAN_STATUS_ERR_SETUP` for runoff on land, on every rank; absent: `error stop`.
 
       integer :: nx, ny, n_rl, n_rf
 
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. this%active) return
 
       nx = grid%nx_total
@@ -384,7 +393,7 @@ contains
          ! Mandatory, both halves: the ghosts because neighbour-reading
          ! kernels consume them, and `stress_mag` because KPP/EPBL would
          ! otherwise keep mixing on the configure-time wind.
-         call ocean_seam_refresh_surface_stress(ss, grid, bc)
+         call ocean_seam_refresh_surface_stress(ss, grid, bc, cover_frac=cover_frac)
       end if
 
       ! --- SSS-restoring target: the deposit kernel runs over the full
@@ -414,6 +423,10 @@ contains
             call ocean_halo_exchange_centre_field(sf%Q_salt, grid, bc)
          end if
       end if
+      ! The direct writes above bypass the assembler and its cover mask (no-op with components on).
+      if (present(cover_frac) .and. (this%id_heat > 0 .or. this%id_salt > 0)) then
+         call ocean_surface_flux_apply_cover_const(sf, cover_frac)
+      end if
       if (this%id_evap > 0) then
          call ocean_data_input_update_2d(reader, this%id_evap, t, nx, ny, sf%evap)
       end if
@@ -436,7 +449,8 @@ contains
       ! River mixing (`[ocean.epbl] rivermix_depth > 0`) reads the total runoff in the ghost
       ! columns (EPBL `kv` is averaged onto faces from both neighbouring centres), but
       ! `lrunoff`/`frunoff` live on physical cells only: assemble the sum once and EXCHANGE it
-      ! like `Q_heat` above.  Off, nothing runs (bit-identical).
+      ! like `Q_heat` above.  Off, nothing runs (bit-identical).  No ice-shelf mask: the water
+      ! enters under the shelf too, and MOM6's shelf leaves its river-mixing runoff alone.
       if (sf%river_runoff_on) then
          call runoff_sum_impl(nx, ny, sf%lrunoff, sf%frunoff, sf%runoff)
          call ocean_halo_exchange_centre_field(sf%runoff, grid, bc)
@@ -451,27 +465,36 @@ contains
          if (this%id_lrunoff > 0) n_rl = reader%fields(this%id_lrunoff)%nreads
          if (this%id_frunoff > 0) n_rf = reader%fields(this%id_frunoff)%nreads
          if (n_rl /= this%land_checked_l .or. n_rf /= this%land_checked_f) then
-            call check_runoff_on_land(this, grid, sf, wet_mask)
+            call check_runoff_on_land(this, grid, sf, wet_mask, cover_frac=cover_frac, ierr=ierr)
+            if (present(ierr)) then
+               if (ierr /= OCEAN_STATUS_OK) return
+            end if
             this%land_checked_l = n_rl
             this%land_checked_f = n_rf
          end if
       end if
    end subroutine ocean_data_forcing_apply
 
-   subroutine check_runoff_on_land(this, grid, sf, wet_mask)
+   subroutine check_runoff_on_land(this, grid, sf, wet_mask, cover_frac, ierr)
        !! Fatal, rank-uniform check, run at the first read and whenever a new record has been read:
        !! a runoff value on a LAND cell would vanish silently (`fw_net` is wet-masked, so the mass
        !! never enters the ocean and the global mass budget still "closes"). The offline tool
        !! `tools/om_runoff_to_model.f90` moves such values to the nearest wet coastal cell; a file
        !! that skipped it is a setup error. Counts over OWNED cells and sums once (int64), so every
-       !! rank takes the same branch.
+       !! rank takes the same branch. The message says how many of them the ice shelf grounds.
       type(ocean_data_forcing_t), intent(in) :: this
       type(hgrid_t), intent(in) :: grid
       type(ocean_surface_flux_t), intent(in) :: sf
       real(wp), intent(in) :: wet_mask(grid%nx_total, grid%ny_total)
+      real(wp), intent(in), optional :: cover_frac(:, :)
+         !! Ice-shelf cover; absent or the `(1,1)` placeholder: no shelf.
+      ! assumed-shape-ok: forwarded to an explicit-shape kernel.
+      integer, intent(out), optional :: ierr
+      character(len=:), allocatable :: shelf
       integer :: n_loc, n_f
-      integer(int64) :: n_glob
+      integer(int64) :: n_glob, n_shelf
 
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
       n_loc = 0
       if (this%id_lrunoff > 0) then
          call runoff_land_count_impl(grid%nx_total, grid%ny_total, grid%nghost, wet_mask, &
@@ -484,13 +507,34 @@ contains
       end if
       call grid_allreduce_sum_i8(grid, int(n_loc, int64), n_glob)
       if (runoff_on_land_is_fatal(n_glob)) then
+         n_loc = 0
+         if (present(cover_frac)) then
+            if (size(cover_frac, 1) == grid%nx_total .and. size(cover_frac, 2) == grid%ny_total) then
+               if (this%id_lrunoff > 0) then
+                  call runoff_grounded_count_impl(grid%nx_total, grid%ny_total, grid%nghost, wet_mask, &
+                                                  cover_frac, sf%lrunoff, n_loc)
+               end if
+               if (this%id_frunoff > 0) then
+                  call runoff_grounded_count_impl(grid%nx_total, grid%ny_total, grid%nghost, wet_mask, &
+                                                  cover_frac, sf%frunoff, n_f)
+                  n_loc = n_loc + n_f
+               end if
+            end if
+         end if
+         call grid_allreduce_sum_i8(grid, int(n_loc, int64), n_shelf)
+         shelf = ""
+         if (n_shelf > 0_int64) then
+            shelf = "  "//to_string(int(n_shelf))//" of them are in columns the ice shelf grounds "// &
+                    "(less water than [ocean.cavity_dyn] h_min_cavity).  The tool does not know "// &
+                    "the shelf: give it a topography with depth 0 in those columns."
+         end if
          call logger%error("ocean_dataovr: "//to_string(int(n_glob))// &
                            " land cell(s) carry a non-zero (or non-finite) lrunoff/frunoff")
          call fail("[ocean.dataovr] lrunoff/frunoff: "//to_string(int(n_glob))// &
                    " land cell(s) carry runoff.  That mass would vanish silently (the "// &
                    "assembled fresh-water flux is wet-masked).  Move it to the nearest wet "// &
-                   "coastal cell offline with tools/om_runoff_to_model.f90.", &
-                   code=OCEAN_STATUS_ERR_SETUP)
+                   "coastal cell offline with tools/om_runoff_to_model.f90."//shelf, &
+                   ierr, OCEAN_STATUS_ERR_SETUP)
       end if
    end subroutine check_runoff_on_land
 
@@ -521,6 +565,26 @@ contains
       end do
       n_land = c
    end subroutine runoff_land_count_impl
+
+   pure subroutine runoff_grounded_count_impl(nx, ny, nghost, wet_mask, cover_frac, runoff, n_grounded)
+      !! `runoff_land_count_impl` for the land cells under the ice shelf alone.
+      integer, intent(in) :: nx, ny, nghost
+      real(wp), intent(in) :: wet_mask(nx, ny), cover_frac(nx, ny), runoff(nx, ny)
+      integer, intent(out) :: n_grounded
+      integer :: i, j, c
+
+      c = 0
+      do concurrent(j=nghost + 1:ny - nghost, i=nghost + 1:nx - nghost) reduce(+:c)
+         if (wet_mask(i, j) <= 0.5_wp .and. cover_frac(i, j) > 0.5_wp) then
+            if (.not. ieee_is_finite(runoff(i, j))) then
+               c = c + 1
+            else if (runoff(i, j) /= 0.0_wp) then
+               c = c + 1
+            end if
+         end if
+      end do
+      n_grounded = c
+   end subroutine runoff_grounded_count_impl
 
    pure subroutine runoff_sum_impl(nx, ny, lrunoff, frunoff, runoff)
       !! `runoff = lrunoff + frunoff` (kg m-2 s-1) over the whole array; the seam ghosts are

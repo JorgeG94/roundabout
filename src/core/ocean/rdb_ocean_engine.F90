@@ -58,6 +58,7 @@ module rdb_ocean_engine
                                      ocean_surface_flux_clear_accum, &
                                      ocean_surface_flux_fw_virtual_step, parse_surface_freshwater, &
                                      SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
+                                     parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_p_surf, only: p_surf_balance_ic_impl
@@ -496,6 +497,14 @@ contains
          ! no case are refused, keyed on the rank count and on rank-uniform config, so every rank
          ! fails together.
          if (cfg%ocean%cavity_dyn%enable) then
+            if (cfg%ocean%dataovr%enable) then
+               call fail("[ocean.cavity_dyn] enable with [ocean.dataovr] enable "// &
+                         "is unproven on a decomposed domain ("//to_string(csize)// &
+                         " ranks requested): the pair has no multi-rank bit-identity "// &
+                         "case.  Run on 1 rank.", &
+                         ierr, OCEAN_STATUS_ERR_SETUP)
+               return
+            end if
             if (cavity_edge_is_unproven(cfg%ocean%bc%west) .or. &
                 cavity_edge_is_unproven(cfg%ocean%bc%east) .or. &
                 cavity_edge_is_unproven(cfg%ocean%bc%south) .or. &
@@ -713,6 +722,14 @@ contains
       case default
          continue
       end select
+      if (parse_runoff_under_shelf(cfg%ocean%forcing%runoff_under_shelf) == ROF_SHELF_INVALID) then
+         call fail("[ocean.forcing] runoff_under_shelf = '"// &
+                   trim(adjustl(cfg%ocean%forcing%runoff_under_shelf))// &
+                   "' is not implemented (shipped: conserve, mom6)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+      call engine%state%surface_flux%set_runoff_under_shelf( &
+         parse_runoff_under_shelf(cfg%ocean%forcing%runoff_under_shelf))
       call engine%state%surface_flux%set_components(engine%grid, &
                                                     cfg%ocean%forcing%enable_components)
       ! `dt_therm_ratio > 1`: the thermodynamic step spends its surface flux over N*dt, so the
@@ -2096,6 +2113,8 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: t
       integer, intent(out), optional :: ierr
+         !! `OCEAN_STATUS_ERR_SETUP` for file runoff on land, returned before the ocean is stepped;
+         !! absent: `error stop`.
 
       logical :: delivered
 
@@ -2106,7 +2125,11 @@ contains
       call ocean_data_forcing_apply(engine%state%data_forcing, engine%state%data_input, &
                                     engine%grid, engine%state%surface_stress, &
                                     engine%state%surface_flux, engine%state%bc, t, &
-                                    wet_mask=engine%state%multilayer%wet_mask)
+                                    wet_mask=engine%state%multilayer%wet_mask, &
+                                    cover_frac=engine%state%metrics%cover_frac, ierr=ierr)
+      if (present(ierr)) then
+         if (ierr /= OCEAN_STATUS_OK) return
+      end if
       ! JRA55-do-style prescribed atmospheric state (OM3 C2c-2a): a no-op
       ! when `[ocean.atm_forcing] enable = false` (the default).
       ! Order vs `ocean_data_forcing_apply` above does not matter -- both
@@ -2676,7 +2699,8 @@ contains
          call ocean_surface_flux_fw_virtual_step(engine%grid, engine%state%surface_flux, &
                                                  engine%state%multilayer, &
                                                  active=engine%state%dyn%enable_thermodynamics &
-                                                 .and. engine%state%dyn%is_thermo_step())
+                                                 .and. engine%state%dyn%is_thermo_step(), &
+                                                 cover_frac=engine%state%metrics%cover_frac)
       end if
 
       ! Ice-shelf cover: the assembler is where the atmospheric bands and
@@ -2684,6 +2708,7 @@ contains
       ! it is where `1 - cover_frac` is applied — and applying it there
       ! (rather than at apply time) is also what makes the `Q_heat` /
       ! `Q_salt` that KPP and EPBL read for `B_0` the MASKED values.
+      ! Runoff is let through to the water under the shelf (`runoff_under_shelf`).
       ! Cavity off ⇒ the original call, byte-identical.
       if (engine%state%metrics%use_cavity) then
          call ocean_surface_flux_assemble(engine%grid, engine%state%surface_flux, &

@@ -374,6 +374,12 @@ module rdb_config
          !! `freshwater = "mass"` only: the largest fraction of a live layer's
          !! thickness one evaporative withdrawal may take (MOM6 `EVAP_CFL_LIMIT`);
          !! the unmet remainder is passed down the column.  Range (0, 1].
+      character(len=16) :: runoff_under_shelf = "conserve"
+         !! What `lrunoff`/`frunoff` do on a cell covered by an ice shelf (`[ocean.cavity_dyn]`;
+         !! no effect without one). In both modes the water enters the first live layer under the
+         !! ice in full, at that layer's temperature. `"conserve"` (default): with the cooling from
+         !! melting `frunoff`. `"mom6"`: that cooling is dropped on covered cells, as in MOM6, where
+         !! `add_shelf_flux` scales the latent heat by the open fraction but not the runoff.
    end type ocean_forcing_config_t
 
    type :: ocean_ice_config_t

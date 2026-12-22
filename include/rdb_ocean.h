@@ -108,7 +108,9 @@ typedef void *rdb_ocean_handle;
 int rdb_ocean_create_from_string(const char *config_text, int config_len,
                                     rdb_ocean_handle *handle_out);
 
-/* Advance n_steps fixed-dt outer steps. n_steps <= 0 is a successful no-op. */
+/* Advance n_steps fixed-dt outer steps. n_steps <= 0 is a successful no-op.
+ * On an error the steps completed before it stay done, in the fields, the
+ * time and the step count. */
 int rdb_ocean_step(rdb_ocean_handle handle, int n_steps);
 
 /* Idempotent: NULL, an already-destroyed handle, or garbage is a no-op
@@ -449,7 +451,9 @@ int rdb_ocean_set_bathymetry(rdb_ocean_handle handle,
  * here reaches nothing (logged as a warning, once per handle).
  * No lasting effect with [ocean.bulk_flux] on: the next step overwrites
  * it. A wind-stress file overwrites only the component it supplies; the
- * other one holds, unless the sea ice moves. */
+ * other one holds, unless the sea ice moves. With an ice-shelf cavity,
+ * faces touching a covered cell get no wind: the values given there are
+ * replaced by zero. */
 int rdb_ocean_set_wind(rdb_ocean_handle handle, const double *taux_data,
                           const double *tauy_data, int nx_p, int ny_p);
 /* Set the EXTERNAL net surface heat flux (nx_p, ny_p): W/m^2 of cell area,

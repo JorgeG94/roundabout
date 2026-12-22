@@ -80,6 +80,26 @@ module test_ocean_api_p2
          integer(c_int) :: status
       end function rdb_ocean_set_wind
 
+      function rdb_ocean_get_tau_x_ptr(c_handle, ptr, nx, ny, gen) &
+         result(status) bind(c, name="rdb_ocean_get_tau_x_ptr")
+         import :: c_int, c_ptr
+         implicit none
+         type(c_ptr), intent(in), value :: c_handle
+         type(c_ptr), intent(out) :: ptr
+         integer(c_int), intent(out) :: nx, ny, gen
+         integer(c_int) :: status
+      end function rdb_ocean_get_tau_x_ptr
+
+      function rdb_ocean_get_tau_y_ptr(c_handle, ptr, nx, ny, gen) &
+         result(status) bind(c, name="rdb_ocean_get_tau_y_ptr")
+         import :: c_int, c_ptr
+         implicit none
+         type(c_ptr), intent(in), value :: c_handle
+         type(c_ptr), intent(out) :: ptr
+         integer(c_int), intent(out) :: nx, ny, gen
+         integer(c_int) :: status
+      end function rdb_ocean_get_tau_y_ptr
+
       function rdb_ocean_set_bathymetry(c_handle, b_data, nx_p, ny_p) &
          result(status) bind(c, name="rdb_ocean_set_bathymetry")
          import :: c_double, c_int, c_ptr
@@ -104,7 +124,8 @@ contains
       testsuite = [ &
                   new_unittest("ocean_setter_no_clobber", test_setter_no_clobber), &
                   new_unittest("ocean_host_ptr_stable_across_step", &
-                               test_host_ptr_stable_across_step) &
+                               test_host_ptr_stable_across_step), &
+                  new_unittest("ocean_set_wind_off_shelf", test_set_wind_off_shelf) &
                   ]
    end subroutine collect_ocean_api_p2_tests
 
@@ -286,5 +307,76 @@ contains
       if (allocated(error)) return
       call check(error, status == OK, "cleanup destroy")
    end subroutine test_host_ptr_stable_across_step
+
+   subroutine test_set_wind_off_shelf(error)
+      !! `rdb_ocean_set_wind` on a model with an ice-shelf cavity: the wind reaches open water and is exactly
+      !! zero on every face touching the shelf, after the call and after steps. The shelf covers the western
+      !! four of eight columns, over the whole width of the box.
+      type(error_type), allocatable, intent(out) :: error
+      integer, parameter :: ICOV = 4
+      character(len=1), parameter :: NL = new_line("a")
+      type(c_ptr) :: handle
+      character(len=:), allocatable :: nml
+      integer(c_int) :: status
+      integer :: n
+      real(c_double) :: taux(ONX + 1, ONY), tauy(ONX, ONY + 1)
+
+      nml = ocean_nml()// &
+            "[ocean.pgf]"//NL//'form = "fv_mom6"'//NL//"p_top_in_bc = true"//NL// &
+            "[vcoord]"//NL//'vcoord_type = "sigma"'//NL// &
+            "[ocean.cavity_dyn]"//NL//"enable = true"//NL//'draft_config = "linear"'//NL// &
+            "draft_depth = 50.0"//NL//"draft_slope = 0.0"//NL//"draft_x0 = 0.0"//NL// &
+            "draft_x1 = 8000.0"//NL//"h_min_cavity = 20.0"//NL
+      taux = 0.15_c_double
+      tauy = -0.05_c_double
+      handle = c_null_ptr
+      status = rdb_ocean_create_from_string(nml, len(nml, kind=c_int), handle)
+      checks: block
+         call check(error, status == OK, "create succeeds")
+         if (allocated(error)) exit checks
+         do n = 1, 2
+            status = rdb_ocean_set_wind(handle, taux, tauy, int(ONX, c_int), int(ONY, c_int))
+            call check(error, status == OK, "set_wind succeeds")
+            if (allocated(error)) exit checks
+            call check_faces("after set_wind")
+            if (allocated(error)) exit checks
+            status = rdb_ocean_step(handle, 2_c_int)
+            call check(error, status == OK, "steps succeed")
+            if (allocated(error)) exit checks
+            status = rdb_ocean_refresh_host(handle)
+            call check(error, status == OK, "refresh_host succeeds")
+            if (allocated(error)) exit checks
+            call check_faces("after the steps")
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+      status = rdb_ocean_destroy(handle)
+      if (allocated(error)) return
+      call check(error, status == OK, "cleanup destroy")
+
+   contains
+
+      subroutine check_faces(when)
+         character(len=*), intent(in) :: when
+         type(c_ptr) :: px, py
+         real(wp), pointer :: tx(:, :), ty(:, :)
+         integer(c_int) :: nx1, ny1, nx2, ny2, gen
+         integer :: ng
+
+         status = rdb_ocean_get_tau_x_ptr(handle, px, nx1, ny1, gen)
+         if (status == OK) status = rdb_ocean_get_tau_y_ptr(handle, py, nx2, ny2, gen)
+         call check(error, status == OK, when//": the stress getters succeed")
+         if (allocated(error)) return
+         call c_f_pointer(px, tx, [int(nx1), int(ny1)])
+         call c_f_pointer(py, ty, [int(nx2), int(ny2)])
+         ng = (int(nx2) - ONX)/2
+         ! x-faces 1..ICOV+1 and y-faces of columns 1..ICOV touch a covered cell
+         call check(error, maxval(abs(tx(ng + 1:ng + ICOV + 1, ng + 1:ng + ONY))) == 0.0_wp .and. &
+                    maxval(abs(ty(ng + 1:ng + ICOV, ng + 1:ng + ONY + 1))) == 0.0_wp, when//": no wind on the shelf")
+         if (allocated(error)) return
+         call check(error, minval(tx(ng + ICOV + 2:ng + ONX, ng + 1:ng + ONY)) > 0.1_wp .and. &
+                    maxval(ty(ng + ICOV + 1:ng + ONX, ng + 2:ng + ONY)) < -0.04_wp, when//": open water has it")
+      end subroutine check_faces
+   end subroutine test_set_wind_off_shelf
 
 end module test_ocean_api_p2

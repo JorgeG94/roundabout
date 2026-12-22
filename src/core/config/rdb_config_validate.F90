@@ -58,7 +58,8 @@ contains
                                        pseudo_salt_conflicts_ice, &
                                        pseudo_salt_needs_thermo_warning
       use rdb_ocean_surface_flux, only: sw_source_is_implemented, parse_surface_freshwater, &
-                                        SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID
+                                        SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID, &
+                                        parse_runoff_under_shelf, ROF_SHELF_MOM6, ROF_SHELF_INVALID
       use rdb_ocean_vmix, only: kpp_sw_method_is_implemented, &
                                 parse_vmix_interior_closure, VMIX_INTERIOR_NONE, &
                                 bkgnd_henyey_conflicts_profile
@@ -2162,27 +2163,6 @@ contains
                has_error = .true.
             end if
          end if
-         ! --- the one atmospheric-forcing path the cover mask does NOT reach --- Static forcing is
-         ! masked: the wind pair and scalar q_heat/q_salt at configure, the component bands every
-         ! thermo step. The FILE-DRIVEN override is the exception: `ocean_data_forcing_apply`
-         ! rewrites `tau_x`/`tau_y` (and `Q_heat` with `heat_to_component=.false.`) per time bracket
-         ! with no access to `metrics%cover_frac`. Re-masking per bracket needs the metrics slot
-         ! threaded through the reader, a separate change. Refused rather than half-wired: an
-         ! unmasked wind restored on the first bracket read looks plausible and is wrong.
-         if (cfg%ocean%dataovr%enable) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.dataovr] enable=true  The "// &
-                              "ice-cover mask on the atmospheric forcing is applied "// &
-                              "to the wind pair at configure and to the surface-flux "// &
-                              "components in the assembler; the data-override reader "// &
-                              "rewrites tau_x/tau_y (and Q_heat, unless "// &
-                              "heat_to_component=true) per time bracket without "// &
-                              "the cover, which would restore the unmasked "// &
-                              "atmosphere under the shelf.  Follow-up: thread "// &
-                              "cover_frac through ocean_data_forcing_apply and the "// &
-                              "ocean_seam_refresh_surface_stress seam.")
-            has_error = .true.
-         end if
          ! --- pressure-gradient envelope ---
          if (trim(adjustl(cfg%ocean%pgf%form)) /= "fv_mom6") then
             call logger%error("[ocean.cavity_dyn] enable=true requires "// &
@@ -3956,6 +3936,23 @@ contains
                            trim(adjustl(cfg%ocean%forcing%freshwater))// &
                            "' is not recognised (shipped: none, virtual, mass)")
          has_error = .true.
+      end select
+
+      ! ---- [ocean.forcing] runoff_under_shelf ----
+      select case (parse_runoff_under_shelf(cfg%ocean%forcing%runoff_under_shelf))
+      case (ROF_SHELF_INVALID)
+         call logger%error("[ocean.forcing] runoff_under_shelf = '"// &
+                           trim(adjustl(cfg%ocean%forcing%runoff_under_shelf))// &
+                           "' is not recognised (shipped: conserve, mom6)")
+         has_error = .true.
+      case (ROF_SHELF_MOM6)
+         if (.not. (cfg%ocean%cavity_dyn%enable .and. cfg%ocean%dataovr%enable .and. &
+                    len_trim(cfg%ocean%dataovr%frunoff%file) > 0)) then
+            call logger%warning("[ocean.forcing] runoff_under_shelf='mom6' has no effect: it "// &
+                                "needs [ocean.cavity_dyn] and an [ocean.dataovr] frunoff_file")
+         end if
+      case default
+         continue
       end select
 
       ! ---- [ocean.dataovr] (file-backed surface forcing) ----

@@ -346,6 +346,7 @@ program rdb_tests
    use test_ocean_surface_flux_interval_mean, only: ocean_surface_flux_interval_mean_collect => &
                                                     collect_ocean_surface_flux_interval_mean_tests
    use test_ocean_runoff, only: ocean_runoff_collect => collect_ocean_runoff_tests
+   use test_ocean_cavity_file_forcing, only: ocean_cavity_file_forcing_collect => collect_ocean_cavity_file_forcing_tests
    use test_ocean_pgf_gprime, only: ocean_pgf_gprime_collect => collect_ocean_pgf_gprime_tests
    use test_ocean_pgf_gfs_scale, only: ocean_pgf_gfs_scale_collect => collect_ocean_pgf_gfs_scale_tests
    use test_ocean_vdiff_implicit_stress_drag, only: ocean_vdiff_implicit_stress_drag_collect => &
@@ -744,6 +745,7 @@ program rdb_tests
                 new_testsuite("ocean_surface_fw_mass", ocean_surface_fw_mass_collect), &
                 new_testsuite("ocean_surface_flux_interval_mean", ocean_surface_flux_interval_mean_collect), &
                 new_testsuite("ocean_runoff", ocean_runoff_collect), &
+                new_testsuite("ocean_cavity_file_forcing", ocean_cavity_file_forcing_collect), &
                 new_testsuite("ocean_pgf_gprime", ocean_pgf_gprime_collect), &
                 new_testsuite("ocean_pgf_gfs_scale", ocean_pgf_gfs_scale_collect), &
                 new_testsuite("ocean_vdiff_implicit_stress_drag", ocean_vdiff_implicit_stress_drag_collect), &

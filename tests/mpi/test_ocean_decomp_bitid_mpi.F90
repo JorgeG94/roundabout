@@ -7000,7 +7000,7 @@ contains
                                      'ice_conduction = "insulating"'//new_line("a")// &
                                      "s_ice = 0.0"//new_line("a")// &
                                      "far_field_depth = 10.0"//new_line("a")
-      character(len=2400), parameter :: KNOBS(5) = [character(len=2400) :: &
+      character(len=2400), parameter :: KNOBS(6) = [character(len=2400) :: &
                                                     ! cavity covering every wet column + uniform_open_ocean (global open area 0)
                                                     CAV//CAV_DYN// &
                                                     CAV_MELT//'freshwater = "mass"'//new_line("a")// &
@@ -7030,16 +7030,23 @@ contains
                                                     "dynamics = true"//new_line("a")// &
                                                     "transport = true"//new_line("a")// &
                                                     "[ocean.ice_thermo]"//new_line("a")// &
-                                                    "update_ocn_f = true"//new_line("a")]
+                                                    "update_ocn_f = true"//new_line("a"), &
+                                                    ! cavity + file forcing (a file every rank finds: rank 0 wrote it)
+                                                    CAV//CAV_DYN// &
+                                                    "[ocean.dataovr]"//new_line("a")// &
+                                                    "enable = true"//new_line("a")// &
+                                                    'heat_file = "'//RUNOFF_BASIN//'"'//new_line("a")// &
+                                                    'heat_var = "lrunoff"'//new_line("a")]
       ! One distinctive substring of the message each entry must produce, so a
       ! fence that is deleted while a LATER, more generic refusal still fires
       ! (the validate envelope) cannot pass unnoticed.
-      character(len=64), parameter :: WHY(5) = [character(len=64) :: &
+      character(len=64), parameter :: WHY(6) = [character(len=64) :: &
                                                 "global open area is 0", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
                                                 "nested / inflow / discharge [ocean.bc] edge is unproven", &
-                                                "[ocean.ice] enable is unproven on a decomposed domain"]
+                                                "[ocean.ice] enable is unproven on a decomposed domain", &
+                                                "enable with [ocean.dataovr] enable is unproven"]
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       character(len=:), allocatable :: nml
@@ -7054,6 +7061,10 @@ contains
       ! runs decomposed: the `wetdry_*` cases).
       do ik = 1, size(KNOBS) + 7
          if (ik <= size(KNOBS)) then
+#ifdef RDB_NO_NETCDF
+            ! its input file is written only with NetCDF
+            if (index(KNOBS(ik), "ocean.dataovr") > 0) cycle
+#endif
             lab = KNOBS(ik)
             want = WHY(ik)
             must_validate = index(KNOBS(ik), "cavity_dyn") > 0
