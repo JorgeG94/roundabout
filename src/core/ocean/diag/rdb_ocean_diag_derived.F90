@@ -403,8 +403,9 @@ contains
       entry = CATALOG(idx)
       if (state%eos%ts_convention == TS_CONS_ABS) then
          if (len_trim(entry%long_name_cons_abs) > 0) entry%long_name = entry%long_name_cons_abs
-         if (len_trim(entry%standard_name_cons_abs) > 0) &
+         if (len_trim(entry%standard_name_cons_abs) > 0) then
             entry%standard_name = entry%standard_name_cons_abs
+         end if
       end if
 
       ! Prerequisite gate. FAIL LOUD, never a silent plane of zeros or missing values: a user who

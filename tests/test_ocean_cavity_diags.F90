@@ -377,9 +377,9 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer, parameter :: N = 6
       character(len=16), parameter :: KEYS(N) = [character(len=16) :: "thermal_driving", &
-                                                 "haline_driving", "tbdry", "sbdry", "tfreeze_ib", "melt"]
+                                                                           "haline_driving", "tbdry", "sbdry", "tfreeze_ib", "melt"]
       character(len=16), parameter :: UNITS(N) = [character(len=16) :: "degC", "g kg-1", "degC", &
-                                                  "g kg-1", "degC", "kg m-2 s-1"]
+                                                                                                     "g kg-1", "degC", "kg m-2 s-1"]
       character(len=128) :: long_name(N, 2), std_name(N, 2)
       type(hgrid_t) :: grid
       type(ocean_state_t) :: state
