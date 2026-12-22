@@ -977,8 +977,9 @@ contains
       ! scalar): sums into the same tendency buffer. No-op when `nu_4 = 0`. Damps grid-scale
       ! modes O(ν_4·k⁴) without spilling into basin-scale modes the way a large Laplacian ν_h
       ! does. Flow-aware `nu4_face_*` is filled by `smag_ah_active` (strain-rate Smagorinsky_AH)
-      ! or by `LMIX_LEITH_BIHARM`; both use the same per-face apply. `dt_local` (hoisted above)
-      ! drives the per-cell biharmonic CFL clamp.
+      ! or by `LMIX_LEITH_BIHARM`; both use the same per-face apply, which replaces the scalar
+      ! arm (a constant `nu_4` is already in the fill's floor). `dt_local` (hoisted above) drives
+      ! the per-cell biharmonic CFL clamp.
       if (present(lateral_mix)) then
          if (lateral_mix%is_init .and. &
              (lateral_mix%smag_ah_active .or. &

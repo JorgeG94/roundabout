@@ -519,18 +519,15 @@ contains
                  "smag_ah with a positive smag_bi_const IS a backstop")
       if (allocated(error)) return
 
-      ! Scalar nu_4 arm: a backstop only when no flow-aware face path is
-      ! taken (the kernel returns before the scalar arm otherwise).
+      ! Constant nu_4: the scalar arm, or the floor of a flow-aware fill.
       call check(error, has_biharmonic_backstop(1.0e10_wp, .false., 0.06_wp, LMIX_NONE, &
                                                 0.0_wp, 0.0_wp), &
                  "nu_4 > 0 with no flow-aware closure selected IS a backstop "// &
                  "(scalar arm)")
       if (allocated(error)) return
-      call check(error,.not. has_biharmonic_backstop(1.0e10_wp, .true., 0.0_wp, LMIX_NONE, &
-                                                     0.0_wp, 0.0_wp), &
-                 "nu_4 > 0 is NOT a backstop when smag_ah's face path is taken "// &
-                 "(the kernel returns before the scalar arm — pins the predicate "// &
-                 "to the dispatch)")
+      call check(error, has_biharmonic_backstop(1.0e10_wp, .true., 0.0_wp, LMIX_NONE, &
+                                                0.0_wp, 0.0_wp), &
+                 "nu_4 > 0 floors smag_ah's face fill, so it IS a backstop")
    end subroutine test_backstop_guard
 
 end module test_ocean_meke_backscatter

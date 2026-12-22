@@ -6687,7 +6687,7 @@ class OceanHvisc(Group):
 
     nu_4 = Real(
         'nu_4',
-        doc='Constant biharmonic eddy viscosity',
+        doc='Constant biharmonic eddy viscosity (a floor under smag_ah / leith_biharm)',
         units='m^4/s',
         required=False,
         default=0.0,
