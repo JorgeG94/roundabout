@@ -464,11 +464,28 @@ contains
             call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs [ocean.ice] scheme='cice' (the stop flag "// &
                          "lives in the CICE C-grid EVP; the SIS2 ice has no landfast ice)")
          end if
-         if (len_trim(cfg%ocean%ice_fast%berg_file) == 0) then
-            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs berg_file (nothing would stop the ice)")
+         if (len_trim(cfg%ocean%ice_fast%berg_file) == 0 .and. len_trim(cfg%ocean%ice_fast%map_file) == 0) then
+            call add_msg(msgs, n, "[ocean.ice_fast] enable=true needs berg_file or map_file (nothing would "// &
+                         "stop the ice)")
          end if
          if (.not. (cfg%ocean%ice_fast%berg_block > 0.0_wp .and. cfg%ocean%ice_fast%berg_block <= 1.0_wp)) then
             call add_msg(msgs, n, "[ocean.ice_fast] berg_block must be in (0, 1] (a fraction of the cell width)")
+         end if
+         if (len_trim(cfg%ocean%ice_fast%map_file) > 0) then
+            if (.not. (cfg%ocean%ice_fast%map_threshold > 0.0_wp .and. &
+                       cfg%ocean%ice_fast%map_threshold <= 1.0_wp)) then
+               call add_msg(msgs, n, "[ocean.ice_fast] map_threshold must be in (0, 1]")
+            end if
+            select case (trim(adjustl(cfg%ocean%ice_fast%map_time_mode)))
+            case ("linear", "static")
+               continue
+            case ("cyclic")
+               if (.not. cfg%ocean%ice_fast%map_cycle_period > 0.0_wp) then
+                  call add_msg(msgs, n, "[ocean.ice_fast] map_time_mode='cyclic' needs map_cycle_period > 0")
+               end if
+            case default
+               call add_msg(msgs, n, "[ocean.ice_fast] map_time_mode must be 'linear', 'cyclic' or 'static'")
+            end select
          end if
       end if
 

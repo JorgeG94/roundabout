@@ -6,7 +6,9 @@ module rdb_ocean_diag_ice_fast
    !! `fast_ind`: landfast indicator, 0 or 1. `fast_hold`: 1 where the ice of a flagged cell is stopped, so its
    !! window mean is the fraction of time stopped; subtracting it from `fast_ind` leaves the landfast ice that
    !! formed outside the flagged footprint. `fast_hi` [m]: ice volume per cell area in stopped cells, 0 elsewhere
-   !! (their ice only grows and melts in place; divide by `fast_hold` for the mean where stopped).
+   !! (their ice only grows and melts in place; divide by `fast_hold` for the mean where stopped). `fast_map`:
+   !! landfast fraction of the observed map; `fast_open`: open-water fraction of a flagged cell, the area where the
+   !! map has landfast ice and the model none.
    !! `fast_taux`/`fast_tauy` [N m-2]: force per cell area the ice puts on the solid earth through the stopped cells
    !! (not the reaction of the coast), along the grid axes; `sum(area*tau)` is the total of the face forces.
    !! `fast_prod` [cm/day]: ice grown on the last completed day where its mean concentration was below
@@ -20,9 +22,10 @@ module rdb_ocean_diag_ice_fast
    private
 
    public :: fast_fill
-   public :: FD_IND, FD_HOLD, FD_HI, FD_TAUX, FD_TAUY, FD_PROD
+   public :: FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
 
-   integer, parameter :: FD_IND = 1, FD_HOLD = 2, FD_HI = 3, FD_TAUX = 4, FD_TAUY = 5, FD_PROD = 6
+   integer, parameter :: FD_IND = 1, FD_HOLD = 2, FD_HI = 3, FD_MAP = 4, FD_OPEN = 5
+   integer, parameter :: FD_TAUX = 6, FD_TAUY = 7, FD_PROD = 8
       !! Which diagnostic `fast_fill` computes.
 
 contains
@@ -47,6 +50,10 @@ contains
       case (FD_HI)
          call held_impl(nx, ny, state%ice%cice%p%c%puny, state%metrics%wet_T, state%icec%fast%fast_T, &
                         state%ice%cice%aice, state%ice%cice%vice, .true., buf)
+      case (FD_MAP)
+         call cice_scaled_impl(nx, ny, state%metrics%wet_T, state%icec%fast%map_frac, 1.0_wp, buf)
+      case (FD_OPEN)
+         call open_impl(nx, ny, state%metrics%wet_T, state%icec%fast%fast_T, state%ice%cice%aice, buf)
       case (FD_TAUX)
          call face_to_T_impl(nx, ny, 1, 0, state%metrics%wet_T, state%ice_cgrid%tarea, state%ice_cgrid%earea, &
                              state%icec%fast%groundE, buf)
@@ -106,6 +113,27 @@ contains
          end if
       end do
    end subroutine held_impl
+
+   pure subroutine open_impl(nx, ny, wet_T, fast_T, aice, buf)
+      !! `1 - aice` on flagged cells, 0 on other wet cells.
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: wet_T(nx, ny), fast_T(nx, ny), aice(nx, ny)
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      integer :: i, j, nxl, nyl
+      real(wp) :: qnan
+
+      nxl = min(nx, size(buf, 1))
+      nyl = min(ny, size(buf, 2))
+      qnan = ieee_value(0.0_wp, ieee_quiet_nan)
+      do concurrent(j=1:nyl, i=1:nxl)
+         if (wet_T(i, j) > 0.5_wp) then
+            buf(i, j, 1) = 0.0_wp
+            if (fast_T(i, j) > 0.5_wp) buf(i, j, 1) = 1.0_wp - aice(i, j)
+         else
+            buf(i, j, 1) = qnan
+         end if
+      end do
+   end subroutine open_impl
 
    pure subroutine face_to_T_impl(nx, ny, di, dj, wet_T, tarea, farea, f, buf)
       !! Half of each of the two face forces of a cell (the faces `(i,j)` and `(i-di,j-dj)` in the solver's face

@@ -980,7 +980,9 @@ model time. With `enable`: `fast_taux`, `fast_tauy` (N m⁻², force per unit
 cell area on the solid earth through the stopped cells, positive in the
 direction the ice pushes; the reaction of the coast elsewhere is not in it),
 `fast_hold` (0/1, stopped cells) and `fast_hi` (m, grid-mean ice thickness in
-the stopped cells).
+the stopped cells); with a map also `fast_map` (1, the landfast fraction read at
+this time) and `fast_open` (1, open-water fraction in the stopped cells: where the
+map says landfast and the model has little ice).
 
 **Sea-surface temperature and salinity** (opt in through `diags`): `SST`
 (degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live
