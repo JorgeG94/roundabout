@@ -5,10 +5,10 @@
 
    pure function rdb_sm_erfc(x_sm) result(y_sm)
       !! Complementary error function.  NaN -> NaN, `+Inf` -> 0, `-Inf` -> 2,
-      !! x > 27.3 -> 0 (the true value is below 1e-324); a result below `tiny` is exactly 0.
-      !! <= 7 ulp (relative error <= 1e-15 measured over the range; two Horner chains and a
+      !! x > `SM_ERFC_MAX` -> 0 (the true value is below `tiny`); a result below `tiny` is exactly 0.
+      !! <= 7 ulp (real32: 8; relative error <= 1e-15 measured over the range; two Horner chains and a
       !! quotient).
-      !! |x| < 0.5: 1 - x*E(x**2), E a degree-11 fit of erf(sqrt(v))/sqrt(v).
+      !! |x| < 0.5: 1 - x*E(x**2), E a degree-11 (real32: 6) fit of erf(sqrt(v))/sqrt(v).
       !! 0.5 <= |x| < 4: exp(-x**2) R(x), R = exp(x**2) erfc(x) a (6,6) rational
       !! fit on [0.5,2] and on [2,4]; |x| >= 4: exp(-x**2)/(|x| sqrt(pi)) (1 + w F(w)),
       !! w = 1/x**2, F a (5,5) rational fit.  exp(-x**2) is formed as one
@@ -26,17 +26,17 @@
       ax_sm = abs(x_sm)
       if (ax_sm < 0.5_wp) then
          v_sm = x_sm*x_sm
-         p_sm = SM_ERF_C(11)
-         do i_sm = 10, 0, -1
+         p_sm = SM_ERF_C(SM_N_ERF)
+         do i_sm = SM_N_ERF - 1, 0, -1
             p_sm = p_sm*v_sm + SM_ERF_C(i_sm)
          end do
          y_sm = 1.0_wp - x_sm*p_sm
          return
       end if
-      if (ax_sm > 27.3_wp) then
+      if (ax_sm > SM_ERFC_MAX) then
          ex_sm = 0.0_wp
       else
-         ! exp(-x**2): xh has 26 significant bits so xh*xh is exact
+         ! exp(-x**2): xh has 26 (real32: 12) significant bits so xh*xh is exact
          c_sm = SM_SPLIT*ax_sm
          xh_sm = c_sm - (c_sm - ax_sm)
          xl_sm = ax_sm - xh_sm

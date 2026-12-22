@@ -20,7 +20,8 @@ module rdb_safe_math
    !! builds compile with contraction OFF, where values are bitwise identical on every compiler
    !! and `tests/test_safe_math.F90` pins them. A contracting or GPU build differs by 1-2 ulp,
    !! so its test asserts device-vs-scalar agreement, the ulp bounds and the special values.
-   !! Working precision must be real64 (`SM_WP_IS_REAL64`).
+   !! Both working precisions are supported (`RDB_ENABLE_DOUBLE`): the same bodies run with the
+   !! constants of `wp`. Only the pi/2 reduction of the trig functions is always real64.
    !!
    !! `sqrt` is IEEE-exact on every target (`safe_sqrt`); integer powers `x**n` are exact products.
    use, intrinsic :: iso_fortran_env, only: int64

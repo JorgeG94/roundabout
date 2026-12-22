@@ -5,10 +5,10 @@
 !!
 !! What each group proves:
 !!   * golden bits (contraction-OFF CPU builds only) -- a fixed table
-!!     (`test_safe_math_golden.inc`) of arguments and the exact IEEE bit patterns of
+!!     (`test_safe_math_golden.inc`; `_golden_sp.inc` for real32) of arguments and the exact IEEE bit patterns of
 !!     the results, asserted with NO tolerance, the same table on every toolchain.
 !!     Produced by gfortran `-ffp-contract=off`, reproduced bit for bit by nvfortran
-!!     `-Mnofma` and ifx `-no-fma`.  The GPU build contracts a*b+c and differs from
+!!     `-Mnofma` and ifx `-no-fma` (the real32 table: gfortran only so far).  The GPU build contracts a*b+c and differs from
 !!     the table by 1-2 ulp, so the table is NOT asserted there.
 !!   * accuracy -- max ulp error over a sweep against 128-bit reals where the
 !!     compiler has them (gfortran, ifx); on nvfortran / flang against the double
@@ -22,7 +22,7 @@
 !!
 !! Kernels use explicit-shape dummies and `!$acc enter data` / `update`, inert on host.
 module test_safe_math
-   use, intrinsic :: iso_fortran_env, only: int64
+   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, ieee_value, &
                                                                                ieee_quiet_nan, ieee_positive_inf
    use testdrive, only: new_unittest, unittest_type, error_type, check, skip_test
@@ -43,10 +43,23 @@ module test_safe_math
    character(len=6), parameter :: FNAME(NFUN) = [character(len=6) :: 'exp', 'log', 'sin', 'cos', 'tan', &
                                                                     'atan', 'atan2', 'tanh', 'cosh', 'acosh', 'pow', 'cbrt', 'erfc']
    !! documented accuracy bound per function, in ulp
-   real(wp), parameter :: ULP_BOUND(NFUN) = [1.3_wp, 3.0_wp, 3.0_wp, 3.0_wp, 5.0_wp, 2.5_wp, 3.0_wp, &
-                                             4.0_wp, 2.5_wp, 5.0_wp, 2.0_wp, 1.5_wp, 7.0_wp]
+   !! (atan and erfc are allowed a little more in real32)
+   logical, parameter :: DP_BUILD = wp == selected_real_kind(15, 307)
+   real(wp), parameter :: ULP_BOUND(NFUN) = [1.3_wp, 3.0_wp, 3.0_wp, 3.0_wp, 5.0_wp, merge(2.5_wp, 3.0_wp, DP_BUILD), &
+                                             3.0_wp, 4.0_wp, 2.5_wp, 5.0_wp, 2.0_wp, 1.5_wp, &
+                                             merge(7.0_wp, 8.0_wp, DP_BUILD)]
 
+#ifdef RDB_DOUBLE_PRECISION
+   integer, parameter :: NHEX = 16, BK = int64
+      !! Hex digits of a golden bit pattern, and the integer kind that holds one.
+   real(wp), parameter :: X_EXP = 700.0_wp, X_COSH = 710.0_wp
+      !! Half-width of the exp and cosh sweeps (near their overflow).
 #include "test_safe_math_golden.inc"
+#else
+   integer, parameter :: NHEX = 8, BK = int32
+   real(wp), parameter :: X_EXP = 87.0_wp, X_COSH = 89.0_wp
+#include "test_safe_math_golden_sp.inc"
+#endif
 
    ! the library bodies, included module-locally exactly as a kernel module would
 #include "rdb_safe_math_consts.inc"
@@ -113,15 +126,15 @@ contains
 
    function bits(x) result(b)
       real(wp), intent(in) :: x
-      integer(int64) :: b
-      b = transfer(x, 1_int64)
+      integer(BK) :: b
+      b = transfer(x, 1_BK)
    end function bits
 
    function from_hex(h) result(x)
-      !! Real64 whose IEEE bit pattern is the 16 hex digits `h`.
-      character(len=16), intent(in) :: h
+      !! The real whose IEEE bit pattern is the `NHEX` hex digits `h`.
+      character(len=NHEX), intent(in) :: h
       real(wp) :: x
-      integer(int64) :: b
+      integer(BK) :: b
       read (h, '(Z16)') b
       x = transfer(b, 1.0_wp)
    end function from_hex
@@ -133,11 +146,12 @@ contains
    subroutine golden_check(fid, tab, error)
       !! Every row of `tab` (argument(s), result) reproduces to the last bit.
       integer, intent(in) :: fid
-      character(len=16), intent(in) :: tab(:, :)
+      character(len=NHEX), intent(in) :: tab(:, :)
       type(error_type), allocatable, intent(out) :: error
       integer :: i, nbad, ncol, firstbad
       real(wp) :: x, y, want, got
-      character(len=16) :: hw, hg
+      character(len=NHEX) :: hw, hg
+      character(len=*), parameter :: HEXFMT = merge('(Z16.16)', '(Z8.8)  ', NHEX == 16)
 #ifdef RDB_GPU_OFFLOAD
       ! The GPU build contracts a*b+c (host and device): the table, produced by the
       ! contraction-off CPU builds, is not a contract here.  It is reported as SKIPPED
@@ -163,8 +177,8 @@ contains
             nbad = nbad + 1
             if (firstbad == 0) then
                firstbad = i
-               write (hw, '(Z16.16)') bits(want)
-               write (hg, '(Z16.16)') bits(got)
+               write (hw, HEXFMT) bits(want)
+               write (hg, HEXFMT) bits(got)
             end if
          end if
       end do
@@ -252,7 +266,7 @@ contains
       !! Number of rows of `tab` whose result is more than 16 ulp from the golden value
       !! (any contraction setting stays within a few ulp; a zero golden value must be zero).
       integer, intent(in) :: fid
-      character(len=16), intent(in) :: tab(:, :)
+      character(len=NHEX), intent(in) :: tab(:, :)
       integer :: nfar
       integer :: i, ncol
       real(wp) :: x, y, want, got
@@ -264,6 +278,7 @@ contains
          if (ncol == 3) y = from_hex(tab(2, i))
          want = from_hex(tab(ncol, i))
          got = eval1(fid, x, y)
+         if (got == want) cycle                       ! includes Inf, where the difference is NaN
          if (want == 0.0_wp) then
             if (got /= 0.0_wp) nfar = nfar + 1
          else if (.not. (abs(got - want) <= 16.0_wp*spacing(want))) then
@@ -306,7 +321,7 @@ contains
       t = lcg(s)
       y = 0.0_wp
       select case (fid)
-      case (F_EXP); x = -700.0_wp + 1400.0_wp*t
+      case (F_EXP); x = X_EXP*(2.0_wp*t - 1.0_wp)
          if (mod(k, 3) == 0) x = -40.0_wp + 80.0_wp*t
       case (F_LOG); x = scale(1.0_wp + t, nint(60.0_wp*lcg(s)) - 30)
          if (mod(k, 3) == 0) x = 0.5_wp + 1.5_wp*t
@@ -323,7 +338,7 @@ contains
       case (F_TANH); x = -25.0_wp + 50.0_wp*t
          if (mod(k, 2) == 0) x = -0.5_wp + t
       case (F_COSH); x = -5.0_wp + 10.0_wp*t
-         if (mod(k, 3) == 0) x = -710.0_wp + 1420.0_wp*t
+         if (mod(k, 3) == 0) x = X_COSH*(2.0_wp*t - 1.0_wp)
       case (F_ACOSH); x = 1.0_wp + 3.0_wp*t
          if (mod(k, 2) == 0) x = 1.0_wp + scale(1.0_wp + t, nint(40.0_wp*lcg(s)) - 38)
       case (F_POW); x = scale(1.0_wp + t, nint(20.0_wp*lcg(s)) - 10)
@@ -526,16 +541,16 @@ contains
       if (allocated(error)) return
 
       ! atan / atan2
-      call check(error, abs(safe_atan(inf) - 1.5707963267948966_wp) < 1.0e-15_wp .and. &
-                 abs(safe_atan(-inf) + 1.5707963267948966_wp) < 1.0e-15_wp, "atan(+-Inf) = +-pi/2")
+      call check(error, abs(safe_atan(inf) - 1.5707963267948966_wp) < 4.5_wp*epsilon(one) .and. &
+                 abs(safe_atan(-inf) + 1.5707963267948966_wp) < 4.5_wp*epsilon(one), "atan(+-Inf) = +-pi/2")
       if (allocated(error)) return
-      call check(error, abs(safe_atan2(z, -one) - 3.141592653589793_wp) < 1.0e-15_wp .and. &
-                 abs(safe_atan2(nz, -one) + 3.141592653589793_wp) < 1.0e-15_wp .and. safe_atan2(z, one) == z .and. &
+      call check(error, abs(safe_atan2(z, -one) - 3.141592653589793_wp) < 4.5_wp*epsilon(one) .and. &
+                 abs(safe_atan2(nz, -one) + 3.141592653589793_wp) < 4.5_wp*epsilon(one) .and. safe_atan2(z, one) == z .and. &
                  sign(1.0_wp, safe_atan2(nz, one)) < z, "atan2 signed-zero table")
       if (allocated(error)) return
-      call check(error, abs(safe_atan2(inf, inf) - 0.7853981633974483_wp) < 1.0e-15_wp .and. &
-                 abs(safe_atan2(inf, -inf) - 2.356194490192345_wp) < 1.0e-15_wp .and. &
-                 abs(safe_atan2(one, z) - 1.5707963267948966_wp) < 1.0e-15_wp, "atan2 infinities / x = 0")
+      call check(error, abs(safe_atan2(inf, inf) - 0.7853981633974483_wp) < 4.5_wp*epsilon(one) .and. &
+                 abs(safe_atan2(inf, -inf) - 2.356194490192345_wp) < 4.5_wp*epsilon(one) .and. &
+                 abs(safe_atan2(one, z) - 1.5707963267948966_wp) < 4.5_wp*epsilon(one), "atan2 infinities / x = 0")
       if (allocated(error)) return
 
       ! tanh / cosh / acosh / cbrt / erfc
@@ -585,14 +600,14 @@ contains
       real(wp) :: zero
       zero = 0.0_wp
       v = [ieee_value(zero, ieee_quiet_nan), ieee_value(zero, ieee_positive_inf), &
-           -ieee_value(zero, ieee_positive_inf), zero, -zero, 1.0e30_wp, transfer(2251799813685248_int64, zero), -1.0_wp]
+           -ieee_value(zero, ieee_positive_inf), zero, -zero, 1.0e30_wp, 0.25_wp*tiny(zero), -1.0_wp]
    end function special_args
 
    function special_violations(fid, r) result(nbad)
       !! Number of elements 1..NSPEC of the kernel result `r` that break the expected
       !! class for function `fid`.  Codes: N NaN, P +Inf, M -Inf, Z zero (either sign),
       !! 1 / 2 / m the values 1 / 2 / -1, F finite, - not checked.  Columns: x = NaN, +Inf,
-      !! -Inf, +0, -0, 1e30, subnormal (2**-1023), -1 (atan2 / pow: only the NaN column is exact).
+      !! -Inf, +0, -0, 1e30, subnormal (tiny/4), -1 (atan2 / pow: only the NaN column is exact).
       integer, intent(in) :: fid
       real(wp), intent(in) :: r(*)
       integer :: nbad
