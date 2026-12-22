@@ -194,8 +194,8 @@ contains
          !! A draft falling eastwards from 330 m: the westernmost column of the shelf, 70 m of water, grounds.
          !! And an island (cells 11-14 x 7-10) in the open water.
       character(len=:), allocatable :: nml, topo, grid, time, phys, draft, vc, vmix, nzl, cice_atm, depth, slope
-      character(len=5), parameter :: FIELD(9) = [character(len=5) :: "tas", "huss", "uas", "vas", "psl", &
-                                                 "rlds", "rsds", "prra", "prsn"]
+      character(len=5), parameter :: FIELD(9) = [character(len=5) :: &
+                                                 "tas", "huss", "uas", "vas", "psl", "rlds", "rsds", "prra", "prsn"]
       logical :: with_z, with_atm, with_mass
       integer :: k
 
