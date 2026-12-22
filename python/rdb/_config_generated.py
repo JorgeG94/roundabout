@@ -4602,7 +4602,7 @@ class OceanIceFast(Group):
 
     berg_file = Str(
         'berg_file',
-        doc='Model-grid NetCDF file of the grounded-iceberg field',
+        doc='Model-grid NetCDF file of the grounded-iceberg field (tools/ice_bergs_to_model.py)',
         units='',
         required=False,
         default='',
@@ -4653,7 +4653,7 @@ class OceanIceFast(Group):
 
     map_file = Str(
         'map_file',
-        doc='Model-grid NetCDF file of observed landfast ice; when given the icebergs are off',
+        doc='Model-grid NetCDF file of observed landfast ice (tools/ice_fastmap_to_model.f90); when given the icebergs are off',
         units='',
         required=False,
         default='',

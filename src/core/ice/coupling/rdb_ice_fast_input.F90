@@ -4,7 +4,8 @@ module rdb_ice_fast_input
    !! phase, before `ocean_state_enter_data`: it reads the static grounded-iceberg field `berg_lambda` [1/m]
    !! (summed iceberg width per unit cell area) from a model-grid file into the host array the device map then
    !! copies. The file holds the field as `(x, y, t)` with a time coordinate variable, record 1 is read, and
-   !! nothing is interpolated: the file must have the size of the model grid. With `map_file` it registers the
+   !! nothing is interpolated: the file (`tools/ice_bergs_to_model.py` writes it) must have the size of the model grid.
+   !! With `map_file` it registers the
    !! landfast fraction in the shared data reader instead (windowed per rank, device-resident, interpolated in time),
    !! and `ice_fast_input_apply` blends it into the slot once per step, right after `ocean_data_input_update_all(t)`,
    !! and rebuilds the mask. A time outside the axis stops the run: maps are never held past their last record, and a

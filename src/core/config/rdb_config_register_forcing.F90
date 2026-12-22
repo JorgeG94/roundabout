@@ -824,7 +824,8 @@ contains
       call g%add(nml_logical("enable", pl, "Master switch: stop the ice on the four faces of every "// &
                              "flagged cell (the ice stays, the ocean stays open)"))
       ps => cfg%ocean%ice_fast%berg_file
-      call g%add(nml_string("berg_file", ps, "Model-grid NetCDF file of the grounded-iceberg field"))
+      call g%add(nml_string("berg_file", ps, "Model-grid NetCDF file of the grounded-iceberg field "// &
+                            "(tools/ice_bergs_to_model.py)"))
       ps => cfg%ocean%ice_fast%berg_var
       call g%add(nml_string("berg_var", ps, "Variable of berg_file: summed iceberg width per unit cell "// &
                             "area, (x, y, t), record 1", units="1/m"))
@@ -842,8 +843,8 @@ contains
       call g%add(nml_real("berg_u0", pr, "berg_method='force': regularisation speed of the holding force; "// &
                           "must be > 0", units="m/s"))
       ps => cfg%ocean%ice_fast%map_file
-      call g%add(nml_string("map_file", ps, "Model-grid NetCDF file of observed landfast ice; "// &
-                            "when given the icebergs are off"))
+      call g%add(nml_string("map_file", ps, "Model-grid NetCDF file of observed landfast ice "// &
+                            "(tools/ice_fastmap_to_model.f90); when given the icebergs are off"))
       ps => cfg%ocean%ice_fast%map_var
       call g%add(nml_string("map_var", ps, "Variable of map_file: landfast fraction 0 to 1, (x, y, t)"))
       ps => cfg%ocean%ice_fast%map_time_mode
