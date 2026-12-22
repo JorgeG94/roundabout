@@ -726,7 +726,7 @@ STABILITY_CASES = [
                "gradient (4 mm/s with rho - rho_0 = -0.29 kg/m3). MEASURED "
                "En = 2.017E-20 (pred_corr) / 1.303E-19 (ssp_rk2) at day 30: "
                "machine zero, "
-               "and twelve decades under the stratified twin at the same day. "
+               "and eleven decades under the stratified twin at the same day. "
                "That is what says the stratified case's residual really is "
                "the rho_0*N^2*De^3 term and not a mis-cancelled 5.26 MPa ice "
                "load pretending to be one.",
@@ -738,9 +738,24 @@ STABILITY_CASES = [
           # THE BAR. REST_1MM_S is the sloped-rest family's existing bar and
           # the velocity a resting sub-shelf cavity has no excuse to exceed
           # (real sub-shelf flows are cm/s, so 1 mm/s of spurious current is
-          # already a serious contaminant). Measured day-30 peak 2.298E-08 =>
-          # 2.14e-04 m/s: 22x under it in energy, 4.7x in velocity (gfortran
-          # 15.1, 2026-09-25, trimmed IC, MOM6 split).
+          # already a serious contaminant).
+          #
+          # THE REMAP KNOB. Since 2026-12-22 the input sets [vcoord]
+          # remap_boundary_extrap = true. Measured with it on the GPU
+          # (nvfortran 26.9, cc90): peak En 1.822E-09 over 30 days
+          # (|u|_rms 6.0e-05 m/s), final 1.390E-09, so pred_corr passes both
+          # rest gates at both tiers and this row has no known_failure.
+          # Without the knob (the model default) En leaves the plateau at day
+          # ~22 and reads 2.298E-08 at day 30, still growing (gfortran 15.1
+          # and the GPU agree), and energy:rest-settles fails at tier 1: the
+          # default remap treats the top and bottom cells as constant, and
+          # that controls the growth. If that gate fails here again, look at
+          # the remap first.
+          #
+          # Two limits. With the knob on, a 60-day run ends at its peak
+          # (1.994E-09) and would fail energy:rest-settles. And tier 2 also
+          # passes with the knob OFF (final 88% of its peak at day 20), so
+          # only tier 1 notices if the knob is lost.
           #
           # THE BALANCED IC. The input sets [ocean.cavity_dyn]
           # trim_ic_for_p_surf (MOM6 TRIM_IC_FOR_P_SURF): the rho_ref*g*z_draft
@@ -751,62 +766,26 @@ STABILITY_CASES = [
           # with it, 1.117E-09. Do NOT turn the trim off, or bc_pgf_forcing,
           # to "fix" a failure here: both put the load shortfall back.
           #
-          # It does NOT clear the tighter REST_100UM_S (0.5e-08) the Phase-5
-          # design proposed -- day 30 is 4.6x over -- and that is recorded here
-          # rather than legislated away: restoring REST_100UM_S is the
-          # Phase-6 acceptance criterion. Do NOT close the gap by widening
-          # this bar, by shortening the run, or by putting viscosity back
-          # into the input.
+          # The tighter REST_100UM_S (0.5e-08) the Phase-5 design proposed is
+          # now cleared by pred_corr, by 2.7x at 30 days (without the knob day
+          # 30 is 4.6x over it). The bar is not tightened yet: the numbers
+          # are from one toolchain. Do NOT close a failure by widening this
+          # bar, by shortening the run, or by putting viscosity back into the
+          # input.
           #
           # The tier-2 twin is the FULL grid at the FULL dt, shortened to 20
           # days (2880 steps, ~24 s). Not a downscale -- 48x6x15 is already
           # CI-sized -- but the LENGTH is load-bearing: ssp_rk2 tracks
-          # pred_corr to within 2% for 11 days and only then leaves
-          # (6.06E-08 at day 13, 4.24E-05 at day 20, while pred_corr is still
-          # at 1.65E-09). At the 10 days a naive twin would use, BOTH schemes
-          # read ~1.9E-09 and the twin's energy:rest XFAIL would XPASS
-          # against a case that gates nothing -- the same trap
-          # `resting_stratified_channel` documents. At 20 days the BASE case
-          # ends on its plateau (final 1.645E-09 = 88% of the 1.877E-09
-          # day-10 peak) and SETTLES, so its known_failure is tier-1 only.
+          # pred_corr to within 3% for 11 days and only then leaves
+          # (4.59E-09 at day 13, 4.20E-07 at day 15, 9.61E-06 at day 20,
+          # while pred_corr is still at 1.13E-09). At the 10 days a naive
+          # twin would use, BOTH schemes read ~1.8E-09 and the twin's
+          # energy:rest XFAIL would XPASS against a case that gates nothing
+          # -- the same trap `resting_stratified_channel` documents. At 20
+          # days the BASE case ends at 62% of its peak and SETTLES.
           t2_dimensionless={"dx": 2000.0, "dy": 2000.0, "dt": 600.0,
                             "nu_h": 0.0, "nghost": 2,
                             "has_western_boundary": True, "eddying": False},
-          known_failure={
-              "tiers": [1],
-              "assertions": ["energy:rest-settles"],
-              "reason":
-                  "OPEN, scoped, and the POINT of the case: this build "
-                  "carries none of the sloping-surface PGF corrections, so "
-                  "the sigma truncation under a tilted ice base does not "
-                  "merely hold a static spurious current -- it seeds a mode "
-                  "that leaves the day-1..20 plateau (En 0.9-1.9E-09, the "
-                  "derived N^2*D^3/(6*dx*Hbar) scale) on a ~3.2-day "
-                  "e-folding. It is BOUNDED, not runaway: 2.298E-08 at day "
-                  "30, 3.492E-06 at day 60 with the rate visibly decaying, "
-                  "budgets exact to 8e-13 throughout, no CFL truncation and "
-                  "no clamping. So the final sample is the peak at every "
-                  "horizon past day ~22 and short of saturation, and "
-                  "energy:rest-settles cannot pass at tier 1 (the 20-day "
-                  "tier-2 twin ends on the plateau and settles). "
-                  "Characterised by substitution (legacy split, whose curve "
-                  "the trimmed default tracks to 30%): dt 600 -> 300 "
-                  "reproduces the curve (3.069E-08 vs 3.043E-08), so it is "
-                  "NOT an (omega*dt)^n outer-split mode; ISOMIP+'s own "
-                  "nu_h = 6.0 and a dx^4-scaled biharmonic nu_4 = 1e7 each "
-                  "only DELAY it ~10 days; and the flat-lid "
-                  "(En = 0.000E+00) and uniform-density (1.34E-20) siblings "
-                  "are bit-zero, so the sloping-lid PGF error is the seed. "
-                  "It is not the cause of the growth: with that error "
-                  "lowered by decades ([ocean.pgf] linear_eos_exact_face or "
-                  "reconstruct_for_pressure) En still e-folds in ~2 days, "
-                  "and what drives that is open. The MAGNITUDE gate "
-                  "energy:rest is deliberately NOT excused -- it is what "
-                  "separates the schemes "
-                  "(2.298E-08 vs ssp_rk2's 1.850E-04) and pred_corr passes "
-                  "it with margin. Do not close it with a tolerance.",
-              "ref": "validation_examples/ocean/ice_shelf_cavity/README.md",
-          },
           note="THE Phase-5 physics gate and the Phase-6 baseline: a "
                "stratified cavity under a linearly sloping ice shelf with a "
                "calving front, initialised at rest with the isopycnals flat "
@@ -823,8 +802,10 @@ STABILITY_CASES = [
                "their CORRECTED algorithm (abstract; sigma icemount 1e-7 -> "
                "1e-12, their SS5.1.2) on damped configurations; this build "
                "implements none of their corrections and reads "
-               "|u|_rms = 6.1e-05 m/s at their 10-day horizon with no "
-               "dissipation at all.",
+               "|u|_rms = 6.0e-05 m/s at their 10-day horizon with no "
+               "dissipation at all. [vcoord] remap_boundary_extrap = true "
+               "keeps the residual on its plateau; with the default remap "
+               "of the top and bottom cells it grows from day ~22.",
           tags=["cavity", "ice_shelf", "sloping_lid", "calving_front",
                 "vcoord_sigma", "pgf_fv_mom6", "zinit_linear", "rest"]),
 
@@ -1332,23 +1313,26 @@ SCHEME_AXIS_KNOWN_FAILURE = {
     "cavity_sloping_lid_rest": {
         "assertions": ["energy:rest", "energy:rest-settles"],
         "reason":
-            "The same ssp_rk2 defect as `resting_stratified_channel`, seen "
-            "on an internal-wave field this case GENERATES for itself rather "
-            "than one a noise seed puts there: the sloping-lid sigma "
-            "truncation keeps forcing the cavity, and the SSP two-stage "
-            "average amplifies the resulting waves by "
-            "sqrt(1 + (omega dt)^4 / 4) per step. The two schemes are "
-            "indistinguishable for 10 days (En 1.875E-09 vs 1.877E-09, "
-            "trimmed IC), then ssp_rk2 leaves: 6.06E-08 (d13), 5.76E-06 "
-            "(d15), 4.24E-05 (d20), 1.850E-04 (d30) -- 370x over the 0.5e-06 "
-            "bar and 8000x the default pred_corr's 2.298E-08 on the "
-            "identical file. The base case keeps GATING energy:rest for "
-            "exactly that reason and is excused only on energy:rest-settles "
-            "(tier 1). Do NOT close this by "
-            "raising en_rest_max or by adding viscosity to the input "
-            "(nu_h = 6 and nu_4 = 1e7 each delay the growth ~10 days and "
-            "change nothing about its rate). ssp_rk2 stays supported and "
-            "stays on this axis.",
+            "ssp_rk2 only, and OPEN. The two schemes agree to 3% for 11 days "
+            "(En 1.772E-09 vs 1.790E-09 at day 10), then ssp_rk2 leaves: "
+            "4.59E-09 (d13), 4.20E-07 (d15), 9.61E-06 (d20), 5.98E-05 (d30) "
+            "-- 120x over the 0.5e-06 bar, while pred_corr reads 1.390E-09 "
+            "at day 30 on the identical file (GPU, nvfortran 26.9, "
+            "2026-12-22). [vcoord] remap_boundary_extrap = true, which the "
+            "input sets and which stops the slower growth under pred_corr, "
+            "does NOT cure this one. Without it the curve leaves a day "
+            "earlier (day 12: 8.27E-09 without, 1.38E-09 with) and reads "
+            "1.850E-04 at day 30. It looks like the "
+            "ssp_rk2 defect of `resting_stratified_channel` (the SSP "
+            "two-stage average amplifies internal waves by "
+            "sqrt(1 + (omega dt)^4 / 4) per step), but the cause has not "
+            "been isolated on this case. energy:rest fails at both tiers; "
+            "energy:rest-settles fails at tier 1 (final 99% of peak) and "
+            "passed at tier 2 (63%) in that run, on a curve that is not "
+            "monotone, so it stays excused. The base case (pred_corr) has "
+            "no known_failure and GATES both. Do NOT close this by raising "
+            "en_rest_max or by adding viscosity to the input. ssp_rk2 "
+            "stays supported and stays on this axis.",
         "ref": "validation_examples/ocean/ice_shelf_cavity/README.md",
     },
 }

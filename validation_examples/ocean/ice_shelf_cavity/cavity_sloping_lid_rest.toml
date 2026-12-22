@@ -5,9 +5,10 @@
 # nothing that can move it: flat bed, no wind, no surface flux, no bottom
 # drag, no vertical mixing closure, NO lateral viscosity, no melt.  The ice
 # base slopes linearly from the grounding line to a calving front, beyond
-# which the domain is open ocean.  The only thing left that can generate a
-# velocity is the PRESSURE-GRADIENT DISCRETISATION, which is exactly what
-# the case is here to measure.
+# which the domain is open ocean.  Any velocity is therefore made by the
+# DISCRETISATION: the PRESSURE GRADIENT starts it, and that residual is what
+# the case is here to measure; the VERTICAL REMAP decides whether it grows
+# (see (b) below).
 #
 # The load partition under test (`[ocean.cavity_dyn]` + `p_top_in_bc`):
 #
@@ -109,9 +110,25 @@
 # it is balanced by a sub-millimetre surface tilt; its seiche is
 # |u| ~ a*L/(2c) ~ 2e-5 m/s, inside the plateau below.
 #
-# MEASURED, gfortran 15.1 Release, single rank, 2026-09-25, with the
-# trimmed IC and the default MOM6 split.  En is the domain-mean specific
-# KE from the daily [stats] line.
+# MEASURED.  En is the domain-mean specific KE from the daily [stats]
+# line.  Trimmed IC and the default MOM6 split unless a line says otherwise.
+#
+# (A) THIS FILE AS SHIPPED, `[vcoord] remap_boundary_extrap = true`
+# (nvfortran 26.9, cc90, one GPU, 2026-12-22):
+#
+#   pred_corr (the DEFAULT, and the base case):
+#     day  1   1.118E-09      day 20   1.127E-09      day 40   1.445E-09
+#     day  5   1.390E-09      day 25   1.294E-09      day 50   1.778E-09
+#     day 10   1.790E-09      day 30   1.390E-09      day 60   1.994E-09
+#   ssp_rk2 (the automatic __ssp_rk2 twin):
+#     day 10   1.772E-09      day 15   4.204E-07      day 30   5.981E-05
+#     day 12   1.377E-09      day 20   9.607E-06
+#
+# (B) WITHOUT THE KNOB (`remap_boundary_extrap = false`, the model default,
+# and this file until 2026-12-22).  Everything below, up to "READ IT IN TWO
+# PARTS", belongs to this setting.  gfortran 15.1 Release, single rank,
+# 2026-09-25; the GPU build of (A) repeats it (pred_corr 1.645E-09 /
+# 2.296E-08 / 6.432E-07 at days 20 / 30 / 40, ssp_rk2 1.850E-04 at day 30).
 #
 #   pred_corr (the DEFAULT, and the base case):
 #     day  1   1.117E-09      day 22   2.495E-09      day 40   6.434E-07
@@ -144,24 +161,42 @@
 #
 # READ IT IN TWO PARTS.
 #
-# (a) THE PLATEAU, days 1-20, is the measurement.  En sits at 0.9-1.9E-09,
-#     i.e. |u|_rms = 4.2-6.2e-05 m/s, against the derived 3.5E-10 / 2.6e-05
-#     m/s.  Two to three times a peak-acceleration estimate compared against
-#     a domain rms is as close as that formula can be asked to come, and it
-#     is the number the sloping-surface PGF corrections have to beat.  Two
-#     controls pin it down: with a FLAT lid (`cavity_flat_lid_rest.toml`,
-#     every De(K) = 0) En is EXACTLY 0.000E+00 for 30 days, and with the
-#     stratification removed (`cavity_uniform_rho_rest.toml`, every G(K) = 0)
-#     it is 1.34E-20.  The residual is the `rho_0*N^2*De^3` term and nothing
-#     else.
+# (a) THE PLATEAU is the measurement.  En sits at 0.9-1.9E-09 (days 1-20
+#     without the knob, days 1-30 with it), i.e. |u|_rms = 4.2-6.2e-05 m/s,
+#     against the derived 3.5E-10 / 2.6e-05 m/s.  Two to three times a
+#     peak-acceleration estimate compared against a domain rms is as close as
+#     that formula can be asked to come, and it is the number the
+#     sloping-surface PGF corrections have to beat.  The knob does not change
+#     its size.  Two controls pin it down: with a FLAT lid
+#     (`cavity_flat_lid_rest.toml`, every De(K) = 0) En is EXACTLY 0.000E+00
+#     for 30 days, and with the stratification removed
+#     (`cavity_uniform_rho_rest.toml`, every G(K) = 0) it is 1.34E-20.  The
+#     residual is the `rho_0*N^2*De^3` term and nothing else.
 #
-# (b) THE GROWTH, from day ~22, is the FINDING, and it is why this file is
-#     a Phase-6 baseline rather than a passing gate.  En leaves the plateau
-#     on a ~3.2-day e-folding, then SATURATES: 3.5E-06 by day 60 (2.6 mm/s
-#     rms) with the rate clearly decaying, every budget residual still at
-#     8e-13 relative, no CFL truncation and no velocity clamping.  It is
-#     bounded, not runaway.  Characterised by substitution (under the
-#     legacy split, 2026-09-20, whose curve the trimmed default tracks):
+# (b) THE GROWTH from day ~22 WITHOUT the knob is controlled by how the
+#     vertical remap treats the top and bottom cells.  By default it takes
+#     them as constant (PCM); making them exact for a linear profile stops
+#     the growth.  That much is measured here.  The likely mechanism is
+#     INFERRED from the same growth over a sloping BED, where it was isolated
+#     (docs/CAPABILITIES_ARCHIVE.md, section 46): the constant cells put a
+#     spurious diapycnal tracer flux there on every step, which differs
+#     between columns and, with rotation, feeds a growing mode.  Under the
+#     lid that flux was not measured and no run without a remap was made.
+#     En leaves the plateau on a ~3.2-day e-folding, then SATURATES:
+#     3.5E-06 by day 60 (2.6 mm/s rms), every budget residual at 8e-13
+#     relative, no CFL truncation, no velocity clamping.
+#     THE REMEDY, with pred_corr: `[vcoord] remap_boundary_extrap = true`,
+#     which this file sets.  En then stays between 0.85E-09 and 2.0E-09 for
+#     60 days.  A slow rise is left (1.39E-09 at day 30, 1.99E-09 at day 60,
+#     about 0.01 per day), so day 60 is the largest daily sample.
+#     Measured with a smaller seed (`linear_eos_exact_face = true` and
+#     `[ocean.ic] perturb_temp_amp = 1e-5`, growth rate of En over days
+#     10-40, GPU, 2026-12-22):
+#       * knob off: 0.35-0.47 per day; knob on: at most 0.04 per day.
+#       * `remap_method = "pcm"`: up to 0.94 per day.  "plm": as "ppm".
+#       * flat lid: no growth.  f = 0: no sustained growth.
+#     Measured earlier without the knob (legacy split, 2026-09-20, whose
+#     curve the trimmed default tracks):
 #       * dt 600 -> 300 reproduces the curve (day 30: 3.069E-08 vs
 #         3.043E-08).  It is NOT an (omega*dt)^n outer-split mode.
 #       * ISOMIP+'s own Laplacian (Table 4, nu_h = 6.0 m2/s) only DELAYS it
@@ -169,34 +204,41 @@
 #         9.65E-10 at day 30, 1.24E-06 at day 60.
 #       * a scale-selective biharmonic (nu_4 = 1.0e7, the dx^4-scaled
 #         equivalent of `resting_stratified_channel`'s 5e8 at 5 km) also
-#         only delays it: 3.58E-10 at day 30, 6.69E-07 at day 60.  So the
-#         mode is not purely grid-scale and no defensible dissipation
-#         removes it.
+#         only delays it: 3.58E-10 at day 30, 6.69E-07 at day 60.  So these
+#         two viscosities postpone the growth; the remap knob stops it.
 #       * flat lid and uniform density are both bit-zero.
 #       * `[ocean.pgf] linear_eos_exact_face` (or
 #         `reconstruct_for_pressure`) lowers the seed by decades, but the
 #         mode still grows, on a ~2-day e-folding (2026-12-21, README): the
 #         rest error sets its starting size, not its growth.
-#     ssp_rk2 then amplifies the same wave field catastrophically from day
-#     12 (1.85E-04 at day 30, 8000x the default) — which is what
-#     EXPERIMENTAL on that scheme means, stated as a number, exactly as in
+#     LIMITS of this evidence: sigma coordinate only, one ice shape, and the
+#     knob-on numbers of this exact file are from the GPU build only.
+#     gfortran support comes from a close relative, the stability matrix cell
+#     `vcm_lid_slope_sigma` (README).  On `z_fixed` no on/off comparison was
+#     made under this lid, and the matrix cell `vcm_lid_slope_z_fixed`, which
+#     has the knob on, still fails energy:rest (peak En 1.113E-06).
+#
+#     ssp_rk2 is NOT cured.  It leaves the plateau at day 12 without the knob
+#     (8.27E-09) and at day 13 with it (1.38E-09 at day 12, 4.59E-09 at day
+#     13), and reaches 1.85E-04 (without) or 5.98E-05 (with) at
+#     day 30.  That is a separate, faster instability.  Its cause has not
+#     been isolated on this case; use pred_corr.  See also
 #     `validation_examples/ocean/eady/resting_stratified_channel.toml`.
 #
 # THE GATE.  `tests/regression/stability_manifest.py` runs this at
 # `en_rest_max = REST_1MM_S` (0.5e-06 m2/s2, 1 mm/s), the bar the sloped
 # resting family already uses and the velocity a resting sub-shelf cavity
-# has no excuse to exceed; the measured day-30 peak of 2.298E-08 clears it
-# by 22x in energy, 4.7x in velocity.  At tier 1 (30 days) it is carried
-# as a SCOPED XFAIL on `energy:rest-settles` only, because (b) means the
-# final sample is the peak at every horizon past day ~22 and short of
-# saturation; the 20-day tier-2 twin ends on the plateau (final 1.645E-09
-# = 88 % of its 1.877E-09 day-10 peak) and settles.  It does NOT clear the
-# tighter `REST_100UM_S` (0.5e-08) the Phase-5 design proposed — day 30 is
-# 4.6x over it — and that is recorded here deliberately rather than
-# legislated away:
-# restoring it is the Phase-6 acceptance criterion.  Do not close either by
-# widening the bar, by shortening the run, or by putting viscosity into
-# this file.
+# has no excuse to exceed.  With the knob, pred_corr passes every assertion
+# at tier 1 (30 days, peak 1.822E-09, final 76 % of it) and at tier 2 (20
+# days, peak 1.829E-09, final 62 %), so the base case carries no XFAIL.  The
+# ssp_rk2 twin keeps its scoped XFAIL.  Two limits of the gate: a 60-day
+# run would end at its peak and fail energy:rest-settles, and the 20-day
+# tier-2 run passes without the knob too (final 88 % of its peak), so only
+# tier 1 notices if the knob is lost.  The peak is also 2.7x under the
+# tighter `REST_100UM_S` (0.5e-08) the Phase-5 design proposed; without the
+# knob day 30 is 4.6x over it.  The bar has not been tightened yet.  Do not
+# close a failure here by widening the bar, by shortening the run, or by
+# putting viscosity into this file.
 #
 # AGAINST THE LITERATURE.  Yung, Hallberg, Adcroft & Morrison (2026),
 # "Assessment of a Finite Volume Discretization of the Horizontal Pressure
@@ -210,7 +252,7 @@
 # ... order 10^-9 m s^-1 or less" (§5.2).  This build implements NONE of
 # their three corrections (nonlinear surface pressure reconstruction §3.1,
 # interior reference interface §3.2, MWIPG §3.3.2), so at their own 10-day
-# horizon it sits at |u|_rms = 6.1e-05 m/s.  Read that comparison with the
+# horizon it sits at |u|_rms = 6.0e-05 m/s.  Read that comparison with the
 # two configuration differences in front of you: their runs carry a
 # Laplacian viscosity (1000 m2/s for the icemount) plus top and bottom drag
 # (c_D = 0.002, U_bg = 0.05 m/s, ~1-day spin-down), and this file carries
@@ -253,6 +295,8 @@ nz_layers = 15
 
 [vcoord]
 vcoord_type = "sigma"    # terrain-following: follows the ice base
+remap_boundary_extrap = true  # linear-exact top and bottom cells in the
+                            # remap; without it En grows from day ~22
 
 [ocean.topo]
 topo_config    = "flat"
@@ -309,8 +353,8 @@ form = "sadourny"
 
 [ocean.hvisc]
 # Zero, deliberately: viscosity damps the spurious flow's LEVEL without
-# removing what produces it (measured above: nu_h = 6 and nu_4 = 1e7 each
-# delay the growth ~10 days and change nothing else), so leaving any in
+# removing what produces it (measured above, without the remap knob:
+# nu_h = 6 and nu_4 = 1e7 each only delay the growth), so leaving any in
 # would let a PGF regression hide behind it.  There is no real flow here
 # to control.
 nu_h = 0.0

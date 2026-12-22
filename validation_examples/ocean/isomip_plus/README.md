@@ -301,11 +301,16 @@ Listed rather than worked around. The first is decisive on its own.
 6. **The sloping-lid resting-state growth mode.**
    See `../ice_shelf_cavity/README.md`: a resting stratified cavity under a
    sloping lid holds the derived PGF-truncation plateau for ~20 days and
-   then leaves it on a ~3.2-day e-folding before saturating. Same term as
-   (5), 4 000× weaker because the flat-bed case's only tilted boundary is
-   the 13.8 m lid step. It is bounded there; here it is not.
+   then leaves it on a ~3.2-day e-folding before saturating. The truncation,
+   the same term as (5) and 4 000× weaker there, only starts it. The growth
+   is controlled by how the vertical remap treats the top and bottom cells,
+   and `[vcoord] remap_boundary_extrap = true` with `pred_corr` stops it in
+   that case. The four sigma inputs here (`ocean0_idealised_draft.toml`,
+   `ocean0.toml`, `ocean1.toml`, `ocean2.toml`) do not set the knob, and it
+   is untested on them. It is not known to help with (5).
 7. **No-slip walls (4), the untuned `Γ_T` (3) and the σ PGF truncation
-   (5, 6) are the remaining blockers, and (5) is decisive.** The
+   over the bed (5) are the remaining blockers, and (5) is decisive.** (6)
+   has a remedy that still has to be tried here. The
    grounded-cavity budget defect that used to be listed here is FIXED —
    see the next section — and so is the virtual-meltwater blocker (1).
 
@@ -316,7 +321,7 @@ file-backed ones need a download and stay out). It is a `forced` case run
 for 1 simulated day at tier 1 and 100 steps at tier 2, asserting finite,
 `conserve:{Mass,Salt,Heat}` at `1e-11` and the CFL guards — deliberately
 NOT a melt-rate or a rest-state gate, because neither is meaningful until
-the tuning blocker (3) and the sloping-lid mode (5) are closed. It is carried for the conservation assertion above
+the tuning blocker (3) and the σ truncation over the bed (5) are closed. It is carried for the conservation assertion above
 everything else: 39.4 % of its interior columns ground, the largest
 grounded fraction anywhere in the corpus.
 
