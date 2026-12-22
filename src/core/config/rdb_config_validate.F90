@@ -1470,7 +1470,7 @@ contains
                            "form fills.")
          has_error = .true.
       end if
-      ! pred_corr (SPEC S4) and rk3 envelope: any ALE / Lagrangian-within-step vcoord (lagrangian, sigma,
+      ! pred_corr (SPEC S4), rk3 and ab3 envelope: any ALE / Lagrangian-within-step vcoord (lagrangian, sigma,
       ! zstar, zsigma, zstar_sigma, zstar_full), as in MOM6: the pc corrector flows into the
       ! thermo-cadence ALE remap. The LEGACY pure Eulerian-z path stays refused: its per-stage
       ! vertical advection and BT-fold h-rescale would double-apply eta inside the loop (untested).
@@ -4363,7 +4363,8 @@ contains
          call refuse("[ocean.wombatlite] sources = true requires [ocean.bt] "// &
                      "split_scheme = 'pred_corr': a non-linear source applied on the two "// &
                      "identical stages of 'ssp_rk2' and averaged is not one application "// &
-                     "(v1 refuses it rather than approximate it), and 'rk3' has not been verified with it")
+                     "(v1 refuses it rather than approximate it), and 'rk3' and 'ab3' have not "// &
+                     "been verified with it")
       end if
       if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
          call refuse("[ocean.wombatlite] sources = true requires the split-explicit solver "// &

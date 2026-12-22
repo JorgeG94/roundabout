@@ -48,7 +48,8 @@ module rdb_ocean_engine
    use rdb_ocean_metrics, only: metrics_assemble_from_supergrid_arrays, metrics_finalize, &
                                 metrics_fold_periodic_ghosts
    use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
-   use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
+   use rdb_split_stage_table, only: parse_split_scheme
+   use rdb_ocean_dyn, only: ocean_dyn_alloc_scheme_arrays, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, ocean_surface_flux_set_ice_ground, &
                                      ocean_surface_flux_ice_load_floating, &
@@ -777,6 +778,14 @@ contains
          call engine%state%vdiff%bbl_mix%init(size(engine%state%multilayer%h_layer, 1), &
                                               size(engine%state%multilayer%h_layer, 2), &
                                               size(engine%state%multilayer%h_layer, 3))
+      end if
+
+      ! Same for the older time levels of `split_scheme = "ab3"`: without this
+      ! a resumed run would silently start again with an Euler step.
+      if (engine%state%use_multilayer) then
+         engine%state%dyn%split_scheme = parse_split_scheme(cfg%ocean%bt%split_scheme)
+         call ocean_dyn_alloc_scheme_arrays(engine%state%dyn, engine%grid, &
+                                            engine%state%multilayer%nz_ml, map_now=.false.)
       end if
 
       ! Warm restart (optional — absent/blank restart_file => cold start,

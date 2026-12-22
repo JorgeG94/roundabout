@@ -2154,7 +2154,7 @@ def main(argv=None):
     p.add_argument("--skip-rule-check", action="store_true",
                    help="do not validate the tier-2 downscale rules first.")
     p.add_argument("--split-scheme", default=None,
-                   choices=("ssp_rk2", "pred_corr", "rk3"),
+                   choices=("ssp_rk2", "pred_corr", "rk3", "ab3"),
                    help="force [ocean.bt] split_scheme on every case that "
                         "does not already pin one, for an A/B sweep of the "
                         "outer time-splitting. NOT a substitute for the "

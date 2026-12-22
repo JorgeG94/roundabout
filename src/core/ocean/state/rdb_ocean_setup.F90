@@ -100,9 +100,8 @@ module rdb_ocean_setup
                                    parse_date_string, TIDES_CATALOG_SIZE, &
                                    equilibrium_arguments, nodal_fu, TIDE_NAME
    use rdb_ocean_dyn, only: ocean_dt_tracer_advect_ratios_ok, &
-                            ocean_dyn_alloc_scheme_arrays, SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR, &
-                            SPLIT_SCHEME_RK3
-   use rdb_split_stage_table, only: split_step_table, split_n_inner
+                            ocean_dyn_alloc_scheme_arrays
+   use rdb_split_stage_table, only: split_step_table, split_n_inner, parse_split_scheme
    use rdb_recon_weno, only: parse_tracer_recon, TRACER_RECON_PPM
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_halo, only: halo_allreduce_min, halo_allreduce_sum
