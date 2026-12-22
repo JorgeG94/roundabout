@@ -816,6 +816,7 @@ contains
       logical, pointer :: pl
       real(wp), pointer :: pr
       character(len=:), pointer :: ps
+      integer, pointer :: pi
 
       g%name = "ocean_ice_fast"
       g%doc = "Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only)."
@@ -830,6 +831,24 @@ contains
       pr => cfg%ocean%ice_fast%berg_block
       call g%add(nml_real("berg_block", pr, "Blocked fraction of the cell width, "// &
                           "berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1]"))
+      pl => cfg%ocean%ice_fast%indicator
+      call g%add(nml_logical("indicator", pl, "On-line landfast indicator and polynya ice production on "// &
+                             "daily means; also runs with enable=false"))
+      pr => cfg%ocean%ice_fast%indicator_speed_max
+      call g%add(nml_real("indicator_speed_max", pr, "Daily mean ice speed below which a day counts as "// &
+                          "landfast; must be > 0", units="m/s"))
+      pr => cfg%ocean%ice_fast%indicator_aice_min
+      call g%add(nml_real("indicator_aice_min", pr, "Daily mean concentration above which a day counts; "// &
+                          "must be in [0, 1)"))
+      pi => cfg%ocean%ice_fast%indicator_days
+      call g%add(nml_int("indicator_days", pi, "Days that must count out of indicator_window; must be in "// &
+                         "[1, indicator_window]", units="days"))
+      pi => cfg%ocean%ice_fast%indicator_window
+      call g%add(nml_int("indicator_window", pi, "Length of the indicator window; must be in [1, 24]", &
+                         units="days"))
+      pr => cfg%ocean%ice_fast%polynya_aice_max
+      call g%add(nml_real("polynya_aice_max", pr, "Daily mean concentration below which the day's ice "// &
+                          "production counts as polynya production; must be in (0, 1]"))
       call schema%add_group(g)
    end subroutine register_ocean_ice_fast
 

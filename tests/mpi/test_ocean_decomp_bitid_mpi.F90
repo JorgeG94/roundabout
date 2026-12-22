@@ -3767,9 +3767,9 @@ contains
                            "q_heat = -100.0"//new_line("a"))
       end if
       if (index(lbl, "_fast") > 0) then
-         ! landfast ice: grounded icebergs in patches across and along the rank seams, on the wrap
+         ! landfast ice with the indicator on: grounded icebergs in patches across and along the rank seams, on the wrap
          ! column and on the fold row
-         nml = nml//"[ocean.ice_fast]"//NL//"enable = true"//NL
+         nml = nml//"[ocean.ice_fast]"//NL//"enable = true"//NL//"indicator = true"//NL
          nml = nml//'berg_file = "'//str_merge(FAST_FOLD, FAST_FILE, index(lbl, "fold") > 0)//'"'//NL
       end if
       if (lbl == "cice_ice_fold_edge") then

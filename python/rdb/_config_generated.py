@@ -4626,6 +4626,54 @@ class OceanIceFast(Group):
         default=0.25,
     )
 
+    indicator = Bool(
+        'indicator',
+        doc='On-line landfast indicator and polynya ice production on daily means; also runs with enable=false',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    indicator_speed_max = Real(
+        'indicator_speed_max',
+        doc='Daily mean ice speed below which a day counts as landfast; must be > 0',
+        units='m/s',
+        required=False,
+        default=0.0005,
+    )
+
+    indicator_aice_min = Real(
+        'indicator_aice_min',
+        doc='Daily mean concentration above which a day counts; must be in [0, 1)',
+        units='',
+        required=False,
+        default=0.15,
+    )
+
+    indicator_days = Int(
+        'indicator_days',
+        doc='Days that must count out of indicator_window; must be in [1, indicator_window]',
+        units='days',
+        required=False,
+        default=9,
+    )
+
+    indicator_window = Int(
+        'indicator_window',
+        doc='Length of the indicator window; must be in [1, 24]',
+        units='days',
+        required=False,
+        default=11,
+    )
+
+    polynya_aice_max = Real(
+        'polynya_aice_max',
+        doc="Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1]",
+        units='',
+        required=False,
+        default=0.7,
+    )
+
 
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
@@ -9049,4 +9097,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 70
-N_KNOBS = 989
+N_KNOBS = 995
