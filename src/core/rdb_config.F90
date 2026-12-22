@@ -40,6 +40,7 @@ module rdb_config
              ocean_ice_config_t, ocean_ice_ic_config_t, &
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
+             ocean_ice_fast_config_t, &
              ocean_restore_config_t, &
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
@@ -782,6 +783,20 @@ module rdb_config
          !! single dynamics step per thermodynamic step; any other value is
          !! refused by `ice_config_check`.
    end type ocean_ice_dyn_config_t
+
+   type :: ocean_ice_fast_config_t
+      !! `[ocean.ice_fast]`: landfast ice (`rdb_ice_fast`), ice stopped on chosen cells inside the
+      !! C-grid EVP.  `scheme="cice"` only.
+      logical :: enable = .false.
+         !! Master switch.  Off: nothing allocated, no kernel runs, bit-identical.
+      character(len=256) :: berg_file = ""
+         !! Model-grid NetCDF file of the grounded-iceberg field.
+      character(len=64) :: berg_var = "berg_lambda"
+         !! Its variable: summed iceberg width per unit cell area [1/m], `(x, y, t)`.
+      real(wp) :: berg_block = 0.25_wp
+         !! Blocked fraction of the cell width, `berg_lambda*sqrt(area)`, above which a cell is
+         !! flagged; in (0, 1].  Interim value: to be calibrated once at 1/4 degree.
+   end type ocean_ice_fast_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -3805,6 +3820,8 @@ module rdb_config
          !! CICE-port atmosphere boundary-layer knobs (`[ocean.ice_atm]`).
       type(ocean_ice_dyn_config_t)    :: ice_dyn
          !! CICE-port ice dynamics/transport knobs (`[ocean.ice_dyn]`).
+      type(ocean_ice_fast_config_t)   :: ice_fast
+         !! Landfast ice (`[ocean.ice_fast]`).  Default off => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4820,6 +4837,12 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_ice_cice
+
+      module subroutine register_ocean_ice_fast(cfg, schema)
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_ice_fast
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

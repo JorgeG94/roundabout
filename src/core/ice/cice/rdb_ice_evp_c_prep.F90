@@ -29,7 +29,7 @@ module rdb_ice_evp_c_prep
 
    public :: ice_evp_c_const_t, ice_evp_c_work_t
    public :: ice_evp_c_constants, ice_evp_c_prep, ice_evp_c_ghost_ok, ice_evp_c_face_fraction
-   public :: EVP_BIT_T, EVP_BIT_U, EVP_BIT_E, EVP_BIT_N
+   public :: EVP_BIT_T, EVP_BIT_U, EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, EVP_BIT_FN
 
    integer(int8), parameter :: EVP_BIT_T = 1_int8
       !! `imask` bit: the T cell is a stress point (`iceTmask`, window `T(is-1:ie+1, js-1:je+1)`).
@@ -39,6 +39,10 @@ module rdb_ice_evp_c_prep
       !! `imask` bit: the E face carries ice (`iceEmask`, owned faces).
    integer(int8), parameter :: EVP_BIT_N = 8_int8
       !! `imask` bit: the N face carries ice (`iceNmask`, owned faces).
+   integer(int8), parameter :: EVP_BIT_FE = 16_int8
+      !! `imask` bit: the ice is stopped at the E face (landfast ice, `rdb_ice_fast`; never set here).
+   integer(int8), parameter :: EVP_BIT_FN = 32_int8
+      !! `imask` bit: the ice is stopped at the N face (idem).
 
    type :: ice_evp_c_const_t
       !! Everything the kernels read as scalars (derived once per step on the

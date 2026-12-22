@@ -783,6 +783,17 @@ CICE-port ice dynamics and transport knobs (upstream CICE code defaults; the EVP
 | `transport_buffer_mib` | `1024` |  | advection='remap': memory budget [MiB] of the flux and reconstruction buffers of one category batch (bigger = fewer launches); at least one category index per batch whatever the budget; must be >= 1 |
 | `ndtd` | `1` |  | Dynamics substeps per ice step; only 1 is supported (refused otherwise) |
 
+### [ocean.ice_fast]
+
+Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' only).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Master switch: stop the ice on the four faces of every flagged cell (the ice stays, the ocean stays open) |
+| `berg_file` | `""` |  | Model-grid NetCDF file of the grounded-iceberg field |
+| `berg_var` | `"berg_lambda"` | 1/m | Variable of berg_file: summed iceberg width per unit cell area, (x, y, t), record 1 |
+| `berg_block` | `0.25` |  | Blocked fraction of the cell width, berg_lambda*sqrt(area), above which a cell is flagged; must be in (0, 1] |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).

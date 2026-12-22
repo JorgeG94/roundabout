@@ -952,7 +952,7 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
          end do
          !$acc update device(c%aicen, c%vicen, c%vsnon, c%aice0)
       end associate
-      call ice_cice_post_enter(engine%state)
+      call ice_cice_post_enter(engine%state, engine%grid)
    end subroutine apply_shifted_feature
 
    subroutine compare_shifted(error, sa, sb, k, ng, nxp, label)

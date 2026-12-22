@@ -218,6 +218,9 @@ set(CORE_SOURCES
     # distributed fold pairing, the category-state halo); uses rdb_halo,
     # rdb_ocean_halo, rdb_ocean_fold_exchange.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_transport_seam_comm.F90
+    # Landfast ice ([ocean.ice_fast]): the stop mask and its kernels; uses the
+    # solver's packed mask (rdb_ice_evp_c_prep) and the centre halo.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_fast.F90
     # CICE6 port D9.2: C-grid EVP driver on the SIS2-derived state (coupling
     # kernels, subcycle loop with the face halo, strocnT).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_dyn_c.F90
@@ -297,7 +300,9 @@ if(RDB_ENABLE_NETCDF)
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_co2_file.F90
     # WOMBATlite dust iron: registration of the dust-flux file + the per-step
     # read.
-    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_dust.F90)
+    ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_dust.F90
+    # Landfast ice inputs (grounded icebergs).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_fast_input.F90)
 endif()
 
 # Communication layer — ONE implementation, always compiled.
