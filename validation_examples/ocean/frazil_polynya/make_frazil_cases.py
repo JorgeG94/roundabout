@@ -38,6 +38,17 @@ CASES = {
     # suspended crystals, one size per run
     "frazil_r05": [(FRAZIL, "enable", "true"), (FRAZIL, "radius", "5.0e-4")],
     "frazil_r02": [(FRAZIL, "enable", "true"), (FRAZIL, "radius", "2.0e-4")],
+    # the same without the crystals' effect on density
+    "frazil_r05_nobuoy": [
+        (FRAZIL, "enable", "true"),
+        (FRAZIL, "radius", "5.0e-4"),
+        (FRAZIL, "buoyancy", "false"),
+    ],
+    "frazil_r02_nobuoy": [
+        (FRAZIL, "enable", "true"),
+        (FRAZIL, "radius", "2.0e-4"),
+        (FRAZIL, "buoyancy", "false"),
+    ],
 }
 
 

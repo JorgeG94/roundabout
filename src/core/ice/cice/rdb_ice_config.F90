@@ -27,6 +27,7 @@ module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_config, only: config_t, ocean_ice_atm_config_t
+   use rdb_eos, only: parse_eos_variant, EOS_VARIANT_LINEAR
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
                              ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
@@ -604,6 +605,12 @@ contains
          end if
          if (.not. (f%seed > 0.0_wp .and. f%seed <= 1.0e-3_wp)) then
             call add_msg(msgs, n, G//"seed must lie in (0, 1e-3]")
+         end if
+         if (f%buoyancy .and. parse_eos_variant(cfg%ocean%eos%eos) == EOS_VARIANT_LINEAR .and. &
+             .not. (cfg%ocean%ic%beta_S > 0.0_wp)) then
+            call add_msg(msgs, n, G//"buoyancy=true with the linear equation of state needs "// &
+                         "[ocean.ic] beta_S > 0 (the crystals enter density as a salinity); "// &
+                         "set buoyancy=false for passive crystals")
          end if
       end associate
    end subroutine check_suspended_frazil

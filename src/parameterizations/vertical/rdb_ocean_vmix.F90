@@ -21,6 +21,7 @@ module rdb_ocean_vmix
    use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SEAWATER_CP, &
                                      sw_transmission, sw_transmission_nb
@@ -888,7 +889,7 @@ contains
       end do
    end subroutine vmx_pp81_impl
 
-   pure subroutine vmix_apply_kpp_overlay(grid, this, ms, ss, sf)
+   subroutine vmix_apply_kpp_overlay(grid, this, ms, ss, sf)
       !! Host-side shim over `vmix_kpp_overlay_impl`, same signature.  Picks the SW
       !! irradiance source on the host (`sf%sw_from_qsw`): `q_sw` exists only under
       !! `use_components`, which `validate_config` forces when `sw_source="q_sw"`.
@@ -899,14 +900,17 @@ contains
       !! are passed unconditionally: a host-gated call costs even when the branch is not taken.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vmix_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       type(ocean_surface_stress_t), intent(in) :: ss
       type(ocean_surface_flux_t), intent(in) :: sf
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
+
+      call density_salinity(ms, s_rho)
       if (sf%sw_from_qsw) then
          call vmix_kpp_overlay_impl(grid, this, ms, ss, sf, &
                                     grid%nx_total, grid%ny_total, ms%nz_ml, sf%sw_net, &
                                     ms%tracers(ms%idx_temperature)%c, &
-                                    ms%tracers(ms%idx_salinity)%c, &
+                                    s_rho, &
                                     sf%has_sw, sf%sw_pen_frac, sf%sw_band_ratio, &
                                     sf%sw_zeta1, sf%sw_zeta2, this%kpp_sw_method, &
                                     sf%sw_chl, sf%sw_nb, sf%sw_frac, sf%sw_kappa)
@@ -914,7 +918,7 @@ contains
          call vmix_kpp_overlay_impl(grid, this, ms, ss, sf, &
                                     grid%nx_total, grid%ny_total, ms%nz_ml, sf%Q_heat, &
                                     ms%tracers(ms%idx_temperature)%c, &
-                                    ms%tracers(ms%idx_salinity)%c, &
+                                    s_rho, &
                                     sf%has_sw, sf%sw_pen_frac, sf%sw_band_ratio, &
                                     sf%sw_zeta1, sf%sw_zeta2, this%kpp_sw_method, &
                                     sf%sw_chl, sf%sw_nb, sf%sw_frac, sf%sw_kappa)

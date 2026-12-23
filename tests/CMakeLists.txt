@@ -267,6 +267,7 @@ set(RDB_TESTS
     "test_ocean_forcing_rho_ref|test_ocean_forcing_rho_ref|collect_ocean_forcing_rho_ref_tests|ocean_forcing_rho_ref|ocean"
     "test_ocean_frazil|test_ocean_frazil|collect_ocean_frazil_tests|ocean_frazil|ocean"
     "test_ice_frazil_suspended|test_ice_frazil_suspended|collect_ice_frazil_suspended_tests|ice_frazil_suspended|ocean"
+    "test_ocean_density_salinity|test_ocean_density_salinity|collect_ocean_density_salinity_tests|ocean_density_salinity|ocean"
     "test_ocean_ice_enthalpy|test_ocean_ice_enthalpy|collect_ocean_ice_enthalpy_tests|ocean_ice_enthalpy|ocean"
     "test_ocean_ice_column|test_ocean_ice_column|collect_ocean_ice_column_tests|ocean_ice_column|ocean"
     "test_ocean_ice_coupling|test_ocean_ice_coupling|collect_ocean_ice_coupling_tests|ocean_ice_coupling|ocean"

@@ -1019,6 +1019,8 @@ water), `supercooling` (K, freezing point minus temperature at the pressure the
 scheme uses, positive = supercooled), `frazil_inv` (kg m⁻², suspended ice of the
 column) and `frazil_rise` (kg m⁻² s⁻¹, crystal mass surfacing into the ice model
 over the last outer step). The CICE rate `frazil` is the ice that mass became.
+With `buoyancy = true` (default) every density output is that of the water with
+its crystals; `salinity` stays the tracer.
 
 **Sea-surface temperature and salinity** (opt in through `diags`): `SST`
 (degC) and `SSS` (psu) are 2-D: the temperature / salinity of the first live

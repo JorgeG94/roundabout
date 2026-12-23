@@ -4813,6 +4813,14 @@ class OceanIceFrazil(Group):
         default=True,
     )
 
+    buoyancy = Bool(
+        'buoyancy',
+        doc='Suspended crystals lighten the water (pressure force, stratification, mixing); false = passive crystals',
+        units='',
+        required=False,
+        default=True,
+    )
+
 
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
@@ -9237,4 +9245,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 71
-N_KNOBS = 1011
+N_KNOBS = 1012

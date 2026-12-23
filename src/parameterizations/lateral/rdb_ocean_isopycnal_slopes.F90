@@ -27,6 +27,7 @@ module rdb_ocean_isopycnal_slopes
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_eos, only: eos_t, eos_density_specvol_derivs
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
@@ -221,8 +222,9 @@ contains
       type(ocean_metrics_t), intent(in) :: metrics
       type(eos_t), intent(in) :: eos
       type(ocean_slopes_t), intent(inout), optional :: slopes
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       real(wp), intent(in) :: dt
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (.not. present(slopes)) return
       if (.not. slopes%is_init) return
@@ -233,6 +235,7 @@ contains
          error stop "ocean_slopes_compute: bed datum never set; call "// &
             "slopes%set_bathymetry(barotropic%b) before enter_data"
       end if
+      call density_salinity(ms, s_rho)
 
       ! Outer shim: dereference the tracer-registry c arrays (array of
       ! derived types ⇒ device indirection) on the host, pass the flat
@@ -240,7 +243,7 @@ contains
       call ocean_slopes_compute_impl(grid, metrics, eos, slopes, ms, &
                                      ms%h_layer, &
                                      ms%tracers(ms%idx_temperature)%c, &
-                                     ms%tracers(ms%idx_salinity)%c, dt)
+                                     s_rho, dt)
    end subroutine ocean_slopes_compute
 
    subroutine ocean_slopes_compute_impl(grid, metrics, eos, slopes, ms, &

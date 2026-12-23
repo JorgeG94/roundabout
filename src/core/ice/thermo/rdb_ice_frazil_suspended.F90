@@ -5,9 +5,9 @@ module rdb_ice_frazil_suspended
    !! mixed by the flow, rise, melt in warm water, and become sea ice only where they surface.
    !!
    !! State: one passive tracer `c` [kg ice / kg sea water], registered last in the tracer registry,
-   !! moved by the ocean's own advection, remap and mixing. One crystal size per run. The crystals do
-   !! not change density or salinity: `T` and `S` are those of the undisturbed parcel, the water and
-   !! salt leave the ocean when the ice model books the new ice, as with the clamp.
+   !! moved by the ocean's own advection, remap and mixing. One crystal size per run. `T` and `S` are
+   !! those of the undisturbed parcel: the water and salt leave the ocean when the ice model books the
+   !! new ice, as with the clamp. The crystals' buoyancy enters through `rdb_ocean_density_salinity`.
    !!
    !! Once per outer step, before the ice step, each wet column does (split, bottom-up): implicit
    !! upwind rise, growth / melt (exact in time) with its latent heat in `T`, and the hand-off of what

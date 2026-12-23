@@ -42,6 +42,7 @@ module rdb_ocean_kappa_shear
    use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    ! For the module-local `rdb_eos_specvol_derivs.inc` copy called in the column solve.
    use rdb_eos, only: eos_t, ALP000, ALP001, ALP002, ALP003, ALP010, ALP011, ALP012, ALP020, &
                       ALP021, ALP030, ALP031, ALP040, ALP050, ALP100, ALP101, ALP102, ALP110, &
@@ -797,7 +798,7 @@ contains
       !! (halo-valid `wet_T` + face masks); fail-loud if absent.
       type(hgrid_t), intent(in) :: grid
       type(ocean_kappa_shear_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       real(wp), intent(in) :: dt
       ! assumed-shape-ok: host shim only — forwarded to the flat kernels
       ! as explicit-shape dummies; thermo cadence.
@@ -809,8 +810,10 @@ contains
          !! v-face open mask (`metrics%wet_v`), (nx,ny+1).
       integer :: nzw, nblk
       type(timer_type) :: ks_tm
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
+      call density_salinity(ms, s_rho)
 
       ! Workspace extents as LOCALS: the kernels also take `this`, and a component of it passed
       ! by reference is mapped on its own first, which leaves `this` "partially present".
@@ -828,7 +831,7 @@ contains
                                         ms%h_layer, ms%u_face_x_layer, &
                                         ms%v_face_y_layer, &
                                         ms%tracers(ms%idx_temperature)%c, &
-                                        ms%tracers(ms%idx_salinity)%c, &
+                                        s_rho, &
                                         wet_t, wet_u, wet_v)
          call kappa_shear_vertex_scatter(grid%nx_total, grid%ny_total, &
                                          ms%nz_ml + 1, &
@@ -849,14 +852,14 @@ contains
                                              this%ks_ri, this%ks_rj, this%massless_merge, ms%h_layer, &
                                              ms%u_face_x_layer, ms%v_face_y_layer, &
                                              ms%tracers(ms%idx_temperature)%c, &
-                                             ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
+                                             s_rho, this%f_centre, this%ks_rin)
             end if
          end if
          call profiler_start("ks_column_kernel")
          call ks_tm%start()
          call kappa_shear_column_kernel(grid, this, ms, &
                                         ms%tracers(ms%idx_temperature)%c, &
-                                        ms%tracers(ms%idx_salinity)%c, dt, &
+                                        s_rho, dt, &
                                         nzw, nblk, &
                                         col_pool, col_ipool, col_ipool(ks_ws_int(this)), &
                                         merge(this%ks_nsolve, max(this%ks_nrec, 0), this%load_balance), &
@@ -1084,11 +1087,12 @@ contains
       !! waiting on sends that are never received).
       type(ocean_kappa_shear_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       integer :: np, me, t, i, j, n, nin, d, off, nreq, ng, r
       real(wp), allocatable :: cl(:), cnt(:)
       type(request_t), allocatable :: reqs(:)
       type(MPI_Status), allocatable :: stats(:)
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
       np = comm_env_compute_size()
       me = comm_env_compute_rank() + 1
       ng = grid%nghost
@@ -1136,11 +1140,12 @@ contains
       if (n > 0) then
          this%ks_export_any = .true.
          !$acc update device(this%ks_ri(1:n), this%ks_rj(1:n), this%ks_export)
+         call density_salinity(ms, s_rho)
          call kappa_shear_pack_records(grid%nx_total, grid%ny_total, ms%nz_ml, n, &
                                        this%ks_ri, this%ks_rj, this%massless_merge, ms%h_layer, &
                                        ms%u_face_x_layer, ms%v_face_y_layer, &
                                        ms%tracers(ms%idx_temperature)%c, &
-                                       ms%tracers(ms%idx_salinity)%c, this%f_centre, this%ks_rin)
+                                       s_rho, this%f_centre, this%ks_rin)
          do t = 1, this%ks_ntr
             if (this%ks_segn(t) <= 0) cycle
             nreq = nreq + 1

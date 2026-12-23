@@ -16,7 +16,7 @@
 !!   * `restart_round_trip`    N + checkpoint (mid thermo window) + N == 2N, every registry field bitwise.
 !!   * `suspended_frazil_*`    `[ocean.ice_frazil]`: a freeze-up whose supercooling becomes ice only through rising
 !!                             crystals, with the same closures (the crystals' latent heat counted as ocean heat);
-!!                             the refusals; the restart round trip; branching a run on <-> off from one checkpoint.
+!!                             the refusals; the restart round trip; branching on <-> off from one checkpoint; buoyancy.
 !!   * `consumers_follow`      the scheme-neutral aggregates the diagnostics, console totals and the bulk forcing read
 !!                             are the new state's.
 module test_cice_engine
@@ -35,6 +35,8 @@ module test_cice_engine
                      nf90_noerr
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
+   use rdb_eos, only: eos_t, eos_density_point
+   use rdb_ocean_eos_compute, only: ocean_eos_compute
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_hooks_manifest, ice_cice_post_enter
    use rdb_ice_step_cice, only: ICE_NSTAGE
@@ -100,6 +102,7 @@ contains
                   new_unittest("suspended_frazil_refusals", test_frazil_refusals), &
                   new_unittest("suspended_frazil_restart", test_frazil_restart), &
                   new_unittest("suspended_frazil_branch_on_off", test_frazil_branch), &
+                  new_unittest("suspended_frazil_buoyancy", test_frazil_buoyancy), &
                   new_unittest("island_and_cold_start", test_island), &
                   new_unittest("wind_handoff_open_and_covered", test_wind_handoff), &
                   new_unittest("sis2_file_conversion", test_sis2_conversion), &
@@ -1258,7 +1261,78 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
                     "refused with its cause: "//trim(key2(k)))
          if (allocated(error)) return
       end do
+      ! A linear equation of state blind to salinity cannot carry the crystals' buoyancy.
+      call read_config_from_toml_string(cold_nml("column", .true.), cfg, ierr=ierr)
+      cfg%ocean%ic%beta_S = 0.0_wp
+      call ice_config_check(cfg, msgs, n)
+      call check(error, n == 1 .and. mentions(msgs, n, "buoyancy"), "buoyancy without beta_S is refused")
+      if (allocated(error)) return
+      cfg%ocean%ice_frazil%buoyancy = .false.
+      call ice_config_check(cfg, msgs, n)
+      call check(error, n == 0, "passive crystals run without beta_S")
    end subroutine test_frazil_refusals
+
+   subroutine test_frazil_buoyancy(error)
+      !! `buoyancy` reaches the density of an engine run: with it the stored density is that of the water
+      !! less the crystals' part, without it that of the water; and the flow responds.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp) :: t, dev(2), lift
+      real(wp), allocatable :: u(:, :, :), water(:, :, :)
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      integer :: arm
+      logical :: ok
+
+      do arm = 1, 2
+         nml = cold_nml("channel", .true.)
+         if (arm == 2) nml = nml//"buoyancy = false"//NL
+         call make_engine(engine, cfg, nml//"[ocean.eos]"//NL//'eos = "wright"'//NL, ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call advance(engine, cfg, t, 48, ok)
+         call check(error, ok, "48 steps ran")
+         if (allocated(error)) return
+         associate (ms => engine%state%multilayer, eos => engine%state%eos, idx => engine%state%ice_frazil%idx)
+            call ocean_eos_compute(eos, ms)
+            associate (rho => ms%rho_layer, c => ms%tracers(idx)%c, ts => ms%tracers(ms%idx_salinity)%c, &
+                       tt => ms%tracers(ms%idx_temperature)%c, uf => ms%u_face_x_layer)
+               !$acc update self(rho, c, ts, tt, uf, ms%h_layer)
+               allocate (water, mold=rho)
+               call eos_wright_reference(eos, tt, ts, water)
+               lift = maxval((water - rho)*merge(1.0_wp, 0.0_wp, ms%h_layer > 1.0e-3_wp))
+               dev(arm) = lift/(1028.0_wp*maxval(c))
+               if (arm == 1) u = uf
+               if (arm == 2 .and. .not. allocated(error)) call check(error, maxval(abs(u - uf)) > 0.0_wp, "the flow responds")
+            end associate
+            if (.not. allocated(error)) call check(error, ms%idx_buoyant_ice == merge(idx, 0, arm == 1), "option latched")
+         end associate
+         deallocate (water)
+         call finish_engine(engine)
+         if (allocated(error)) return
+      end do
+      ! 1/917 against 1/1027 less the brine: 0.093 of the water density per unit crystal fraction
+      call check(error, dev(1) > 0.08_wp .and. dev(1) < 0.11_wp, "crystals lighten the water by their buoyancy")
+      if (allocated(error)) return
+      call check(error, dev(2) < 1.0e-6_wp, "passive crystals do not")
+   end subroutine test_frazil_buoyancy
+
+   subroutine eos_wright_reference(eos, tt, ts, rho)
+      !! Host density of the water without its crystals, at the reference pressure of `rho_layer`.
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: tt(:, :, :), ts(:, :, :)
+      real(wp), intent(out) :: rho(:, :, :)
+      integer :: i, j, k
+      do k = 1, size(rho, 3)
+         do j = 1, size(rho, 2)
+            do i = 1, size(rho, 1)
+               rho(i, j, k) = eos_density_point(eos, tt(i, j, k), ts(i, j, k), eos%p_ref)
+            end do
+         end do
+      end do
+   end subroutine eos_wright_reference
 
    subroutine test_frazil_restart(error)
       type(error_type), allocatable, intent(out) :: error

@@ -7,6 +7,7 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
    use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
    use rdb_ocean_min_thickness, only: min_thickness_ws_reserve
    use rdb_ocean_status, only: OCEAN_STATUS_ERR_IO
+   use rdb_ocean_density_salinity, only: density_salinity_configure
    use rdb_continuity, only: continuity_batch_setup
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
@@ -49,6 +50,18 @@ contains
                                    parse_tfreeze_form(cfg%ocean%eos%tfreeze_form), &
                                    cfg%ocean%eos%tfreeze_sat_frac)
       ocean_state%eos%c_p = cfg%ocean%eos%c_p
+      ! Suspended ice crystals in the density: needs the EOS constants above, all final here.
+      if (ocean_state%ice_frazil%enable .and. cfg%ocean%ice_frazil%buoyancy) then
+         call density_salinity_configure(ocean_state%multilayer, ocean_state%ice_frazil%idx, &
+                                         ocean_state%eos, ocean_state%ice%cice%p%c%rhoi)
+         ! 118 for sea water. The default linear EOS is about 1000 times weaker in S and T than sea water,
+         ! the crystals are not: they would outweigh any stratification.
+         if (compute_rank == 0 .and. ocean_state%multilayer%buoyant_ice_g0 > 1.0e3_wp) then
+            call logger%warning("[ocean.ice_frazil] buoyancy: this equation of state hardly sees salinity "// &
+                                "([ocean.ic] beta_S is in kg/m3 per psu, sea water has 0.78), so suspended "// &
+                                "crystals outweigh the stratification; use [ocean.eos] eos = 'wright'")
+         end if
+      end if
       if (compute_rank == 0) then
          if (parse_tfreeze_set(cfg%ocean%eos%tfreeze_set) /= TFREEZE_SET_SEAICE) then
             call logger%info("Liquidus set:     "//trim(cfg%ocean%eos%tfreeze_set)// &

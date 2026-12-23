@@ -35,6 +35,7 @@ module rdb_ocean_redi
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_eos, only: eos_t, eos_density_specvol_derivs
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
@@ -801,13 +802,15 @@ contains
       type(ocean_metrics_t), intent(in) :: metrics
       type(eos_t), intent(in) :: eos
       type(ocean_redi_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       integer :: nx, ny, nz
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (.not. this%is_init) return
       if (.not. this%enable) return
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
       if (.not. allocated(ms%h_layer)) return
+      call density_salinity(ms, s_rho)
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -831,7 +834,7 @@ contains
       call redi_calc_coeffs_dir(1, nx, ny, nz, this%nsurf, nx + 1, ny, eos, &
                                 ms%h_layer, &
                                 ms%tracers(ms%idx_temperature)%c, &
-                                ms%tracers(ms%idx_salinity)%c, &
+                                s_rho, &
                                 metrics%wet_u, this%uKb, this%uKt, &
                                 this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                 redi_kernel_nwork(this%nwork, (nx - 1)*ny), &
@@ -841,7 +844,7 @@ contains
       call redi_calc_coeffs_dir(2, nx, ny, nz, this%nsurf, nx, ny + 1, eos, &
                                 ms%h_layer, &
                                 ms%tracers(ms%idx_temperature)%c, &
-                                ms%tracers(ms%idx_salinity)%c, &
+                                s_rho, &
                                 metrics%wet_v, this%vKb, this%vKt, &
                                 this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
                                 redi_kernel_nwork(this%nwork, nx*(ny - 1)), &

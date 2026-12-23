@@ -912,6 +912,9 @@ contains
       pl => cfg%ocean%ice_frazil%pressure_dependent
       call g%add(nml_logical("pressure_dependent", pl, "Freezing point at the layer's pressure "// &
                              "instead of the surface value"))
+      pl => cfg%ocean%ice_frazil%buoyancy
+      call g%add(nml_logical("buoyancy", pl, "Suspended crystals lighten the water (pressure force, "// &
+                             "stratification, mixing); false = passive crystals"))
       call schema%add_group(g)
    end subroutine register_ocean_ice_frazil
 
