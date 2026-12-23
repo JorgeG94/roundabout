@@ -452,8 +452,8 @@ contains
                  deposit_time_op_ok(SFD_SW, 2, DIAG_OP_INSTANT) .and. deposit_time_op_ok(SFD_FRAZIL, 2, DIAG_OP_MAX), &
                  "the operators that give a flux")
       if (allocated(error)) return
-      call check(error, .not. (deposit_time_op_ok(SFD_HEAT, 2, DIAG_OP_INSTANT) .or. &
-                               deposit_time_op_ok(SFD_SALT, 2, DIAG_OP_MAX) .or. deposit_time_op_ok(SFD_HEAT, 2)), &
+      call check(error,.not. (deposit_time_op_ok(SFD_HEAT, 2, DIAG_OP_INSTANT) .or. &
+                              deposit_time_op_ok(SFD_SALT, 2, DIAG_OP_MAX) .or. deposit_time_op_ok(SFD_HEAT, 2)), &
                  "a sample of an applied flux at ratio > 1 is refused")
    end subroutine test_gates
 
