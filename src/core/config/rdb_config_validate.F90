@@ -542,6 +542,11 @@ contains
                            "ocean_diag_n_z_levels > 0")
          has_error = .true.
       end if
+      if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%n_z_levels <= 0 .and. &
+          diag_requests_z(trim(cfg%ocean%diag%diags))) then
+         call logger%error("[ocean.diag] a ':z' entry in diags requires n_z_levels > 0 and z_levels")
+         has_error = .true.
+      end if
       if (cfg%ocean%diag%n_z_levels < 0 .or. &
           cfg%ocean%diag%n_z_levels > MAX_OCEAN_DIAG_Z_LEVELS) then
          call logger%error("ocean_diag_n_z_levels = "// &
@@ -5623,6 +5628,22 @@ contains
          end if
       end do
    end function diag_density_levels_ok
+
+   pure logical module function diag_requests_z(diags) result(requested)
+      !! `.true.` iff an entry of `diags` carries the fixed-depth attribute `:z` (not `:zstar`, `:z*`).
+      character(len=*), intent(in) :: diags
+      character(len=:), allocatable :: s
+      character(len=1) :: next
+      integer :: i
+
+      requested = .false.
+      s = to_lower(diags)//" "
+      do i = 1, len(s) - 2
+         if (s(i:i + 1) /= ":z") cycle
+         next = s(i + 2:i + 2)
+         if (next == " " .or. next == "," .or. next == ":") requested = .true.
+      end do
+   end function diag_requests_z
 
    pure logical module function diag_monthly_ok(cfg) result(ok)
       !! `.false.` iff diagnostics are on, some output is monthly (`default_cadence = "monthly"` or a

@@ -73,7 +73,7 @@ module rdb_config
    public :: read_config
    public :: read_config_from_toml_string
    public :: validate_config
-   public :: diag_density_levels_ok
+   public :: diag_density_levels_ok, diag_requests_z
    public :: diag_monthly_ok
    public :: dataovr_entry_is_valid, dataovr_time_is_valid
    public :: dataovr_freshwater_needs_components, dataovr_any_tag_set
@@ -4728,6 +4728,11 @@ module rdb_config
          integer, intent(in) :: n_rho_levels
          real(wp), intent(in) :: rho_levels(:)
       end function diag_density_levels_ok
+      pure logical module function diag_requests_z(diags) result(requested)
+         !! See the implementation in `rdb_config_validate`.
+         implicit none
+         character(len=*), intent(in) :: diags
+      end function diag_requests_z
 
       pure logical module function diag_monthly_ok(cfg) result(ok)
             !! See submodule [[rdb_config_validate]].
