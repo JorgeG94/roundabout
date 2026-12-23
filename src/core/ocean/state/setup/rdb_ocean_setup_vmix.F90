@@ -84,10 +84,11 @@ contains
       ! Continuity PPM positivity guard (MOM6 PPM_limit_pos analogue).
       ocean_state%continuity%use_ppm_limit_pos = cfg%ocean%continuity%ppm_limit_pos
       ocean_state%continuity%renorm_consistent_flux = cfg%ocean%continuity%renorm_consistent_flux
-      ! Wet/dry composition: the Newton uhbt renormalisation's donor re-pick + CFL bracket
-      ! destabilise the drying front (h_layer goes negative, test_ocean_wetdry_driver), so
-      ! wet/dry keeps the single-step form it was validated on.
-      ocean_state%continuity%renorm_legacy_single_step = cfg%ocean%wetdry%enable
+      ! Wet/dry under ssp_rk2 keeps the single-step uhbt renormalisation it was validated on.
+      ! pred_corr needs the Newton form: only that one writes `u_cor`, the step-mean velocity
+      ! its slow tendencies read, so the single-step form would freeze them at the initial state.
+      ocean_state%continuity%renorm_legacy_single_step = &
+         cfg%ocean%wetdry%enable .and. trim(cfg%ocean%bt%split_scheme) /= "pred_corr"
       ocean_state%continuity%h_min = cfg%ocean%continuity%h_min
       ocean_state%continuity%vol_cfl = cfg%ocean%continuity%vol_cfl
       if (compute_rank == 0 .and. cfg%ocean%continuity%ppm_limit_pos) then

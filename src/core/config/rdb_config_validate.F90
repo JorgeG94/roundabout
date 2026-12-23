@@ -1621,8 +1621,6 @@ contains
       ! zstar, zsigma, zstar_sigma, zstar_full), as in MOM6: the pc corrector flows into the
       ! thermo-cadence ALE remap. The LEGACY pure Eulerian-z path stays refused: its per-stage
       ! vertical advection and BT-fold h-rescale would double-apply eta inside the loop (untested).
-      ! Also refused: dynamic wet/dry (masking composes with the ssp stages only) and windowed
-      ! tracer advection (the TR_MODE_NONE window accounting is unexercised).
       if (trim(cfg%ocean%bt%split_scheme) == "pred_corr") then
          if (parse_vcoord_type(cfg%vcoord_type, &
                                default_code=VCOORD_EULERIAN_Z) == VCOORD_EULERIAN_Z) then
@@ -1633,13 +1631,6 @@ contains
                               "wired through the restructured pc loop; got '"// &
                               trim(cfg%vcoord_type)//"'. pred_corr is the DEFAULT, so "// &
                               "set split_scheme='ssp_rk2' to keep this configuration.")
-            has_error = .true.
-         end if
-         if (cfg%ocean%wetdry%enable) then
-            call logger%error("[ocean.bt] split_scheme='pred_corr' is incompatible "// &
-                              "with [ocean.wetdry] enable (v1 envelope). pred_corr "// &
-                              "is the DEFAULT, so set split_scheme='ssp_rk2' to keep "// &
-                              "this configuration.")
             has_error = .true.
          end if
          ! z-level closed faces need their SOLID WALLS to be walls. With `mask_wall_velocity =
@@ -2988,8 +2979,7 @@ contains
          call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
                            "exclusive with [ocean.wetdry] enable: both decide "// &
                            "whether a column can carry water, from different "// &
-                           "thresholds, and wet/dry also forces split_scheme="// &
-                           "'ssp_rk2'.")
+                           "thresholds.")
          has_error = .true.
       end if
       if (cfg%ocean%porous%enable) then
@@ -4789,6 +4779,11 @@ contains
                         "([ocean.cavity_dyn] enable = true): the carbonate chemistry takes its pressure from "// &
                         "the depth below the top of the live column, which under a cavity is the ice base, "// &
                         "not the sea surface")
+      end if
+      if (cfg%ocean%wetdry%enable) then
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true is refused with dynamic wetting and drying "// &
+                        "([ocean.wetdry] enable = true): the light and ecosystem step is untested in "// &
+                        "columns that dry to a centimetre-scale film")
       end if
       if (.not. (cfg%ocean%epbl%enable .or. (cfg%ocean%vmix%use_closure .and. cfg%ocean%vmix%use_kpp))) then
          call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires a boundary-layer depth: [ocean.epbl] "// &

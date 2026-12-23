@@ -59,6 +59,7 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("wetdry_shoal_engine_front_crosses_seams", test_shoal), &
+                  new_unittest("wetdry_shoal_engine_pred_corr", test_shoal_pred_corr), &
                   new_unittest("wetdry_open_edge_shallow_column_refused", test_open_edge_depth), &
                   new_unittest("wetdry_coriolis_counted_once", test_inertial_rotation) &
                   ]
@@ -194,6 +195,10 @@ contains
       call check_rotation("ssp_rk2", .false., ANGLE_RTOL, error)
       if (allocated(error)) return
       call check_rotation("ssp_rk2", .true., ANGLE_RTOL, error)
+      if (allocated(error)) return
+      call check_rotation("pred_corr", .false., ANGLE_RTOL, error)
+      if (allocated(error)) return
+      call check_rotation("pred_corr", .true., ANGLE_RTOL, error)
    end subroutine test_inertial_rotation
 
    subroutine check_rotation(scheme, wetdry, rtol, error)
@@ -286,6 +291,18 @@ contains
 
    subroutine test_shoal(error)
       type(error_type), allocatable, intent(out) :: error
+      call run_shoal("ssp_rk2", error)
+   end subroutine test_shoal
+
+   subroutine test_shoal_pred_corr(error)
+      type(error_type), allocatable, intent(out) :: error
+      call run_shoal("pred_corr", error)
+   end subroutine test_shoal_pred_corr
+
+   subroutine run_shoal(scheme, error)
+      !! The shoal case under one outer scheme (see the module header for the gates).
+      character(len=*), intent(in) :: scheme
+      type(error_type), allocatable, intent(out) :: error
       type(ocean_engine_t) :: engine
       type(config_t) :: cfg
       integer :: ierr, n, i, j, k, ng, nx, ny, nz, b
@@ -296,7 +313,8 @@ contains
       logical :: finite_ok
 
       call ensure_comm()
-      call read_config_from_toml_string(shoal_nml(), cfg, ierr=ierr)
+      call read_config_from_toml_string(replace_text(shoal_nml(), 'split_scheme = "ssp_rk2"', &
+                                                     'split_scheme = "'//scheme//'"'), cfg, ierr=ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "read_config_from_toml_string failed")
       if (allocated(error)) return
       call validate_config(cfg, ierr)
@@ -416,6 +434,6 @@ contains
          end do
       end function volume
 
-   end subroutine test_shoal
+   end subroutine run_shoal
 
 end module test_ocean_wetdry_engine

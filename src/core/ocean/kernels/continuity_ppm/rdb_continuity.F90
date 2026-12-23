@@ -198,8 +198,9 @@ module rdb_continuity
          !! Soft cap on per-face CFL before falling back to upwind.
       logical :: renorm_legacy_single_step = .false.
          !! Pre-Newton single-linear-step `uhbt` renormalisation: donors picked
-         !! at the UNCORRECTED velocity, no CFL bracket, no iteration.  Set from
-         !! `cfg%ocean%wetdry%enable`.  The Newton form's donor re-pick and CFL
+         !! at the UNCORRECTED velocity, no CFL bracket, no iteration.  Set for
+         !! wet/dry under `ssp_rk2` only: it does not write `u_cor`, which
+         !! `pred_corr` reads.  The Newton form's donor re-pick and CFL
          !! bracket stabilise Lagrangian grounding (LAGRANGIAN_PGF_BUG.md §0) but
          !! drive a drying column's `h_layer` negative under wet/dry
          !! (`test_ocean_wetdry_driver`); wet/dry keeps positivity via

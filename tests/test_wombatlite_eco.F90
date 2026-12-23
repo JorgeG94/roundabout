@@ -1254,13 +1254,14 @@ contains
       !! Every refusal of the source step (`wombatlite_validate`) fires on its own trigger and names
       !! its reason: no `enable`, `ssp_rk2`, the unsplit solver, no thermodynamics, no q_sw shortwave
       !! component, an ice-shelf cavity (the carbonate pressure would count depth from the ice base)
+      !! dynamic wetting and drying (columns that dry to a film are untested),
       !! no boundary-layer depth (neither EPBL nor KPP), and a uniform initial condition with DIC or
       !! alkalinity <= 0 (the carbonate solve would fail at the first step). The plain case is
       !! accepted, and EPBL without KPP is accepted too.
       type(error_type), allocatable, intent(out) :: error
       type(config_t) :: base, cfg
       character(len=:), allocatable :: nml
-      character(len=*), parameter :: REASON(9) = [character(len=64) :: &
+      character(len=*), parameter :: REASON(10) = [character(len=64) :: &
                                                   "sources = true requires enable = true", &
                                                   "split_scheme = 'pred_corr'", &
                                                   "requires the split-explicit solver", &
@@ -1269,7 +1270,8 @@ contains
                                                   "is refused with an ice-shelf cavity", &
                                                   "requires a boundary-layer depth", &
                                                   "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
-                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0"]
+                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
+                                                  "is refused with dynamic wetting and drying"]
       integer :: ierr, n, ic
       logical :: found
 
@@ -1303,6 +1305,8 @@ contains
             cfg%ocean%wombatlite%ic_uniform_dic = 0.0_wp
          case (9)
             cfg%ocean%wombatlite%ic_uniform_alk = -1.0e-3_wp
+         case (10)
+            cfg%ocean%wetdry%enable = .true.
          end select
          call error_ring_clear()
          call validate_config(cfg, ierr)

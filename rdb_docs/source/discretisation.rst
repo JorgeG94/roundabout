@@ -375,12 +375,11 @@ gravity-wave pairing.
 these cases, each of which names the fix in the error message:
 
 * ``[vcoord] vcoord_type = "eulerian_z"``
-* ``[ocean.wetdry] enable = true``
 * ``[vcoord] zfixed_closed_faces = true`` with
   ``[ocean.bc] mask_wall_velocity = false``
 
-For the first two the remedy is to set
-``[ocean.bt] split_scheme = "ssp_rk2"`` explicitly. For the third, keep
+For the first the remedy is to set
+``[ocean.bt] split_scheme = "ssp_rk2"`` explicitly. For the second, keep
 ``mask_wall_velocity`` at its default, ``true``.
 
 ``ssp_rk2``
@@ -398,8 +397,8 @@ average.
 applied to :math:`h`, :math:`u`, :math:`v` and every tracer. Here the
 continuity-and-tracer chain runs *before* the velocity update.
 
-It accepts every vertical coordinate including ``eulerian_z``, and wetting
-and drying, which ``pred_corr`` refuses. It is itself refused with
+It accepts every vertical coordinate including ``eulerian_z``,
+which ``pred_corr`` refuses. It is itself refused with
 ``[ocean.wombatlite] sources = true``, and with
 ``[ocean.vmix] diabatic_first = false`` when ``dt_therm_ratio > 1``.
 Windowed tracer advection works under both schemes.
@@ -408,7 +407,7 @@ Windowed tracer advection works under both schemes.
 
 .. warning::
 
-   Do not trust tides or surge under ``ssp_rk2``, and so in any wet/dry or
+   Do not trust tides or surge under ``ssp_rk2``, and so in any
    ``eulerian_z`` run. Each stage runs the barotropic loop over the full
    :math:`\Delta t`, so the final average combines a state two steps ahead
    with the starting state. That multiplies the energy of a depth-mean wave
@@ -418,6 +417,7 @@ Windowed tracer advection works under both schemes.
    The energy e-folding time is :math:`1/(\omega^2 \Delta t)`: about 23 hours
    for that wave at 600 s, and 10 days at 60 s. Slower motions such as surge
    lose energy more slowly. Only the free wave was measured, not a forced
-   tide, a surge, or a wet/dry run.
+   tide or a surge. Wetting and drying runs under either scheme; use
+   ``pred_corr`` there when tides matter.
    Internal gravity waves gain energy instead, by a fraction of about
    :math:`(\omega \Delta t)^4/4` per step while :math:`\omega \Delta t` is small.

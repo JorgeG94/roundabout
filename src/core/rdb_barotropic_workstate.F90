@@ -414,6 +414,11 @@ module rdb_barotropic_workstate
          !! `wd_rewet_depth`, dry below `wd_dry_depth`, held in between). Seeded from the initial
          !! D at configure. Composes multiplicatively ON TOP of the static land masks
          !! (`metrics%wet_u/v` + zeroed metrics): a static-land face is never dynamically opened.
+      real(wp), allocatable :: wd_wet_n(:, :)
+         !! `wd_wet_dyn` at the start of the outer step, shape (nx, ny).  `pred_corr` only
+         !! (unallocated otherwise): both of its solves start from the step-n state, so the
+         !! corrector takes the mask back to it rather than inherit the predictor's hysteresis.
+         !! Written before it is read in every step, so it is not restart state.
       real(wp), allocatable :: wd_theta(:, :)
          !! Per-cell positive-definite outflow limiter factor in [0, 1], shape (nx, ny).
          !! `theta = min(1, available_volume / substep_outflow_volume)`; each face flux is scaled
@@ -562,6 +567,7 @@ contains
       if (allocated(this%h_face_up_x)) deallocate (this%h_face_up_x)
       if (allocated(this%h_face_up_y)) deallocate (this%h_face_up_y)
       if (allocated(this%wd_wet_dyn)) deallocate (this%wd_wet_dyn)
+      if (allocated(this%wd_wet_n)) deallocate (this%wd_wet_n)
       if (allocated(this%bt_tilt_shift)) deallocate (this%bt_tilt_shift)
       if (allocated(this%wd_theta)) deallocate (this%wd_theta)
       if (allocated(this%wd_flux_x)) deallocate (this%wd_flux_x)
@@ -637,6 +643,9 @@ contains
          !$acc enter data copyin(this%wd_flux_x, this%wd_flux_y)
          !$acc enter data copyin(this%wd_open_u, this%wd_open_v)
       end if
+      if (allocated(this%wd_wet_n)) then
+         !$acc enter data copyin(this%wd_wet_n)
+      end if
    end subroutine barotropic_workstate_enter_data_impl
 
    subroutine barotropic_workstate_exit_data(this)
@@ -686,6 +695,9 @@ contains
       end if
       if (allocated(this%bt_tilt_shift)) then
          !$acc exit data delete(this%bt_tilt_shift)
+      end if
+      if (allocated(this%wd_wet_n)) then
+         !$acc exit data delete(this%wd_wet_n)
       end if
       if (allocated(this%wd_wet_dyn)) then
          !$acc exit data delete(this%wd_open_u, this%wd_open_v)
@@ -748,6 +760,7 @@ contains
                + arr_bytes(this%h_face_up_y) &
                + arr_bytes(this%bt_tilt_shift) &
                + arr_bytes(this%wd_wet_dyn) &
+               + arr_bytes(this%wd_wet_n) &
                + arr_bytes(this%wd_theta) &
                + arr_bytes(this%wd_flux_x) &
                + arr_bytes(this%wd_flux_y) &
