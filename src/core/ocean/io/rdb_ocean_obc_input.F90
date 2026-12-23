@@ -61,7 +61,8 @@ contains
       character(len=:), allocatable :: what
       logical :: has(4)
       real(wp) :: worst
-      integer :: k, bad, tag(4)
+      integer :: k, bad
+      integer :: tag(4)
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       path = [cfg%ocean%obc_data%west_file, cfg%ocean%obc_data%east_file, cfg%ocean%obc_data%south_file, &
@@ -109,6 +110,7 @@ contains
          case (BAD_REGISTER)
             call fail(what//"could not be registered", ierr, OCEAN_STATUS_ERR_SETUP)
             return
+         case default     ! 0: the file can be used
          end select
       end do
       call alloc_data(obc%line(1), grid%ny_total, ms%nz_ml, bc%n_tracers, bc%west, bc%data_tracer_west, &

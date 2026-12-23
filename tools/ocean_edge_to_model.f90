@@ -156,12 +156,13 @@ contains
       character(len=1024), allocatable, intent(out) :: files(:)
       character(len=1024) :: line
       integer :: u, ios
+      character(len=256) :: msg
 
       allocate (files(0))
-      open (newunit=u, file=path, status="old", action="read", iostat=ios)
-      if (ios /= 0) call fail("cannot open "//path)
+      open (newunit=u, file=path, status="old", action="read", iostat=ios, iomsg=msg)
+      if (ios /= 0) call fail("cannot open "//path//": "//trim(msg))
       do
-         read (u, "(a)", iostat=ios) line
+         read (u, "(a)", iostat=ios, iomsg=msg) line
          if (ios /= 0) exit
          if (len_trim(line) > 0) files = [files, [adjustl(line)]]
       end do
@@ -176,7 +177,8 @@ contains
       real(dp), allocatable, intent(out) :: lon(:), lat(:), lon_f(:), lat_f(:), c_east(:), c_north(:)
       real(dp), allocatable :: x(:, :), y(:, :)
       real(dp) :: d(3)
-      integer :: nc, v, dd(2), nxp, nyp, l
+      integer :: nc, v, nxp, nyp, l
+      integer :: dd(2)
 
       call check(nf90_open(path, nf90_nowrite, nc), path)
       call check(nf90_inq_varid(nc, "x", v), "variable x of "//path)
@@ -232,7 +234,8 @@ contains
       character(len=*), intent(in) :: name
       logical, intent(in) :: levels
       integer, intent(out) :: nx, ny, nz
-      integer :: v, nd, d(4)
+      integer :: v, nd
+      integer :: d(4)
 
       call check(nf90_inq_varid(nc, name, v), "variable "//name)
       call check(nf90_inquire_variable(nc, v, ndims=nd), name)
@@ -304,11 +307,14 @@ contains
       !! The `NEAR` nearest sea columns of every edge point and their weights; `far`: largest distance used [m].
       real(dp), intent(in) :: lon(:, :), lat(:, :), conc(:, :), lon_e(:), lat_e(:)
       integer, intent(out) :: inear(:, :), jnear(:, :)
-      real(dp), intent(out) :: wnear(:, :), far
+      real(dp), intent(out) :: far
+      real(dp), intent(out) :: wnear(:, :)
       real(dp), allocatable :: q(:, :)
       integer, allocatable :: ic(:), jc(:)
-      real(dp) :: p(3), d2, best(NEAR), lat_lo, lat_hi
-      integer :: i, j, l, m, n, k, mnear(NEAR)
+      real(dp) :: d2, lat_lo, lat_hi
+      real(dp) :: p(3), best(NEAR)
+      integer :: i, j, l, m, n, k
+      integer :: mnear(NEAR)
       logical :: sea
 
       ! sea cells within 5 degrees of latitude of the edge
@@ -359,10 +365,12 @@ contains
       !! Normalise the weights, after tilting them so that they reproduce a field linear in space exactly: without it
       !! the line is flat near each source point and steep between two. Where the sea cells lie to one side of the
       !! point this would need a negative weight, and the weights stay as they are.
-      real(dp), intent(in) :: lon_p, lat_p, p(3), q(:, :)
+      real(dp), intent(in) :: lon_p, lat_p
+      real(dp), intent(in) :: p(3), q(:, :)
       integer, intent(in) :: m(NEAR)
       real(dp), intent(inout) :: w(NEAR)
-      real(dp) :: e(3), n(3), dx(NEAR), dy(NEAR), sx, sy, sxx, sxy, syy, det, tilt(NEAR)
+      real(dp) :: sx, sy, sxx, sxy, syy, det
+      real(dp) :: e(3), n(3), dx(NEAR), dy(NEAR), tilt(NEAR)
       integer :: k
 
       e = [-sin(lon_p*DEG), cos(lon_p*DEG), 0.0_dp]
@@ -452,7 +460,8 @@ contains
 
    subroutine need_range(g, lo, hi, what)
       !! Stop on a value outside `[lo, hi]`.
-      real(dp), intent(in) :: g(:, :), lo, hi
+      real(dp), intent(in) :: lo, hi
+      real(dp), intent(in) :: g(:, :)
       character(len=*), intent(in) :: what
       if (.not. (minval(g) >= lo .and. maxval(g) <= hi)) call fail(what)
    end subroutine need_range
@@ -466,8 +475,10 @@ contains
       type(near_t) :: nr(NVAR)
       logical :: have(NVAR)
       real(dp) :: far, time, t_last, mean_h, u_max
-      integer :: nc, no, n, nz, nzk, ifile, irec, nrec, vt, vz, dt_, k, nx0(NVAR), ny0(NVAR), nx, ny
-      integer :: vo(NVAR), vto, vzo, nout, n1, n2, d(4)
+      integer :: nc, no, n, nz, nzk, ifile, irec, nrec, vt, vz, dt_, k, nx, ny
+      integer :: nx0(NVAR), ny0(NVAR)
+      integer :: vto, vzo, nout, n1, n2
+      integer :: vo(NVAR), d(4)
 
       call read_list(p_list, files)
       call edge_points(p_hgrid, trim(opt%edge), lon_e, lat_e, lon_f, lat_f, c_east, c_north)
@@ -496,17 +507,19 @@ contains
          allocate (z(nz))
          call check(nf90_inq_varid(nc, trim(opt%depth), vz), "variable "//trim(opt%depth))
          call check(nf90_get_var(nc, vz, z), "read "//trim(opt%depth))
-         if (z(1) < 0.0_dp .or. .not. all(z(2:) > z(:nz - 1))) &
+         if (z(1) < 0.0_dp .or. .not. all(z(2:) > z(:nz - 1))) then
             call fail(trim(opt%depth)//" must be a depth in m, positive down and increasing")
+         end if
       end if
       call check(nf90_inq_varid(nc, trim(opt%time), vt), "variable "//trim(opt%time))
       units = text_att(nc, vt, "units")
       calendar = text_att(nc, vt, "calendar")
       call check(nf90_close(nc), "close")
       if (index(units, " since ") == 0) call fail("the time axis has no '<unit> since <date>'")
-      if (index("|noleap|no_leap|365_day|360_day|all_leap|366_day|julian|", "|"//trim(calendar)//"|") > 0) &
+      if (index("|noleap|no_leap|365_day|360_day|all_leap|366_day|julian|", "|"//trim(calendar)//"|") > 0) then
          write (error_unit, "(a)") "ocean_edge_to_model: warning: the model refuses the calendar '"//trim(calendar)// &
-         "' in a run with a start_date"
+            "' in a run with a start_date"
+      end if
 
       n1 = n
       n2 = 1
@@ -550,12 +563,14 @@ contains
          do k = 1, NVAR
             if (.not. have(k)) cycle
             call extents(nc, trim(opt%var(k)), k /= V_H, nx, ny, nzk)
-            if (nx /= nx0(k) .or. ny /= ny0(k) .or. (k /= V_H .and. nzk /= nz)) &
+            if (nx /= nx0(k) .or. ny /= ny0(k) .or. (k /= V_H .and. nzk /= nz)) then
                call fail(fname//" is on another grid than the first file")
+            end if
          end do
          call check(nf90_inq_varid(nc, trim(opt%time), vt), "variable "//trim(opt%time))
-         if (text_att(nc, vt, "units") /= units .or. text_att(nc, vt, "calendar") /= calendar) &
+         if (text_att(nc, vt, "units") /= units .or. text_att(nc, vt, "calendar") /= calendar) then
             call fail(fname//" counts its time from another date or calendar than the first file")
+         end if
          call check(nf90_inq_dimid(nc, trim(opt%time), dt_), "dimension "//trim(opt%time))
          call check(nf90_inquire_dimension(nc, dt_, len=nrec), "records")
          do irec = 1, nrec
@@ -620,7 +635,8 @@ contains
 
    subroutine define(no, name, d, long, units, v)
       !! One output variable.
-      integer, intent(in) :: no, d(:)
+      integer, intent(in) :: no
+      integer, intent(in) :: d(:)
       character(len=*), intent(in) :: name, long, units
       integer, intent(out) :: v
       call check(nf90_def_var(no, name, nf90_double, d, v), "define "//name)
@@ -645,9 +661,11 @@ contains
       real(dp), parameter :: TURN = 30.0_dp*DEG
       type(opts_t) :: o
       real(dp) :: x(2*NX + 1, 2*NY + 1), y(2*NX + 1, 2*NY + 1), t(1, NY, 4, 3), s(1, NY, 4, 3), u(1, NY, 4, 3)
-      real(dp) :: h(1, NY, 3), v_n(NX, 1, 4, 3), z(4), tt(3), a, b, clat, w
+      real(dp) :: a, b, clat, w
+      real(dp) :: h(1, NY, 3), v_n(NX, 1, 4, 3), z(4), tt(3)
       character(len=:), allocatable :: units
-      integer :: i, j, un, nc, v, v2, d(2)
+      integer :: i, j, un, nc, v, v2
+      integer :: d(2)
 
       clat = cos(66.0_dp*DEG)
       do j = 1, 2*NY + 1
@@ -746,7 +764,9 @@ contains
       real(dp), intent(in) :: days(:)
       real(dp) :: lon(sx), lat(sy), f(sx, sy, 4, size(days), 4), h(sx, sy, size(days))
       character(len=6), parameter :: NAMES(4) = [character(len=6) :: "thetao", "so", "uo", "vo"]
-      integer :: nc, d(4), v(9), i, j, k, m
+      integer :: nc, i, j, k, m
+      integer, parameter :: NV = 9
+      integer :: d(4), v(NV)
 
       do i = 1, sx
          lon(i) = 170.5_dp + real(i - 1, dp)

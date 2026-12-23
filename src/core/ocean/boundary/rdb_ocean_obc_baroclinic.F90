@@ -245,18 +245,22 @@ contains
          g_in = dt/(bc%nudge_tau_in + dt)
          if (bc%nudge_tau_out > 0.0_wp) g_out = dt/(bc%nudge_tau_out + dt)
       end if
-      if (bc_w /= OBC_WALL .and. allocated(bc%data_u_west)) &
+      if (bc_w /= OBC_WALL .and. allocated(bc%data_u_west)) then
          call relax_to_file_zonal(ms%u_face_x_layer, ms%h_layer, bt_work%bt_ubt_end, bc%data_u_west, bc%data_ub_west, nxt, &
                                   nyt, nz, i_w, i_w, j_s, j_n - 1, 1.0_wp, g_in, g_out)
-      if (bc_e /= OBC_WALL .and. allocated(bc%data_u_east)) &
+      end if
+      if (bc_e /= OBC_WALL .and. allocated(bc%data_u_east)) then
          call relax_to_file_zonal(ms%u_face_x_layer, ms%h_layer, bt_work%bt_ubt_end, bc%data_u_east, bc%data_ub_east, nxt, &
                                   nyt, nz, i_e, i_e - 1, j_s, j_n - 1, -1.0_wp, g_in, g_out)
-      if (bc_s /= OBC_WALL .and. allocated(bc%data_v_south)) &
+      end if
+      if (bc_s /= OBC_WALL .and. allocated(bc%data_v_south)) then
          call relax_to_file_meridional(ms%v_face_y_layer, ms%h_layer, bt_work%bt_vbt_end, bc%data_v_south, bc%data_vb_south, &
                                        nxt, nyt, nz, j_s, j_s, i_w, i_e - 1, 1.0_wp, g_in, g_out)
-      if (bc_n /= OBC_WALL .and. allocated(bc%data_v_north)) &
+      end if
+      if (bc_n /= OBC_WALL .and. allocated(bc%data_v_north)) then
          call relax_to_file_meridional(ms%v_face_y_layer, ms%h_layer, bt_work%bt_vbt_end, bc%data_v_north, bc%data_vb_north, &
                                        nxt, nyt, nz, j_n, j_n - 1, i_w, i_e - 1, -1.0_wp, g_in, g_out)
+      end if
 
       ! Zero-gradient fill of the per-layer VELOCITY ghosts incl. ghost×ghost
       ! corners: the corner-adjacent C-grid Coriolis/KE/vorticity stencil reads
@@ -1122,8 +1126,8 @@ contains
                      nxt, nyt, nz, i_w, j_s, j_n, grid%nghost, it, size(bc%tres_west, 3))
                else if (allocated(bc%data_tracer_west)) then
                   call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_west, nxt, nyt, nz, &
-                       i_w, i_w, 0, j_s, j_n, grid%nghost, 1.0_wp, it, &
-                       size(bc%data_tracer_west, 3))
+                                             i_w, i_w, 0, j_s, j_n, grid%nghost, 1.0_wp, it, &
+                                             size(bc%data_tracer_west, 3))
                else
                   call fill_ghost_west_sign(ms%tracers(it)%c, ms%h_layer, &
                                             ms%u_face_x_layer, &
@@ -1140,8 +1144,8 @@ contains
                      nxt, nyt, nz, i_e, j_s, j_n, grid%nghost, it, size(bc%tres_east, 3))
                else if (allocated(bc%data_tracer_east)) then
                   call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_east, nxt, nyt, nz, &
-                       i_e, i_e + 1, nxt - grid%nghost, j_s, j_n, grid%nghost, -1.0_wp, it, &
-                       size(bc%data_tracer_east, 3))
+                                             i_e, i_e + 1, nxt - grid%nghost, j_s, j_n, grid%nghost, -1.0_wp, it, &
+                                             size(bc%data_tracer_east, 3))
                else
                   call fill_ghost_east_sign(ms%tracers(it)%c, ms%h_layer, &
                                             ms%u_face_x_layer, &
@@ -1158,8 +1162,8 @@ contains
                      nxt, nyt, nz, j_s, i_w, i_e, grid%nghost, it, size(bc%tres_south, 3))
                else if (allocated(bc%data_tracer_south)) then
                   call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_south, nxt, nyt, nz, &
-                       j_s, j_s, 0, i_w, i_e, grid%nghost, 1.0_wp, it, &
-                       size(bc%data_tracer_south, 3))
+                                                  j_s, j_s, 0, i_w, i_e, grid%nghost, 1.0_wp, it, &
+                                                  size(bc%data_tracer_south, 3))
                else
                   call fill_ghost_south_sign(ms%tracers(it)%c, ms%h_layer, &
                                              ms%v_face_y_layer, &
@@ -1176,8 +1180,8 @@ contains
                      nxt, nyt, nz, j_n, i_w, i_e, grid%nghost, it, size(bc%tres_north, 3))
                else if (allocated(bc%data_tracer_north)) then
                   call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_north, nxt, nyt, nz, &
-                       j_n, j_n + 1, nyt - grid%nghost, i_w, i_e, grid%nghost, -1.0_wp, it, &
-                       size(bc%data_tracer_north, 3))
+                                                  j_n, j_n + 1, nyt - grid%nghost, i_w, i_e, grid%nghost, -1.0_wp, it, &
+                                                  size(bc%data_tracer_north, 3))
                else
                   call fill_ghost_north_sign(ms%tracers(it)%c, ms%h_layer, &
                                              ms%v_face_y_layer, &

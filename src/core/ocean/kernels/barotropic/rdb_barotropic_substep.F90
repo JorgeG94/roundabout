@@ -1632,12 +1632,14 @@ contains
          end if
          ! The larger model beyond an open edge (`[ocean.obc_data]`).
          if (present(bc)) then
-            if (has_w .and. allocated(bc%data_eta_west)) &
+            if (has_w .and. allocated(bc%data_eta_west)) then
                call bsn_obc_file_u_impl(nx, ny, i_w_face, i_w_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
                                         bc%data_ub_west, bc%data_eta_west, bt_ubt)
-            if (has_e .and. allocated(bc%data_eta_east)) &
+            end if
+            if (has_e .and. allocated(bc%data_eta_east)) then
                call bsn_obc_file_u_impl(nx, ny, i_e_face, i_e_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
                                         bc%data_ub_east, bc%data_eta_east, bt_ubt)
+            end if
          end if
          ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
          ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
@@ -1879,12 +1881,14 @@ contains
          end if
          ! The larger model beyond an open edge (`[ocean.obc_data]`).
          if (present(bc)) then
-            if (has_s .and. allocated(bc%data_eta_south)) &
+            if (has_s .and. allocated(bc%data_eta_south)) then
                call bsn_obc_file_v_impl(nx, ny, j_s_face, j_s_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
                                         bc%data_vb_south, bc%data_eta_south, bt_vbt)
-            if (has_n .and. allocated(bc%data_eta_north)) &
+            end if
+            if (has_n .and. allocated(bc%data_eta_north)) then
                call bsn_obc_file_v_impl(nx, ny, j_n_face, j_n_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
                                         bc%data_vb_north, bc%data_eta_north, bt_vbt)
+            end if
          end if
          ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
          ! an owner-routed exchange, BEFORE the accumulators, so they sum

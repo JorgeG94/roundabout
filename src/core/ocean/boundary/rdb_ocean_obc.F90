@@ -38,7 +38,7 @@ module rdb_ocean_obc
    real(wp), parameter :: T_RANGE(2) = [-10.0_wp, 60.0_wp]   !! [degC]
    real(wp), parameter :: S_RANGE(2) = [0.0_wp, 60.0_wp]     !! [g/kg]
    real(wp), parameter :: U_RANGE(2) = [-10.0_wp, 10.0_wp]   !! [m/s]
-   real(wp), parameter :: ETA_RANGE(2) = [-30.0_wp, 30.0_wp] !! [m]
+   real(wp), parameter :: ETA_RANGE(2) = [-30.0_wp, 30.0_wp]  !! [m]
 
    type :: ocean_obc_line_t
       !! The values of one edge at the time of the step, on the levels of the source.
@@ -216,18 +216,22 @@ contains
       ie = grid%nghost + grid%nx_phys
       js = grid%nghost + 1
       je = grid%nghost + grid%ny_phys
-      if (obc%line(OBC_EDGE_WEST)%n > 0) &
+      if (obc%line(OBC_EDGE_WEST)%n > 0) then
          call build_edge(obc%line(OBC_EDGE_WEST), .true., is, grid%ny_total, js, je, grid%j_offset_global, &
                          bc%periodic_y, bc%data_tracer_west, bc%data_u_west, bc%data_ub_west, bc%data_eta_west)
-      if (obc%line(OBC_EDGE_EAST)%n > 0) &
+      end if
+      if (obc%line(OBC_EDGE_EAST)%n > 0) then
          call build_edge(obc%line(OBC_EDGE_EAST), .true., ie, grid%ny_total, js, je, grid%j_offset_global, &
                          bc%periodic_y, bc%data_tracer_east, bc%data_u_east, bc%data_ub_east, bc%data_eta_east)
-      if (obc%line(OBC_EDGE_SOUTH)%n > 0) &
+      end if
+      if (obc%line(OBC_EDGE_SOUTH)%n > 0) then
          call build_edge(obc%line(OBC_EDGE_SOUTH), .false., js, grid%nx_total, is, ie, grid%i_offset_global, &
                          bc%periodic_x, bc%data_tracer_south, bc%data_v_south, bc%data_vb_south, bc%data_eta_south)
-      if (obc%line(OBC_EDGE_NORTH)%n > 0) &
+      end if
+      if (obc%line(OBC_EDGE_NORTH)%n > 0) then
          call build_edge(obc%line(OBC_EDGE_NORTH), .false., je, grid%nx_total, is, ie, grid%i_offset_global, &
                          bc%periodic_x, bc%data_tracer_north, bc%data_v_north, bc%data_vb_north, bc%data_eta_north)
+      end if
 
    contains
 
@@ -254,9 +258,10 @@ contains
                                     wet, line%s, nbad)
             call ocean_obc_profile_impl(along_y, line%n, line%nz, nl, l_off, wrap, m_int, nx, ny, nz, bc%n_tracers, &
                                         idx_S, line%z, h, H_ref, wet, line%s, tr)
-            if (idx_pS > 0) &
+            if (idx_pS > 0) then
                call ocean_obc_profile_impl(along_y, line%n, line%nz, nl, l_off, wrap, m_int, nx, ny, nz, &
                                            bc%n_tracers, idx_pS, line%z, h, H_ref, wet, line%s, tr)
+            end if
          end if
          if (line%id_u > 0) then
             call count_outside_impl(along_y, line%n, line%nz, nx, ny, m_int, l0, l1, l_off, U_RANGE(1), U_RANGE(2), &
@@ -287,8 +292,9 @@ contains
          i = merge(m_int, l, along_y)
          j = merge(l, m_int, along_y)
          if (wet(i, j) > 0.5_wp) then
-            if (.not. (ieee_is_finite(f(l + l_off, k)) .and. f(l + l_off, k) >= lo .and. f(l + l_off, k) <= hi)) &
+            if (.not. (ieee_is_finite(f(l + l_off, k)) .and. f(l + l_off, k) >= lo .and. f(l + l_off, k) <= hi)) then
                nbad = nbad + 1_int64
+            end if
          end if
       end do
    end subroutine count_outside_impl

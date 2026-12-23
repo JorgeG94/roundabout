@@ -37,7 +37,7 @@ module test_ocean_obc_data
    character(len=*), parameter :: F_RST = "test_ocean_obc_data_rt.nc"
    character(len=*), parameter :: EDGE(4) = [character(len=5) :: "west", "east", "south", "north"]
    character(len=*), parameter :: F(4) = [character(len=28) :: "test_ocean_obc_data_w.nc", "test_ocean_obc_data_e.nc", &
-                                          "test_ocean_obc_data_s.nc", "test_ocean_obc_data_n.nc"]
+                                                                             "test_ocean_obc_data_s.nc", "test_ocean_obc_data_n.nc"]
    real(wp), parameter :: DT = 600.0_wp
    real(wp), parameter :: H = 100.0_wp
       !! Depth of the basin [m].
@@ -602,7 +602,8 @@ contains
          if (.not. allocated(error)) then
             shear = 0.0_wp
             do k = 1, NZ
-               shear = max(shear, abs(ms%u_face_x_layer(4, 11, k) - bw%bt_ubt_end(4, 11) + 0.001_wp*(87.5_wp - 25.0_wp*real(k - 1, wp) - 50.0_wp)))
+               shear = max(shear, abs(ms%u_face_x_layer(4, 11, k) - bw%bt_ubt_end(4, 11) + &
+                                      0.001_wp*(87.5_wp - 25.0_wp*real(k - 1, wp) - 50.0_wp)))
             end do
             call check(error, shear < 0.015_wp, "the inflow is near the shear of the file")
          end if
