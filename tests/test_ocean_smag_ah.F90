@@ -8,6 +8,8 @@
 !!   4. nu4_max clip honoured under extreme strain.
 !!   5. End-to-end: the biharmonic kernel with `smag_ah_active=.true.`
 !!      uses the per-face viscosity (different from scalar nu_4).
+!!   6. Configure path: a constant `nu_4` is the floor of the per-face
+!!      value under `smag_ah` and `leith_biharm`, and is not dropped.
 module test_ocean_smag_ah
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
@@ -18,9 +20,13 @@ module test_ocean_smag_ah
    use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, &
                                     ocean_lateral_mix_compute_smag_ah, &
                                     ocean_lateral_mix_compute_smag, &
+                                    ocean_lateral_mix_compute, &
                                     LMIX_NONE
    use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t, &
                                              ocean_horizontal_viscosity_compute_tendencies
+   use rdb_config, only: config_t, read_config_from_toml_string, validate_config
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_teardown
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -39,7 +45,8 @@ contains
                   new_unittest("hvisc_with_smag_ah_uses_face_coefficient", &
                                test_hvisc_with_smag_ah), &
                   new_unittest("smag_anisotropic_corner_shear_ratio_bundle", &
-                               test_anisotropic_corner_shear) &
+                               test_anisotropic_corner_shear), &
+                  new_unittest("constant_nu4_floors_the_face_path", test_constant_nu4_floor) &
                   ]
    end subroutine collect_ocean_smag_ah_tests
 
@@ -324,6 +331,72 @@ contains
       call ms_face%destroy()
       call ms_scalar%destroy()
    end subroutine test_hvisc_with_smag_ah
+
+   subroutine test_constant_nu4_floor(error)
+      !! The per-face path replaces the scalar `nu_4` arm, so the configure step must carry `nu_4`
+      !! into the face floor. `nu_4 = 0` must leave `nu_4_bg` untouched.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=*), parameter :: SMAG = "smag_ah = true"//NL
+      character(len=*), parameter :: LEITH = &
+                                     'lateral_closure = "leith_biharm"'//NL//"c_leith_bi = 1.0"//NL
+
+      call expect_floor(error, SMAG//"nu_4 = 5.0e8"//NL, 5.0e8_wp, "smag_ah + nu_4")
+      if (allocated(error)) return
+      call expect_floor(error, SMAG//"nu_4 = 5.0e8"//NL//"nu_4_bg = 1.0e9"//NL, 1.0e9_wp, &
+                        "smag_ah + nu_4 below nu_4_bg")
+      if (allocated(error)) return
+      call expect_floor(error, SMAG//"nu_4_bg = 3.0e7"//NL, 3.0e7_wp, "smag_ah + nu_4_bg only")
+      if (allocated(error)) return
+      call expect_floor(error, SMAG, 0.0_wp, "smag_ah alone")
+      if (allocated(error)) return
+      call expect_floor(error, LEITH//"nu_4 = 5.0e8"//NL, 5.0e8_wp, "leith_biharm + nu_4")
+   end subroutine test_constant_nu4_floor
+
+   subroutine expect_floor(error, hvisc_body, want, what)
+      !! Configure a resting flat box through `engine_setup` with the given `[ocean.hvisc]` body,
+      !! fill the face viscosity, and require every face to sit at `want` (zero strain, so
+      !! the fill is its floor).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: hvisc_body, what
+      real(wp), intent(in) :: want
+      character(len=*), parameter :: NL = new_line("a")
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      integer :: ierr
+
+      checks: block
+         call read_config_from_toml_string( &
+            "[sim]"//NL//'sim_type = "ocean"'//NL// &
+            "[grid]"//NL//"nx = 8"//NL//"ny = 6"//NL//"nghost = 3"//NL// &
+            "dx = 5000.0"//NL//"dy = 5000.0"//NL// &
+            "[nonhydrostatic]"//NL//"nz_layers = 2"//NL// &
+            "[time]"//NL//"t_end = 3600.0"//NL//"dt_fixed = 60.0"//NL// &
+            "[ocean.topo]"//NL//"max_depth = 1000.0"//NL// &
+            "[ocean.bt]"//NL//"auto_n_inner = false"//NL//"n_inner = 8"//NL// &
+            "[ocean.hvisc]"//NL//hvisc_body// &
+            "[ocean.diag]"//NL//"enabled = false"//NL// &
+            "[output]"//NL//"output_to_file = false"//NL, cfg, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, what//": the input must parse")
+         if (allocated(error)) exit checks
+         call validate_config(cfg, ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, what//": the input must validate")
+         if (allocated(error)) exit checks
+         call engine_setup(engine, cfg, ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, what//": engine_setup must succeed")
+         if (allocated(error)) exit checks
+
+         call ocean_lateral_mix_compute(engine%grid, engine%state%metrics, &
+                                        engine%state%lateral_mix, engine%state%multilayer)
+         !$acc update self(engine%state%lateral_mix%nu4_face_x, engine%state%lateral_mix%nu4_face_y)
+         call check(error, maxval(abs(engine%state%lateral_mix%nu4_face_x - want)) < 1.0e-9_wp, &
+                    what//": nu4_face_x at rest must equal the floor")
+         if (allocated(error)) exit checks
+         call check(error, maxval(abs(engine%state%lateral_mix%nu4_face_y - want)) < 1.0e-9_wp, &
+                    what//": nu4_face_y at rest must equal the floor")
+      end block checks
+      call engine_teardown(engine)
+   end subroutine expect_floor
 
    subroutine test_anisotropic_corner_shear(error)
       !! Regression gate for the ratio-bundle corner shear strain D_S (dy_dxBu / dx_dyBu). On a

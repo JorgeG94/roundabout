@@ -1766,7 +1766,7 @@ module rdb_config
       real(wp) :: ah_vel_scale = 0.0_wp
          !! Biharmonic velocity-scale floor (m/s): the background that the
          !! Smagorinsky biharmonic is `max`ed against becomes
-         !! `max(nu_4_bg, ah_vel_scale·(Δ²)^(3/2))`, `Δ²` the harmonic mean
+         !! `max(nu_4_bg, nu_4, ah_vel_scale·(Δ²)^(3/2))`, `Δ²` the harmonic mean
          !! of the squared T-cell spacings (MOM6 `AH_VEL_SCALE`).  Requires
          !! `smag_ah`.  Default 0 ⇒ off, bit-identical.
       logical :: bound_coriolis_biharm = .false.
@@ -1792,17 +1792,18 @@ module rdb_config
       logical :: smag_ah = .false.
          !! Smagorinsky biharmonic.  When `.true.` the biharmonic viscosity
          !! becomes flow-aware `nu4_face = C_b · L⁴ · |D|`, clamped to
-         !! `[nu_4_bg, nu_4_max]`; the scalar `nu_4` is bypassed.
+         !! `[max(nu_4_bg, nu_4), nu_4_max]`.
       real(wp) :: smag_bi_const = 0.06_wp
          !! Nondimensional biharmonic Smagorinsky constant.  Typical 0.015–0.06.
       real(wp) :: c_leith_bi = 0.0_wp
          !! Nondimensional biharmonic Leith constant.  Drives
          !! `lateral_closure="leith_biharm"` (per-face
          !! `nu4_face = C_lb · grid_sp⁶ · inv_PI6 · |∇²ζ|`, clamped to
-         !! `[nu_4_bg, nu_4_max]`).  Default 0.0 = no-op (startup warning if
+         !! `[max(nu_4_bg, nu_4), nu_4_max]`).  Default 0.0 = no-op (startup warning if
          !! `leith_biharm` selected at 0.0).
       real(wp) :: nu_4_bg = 0.0_wp
          !! Background biharmonic viscosity floor (m⁴/s) for the flow-aware path.
+         !! The floor used is `max(nu_4_bg, nu_4)`.
       real(wp) :: nu_4_max = 1.0e12_wp
          !! Static hard cap on per-face biharmonic viscosity (m⁴/s).  The
          !! forward-Euler biharmonic-CFL bound is enforced automatically per
@@ -1812,6 +1813,8 @@ module rdb_config
          !! 0 = bit-identical; wind-driven runs need this set.
       real(wp) :: nu_4 = 0.0_wp
          !! Constant biharmonic eddy viscosity for momentum (m⁴/s).  Default 0.
+         !! Under `smag_ah` or `leith_biharm` it is a floor on the flow-aware
+         !! value, and `nu_4_max` caps it.
       logical :: no_slip = .false.
          !! Lateral coast BC (static land mask).  `.false.` (default) =
          !! FREE-SLIP (corner vorticity/shear strain multiplied by `wet_q`);

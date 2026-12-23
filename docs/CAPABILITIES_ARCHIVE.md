@@ -2131,7 +2131,7 @@ quiescent one does not, and there the manufactured energy IS the signal.
 - **Resting-state growth at low Laplacian viscosity** (same dir, open) — a
   motionless, stably stratified periodic channel seeded with ±0.5 mK
   white-noise T grows `En` from 0 to 3e-5 m²/s² in 25 days at `nu_h = 0`
-  (Smagorinsky + `nu_4 = 5e8` on; broadband in x, smooth bed/surface-
+  (Smagorinsky on, `nu_4` not acting; broadband in x, smooth bed/surface-
   intensified vertical structure, e-folding 2.5 days, and the resting T
   range shrinks 0.5 K at each end). `nu_h = 20` lowers the level 230× at
   day 25 but not the rate; `nu_h = 100` holds it at 1.6e-11. Attributed to the outer split of `ssp_rk2` (see section 3); `pred_corr` slows it about 36 times.
