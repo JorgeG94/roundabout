@@ -399,7 +399,8 @@ contains
       ps => cfg%bathymetry_file
       call g%add(nml_string("bathymetry_file", ps, "NetCDF bathymetry file (empty = flat)"))
       ps => cfg%restart_file
-      call g%add(nml_string("restart_file", ps, "Restart file for warm start (empty = cold)"))
+      call g%add(nml_string("restart_file", ps, "Restart file for warm start (empty = cold). Diagnostic mean/max/min "// &
+                            "windows restart empty: checkpoint on an output boundary to keep the first one whole"))
       call schema%add_group(g)
    end subroutine register_output
 
@@ -1078,7 +1079,8 @@ contains
       pl => cfg%ocean%diag%enabled
       call g%add(nml_logical("enabled", pl, "Enable the per-step diag-manager hook"))
       ps => cfg%ocean%diag%filename
-      call g%add(nml_string("filename", ps, "Output file basename (per-rank suffix appended)"))
+      call g%add(nml_string("filename", ps, "Output file basename (per-rank suffix appended; a warm restart also "// &
+                            "appends _from_step<step> and never overwrites an earlier file)"))
       pr => cfg%ocean%diag%dt_out
       call g%add(nml_real("dt_out", pr, "Diag-fire cadence (in time_unit)"))
       ps => cfg%ocean%diag%vgrid

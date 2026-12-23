@@ -699,7 +699,7 @@ Multi-rank scaling of the global 1-degree case is in [section 11](#11-mpi-and-do
 
 | Feature | Status | Key knob | Limits |
 |---|---|---|---|
-| Per-rank NetCDF output (CF-1.8) | Shipped | `[ocean.diag]` | One file per rank. Merge offline with `tools/merge_output.py`. |
+| Per-rank NetCDF output (CF-1.8) | Shipped | `[ocean.diag]` | One file per rank. Merge offline with `tools/merge_output.py`. A warm restart starts a new file per rank (see the notes). |
 | Diagnostics registry with cadence dispatch | Shipped | `[ocean.diag] diags` | Per-diagnostic output vertical remap onto z, sigma, z* or density bins. Time operations: INSTANT, MEAN, MAX, MIN and INTEGRAL. |
 | Deflate compression | Shipped, opt-in | – | 3 to 5 times smaller. |
 | Single-precision diagnostic output | Shipped, opt-in | `[ocean.diag] output_precision = "single"` | Diagnostic stream only. Restarts and the console totals are always working precision. Regenerate any baseline that byte-compares diagnostic NetCDF. |
@@ -722,6 +722,9 @@ Multi-rank scaling of the global 1-degree case is in [section 11](#11-mpi-and-do
 ### Notes
 
 - **Restarts are bit-exact.** A resume reproduces the writer's next steps bitwise, ghosts included. This holds on the production engine path as well as for hand-built states. It includes sea ice, wet/dry hysteresis and the `pred_corr` predictor's reused viscous tendency. A 4-rank 1/4-degree Southern Ocean resumed from day 730 matches the straight run bit for bit at day 732.
+- **A resumed run writes new diagnostic files.** A cold start writes `<filename>_rank_NNNNNN.nc` and replaces a file of that name. A warm restart writes `<filename>_from_step<SSSSSSSS>_rank_NNNNNN.nc`, where the number is the step of the checkpoint. Earlier files are never touched. Merge one segment at a time: `--prefix <filename>` selects the cold start only, `--prefix <filename>_from_step00000072` one resumed segment. If the run before went on past the checkpoint, both files hold the frames in between.
+- **Resuming twice from the same checkpoint is refused** while the files of the first attempt hold any output (also by `--validate-only`). A file with no frames, left by a run that stopped before its first output, is replaced. Move or delete them, or change `filename` or `output_dir`.
+- **The first mean after a resume can be short.** MEAN, MAX, MIN and INTEGRAL windows, and the cadence counters, are not in the checkpoint. They restart empty at the resume. The part of an open window before the checkpoint is lost, and the later windows count from the checkpoint. Write checkpoints on an output boundary (`restart_interval` a multiple of every output cadence) to avoid this.
 - **A missing required field on read is fatal.** Some fields are optional, so an older checkpoint resumes with a documented degradation.
 - **Diagnostics that cannot run.** Requesting a canonical diagnostic whose feature gate is closed (for example `age` with `enable_ideal_age = false`) logs a warning that names the diagnostic and the likely gate. `name:off` stays a silent no-op.
 - **`land_fill_t` and `land_fill_s` are inert on interior land cells.** The land-state contract (`h_layer = H_VANISHED`, `c = 0`) overrides them.

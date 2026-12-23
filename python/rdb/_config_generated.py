@@ -550,7 +550,7 @@ class Output(Group):
 
     restart_file = Str(
         'restart_file',
-        doc='Restart file for warm start (empty = cold)',
+        doc='Restart file for warm start (empty = cold). Diagnostic mean/max/min windows restart empty: checkpoint on an output boundary to keep the first one whole',
         units='',
         required=False,
         default='',
@@ -8967,7 +8967,7 @@ class OceanDiag(Group):
 
     filename = Str(
         'filename',
-        doc='Output file basename (per-rank suffix appended)',
+        doc='Output file basename (per-rank suffix appended; a warm restart also appends _from_step<step> and never overwrites an earlier file)',
         units='',
         required=False,
         default='ocean_diag',

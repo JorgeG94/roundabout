@@ -3772,7 +3772,9 @@ module rdb_config
       character(len=256) :: filename = "ocean_diag"
          !! Output file basename — `output_rank_filename` appends the
          !! per-rank suffix.  Final path:
-         !! `<output_dir>/<filename>_rank_NNNNNN.nc`.
+         !! `<output_dir>/<filename>_rank_NNNNNN.nc`.  A warm restart
+         !! writes `<filename>_from_step<SSSSSSSS>_rank_NNNNNN.nc` instead
+         !! (the step it resumed from), and is refused when that holds output.
       real(wp) :: dt_out = 3600.0_wp
          !! Cadence (s) at which the diag manager fires every variable's
          !! time op (INSTANT writes, MEAN flushes the accumulator, etc.).

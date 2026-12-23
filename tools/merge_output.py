@@ -30,8 +30,13 @@ Usage
 
     python tools/merge_output.py <run_dir> <merged.nc>
     python tools/merge_output.py <run_dir> <merged.nc> --prefix seamount_bench_full
+    python tools/merge_output.py <run_dir> <merged.nc> --prefix seamount_bench_full_from_step00000072
     python tools/merge_output.py <run_dir> <merged.nc> --mesh-from input.nc
     python tools/merge_output.py --grid structured <run_dir> <merged.nc>
+
+One call merges one run segment. A warm restart writes its ocean diagnostics to
+`<filename>_from_step<step>_rank_NNNNNN.nc`: `--prefix <filename>` selects the
+cold start only, `--prefix <filename>_from_step<step>` that resumed segment.
 
 The default for unstructured is to skip topology and warn. Time-varying and
 static face-centred fields are always merged.
