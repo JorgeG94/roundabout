@@ -1,4 +1,5 @@
 !! Lon-lat runoff product -> model-grid runoff file (offline helper).
+! allow(S901)
 program om_runoff_to_model
    !! Offline preprocessing helper for `[ocean.dataovr] lrunoff / frunoff`.  Not part of the
    !! model, which reads runoff only from a file ALREADY on its grid with every value on a wet
@@ -463,6 +464,7 @@ contains
    ! the conversion
    ! ====================================================================
 
+   ! allow(S901)
    subroutine convert(p_hgrid, p_depth, depth_var, p_src, src_var, p_out, out_var, lon_name, lat_name, time_name, msub, &
                       min_depth, strict_global, discarded, n_redirected, max_redirect_km, &
                       spread_radius_km, spread_efold_km, spread_max_rate, spread_hard_km)

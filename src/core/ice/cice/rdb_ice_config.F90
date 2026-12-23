@@ -88,15 +88,6 @@ contains
       type(config_t), intent(in) :: cfg
       character(len=ICE_CONFIG_MSG_LEN), intent(out) :: msgs(ICE_CONFIG_MAX_MSGS)
       integer, intent(out) :: n
-      character(len=24) :: s
-      integer :: nilyr, nslyr, ncat, kcb
-      real(wp) :: zref
-      type(ice_ridge_params_t) :: rp
-      character(len=24) :: szref
-      type(ice_constants_t) :: cst
-      type(ice_dyn_params_t) :: dyp
-      integer :: dcodes(ICE_DYN_NMSG)
-      integer :: ndc, k
 
       msgs = ""
       n = 0
@@ -121,6 +112,37 @@ contains
       if (.not. ice_scheme_is_cice(cfg) .and. any(ice_edge_modes(cfg) /= "unset")) then
          call add_msg(msgs, n, "[ocean.ice_obc] needs [ocean.ice] scheme='cice' (the SIS2 ice has no open edge)")
       end if
+
+      call check_cice_scheme(cfg, msgs, n)
+
+      call check_thermo(cfg, msgs, n)
+
+      call check_ridge(cfg, msgs, n)
+
+      call check_boundary_layer(cfg, msgs, n)
+
+      call check_dynamics(cfg, msgs, n)
+
+      call check_landfast(cfg, msgs, n)
+
+      ! ---- horizontal transport ----
+      select case (trim(adjustl(cfg%ocean%ice_dyn%advection)))
+      case ("upwind", "remap")
+         continue
+      case default
+         call add_msg(msgs, n, "[ocean.ice_dyn] advection must be 'remap' or 'upwind'")
+      end select
+
+      call check_shortwave(cfg, msgs, n)
+   end subroutine ice_config_check
+
+   pure subroutine check_cice_scheme(cfg, msgs, n)
+      !! Structure, step and engine envelope of `scheme = 'cice'`.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+      character(len=24) :: s
+      integer :: nilyr, nslyr, ncat, kcb
 
       ! ---- structure: scheme ----
       if (ice_scheme_is_cice(cfg)) then
@@ -261,6 +283,13 @@ contains
             call add_msg(msgs, n, "[ocean.ice_atm] uni_psl and uni_tas must be > 0")
          end if
       end if
+   end subroutine check_cice_scheme
+
+   pure subroutine check_thermo(cfg, msgs, n)
+      !! Thermodynamics and thickness-distribution options the port does not carry.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
 
       ! ---- thermodynamics / ITD options the port does not carry ----
       if (cfg%ocean%ice_thermo%ktherm /= 1) then
@@ -309,6 +338,14 @@ contains
          call add_msg(msgs, n, "[ocean.ice_thermo] floeshape must be > 0 "// &
                       "(it divides the lateral-melt rate)")
       end if
+   end subroutine check_thermo
+
+   pure subroutine check_ridge(cfg, msgs, n)
+      !! Ridging and ice strength.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+      type(ice_ridge_params_t) :: rp
 
       ! ---- ridging and ice strength ----
       rp = ice_ridge_params_default()
@@ -345,6 +382,16 @@ contains
          call add_msg(msgs, n, "[ocean.ice_ridge] Cstar must be > 0 (Hibler "// &
                       "concentration constant)")
       end if
+   end subroutine check_ridge
+
+   pure subroutine check_boundary_layer(cfg, msgs, n)
+      !! Atmosphere-ice boundary layer and the salinity floor.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+      real(wp) :: zref
+      character(len=24) :: szref
+      type(ice_constants_t) :: cst
 
       ! ---- atmosphere-ice boundary layer ----
       if (cfg%ocean%ice_atm%natmiter < 0) then
@@ -387,6 +434,16 @@ contains
          call add_msg(msgs, n, "[ocean.ice_atm] calc_strair=false is not "// &
                       "supported (the wind stress is always computed in the ice model)")
       end if
+   end subroutine check_boundary_layer
+
+   pure subroutine check_dynamics(cfg, msgs, n)
+      !! Dynamics core and the C-grid EVP parameters.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+      type(ice_dyn_params_t) :: dyp
+      integer :: dcodes(ICE_DYN_NMSG)
+      integer :: ndc, k
 
       ! ---- dynamics core under the SIS2-derived ice state ----
       select case (trim(adjustl(cfg%ocean%ice_dyn%dyn_scheme)))
@@ -467,8 +524,14 @@ contains
          call add_msg(msgs, n, "[ocean.ice_dyn] capping_method must be 'max' (Hibler 1979) "// &
                       "or 'sum' (Kreyscher et al. 2000)")
       end select
+   end subroutine check_dynamics
 
-      ! ---- landfast ice ----
+   pure subroutine check_landfast(cfg, msgs, n)
+      !! `[ocean.ice_fast]`: the indicator, the icebergs and the observed map.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+
       if (cfg%ocean%ice_fast%indicator) then
          if (.not. ice_scheme_is_cice(cfg)) then
             call add_msg(msgs, n, "[ocean.ice_fast] indicator=true needs [ocean.ice] scheme='cice' (it reads the "// &
@@ -536,14 +599,13 @@ contains
             end select
          end if
       end if
+   end subroutine check_landfast
 
-      ! ---- horizontal transport ----
-      select case (trim(adjustl(cfg%ocean%ice_dyn%advection)))
-      case ("upwind", "remap")
-         continue
-      case default
-         call add_msg(msgs, n, "[ocean.ice_dyn] advection must be 'remap' or 'upwind'")
-      end select
+   pure subroutine check_shortwave(cfg, msgs, n)
+      !! Shortwave and albedo parameters.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
 
       ! ---- shortwave albedo parameters ----
       if (.not. (cfg%ocean%ice_sw%ahmax > 0.0_wp)) then
@@ -584,7 +646,7 @@ contains
          call add_msg(msgs, n, "[ocean.ice_sw] sw_vis_frac must lie in [0, 1] "// &
                       "(the near-IR band is 1 - sw_vis_frac, so the two sum to 1)")
       end if
-   end subroutine ice_config_check
+   end subroutine check_shortwave
 
    pure subroutine check_suspended_frazil(cfg, msgs, n)
       !! Refusals of `[ocean.ice_frazil] enable = true`. Every range test is written so that NaN fails.

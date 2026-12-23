@@ -1,4 +1,5 @@
 !! The ocean of a larger model or a reanalysis -> the water along one open edge of the model grid (offline helper).
+! allow(S901)
 program ocean_edge_to_model
    !! Offline preprocessing helper for `[ocean.obc_data] <edge>_file`. Not part of the model, which reads the line only
    !! from a file already on the cells of its edge row. Guide: `docs/howto/prepare_ocean_edge_files.md`.

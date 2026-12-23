@@ -116,6 +116,82 @@ contains
          call register_full_3d(reg, "ml_rho_layer", state%multilayer%rho_layer)
       end if
 
+      call register_mixing_state(state, reg)
+
+      call register_ice_flux_diags(state, reg)
+
+      call register_surface_flux(state, reg)
+
+      call register_ice_dynamics_column(state, reg)
+
+      call register_wombatlite(state, reg)
+
+      ! --- CICE-port ice state (v2 tags, `ice_state_version`): only when the
+      !     slot is live, i.e. `scheme = "cice"`; never under "sis2". ---
+      if (state%ice%cice%is_init) call ice_cice_register_restart(state%ice%cice, reg)
+      ! The run slots of the same scheme: the persistent centre ice-ocean stress and the
+      ! mid-window flux averager.
+      if (state%icec%is_init) call state%icec%register_restart(reg)
+
+      call register_ice_cgrid(state, reg, cice_wind_req, sis2_wind)
+
+      ! --- Tidal-mixing + law-of-the-wall BBL kd_int (merged every stage).  Their column solves
+      !     refresh once per thermo interval, so a resume between refreshes (always the case under
+      !     `diabatic_first = .false.`, where the refresh is the interval's last step) must carry
+      !     the interval's diffusivity: a cold zero would drop the closure for the rest of the
+      !     interval.  `optional` for older checkpoints. ---
+      if (allocated(state%vmix_tidal%kd_int)) then
+         call register_full_3d_opt(reg, "tidal_kd_int", state%vmix_tidal%kd_int)
+      end if
+      if (allocated(state%vdiff%bbl_mix%kd_int)) then
+         call register_full_3d_opt(reg, "bbl_kd_int", state%vdiff%bbl_mix%kd_int)
+      end if
+
+      ! --- Kappa-shear kd_int / tke_int (merged every stage) ---
+      if (allocated(state%kshear%kd_int)) then
+         call register_full_3d(reg, "kshear_kd_int", state%kshear%kd_int)
+      end if
+      if (allocated(state%kshear%tke_int)) then
+         call register_full_3d(reg, "kshear_tke_int", state%kshear%tke_int)
+      end if
+
+      ! --- Kappa-shear vertex corner diffusivity `kd_corner`: written by `kappa_shear_compute` and
+      !     read by `vdiff_apply_momentum`'s `kv_corner_source`, but refreshed only at stage 1 of a
+      !     thermo step, while `visc_rem_precompute` reads it at the start of every stage.
+      !     Unregistered, a warm restart drops the corner viscosity from the first stage's remnant
+      !     matrix (compat row c069). `optional=.true.`: an older checkpoint re-seeds 0 for the
+      !     first stage only. ---
+      if (allocated(state%kshear%kd_corner)) then
+         call register_full_3d_opt(reg, "kshear_kd_corner", state%kshear%kd_corner)
+      end if
+
+      ! --- Live persistent BC state ---
+      ! Chapman radiation corner scalars: host-side, always present.
+      call reg%register_scalar("bc_eta_old_chapman_w", state%bc%eta_old_chapman_w)
+      call reg%register_scalar("bc_eta_old_chapman_e", state%bc%eta_old_chapman_e)
+      call reg%register_scalar("bc_eta_old_chapman_s", state%bc%eta_old_chapman_s)
+      call reg%register_scalar("bc_eta_old_chapman_n", state%bc%eta_old_chapman_n)
+      ! Tracer reservoirs: rank-3 (edge, layer, tracer); device-mapped
+      ! when allocated, so they join the update-self walk by default.
+      if (allocated(state%bc%tres_west)) then
+         call register_full_3d(reg, "bc_tres_west", state%bc%tres_west)
+      end if
+      if (allocated(state%bc%tres_east)) then
+         call register_full_3d(reg, "bc_tres_east", state%bc%tres_east)
+      end if
+      if (allocated(state%bc%tres_south)) then
+         call register_full_3d(reg, "bc_tres_south", state%bc%tres_south)
+      end if
+      if (allocated(state%bc%tres_north)) then
+         call register_full_3d(reg, "bc_tres_north", state%bc%tres_north)
+      end if
+   end subroutine ocean_state_build_restart_registry
+
+   subroutine register_mixing_state(state, reg)
+      !! Boundary-layer depths, diffusivities, eddy energy, GM/MLE carry-over, wet mask and viscous remnant.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
+
       ! --- KPP lagged BL-depth seed: the V_t^2 wstar3_lagged term reads the previous step's
       !     bl_depth.  Allocated unconditionally; required for a bit-exact KPP resume. ---
       if (allocated(state%vmix%bl_depth)) then
@@ -219,6 +295,12 @@ contains
       if (allocated(state%dyn%bt_work%visc_rem_v)) then
          call register_full_3d_opt(reg, "bt_visc_rem_v", state%dyn%bt_work%visc_rem_v)
       end if
+   end subroutine register_mixing_state
+
+   subroutine register_ice_flux_diags(state, reg)
+      !! Sea-ice frazil bank and flux diagnostics.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
 
       ! --- Sea-ice frazil bank: un-spent supercooling heat the ice model consumes.  PERSISTENT
       !     (accumulates across steps), so a restart must carry it or banked energy is silently
@@ -282,6 +364,12 @@ contains
                               size(state%ice%sw_thru_diag, 1), &
                               size(state%ice%sw_thru_diag, 2), optional=.true.)
       end if
+   end subroutine register_ice_flux_diags
+
+   subroutine register_surface_flux(state, reg)
+      !! Cavity melt and the assembled surface fluxes.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
 
       ! --- Ice-shelf cavity basal melt: the two OWNED surface-flux components are registered
       !     (`Q_heat`/`Q_salt` stay derived). `heat_cavity`/`salt_cavity` are time-varying (written
@@ -398,6 +486,13 @@ contains
                                  size(state%surface_flux%sw_ice, 2), optional=.true.)
          end if
       end if
+   end subroutine register_surface_flux
+
+   subroutine register_ice_dynamics_column(state, reg)
+      !! Sea-ice EVP prognostics and the Winton column.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
+      integer :: it
 
       ! --- Sea-ice C-grid EVP prognostics. `u_ice`/`v_ice` are prognostic under dynamics; `str_d`, `str_t`, `str_s` are the
       !     H&D stress tensor. `fxoc`/`fyoc` are the drag that the bulk forcing's blend reads at the top of the next step and
@@ -503,6 +598,12 @@ contains
                                  size(state%ice%enth_snow, 2), optional=.true.)
          end do
       end if
+   end subroutine register_ice_dynamics_column
+
+   subroutine register_wombatlite(state, reg)
+      !! WOMBAT-lite window means and sediment pools.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
 
       ! --- WOMBAT-lite gas exchange (with `gas_exchange`): the running means of the open thermo window and their
       !     counters, so a checkpoint inside an interval resumes the same interval mean. Optional (a file written
@@ -558,13 +659,13 @@ contains
                               size(state%wombatlite%fe_sed_floor, 1), size(state%wombatlite%fe_sed_floor, 2), &
                               optional=.true.)
       end if
+   end subroutine register_wombatlite
 
-      ! --- CICE-port ice state (v2 tags, `ice_state_version`): only when the
-      !     slot is live, i.e. `scheme = "cice"`; never under "sis2". ---
-      if (state%ice%cice%is_init) call ice_cice_register_restart(state%ice%cice, reg)
-      ! The run slots of the same scheme: the persistent centre ice-ocean stress and the
-      ! mid-window flux averager.
-      if (state%icec%is_init) call state%icec%register_restart(reg)
+   subroutine register_ice_cgrid(state, reg, cice_wind_req, sis2_wind)
+      !! C-grid EVP dynamics under the SIS2-derived ice state.
+      type(ocean_state_t), intent(in), target :: state
+      type(restart_registry_t), intent(inout) :: reg
+      logical, intent(in) :: cice_wind_req, sis2_wind
 
       ! --- C-grid EVP dynamics under the SIS2-derived state (`dyn_scheme = "cice_c"`, D9.2): the T
       !     and corner stresses (whole arrays, ghost rings included, so no exchange is needed after
@@ -636,58 +737,7 @@ contains
                                  optional=.not. cice_wind_req)
          end if
       end if
-
-      ! --- Tidal-mixing + law-of-the-wall BBL kd_int (merged every stage).  Their column solves
-      !     refresh once per thermo interval, so a resume between refreshes (always the case under
-      !     `diabatic_first = .false.`, where the refresh is the interval's last step) must carry
-      !     the interval's diffusivity: a cold zero would drop the closure for the rest of the
-      !     interval.  `optional` for older checkpoints. ---
-      if (allocated(state%vmix_tidal%kd_int)) then
-         call register_full_3d_opt(reg, "tidal_kd_int", state%vmix_tidal%kd_int)
-      end if
-      if (allocated(state%vdiff%bbl_mix%kd_int)) then
-         call register_full_3d_opt(reg, "bbl_kd_int", state%vdiff%bbl_mix%kd_int)
-      end if
-
-      ! --- Kappa-shear kd_int / tke_int (merged every stage) ---
-      if (allocated(state%kshear%kd_int)) then
-         call register_full_3d(reg, "kshear_kd_int", state%kshear%kd_int)
-      end if
-      if (allocated(state%kshear%tke_int)) then
-         call register_full_3d(reg, "kshear_tke_int", state%kshear%tke_int)
-      end if
-
-      ! --- Kappa-shear vertex corner diffusivity `kd_corner`: written by `kappa_shear_compute` and
-      !     read by `vdiff_apply_momentum`'s `kv_corner_source`, but refreshed only at stage 1 of a
-      !     thermo step, while `visc_rem_precompute` reads it at the start of every stage.
-      !     Unregistered, a warm restart drops the corner viscosity from the first stage's remnant
-      !     matrix (compat row c069). `optional=.true.`: an older checkpoint re-seeds 0 for the
-      !     first stage only. ---
-      if (allocated(state%kshear%kd_corner)) then
-         call register_full_3d_opt(reg, "kshear_kd_corner", state%kshear%kd_corner)
-      end if
-
-      ! --- Live persistent BC state ---
-      ! Chapman radiation corner scalars: host-side, always present.
-      call reg%register_scalar("bc_eta_old_chapman_w", state%bc%eta_old_chapman_w)
-      call reg%register_scalar("bc_eta_old_chapman_e", state%bc%eta_old_chapman_e)
-      call reg%register_scalar("bc_eta_old_chapman_s", state%bc%eta_old_chapman_s)
-      call reg%register_scalar("bc_eta_old_chapman_n", state%bc%eta_old_chapman_n)
-      ! Tracer reservoirs: rank-3 (edge, layer, tracer); device-mapped
-      ! when allocated, so they join the update-self walk by default.
-      if (allocated(state%bc%tres_west)) then
-         call register_full_3d(reg, "bc_tres_west", state%bc%tres_west)
-      end if
-      if (allocated(state%bc%tres_east)) then
-         call register_full_3d(reg, "bc_tres_east", state%bc%tres_east)
-      end if
-      if (allocated(state%bc%tres_south)) then
-         call register_full_3d(reg, "bc_tres_south", state%bc%tres_south)
-      end if
-      if (allocated(state%bc%tres_north)) then
-         call register_full_3d(reg, "bc_tres_north", state%bc%tres_north)
-      end if
-   end subroutine ocean_state_build_restart_registry
+   end subroutine register_ice_cgrid
 
    subroutine register_full_3d(reg, tag, arr)
       !! Register a rank-3 field as a FULL local array (interior + ghosts), ng=0 over the total

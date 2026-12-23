@@ -543,6 +543,7 @@ contains
       end if
    end function shifted_crossing
 
+   ! allow(S901)
    pure subroutine remap_locate_edge(iedge, efa, puny, dlx, dly, drx, dry, fc, f_tl, f_bl, f_tr, f_br, f_l, f_r, &
                                      edgearea, px, py, ar, sc, icase, areasum, ibits)
       !! The case table for ONE edge, on scalars. `iedge` is `REMAP_EDGE_NORTH` or `REMAP_EDGE_EAST`,

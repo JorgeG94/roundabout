@@ -1,4 +1,5 @@
 !! Satellite landfast-ice maps -> landfast fraction on the model grid (offline helper).
+! allow(S901)
 program ice_fastmap_to_model
    !! Offline preprocessing helper for `[ocean.ice_fast] map_file`. Not part of the model, which reads the map only
    !! from a file already on its grid with a value in [0, 1] on every cell.

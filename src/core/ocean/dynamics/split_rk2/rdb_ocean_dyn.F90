@@ -4389,6 +4389,7 @@ contains
       flush (output_unit)
    end subroutine probe_h_vs_eta_residual
 
+   ! allow(S901)
    subroutine run_stage_split(grid, metrics, dyn, eos, cor, ct, pgf, hv, bd, ss, &
                               va, hd, vd, vmix, ms, dt, n_inner, sf, geo, stage, vcoord, bc, sp, t, &
                               lateral_mix, epbl, kshear, mle, redi, varmix, vmix_tidal, meke, &

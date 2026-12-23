@@ -449,6 +449,7 @@ contains
       end do
    end subroutine ice_tridiag_solver_core
 
+   ! allow(S901)
    pure subroutine ice_temperature_changes(nilyr, nslyr, dt, rhoa, flw, potT, Qa, shcoef, lhcoef, &
                                            emissivity, sfc_kind, sf_0, dsf_dT, c, conduct, l_brine, &
                                            sw_redist, sw_frac, sw_dtemp, nitermax, &

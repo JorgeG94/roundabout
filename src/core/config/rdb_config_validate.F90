@@ -27,72 +27,73 @@ contains
       !! instead of `error stop`-ing on the first accumulated failure
       !! (every individual check still logs via `global_logger%error`
       !! unchanged); absent behaves as today.
-      use rdb_ice_config, only: ice_config_validate, ice_scheme_is_cice
-      use rdb_ocean_lateral_mix, only: parse_lateral_closure, &
-                                       lateral_closure_is_implemented, &
-                                       lateral_closure_conflicts_smag_ah, &
-                                       has_biharmonic_backstop, &
-                                       leith_biharm_is_inert, LMIX_LEITH_BIHARM, &
-                                       harmonic_face_visc_active
-      use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
-      use rdb_vcoord, only: parse_vcoord_type, vcoord_h_min_is_coherent, &
-                            vcoord_is_sigma_shelf_zstar, parse_z_fixed_profile, z_fixed_nominal_dz, &
-                            ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
-                            ZFIXED_PROFILE_LIST, ZFIXED_DZ_OK, ZFIXED_DZ_ERR_COUNT, &
-                            ZFIXED_DZ_ERR_TOO_DEEP
-      use rdb_constants, only: VCOORD_SIGMA, VCOORD_ZSTAR, VCOORD_EULERIAN_Z, &
-                               VCOORD_ZSIGMA, VCOORD_LAGRANGIAN, VCOORD_ZSTAR_SIGMA, &
-                               VCOORD_ZSTAR_FULL, VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM, &
-                               H_VANISHED
-      use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
-                                          OBC_INVALID, OBC_TRIPOLAR_FOLD
-      use rdb_coriolis_adv, only: parse_pv_variant, pv_variant_is_implemented, &
-                                  parse_pv_adv_scheme, pv_adv_scheme_is_implemented, &
-                                  bound_coriolis_is_supported, &
-                                  pv_adv_required_nghost
-      use rdb_ocean_bottom_drag, only: parse_bdrag_variant, bdrag_variant_is_implemented
-      use rdb_ocean_pressure_force, only: parse_opgf_variant, gprime_nz_is_supported, &
-                                          OPGF_VARIANT_FV_MOM6
-      use rdb_ocean_tidal_mixing, only: tidal_mixing_is_inert
-      use rdb_ocean_pseudo_salt, only: pseudo_salt_conflicts_restore, &
-                                       pseudo_salt_conflicts_ice, &
-                                       pseudo_salt_needs_thermo_warning
-      use rdb_ocean_surface_flux, only: sw_source_is_implemented, parse_surface_freshwater, &
-                                        SURF_FW_NONE, SURF_FW_VIRTUAL, SURF_FW_MASS, SURF_FW_INVALID, &
-                                        parse_runoff_under_shelf, ROF_SHELF_MOM6, ROF_SHELF_INVALID
-      use rdb_ocean_vmix, only: kpp_sw_method_is_implemented, &
-                                parse_vmix_interior_closure, VMIX_INTERIOR_NONE, &
-                                bkgnd_henyey_conflicts_profile
-      use rdb_eos, only: parse_tfreeze_set, TFREEZE_SET_INVALID, &
-                         parse_ts_convention, parse_tfreeze_form, parse_eos_variant, &
-                         TS_INVALID, TS_CONS_ABS, TFREEZE_FORM_INVALID, &
-                         TFREEZE_FORM_TEOS_POLY, EOS_VARIANT_ROQUET_SPV, &
-                         EOS_VARIANT_ROQUET_RHO
-      use rdb_ocean_top_drag, only: parse_tdrag_variant, tdrag_variant_is_implemented, &
-                                    TDRAG_LINEAR, TDRAG_QUADRATIC
-      use rdb_ocean_cavity_melt, only: parse_cavity_exchange_law, parse_cavity_ice_mode, &
-                                       CAVITY_LAW_INVALID, CAVITY_LAW_CONST_GAMMA, &
-                                       CAVITY_LAW_HJ99, CAVITY_LAW_YUNG25, &
-                                       CAVITY_ICE_INVALID, CAVITY_ICE_INSULATING, &
-                                       CAVITY_ICE_ADV_DIFF, &
-                                       parse_cavity_freshwater, parse_cavity_volume_comp, &
-                                       CAVITY_FW_INVALID, CAVITY_FW_VIRTUAL, CAVITY_FW_MASS, &
-                                       CAVITY_VC_INVALID, CAVITY_VC_NONE, CAVITY_VC_UNIFORM_OPEN
-      use rdb_ocean_cavity, only: parse_cavity_draft_sign, CAVITY_SIGN_INVALID
-      use rdb_calendar, only: date_t, parse_date, calendar_name_is_implemented
       type(config_t), intent(in) :: cfg
       integer, intent(out), optional :: ierr
          !! Non-zero on any cross-knob semantic validation failure when
          !! present; absent behaves as today (`error stop`).
 
       logical :: has_error
-      integer :: xw_code
-      integer :: atm_code
-      integer :: lateral_closure_code
-      type(date_t) :: start_date_parsed
-      logical :: start_date_ok
 
       has_error = .false.
+
+      call validate_run_grid_time(cfg, has_error)
+      call validate_tracer_scheme(cfg, has_error)
+      call validate_surface_selectors(cfg, has_error)
+      call validate_eos(cfg, has_error)
+      call validate_diag(cfg, has_error)
+      call validate_topo_ic(cfg, has_error)
+      call validate_vcoord(cfg, has_error)
+      call validate_lateral_tracer(cfg, has_error)
+      call validate_lateral_viscosity(cfg, has_error)
+      call validate_meke_viscosity(cfg, has_error)
+      call validate_coriolis(cfg, has_error)
+      call validate_drag_pgf_mixing(cfg, has_error)
+      call validate_ocean_edges(cfg, has_error)
+      call validate_barotropic(cfg, has_error)
+      call validate_vmix_tide(cfg, has_error)
+      call validate_surface_pressure(cfg, has_error)
+      call validate_pgf_zinit(cfg, has_error)
+      call validate_cavity_trim(cfg, has_error)
+      call validate_cavity_geometry(cfg, has_error)
+      call validate_cavity_forcing_pgf(cfg, has_error)
+      call validate_cavity_vcoord(cfg, has_error)
+      call validate_cavity_exclusions(cfg, has_error)
+      call validate_cavity_melt(cfg, has_error)
+      call validate_top_drag_wetdry(cfg, has_error)
+      call validate_restore_pseudo_salt(cfg, has_error)
+      call validate_sea_ice(cfg, has_error)
+      call validate_sea_ice_dynamics(cfg, has_error)
+      call validate_sponge_map(cfg, has_error)
+      call validate_bt_step_wave_drag(cfg, has_error)
+      call validate_sea_ice_state(cfg, has_error)
+      call validate_bt_halo_misc(cfg, has_error)
+      call validate_surface_forcing(cfg, has_error)
+
+      if (has_error) then
+         ! NOTE: this is a terminal ROLLUP over many independent checks above
+         ! (most of which log their own specific reason via `logger%error`
+         ! but do not individually push to the error ring — instrumenting
+         ! all ~160 of them is out of scope for this pass). This message is
+         ! therefore GENERIC by construction; a caller wanting the specific
+         ! reason should also look at ring index 1 (the most recently
+         ! instrumented check, if any fired) rather than only index 0.
+         call fail("Configuration validation failed — see errors above", ierr, &
+                   OCEAN_STATUS_ERR_CONFIG_VALIDATE)
+         return
+      end if
+      if (present(ierr)) ierr = OCEAN_STATUS_OK
+
+   end subroutine validate_config
+
+   subroutine validate_run_grid_time(cfg, has_error)
+      !! Tile widths, run regime, grid extents and time parameters.
+      use rdb_calendar, only: date_t, parse_date, calendar_name_is_implemented
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: xw_code
+      type(date_t) :: start_date_parsed
+      logical :: start_date_ok
 
       ! [mpi] x_widths: explicit tile-column widths (one per x process, summing to nx)
       xw_code = decomp_x_widths_check(cfg%nx, cfg%px, cfg%x_widths)
@@ -177,6 +178,15 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_run_grid_time
+
+   subroutine validate_tracer_scheme(cfg, has_error)
+      !! Layer count and the tracer-advection scheme envelope.
+      use rdb_vcoord, only: parse_vcoord_type
+      use rdb_constants, only: VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! Multilayer parameters
       if (cfg%use_multilayer) then
@@ -260,6 +270,15 @@ contains
             end if
          end block
       end if
+   end subroutine validate_tracer_scheme
+
+   subroutine validate_surface_selectors(cfg, has_error)
+      !! Shortwave, coupling, sponge-width and retired-tracer knobs.
+      use rdb_ocean_surface_flux, only: sw_source_is_implemented
+      use rdb_ocean_vmix, only: kpp_sw_method_is_implemented
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! (PR-21) Shortwave source + boundary-layer coupling selectors.
       ! Fail-loud on unknown strings (PR-6 idiom); q_sw source requires
@@ -395,6 +414,17 @@ contains
                            "instead, or delete the key.")
          has_error = .true.
       end if
+   end subroutine validate_surface_selectors
+
+   subroutine validate_eos(cfg, has_error)
+      !! Linear and TEOS-10 equation-of-state selectors.
+      use rdb_eos, only: parse_tfreeze_set, TFREEZE_SET_INVALID, parse_ts_convention, &
+                         parse_tfreeze_form, parse_eos_variant, TS_INVALID, TS_CONS_ABS, &
+                         TFREEZE_FORM_INVALID, TFREEZE_FORM_TEOS_POLY, EOS_VARIANT_ROQUET_SPV, &
+                         EOS_VARIANT_ROQUET_RHO
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! Linear-EOS stratified salinity IC: both ends must be set (the
       ! seed gates on `/= 0` for BOTH, mirroring T_init_surface/bottom),
@@ -485,849 +515,966 @@ contains
                            "theta/SP would silently skip the conversion.")
          has_error = .true.
       end if
+   end subroutine validate_eos
+
+   subroutine validate_diag(cfg, has_error)
+      !! Diagnostic manager grids and output interval.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! Ocean diag manager
-      if (trim(cfg%sim_type) == "ocean") then
-         if (trim(cfg%ocean%diag%vgrid) /= "layer" .and. &
-             trim(cfg%ocean%diag%vgrid) /= "z_fixed" .and. &
-             trim(cfg%ocean%diag%vgrid) /= "sigma" .and. &
-             trim(cfg%ocean%diag%vgrid) /= "zstar" .and. &
-             trim(cfg%ocean%diag%vgrid) /= "density") then
-            call logger%error("Invalid ocean_diag_vgrid = '"// &
-                              trim(cfg%ocean%diag%vgrid)// &
-                              "': must be 'layer', 'z_fixed', 'sigma', 'zstar', or 'density'")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%diag%vgrid) == "z_fixed" .and. &
-             cfg%ocean%diag%n_z_levels <= 0) then
-            call logger%error("ocean_diag_vgrid = 'z_fixed' requires "// &
-                              "ocean_diag_n_z_levels > 0")
-            has_error = .true.
-         end if
-         if (cfg%ocean%diag%n_z_levels < 0 .or. &
-             cfg%ocean%diag%n_z_levels > MAX_OCEAN_DIAG_Z_LEVELS) then
-            call logger%error("ocean_diag_n_z_levels = "// &
-                              to_string(cfg%ocean%diag%n_z_levels)// &
-                              " out of range [0, "// &
-                              to_string(MAX_OCEAN_DIAG_Z_LEVELS)//"]")
-            has_error = .true.
-         end if
-         ! Density bins have no auto-fill (unlike sigma/z*), so the global
-         ! vgrid='density' selection OR any per-diagnostic ':density'/':rho'
-         ! attribute in `diags` requires a valid rho_levels list.
-         if (.not. diag_density_levels_ok(trim(cfg%ocean%diag%vgrid), &
-                                          trim(cfg%ocean%diag%diags), &
-                                          cfg%ocean%diag%n_rho_levels, &
-                                          cfg%ocean%diag%rho_levels)) then
-            call logger%error("[ocean.diag] vgrid='density' (or a ':density'/':rho' "// &
-                              "entry in diags) requires n_rho_levels > 0, "// &
-                              "rho_levels(1:n_rho_levels) strictly increasing, and "// &
-                              "n_rho_levels <= "//to_string(MAX_OCEAN_DIAG_Z_LEVELS))
-            has_error = .true.
-         end if
-         if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%dt_out <= 0.0_wp) then
-            call logger%error("ocean_diag_dt_out must be > 0 when "// &
-                              "ocean_diag_enabled = true")
-            has_error = .true.
-         end if
-         if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%dt_out > cfg%t_end) then
-            call logger%warning("ocean_diag_dt_out ("// &
-                                to_string(cfg%ocean%diag%dt_out)//" s) > t_end ("// &
-                                to_string(cfg%t_end)//" s): the diagnostic will "// &
-                                "fire at most once — is dt_out in your time_unit "// &
-                                "(e.g. days), not seconds?")
-         end if
-         if (trim(cfg%ocean%topo%topo_config) /= "flat" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "spoon" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "seamount" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "neverworld2" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "benchmark" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "island" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "double_drake" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "isomip_plus" .and. &
-             trim(cfg%ocean%topo%topo_config) /= "file") then
-            call logger%error("Invalid topo_config = '"//trim(cfg%ocean%topo%topo_config)// &
-                              "': must be 'flat', 'spoon', 'seamount', 'neverworld2', 'benchmark', "// &
-                              "'island', 'double_drake', 'isomip_plus', or 'file'")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%ic%ic_config) /= "" .and. &
-             trim(cfg%ocean%ic%ic_config) /= "eady" .and. &
-             trim(cfg%ocean%ic%ic_config) /= "geostrophic_adjustment" .and. &
-             trim(cfg%ocean%ic%ic_config) /= "baroclinic_jet" .and. &
-             trim(cfg%ocean%ic%ic_config) /= "balanced_vortex") then
-            call logger%error("Invalid ic_config = '"//trim(cfg%ocean%ic%ic_config)// &
-                              "': must be '', 'eady', 'geostrophic_adjustment', "// &
-                              "'baroclinic_jet', or 'balanced_vortex'")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%ic%ic_config) == "balanced_vortex") then
-            call validate_balanced_vortex(cfg, has_error)
-         end if
-         if (cfg%ocean%ic%perturb_temp_amp < 0.0_wp) then
-            call logger%error("ocean_ic: perturb_temp_amp must be >= 0")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%topo%topo_config) == "file" .and. &
-             len_trim(cfg%bathymetry_file) == 0) then
-            call logger%error("topo_config = 'file' requires bathymetry_file "// &
-                              "to be set in [output]")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%topo%wind_config) /= "constant" .and. &
-             trim(cfg%ocean%topo%wind_config) /= "2gyre" .and. &
-             trim(cfg%ocean%topo%wind_config) /= "neverworld2") then
-            call logger%error("Invalid wind_config = '"//trim(cfg%ocean%topo%wind_config)// &
-                              "': must be 'constant', '2gyre', or 'neverworld2'")
-            has_error = .true.
-         end if
-         if (cfg%ocean%topo%max_depth <= 0.0_wp) then
-            call logger%error("ocean_max_depth must be > 0")
-            has_error = .true.
-         end if
-         if (trim(cfg%ocean%topo%topo_config) == "spoon") then
-            if (cfg%ocean%topo%edge_depth <= 0.0_wp) then
-               call logger%error("ocean_edge_depth must be > 0 for spoon bathymetry")
-               has_error = .true.
-            end if
-            if (cfg%ocean%topo%edge_depth >= cfg%ocean%topo%max_depth) then
-               call logger%error("ocean_edge_depth must be < ocean_max_depth")
-               has_error = .true.
-            end if
-            if (cfg%ocean%topo%slope_scale <= 0.0_wp) then
-               call logger%error("ocean_slope_scale must be > 0 for spoon bathymetry")
-               has_error = .true.
-            end if
-         end if
+      if (trim(cfg%sim_type) /= "ocean") return
 
-         ! `uniform_z` seeds collapsed layers at the isopycnal `angstrom_h`
-         ! floor, whereas the wet/dry path pins the emerged-column invariant
-         ! `Sum h_layer = nz*2*H_VANISHED` and floors `bt_h` to exactly that
-         ! same value.  Mixing the two would seed a bt_h that disagrees with
-         ! Sum h_layer on every emerged column, so refuse the combination.
-         if (trim(cfg%thickness_config) == "uniform_z" .and. &
-             cfg%ocean%wetdry%enable) then
-            call logger%error("thickness_config = 'uniform_z' is incompatible with "// &
-                              "[ocean.wetdry] enable = true: the emerged-column "// &
-                              "seed invariant (bt_h = nz*2*H_VANISHED) assumes the "// &
-                              "'sigma' even split")
-            has_error = .true.
-         end if
-
-         ! Stretched z* nominal profile.  Default "uniform" ⇒ no check
-         ! fires and nothing downstream changes.  Anything else must be on
-         ! a family that reads it — `z_fixed` (its levels), `zstar` (MOM6 z*
-         ! levels) or `hycom` (its z* nominal floor); silently ignoring it
-         ! would be the bug — and must build: list length = nz_layers, tanh
-         ! parameters in range and leaving room to stretch.
-         block
-            integer :: zf_code, zf_ierr
-            real(wp), allocatable :: zf_dz(:)
-            zf_code = parse_z_fixed_profile(cfg%z_fixed_profile)
-            if (zf_code == ZFIXED_PROFILE_INVALID) then
-               call logger%error("[vcoord] z_fixed_profile = '"// &
-                                 trim(cfg%z_fixed_profile)//"' is not one of "// &
-                                 "'uniform', 'list', 'tanh'")
-               has_error = .true.
-            else if (zf_code /= ZFIXED_PROFILE_UNIFORM) then
-               if (parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_Z_FIXED .and. &
-                   parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_ZSTAR .and. &
-                   parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_HYCOM) then
-                  call logger%error("[vcoord] z_fixed_profile = '"// &
-                                    trim(cfg%z_fixed_profile)//"' is only read by "// &
-                                    "vcoord_type = 'z_fixed', 'zstar' or 'hycom' (got '"// &
-                                    trim(cfg%vcoord_type)//"'); it would be silently ignored")
-                  has_error = .true.
-               else if (cfg%nz_layers >= 1) then
-                  allocate (zf_dz(cfg%nz_layers))
-                  call z_fixed_nominal_dz(zf_code, cfg%nz_layers, cfg%ocean%topo%max_depth, &
-                                          cfg%z_fixed_dz, cfg%z_fixed_dz_top, &
-                                          cfg%z_fixed_tanh_center, cfg%z_fixed_tanh_width, &
-                                          zf_dz, zf_ierr)
-                  if (zf_ierr == ZFIXED_DZ_ERR_COUNT) then
-                     call logger%error("[vcoord] z_fixed_profile = 'list' needs exactly "// &
-                                       "nz_layers = "//to_string(cfg%nz_layers)// &
-                                       " leading positive z_fixed_dz entries (surface first, "// &
-                                       "no gaps), got "//to_string(count(cfg%z_fixed_dz > 0.0_wp)))
-                     has_error = .true.
-                  else if (zf_ierr == ZFIXED_DZ_ERR_TOO_DEEP) then
-                     call logger%error("[vcoord] z_fixed_profile = 'tanh': nz_layers * "// &
-                                       "z_fixed_dz_top = "// &
-                                       to_string(real(cfg%nz_layers, wp)*cfg%z_fixed_dz_top)// &
-                                       " m is not below [ocean.topo] max_depth = "// &
-                                       to_string(cfg%ocean%topo%max_depth)// &
-                                       " m — there is no depth left to stretch into")
-                     has_error = .true.
-                  else if (zf_ierr /= ZFIXED_DZ_OK) then
-                     call logger%error("[vcoord] z_fixed_profile = 'tanh' needs "// &
-                                       "[ocean.topo] max_depth > 0, z_fixed_dz_top > 0, "// &
-                                       "z_fixed_tanh_width > 0 and 0 <= z_fixed_tanh_center <= 1")
-                     has_error = .true.
-                  else if (zf_code == ZFIXED_PROFILE_LIST .and. &
-                           sum(zf_dz) < cfg%ocean%topo%max_depth) then
-                     call logger%warning("[vcoord] z_fixed_dz sums to "// &
-                                         to_string(sum(zf_dz))//" m, shallower than "// &
-                                         "[ocean.topo] max_depth = "// &
-                                         to_string(cfg%ocean%topo%max_depth)// &
-                                         " m: columns deeper than the profile carry the "// &
-                                         "excess in their bed layer")
-                  end if
-               end if
-            end if
-         end block
-
-         ! Target-density profile of the density families.  Default
-         ! "uniform" ⇒ the light→dense linspace, nothing checked.  "list"
-         ! must be on rho/hycom (nothing else reads it) and give exactly
-         ! nz_layers+1 strictly increasing interface densities, light first.
-         block
-            integer :: n_rho, kr, vc_code
-            logical :: rho_ok
-            vc_code = parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z)
-            if (trim(cfg%rho_target_profile) /= "uniform" .and. &
-                trim(cfg%rho_target_profile) /= "list") then
-               call logger%error("[vcoord] rho_target_profile = '"// &
-                                 trim(cfg%rho_target_profile)//"' is not one of "// &
-                                 "'uniform', 'list'")
-               has_error = .true.
-            else if (trim(cfg%rho_target_profile) == "list") then
-               if (vc_code /= VCOORD_RHO .and. vc_code /= VCOORD_HYCOM) then
-                  call logger%error("[vcoord] rho_target_profile = 'list' is only "// &
-                                    "read by vcoord_type = 'rho' or 'hycom' (got '"// &
-                                    trim(cfg%vcoord_type)//"'); it would be silently ignored")
-                  has_error = .true.
-               else
-                  ! Leading positive entries, no gaps.
-                  n_rho = 0
-                  do kr = 1, size(cfg%rho_target_list)
-                     if (cfg%rho_target_list(kr) <= 0.0_wp) exit
-                     n_rho = n_rho + 1
-                  end do
-                  rho_ok = n_rho == cfg%nz_layers + 1 .and. &
-                           count(cfg%rho_target_list > 0.0_wp) == n_rho
-                  if (rho_ok) then
-                     do kr = 2, n_rho
-                        if (cfg%rho_target_list(kr) <= cfg%rho_target_list(kr - 1)) then
-                           rho_ok = .false.
-                        end if
-                     end do
-                  end if
-                  if (.not. rho_ok) then
-                     call logger%error("[vcoord] rho_target_profile = 'list' needs "// &
-                                       "exactly nz_layers+1 = "// &
-                                       to_string(cfg%nz_layers + 1)// &
-                                       " leading positive, strictly increasing "// &
-                                       "rho_target_list entries (lightest first, no gaps), "// &
-                                       "got "//to_string(n_rho))
-                     has_error = .true.
-                  end if
-               end if
-            else if (count(cfg%rho_target_list > 0.0_wp) > 0) then
-               call logger%error("[vcoord] rho_target_list is set but "// &
-                                 "rho_target_profile = 'uniform' ignores it; set "// &
-                                 "rho_target_profile = 'list'")
-               has_error = .true.
-            end if
-         end block
-
-         if (trim(cfg%remap_kernel) /= "stream" .and. &
-             trim(cfg%remap_kernel) /= "reference") then
-            call logger%error("[vcoord] remap_kernel = '"//trim(cfg%remap_kernel)// &
-                              "' is not one of 'stream', 'reference'")
-            has_error = .true.
-         end if
-
-         ! `VCOORD_ZSIGMA` is NOT a working coordinate on the ocean path: its deep branch reads
-         ! `z_ref_global` as absolute depths in metres, but the only writer (`ocean_vcoord_init`)
-         ! fills it dimensionless (`k/nz`), so every layer collapses into the bed layer. Refused
-         ! rather than run broken; no shipped input selects it. Follow-up: fill `z_ref_global` in
-         ! metres (the natural seat for a sigma-near-top HYBRID), then drop this refusal and the
-         ! `documents_zsigma_dimensionless_zref_collapse` test. `VCOORD_ZSTAR_SIGMA` reads the same
-         ! table fractionally and is unaffected.
-         if (parse_vcoord_type(cfg%vcoord_type, default_code=VCOORD_EULERIAN_Z) &
-             == VCOORD_ZSIGMA) then
-            call logger%error("[vcoord] vcoord_type = 'zsigma' is refused on the "// &
-                              "ocean path: its deep branch reads `z_ref_global` as "// &
-                              "absolute depths in METRES, but the only writer of that "// &
-                              "table is the dimensionless `k/nz` init, so every "// &
-                              "z-level interval is 1/nz metres and the whole column "// &
-                              "collapses into the bed layer (the column sum is still "// &
-                              "exact, which is why it looked healthy).  Use 'sigma', "// &
-                              "'zstar', 'zstar_sigma' or 'zstar_full'; ZSIGMA returns "// &
-                              "when `z_ref_global` is filled in metres.")
-            has_error = .true.
-         end if
-
-         ! `[vcoord] zstar_h_min` has two contracts, picked by coordinate family (`rdb_vcoord ::
-         ! vcoord_h_min_role`). GEOMETRIC families (ZSTAR_FULL, Z_FIXED): anti-zero floor for
-         ! below-bed filler layers, which must sit at or below `H_VANISHED`. DENSITY families (RHO,
-         ! HYCOM): collapsed layers carry tracer mass, so the floor is `max(zstar_h_min,
-         ! 2*H_VANISHED)`. Above `H_VANISHED` an inert-role filler becomes a live layer: a
-         ! conservation hole where layers vanish against the top (ice-shelf cavity). `zstar_h_min =
-         ! H_VANISHED` exactly is legal (the tests are strict `>`); relaxing them to `>=` refuses
-         ! the double-gyre reference (`test_ocean_vcoord_hygiene ::
-         ! h_min_on_the_marker_is_accepted`). A non-positive floor is refused.
-         block
-            integer :: hmin_vcoord_code
-            hmin_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
-                                                 default_code=VCOORD_EULERIAN_Z)
-            if (.not. vcoord_h_min_is_coherent(hmin_vcoord_code, cfg%zstar_h_min)) then
-               if (cfg%zstar_h_min <= 0.0_wp) then
-                  call logger%error("[vcoord] zstar_h_min = "// &
-                                    to_string(cfg%zstar_h_min)//" must be > 0: it exists "// &
-                                    "so a vanishing layer's target thickness is never "// &
-                                    "exactly zero (kernels that divide by h_layer)")
-               else
-                  call logger%error("[vcoord] zstar_h_min = "// &
-                                    to_string(cfg%zstar_h_min)//" m exceeds H_VANISHED = "// &
-                                    to_string(H_VANISHED)//" m under vcoord_type = '"// &
-                                    trim(cfg%vcoord_type)//"': that family uses the knob "// &
-                                    "as an anti-zero floor for filler layers that are "// &
-                                    "MEANT to stay vanished — above H_VANISHED they "// &
-                                    "become dynamically live (EOS/PGF/remap-drain/vdiff) "// &
-                                    "while the coordinate still treats them as "// &
-                                    "throwaway.  Use a value <= "// &
-                                    to_string(H_VANISHED)//"; for a genuinely live "// &
-                                    "minimum layer thickness use [ocean.isopycnal] "// &
-                                    "angstrom_h (the D4 floor knob); the rho/hycom "// &
-                                    "regrid has its own keep-alive floor")
-               end if
-               has_error = .true.
-            end if
-            ! NOTE the boundary, deliberately NOT warned about at runtime:
-            ! the five shipped inputs set `zstar_h_min = 1.5e-4`, which is
-            ! H_VANISHED EXACTLY.  That is legal — every downstream vanish
-            ! test is a strict `> H_VANISHED`, so a layer sitting on the
-            ! marker still reads as vanished — but it carries zero margin,
-            ! and any gate relaxed to `>=` would change those runs' answers.
-            ! A per-run warning here would fire on the canonical double-gyre
-            ! reference forever while recommending nothing an operator can do
-            ! without changing answers, so the fact lives in the docs and at
-            ! the gate (`rdb_ocean_remap :: H_FLOOR`) instead.
-         end block
-
-         ! GM thickness diffusion consumes the stored isopycnal slope, so
-         ! the slopes slot MUST be enabled.  Loud invariant (the kernel is
-         ! pure/device and cannot fail loud); a silent no-op would hide a
-         ! misconfigured GM run.
-         if (cfg%ocean%gm%enable .and. .not. cfg%ocean%slopes%enable) then
-            call logger%error("[ocean.gm] enable=true requires "// &
-                              "[ocean.slopes] enable=true (GM reads the stored slope)")
-            has_error = .true.
-         end if
-         ! The EBT vertical structure of KhTh (`use_ebt_struct`) is read from
-         ! the wave-speed slot's `ebt_struct`, which exists only with
-         ! `use_ebt`; and it is a GM option.  Refused loud, never ignored.
-         if (cfg%ocean%gm%use_ebt_struct) then
-            if (.not. cfg%ocean%gm%enable) then
-               call logger%error("[ocean.gm] use_ebt_struct=true requires "// &
-                                 "[ocean.gm] enable=true (it shapes the GM thickness diffusivity)")
-               has_error = .true.
-            end if
-            if (.not. cfg%ocean%wavespeed%enable .or. .not. cfg%ocean%wavespeed%use_ebt) then
-               call logger%error("[ocean.gm] use_ebt_struct=true requires "// &
-                                 "[ocean.wavespeed] enable=true and use_ebt=true "// &
-                                 "(the structure is the wave-speed slot's ebt_struct)")
-               has_error = .true.
-            end if
-         end if
-         ! khth_slope_max enters as 1/slope_max^2 in the safe-streamfunction
-         ! limiter; a zero/negative value divides by zero.
-         if (cfg%ocean%gm%enable .and. cfg%ocean%gm%khth_slope_max <= 0.0_wp) then
-            call logger%error("[ocean.gm] khth_slope_max must be > 0 "// &
-                              "(enters the safe-streamfunction limiter as 1/slope_max^2)")
-            has_error = .true.
-         end if
-
-         ! gm_src_form = "work" replaces the GM PE-release source by the work
-         ! of the final bolus transports: needs the GM operator to exist.
-         if (trim(cfg%ocean%gm%gm_src_form) == "work" .and. .not. cfg%ocean%gm%enable) then
-            call logger%error("[ocean.gm] gm_src_form='work' requires "// &
-                              "[ocean.gm] enable=true")
-            has_error = .true.
-         end if
-
-         ! FGNV streamfunction (Ferrari et al. 2010): needs GM (it replaces
-         ! its streamfunction) and the first-baroclinic cg1 (wavespeed slot);
-         ! the BVP coefficients must keep the tridiagonal system SPD.
-         if (cfg%ocean%gm%use_fgnv) then
-            if (.not. cfg%ocean%gm%enable) then
-               call logger%error("[ocean.gm] use_fgnv=true requires "// &
-                                 "[ocean.gm] enable=true (FGNV replaces the GM streamfunction)")
-               has_error = .true.
-            end if
-            if (.not. cfg%ocean%wavespeed%enable) then
-               call logger%error("[ocean.gm] use_fgnv=true requires "// &
-                                 "[ocean.wavespeed] enable=true (FGNV needs cg1)")
-               has_error = .true.
-            end if
-            if (cfg%ocean%gm%fgnv_filter_scale <= 0.0_wp) then
-               call logger%error("[ocean.gm] fgnv_filter_scale must be > 0")
-               has_error = .true.
-            end if
-            if (cfg%ocean%gm%fgnv_strat_floor <= 0.0_wp) then
-               call logger%error("[ocean.gm] fgnv_strat_floor must be > 0")
-               has_error = .true.
-            end if
-            if (cfg%ocean%gm%fgnv_c_min < 0.0_wp) then
-               call logger%error("[ocean.gm] fgnv_c_min must be >= 0")
-               has_error = .true.
-            end if
-         end if
-
-         ! Redi (capability [3]) ships the CONTINUOUS variant only; the
-         ! discontinuous (regula-falsi) path is deferred (R4).  Loud
-         ! invariant — the device kernel cannot fail loud.
-         if (cfg%ocean%redi%enable .and. .not. cfg%ocean%redi%continuous) then
-            call logger%error("[ocean.redi] continuous=false (discontinuous "// &
-                              "variant) is not implemented yet (deferred R4)")
-            has_error = .true.
-         end if
-
-         ! Neutral diffusion REPLACES the along-coordinate tracer Laplacian in
-         ! a single-operator configuration (ACCESS-OM3 runs kappa_h = 0);
-         ! running both double-counts lateral tracer diffusion.  Warn only.
-         if (cfg%ocean%redi%enable .and. cfg%ocean%hdiff%kappa_h > 0.0_wp) then
-            call logger%warning("[ocean.hdiff] kappa_h > 0 together with "// &
-                                "[ocean.redi] enable: the along-coordinate "// &
-                                "Laplacian AUGMENTS neutral diffusion. Neutral "// &
-                                "diffusion normally replaces it (OM3 parity: kappa_h = 0)")
-         end if
-
-         ! VarMix (capability [4]) needs the stored slope + N² (slopes slot)
-         ! for the Eady term AND the first-mode cg1 (wavespeed slot) for the
-         ! resolution function.  Loud invariant — the kernel is pure/device.
-         if (cfg%ocean%varmix%enable .and. .not. cfg%ocean%slopes%enable) then
-            call logger%error("[ocean.varmix] enable=true requires "// &
-                              "[ocean.slopes] enable=true (VarMix reads the stored slope + N^2)")
-            has_error = .true.
-         end if
-         if (cfg%ocean%varmix%enable .and. .not. cfg%ocean%wavespeed%enable) then
-            call logger%error("[ocean.varmix] enable=true requires "// &
-                              "[ocean.wavespeed] enable=true (the resolution function needs cg1)")
-            has_error = .true.
-         end if
-         ! `mono_n2` (N^2 monotonisation of the EBT path) is not implemented;
-         ! a silently ignored knob is a trap, so refuse it with `use_ebt`.
-         if (cfg%ocean%wavespeed%use_ebt .and. cfg%ocean%wavespeed%mono_n2 >= 0.0_wp) then
-            call logger%error("[ocean.wavespeed] mono_n2 >= 0 with use_ebt=true: "// &
-                              "N^2 monotonisation of the EBT mode is not implemented yet")
-            has_error = .true.
-         end if
-         ! The resolution-function power is an integer >= 1 (Hallberg 2013
-         ! form `s^p/(s^p + (alpha*cg1)^p)`); p < 1 has no meaning and would
-         ! divide by zero or invert the limits.  Refused regardless of enable.
-         if (cfg%ocean%varmix%kh_res_fn_power < 1) then
-            call logger%error("[ocean.varmix] kh_res_fn_power must be >= 1 "// &
-                              "(the resolution-function power p; 2 is the production form)")
-            has_error = .true.
-         end if
-
-         ! Resolution-scaled momentum viscosity (Gap 1) reads the VarMix
-         ! resolution function `Res_fn`, so VarMix MUST be enabled.  Loud
-         ! invariant — the lateral-mix kernel is pure/device.
-         if (cfg%ocean%hvisc%resoln_scaled_visc .and. .not. cfg%ocean%varmix%enable) then
-            call logger%error("[ocean.hvisc] resoln_scaled_visc=true requires "// &
-                              "[ocean.varmix] enable=true (the resolution function lives in VarMix)")
-            has_error = .true.
-         end if
-
-         ! MEKE (capability [5]) sources its eddy energy from the GM PE
-         ! release (`gm%gm_src`), so GM MUST be enabled.  Loud invariant —
-         ! the kernel is pure/device and cannot fail loud.  (The VarMix
-         ! feedback seam is OPTIONAL: with VarMix off, MEKE still evolves E
-         ! but `meke%kh` has no face accumulator to feed — documented, not an
-         ! error.)
-         if (cfg%ocean%meke%enable .and. .not. cfg%ocean%gm%enable) then
-            call logger%error("[ocean.meke] enable=true requires "// &
-                              "[ocean.gm] enable=true (MEKE sources from gm_src)")
-            has_error = .true.
-         end if
-
-         ! ---- Lateral-mixing closure: fail loud on unimplemented tags ----
-         ! `parse_lateral_closure` maps the [ocean.hvisc] string to an
-         ! LMIX_* code; a mistyped/garbage string yields LMIX_INVALID and a
-         ! tag with no dispatcher path is not implemented.  Either case must
-         ! ABORT here — never silently fall through to background-only
-         ! viscosity (the original silent-wrong-answer foot-gun).
-         lateral_closure_code = parse_lateral_closure(cfg%ocean%hvisc%lateral_closure)
-         if (.not. lateral_closure_is_implemented(lateral_closure_code)) then
-            call logger%error("Invalid/unimplemented [ocean.hvisc] lateral_closure = '"// &
-                              trim(cfg%ocean%hvisc%lateral_closure)//"': must be one of "// &
-                              "'none', 'leith', 'smagorinsky'/'smag', 'biharmonic', "// &
-                              "'leith_biharm' — a closure with no kernel must not "// &
-                              "silently disable lateral viscosity")
-            has_error = .true.
-         end if
-         ! `leith_biharm` and `smag_ah` are BOTH flow-aware biharmonic
-         ! closures that fill the same `nu4_face_*` arrays; the dispatcher
-         ! runs the closure first, then `compute_smag_ah` unconditionally,
-         ! so an enabled `smag_ah` would silently OVERWRITE the
-         ! Leith-biharmonic fill.  Fail loud rather than let one closure
-         ! silently win (MOM6 max-combines them; we do not).
-         if (lateral_closure_conflicts_smag_ah(lateral_closure_code, &
-                                               cfg%ocean%hvisc%smag_ah)) then
-            call logger%error("[ocean.hvisc] lateral_closure='leith_biharm' and "// &
-                              "smag_ah=true are both flow-aware biharmonic closures "// &
-                              "filling nu4_face — smag_ah would overwrite the "// &
-                              "Leith-biharmonic fill; enable only one")
-            has_error = .true.
-         end if
-         ! `nu_4` floors the per-face biharmonic: a floor at the cap leaves a constant.
-         if ((cfg%ocean%hvisc%smag_ah .or. lateral_closure_code == LMIX_LEITH_BIHARM) .and. &
-             .not. cfg%ocean%hvisc%biharm_stress .and. &
-             max(cfg%ocean%hvisc%nu_4_bg, cfg%ocean%hvisc%nu_4) >= cfg%ocean%hvisc%nu_4_max) then
-            call logger%warning("[ocean.hvisc] max(nu_4_bg, nu_4) >= nu_4_max: the "// &
-                                "flow-aware biharmonic (smag_ah / leith_biharm) is a "// &
-                                "constant nu_4_max everywhere")
-         end if
-         ! OM3 viscosity floors + Coriolis bound (all default off).  The
-         ! biharmonic knobs live inside the Smagorinsky biharmonic kernel, so
-         ! without `smag_ah` they would be silently ignored.  The latitude
-         ! floor needs real latitudes: `geolat` is identically zero on a
-         ! cartesian grid (same stance as `bkgnd_henyey`).
-         if (cfg%ocean%hvisc%bound_coriolis_biharm .and. .not. cfg%ocean%hvisc%smag_ah) then
-            call logger%error("[ocean.hvisc] bound_coriolis_biharm=true requires "// &
-                              "smag_ah=true - the Coriolis bound is a term of the "// &
-                              "Smagorinsky biharmonic and would be silently ignored")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%ah_vel_scale > 0.0_wp .and. .not. cfg%ocean%hvisc%smag_ah) then
-            call logger%error("[ocean.hvisc] ah_vel_scale > 0 requires smag_ah=true - "// &
-                              "it is the background floor of the Smagorinsky biharmonic "// &
-                              "and would be silently ignored")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%ah_vel_scale < 0.0_wp .or. cfg%ocean%hvisc%kh_sin_lat < 0.0_wp) then
-            call logger%error("[ocean.hvisc] ah_vel_scale and kh_sin_lat must be >= 0")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%bound_coriolis_biharm .and. &
-             .not. (cfg%ocean%hvisc%bound_coriolis_vel > 0.0_wp)) then
-            call logger%error("[ocean.hvisc] bound_coriolis_vel must be > 0 "// &
-                              "when bound_coriolis_biharm=true")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%kh_sin_lat > 0.0_wp .and. &
-             trim(cfg%ocean%grid%grid_config) == "cartesian") then
-            call logger%error("[ocean.hvisc] kh_sin_lat > 0 requires a non-cartesian "// &
-                              "grid_config - geolat is identically zero on cartesian, so "// &
-                              "the |sin(lat)| floor would vanish everywhere")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%bound_thin_layer .and. .not. cfg%ocean%hvisc%stress_tensor) then
-            call logger%error("[ocean.hvisc] bound_thin_layer=true requires "// &
-                              "stress_tensor=true - the thin-layer ratio and harmonic "// &
-                              "corner thickness act only in the stress-form assembly")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%biharm_stress) then
-            if (cfg%nghost < 4) then
-               call logger%error("[ocean.hvisc] biharm_stress=true needs nghost >= 4 "// &
-                                 "(got "//to_string(cfg%nghost)//"): the stress-form biharmonic "// &
-                                 "chains strain -> Laplacian -> strain -> divergence, a stencil "// &
-                                 "four cells deep; with fewer ghost rows a decomposed run reads "// &
-                                 "stale halo data and the answer depends on the process grid")
-               has_error = .true.
-            end if
-            if (.not. cfg%ocean%hvisc%stress_tensor) then
-               call logger%error("[ocean.hvisc] biharm_stress=true requires "// &
-                                 "stress_tensor=true - the biharmonic is folded into "// &
-                                 "the stress tensor assembly")
-               has_error = .true.
-            end if
-            if (cfg%ocean%hvisc%no_slip) then
-               call logger%error("[ocean.hvisc] biharm_stress=true is incompatible "// &
-                                 "with no_slip=true (the biharmonic is free-slip only)")
-               has_error = .true.
-            end if
-            if (lateral_closure_code == LMIX_LEITH_BIHARM) then
-               call logger%error("[ocean.hvisc] biharm_stress=true is incompatible "// &
-                                 "with lateral_closure='leith_biharm' (its nu4 field "// &
-                                 "is not consumed by the stress-form biharmonic)")
-               has_error = .true.
-            end if
-            if (.not. (cfg%ocean%hvisc%nu_4 > 0.0_wp .or. &
-                       (cfg%ocean%hvisc%smag_ah .and. cfg%ocean%hvisc%smag_bi_const > 0.0_wp))) then
-               call logger%error("[ocean.hvisc] biharm_stress=true needs a biharmonic "// &
-                                 "coefficient: nu_4>0 or smag_ah=true with smag_bi_const>0")
-               has_error = .true.
-            end if
-         end if
-         if (cfg%ocean%hvisc%kh_bg_at_points .and. .not. cfg%ocean%hvisc%stress_tensor) then
-            call logger%error("[ocean.hvisc] kh_bg_at_points=true requires "// &
-                              "stress_tensor=true - the point statics seed the "// &
-                              "T/corner coefficients that only the stress path reads")
-            has_error = .true.
-         end if
-         if (cfg%ocean%hvisc%kh_bg_at_points .and. cfg%ocean%hvisc%kh_vel_scale < 0.0_wp) then
-            call logger%error("[ocean.hvisc] kh_vel_scale must be >= 0")
-            has_error = .true.
-         end if
-         ! Only anisotropy mode 0 (grid-relative `aniso_dir`) has an
-         ! implemented direction tensor; a requested-but-unimplemented mode
-         ! must abort, not silently fall back to the grid-i default.
-         if (.not. aniso_mode_is_implemented(cfg%ocean%hvisc%aniso_mode)) then
-            call logger%error("[ocean.hvisc] aniso_mode must be 0 "// &
-                              "(grid-relative aniso_dir) — other modes are not "// &
-                              "implemented and must not silently fall back to grid-i")
-            has_error = .true.
-         end if
-         ! MEKE backscatter injects a NEGATIVE harmonic viscosity that
-         ! amplifies grid-scale modes; only a POSITIVE biharmonic
-         ! (nu_4 / smag_ah / leith_biharm) can dissipate them.  Abort if
-         ! backscatter is on without a biharmonic backstop configured —
-         ! the CFL floor bounds the growth rate, it does not make a
-         ! negative harmonic operator stable on its own.
-         if (cfg%ocean%meke%backscatter .and. &
-             .not. has_biharmonic_backstop(cfg%ocean%hvisc%nu_4, &
-                                           cfg%ocean%hvisc%smag_ah, &
-                                           cfg%ocean%hvisc%smag_bi_const, &
-                                           lateral_closure_code, &
-                                           cfg%ocean%hvisc%c_leith_bi, &
-                                           cfg%ocean%hvisc%nu_4_bg)) then
-            call logger%error("[ocean.meke] backscatter=true requires a "// &
-                              "biharmonic backstop with a NON-ZERO coefficient "// &
-                              "([ocean.hvisc] nu_4>0, or smag_ah=true with "// &
-                              "smag_bi_const>0, or lateral_closure='leith_biharm' "// &
-                              "with c_leith_bi>0 — or nu_4_bg>0 as a floor in "// &
-                              "either flow-aware case) — the negative harmonic "// &
-                              "backscatter is unstable without one")
-            has_error = .true.
-         end if
-         ! `ku_visc_coeff` is MOM6's MEKE_VISCOSITY_COEFF_KU with MOM6's sign, but only its
-         ! positive (added-viscosity) half: a negative value would subtract viscosity with
-         ! `backscatter` off, bypassing the backstop guard above.  Backscatter goes through
-         ! `backscatter = true` with `backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU`.
-         if (cfg%ocean%meke%ku_visc_coeff < 0.0_wp) then
-            call logger%error("[ocean.meke] ku_visc_coeff must be >= 0 (MOM6 "// &
-                              "MEKE_VISCOSITY_COEFF_KU < 0 is backscatter: set backscatter=true "// &
-                              "with backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU)")
-            has_error = .true.
-         end if
-         ! Both MEKE viscosities are filled by `meke_step` and edit the per-face harmonic
-         ! viscosity, so each is silently inert without MEKE or without a face-viscosity path.
-         if (cfg%ocean%meke%backscatter .or. cfg%ocean%meke%ku_visc_coeff > 0.0_wp) then
-            if (.not. cfg%ocean%meke%enable) then
-               call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 require "// &
-                                 "[ocean.meke] enable=true (meke_step fills their viscosity)")
-               has_error = .true.
-            end if
-            if (.not. harmonic_face_visc_active(lateral_closure_code, &
-                                                cfg%ocean%hvisc%kh_vel_scale_live, &
-                                                cfg%ocean%hvisc%kh_sin_lat)) then
-               call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 edit the "// &
-                                 "per-face harmonic viscosity, which the Laplacian reads only "// &
-                                 "with [ocean.hvisc] lateral_closure='leith' or 'smagorinsky', "// &
-                                 "kh_vel_scale_live > 0 or kh_sin_lat > 0")
-               has_error = .true.
-            end if
-         end if
-
-         ! ---- PR-6 fail-loud dispatch pack ----
-         ! Each of these string→enum / config→kernel seams previously
-         ! accepted a value the schema (or a hand-written reader) advertised,
-         ! then silently ran DIFFERENT physics than the name promised.  Each
-         ! guard consumes a `pure` predicate next to its dispatcher and
-         ! aborts once via `has_error` — same idiom as the lateral-closure
-         ! guard above.  Every guard is inert on valid config (bit-identical).
-         ! Coriolis form: a typo (→ PV_VARIANT_INVALID) or the
-         ! reserved-but-unwired `al81` (→ PV_VARIANT_AL81) must NOT silently
-         ! run enstrophy-only Sadourny — a different conservation law.
-         if (.not. pv_variant_is_implemented( &
-             parse_pv_variant(cfg%ocean%coriolis%form))) then
-            call logger%error("[ocean.coriolis] form = '"// &
-                              trim(cfg%ocean%coriolis%form)//"' is not implemented — "// &
-                              "must be 'sadourny', 'sadourny_hk' or 'sadourny_energy' "// &
-                              "('al81' is reserved but its Arakawa-Lamb kernel is not "// &
-                              "yet wired)")
-            has_error = .true.
-         end if
-         ! PV face-interpolation scheme: a typo (→ PV_ADV_INVALID) must not
-         ! silently fall back to centred.
-         if (.not. pv_adv_scheme_is_implemented( &
-             parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
-            call logger%error("[ocean.coriolis] pv_adv_scheme = '"// &
-                              trim(cfg%ocean%coriolis%pv_adv_scheme)//"' is not recognised — "// &
-                              "must be 'centered', 'weno3', 'weno5' or 'weno7'")
-            has_error = .true.
-         end if
-         ! weno5/weno7 (stencil radius 3/4) need a halo of radius + 1 = 4/5
-         ! (at radius alone a decomposed run is not bit-identical to one rank;
-         ! see `pv_adv_required_nghost`) — fail-loud, mirroring the
-         ! tracer-WENO ladder's per-rung nghost gate.
-         if (cfg%nghost < pv_adv_required_nghost( &
-             parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
-            call logger%error("[ocean.coriolis] pv_adv_scheme='"// &
-                              trim(cfg%ocean%coriolis%pv_adv_scheme)//"' requires nghost >= "// &
-                              to_string(pv_adv_required_nghost( &
-                                        parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme)))// &
-                              " but nghost = "//to_string(cfg%nghost))
-            has_error = .true.
-         end if
-         ! WENO PV reconstruction is wired only into the Sadourny enstrophy
-         ! path; pairing it with the hk/energy forms would silently run the
-         ! centred interpolation those kernels hard-code.
-         if (trim(cfg%ocean%coriolis%pv_adv_scheme) /= "centered" .and. &
-             trim(cfg%ocean%coriolis%form) /= "sadourny") then
-            call logger%error("[ocean.coriolis] pv_adv_scheme='"// &
-                              trim(cfg%ocean%coriolis%pv_adv_scheme)// &
-                              "' is only wired into form='sadourny'; got form='"// &
-                              trim(cfg%ocean%coriolis%form)//"'")
-            has_error = .true.
-         end if
-         ! Mass-consistent CorAdCalc (use_state_fluxes): only the
-         ! sadourny_energy transport form consumes uh/vh, and only the
-         ! mom6 corrector has a predictor continuity solve to be
-         ! consistent WITH — any other combination would silently run
-         ! the recompute path while the input promised otherwise.
-         if (cfg%ocean%coriolis%use_state_fluxes) then
-            if (trim(cfg%ocean%coriolis%form) /= "sadourny_energy") then
-               call logger%error("[ocean.coriolis] use_state_fluxes requires "// &
-                                 "form='sadourny_energy' (the transport form is what "// &
-                                 "consumes uh/vh); got form='"// &
-                                 trim(cfg%ocean%coriolis%form)//"'")
-               has_error = .true.
-            end if
-            if (trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
-               call logger%error("[ocean.coriolis] use_state_fluxes requires "// &
-                                 "[ocean.bt] split_scheme='pred_corr' (the corrector "// &
-                                 "consumes the predictor chain's fluxes); got "// &
-                                 "split_scheme='"//trim(cfg%ocean%bt%split_scheme)//"'")
-               has_error = .true.
-            end if
-         end if
-         ! BOUND_CORIOLIS clamps the Coriolis term into the (f+ζ)·v
-         ! velocity-form range.  Defined for the energy form and for the
-         ! enstrophy form with centred PV interpolation; refused for
-         ! sadourny_hk and for WENO PV interpolation (see
-         ! bound_coriolis_is_supported).  Silently ignoring it would be a
-         ! positivity-request foot-gun, so fail loud.
-         if (cfg%ocean%coriolis%bound_coriolis .and. .not. &
-             bound_coriolis_is_supported( &
-             parse_pv_variant(cfg%ocean%coriolis%form), &
-             parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
-            call logger%error("[ocean.coriolis] bound_coriolis is implemented for "// &
-                              "form='sadourny_energy' and for form='sadourny' with "// &
-                              "pv_adv_scheme='centered' only; got form='"// &
-                              trim(cfg%ocean%coriolis%form)//"', pv_adv_scheme='"// &
-                              trim(cfg%ocean%coriolis%pv_adv_scheme)//"'")
-            has_error = .true.
-         end if
-         ! corner_h="mom6_area" is wired into the energy impl's Pass 2 only
-         ! (MOM6 shares the q construction across schemes, but Roundabout's
-         ! enstrophy/hk are separate kernels — v1 covers the audit target).
-         if (trim(cfg%ocean%coriolis%corner_h) == "mom6_area" .and. &
-             trim(cfg%ocean%coriolis%form) /= "sadourny_energy") then
-            call logger%error("[ocean.coriolis] corner_h='mom6_area' is implemented for "// &
-                              "form='sadourny_energy' only; got form='"// &
-                              trim(cfg%ocean%coriolis%form)//"'")
-            has_error = .true.
-         end if
-         ! Bottom-drag form: linear (τ=ρ·r·u) and quadratic (τ=ρ·C_d·|u|·u)
-         ! obey different physics; a typo must abort, not silently pick the
-         ! quadratic default.
-         if (.not. bdrag_variant_is_implemented( &
-             parse_bdrag_variant(cfg%ocean%bdrag%form))) then
-            call logger%error("[ocean.bdrag] form = '"// &
-                              trim(cfg%ocean%bdrag%form)//"' is not implemented — "// &
-                              "must be 'linear'/'rayleigh' or 'quadratic'/'cd'")
-            has_error = .true.
-         end if
-         ! gprime PGF is a 2-layer reduced-gravity form — it hard-writes
-         ! ONLY the top+bottom layer, so nz/=2 silently zeros the PGF on the
-         ! other layers.  Config-time check against nz_layers (not nz_ml).
-         if (.not. gprime_nz_is_supported( &
-             parse_opgf_variant(cfg%ocean%pgf%form), cfg%nz_layers)) then
-            call logger%error("[ocean.pgf] form = 'gprime' requires "// &
-                              "[nonhydrostatic] nz_layers = 2 (the reduced-gravity "// &
-                              "form writes only the top + bottom layer; use "// &
-                              "the default form='mont' for a general-nz PGF)")
-            has_error = .true.
-         end if
-         ! Leith-biharmonic with c_leith_bi<=0 is a provable no-op (ν₄ is
-         ! linear in c_leith_bi) — the user asked for biharmonic dissipation
-         ! and got none.  Promoted from a configure-time warning to an abort.
-         if (leith_biharm_is_inert(lateral_closure_code, cfg%ocean%hvisc%c_leith_bi)) then
-            call logger%error("[ocean.hvisc] lateral_closure='leith_biharm' with "// &
-                              "c_leith_bi <= 0 is inert (ν₄ is linear in c_leith_bi) — "// &
-                              "set c_leith_bi > 0 or choose a different closure")
-            has_error = .true.
-         end if
-         ! Tidal mixing enabled with no energy source (e_uniform<=0 and
-         ! e_compute off) makes Kd ≡ 0 — the whole flux sweep runs for
-         ! nothing.
-         if (tidal_mixing_is_inert(cfg%ocean%tidal_mixing%enable, &
-                                   cfg%ocean%tidal_mixing%e_uniform, &
-                                   cfg%ocean%tidal_mixing%e_compute)) then
-            call logger%error("[ocean.tidal_mixing] enable=true with e_uniform <= 0 "// &
-                              "and e_compute=false supplies no energy — Kd is "// &
-                              "identically zero; set e_uniform > 0 or e_compute=true")
-            has_error = .true.
-         end if
-         ! OBC edge strings bypass the schema (external group), so a typo
-         ! silently closed the boundary to a wall.  Reject INVALID per edge,
-         ! naming which edge (the guard runs before configure_ocean_bc, so an
-         ! invalid tag never reaches the setup path).
-         if (ocean_bc_type_from_string(cfg%ocean%bc%west) == OBC_INVALID) then
-            call logger%error("[ocean.bc] west = '"//trim(cfg%ocean%bc%west)// &
-                              "' is not a recognised boundary type (wall/open/tidal/"// &
-                              "nested/inflow/discharge/clamped/sponge/chapman/periodic/"// &
-                              "tripolar_fold)")
-            has_error = .true.
-         end if
-         if (ocean_bc_type_from_string(cfg%ocean%bc%east) == OBC_INVALID) then
-            call logger%error("[ocean.bc] east = '"//trim(cfg%ocean%bc%east)// &
-                              "' is not a recognised boundary type")
-            has_error = .true.
-         end if
-         if (ocean_bc_type_from_string(cfg%ocean%bc%south) == OBC_INVALID) then
-            call logger%error("[ocean.bc] south = '"//trim(cfg%ocean%bc%south)// &
-                              "' is not a recognised boundary type")
-            has_error = .true.
-         end if
-         if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_INVALID) then
-            call logger%error("[ocean.bc] north = '"//trim(cfg%ocean%bc%north)// &
-                              "' is not a recognised boundary type")
-            has_error = .true.
-         end if
-         ! A y-periodic axis needs a y-UNIFORM grid.  The first and last
-         ! corner rows of the domain are one and the same row under the wrap
-         ! but are stored twice (`ng + 1`, `ng + ny + 1`), and nothing wraps
-         ! the Coriolis parameter or the metrics across it: a beta plane has
-         ! f(y_bottom) /= f(y_top), a lon-lat sector has rows of different
-         ! length.  The two copies then compute different values for the
-         ! seam face, which one is kept depends on how the domain is split,
-         ! and a 1 x 2 split differs from one rank by 1e-4 in u (measured).
-         ! f is discontinuous across such a wrap anyway: not a well-posed
-         ! configuration.  Periodic x is unaffected (nothing varies in x).
-         if (ocean_bc_type_from_string(cfg%ocean%bc%south) == OBC_PERIODIC .or. &
-             ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_PERIODIC) then
-            if (cfg%ocean%topo%coriolis_beta /= 0.0_wp .or. &
-                trim(cfg%ocean%grid%grid_config) /= "cartesian") then
-               call logger%error("[ocean.bc] south/north = 'periodic' needs a "// &
-                                 "y-uniform grid: grid_config = 'cartesian' and "// &
-                                 "[ocean.topo] coriolis_beta = 0 (an f-plane).  "// &
-                                 "A beta plane or a lon-lat / supergrid sector has "// &
-                                 "f and metrics that differ between the south and "// &
-                                 "north edge, which the periodic wrap does not "// &
-                                 "reconcile, so the seam row is not well defined "// &
-                                 "(and a decomposed run would differ from one rank).")
-               has_error = .true.
-            end if
-         end if
-
-         ! Along-coordinate tracer Laplacian (`[ocean.hdiff] kappa_h`):
-         ! the explicit forward-Euler stability bound
-         ! kappa_h*dt_therm*(1/dx^2+1/dy^2) <= 0.5 used to be checked HERE
-         ! with the nominal `cfg%dx`/`cfg%dy` — broken on non-Cartesian
-         ! grids (DEGREES there, not metres) and blind to the true minimum
-         ! cell even on Cartesian.  MOVED to `ocean_stability_audit`
-         ! (`rdb_ocean_stability_audit.F90`), which runs AFTER the real
-         ! per-cell `ocean_metrics_t` arrays are built and works on every
-         ! grid type.  See that module's docstring, or
-         ! docs/CAPABILITIES_AND_LIMITATIONS.md, for the full check list.
+      if (trim(cfg%ocean%diag%vgrid) /= "layer" .and. &
+          trim(cfg%ocean%diag%vgrid) /= "z_fixed" .and. &
+          trim(cfg%ocean%diag%vgrid) /= "sigma" .and. &
+          trim(cfg%ocean%diag%vgrid) /= "zstar" .and. &
+          trim(cfg%ocean%diag%vgrid) /= "density") then
+         call logger%error("Invalid ocean_diag_vgrid = '"// &
+                           trim(cfg%ocean%diag%vgrid)// &
+                           "': must be 'layer', 'z_fixed', 'sigma', 'zstar', or 'density'")
+         has_error = .true.
       end if
+      if (trim(cfg%ocean%diag%vgrid) == "z_fixed" .and. &
+          cfg%ocean%diag%n_z_levels <= 0) then
+         call logger%error("ocean_diag_vgrid = 'z_fixed' requires "// &
+                           "ocean_diag_n_z_levels > 0")
+         has_error = .true.
+      end if
+      if (cfg%ocean%diag%n_z_levels < 0 .or. &
+          cfg%ocean%diag%n_z_levels > MAX_OCEAN_DIAG_Z_LEVELS) then
+         call logger%error("ocean_diag_n_z_levels = "// &
+                           to_string(cfg%ocean%diag%n_z_levels)// &
+                           " out of range [0, "// &
+                           to_string(MAX_OCEAN_DIAG_Z_LEVELS)//"]")
+         has_error = .true.
+      end if
+      ! Density bins have no auto-fill (unlike sigma/z*), so the global
+      ! vgrid='density' selection OR any per-diagnostic ':density'/':rho'
+      ! attribute in `diags` requires a valid rho_levels list.
+      if (.not. diag_density_levels_ok(trim(cfg%ocean%diag%vgrid), &
+                                       trim(cfg%ocean%diag%diags), &
+                                       cfg%ocean%diag%n_rho_levels, &
+                                       cfg%ocean%diag%rho_levels)) then
+         call logger%error("[ocean.diag] vgrid='density' (or a ':density'/':rho' "// &
+                           "entry in diags) requires n_rho_levels > 0, "// &
+                           "rho_levels(1:n_rho_levels) strictly increasing, and "// &
+                           "n_rho_levels <= "//to_string(MAX_OCEAN_DIAG_Z_LEVELS))
+         has_error = .true.
+      end if
+      if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%dt_out <= 0.0_wp) then
+         call logger%error("ocean_diag_dt_out must be > 0 when "// &
+                           "ocean_diag_enabled = true")
+         has_error = .true.
+      end if
+      if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%dt_out > cfg%t_end) then
+         call logger%warning("ocean_diag_dt_out ("// &
+                             to_string(cfg%ocean%diag%dt_out)//" s) > t_end ("// &
+                             to_string(cfg%t_end)//" s): the diagnostic will "// &
+                             "fire at most once — is dt_out in your time_unit "// &
+                             "(e.g. days), not seconds?")
+      end if
+   end subroutine validate_diag
+
+   subroutine validate_topo_ic(cfg, has_error)
+      !! Topography, wind and initial-condition selectors.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      if (trim(cfg%ocean%topo%topo_config) /= "flat" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "spoon" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "seamount" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "neverworld2" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "benchmark" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "island" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "double_drake" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "isomip_plus" .and. &
+          trim(cfg%ocean%topo%topo_config) /= "file") then
+         call logger%error("Invalid topo_config = '"//trim(cfg%ocean%topo%topo_config)// &
+                           "': must be 'flat', 'spoon', 'seamount', 'neverworld2', 'benchmark', "// &
+                           "'island', 'double_drake', 'isomip_plus', or 'file'")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%ic%ic_config) /= "" .and. &
+          trim(cfg%ocean%ic%ic_config) /= "eady" .and. &
+          trim(cfg%ocean%ic%ic_config) /= "geostrophic_adjustment" .and. &
+          trim(cfg%ocean%ic%ic_config) /= "baroclinic_jet" .and. &
+          trim(cfg%ocean%ic%ic_config) /= "balanced_vortex") then
+         call logger%error("Invalid ic_config = '"//trim(cfg%ocean%ic%ic_config)// &
+                           "': must be '', 'eady', 'geostrophic_adjustment', "// &
+                           "'baroclinic_jet', or 'balanced_vortex'")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%ic%ic_config) == "balanced_vortex") then
+         call validate_balanced_vortex(cfg, has_error)
+      end if
+      if (cfg%ocean%ic%perturb_temp_amp < 0.0_wp) then
+         call logger%error("ocean_ic: perturb_temp_amp must be >= 0")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%topo%topo_config) == "file" .and. &
+          len_trim(cfg%bathymetry_file) == 0) then
+         call logger%error("topo_config = 'file' requires bathymetry_file "// &
+                           "to be set in [output]")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%topo%wind_config) /= "constant" .and. &
+          trim(cfg%ocean%topo%wind_config) /= "2gyre" .and. &
+          trim(cfg%ocean%topo%wind_config) /= "neverworld2") then
+         call logger%error("Invalid wind_config = '"//trim(cfg%ocean%topo%wind_config)// &
+                           "': must be 'constant', '2gyre', or 'neverworld2'")
+         has_error = .true.
+      end if
+      if (cfg%ocean%topo%max_depth <= 0.0_wp) then
+         call logger%error("ocean_max_depth must be > 0")
+         has_error = .true.
+      end if
+      if (trim(cfg%ocean%topo%topo_config) == "spoon") then
+         if (cfg%ocean%topo%edge_depth <= 0.0_wp) then
+            call logger%error("ocean_edge_depth must be > 0 for spoon bathymetry")
+            has_error = .true.
+         end if
+         if (cfg%ocean%topo%edge_depth >= cfg%ocean%topo%max_depth) then
+            call logger%error("ocean_edge_depth must be < ocean_max_depth")
+            has_error = .true.
+         end if
+         if (cfg%ocean%topo%slope_scale <= 0.0_wp) then
+            call logger%error("ocean_slope_scale must be > 0 for spoon bathymetry")
+            has_error = .true.
+         end if
+      end if
+
+      ! `uniform_z` seeds collapsed layers at the isopycnal `angstrom_h`
+      ! floor, whereas the wet/dry path pins the emerged-column invariant
+      ! `Sum h_layer = nz*2*H_VANISHED` and floors `bt_h` to exactly that
+      ! same value.  Mixing the two would seed a bt_h that disagrees with
+      ! Sum h_layer on every emerged column, so refuse the combination.
+      if (trim(cfg%thickness_config) == "uniform_z" .and. &
+          cfg%ocean%wetdry%enable) then
+         call logger%error("thickness_config = 'uniform_z' is incompatible with "// &
+                           "[ocean.wetdry] enable = true: the emerged-column "// &
+                           "seed invariant (bt_h = nz*2*H_VANISHED) assumes the "// &
+                           "'sigma' even split")
+         has_error = .true.
+      end if
+   end subroutine validate_topo_ic
+
+   subroutine validate_vcoord(cfg, has_error)
+      !! Vertical-coordinate profiles, floors and remap kernel.
+      use rdb_vcoord, only: parse_vcoord_type, vcoord_h_min_is_coherent, parse_z_fixed_profile, &
+                            z_fixed_nominal_dz, ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
+                            ZFIXED_PROFILE_LIST, ZFIXED_DZ_OK, ZFIXED_DZ_ERR_COUNT, &
+                            ZFIXED_DZ_ERR_TOO_DEEP
+      use rdb_constants, only: VCOORD_ZSTAR, VCOORD_EULERIAN_Z, VCOORD_ZSIGMA, VCOORD_Z_FIXED, &
+                               VCOORD_RHO, VCOORD_HYCOM, H_VANISHED
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      ! Stretched z* nominal profile.  Default "uniform" ⇒ no check
+      ! fires and nothing downstream changes.  Anything else must be on
+      ! a family that reads it — `z_fixed` (its levels), `zstar` (MOM6 z*
+      ! levels) or `hycom` (its z* nominal floor); silently ignoring it
+      ! would be the bug — and must build: list length = nz_layers, tanh
+      ! parameters in range and leaving room to stretch.
+      block
+         integer :: zf_code, zf_ierr
+         real(wp), allocatable :: zf_dz(:)
+         zf_code = parse_z_fixed_profile(cfg%z_fixed_profile)
+         if (zf_code == ZFIXED_PROFILE_INVALID) then
+            call logger%error("[vcoord] z_fixed_profile = '"// &
+                              trim(cfg%z_fixed_profile)//"' is not one of "// &
+                              "'uniform', 'list', 'tanh'")
+            has_error = .true.
+         else if (zf_code /= ZFIXED_PROFILE_UNIFORM) then
+            if (parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_Z_FIXED .and. &
+                parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_ZSTAR .and. &
+                parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z) /= VCOORD_HYCOM) then
+               call logger%error("[vcoord] z_fixed_profile = '"// &
+                                 trim(cfg%z_fixed_profile)//"' is only read by "// &
+                                 "vcoord_type = 'z_fixed', 'zstar' or 'hycom' (got '"// &
+                                 trim(cfg%vcoord_type)//"'); it would be silently ignored")
+               has_error = .true.
+            else if (cfg%nz_layers >= 1) then
+               allocate (zf_dz(cfg%nz_layers))
+               call z_fixed_nominal_dz(zf_code, cfg%nz_layers, cfg%ocean%topo%max_depth, &
+                                       cfg%z_fixed_dz, cfg%z_fixed_dz_top, &
+                                       cfg%z_fixed_tanh_center, cfg%z_fixed_tanh_width, &
+                                       zf_dz, zf_ierr)
+               if (zf_ierr == ZFIXED_DZ_ERR_COUNT) then
+                  call logger%error("[vcoord] z_fixed_profile = 'list' needs exactly "// &
+                                    "nz_layers = "//to_string(cfg%nz_layers)// &
+                                    " leading positive z_fixed_dz entries (surface first, "// &
+                                    "no gaps), got "//to_string(count(cfg%z_fixed_dz > 0.0_wp)))
+                  has_error = .true.
+               else if (zf_ierr == ZFIXED_DZ_ERR_TOO_DEEP) then
+                  call logger%error("[vcoord] z_fixed_profile = 'tanh': nz_layers * "// &
+                                    "z_fixed_dz_top = "// &
+                                    to_string(real(cfg%nz_layers, wp)*cfg%z_fixed_dz_top)// &
+                                    " m is not below [ocean.topo] max_depth = "// &
+                                    to_string(cfg%ocean%topo%max_depth)// &
+                                    " m — there is no depth left to stretch into")
+                  has_error = .true.
+               else if (zf_ierr /= ZFIXED_DZ_OK) then
+                  call logger%error("[vcoord] z_fixed_profile = 'tanh' needs "// &
+                                    "[ocean.topo] max_depth > 0, z_fixed_dz_top > 0, "// &
+                                    "z_fixed_tanh_width > 0 and 0 <= z_fixed_tanh_center <= 1")
+                  has_error = .true.
+               else if (zf_code == ZFIXED_PROFILE_LIST .and. &
+                        sum(zf_dz) < cfg%ocean%topo%max_depth) then
+                  call logger%warning("[vcoord] z_fixed_dz sums to "// &
+                                      to_string(sum(zf_dz))//" m, shallower than "// &
+                                      "[ocean.topo] max_depth = "// &
+                                      to_string(cfg%ocean%topo%max_depth)// &
+                                      " m: columns deeper than the profile carry the "// &
+                                      "excess in their bed layer")
+               end if
+            end if
+         end if
+      end block
+
+      ! Target-density profile of the density families.  Default
+      ! "uniform" ⇒ the light→dense linspace, nothing checked.  "list"
+      ! must be on rho/hycom (nothing else reads it) and give exactly
+      ! nz_layers+1 strictly increasing interface densities, light first.
+      block
+         integer :: n_rho, kr, vc_code
+         logical :: rho_ok
+         vc_code = parse_vcoord_type(cfg%vcoord_type, VCOORD_EULERIAN_Z)
+         if (trim(cfg%rho_target_profile) /= "uniform" .and. &
+             trim(cfg%rho_target_profile) /= "list") then
+            call logger%error("[vcoord] rho_target_profile = '"// &
+                              trim(cfg%rho_target_profile)//"' is not one of "// &
+                              "'uniform', 'list'")
+            has_error = .true.
+         else if (trim(cfg%rho_target_profile) == "list") then
+            if (vc_code /= VCOORD_RHO .and. vc_code /= VCOORD_HYCOM) then
+               call logger%error("[vcoord] rho_target_profile = 'list' is only "// &
+                                 "read by vcoord_type = 'rho' or 'hycom' (got '"// &
+                                 trim(cfg%vcoord_type)//"'); it would be silently ignored")
+               has_error = .true.
+            else
+               ! Leading positive entries, no gaps.
+               n_rho = 0
+               do kr = 1, size(cfg%rho_target_list)
+                  if (cfg%rho_target_list(kr) <= 0.0_wp) exit
+                  n_rho = n_rho + 1
+               end do
+               rho_ok = n_rho == cfg%nz_layers + 1 .and. &
+                        count(cfg%rho_target_list > 0.0_wp) == n_rho
+               if (rho_ok) then
+                  do kr = 2, n_rho
+                     if (cfg%rho_target_list(kr) <= cfg%rho_target_list(kr - 1)) then
+                        rho_ok = .false.
+                     end if
+                  end do
+               end if
+               if (.not. rho_ok) then
+                  call logger%error("[vcoord] rho_target_profile = 'list' needs "// &
+                                    "exactly nz_layers+1 = "// &
+                                    to_string(cfg%nz_layers + 1)// &
+                                    " leading positive, strictly increasing "// &
+                                    "rho_target_list entries (lightest first, no gaps), "// &
+                                    "got "//to_string(n_rho))
+                  has_error = .true.
+               end if
+            end if
+         else if (count(cfg%rho_target_list > 0.0_wp) > 0) then
+            call logger%error("[vcoord] rho_target_list is set but "// &
+                              "rho_target_profile = 'uniform' ignores it; set "// &
+                              "rho_target_profile = 'list'")
+            has_error = .true.
+         end if
+      end block
+
+      if (trim(cfg%remap_kernel) /= "stream" .and. &
+          trim(cfg%remap_kernel) /= "reference") then
+         call logger%error("[vcoord] remap_kernel = '"//trim(cfg%remap_kernel)// &
+                           "' is not one of 'stream', 'reference'")
+         has_error = .true.
+      end if
+
+      ! `VCOORD_ZSIGMA` is NOT a working coordinate on the ocean path: its deep branch reads
+      ! `z_ref_global` as absolute depths in metres, but the only writer (`ocean_vcoord_init`)
+      ! fills it dimensionless (`k/nz`), so every layer collapses into the bed layer. Refused
+      ! rather than run broken; no shipped input selects it. Follow-up: fill `z_ref_global` in
+      ! metres (the natural seat for a sigma-near-top HYBRID), then drop this refusal and the
+      ! `documents_zsigma_dimensionless_zref_collapse` test. `VCOORD_ZSTAR_SIGMA` reads the same
+      ! table fractionally and is unaffected.
+      if (parse_vcoord_type(cfg%vcoord_type, default_code=VCOORD_EULERIAN_Z) &
+          == VCOORD_ZSIGMA) then
+         call logger%error("[vcoord] vcoord_type = 'zsigma' is refused on the "// &
+                           "ocean path: its deep branch reads `z_ref_global` as "// &
+                           "absolute depths in METRES, but the only writer of that "// &
+                           "table is the dimensionless `k/nz` init, so every "// &
+                           "z-level interval is 1/nz metres and the whole column "// &
+                           "collapses into the bed layer (the column sum is still "// &
+                           "exact, which is why it looked healthy).  Use 'sigma', "// &
+                           "'zstar', 'zstar_sigma' or 'zstar_full'; ZSIGMA returns "// &
+                           "when `z_ref_global` is filled in metres.")
+         has_error = .true.
+      end if
+
+      ! `[vcoord] zstar_h_min` has two contracts, picked by coordinate family (`rdb_vcoord ::
+      ! vcoord_h_min_role`). GEOMETRIC families (ZSTAR_FULL, Z_FIXED): anti-zero floor for
+      ! below-bed filler layers, which must sit at or below `H_VANISHED`. DENSITY families (RHO,
+      ! HYCOM): collapsed layers carry tracer mass, so the floor is `max(zstar_h_min,
+      ! 2*H_VANISHED)`. Above `H_VANISHED` an inert-role filler becomes a live layer: a
+      ! conservation hole where layers vanish against the top (ice-shelf cavity). `zstar_h_min =
+      ! H_VANISHED` exactly is legal (the tests are strict `>`); relaxing them to `>=` refuses
+      ! the double-gyre reference (`test_ocean_vcoord_hygiene ::
+      ! h_min_on_the_marker_is_accepted`). A non-positive floor is refused.
+      block
+         integer :: hmin_vcoord_code
+         hmin_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
+                                              default_code=VCOORD_EULERIAN_Z)
+         if (.not. vcoord_h_min_is_coherent(hmin_vcoord_code, cfg%zstar_h_min)) then
+            if (cfg%zstar_h_min <= 0.0_wp) then
+               call logger%error("[vcoord] zstar_h_min = "// &
+                                 to_string(cfg%zstar_h_min)//" must be > 0: it exists "// &
+                                 "so a vanishing layer's target thickness is never "// &
+                                 "exactly zero (kernels that divide by h_layer)")
+            else
+               call logger%error("[vcoord] zstar_h_min = "// &
+                                 to_string(cfg%zstar_h_min)//" m exceeds H_VANISHED = "// &
+                                 to_string(H_VANISHED)//" m under vcoord_type = '"// &
+                                 trim(cfg%vcoord_type)//"': that family uses the knob "// &
+                                 "as an anti-zero floor for filler layers that are "// &
+                                 "MEANT to stay vanished — above H_VANISHED they "// &
+                                 "become dynamically live (EOS/PGF/remap-drain/vdiff) "// &
+                                 "while the coordinate still treats them as "// &
+                                 "throwaway.  Use a value <= "// &
+                                 to_string(H_VANISHED)//"; for a genuinely live "// &
+                                 "minimum layer thickness use [ocean.isopycnal] "// &
+                                 "angstrom_h (the D4 floor knob); the rho/hycom "// &
+                                 "regrid has its own keep-alive floor")
+            end if
+            has_error = .true.
+         end if
+         ! NOTE the boundary, deliberately NOT warned about at runtime:
+         ! the five shipped inputs set `zstar_h_min = 1.5e-4`, which is
+         ! H_VANISHED EXACTLY.  That is legal — every downstream vanish
+         ! test is a strict `> H_VANISHED`, so a layer sitting on the
+         ! marker still reads as vanished — but it carries zero margin,
+         ! and any gate relaxed to `>=` would change those runs' answers.
+         ! A per-run warning here would fire on the canonical double-gyre
+         ! reference forever while recommending nothing an operator can do
+         ! without changing answers, so the fact lives in the docs and at
+         ! the gate (`rdb_ocean_remap :: H_FLOOR`) instead.
+      end block
+   end subroutine validate_vcoord
+
+   subroutine validate_lateral_tracer(cfg, has_error)
+      !! GM, Redi, VarMix, EBT wave speed and MEKE.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      ! GM thickness diffusion consumes the stored isopycnal slope, so
+      ! the slopes slot MUST be enabled.  Loud invariant (the kernel is
+      ! pure/device and cannot fail loud); a silent no-op would hide a
+      ! misconfigured GM run.
+      if (cfg%ocean%gm%enable .and. .not. cfg%ocean%slopes%enable) then
+         call logger%error("[ocean.gm] enable=true requires "// &
+                           "[ocean.slopes] enable=true (GM reads the stored slope)")
+         has_error = .true.
+      end if
+      ! The EBT vertical structure of KhTh (`use_ebt_struct`) is read from
+      ! the wave-speed slot's `ebt_struct`, which exists only with
+      ! `use_ebt`; and it is a GM option.  Refused loud, never ignored.
+      if (cfg%ocean%gm%use_ebt_struct) then
+         if (.not. cfg%ocean%gm%enable) then
+            call logger%error("[ocean.gm] use_ebt_struct=true requires "// &
+                              "[ocean.gm] enable=true (it shapes the GM thickness diffusivity)")
+            has_error = .true.
+         end if
+         if (.not. cfg%ocean%wavespeed%enable .or. .not. cfg%ocean%wavespeed%use_ebt) then
+            call logger%error("[ocean.gm] use_ebt_struct=true requires "// &
+                              "[ocean.wavespeed] enable=true and use_ebt=true "// &
+                              "(the structure is the wave-speed slot's ebt_struct)")
+            has_error = .true.
+         end if
+      end if
+      ! khth_slope_max enters as 1/slope_max^2 in the safe-streamfunction
+      ! limiter; a zero/negative value divides by zero.
+      if (cfg%ocean%gm%enable .and. cfg%ocean%gm%khth_slope_max <= 0.0_wp) then
+         call logger%error("[ocean.gm] khth_slope_max must be > 0 "// &
+                           "(enters the safe-streamfunction limiter as 1/slope_max^2)")
+         has_error = .true.
+      end if
+
+      ! gm_src_form = "work" replaces the GM PE-release source by the work
+      ! of the final bolus transports: needs the GM operator to exist.
+      if (trim(cfg%ocean%gm%gm_src_form) == "work" .and. .not. cfg%ocean%gm%enable) then
+         call logger%error("[ocean.gm] gm_src_form='work' requires "// &
+                           "[ocean.gm] enable=true")
+         has_error = .true.
+      end if
+
+      ! FGNV streamfunction (Ferrari et al. 2010): needs GM (it replaces
+      ! its streamfunction) and the first-baroclinic cg1 (wavespeed slot);
+      ! the BVP coefficients must keep the tridiagonal system SPD.
+      if (cfg%ocean%gm%use_fgnv) then
+         if (.not. cfg%ocean%gm%enable) then
+            call logger%error("[ocean.gm] use_fgnv=true requires "// &
+                              "[ocean.gm] enable=true (FGNV replaces the GM streamfunction)")
+            has_error = .true.
+         end if
+         if (.not. cfg%ocean%wavespeed%enable) then
+            call logger%error("[ocean.gm] use_fgnv=true requires "// &
+                              "[ocean.wavespeed] enable=true (FGNV needs cg1)")
+            has_error = .true.
+         end if
+         if (cfg%ocean%gm%fgnv_filter_scale <= 0.0_wp) then
+            call logger%error("[ocean.gm] fgnv_filter_scale must be > 0")
+            has_error = .true.
+         end if
+         if (cfg%ocean%gm%fgnv_strat_floor <= 0.0_wp) then
+            call logger%error("[ocean.gm] fgnv_strat_floor must be > 0")
+            has_error = .true.
+         end if
+         if (cfg%ocean%gm%fgnv_c_min < 0.0_wp) then
+            call logger%error("[ocean.gm] fgnv_c_min must be >= 0")
+            has_error = .true.
+         end if
+      end if
+
+      ! Redi (capability [3]) ships the CONTINUOUS variant only; the
+      ! discontinuous (regula-falsi) path is deferred (R4).  Loud
+      ! invariant — the device kernel cannot fail loud.
+      if (cfg%ocean%redi%enable .and. .not. cfg%ocean%redi%continuous) then
+         call logger%error("[ocean.redi] continuous=false (discontinuous "// &
+                           "variant) is not implemented yet (deferred R4)")
+         has_error = .true.
+      end if
+
+      ! Neutral diffusion REPLACES the along-coordinate tracer Laplacian in
+      ! a single-operator configuration (ACCESS-OM3 runs kappa_h = 0);
+      ! running both double-counts lateral tracer diffusion.  Warn only.
+      if (cfg%ocean%redi%enable .and. cfg%ocean%hdiff%kappa_h > 0.0_wp) then
+         call logger%warning("[ocean.hdiff] kappa_h > 0 together with "// &
+                             "[ocean.redi] enable: the along-coordinate "// &
+                             "Laplacian AUGMENTS neutral diffusion. Neutral "// &
+                             "diffusion normally replaces it (OM3 parity: kappa_h = 0)")
+      end if
+
+      ! VarMix (capability [4]) needs the stored slope + N² (slopes slot)
+      ! for the Eady term AND the first-mode cg1 (wavespeed slot) for the
+      ! resolution function.  Loud invariant — the kernel is pure/device.
+      if (cfg%ocean%varmix%enable .and. .not. cfg%ocean%slopes%enable) then
+         call logger%error("[ocean.varmix] enable=true requires "// &
+                           "[ocean.slopes] enable=true (VarMix reads the stored slope + N^2)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%varmix%enable .and. .not. cfg%ocean%wavespeed%enable) then
+         call logger%error("[ocean.varmix] enable=true requires "// &
+                           "[ocean.wavespeed] enable=true (the resolution function needs cg1)")
+         has_error = .true.
+      end if
+      ! `mono_n2` (N^2 monotonisation of the EBT path) is not implemented;
+      ! a silently ignored knob is a trap, so refuse it with `use_ebt`.
+      if (cfg%ocean%wavespeed%use_ebt .and. cfg%ocean%wavespeed%mono_n2 >= 0.0_wp) then
+         call logger%error("[ocean.wavespeed] mono_n2 >= 0 with use_ebt=true: "// &
+                           "N^2 monotonisation of the EBT mode is not implemented yet")
+         has_error = .true.
+      end if
+      ! The resolution-function power is an integer >= 1 (Hallberg 2013
+      ! form `s^p/(s^p + (alpha*cg1)^p)`); p < 1 has no meaning and would
+      ! divide by zero or invert the limits.  Refused regardless of enable.
+      if (cfg%ocean%varmix%kh_res_fn_power < 1) then
+         call logger%error("[ocean.varmix] kh_res_fn_power must be >= 1 "// &
+                           "(the resolution-function power p; 2 is the production form)")
+         has_error = .true.
+      end if
+
+      ! Resolution-scaled momentum viscosity (Gap 1) reads the VarMix
+      ! resolution function `Res_fn`, so VarMix MUST be enabled.  Loud
+      ! invariant — the lateral-mix kernel is pure/device.
+      if (cfg%ocean%hvisc%resoln_scaled_visc .and. .not. cfg%ocean%varmix%enable) then
+         call logger%error("[ocean.hvisc] resoln_scaled_visc=true requires "// &
+                           "[ocean.varmix] enable=true (the resolution function lives in VarMix)")
+         has_error = .true.
+      end if
+
+      ! MEKE (capability [5]) sources its eddy energy from the GM PE
+      ! release (`gm%gm_src`), so GM MUST be enabled.  Loud invariant —
+      ! the kernel is pure/device and cannot fail loud.  (The VarMix
+      ! feedback seam is OPTIONAL: with VarMix off, MEKE still evolves E
+      ! but `meke%kh` has no face accumulator to feed — documented, not an
+      ! error.)
+      if (cfg%ocean%meke%enable .and. .not. cfg%ocean%gm%enable) then
+         call logger%error("[ocean.meke] enable=true requires "// &
+                           "[ocean.gm] enable=true (MEKE sources from gm_src)")
+         has_error = .true.
+      end if
+   end subroutine validate_lateral_tracer
+
+   subroutine validate_lateral_viscosity(cfg, has_error)
+      !! Lateral closures and the horizontal-viscosity bounds.
+      use rdb_ocean_lateral_mix, only: parse_lateral_closure, lateral_closure_is_implemented, &
+                                       lateral_closure_conflicts_smag_ah, LMIX_LEITH_BIHARM
+      use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: lateral_closure_code
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      ! ---- Lateral-mixing closure: fail loud on unimplemented tags ----
+      ! `parse_lateral_closure` maps the [ocean.hvisc] string to an
+      ! LMIX_* code; a mistyped/garbage string yields LMIX_INVALID and a
+      ! tag with no dispatcher path is not implemented.  Either case must
+      ! ABORT here — never silently fall through to background-only
+      ! viscosity (the original silent-wrong-answer foot-gun).
+      lateral_closure_code = parse_lateral_closure(cfg%ocean%hvisc%lateral_closure)
+      if (.not. lateral_closure_is_implemented(lateral_closure_code)) then
+         call logger%error("Invalid/unimplemented [ocean.hvisc] lateral_closure = '"// &
+                           trim(cfg%ocean%hvisc%lateral_closure)//"': must be one of "// &
+                           "'none', 'leith', 'smagorinsky'/'smag', 'biharmonic', "// &
+                           "'leith_biharm' — a closure with no kernel must not "// &
+                           "silently disable lateral viscosity")
+         has_error = .true.
+      end if
+      ! `leith_biharm` and `smag_ah` are BOTH flow-aware biharmonic
+      ! closures that fill the same `nu4_face_*` arrays; the dispatcher
+      ! runs the closure first, then `compute_smag_ah` unconditionally,
+      ! so an enabled `smag_ah` would silently OVERWRITE the
+      ! Leith-biharmonic fill.  Fail loud rather than let one closure
+      ! silently win (MOM6 max-combines them; we do not).
+      if (lateral_closure_conflicts_smag_ah(lateral_closure_code, &
+                                            cfg%ocean%hvisc%smag_ah)) then
+         call logger%error("[ocean.hvisc] lateral_closure='leith_biharm' and "// &
+                           "smag_ah=true are both flow-aware biharmonic closures "// &
+                           "filling nu4_face — smag_ah would overwrite the "// &
+                           "Leith-biharmonic fill; enable only one")
+         has_error = .true.
+      end if
+      ! `nu_4` floors the per-face biharmonic: a floor at the cap leaves a constant.
+      if ((cfg%ocean%hvisc%smag_ah .or. lateral_closure_code == LMIX_LEITH_BIHARM) .and. &
+          .not. cfg%ocean%hvisc%biharm_stress .and. &
+          max(cfg%ocean%hvisc%nu_4_bg, cfg%ocean%hvisc%nu_4) >= cfg%ocean%hvisc%nu_4_max) then
+         call logger%warning("[ocean.hvisc] max(nu_4_bg, nu_4) >= nu_4_max: the "// &
+                             "flow-aware biharmonic (smag_ah / leith_biharm) is a "// &
+                             "constant nu_4_max everywhere")
+      end if
+      ! OM3 viscosity floors + Coriolis bound (all default off).  The
+      ! biharmonic knobs live inside the Smagorinsky biharmonic kernel, so
+      ! without `smag_ah` they would be silently ignored.  The latitude
+      ! floor needs real latitudes: `geolat` is identically zero on a
+      ! cartesian grid (same stance as `bkgnd_henyey`).
+      if (cfg%ocean%hvisc%bound_coriolis_biharm .and. .not. cfg%ocean%hvisc%smag_ah) then
+         call logger%error("[ocean.hvisc] bound_coriolis_biharm=true requires "// &
+                           "smag_ah=true - the Coriolis bound is a term of the "// &
+                           "Smagorinsky biharmonic and would be silently ignored")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%ah_vel_scale > 0.0_wp .and. .not. cfg%ocean%hvisc%smag_ah) then
+         call logger%error("[ocean.hvisc] ah_vel_scale > 0 requires smag_ah=true - "// &
+                           "it is the background floor of the Smagorinsky biharmonic "// &
+                           "and would be silently ignored")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%ah_vel_scale < 0.0_wp .or. cfg%ocean%hvisc%kh_sin_lat < 0.0_wp) then
+         call logger%error("[ocean.hvisc] ah_vel_scale and kh_sin_lat must be >= 0")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%bound_coriolis_biharm .and. &
+          .not. (cfg%ocean%hvisc%bound_coriolis_vel > 0.0_wp)) then
+         call logger%error("[ocean.hvisc] bound_coriolis_vel must be > 0 "// &
+                           "when bound_coriolis_biharm=true")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%kh_sin_lat > 0.0_wp .and. &
+          trim(cfg%ocean%grid%grid_config) == "cartesian") then
+         call logger%error("[ocean.hvisc] kh_sin_lat > 0 requires a non-cartesian "// &
+                           "grid_config - geolat is identically zero on cartesian, so "// &
+                           "the |sin(lat)| floor would vanish everywhere")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%bound_thin_layer .and. .not. cfg%ocean%hvisc%stress_tensor) then
+         call logger%error("[ocean.hvisc] bound_thin_layer=true requires "// &
+                           "stress_tensor=true - the thin-layer ratio and harmonic "// &
+                           "corner thickness act only in the stress-form assembly")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%biharm_stress) then
+         if (cfg%nghost < 4) then
+            call logger%error("[ocean.hvisc] biharm_stress=true needs nghost >= 4 "// &
+                              "(got "//to_string(cfg%nghost)//"): the stress-form biharmonic "// &
+                              "chains strain -> Laplacian -> strain -> divergence, a stencil "// &
+                              "four cells deep; with fewer ghost rows a decomposed run reads "// &
+                              "stale halo data and the answer depends on the process grid")
+            has_error = .true.
+         end if
+         if (.not. cfg%ocean%hvisc%stress_tensor) then
+            call logger%error("[ocean.hvisc] biharm_stress=true requires "// &
+                              "stress_tensor=true - the biharmonic is folded into "// &
+                              "the stress tensor assembly")
+            has_error = .true.
+         end if
+         if (cfg%ocean%hvisc%no_slip) then
+            call logger%error("[ocean.hvisc] biharm_stress=true is incompatible "// &
+                              "with no_slip=true (the biharmonic is free-slip only)")
+            has_error = .true.
+         end if
+         if (lateral_closure_code == LMIX_LEITH_BIHARM) then
+            call logger%error("[ocean.hvisc] biharm_stress=true is incompatible "// &
+                              "with lateral_closure='leith_biharm' (its nu4 field "// &
+                              "is not consumed by the stress-form biharmonic)")
+            has_error = .true.
+         end if
+         if (.not. (cfg%ocean%hvisc%nu_4 > 0.0_wp .or. &
+                    (cfg%ocean%hvisc%smag_ah .and. cfg%ocean%hvisc%smag_bi_const > 0.0_wp))) then
+            call logger%error("[ocean.hvisc] biharm_stress=true needs a biharmonic "// &
+                              "coefficient: nu_4>0 or smag_ah=true with smag_bi_const>0")
+            has_error = .true.
+         end if
+      end if
+      if (cfg%ocean%hvisc%kh_bg_at_points .and. .not. cfg%ocean%hvisc%stress_tensor) then
+         call logger%error("[ocean.hvisc] kh_bg_at_points=true requires "// &
+                           "stress_tensor=true - the point statics seed the "// &
+                           "T/corner coefficients that only the stress path reads")
+         has_error = .true.
+      end if
+      if (cfg%ocean%hvisc%kh_bg_at_points .and. cfg%ocean%hvisc%kh_vel_scale < 0.0_wp) then
+         call logger%error("[ocean.hvisc] kh_vel_scale must be >= 0")
+         has_error = .true.
+      end if
+      ! Only anisotropy mode 0 (grid-relative `aniso_dir`) has an
+      ! implemented direction tensor; a requested-but-unimplemented mode
+      ! must abort, not silently fall back to the grid-i default.
+      if (.not. aniso_mode_is_implemented(cfg%ocean%hvisc%aniso_mode)) then
+         call logger%error("[ocean.hvisc] aniso_mode must be 0 "// &
+                           "(grid-relative aniso_dir) — other modes are not "// &
+                           "implemented and must not silently fall back to grid-i")
+         has_error = .true.
+      end if
+   end subroutine validate_lateral_viscosity
+
+   subroutine validate_meke_viscosity(cfg, has_error)
+      !! Negative and positive MEKE viscosities.
+      use rdb_ocean_lateral_mix, only: parse_lateral_closure, has_biharmonic_backstop, &
+                                       harmonic_face_visc_active
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: lateral_closure_code
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      lateral_closure_code = parse_lateral_closure(cfg%ocean%hvisc%lateral_closure)
+      ! MEKE backscatter injects a NEGATIVE harmonic viscosity that
+      ! amplifies grid-scale modes; only a POSITIVE biharmonic
+      ! (nu_4 / smag_ah / leith_biharm) can dissipate them.  Abort if
+      ! backscatter is on without a biharmonic backstop configured —
+      ! the CFL floor bounds the growth rate, it does not make a
+      ! negative harmonic operator stable on its own.
+      if (cfg%ocean%meke%backscatter .and. &
+          .not. has_biharmonic_backstop(cfg%ocean%hvisc%nu_4, &
+                                        cfg%ocean%hvisc%smag_ah, &
+                                        cfg%ocean%hvisc%smag_bi_const, &
+                                        lateral_closure_code, &
+                                        cfg%ocean%hvisc%c_leith_bi, &
+                                        cfg%ocean%hvisc%nu_4_bg)) then
+         call logger%error("[ocean.meke] backscatter=true requires a "// &
+                           "biharmonic backstop with a NON-ZERO coefficient "// &
+                           "([ocean.hvisc] nu_4>0, or smag_ah=true with "// &
+                           "smag_bi_const>0, or lateral_closure='leith_biharm' "// &
+                           "with c_leith_bi>0 — or nu_4_bg>0 as a floor in "// &
+                           "either flow-aware case) — the negative harmonic "// &
+                           "backscatter is unstable without one")
+         has_error = .true.
+      end if
+      ! `ku_visc_coeff` is MOM6's MEKE_VISCOSITY_COEFF_KU with MOM6's sign, but only its
+      ! positive (added-viscosity) half: a negative value would subtract viscosity with
+      ! `backscatter` off, bypassing the backstop guard above.  Backscatter goes through
+      ! `backscatter = true` with `backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU`.
+      if (cfg%ocean%meke%ku_visc_coeff < 0.0_wp) then
+         call logger%error("[ocean.meke] ku_visc_coeff must be >= 0 (MOM6 "// &
+                           "MEKE_VISCOSITY_COEFF_KU < 0 is backscatter: set backscatter=true "// &
+                           "with backscatter_visc_coeff_ku = -MEKE_VISCOSITY_COEFF_KU)")
+         has_error = .true.
+      end if
+      ! Both MEKE viscosities are filled by `meke_step` and edit the per-face harmonic
+      ! viscosity, so each is silently inert without MEKE or without a face-viscosity path.
+      if (cfg%ocean%meke%backscatter .or. cfg%ocean%meke%ku_visc_coeff > 0.0_wp) then
+         if (.not. cfg%ocean%meke%enable) then
+            call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 require "// &
+                              "[ocean.meke] enable=true (meke_step fills their viscosity)")
+            has_error = .true.
+         end if
+         if (.not. harmonic_face_visc_active(lateral_closure_code, &
+                                             cfg%ocean%hvisc%kh_vel_scale_live, &
+                                             cfg%ocean%hvisc%kh_sin_lat)) then
+            call logger%error("[ocean.meke] backscatter / ku_visc_coeff > 0 edit the "// &
+                              "per-face harmonic viscosity, which the Laplacian reads only "// &
+                              "with [ocean.hvisc] lateral_closure='leith' or 'smagorinsky', "// &
+                              "kh_vel_scale_live > 0 or kh_sin_lat > 0")
+            has_error = .true.
+         end if
+      end if
+   end subroutine validate_meke_viscosity
+
+   subroutine validate_coriolis(cfg, has_error)
+      !! Potential-vorticity form, scheme and Coriolis bound.
+      use rdb_coriolis_adv, only: parse_pv_variant, pv_variant_is_implemented, parse_pv_adv_scheme, &
+                                  pv_adv_scheme_is_implemented, bound_coriolis_is_supported, &
+                                  pv_adv_required_nghost
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      ! ---- PR-6 fail-loud dispatch pack ----
+      ! Each of these string→enum / config→kernel seams previously
+      ! accepted a value the schema (or a hand-written reader) advertised,
+      ! then silently ran DIFFERENT physics than the name promised.  Each
+      ! guard consumes a `pure` predicate next to its dispatcher and
+      ! aborts once via `has_error` — same idiom as the lateral-closure
+      ! guard above.  Every guard is inert on valid config (bit-identical).
+      ! Coriolis form: a typo (→ PV_VARIANT_INVALID) or the
+      ! reserved-but-unwired `al81` (→ PV_VARIANT_AL81) must NOT silently
+      ! run enstrophy-only Sadourny — a different conservation law.
+      if (.not. pv_variant_is_implemented( &
+          parse_pv_variant(cfg%ocean%coriolis%form))) then
+         call logger%error("[ocean.coriolis] form = '"// &
+                           trim(cfg%ocean%coriolis%form)//"' is not implemented — "// &
+                           "must be 'sadourny', 'sadourny_hk' or 'sadourny_energy' "// &
+                           "('al81' is reserved but its Arakawa-Lamb kernel is not "// &
+                           "yet wired)")
+         has_error = .true.
+      end if
+      ! PV face-interpolation scheme: a typo (→ PV_ADV_INVALID) must not
+      ! silently fall back to centred.
+      if (.not. pv_adv_scheme_is_implemented( &
+          parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
+         call logger%error("[ocean.coriolis] pv_adv_scheme = '"// &
+                           trim(cfg%ocean%coriolis%pv_adv_scheme)//"' is not recognised — "// &
+                           "must be 'centered', 'weno3', 'weno5' or 'weno7'")
+         has_error = .true.
+      end if
+      ! weno5/weno7 (stencil radius 3/4) need a halo of radius + 1 = 4/5
+      ! (at radius alone a decomposed run is not bit-identical to one rank;
+      ! see `pv_adv_required_nghost`) — fail-loud, mirroring the
+      ! tracer-WENO ladder's per-rung nghost gate.
+      if (cfg%nghost < pv_adv_required_nghost( &
+          parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
+         call logger%error("[ocean.coriolis] pv_adv_scheme='"// &
+                           trim(cfg%ocean%coriolis%pv_adv_scheme)//"' requires nghost >= "// &
+                           to_string(pv_adv_required_nghost( &
+                                     parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme)))// &
+                           " but nghost = "//to_string(cfg%nghost))
+         has_error = .true.
+      end if
+      ! WENO PV reconstruction is wired only into the Sadourny enstrophy
+      ! path; pairing it with the hk/energy forms would silently run the
+      ! centred interpolation those kernels hard-code.
+      if (trim(cfg%ocean%coriolis%pv_adv_scheme) /= "centered" .and. &
+          trim(cfg%ocean%coriolis%form) /= "sadourny") then
+         call logger%error("[ocean.coriolis] pv_adv_scheme='"// &
+                           trim(cfg%ocean%coriolis%pv_adv_scheme)// &
+                           "' is only wired into form='sadourny'; got form='"// &
+                           trim(cfg%ocean%coriolis%form)//"'")
+         has_error = .true.
+      end if
+      ! Mass-consistent CorAdCalc (use_state_fluxes): only the
+      ! sadourny_energy transport form consumes uh/vh, and only the
+      ! mom6 corrector has a predictor continuity solve to be
+      ! consistent WITH — any other combination would silently run
+      ! the recompute path while the input promised otherwise.
+      if (cfg%ocean%coriolis%use_state_fluxes) then
+         if (trim(cfg%ocean%coriolis%form) /= "sadourny_energy") then
+            call logger%error("[ocean.coriolis] use_state_fluxes requires "// &
+                              "form='sadourny_energy' (the transport form is what "// &
+                              "consumes uh/vh); got form='"// &
+                              trim(cfg%ocean%coriolis%form)//"'")
+            has_error = .true.
+         end if
+         if (trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
+            call logger%error("[ocean.coriolis] use_state_fluxes requires "// &
+                              "[ocean.bt] split_scheme='pred_corr' (the corrector "// &
+                              "consumes the predictor chain's fluxes); got "// &
+                              "split_scheme='"//trim(cfg%ocean%bt%split_scheme)//"'")
+            has_error = .true.
+         end if
+      end if
+      ! BOUND_CORIOLIS clamps the Coriolis term into the (f+ζ)·v
+      ! velocity-form range.  Defined for the energy form and for the
+      ! enstrophy form with centred PV interpolation; refused for
+      ! sadourny_hk and for WENO PV interpolation (see
+      ! bound_coriolis_is_supported).  Silently ignoring it would be a
+      ! positivity-request foot-gun, so fail loud.
+      if (cfg%ocean%coriolis%bound_coriolis .and. .not. &
+          bound_coriolis_is_supported( &
+          parse_pv_variant(cfg%ocean%coriolis%form), &
+          parse_pv_adv_scheme(cfg%ocean%coriolis%pv_adv_scheme))) then
+         call logger%error("[ocean.coriolis] bound_coriolis is implemented for "// &
+                           "form='sadourny_energy' and for form='sadourny' with "// &
+                           "pv_adv_scheme='centered' only; got form='"// &
+                           trim(cfg%ocean%coriolis%form)//"', pv_adv_scheme='"// &
+                           trim(cfg%ocean%coriolis%pv_adv_scheme)//"'")
+         has_error = .true.
+      end if
+      ! corner_h="mom6_area" is wired into the energy impl's Pass 2 only
+      ! (MOM6 shares the q construction across schemes, but Roundabout's
+      ! enstrophy/hk are separate kernels — v1 covers the audit target).
+      if (trim(cfg%ocean%coriolis%corner_h) == "mom6_area" .and. &
+          trim(cfg%ocean%coriolis%form) /= "sadourny_energy") then
+         call logger%error("[ocean.coriolis] corner_h='mom6_area' is implemented for "// &
+                           "form='sadourny_energy' only; got form='"// &
+                           trim(cfg%ocean%coriolis%form)//"'")
+         has_error = .true.
+      end if
+   end subroutine validate_coriolis
+
+   subroutine validate_drag_pgf_mixing(cfg, has_error)
+      !! Bottom drag, reduced gravity and inert closures.
+      use rdb_ocean_lateral_mix, only: parse_lateral_closure, leith_biharm_is_inert
+      use rdb_ocean_bottom_drag, only: parse_bdrag_variant, bdrag_variant_is_implemented
+      use rdb_ocean_pressure_force, only: parse_opgf_variant, gprime_nz_is_supported
+      use rdb_ocean_tidal_mixing, only: tidal_mixing_is_inert
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: lateral_closure_code
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      lateral_closure_code = parse_lateral_closure(cfg%ocean%hvisc%lateral_closure)
+      ! Bottom-drag form: linear (τ=ρ·r·u) and quadratic (τ=ρ·C_d·|u|·u)
+      ! obey different physics; a typo must abort, not silently pick the
+      ! quadratic default.
+      if (.not. bdrag_variant_is_implemented( &
+          parse_bdrag_variant(cfg%ocean%bdrag%form))) then
+         call logger%error("[ocean.bdrag] form = '"// &
+                           trim(cfg%ocean%bdrag%form)//"' is not implemented — "// &
+                           "must be 'linear'/'rayleigh' or 'quadratic'/'cd'")
+         has_error = .true.
+      end if
+      ! gprime PGF is a 2-layer reduced-gravity form — it hard-writes
+      ! ONLY the top+bottom layer, so nz/=2 silently zeros the PGF on the
+      ! other layers.  Config-time check against nz_layers (not nz_ml).
+      if (.not. gprime_nz_is_supported( &
+          parse_opgf_variant(cfg%ocean%pgf%form), cfg%nz_layers)) then
+         call logger%error("[ocean.pgf] form = 'gprime' requires "// &
+                           "[nonhydrostatic] nz_layers = 2 (the reduced-gravity "// &
+                           "form writes only the top + bottom layer; use "// &
+                           "the default form='mont' for a general-nz PGF)")
+         has_error = .true.
+      end if
+      ! Leith-biharmonic with c_leith_bi<=0 is a provable no-op (ν₄ is
+      ! linear in c_leith_bi) — the user asked for biharmonic dissipation
+      ! and got none.  Promoted from a configure-time warning to an abort.
+      if (leith_biharm_is_inert(lateral_closure_code, cfg%ocean%hvisc%c_leith_bi)) then
+         call logger%error("[ocean.hvisc] lateral_closure='leith_biharm' with "// &
+                           "c_leith_bi <= 0 is inert (ν₄ is linear in c_leith_bi) — "// &
+                           "set c_leith_bi > 0 or choose a different closure")
+         has_error = .true.
+      end if
+      ! Tidal mixing enabled with no energy source (e_uniform<=0 and
+      ! e_compute off) makes Kd ≡ 0 — the whole flux sweep runs for
+      ! nothing.
+      if (tidal_mixing_is_inert(cfg%ocean%tidal_mixing%enable, &
+                                cfg%ocean%tidal_mixing%e_uniform, &
+                                cfg%ocean%tidal_mixing%e_compute)) then
+         call logger%error("[ocean.tidal_mixing] enable=true with e_uniform <= 0 "// &
+                           "and e_compute=false supplies no energy — Kd is "// &
+                           "identically zero; set e_uniform > 0 or e_compute=true")
+         has_error = .true.
+      end if
+   end subroutine validate_drag_pgf_mixing
+
+   subroutine validate_ocean_edges(cfg, has_error)
+      !! Ocean edge strings and the y-periodic grid.
+      use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_PERIODIC, OBC_INVALID
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (trim(cfg%sim_type) /= "ocean") return
+
+      ! OBC edge strings bypass the schema (external group), so a typo
+      ! silently closed the boundary to a wall.  Reject INVALID per edge,
+      ! naming which edge (the guard runs before configure_ocean_bc, so an
+      ! invalid tag never reaches the setup path).
+      if (ocean_bc_type_from_string(cfg%ocean%bc%west) == OBC_INVALID) then
+         call logger%error("[ocean.bc] west = '"//trim(cfg%ocean%bc%west)// &
+                           "' is not a recognised boundary type (wall/open/tidal/"// &
+                           "nested/inflow/discharge/clamped/sponge/chapman/periodic/"// &
+                           "tripolar_fold)")
+         has_error = .true.
+      end if
+      if (ocean_bc_type_from_string(cfg%ocean%bc%east) == OBC_INVALID) then
+         call logger%error("[ocean.bc] east = '"//trim(cfg%ocean%bc%east)// &
+                           "' is not a recognised boundary type")
+         has_error = .true.
+      end if
+      if (ocean_bc_type_from_string(cfg%ocean%bc%south) == OBC_INVALID) then
+         call logger%error("[ocean.bc] south = '"//trim(cfg%ocean%bc%south)// &
+                           "' is not a recognised boundary type")
+         has_error = .true.
+      end if
+      if (ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_INVALID) then
+         call logger%error("[ocean.bc] north = '"//trim(cfg%ocean%bc%north)// &
+                           "' is not a recognised boundary type")
+         has_error = .true.
+      end if
+      ! A y-periodic axis needs a y-UNIFORM grid.  The first and last
+      ! corner rows of the domain are one and the same row under the wrap
+      ! but are stored twice (`ng + 1`, `ng + ny + 1`), and nothing wraps
+      ! the Coriolis parameter or the metrics across it: a beta plane has
+      ! f(y_bottom) /= f(y_top), a lon-lat sector has rows of different
+      ! length.  The two copies then compute different values for the
+      ! seam face, which one is kept depends on how the domain is split,
+      ! and a 1 x 2 split differs from one rank by 1e-4 in u (measured).
+      ! f is discontinuous across such a wrap anyway: not a well-posed
+      ! configuration.  Periodic x is unaffected (nothing varies in x).
+      if (ocean_bc_type_from_string(cfg%ocean%bc%south) == OBC_PERIODIC .or. &
+          ocean_bc_type_from_string(cfg%ocean%bc%north) == OBC_PERIODIC) then
+         if (cfg%ocean%topo%coriolis_beta /= 0.0_wp .or. &
+             trim(cfg%ocean%grid%grid_config) /= "cartesian") then
+            call logger%error("[ocean.bc] south/north = 'periodic' needs a "// &
+                              "y-uniform grid: grid_config = 'cartesian' and "// &
+                              "[ocean.topo] coriolis_beta = 0 (an f-plane).  "// &
+                              "A beta plane or a lon-lat / supergrid sector has "// &
+                              "f and metrics that differ between the south and "// &
+                              "north edge, which the periodic wrap does not "// &
+                              "reconcile, so the seam row is not well defined "// &
+                              "(and a decomposed run would differ from one rank).")
+            has_error = .true.
+         end if
+      end if
+
+      ! Along-coordinate tracer Laplacian (`[ocean.hdiff] kappa_h`):
+      ! the explicit forward-Euler stability bound
+      ! kappa_h*dt_therm*(1/dx^2+1/dy^2) <= 0.5 used to be checked HERE
+      ! with the nominal `cfg%dx`/`cfg%dy` — broken on non-Cartesian
+      ! grids (DEGREES there, not metres) and blind to the true minimum
+      ! cell even on Cartesian.  MOVED to `ocean_stability_audit`
+      ! (`rdb_ocean_stability_audit.F90`), which runs AFTER the real
+      ! per-cell `ocean_metrics_t` arrays are built and works on every
+      ! grid type.  See that module's docstring, or
+      ! docs/CAPABILITIES_AND_LIMITATIONS.md, for the full check list.
+   end subroutine validate_ocean_edges
+
+   subroutine validate_barotropic(cfg, has_error)
+      !! Implicit vertical diffusion and the barotropic coupling knobs.
+      use rdb_vcoord, only: parse_vcoord_type
+      use rdb_constants, only: VCOORD_EULERIAN_Z
+      use rdb_ocean_pressure_force, only: parse_opgf_variant, OPGF_VARIANT_FV_MOM6
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! ---- Implicit vdiff stress/drag folding (mutual exclusions) ----
       ! `implicit_drag` (fold into the vdiff bed diagonal) is mutually
@@ -1612,6 +1759,15 @@ contains
                              "linear drag the slow step never applies.  Use "// &
                              "form='linear', or drop substep_drag")
       end if
+   end subroutine validate_barotropic
+
+   subroutine validate_vmix_tide(cfg, has_error)
+      !! Equilibrium tide and background vertical mixing.
+      use rdb_ocean_vmix, only: parse_vmix_interior_closure, VMIX_INTERIOR_NONE, &
+                                bkgnd_henyey_conflicts_profile
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! Equilibrium tide (C1) requires lat/lon — meaningless on a
       ! cartesian grid (geolatT/geolonT stay 0).  Fail loud rather than
@@ -1686,6 +1842,16 @@ contains
                            "factor on the scalar background)")
          has_error = .true.
       end if
+   end subroutine validate_vmix_tide
+
+   subroutine validate_surface_pressure(cfg, has_error)
+      !! Surface-pressure loading, sea-ice load and rigid ice.
+      use rdb_ice_config, only: ice_scheme_is_cice
+      use rdb_ocean_surface_flux, only: parse_surface_freshwater, SURF_FW_MASS
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! Surface-pressure loading / inverse barometer (PR-17).  The seam it
       ! folds into (`eta_forcing`) lives in the barotropic substep, so the
       ! feature is split-solver only; the `p_surf` field it reads is
@@ -1947,6 +2113,14 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_surface_pressure
+
+   subroutine validate_pgf_zinit(cfg, has_error)
+      !! Kappa-shear balancing, in-EOS pressure, z initial state and PGF.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Kappa-shear load balancing: only on the cell-centred solve ----
       ! The balancing ships cell-centred columns; the vertex form (`at_vertex`) solves corner
       ! columns and never runs it, and the step-1 self-test's same-rank records path is skipped
@@ -2160,6 +2334,14 @@ contains
                                 "pa(nz+1) is unchanged.")
          end if
       end if
+   end subroutine validate_pgf_zinit
+
+   subroutine validate_cavity_trim(cfg, has_error)
+      !! The initial-state trim needs a cavity.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Static ice-shelf cavity geometry ([ocean.cavity_dyn], P5.1) ----
       ! The draft is absorbed into the barotropic DATUM (bt_H_ref =
       ! b - z_draft), so every consumer of the water-column thickness
@@ -2176,664 +2358,726 @@ contains
                            "trim the initial column against)")
          has_error = .true.
       end if
-      if (cfg%ocean%cavity_dyn%enable) then
-         if (trim(cfg%sim_type) /= "ocean") then
-            call logger%error("[ocean.cavity_dyn] enable=true requires "// &
-                              "sim_type='ocean'")
-            has_error = .true.
-         end if
-         ! --- geometry source envelope ---
-         select case (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)))
-         case ("none", "flat", "linear")
-            continue
-         case ("file")
-            ! Reads through the PR-14 static-2-D reader
-            ! (`ocean_data_input_load_static_2d`), which applies the global
-            ! offset, so each rank reads its own window on any rank count
-            ! (`cavity_file*` decomposition cases).
-            if (len_trim(cfg%ocean%cavity_dyn%draft_file) == 0) then
-               call logger%error("[ocean.cavity_dyn] draft_config='file' requires "// &
-                                 "draft_file")
-               has_error = .true.
-            end if
-            if (len_trim(cfg%ocean%cavity_dyn%draft_var) == 0) then
-               call logger%error("[ocean.cavity_dyn] draft_config='file' requires "// &
-                                 "draft_var (the 2-D variable name; ISOMIP+ ships "// &
-                                 "'iceDraft')")
-               has_error = .true.
-            end if
-            if (parse_cavity_draft_sign(cfg%ocean%cavity_dyn%draft_sign) == &
-                CAVITY_SIGN_INVALID) then
-               call logger%error("[ocean.cavity_dyn] draft_sign='"// &
-                                 trim(adjustl(cfg%ocean%cavity_dyn%draft_sign))// &
-                                 "' is not recognised (depth|positive_down|"// &
-                                 "elevation|positive_up).  There is no default that "// &
-                                 "guesses from the data: the ISOMIP+ file carries an "// &
-                                 "ELEVATION (z_d <= 0) and a depth file carries "// &
-                                 "z_draft >= 0, and the two differ by the whole load.")
-               has_error = .true.
-            end if
-         case default
-            call logger%error("[ocean.cavity_dyn] draft_config='"// &
-                              trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
-                              "' is not recognised (none|flat|linear|file)")
-            has_error = .true.
-         end select
-         select case (trim(adjustl(cfg%ocean%cavity_dyn%draft_source)))
-         case ("draft", "thickness")
-            continue
-         case ("in_situ")
-            call logger%error("[ocean.cavity_dyn] draft_source='in_situ' (true "// &
-                              "isostasy, p_ice = g*int(rho)) is not implemented: it "// &
-                              "needs a per-column root find and does NOT admit exact "// &
-                              "discrete rest in the split solver.  Use 'draft' "// &
-                              "(the Boussinesq-isostatic flotation load ISOMIP+ "// &
-                              "prescribes) or 'thickness'.")
-            has_error = .true.
-         case default
-            call logger%error("[ocean.cavity_dyn] draft_source='"// &
-                              trim(adjustl(cfg%ocean%cavity_dyn%draft_source))// &
-                              "' is not recognised (draft|thickness|in_situ)")
-            has_error = .true.
-         end select
-         ! `"linear"` measures its profile from `draft_x0`, so an
-         ! unbounded (sentinel) anchor would make `draft_depth` meaningless
-         ! and the whole shelf depth an artefact of 1e30*slope.
-         if (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)) == "linear" .and. &
-             abs(cfg%ocean%cavity_dyn%draft_x0) >= 1.0e29_wp) then
-            call logger%error("[ocean.cavity_dyn] draft_config='linear' requires "// &
-                              "a finite draft_x0: it is the ANCHOR of the profile "// &
-                              "(draft_depth is the draft AT draft_x0), not just the "// &
-                              "western edge of the box.")
-            has_error = .true.
-         end if
-         if (cfg%ocean%cavity_dyn%draft_depth < 0.0_wp) then
-            call logger%error("[ocean.cavity_dyn] draft_depth must be >= 0 "// &
-                              "(it is a DEPTH below z = 0, positive down)")
-            has_error = .true.
-         end if
-         if (cfg%ocean%cavity_dyn%h_min_cavity <= 0.0_wp) then
-            call logger%error("[ocean.cavity_dyn] h_min_cavity must be > 0 "// &
-                              "(the grounding cutoff; 0 would admit a zero-thickness "// &
-                              "water column under the ice)")
-            has_error = .true.
-         end if
-         if (cfg%ocean%cavity_dyn%grounded_max_frac <= 0.0_wp .or. &
-             cfg%ocean%cavity_dyn%grounded_max_frac > 1.0_wp) then
-            call logger%error("[ocean.cavity_dyn] grounded_max_frac must be in "// &
-                              "(0, 1] (the fraction of interior columns allowed to "// &
-                              "ground)")
-            has_error = .true.
-         end if
-         if (trim(adjustl(cfg%ocean%cavity_dyn%draft_source)) == "thickness" .and. &
-             cfg%ocean%cavity_dyn%rho_ice <= 0.0_wp) then
-            call logger%error("[ocean.cavity_dyn] draft_source='thickness' "// &
-                              "requires rho_ice > 0")
-            has_error = .true.
-         end if
-         ! MOM6 TRIM_IC_FOR_P_SURF.  The trim depth solves
-         ! g*int_{-s}^{0} rho dz = p_ice_ref in CLOSED FORM, which needs a
-         ! density that is affine in z above the ice base: the linear EOS
-         ! over the analytic linear zinit profile.  A nonlinear EOS or a
-         ! file profile would need a per-column root find against the
-         ! column's own extrapolated T/S (MOM6 cut_off_column_top) and is
-         ! not wired; a uniform_z seed lays interfaces from z = 0, not from
-         ! the (trimmed) ice base.
-         if (cfg%ocean%cavity_dyn%trim_ic_for_p_surf) then
-            if (trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
-               call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
-                                 "requires [ocean.eos] eos='linear' (the trim "// &
-                                 "depth is the closed-form root for a density "// &
-                                 "affine in z; a nonlinear-EOS trim is not wired)")
-               has_error = .true.
-            end if
-            if (.not. cfg%ocean%zinit%enable .or. &
-                trim(adjustl(cfg%ocean%zinit%source)) /= "linear") then
-               call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
-                                 "requires [ocean.zinit] enable=true, "// &
-                                 "source='linear': the analytic T(z)/S(z) profile "// &
-                                 "is what defines the density of the water the "// &
-                                 "ice displaces")
-               has_error = .true.
-            end if
-            if (trim(cfg%thickness_config) == "uniform_z") then
-               call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
-                                 "is incompatible with thickness_config='uniform_z'")
-               has_error = .true.
-            end if
-         end if
-         ! --- pressure-gradient envelope ---
-         if (trim(adjustl(cfg%ocean%pgf%form)) /= "fv_mom6") then
-            call logger%error("[ocean.cavity_dyn] enable=true requires "// &
-                              "[ocean.pgf] form='fv_mom6' (got '"// &
-                              trim(adjustl(cfg%ocean%pgf%form))//"'). Only the "// &
-                              "FV_MOM6 family builds the pa(nz+1) pressure-stack "// &
-                              "boundary condition the ice load is injected into; "// &
-                              "mont hard-zeroes M(nz) and fv_lite/fv_wright seed "// &
-                              "p_edge(nz+1)=0.")
-            has_error = .true.
-         end if
-         ! `p_top_in_bc` is the only route by which the isostatic load `rho_ref*g*z_draft` reaches
-         ! the FV_MOM6 `pa(nz+1)` surface BC. Without it a varying draft leaves the pressure stack
-         ! off its anomaly scale, and a non-uniform BT-correction weight turns the depth-uniform
-         ! force into a per-layer shear. REFUSED rather than auto-enabled: an answer-changing knob
-         ! that a second input group switches on behind the user's back is the silent coupling this
-         ! file exists to prevent. A UNIFORM draft is exempt (a load with no gradient is
-         ! bit-identically inert in the top BC, see `compute_fv_mom6_impl`). `draft_config` "none"
-         ! is uniform; "flat" only when no box bound clips it.
-         if (.not. cfg%ocean%pgf%p_top_in_bc) then
-            block
-               character(len=:), allocatable :: dcfg
-               dcfg = trim(adjustl(cfg%ocean%cavity_dyn%draft_config))
-               if (.not. cavity_draft_is_uniform(cfg)) then
-                  call logger%error("[ocean.cavity_dyn] enable=true with "// &
-                                    "draft_config='"//dcfg//"' requires "// &
-                                    "[ocean.pgf] p_top_in_bc=true  That knob is "// &
-                                    "the ONLY route by which the isostatic load "// &
-                                    "rho_ref*g*z_draft reaches the FV_MOM6 pa(nz+1) "// &
-                                    "surface boundary condition; without it a draft "// &
-                                    "that VARIES leaves the pressure stack ~5e6 Pa "// &
-                                    "off its anomaly scale and the column out of "// &
-                                    "hydrostatic balance.  Only a draft that is "// &
-                                    "uniform over the whole domain is exempt (a load "// &
-                                    "with no gradient is provably inert there).")
-                  has_error = .true.
-               end if
-            end block
-         end if
-         if (cfg%ocean%pgf%gfs_scale /= 1.0_wp) then
-            call logger%error("[ocean.cavity_dyn] enable=true requires "// &
-                              "[ocean.pgf] gfs_scale=1: the datum "// &
-                              "(bt_H_ref, which the barotropic substep feels "// &
-                              "through g_bt = gfs_scale*GRAVITY) and the load "// &
-                              "(rho_ref*GRAVITY*z_draft, which the PGF feels "// &
-                              "through GRAVITY) would then sit on two different "// &
-                              "gravities and drift apart.")
-            has_error = .true.
-         end if
-         ! --- vertical-coordinate envelope --- sigma (and zstar-lite) rescales the live column and
-         ! follows the draft for free. `z_fixed` is the first family taught the ice base: it keeps
-         ! GEOPOTENTIAL nominal interfaces, vanishes the layers that outcrop into the ice and cuts
-         ! the first live layer at the draft (Yung et al. 2026, JAMES 18, e2025MS005645, Fig. 1b).
-         ! Its own envelope is fenced below.
-         !
-         ! The accept test stays a whitelist (nothing else is validated under a shelf), but the
-         ! refusal names the offending family and its OWN reason. Three of the seven refused
-         ! families are datum-safe and refused only for want of validation: a different, recoverable
-         ! no. Measured per family in `test_ocean_vcoord_interface_depths`.
-         block
-            integer :: cav_vcoord_code
-            real(wp) :: cav_h_nominal
-            character(len=:), allocatable :: cav_reason
-            cav_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
-                                                default_code=VCOORD_EULERIAN_Z)
-            if (.not. (cav_vcoord_code == VCOORD_SIGMA .or. &
-                       cav_vcoord_code == VCOORD_Z_FIXED)) then
-               select case (cav_vcoord_code)
-               case (VCOORD_ZSTAR)
-                  cav_reason = "under an ice shelf 'zstar' means MOM6's "// &
-                               "geopotential form of z* (build_zstar_column with "// &
-                               "z_rigid_top): the levels stay at their open-ocean "// &
-                               "depths and vanish where the ice displaces them.  "// &
-                               "That form is not ported.  'sigma_shelf_zstar' is "// &
-                               "the squeezed form (the whole profile scaled into "// &
-                               "the water column), also refused under a cavity "// &
-                               "for now.  Use 'z_fixed' (the z-like family taught "// &
-                               "the ice base) or 'sigma'"
-                  if (vcoord_is_sigma_shelf_zstar(cfg%vcoord_type)) then
-                     cav_reason = "the 'sigma_shelf_zstar' target grid (MOM6 "// &
-                                  "SIGMA_SHELF_ZSTAR: the nominal profile squeezed "// &
-                                  "into the water column below the ice) is in place, "// &
-                                  "but no cavity run and no closure has been validated "// &
-                                  "on it yet, so it is refused under a cavity for now.  "// &
-                                  "Without a cavity it is 'zstar'.  Use 'z_fixed' or "// &
-                                  "'sigma'"
-                  end if
-               case (VCOORD_LAGRANGIAN)
-                  cav_reason = "'lagrangian' is geometrically datum-FREE (the target "// &
-                               "IS the live h_layer and the remap is a no-op), so the "// &
-                               "placement objection does not apply to it.  It is "// &
-                               "refused in v1 only because no cavity run has been "// &
-                               "validated on an isopycnal coordinate; it is the "// &
-                               "intended isopycnal control leg of the coordinate study"
-               case (VCOORD_EULERIAN_Z)
-                  cav_reason = "'eulerian_z' is a stretched SIGMA with the free "// &
-                               "surface DROPPED (it is not a geopotential coordinate "// &
-                               "despite the name), and the dropped eta — not a z "// &
-                               "anchor — is why it cannot carry an ice-base "// &
-                               "displacement"
-               case (VCOORD_ZSIGMA)
-                  cav_reason = "'zsigma' is refused on EVERY path, cavity or not: its "// &
-                               "deep branch reads z_ref_global as metres while the "// &
-                               "only writer fills it with the dimensionless k/nz"
-               case (VCOORD_ZSTAR_SIGMA)
-                  cav_reason = "'zstar_sigma' is a purely FRACTIONAL rescale of the "// &
-                               "global reference table, hence datum-invariant and "// &
-                               "geometrically safe under a draft.  It is refused in "// &
-                               "v1 only because it follows BOTH boundaries (so it "// &
-                               "solves nothing a cavity needs) and no cavity run has "// &
-                               "been validated on it"
-               case (VCOORD_ZSTAR_FULL)
-                  cav_reason = "'zstar_full' builds its per-column reference table "// &
-                               "from the TRUE bed while the target walk sees only the "// &
-                               "live thickness, so under a draft it keeps the table's "// &
-                               "SHALLOW entries: the fine near-surface band lands "// &
-                               "against the ice base and the deep water is carried by "// &
-                               "shallow-ocean spacing.  It does not merely anchor at "// &
-                               "z = 0, it inverts which half of the column is resolved"
-               case default
-                  cav_reason = "'"//trim(cfg%vcoord_type)//"' is a DENSITY-space "// &
-                               "coordinate with no geometric anchor, so the placement "// &
-                               "objection does not apply.  It is refused in v1 because "// &
-                               "cavity x isopycnal is unvalidated; note also that "// &
-                               "hycom's z* nominal-floor band accumulates from the "// &
-                               "column top, so under a shelf that band is "// &
-                               "draft-FOLLOWING and must not be quoted as z-like"
-               end select
-               call logger%error("[ocean.cavity_dyn] enable=true accepts "// &
-                                 "vcoord_type='sigma' or 'z_fixed' ONLY — the family "// &
-                                 "that rescales the live column and so follows the "// &
-                                 "ice base for free, plus the one that has been "// &
-                                 "TAUGHT the ice base "// &
-                                 "(z_fixed reads vcoord%z_top, keeps its nominal "// &
-                                 "interface depths geopotential, and vanishes the "// &
-                                 "layers that outcrop into the ice).  Got '"// &
-                                 trim(cfg%vcoord_type)//"': "//cav_reason//".")
-               has_error = .true.
-            end if
+   end subroutine validate_cavity_trim
 
-            if (cav_vcoord_code == VCOORD_Z_FIXED) then
-               ! Staircase: the ice base cuts a z-like coordinate into steps. Where the draft
-               ! crosses a nominal level the filler counts differ by one and the interface offset
-               ! jumps by up to `h_nominal`; the FV_MOM6 acceleration in a vanished layer is
-               ! h-independent. The corrections that arrest it (top-side mass weighting, interior
-               ! reference interface; Yung et al. 2026, JAMES 18, e2025MS005645, sec. 3.2-3.3.2) are
-               ! NOT implemented. A UNIFORM draft has no staircase and is validated; a VARYING draft
-               ! is not, and fails without them. `[vcoord] zfixed_closed_faces` (Adcroft et al.
-               ! 1997) closes the staircase faces and lets the case run, but residuals on the open
-               ! faces stay far above the sigma leg. A warning, not a refusal, so the corrections
-               ! can be developed here; the user must not walk into it silently.
-               if (.not. cavity_draft_is_uniform(cfg)) then
-                  if (cfg%zfixed_closed_faces) then
-                     call logger%warning("[vcoord] vcoord_type='z_fixed' under "// &
-                                         "[ocean.cavity_dyn] with a draft that VARIES "// &
-                                         "(draft_config='"// &
-                                         trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
-                                         "') is EXPERIMENTAL.  [vcoord] "// &
-                                         "zfixed_closed_faces=true closes the ice-base "// &
-                                         "STAIRCASE faces, which is what makes this "// &
-                                         "configuration runnable: the sloping-lid rest "// &
-                                         "case completes 30 days and ISOMIP+ Ocean0 runs "// &
-                                         "30 days.  It does not remove the staircase "// &
-                                         "residual on the faces that stay open — the "// &
-                                         "top-side mass weighting (MWIPG) and the interior "// &
-                                         "reference interface, Yung, Hallberg, Adcroft & "// &
-                                         "Morrison (2026), JAMES 18, e2025MS005645, "// &
-                                         "sections 3.3.2 and 3.2, are not implemented — so "// &
-                                         "the resting sloping-lid case still carries about "// &
-                                         "two decades more spurious energy than its sigma "// &
-                                         "leg.  Only a UNIFORM draft is bit-zero at rest.")
-                  else
-                     call logger%warning("[vcoord] vcoord_type='z_fixed' under "// &
-                                         "[ocean.cavity_dyn] with a draft that VARIES "// &
-                                         "(draft_config='"// &
-                                         trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
-                                         "') and [vcoord] zfixed_closed_faces=false "// &
-                                         "is NOT VALIDATED.  Only a UNIFORM draft is: "// &
-                                         "there every column vanishes the same layers and "// &
-                                         "cuts at the same depth, so the answer is "// &
-                                         "bit-zero at rest.  Where the draft crosses a "// &
-                                         "nominal level the filler count changes column "// &
-                                         "to column and the FV pressure gradient across "// &
-                                         "the open ice-base STAIRCASE drives a spurious "// &
-                                         "flow: measured at rest, 47x the sigma leg's "// &
-                                         "step-1 residual, and the run does not survive "// &
-                                         "30 days.  Set zfixed_closed_faces=true (the "// &
-                                         "partial-step face closure, with which a varying "// &
-                                         "draft does survive 30 days), or use "// &
-                                         "vcoord_type='sigma' for a sloping lid.")
-                  end if
-               end if
-               ! Under a quasi-geopotential coordinate the ice base cuts the nominal stack: on an
-               ! ICE-COVERED column `k = nz` is an inert filler, not the ice-adjacent live layer. No
-               ! consumer has seen this state yet, so until the shared `k_top(i,j)` (first live
-               ! layer, counting down) lands, this combination may run ADIABATIC DYNAMICS only. Not
-               ! refused: OPEN-OCEAN columns (`z_top = 0`) are unchanged, and on COVERED columns the
-               ! cover mask already zeroes the atmospheric inputs at source (wind, surface
-               ! heat/salt, shortwave, restoring). Cavity melt and top drag use the shared
-               ! first-live-layer indices (`k_top` and its face twins), so they are valid here.
-               if (cfg%ocean%vmix%use_kpp) then
-                  call logger%error("[ocean.vmix] use_kpp=true is refused with "// &
-                                    "vcoord_type='z_fixed' under a cavity: KPP's "// &
-                                    "surface reference column is k = nz "// &
-                                    "(b_ref = -g*rho_layer(nz)/rho_0, "// &
-                                    "d_centre_ref = h(nz)/2), which on a covered "// &
-                                    "column is the filler — a spurious buoyancy jump "// &
-                                    "at the very first interface and a reference "// &
-                                    "depth of ~1e-4 m.  Set use_kpp=false (an "// &
-                                    "adiabatic cavity run is the v1 envelope).  "// &
-                                    "Needs the shared k_top: follow-up P6.4.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%epbl%enable) then
-                  call logger%error("[ocean.epbl] enable=true is refused with "// &
-                                    "vcoord_type='z_fixed' under a cavity: the EPBL "// &
-                                    "column captures the surface at k = nz and gates "// &
-                                    "on `h > 0` rather than on H_VANISHED, so a "// &
-                                    "filler top layer reaches the specific-volume "// &
-                                    "derivatives as an absurd concentration.  Needs "// &
-                                    "the shared k_top: follow-up P6.4.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%tracers%enable_ideal_age) then
-                  call logger%error("[ocean.tracers] enable_ideal_age=true is "// &
-                                    "refused with vcoord_type='z_fixed' under a "// &
-                                    "cavity: the young-band reset writes "// &
-                                    "c_age(:,:,nz) = young_eff, which on a "// &
-                                    "covered column ventilates a filler (and there "// &
-                                    "is no ventilation under a shelf at all).  "// &
-                                    "Follow-up P6.3.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%gm%enable) then
-                  call logger%error("[ocean.gm] enable=true is refused with "// &
-                                    "vcoord_type='z_fixed' under a cavity: without "// &
-                                    "zfixed_closed_faces the non-divergence closure "// &
-                                    "dumps the residual streamfunction transport "// &
-                                    "into k = nz (a filler under the ice); with it "// &
-                                    "the closure is open-column, but the slopes "// &
-                                    "slot GM needs is itself refused under a "// &
-                                    "cavity (below).  GM x cavity is unvalidated "// &
-                                    "on any coordinate; revisited with the "// &
-                                    "coordinate study.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%redi%enable .or. cfg%ocean%slopes%enable) then
-                  call logger%error("[ocean.redi] / [ocean.slopes] enable="// &
-                                    "true is refused with vcoord_type='z_fixed' "// &
-                                    "under a cavity: the isopycnal-slope surface "// &
-                                    "fill is built from h(:,:,nz), the filler on a "// &
-                                    "covered column.  Unvalidated with a cavity on "// &
-                                    "any coordinate; revisited with the coordinate "// &
-                                    "study.")
-                  has_error = .true.
-               end if
-               ! `kappa_h` is refused only with the face mask off. Along-coordinate tracer diffusion
-               ! gates its flux on `h > 0` (not `H_VANISHED`), weights faces by the ARITHMETIC mean
-               ! thickness (a filler beside a 20 m cell is weighted by 10 m) and has no mass
-               ! limiter, so it can drive a vanished cell's `c` strongly negative in one step.
-               ! `[vcoord] zfixed_closed_faces` answers it: `ocean_hdiff_tracer_step` multiplies
-               ! every face flux by `metrics%open_u/open_v`, zero wherever a filler is on either
-               ! side. Flux-zero, not flux-limited, so the scheme stays conservative.
-               if (cfg%ocean%hdiff%kappa_h /= 0.0_wp .and. &
-                   .not. cfg%zfixed_closed_faces) then
-                  call logger%error("[ocean.hdiff] kappa_h /= 0 is refused with "// &
-                                    "vcoord_type='z_fixed' under a cavity UNLESS "// &
-                                    "[vcoord] zfixed_closed_faces=true: the "// &
-                                    "along-coordinate tracer diffusion gates its "// &
-                                    "flux on `h > 0` (1/0 armour), "// &
-                                    "not on H_VANISHED, weights the face flux by the "// &
-                                    "ARITHMETIC mean thickness — so a filler beside "// &
-                                    "a 20 m cell is weighted by 10 m — and has no "// &
-                                    "mass-availability limiter, so it can drive a "// &
-                                    "vanished cell's concentration strongly negative in one "// &
-                                    "step.  With the partial-step face mask on, "// &
-                                    "every face touching a filler is CLOSED and the "// &
-                                    "flux is exactly zero, which answers all three.  "// &
-                                    "Set zfixed_closed_faces=true, or kappa_h=0.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%kshear%enable) then
-                  call logger%error("[ocean.kappa_shear] enable=true is refused "// &
-                                    "with vcoord_type='z_fixed' under a cavity: the "// &
-                                    "JHL08 column solve closes its SURFACE row on "// &
-                                    "k = nz (u_c/v_c/t_c/s_c(nz)), which on a "// &
-                                    "covered column is an inert filler inside the "// &
-                                    "ice draft, and its own massless-merge helper is "// &
-                                    "off by default.  Not covered by the shared "// &
-                                    "k_top (P6.3/P6.4), which routes the FORCING "// &
-                                    "sites; a column solver wants the compacted "// &
-                                    "column rdb_massless already builds.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%tidal_mixing%enable) then
-                  call logger%error("[ocean.tidal_mixing] enable=true is "// &
-                                    "refused with vcoord_type='z_fixed' under a "// &
-                                    "cavity: the N^2 column sets its top boundary "// &
-                                    "at k = nz and forms the k = nz-1 interface "// &
-                                    "spacing as 0.5*(h(nz-1) + h(nz)), which on a "// &
-                                    "covered column HALVES that spacing against a "// &
-                                    "filler and inflates the buoyancy frequency at "// &
-                                    "the first live interface.  Unvalidated under a "// &
-                                    "rigid top.")
-                  has_error = .true.
-               end if
-               if (cfg%regrid_time_scale > 0.0_wp) then
-                  call logger%error("[vcoord] regrid_time_scale > 0 is refused "// &
-                                    "with vcoord_type='z_fixed' under a cavity: the "// &
-                                    "grid time-filter is a per-layer convex blend "// &
-                                    "that does not respect the vanish marker, so a "// &
-                                    "filler relaxing toward h_min from a live "// &
-                                    "thickness passes THROUGH H_VANISHED and the "// &
-                                    "layer oscillates live/dead on successive steps "// &
-                                    "— the remap drain deleting its content on the "// &
-                                    "step it reads dead.  Excluding the fillers from "// &
-                                    "the blend is its own change.")
-                  has_error = .true.
-               end if
-               ! In-layer T/S reconstruction for the PGF: REFUSED. The PLM/PPM edge build reads the
-               ! inert top-side fillers as neighbouring water at the partial top cell, so the knob
-               ! drives spurious flow within hours. The filler-aware reconstruction that skips them
-               ! is a held slice; until it lands, a refusal, not a warning.
-               ! (`cavity_rest_growth_diagnosis.md` §Q.0 item 9.)
-               if (cfg%ocean%pgf%reconstruct_for_pressure) then
-                  call logger%error("[ocean.pgf] reconstruct_for_pressure=true "// &
-                                    "is refused with vcoord_type='z_fixed' under a "// &
-                                    "cavity: the in-layer PLM/PPM T/S edge build "// &
-                                    "reads the layer means of the inert top-side "// &
-                                    "FILLERS as neighbouring water at the partial top "// &
-                                    "cell — ISOMIP+ Ocean0 (melt off, from rest) spins "// &
-                                    "up a spurious En ~ 1E-03 m2/s2 within hours, "// &
-                                    "19 000x the layer-mean-density run.  Pending the "// &
-                                    "filler-aware reconstruction that skips vanished "// &
-                                    "layers; set reconstruct_for_pressure=false "// &
-                                    "(the layer-mean PCM density) until it lands.")
-                  has_error = .true.
-               end if
-               ! ---- Lateral viscosity lower envelope: a WARNING ----
-               !
-               ! Not a refusal: the vcoord stability matrix runs this
-               ! combination inviscid on purpose, to measure the mode.
-               ! But a user who sets nu_h below the envelope should be
-               ! told.  See `zfixed_cavity_nu_h_below_envelope`.
-               if (zfixed_cavity_nu_h_below_envelope(cfg)) then
-                  call logger%warning("[ocean.hvisc] nu_h = "// &
-                                      to_string(cfg%ocean%hvisc%nu_h)// &
-                                      " m2/s is below the "// &
-                                      to_string(ZFIXED_CAVITY_NU_H_MIN)// &
-                                      " m2/s lower envelope of vcoord_type='z_fixed' "// &
-                                      "under a cavity.  Measured on ISOMIP+ Ocean0 "// &
-                                      "(2 km, melt off): nu_h = 0 carries an INVISCID "// &
-                                      "mode that grows EXPONENTIALLY at 0.18 /day "// &
-                                      "(5.6-day e-folding, accelerating; En 1.4E-06 at "// &
-                                      "day 30, 26x the protocol leg) while nu_h = 2 "// &
-                                      "already decelerates.  Flow-aware closures do "// &
-                                      "not replace it at these speeds (Smagorinsky "// &
-                                      "adds ~1 m2/s).  The ISOMIP+ Table-4 value is "// &
-                                      "6; nu_h >= 30 also removes the calving-front "// &
-                                      "partial-cell jet (cavity_rest_growth_diagnosis "// &
-                                      "section Q).  Proceeding, as configured.")
-               end if
-               ! ISOMIP+ (Asay-Davis et al. 2016, sec. 3.1.5) asks for a minimum thickness of about
-               ! two grid cells. Under a z-like coordinate a column thinner than `2*h_nominal`
-               ! carries ONE partial live layer and nz-1 fillers, so every column-walking consumer
-               ! operates on a single cell. `h_nominal` is `max_depth/nz`; Z_FIXED's spacing is
-               ! written from `[ocean.topo] max_depth`, with no second spelling.
-               cav_h_nominal = 0.0_wp
-               if (cfg%nz_layers > 0) then
-                  cav_h_nominal = cfg%ocean%topo%max_depth/real(cfg%nz_layers, wp)
-               end if
-               ! A stretched profile has no single `h_nominal`: whether a
-               ! thin cavity column spans two layers depends on the DEPTH
-               ! of its draft, which configure does not see.  The check
-               ! is then made against the thickest nominal layer and
-               ! downgraded to a warning — conservative, and it never
-               ! refuses a configuration the geometry might satisfy.
-               if (parse_z_fixed_profile(cfg%z_fixed_profile) /= ZFIXED_PROFILE_UNIFORM .and. &
-                   parse_z_fixed_profile(cfg%z_fixed_profile) /= ZFIXED_PROFILE_INVALID .and. &
-                   cfg%nz_layers > 0) then
-                  block
-                     real(wp), allocatable :: cav_dz(:)
-                     integer :: cav_ierr
-                     allocate (cav_dz(cfg%nz_layers))
-                     call z_fixed_nominal_dz(parse_z_fixed_profile(cfg%z_fixed_profile), &
-                                             cfg%nz_layers, cfg%ocean%topo%max_depth, &
-                                             cfg%z_fixed_dz, cfg%z_fixed_dz_top, &
-                                             cfg%z_fixed_tanh_center, &
-                                             cfg%z_fixed_tanh_width, cav_dz, cav_ierr)
-                     if (cav_ierr == ZFIXED_DZ_OK .and. &
-                         cfg%ocean%cavity_dyn%h_min_cavity < 2.0_wp*maxval(cav_dz)) then
-                        call logger%warning("[ocean.cavity_dyn] h_min_cavity = "// &
-                                            to_string(cfg%ocean%cavity_dyn%h_min_cavity)// &
-                                            " m is below twice the thickest nominal "// &
-                                            "z_fixed layer ("//to_string(maxval(cav_dz))// &
-                                            " m) of the stretched profile: a cavity column "// &
-                                            "thinner than two nominal layers AT ITS DEPTH "// &
-                                            "carries a single partial live layer (ISOMIP+ "// &
-                                            "Asay-Davis et al. 2016, §3.1.5).  Not refused: "// &
-                                            "under a stretched profile it depends on the draft.")
-                     end if
-                  end block
-                  cav_h_nominal = 0.0_wp
-               end if
-               if (cav_h_nominal > 0.0_wp .and. &
-                   cfg%ocean%cavity_dyn%h_min_cavity < 2.0_wp*cav_h_nominal) then
-                  call logger%error("[ocean.cavity_dyn] h_min_cavity = "// &
-                                    to_string(cfg%ocean%cavity_dyn%h_min_cavity)// &
-                                    " m is below 2*h_nominal = "// &
-                                    to_string(2.0_wp*cav_h_nominal)//" m "// &
-                                    "(h_nominal = [ocean.topo] max_depth / "// &
-                                    "nz_layers = "//to_string(cav_h_nominal)// &
-                                    " m), which vcoord_type='z_fixed' requires under "// &
-                                    "a cavity: a thinner water column carries a "// &
-                                    "single partial live layer and nz-1 inert "// &
-                                    "fillers.  This is ISOMIP+'s own rule "// &
-                                    "(Asay-Davis et al. 2016, GMD 9, 2471, "// &
-                                    "§3.1.5).  NOTE it moves the grounding line "// &
-                                    "relative to a sigma leg — a confound the "// &
-                                    "coordinate study must control for.")
-                  has_error = .true.
-               end if
-            end if
-         end block
+   subroutine validate_cavity_geometry(cfg, has_error)
+      !! Ice-shelf draft source and geometry.
+      use rdb_ocean_cavity, only: parse_cavity_draft_sign, CAVITY_SIGN_INVALID
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (.not. cfg%ocean%cavity_dyn%enable) return
+
+      if (trim(cfg%sim_type) /= "ocean") then
+         call logger%error("[ocean.cavity_dyn] enable=true requires "// &
+                           "sim_type='ocean'")
+         has_error = .true.
+      end if
+      ! --- geometry source envelope ---
+      select case (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)))
+      case ("none", "flat", "linear")
+         continue
+      case ("file")
+         ! Reads through the PR-14 static-2-D reader
+         ! (`ocean_data_input_load_static_2d`), which applies the global
+         ! offset, so each rank reads its own window on any rank count
+         ! (`cavity_file*` decomposition cases).
+         if (len_trim(cfg%ocean%cavity_dyn%draft_file) == 0) then
+            call logger%error("[ocean.cavity_dyn] draft_config='file' requires "// &
+                              "draft_file")
+            has_error = .true.
+         end if
+         if (len_trim(cfg%ocean%cavity_dyn%draft_var) == 0) then
+            call logger%error("[ocean.cavity_dyn] draft_config='file' requires "// &
+                              "draft_var (the 2-D variable name; ISOMIP+ ships "// &
+                              "'iceDraft')")
+            has_error = .true.
+         end if
+         if (parse_cavity_draft_sign(cfg%ocean%cavity_dyn%draft_sign) == &
+             CAVITY_SIGN_INVALID) then
+            call logger%error("[ocean.cavity_dyn] draft_sign='"// &
+                              trim(adjustl(cfg%ocean%cavity_dyn%draft_sign))// &
+                              "' is not recognised (depth|positive_down|"// &
+                              "elevation|positive_up).  There is no default that "// &
+                              "guesses from the data: the ISOMIP+ file carries an "// &
+                              "ELEVATION (z_d <= 0) and a depth file carries "// &
+                              "z_draft >= 0, and the two differ by the whole load.")
+            has_error = .true.
+         end if
+      case default
+         call logger%error("[ocean.cavity_dyn] draft_config='"// &
+                           trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
+                           "' is not recognised (none|flat|linear|file)")
+         has_error = .true.
+      end select
+      select case (trim(adjustl(cfg%ocean%cavity_dyn%draft_source)))
+      case ("draft", "thickness")
+         continue
+      case ("in_situ")
+         call logger%error("[ocean.cavity_dyn] draft_source='in_situ' (true "// &
+                           "isostasy, p_ice = g*int(rho)) is not implemented: it "// &
+                           "needs a per-column root find and does NOT admit exact "// &
+                           "discrete rest in the split solver.  Use 'draft' "// &
+                           "(the Boussinesq-isostatic flotation load ISOMIP+ "// &
+                           "prescribes) or 'thickness'.")
+         has_error = .true.
+      case default
+         call logger%error("[ocean.cavity_dyn] draft_source='"// &
+                           trim(adjustl(cfg%ocean%cavity_dyn%draft_source))// &
+                           "' is not recognised (draft|thickness|in_situ)")
+         has_error = .true.
+      end select
+      ! `"linear"` measures its profile from `draft_x0`, so an
+      ! unbounded (sentinel) anchor would make `draft_depth` meaningless
+      ! and the whole shelf depth an artefact of 1e30*slope.
+      if (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)) == "linear" .and. &
+          abs(cfg%ocean%cavity_dyn%draft_x0) >= 1.0e29_wp) then
+         call logger%error("[ocean.cavity_dyn] draft_config='linear' requires "// &
+                           "a finite draft_x0: it is the ANCHOR of the profile "// &
+                           "(draft_depth is the draft AT draft_x0), not just the "// &
+                           "western edge of the box.")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_dyn%draft_depth < 0.0_wp) then
+         call logger%error("[ocean.cavity_dyn] draft_depth must be >= 0 "// &
+                           "(it is a DEPTH below z = 0, positive down)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_dyn%h_min_cavity <= 0.0_wp) then
+         call logger%error("[ocean.cavity_dyn] h_min_cavity must be > 0 "// &
+                           "(the grounding cutoff; 0 would admit a zero-thickness "// &
+                           "water column under the ice)")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_dyn%grounded_max_frac <= 0.0_wp .or. &
+          cfg%ocean%cavity_dyn%grounded_max_frac > 1.0_wp) then
+         call logger%error("[ocean.cavity_dyn] grounded_max_frac must be in "// &
+                           "(0, 1] (the fraction of interior columns allowed to "// &
+                           "ground)")
+         has_error = .true.
+      end if
+      if (trim(adjustl(cfg%ocean%cavity_dyn%draft_source)) == "thickness" .and. &
+          cfg%ocean%cavity_dyn%rho_ice <= 0.0_wp) then
+         call logger%error("[ocean.cavity_dyn] draft_source='thickness' "// &
+                           "requires rho_ice > 0")
+         has_error = .true.
+      end if
+      ! MOM6 TRIM_IC_FOR_P_SURF.  The trim depth solves
+      ! g*int_{-s}^{0} rho dz = p_ice_ref in CLOSED FORM, which needs a
+      ! density that is affine in z above the ice base: the linear EOS
+      ! over the analytic linear zinit profile.  A nonlinear EOS or a
+      ! file profile would need a per-column root find against the
+      ! column's own extrapolated T/S (MOM6 cut_off_column_top) and is
+      ! not wired; a uniform_z seed lays interfaces from z = 0, not from
+      ! the (trimmed) ice base.
+      if (cfg%ocean%cavity_dyn%trim_ic_for_p_surf) then
+         if (trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
+            call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
+                              "requires [ocean.eos] eos='linear' (the trim "// &
+                              "depth is the closed-form root for a density "// &
+                              "affine in z; a nonlinear-EOS trim is not wired)")
+            has_error = .true.
+         end if
+         if (.not. cfg%ocean%zinit%enable .or. &
+             trim(adjustl(cfg%ocean%zinit%source)) /= "linear") then
+            call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
+                              "requires [ocean.zinit] enable=true, "// &
+                              "source='linear': the analytic T(z)/S(z) profile "// &
+                              "is what defines the density of the water the "// &
+                              "ice displaces")
+            has_error = .true.
+         end if
          if (trim(cfg%thickness_config) == "uniform_z") then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with thickness_config='uniform_z': that "// &
-                              "seed lays uniform z interfaces from z = 0 down, so "// &
-                              "under a draft it would fill the ice with water.  Use "// &
-                              "the default sigma-style split.")
+            call logger%error("[ocean.cavity_dyn] trim_ic_for_p_surf=true "// &
+                              "is incompatible with thickness_config='uniform_z'")
             has_error = .true.
-         end if
-         ! `[ocean.zinit]` uses the column-top depth; under a cavity the
-         ! seed passes `metrics%z_draft`.
-         ! --- solver envelope ---
-         if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
-            call logger%error("[ocean.cavity_dyn] enable=true requires the "// &
-                              "SPLIT solver ([ocean.bt] n_inner >= 1, or "// &
-                              "auto_n_inner): the unsplit driver has neither the "// &
-                              "barotropic correction nor the eta_forcing seam, so it "// &
-                              "carries no barotropic response to a surface load and "// &
-                              "the cavity is unvalidated there.")
-            has_error = .true.
-         end if
-         if (cfg%ocean%bt%bt_halo > 0) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.bt] bt_halo > 0: the "// &
-                              "wide-halo BT solve is not proven against the "// &
-                              "ice-base datum (z_draft, the ice-load eta_forcing "// &
-                              "and the shelf geometry), so it stays refused.")
-            has_error = .true.
-         end if
-         ! --- mutually exclusive capabilities ---
-         if (cfg%ocean%wetdry%enable) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.wetdry] enable: both decide "// &
-                              "whether a column can carry water, from different "// &
-                              "thresholds, and wet/dry also forces split_scheme="// &
-                              "'ssp_rk2'.")
-            has_error = .true.
-         end if
-         if (cfg%ocean%porous%enable) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.porous] enable: both narrow "// &
-                              "the same faces from static geometry and the "// &
-                              "combination is unvalidated.")
-            has_error = .true.
-         end if
-         ! Both sea-ice schemes treat the shelf as land (`ice_cgrid%hm`, `ice%ice_mask`).  Two limits are
-         ! SIS2's own.
-         if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
-            if (.not. cfg%ocean%forcing%enable_components) then
-               call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
-                                 "scheme='sis2' requires [ocean.forcing] "// &
-                                 "enable_components=true: without the component set "// &
-                                 "the ice overwrites the net surface flux, and the "// &
-                                 "shelf's cover is applied when the components are "// &
-                                 "assembled.")
-               has_error = .true.
-            end if
-            if (cfg%ocean%bulk_flux%enable) then
-               call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
-                                 "scheme='sis2' is refused with [ocean.bulk_flux] "// &
-                                 "enable=true: that combination has not been "// &
-                                 "tested.  Use scheme='cice'.")
-               has_error = .true.
-            end if
-         end if
-         if (cfg%ocean%tides%enable .and. cfg%ocean%tides%use_sal) then
-            call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
-                              "exclusive with [ocean.tides] use_sal: the scalar "// &
-                              "SAL elevation is beta_sal*bt_eta, and under the cavity "// &
-                              "datum bt_eta is the departure from the LOADED "// &
-                              "equilibrium, not the sea-surface elevation the SAL "// &
-                              "response is defined on.  The body tide itself "// &
-                              "(enable alone) is datum-independent and allowed.")
-            has_error = .true.
-         end if
-         ! --- honest-inertness warnings (the house rule: warn, do not refuse) ---
-         if (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)) == "none") then
-            call logger%warning("[ocean.cavity_dyn] enable=true with "// &
-                                "draft_config='none': z_draft is identically zero, so "// &
-                                "bt_H_ref = b and the run is bit-identical to a "// &
-                                "cavity-free one.")
-         end if
-         ! Design Q4: WARN, do not refuse, on cavity x in_eos=.false.  The
-         ! load is depth-uniform in `pa`, so the rest and equivalence
-         ! gates pass either way; what is wrong without `in_eos` is the
-         ! THERMOBARICITY, and only a pressure-dependent EOS has any.  A
-         ! linear EOS is pressure-blind, so there the knob is honestly
-         ! inert and there is nothing to warn about.
-         if (.not. cfg%ocean%psurf%in_eos .and. &
-             trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
-            call logger%warning("[ocean.cavity_dyn] enable=true with a "// &
-                                "NONLINEAR equation of state ([ocean.eos] eos='"// &
-                                trim(adjustl(cfg%ocean%eos%eos))//"') but without "// &
-                                "[ocean.psurf] in_eos=true: the in-situ EOS "// &
-                                "pressure still starts at 0 Pa at the ice base, so "// &
-                                "the EOS ignores up to ~5e6 Pa of ice load (wrong "// &
-                                "thermobaricity, wrong freezing point).  Harmless "// &
-                                "for the rest and equivalence gates; not for a "// &
-                                "production cavity.")
-            ! `in_eos` is refused with any sea ice (the [ocean.psurf] block above).
-            if (cfg%ocean%ice%enable) then
-               call logger%warning("[ocean.cavity_dyn] with [ocean.ice] enable=true: do "// &
-                                   "not set [ocean.psurf] in_eos=true to cure the "// &
-                                   "previous warning, it is refused with sea ice.  A "// &
-                                   "cavity beside sea ice has no ice load in a "// &
-                                   "nonlinear EOS in this version.")
-            end if
          end if
       end if
+   end subroutine validate_cavity_geometry
+
+   subroutine validate_cavity_forcing_pgf(cfg, has_error)
+      !! Forcing and pressure-gradient limits under a shelf.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (.not. cfg%ocean%cavity_dyn%enable) return
+
+      ! --- pressure-gradient envelope ---
+      if (trim(adjustl(cfg%ocean%pgf%form)) /= "fv_mom6") then
+         call logger%error("[ocean.cavity_dyn] enable=true requires "// &
+                           "[ocean.pgf] form='fv_mom6' (got '"// &
+                           trim(adjustl(cfg%ocean%pgf%form))//"'). Only the "// &
+                           "FV_MOM6 family builds the pa(nz+1) pressure-stack "// &
+                           "boundary condition the ice load is injected into; "// &
+                           "mont hard-zeroes M(nz) and fv_lite/fv_wright seed "// &
+                           "p_edge(nz+1)=0.")
+         has_error = .true.
+      end if
+      ! `p_top_in_bc` is the only route by which the isostatic load `rho_ref*g*z_draft` reaches
+      ! the FV_MOM6 `pa(nz+1)` surface BC. Without it a varying draft leaves the pressure stack
+      ! off its anomaly scale, and a non-uniform BT-correction weight turns the depth-uniform
+      ! force into a per-layer shear. REFUSED rather than auto-enabled: an answer-changing knob
+      ! that a second input group switches on behind the user's back is the silent coupling this
+      ! file exists to prevent. A UNIFORM draft is exempt (a load with no gradient is
+      ! bit-identically inert in the top BC, see `compute_fv_mom6_impl`). `draft_config` "none"
+      ! is uniform; "flat" only when no box bound clips it.
+      if (.not. cfg%ocean%pgf%p_top_in_bc) then
+         block
+            character(len=:), allocatable :: dcfg
+            dcfg = trim(adjustl(cfg%ocean%cavity_dyn%draft_config))
+            if (.not. cavity_draft_is_uniform(cfg)) then
+               call logger%error("[ocean.cavity_dyn] enable=true with "// &
+                                 "draft_config='"//dcfg//"' requires "// &
+                                 "[ocean.pgf] p_top_in_bc=true  That knob is "// &
+                                 "the ONLY route by which the isostatic load "// &
+                                 "rho_ref*g*z_draft reaches the FV_MOM6 pa(nz+1) "// &
+                                 "surface boundary condition; without it a draft "// &
+                                 "that VARIES leaves the pressure stack ~5e6 Pa "// &
+                                 "off its anomaly scale and the column out of "// &
+                                 "hydrostatic balance.  Only a draft that is "// &
+                                 "uniform over the whole domain is exempt (a load "// &
+                                 "with no gradient is provably inert there).")
+               has_error = .true.
+            end if
+         end block
+      end if
+      if (cfg%ocean%pgf%gfs_scale /= 1.0_wp) then
+         call logger%error("[ocean.cavity_dyn] enable=true requires "// &
+                           "[ocean.pgf] gfs_scale=1: the datum "// &
+                           "(bt_H_ref, which the barotropic substep feels "// &
+                           "through g_bt = gfs_scale*GRAVITY) and the load "// &
+                           "(rho_ref*GRAVITY*z_draft, which the PGF feels "// &
+                           "through GRAVITY) would then sit on two different "// &
+                           "gravities and drift apart.")
+         has_error = .true.
+      end if
+   end subroutine validate_cavity_forcing_pgf
+
+   subroutine validate_cavity_vcoord(cfg, has_error)
+      !! Vertical coordinates allowed under a shelf.
+      use rdb_vcoord, only: parse_vcoord_type, vcoord_is_sigma_shelf_zstar, parse_z_fixed_profile, &
+                            z_fixed_nominal_dz, ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
+                            ZFIXED_DZ_OK
+      use rdb_constants, only: VCOORD_SIGMA, VCOORD_ZSTAR, VCOORD_EULERIAN_Z, VCOORD_ZSIGMA, &
+                               VCOORD_LAGRANGIAN, VCOORD_ZSTAR_SIGMA, VCOORD_ZSTAR_FULL, &
+                               VCOORD_Z_FIXED
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (.not. cfg%ocean%cavity_dyn%enable) return
+
+      ! --- vertical-coordinate envelope --- sigma (and zstar-lite) rescales the live column and
+      ! follows the draft for free. `z_fixed` is the first family taught the ice base: it keeps
+      ! GEOPOTENTIAL nominal interfaces, vanishes the layers that outcrop into the ice and cuts
+      ! the first live layer at the draft (Yung et al. 2026, JAMES 18, e2025MS005645, Fig. 1b).
+      ! Its own envelope is fenced below.
+      !
+      ! The accept test stays a whitelist (nothing else is validated under a shelf), but the
+      ! refusal names the offending family and its OWN reason. Three of the seven refused
+      ! families are datum-safe and refused only for want of validation: a different, recoverable
+      ! no. Measured per family in `test_ocean_vcoord_interface_depths`.
+      block
+         integer :: cav_vcoord_code
+         real(wp) :: cav_h_nominal
+         character(len=:), allocatable :: cav_reason
+         cav_vcoord_code = parse_vcoord_type(cfg%vcoord_type, &
+                                             default_code=VCOORD_EULERIAN_Z)
+         if (.not. (cav_vcoord_code == VCOORD_SIGMA .or. &
+                    cav_vcoord_code == VCOORD_Z_FIXED)) then
+            select case (cav_vcoord_code)
+            case (VCOORD_ZSTAR)
+               cav_reason = "under an ice shelf 'zstar' means MOM6's "// &
+                            "geopotential form of z* (build_zstar_column with "// &
+                            "z_rigid_top): the levels stay at their open-ocean "// &
+                            "depths and vanish where the ice displaces them.  "// &
+                            "That form is not ported.  'sigma_shelf_zstar' is "// &
+                            "the squeezed form (the whole profile scaled into "// &
+                            "the water column), also refused under a cavity "// &
+                            "for now.  Use 'z_fixed' (the z-like family taught "// &
+                            "the ice base) or 'sigma'"
+               if (vcoord_is_sigma_shelf_zstar(cfg%vcoord_type)) then
+                  cav_reason = "the 'sigma_shelf_zstar' target grid (MOM6 "// &
+                               "SIGMA_SHELF_ZSTAR: the nominal profile squeezed "// &
+                               "into the water column below the ice) is in place, "// &
+                               "but no cavity run and no closure has been validated "// &
+                               "on it yet, so it is refused under a cavity for now.  "// &
+                               "Without a cavity it is 'zstar'.  Use 'z_fixed' or "// &
+                               "'sigma'"
+               end if
+            case (VCOORD_LAGRANGIAN)
+               cav_reason = "'lagrangian' is geometrically datum-FREE (the target "// &
+                            "IS the live h_layer and the remap is a no-op), so the "// &
+                            "placement objection does not apply to it.  It is "// &
+                            "refused in v1 only because no cavity run has been "// &
+                            "validated on an isopycnal coordinate; it is the "// &
+                            "intended isopycnal control leg of the coordinate study"
+            case (VCOORD_EULERIAN_Z)
+               cav_reason = "'eulerian_z' is a stretched SIGMA with the free "// &
+                            "surface DROPPED (it is not a geopotential coordinate "// &
+                            "despite the name), and the dropped eta — not a z "// &
+                            "anchor — is why it cannot carry an ice-base "// &
+                            "displacement"
+            case (VCOORD_ZSIGMA)
+               cav_reason = "'zsigma' is refused on EVERY path, cavity or not: its "// &
+                            "deep branch reads z_ref_global as metres while the "// &
+                            "only writer fills it with the dimensionless k/nz"
+            case (VCOORD_ZSTAR_SIGMA)
+               cav_reason = "'zstar_sigma' is a purely FRACTIONAL rescale of the "// &
+                            "global reference table, hence datum-invariant and "// &
+                            "geometrically safe under a draft.  It is refused in "// &
+                            "v1 only because it follows BOTH boundaries (so it "// &
+                            "solves nothing a cavity needs) and no cavity run has "// &
+                            "been validated on it"
+            case (VCOORD_ZSTAR_FULL)
+               cav_reason = "'zstar_full' builds its per-column reference table "// &
+                            "from the TRUE bed while the target walk sees only the "// &
+                            "live thickness, so under a draft it keeps the table's "// &
+                            "SHALLOW entries: the fine near-surface band lands "// &
+                            "against the ice base and the deep water is carried by "// &
+                            "shallow-ocean spacing.  It does not merely anchor at "// &
+                            "z = 0, it inverts which half of the column is resolved"
+            case default
+               cav_reason = "'"//trim(cfg%vcoord_type)//"' is a DENSITY-space "// &
+                            "coordinate with no geometric anchor, so the placement "// &
+                            "objection does not apply.  It is refused in v1 because "// &
+                            "cavity x isopycnal is unvalidated; note also that "// &
+                            "hycom's z* nominal-floor band accumulates from the "// &
+                            "column top, so under a shelf that band is "// &
+                            "draft-FOLLOWING and must not be quoted as z-like"
+            end select
+            call logger%error("[ocean.cavity_dyn] enable=true accepts "// &
+                              "vcoord_type='sigma' or 'z_fixed' ONLY — the family "// &
+                              "that rescales the live column and so follows the "// &
+                              "ice base for free, plus the one that has been "// &
+                              "TAUGHT the ice base "// &
+                              "(z_fixed reads vcoord%z_top, keeps its nominal "// &
+                              "interface depths geopotential, and vanishes the "// &
+                              "layers that outcrop into the ice).  Got '"// &
+                              trim(cfg%vcoord_type)//"': "//cav_reason//".")
+            has_error = .true.
+         end if
+
+         if (cav_vcoord_code == VCOORD_Z_FIXED) then
+            ! Staircase: the ice base cuts a z-like coordinate into steps. Where the draft
+            ! crosses a nominal level the filler counts differ by one and the interface offset
+            ! jumps by up to `h_nominal`; the FV_MOM6 acceleration in a vanished layer is
+            ! h-independent. The corrections that arrest it (top-side mass weighting, interior
+            ! reference interface; Yung et al. 2026, JAMES 18, e2025MS005645, sec. 3.2-3.3.2) are
+            ! NOT implemented. A UNIFORM draft has no staircase and is validated; a VARYING draft
+            ! is not, and fails without them. `[vcoord] zfixed_closed_faces` (Adcroft et al.
+            ! 1997) closes the staircase faces and lets the case run, but residuals on the open
+            ! faces stay far above the sigma leg. A warning, not a refusal, so the corrections
+            ! can be developed here; the user must not walk into it silently.
+            if (.not. cavity_draft_is_uniform(cfg)) then
+               if (cfg%zfixed_closed_faces) then
+                  call logger%warning("[vcoord] vcoord_type='z_fixed' under "// &
+                                      "[ocean.cavity_dyn] with a draft that VARIES "// &
+                                      "(draft_config='"// &
+                                      trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
+                                      "') is EXPERIMENTAL.  [vcoord] "// &
+                                      "zfixed_closed_faces=true closes the ice-base "// &
+                                      "STAIRCASE faces, which is what makes this "// &
+                                      "configuration runnable: the sloping-lid rest "// &
+                                      "case completes 30 days and ISOMIP+ Ocean0 runs "// &
+                                      "30 days.  It does not remove the staircase "// &
+                                      "residual on the faces that stay open — the "// &
+                                      "top-side mass weighting (MWIPG) and the interior "// &
+                                      "reference interface, Yung, Hallberg, Adcroft & "// &
+                                      "Morrison (2026), JAMES 18, e2025MS005645, "// &
+                                      "sections 3.3.2 and 3.2, are not implemented — so "// &
+                                      "the resting sloping-lid case still carries about "// &
+                                      "two decades more spurious energy than its sigma "// &
+                                      "leg.  Only a UNIFORM draft is bit-zero at rest.")
+               else
+                  call logger%warning("[vcoord] vcoord_type='z_fixed' under "// &
+                                      "[ocean.cavity_dyn] with a draft that VARIES "// &
+                                      "(draft_config='"// &
+                                      trim(adjustl(cfg%ocean%cavity_dyn%draft_config))// &
+                                      "') and [vcoord] zfixed_closed_faces=false "// &
+                                      "is NOT VALIDATED.  Only a UNIFORM draft is: "// &
+                                      "there every column vanishes the same layers and "// &
+                                      "cuts at the same depth, so the answer is "// &
+                                      "bit-zero at rest.  Where the draft crosses a "// &
+                                      "nominal level the filler count changes column "// &
+                                      "to column and the FV pressure gradient across "// &
+                                      "the open ice-base STAIRCASE drives a spurious "// &
+                                      "flow: measured at rest, 47x the sigma leg's "// &
+                                      "step-1 residual, and the run does not survive "// &
+                                      "30 days.  Set zfixed_closed_faces=true (the "// &
+                                      "partial-step face closure, with which a varying "// &
+                                      "draft does survive 30 days), or use "// &
+                                      "vcoord_type='sigma' for a sloping lid.")
+               end if
+            end if
+            ! Under a quasi-geopotential coordinate the ice base cuts the nominal stack: on an
+            ! ICE-COVERED column `k = nz` is an inert filler, not the ice-adjacent live layer. No
+            ! consumer has seen this state yet, so until the shared `k_top(i,j)` (first live
+            ! layer, counting down) lands, this combination may run ADIABATIC DYNAMICS only. Not
+            ! refused: OPEN-OCEAN columns (`z_top = 0`) are unchanged, and on COVERED columns the
+            ! cover mask already zeroes the atmospheric inputs at source (wind, surface
+            ! heat/salt, shortwave, restoring). Cavity melt and top drag use the shared
+            ! first-live-layer indices (`k_top` and its face twins), so they are valid here.
+            if (cfg%ocean%vmix%use_kpp) then
+               call logger%error("[ocean.vmix] use_kpp=true is refused with "// &
+                                 "vcoord_type='z_fixed' under a cavity: KPP's "// &
+                                 "surface reference column is k = nz "// &
+                                 "(b_ref = -g*rho_layer(nz)/rho_0, "// &
+                                 "d_centre_ref = h(nz)/2), which on a covered "// &
+                                 "column is the filler — a spurious buoyancy jump "// &
+                                 "at the very first interface and a reference "// &
+                                 "depth of ~1e-4 m.  Set use_kpp=false (an "// &
+                                 "adiabatic cavity run is the v1 envelope).  "// &
+                                 "Needs the shared k_top: follow-up P6.4.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%epbl%enable) then
+               call logger%error("[ocean.epbl] enable=true is refused with "// &
+                                 "vcoord_type='z_fixed' under a cavity: the EPBL "// &
+                                 "column captures the surface at k = nz and gates "// &
+                                 "on `h > 0` rather than on H_VANISHED, so a "// &
+                                 "filler top layer reaches the specific-volume "// &
+                                 "derivatives as an absurd concentration.  Needs "// &
+                                 "the shared k_top: follow-up P6.4.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%tracers%enable_ideal_age) then
+               call logger%error("[ocean.tracers] enable_ideal_age=true is "// &
+                                 "refused with vcoord_type='z_fixed' under a "// &
+                                 "cavity: the young-band reset writes "// &
+                                 "c_age(:,:,nz) = young_eff, which on a "// &
+                                 "covered column ventilates a filler (and there "// &
+                                 "is no ventilation under a shelf at all).  "// &
+                                 "Follow-up P6.3.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%gm%enable) then
+               call logger%error("[ocean.gm] enable=true is refused with "// &
+                                 "vcoord_type='z_fixed' under a cavity: without "// &
+                                 "zfixed_closed_faces the non-divergence closure "// &
+                                 "dumps the residual streamfunction transport "// &
+                                 "into k = nz (a filler under the ice); with it "// &
+                                 "the closure is open-column, but the slopes "// &
+                                 "slot GM needs is itself refused under a "// &
+                                 "cavity (below).  GM x cavity is unvalidated "// &
+                                 "on any coordinate; revisited with the "// &
+                                 "coordinate study.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%redi%enable .or. cfg%ocean%slopes%enable) then
+               call logger%error("[ocean.redi] / [ocean.slopes] enable="// &
+                                 "true is refused with vcoord_type='z_fixed' "// &
+                                 "under a cavity: the isopycnal-slope surface "// &
+                                 "fill is built from h(:,:,nz), the filler on a "// &
+                                 "covered column.  Unvalidated with a cavity on "// &
+                                 "any coordinate; revisited with the coordinate "// &
+                                 "study.")
+               has_error = .true.
+            end if
+            ! `kappa_h` is refused only with the face mask off. Along-coordinate tracer diffusion
+            ! gates its flux on `h > 0` (not `H_VANISHED`), weights faces by the ARITHMETIC mean
+            ! thickness (a filler beside a 20 m cell is weighted by 10 m) and has no mass
+            ! limiter, so it can drive a vanished cell's `c` strongly negative in one step.
+            ! `[vcoord] zfixed_closed_faces` answers it: `ocean_hdiff_tracer_step` multiplies
+            ! every face flux by `metrics%open_u/open_v`, zero wherever a filler is on either
+            ! side. Flux-zero, not flux-limited, so the scheme stays conservative.
+            if (cfg%ocean%hdiff%kappa_h /= 0.0_wp .and. &
+                .not. cfg%zfixed_closed_faces) then
+               call logger%error("[ocean.hdiff] kappa_h /= 0 is refused with "// &
+                                 "vcoord_type='z_fixed' under a cavity UNLESS "// &
+                                 "[vcoord] zfixed_closed_faces=true: the "// &
+                                 "along-coordinate tracer diffusion gates its "// &
+                                 "flux on `h > 0` (1/0 armour), "// &
+                                 "not on H_VANISHED, weights the face flux by the "// &
+                                 "ARITHMETIC mean thickness — so a filler beside "// &
+                                 "a 20 m cell is weighted by 10 m — and has no "// &
+                                 "mass-availability limiter, so it can drive a "// &
+                                 "vanished cell's concentration strongly negative in one "// &
+                                 "step.  With the partial-step face mask on, "// &
+                                 "every face touching a filler is CLOSED and the "// &
+                                 "flux is exactly zero, which answers all three.  "// &
+                                 "Set zfixed_closed_faces=true, or kappa_h=0.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%kshear%enable) then
+               call logger%error("[ocean.kappa_shear] enable=true is refused "// &
+                                 "with vcoord_type='z_fixed' under a cavity: the "// &
+                                 "JHL08 column solve closes its SURFACE row on "// &
+                                 "k = nz (u_c/v_c/t_c/s_c(nz)), which on a "// &
+                                 "covered column is an inert filler inside the "// &
+                                 "ice draft, and its own massless-merge helper is "// &
+                                 "off by default.  Not covered by the shared "// &
+                                 "k_top (P6.3/P6.4), which routes the FORCING "// &
+                                 "sites; a column solver wants the compacted "// &
+                                 "column rdb_massless already builds.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%tidal_mixing%enable) then
+               call logger%error("[ocean.tidal_mixing] enable=true is "// &
+                                 "refused with vcoord_type='z_fixed' under a "// &
+                                 "cavity: the N^2 column sets its top boundary "// &
+                                 "at k = nz and forms the k = nz-1 interface "// &
+                                 "spacing as 0.5*(h(nz-1) + h(nz)), which on a "// &
+                                 "covered column HALVES that spacing against a "// &
+                                 "filler and inflates the buoyancy frequency at "// &
+                                 "the first live interface.  Unvalidated under a "// &
+                                 "rigid top.")
+               has_error = .true.
+            end if
+            if (cfg%regrid_time_scale > 0.0_wp) then
+               call logger%error("[vcoord] regrid_time_scale > 0 is refused "// &
+                                 "with vcoord_type='z_fixed' under a cavity: the "// &
+                                 "grid time-filter is a per-layer convex blend "// &
+                                 "that does not respect the vanish marker, so a "// &
+                                 "filler relaxing toward h_min from a live "// &
+                                 "thickness passes THROUGH H_VANISHED and the "// &
+                                 "layer oscillates live/dead on successive steps "// &
+                                 "— the remap drain deleting its content on the "// &
+                                 "step it reads dead.  Excluding the fillers from "// &
+                                 "the blend is its own change.")
+               has_error = .true.
+            end if
+            ! In-layer T/S reconstruction for the PGF: REFUSED. The PLM/PPM edge build reads the
+            ! inert top-side fillers as neighbouring water at the partial top cell, so the knob
+            ! drives spurious flow within hours. The filler-aware reconstruction that skips them
+            ! is a held slice; until it lands, a refusal, not a warning.
+            ! (`cavity_rest_growth_diagnosis.md` §Q.0 item 9.)
+            if (cfg%ocean%pgf%reconstruct_for_pressure) then
+               call logger%error("[ocean.pgf] reconstruct_for_pressure=true "// &
+                                 "is refused with vcoord_type='z_fixed' under a "// &
+                                 "cavity: the in-layer PLM/PPM T/S edge build "// &
+                                 "reads the layer means of the inert top-side "// &
+                                 "FILLERS as neighbouring water at the partial top "// &
+                                 "cell — ISOMIP+ Ocean0 (melt off, from rest) spins "// &
+                                 "up a spurious En ~ 1E-03 m2/s2 within hours, "// &
+                                 "19 000x the layer-mean-density run.  Pending the "// &
+                                 "filler-aware reconstruction that skips vanished "// &
+                                 "layers; set reconstruct_for_pressure=false "// &
+                                 "(the layer-mean PCM density) until it lands.")
+               has_error = .true.
+            end if
+            ! ---- Lateral viscosity lower envelope: a WARNING ----
+            !
+            ! Not a refusal: the vcoord stability matrix runs this
+            ! combination inviscid on purpose, to measure the mode.
+            ! But a user who sets nu_h below the envelope should be
+            ! told.  See `zfixed_cavity_nu_h_below_envelope`.
+            if (zfixed_cavity_nu_h_below_envelope(cfg)) then
+               call logger%warning("[ocean.hvisc] nu_h = "// &
+                                   to_string(cfg%ocean%hvisc%nu_h)// &
+                                   " m2/s is below the "// &
+                                   to_string(ZFIXED_CAVITY_NU_H_MIN)// &
+                                   " m2/s lower envelope of vcoord_type='z_fixed' "// &
+                                   "under a cavity.  Measured on ISOMIP+ Ocean0 "// &
+                                   "(2 km, melt off): nu_h = 0 carries an INVISCID "// &
+                                   "mode that grows EXPONENTIALLY at 0.18 /day "// &
+                                   "(5.6-day e-folding, accelerating; En 1.4E-06 at "// &
+                                   "day 30, 26x the protocol leg) while nu_h = 2 "// &
+                                   "already decelerates.  Flow-aware closures do "// &
+                                   "not replace it at these speeds (Smagorinsky "// &
+                                   "adds ~1 m2/s).  The ISOMIP+ Table-4 value is "// &
+                                   "6; nu_h >= 30 also removes the calving-front "// &
+                                   "partial-cell jet (cavity_rest_growth_diagnosis "// &
+                                   "section Q).  Proceeding, as configured.")
+            end if
+            ! ISOMIP+ (Asay-Davis et al. 2016, sec. 3.1.5) asks for a minimum thickness of about
+            ! two grid cells. Under a z-like coordinate a column thinner than `2*h_nominal`
+            ! carries ONE partial live layer and nz-1 fillers, so every column-walking consumer
+            ! operates on a single cell. `h_nominal` is `max_depth/nz`; Z_FIXED's spacing is
+            ! written from `[ocean.topo] max_depth`, with no second spelling.
+            cav_h_nominal = 0.0_wp
+            if (cfg%nz_layers > 0) then
+               cav_h_nominal = cfg%ocean%topo%max_depth/real(cfg%nz_layers, wp)
+            end if
+            ! A stretched profile has no single `h_nominal`: whether a
+            ! thin cavity column spans two layers depends on the DEPTH
+            ! of its draft, which configure does not see.  The check
+            ! is then made against the thickest nominal layer and
+            ! downgraded to a warning — conservative, and it never
+            ! refuses a configuration the geometry might satisfy.
+            if (parse_z_fixed_profile(cfg%z_fixed_profile) /= ZFIXED_PROFILE_UNIFORM .and. &
+                parse_z_fixed_profile(cfg%z_fixed_profile) /= ZFIXED_PROFILE_INVALID .and. &
+                cfg%nz_layers > 0) then
+               block
+                  real(wp), allocatable :: cav_dz(:)
+                  integer :: cav_ierr
+                  allocate (cav_dz(cfg%nz_layers))
+                  call z_fixed_nominal_dz(parse_z_fixed_profile(cfg%z_fixed_profile), &
+                                          cfg%nz_layers, cfg%ocean%topo%max_depth, &
+                                          cfg%z_fixed_dz, cfg%z_fixed_dz_top, &
+                                          cfg%z_fixed_tanh_center, &
+                                          cfg%z_fixed_tanh_width, cav_dz, cav_ierr)
+                  if (cav_ierr == ZFIXED_DZ_OK .and. &
+                      cfg%ocean%cavity_dyn%h_min_cavity < 2.0_wp*maxval(cav_dz)) then
+                     call logger%warning("[ocean.cavity_dyn] h_min_cavity = "// &
+                                         to_string(cfg%ocean%cavity_dyn%h_min_cavity)// &
+                                         " m is below twice the thickest nominal "// &
+                                         "z_fixed layer ("//to_string(maxval(cav_dz))// &
+                                         " m) of the stretched profile: a cavity column "// &
+                                         "thinner than two nominal layers AT ITS DEPTH "// &
+                                         "carries a single partial live layer (ISOMIP+ "// &
+                                         "Asay-Davis et al. 2016, §3.1.5).  Not refused: "// &
+                                         "under a stretched profile it depends on the draft.")
+                  end if
+               end block
+               cav_h_nominal = 0.0_wp
+            end if
+            if (cav_h_nominal > 0.0_wp .and. &
+                cfg%ocean%cavity_dyn%h_min_cavity < 2.0_wp*cav_h_nominal) then
+               call logger%error("[ocean.cavity_dyn] h_min_cavity = "// &
+                                 to_string(cfg%ocean%cavity_dyn%h_min_cavity)// &
+                                 " m is below 2*h_nominal = "// &
+                                 to_string(2.0_wp*cav_h_nominal)//" m "// &
+                                 "(h_nominal = [ocean.topo] max_depth / "// &
+                                 "nz_layers = "//to_string(cav_h_nominal)// &
+                                 " m), which vcoord_type='z_fixed' requires under "// &
+                                 "a cavity: a thinner water column carries a "// &
+                                 "single partial live layer and nz-1 inert "// &
+                                 "fillers.  This is ISOMIP+'s own rule "// &
+                                 "(Asay-Davis et al. 2016, GMD 9, 2471, "// &
+                                 "§3.1.5).  NOTE it moves the grounding line "// &
+                                 "relative to a sigma leg — a confound the "// &
+                                 "coordinate study must control for.")
+               has_error = .true.
+            end if
+         end if
+      end block
+   end subroutine validate_cavity_vcoord
+
+   subroutine validate_cavity_exclusions(cfg, has_error)
+      !! Capabilities a cavity excludes, and inertness warnings.
+      use rdb_ice_config, only: ice_scheme_is_cice
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
+      if (.not. cfg%ocean%cavity_dyn%enable) return
+
+      if (trim(cfg%thickness_config) == "uniform_z") then
+         call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
+                           "exclusive with thickness_config='uniform_z': that "// &
+                           "seed lays uniform z interfaces from z = 0 down, so "// &
+                           "under a draft it would fill the ice with water.  Use "// &
+                           "the default sigma-style split.")
+         has_error = .true.
+      end if
+      ! `[ocean.zinit]` uses the column-top depth; under a cavity the
+      ! seed passes `metrics%z_draft`.
+      ! --- solver envelope ---
+      if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
+         call logger%error("[ocean.cavity_dyn] enable=true requires the "// &
+                           "SPLIT solver ([ocean.bt] n_inner >= 1, or "// &
+                           "auto_n_inner): the unsplit driver has neither the "// &
+                           "barotropic correction nor the eta_forcing seam, so it "// &
+                           "carries no barotropic response to a surface load and "// &
+                           "the cavity is unvalidated there.")
+         has_error = .true.
+      end if
+      if (cfg%ocean%bt%bt_halo > 0) then
+         call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
+                           "exclusive with [ocean.bt] bt_halo > 0: the "// &
+                           "wide-halo BT solve is not proven against the "// &
+                           "ice-base datum (z_draft, the ice-load eta_forcing "// &
+                           "and the shelf geometry), so it stays refused.")
+         has_error = .true.
+      end if
+      ! --- mutually exclusive capabilities ---
+      if (cfg%ocean%wetdry%enable) then
+         call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
+                           "exclusive with [ocean.wetdry] enable: both decide "// &
+                           "whether a column can carry water, from different "// &
+                           "thresholds, and wet/dry also forces split_scheme="// &
+                           "'ssp_rk2'.")
+         has_error = .true.
+      end if
+      if (cfg%ocean%porous%enable) then
+         call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
+                           "exclusive with [ocean.porous] enable: both narrow "// &
+                           "the same faces from static geometry and the "// &
+                           "combination is unvalidated.")
+         has_error = .true.
+      end if
+      ! Both sea-ice schemes treat the shelf as land (`ice_cgrid%hm`, `ice%ice_mask`).  Two limits are
+      ! SIS2's own.
+      if (cfg%ocean%ice%enable .and. .not. ice_scheme_is_cice(cfg)) then
+         if (.not. cfg%ocean%forcing%enable_components) then
+            call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
+                              "scheme='sis2' requires [ocean.forcing] "// &
+                              "enable_components=true: without the component set "// &
+                              "the ice overwrites the net surface flux, and the "// &
+                              "shelf's cover is applied when the components are "// &
+                              "assembled.")
+            has_error = .true.
+         end if
+         if (cfg%ocean%bulk_flux%enable) then
+            call logger%error("[ocean.cavity_dyn] enable=true with [ocean.ice] "// &
+                              "scheme='sis2' is refused with [ocean.bulk_flux] "// &
+                              "enable=true: that combination has not been "// &
+                              "tested.  Use scheme='cice'.")
+            has_error = .true.
+         end if
+      end if
+      if (cfg%ocean%tides%enable .and. cfg%ocean%tides%use_sal) then
+         call logger%error("[ocean.cavity_dyn] enable=true is mutually "// &
+                           "exclusive with [ocean.tides] use_sal: the scalar "// &
+                           "SAL elevation is beta_sal*bt_eta, and under the cavity "// &
+                           "datum bt_eta is the departure from the LOADED "// &
+                           "equilibrium, not the sea-surface elevation the SAL "// &
+                           "response is defined on.  The body tide itself "// &
+                           "(enable alone) is datum-independent and allowed.")
+         has_error = .true.
+      end if
+      ! --- honest-inertness warnings (the house rule: warn, do not refuse) ---
+      if (trim(adjustl(cfg%ocean%cavity_dyn%draft_config)) == "none") then
+         call logger%warning("[ocean.cavity_dyn] enable=true with "// &
+                             "draft_config='none': z_draft is identically zero, so "// &
+                             "bt_H_ref = b and the run is bit-identical to a "// &
+                             "cavity-free one.")
+      end if
+      ! Design Q4: WARN, do not refuse, on cavity x in_eos=.false.  The
+      ! load is depth-uniform in `pa`, so the rest and equivalence
+      ! gates pass either way; what is wrong without `in_eos` is the
+      ! THERMOBARICITY, and only a pressure-dependent EOS has any.  A
+      ! linear EOS is pressure-blind, so there the knob is honestly
+      ! inert and there is nothing to warn about.
+      if (.not. cfg%ocean%psurf%in_eos .and. &
+          trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
+         call logger%warning("[ocean.cavity_dyn] enable=true with a "// &
+                             "NONLINEAR equation of state ([ocean.eos] eos='"// &
+                             trim(adjustl(cfg%ocean%eos%eos))//"') but without "// &
+                             "[ocean.psurf] in_eos=true: the in-situ EOS "// &
+                             "pressure still starts at 0 Pa at the ice base, so "// &
+                             "the EOS ignores up to ~5e6 Pa of ice load (wrong "// &
+                             "thermobaricity, wrong freezing point).  Harmless "// &
+                             "for the rest and equivalence gates; not for a "// &
+                             "production cavity.")
+         ! `in_eos` is refused with any sea ice (the [ocean.psurf] block above).
+         if (cfg%ocean%ice%enable) then
+            call logger%warning("[ocean.cavity_dyn] with [ocean.ice] enable=true: do "// &
+                                "not set [ocean.psurf] in_eos=true to cure the "// &
+                                "previous warning, it is refused with sea ice.  A "// &
+                                "cavity beside sea ice has no ice load in a "// &
+                                "nonlinear EOS in this version.")
+         end if
+      end if
+   end subroutine validate_cavity_exclusions
+
+   subroutine validate_cavity_melt(cfg, has_error)
+      !! Ice-shelf basal melt.
+      use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
+      use rdb_ocean_cavity_melt, only: parse_cavity_exchange_law, parse_cavity_ice_mode, &
+                                       CAVITY_LAW_INVALID, CAVITY_LAW_CONST_GAMMA, CAVITY_LAW_HJ99, &
+                                       CAVITY_LAW_YUNG25, CAVITY_ICE_INVALID, &
+                                       CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF, &
+                                       parse_cavity_freshwater, parse_cavity_volume_comp, &
+                                       CAVITY_FW_INVALID, CAVITY_FW_MASS, CAVITY_VC_INVALID, &
+                                       CAVITY_VC_UNIFORM_OPEN
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Ice-shelf basal melt, v1 scope (Phase 2b) ----
       ! Every restriction fails loud.  One of them exists because a piece
       ! of the coupling is NOT in this slice: there is no per-cell cover
@@ -2842,226 +3086,238 @@ contains
       ! of solid ice.  The interface pressure is NOT such a gap — the
       ! cavity assembles `ms%p_top = p_ice_ref + sf%p_surf` (P5.2) and
       ! the melt liquidus is its third consumer.
-      if (cfg%ocean%cavity_melt%enable) then
-         if (.not. cfg%ocean%cavity_dyn%enable) then
-            call logger%error("[ocean.cavity_melt] enable=true requires "// &
-                              "[ocean.cavity_dyn] enable=true  The melt "// &
-                              "interface stands on that group's geometry: without a "// &
-                              "draft there is no ice base, cover_frac is identically "// &
-                              "zero and the kernel would never be called.")
-            has_error = .true.
-         end if
-         ! Under cons_abs the melt solver carries its own isomip liquidus (`cavity_liquidus_eos`)
-         ! and never reads `tfreeze_set`, which then matters only to frazil and sea ice.
-         if (trim(adjustl(cfg%ocean%eos%tfreeze_set)) /= "isomip" .and. &
-             parse_ts_convention(cfg%ocean%eos%ts_convention) /= TS_CONS_ABS) then
-            call logger%error("[ocean.cavity_melt] enable=true requires "// &
-                              "[ocean.eos] tfreeze_set='isomip' (got '"// &
-                              trim(adjustl(cfg%ocean%eos%tfreeze_set))//"').  The "// &
-                              "two shipped liquidi differ by ~0.03 degC at S = 34.5, "// &
-                              "which is enough to flip the SIGN of the basal melt "// &
-                              "rate over a 0.03 degC band of far-field temperature — "// &
-                              "the sea-ice set is not a defensible default for a "// &
-                              "cavity.")
-            has_error = .true.
-         end if
-         if (.not. cfg%ocean%forcing%enable_components) then
-            call logger%error("[ocean.cavity_melt] enable=true requires "// &
-                              "[ocean.forcing] enable_components=true  The melt "// &
-                              "fluxes are delivered as the OWNED components "// &
-                              "heat_cavity/salt_cavity, which are allocated only "// &
-                              "with the component set, and only "// &
-                              "ocean_surface_flux_assemble folds them into "// &
-                              "Q_heat/Q_salt.  Writing Q_heat/Q_salt directly is "// &
-                              "refused by the fill contract — the sea-ice coupler "// &
-                              "full-overwrites those.")
-            has_error = .true.
-         end if
-         block
-            integer :: melt_law_code, melt_ice_code
-            melt_law_code = parse_cavity_exchange_law(cfg%ocean%cavity_melt%exchange_law)
-            select case (melt_law_code)
-            case (CAVITY_LAW_CONST_GAMMA, CAVITY_LAW_HJ99, CAVITY_LAW_YUNG25)
-               continue
-            case (CAVITY_LAW_INVALID)
-               call logger%error("[ocean.cavity_melt] exchange_law = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%exchange_law))// &
-                                 "' is not recognised (shipped: const_gamma, hj99, "// &
-                                 "yung25).")
-               has_error = .true.
-            case default
-               call logger%error("[ocean.cavity_melt] exchange_law = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%exchange_law))// &
-                                 "' is RESERVED, not implemented "// &
-                                 "(CAVITY_MELT_NOT_IMPLEMENTED).  Its enum value is "// &
-                                 "nailed down so adding it later is not a "// &
-                                 "renumbering, and the Python prototype has it, but "// &
-                                 "no Fortran physics ships.  Shipped: const_gamma, "// &
-                                 "hj99, yung25.")
-               has_error = .true.
-            end select
-            ! Holland & Jenkins (1999) eq. (15) p. 1792 takes
-            ! `ln(u* xi_N eta*^2 / (|f| h_nu))` and eq. (18) divides by
-            ! `f L_O`: the law does not exist on the equator.  The
-            ! per-column check over the covered cells is taken at
-            ! configure (`configure_ocean_cavity_melt`), where f_centre
-            ! exists; here we can only catch the whole-domain f = 0 case,
-            ! and catching it early is worth the duplication.
-            if (melt_law_code == CAVITY_LAW_HJ99) then
-               if (cfg%coriolis_f == 0.0_wp .and. &
-                   cfg%ocean%topo%coriolis_beta == 0.0_wp) then
-                  call logger%error("[ocean.cavity_melt] exchange_law='hj99' on an "// &
-                                    "f = 0 grid (coriolis_f = 0, coriolis_beta = 0). "// &
-                                    "Holland & Jenkins (1999) eq. (15) takes "// &
-                                    "ln(.../|f| h_nu) and eq. (18) divides by f*L_O, "// &
-                                    "so the law has no value there — the same "// &
-                                    "fail-loud stance [ocean.vmix] bkgnd_henyey "// &
-                                    "takes on a cartesian grid.  Use "// &
-                                    "exchange_law='const_gamma' or set a Coriolis "// &
-                                    "parameter.")
-                  has_error = .true.
-               end if
-            end if
-            melt_ice_code = parse_cavity_ice_mode(cfg%ocean%cavity_melt%ice_conduction)
-            select case (melt_ice_code)
-            case (CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF)
-               continue
-            case (CAVITY_ICE_INVALID)
-               call logger%error("[ocean.cavity_melt] ice_conduction = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%ice_conduction))// &
-                                 "' is not recognised (shipped: insulating, "// &
-                                 "adv_diff).")
-               has_error = .true.
-            case default
-               call logger%error("[ocean.cavity_melt] ice_conduction = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%ice_conduction))// &
-                                 "' is RESERVED, not implemented "// &
-                                 "(CAVITY_MELT_NOT_IMPLEMENTED).  The steady "// &
-                                 "diffusive form makes q_ice independent of m_mass, "// &
-                                 "so sign(m) = sign(T*) no longer holds and the "// &
-                                 "pre-solve melt/freeze branch has to be revisited — "// &
-                                 "it is not a coefficient change.")
-               has_error = .true.
-            end select
-         end block
-         if (cfg%ocean%cavity_melt%gamma_t <= 0.0_wp) then
-            call logger%error("[ocean.cavity_melt] gamma_t must be > 0 (it "// &
-                              "multiplies u* to give the heat exchange velocity; "// &
-                              "zero is identically zero melt, which is what "// &
-                              "enable=false is for).")
-            has_error = .true.
-         end if
-         if (cfg%ocean%cavity_melt%gamma_s >= 0.0_wp .and. &
-             cfg%ocean%cavity_melt%gamma_s <= 0.0_wp) then
-            call logger%error("[ocean.cavity_melt] gamma_s = 0 is refused: the "// &
-                              "three-equation form divides by gamma_s.  Leave it "// &
-                              "NEGATIVE (the default) to take the ISOMIP+ "// &
-                              "gamma_t/35, or set a positive value.")
-            has_error = .true.
-         end if
-         if (cfg%ocean%cavity_melt%far_field_depth <= 0.0_wp) then
-            call logger%error("[ocean.cavity_melt] far_field_depth must be > 0 m "// &
-                              "(it is the thickness the far-field T/S/u are averaged "// &
-                              "over; zero would sample nothing).")
-            has_error = .true.
-         end if
-         ! Real freshwater MASS (`freshwater="mass"`) moves the meltwater as a Boussinesq volume on
-         ! the top layer. Two envelope holes are refused by name, since each would desync the mass
-         ! source from the machinery that owns `h_layer(:,:,nz)`:
-         !   * dynamic wet/dry re-decides the wet columns each step, and its positive-definite
-         !     outflow limiter is another writer of top-layer thickness; composing them needs the
-         !     limiter to see the melt volume;
-         !   * a windowed tracer-advection ratio > 1 freezes `c` for `ratio` steps while `h` keeps
-         !     moving, so the mass-form dilution would act on a deliberately stale tracer load.
-         block
-            integer :: fw_code, vc_code
-            fw_code = parse_cavity_freshwater(cfg%ocean%cavity_melt%freshwater)
-            vc_code = parse_cavity_volume_comp(cfg%ocean%cavity_melt%volume_compensation)
-            if (fw_code == CAVITY_FW_INVALID) then
-               call logger%error("[ocean.cavity_melt] freshwater = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%freshwater))// &
-                                 "' is not recognised (shipped: virtual, mass).")
-               has_error = .true.
-            end if
-            if (vc_code == CAVITY_VC_INVALID) then
-               call logger%error("[ocean.cavity_melt] volume_compensation = '"// &
-                                 trim(adjustl(cfg%ocean%cavity_melt%volume_compensation))// &
-                                 "' is not recognised (shipped: none, "// &
-                                 "uniform_open_ocean).")
-               has_error = .true.
-            end if
-            if (fw_code == CAVITY_FW_MASS) then
-               if (cfg%ocean%wetdry%enable) then
-                  call logger%error("[ocean.cavity_melt] freshwater='mass' is "// &
-                                    "refused with [ocean.wetdry] enable=true  "// &
-                                    "Wet/dry owns the other top-layer thickness "// &
-                                    "source (its positive-definite outflow limiter) "// &
-                                    "and re-decides per step which columns hold "// &
-                                    "water; composing the two needs the limiter to "// &
-                                    "see the melt volume.  Follow-up: "// &
-                                    "'cavity real freshwater under wet/dry'.")
-                  has_error = .true.
-               end if
-               if (cfg%ocean%vmix%dt_tracer_advect_ratio > 1) then
-                  call logger%error("[ocean.cavity_melt] freshwater='mass' is "// &
-                                    "refused with [ocean.vmix] "// &
-                                    "dt_tracer_advect_ratio > 1.  The windowed drain "// &
-                                    "holds c fixed for the window while h keeps "// &
-                                    "moving, so the dilution the mass form relies on "// &
-                                    "would act on a deliberately stale tracer load.  "// &
-                                    "Follow-up: 'cavity real freshwater under the "// &
-                                    "windowed tracer-advect drain'.")
-                  has_error = .true.
-               end if
-            end if
-            if (vc_code == CAVITY_VC_UNIFORM_OPEN .and. fw_code /= CAVITY_FW_MASS) then
-               call logger%error("[ocean.cavity_melt] volume_compensation="// &
-                                 "'uniform_open_ocean' requires freshwater='mass'.  "// &
-                                 "The virtual form adds no volume, so there is "// &
-                                 "nothing to compensate and the sink would be a "// &
-                                 "pure, unexplained mass loss.")
-               has_error = .true.
-            end if
-         end block
-         ! Cover mask (atmospheric forcing masked per cell):
-         ! * wind pair: masked face-wise at configure (`ocean_surface_stress_apply_cover`), which
-         !   also silences the implicit vdiff stress fold and the MLE front sampler and refreshes
-         !   `stress_mag`, so KPP/EPBL `u*` is zero-wind under cover;
-         ! * `q_heat`/`q_salt`, bands, mass-flux enthalpies and `salt_flux`: masked in
-         !   `ocean_surface_flux_assemble` (cover-aware twin), so KPP/EPBL `B_0` reads the masked
-         !   values;
-         ! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]
-         !   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes
-         !   with the ice load rather than clobbering it.
+      if (.not. cfg%ocean%cavity_melt%enable) return
 
-         ! (E4) Constant α/β under a NONLINEAR EOS in a cavity — a WARNING,
-         ! deliberately, not a refusal.  ISOMIP+ prescribes the LINEAR EOS
-         ! (Asay-Davis et al. 2016 Table 4), and there the constants ARE
-         ! that EOS's exact coefficients, so every shipped cavity input
-         ! is unaffected and must keep running untouched.  Under Wright or
-         ! Roquet the pair is a constant stand-in for a coefficient that
-         ! collapses toward zero at the freezing point and roughly doubles
-         ! by 1000 dbar — exactly the corner a cavity sits in.
-         if (trim(adjustl(cfg%ocean%vmix%buoyancy_coeffs)) == "constant" .and. &
-             trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
-            call logger%warning("[ocean.cavity_melt] enable=true with a "// &
-                                "NONLINEAR EOS ([ocean.eos] eos='"// &
-                                trim(adjustl(cfg%ocean%eos%eos))//"') but "// &
-                                "[ocean.vmix] buoyancy_coeffs='constant'.  The "// &
-                                "KPP surface buoyancy flux B_0 and the "// &
-                                "double-diffusion density ratio will size the "// &
-                                "melt-driven buoyancy with the SCALAR "// &
-                                "[ocean.ic] alpha_T/beta_S, not with the "// &
-                                "derivatives of the density this run actually "// &
-                                "integrates.  Near the freezing point thermal "// &
-                                "expansion is several times smaller than at 10 degC "// &
-                                "and grows strongly with pressure, so the boundary "// &
-                                "layer under the shelf can be mis-sized (and in the "// &
-                                "cold-fresh corner mis-signed).  Set "// &
-                                "buoyancy_coeffs='eos' unless you are reproducing a "// &
-                                "constant-coefficient reference.")
-         end if
+      if (.not. cfg%ocean%cavity_dyn%enable) then
+         call logger%error("[ocean.cavity_melt] enable=true requires "// &
+                           "[ocean.cavity_dyn] enable=true  The melt "// &
+                           "interface stands on that group's geometry: without a "// &
+                           "draft there is no ice base, cover_frac is identically "// &
+                           "zero and the kernel would never be called.")
+         has_error = .true.
       end if
+      ! Under cons_abs the melt solver carries its own isomip liquidus (`cavity_liquidus_eos`)
+      ! and never reads `tfreeze_set`, which then matters only to frazil and sea ice.
+      if (trim(adjustl(cfg%ocean%eos%tfreeze_set)) /= "isomip" .and. &
+          parse_ts_convention(cfg%ocean%eos%ts_convention) /= TS_CONS_ABS) then
+         call logger%error("[ocean.cavity_melt] enable=true requires "// &
+                           "[ocean.eos] tfreeze_set='isomip' (got '"// &
+                           trim(adjustl(cfg%ocean%eos%tfreeze_set))//"').  The "// &
+                           "two shipped liquidi differ by ~0.03 degC at S = 34.5, "// &
+                           "which is enough to flip the SIGN of the basal melt "// &
+                           "rate over a 0.03 degC band of far-field temperature — "// &
+                           "the sea-ice set is not a defensible default for a "// &
+                           "cavity.")
+         has_error = .true.
+      end if
+      if (.not. cfg%ocean%forcing%enable_components) then
+         call logger%error("[ocean.cavity_melt] enable=true requires "// &
+                           "[ocean.forcing] enable_components=true  The melt "// &
+                           "fluxes are delivered as the OWNED components "// &
+                           "heat_cavity/salt_cavity, which are allocated only "// &
+                           "with the component set, and only "// &
+                           "ocean_surface_flux_assemble folds them into "// &
+                           "Q_heat/Q_salt.  Writing Q_heat/Q_salt directly is "// &
+                           "refused by the fill contract — the sea-ice coupler "// &
+                           "full-overwrites those.")
+         has_error = .true.
+      end if
+      block
+         integer :: melt_law_code, melt_ice_code
+         melt_law_code = parse_cavity_exchange_law(cfg%ocean%cavity_melt%exchange_law)
+         select case (melt_law_code)
+         case (CAVITY_LAW_CONST_GAMMA, CAVITY_LAW_HJ99, CAVITY_LAW_YUNG25)
+            continue
+         case (CAVITY_LAW_INVALID)
+            call logger%error("[ocean.cavity_melt] exchange_law = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%exchange_law))// &
+                              "' is not recognised (shipped: const_gamma, hj99, "// &
+                              "yung25).")
+            has_error = .true.
+         case default
+            call logger%error("[ocean.cavity_melt] exchange_law = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%exchange_law))// &
+                              "' is RESERVED, not implemented "// &
+                              "(CAVITY_MELT_NOT_IMPLEMENTED).  Its enum value is "// &
+                              "nailed down so adding it later is not a "// &
+                              "renumbering, and the Python prototype has it, but "// &
+                              "no Fortran physics ships.  Shipped: const_gamma, "// &
+                              "hj99, yung25.")
+            has_error = .true.
+         end select
+         ! Holland & Jenkins (1999) eq. (15) p. 1792 takes
+         ! `ln(u* xi_N eta*^2 / (|f| h_nu))` and eq. (18) divides by
+         ! `f L_O`: the law does not exist on the equator.  The
+         ! per-column check over the covered cells is taken at
+         ! configure (`configure_ocean_cavity_melt`), where f_centre
+         ! exists; here we can only catch the whole-domain f = 0 case,
+         ! and catching it early is worth the duplication.
+         if (melt_law_code == CAVITY_LAW_HJ99) then
+            if (cfg%coriolis_f == 0.0_wp .and. &
+                cfg%ocean%topo%coriolis_beta == 0.0_wp) then
+               call logger%error("[ocean.cavity_melt] exchange_law='hj99' on an "// &
+                                 "f = 0 grid (coriolis_f = 0, coriolis_beta = 0). "// &
+                                 "Holland & Jenkins (1999) eq. (15) takes "// &
+                                 "ln(.../|f| h_nu) and eq. (18) divides by f*L_O, "// &
+                                 "so the law has no value there — the same "// &
+                                 "fail-loud stance [ocean.vmix] bkgnd_henyey "// &
+                                 "takes on a cartesian grid.  Use "// &
+                                 "exchange_law='const_gamma' or set a Coriolis "// &
+                                 "parameter.")
+               has_error = .true.
+            end if
+         end if
+         melt_ice_code = parse_cavity_ice_mode(cfg%ocean%cavity_melt%ice_conduction)
+         select case (melt_ice_code)
+         case (CAVITY_ICE_INSULATING, CAVITY_ICE_ADV_DIFF)
+            continue
+         case (CAVITY_ICE_INVALID)
+            call logger%error("[ocean.cavity_melt] ice_conduction = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%ice_conduction))// &
+                              "' is not recognised (shipped: insulating, "// &
+                              "adv_diff).")
+            has_error = .true.
+         case default
+            call logger%error("[ocean.cavity_melt] ice_conduction = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%ice_conduction))// &
+                              "' is RESERVED, not implemented "// &
+                              "(CAVITY_MELT_NOT_IMPLEMENTED).  The steady "// &
+                              "diffusive form makes q_ice independent of m_mass, "// &
+                              "so sign(m) = sign(T*) no longer holds and the "// &
+                              "pre-solve melt/freeze branch has to be revisited — "// &
+                              "it is not a coefficient change.")
+            has_error = .true.
+         end select
+      end block
+      if (cfg%ocean%cavity_melt%gamma_t <= 0.0_wp) then
+         call logger%error("[ocean.cavity_melt] gamma_t must be > 0 (it "// &
+                           "multiplies u* to give the heat exchange velocity; "// &
+                           "zero is identically zero melt, which is what "// &
+                           "enable=false is for).")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_melt%gamma_s >= 0.0_wp .and. &
+          cfg%ocean%cavity_melt%gamma_s <= 0.0_wp) then
+         call logger%error("[ocean.cavity_melt] gamma_s = 0 is refused: the "// &
+                           "three-equation form divides by gamma_s.  Leave it "// &
+                           "NEGATIVE (the default) to take the ISOMIP+ "// &
+                           "gamma_t/35, or set a positive value.")
+         has_error = .true.
+      end if
+      if (cfg%ocean%cavity_melt%far_field_depth <= 0.0_wp) then
+         call logger%error("[ocean.cavity_melt] far_field_depth must be > 0 m "// &
+                           "(it is the thickness the far-field T/S/u are averaged "// &
+                           "over; zero would sample nothing).")
+         has_error = .true.
+      end if
+      ! Real freshwater MASS (`freshwater="mass"`) moves the meltwater as a Boussinesq volume on
+      ! the top layer. Two envelope holes are refused by name, since each would desync the mass
+      ! source from the machinery that owns `h_layer(:,:,nz)`:
+      !   * dynamic wet/dry re-decides the wet columns each step, and its positive-definite
+      !     outflow limiter is another writer of top-layer thickness; composing them needs the
+      !     limiter to see the melt volume;
+      !   * a windowed tracer-advection ratio > 1 freezes `c` for `ratio` steps while `h` keeps
+      !     moving, so the mass-form dilution would act on a deliberately stale tracer load.
+      block
+         integer :: fw_code, vc_code
+         fw_code = parse_cavity_freshwater(cfg%ocean%cavity_melt%freshwater)
+         vc_code = parse_cavity_volume_comp(cfg%ocean%cavity_melt%volume_compensation)
+         if (fw_code == CAVITY_FW_INVALID) then
+            call logger%error("[ocean.cavity_melt] freshwater = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%freshwater))// &
+                              "' is not recognised (shipped: virtual, mass).")
+            has_error = .true.
+         end if
+         if (vc_code == CAVITY_VC_INVALID) then
+            call logger%error("[ocean.cavity_melt] volume_compensation = '"// &
+                              trim(adjustl(cfg%ocean%cavity_melt%volume_compensation))// &
+                              "' is not recognised (shipped: none, "// &
+                              "uniform_open_ocean).")
+            has_error = .true.
+         end if
+         if (fw_code == CAVITY_FW_MASS) then
+            if (cfg%ocean%wetdry%enable) then
+               call logger%error("[ocean.cavity_melt] freshwater='mass' is "// &
+                                 "refused with [ocean.wetdry] enable=true  "// &
+                                 "Wet/dry owns the other top-layer thickness "// &
+                                 "source (its positive-definite outflow limiter) "// &
+                                 "and re-decides per step which columns hold "// &
+                                 "water; composing the two needs the limiter to "// &
+                                 "see the melt volume.  Follow-up: "// &
+                                 "'cavity real freshwater under wet/dry'.")
+               has_error = .true.
+            end if
+            if (cfg%ocean%vmix%dt_tracer_advect_ratio > 1) then
+               call logger%error("[ocean.cavity_melt] freshwater='mass' is "// &
+                                 "refused with [ocean.vmix] "// &
+                                 "dt_tracer_advect_ratio > 1.  The windowed drain "// &
+                                 "holds c fixed for the window while h keeps "// &
+                                 "moving, so the dilution the mass form relies on "// &
+                                 "would act on a deliberately stale tracer load.  "// &
+                                 "Follow-up: 'cavity real freshwater under the "// &
+                                 "windowed tracer-advect drain'.")
+               has_error = .true.
+            end if
+         end if
+         if (vc_code == CAVITY_VC_UNIFORM_OPEN .and. fw_code /= CAVITY_FW_MASS) then
+            call logger%error("[ocean.cavity_melt] volume_compensation="// &
+                              "'uniform_open_ocean' requires freshwater='mass'.  "// &
+                              "The virtual form adds no volume, so there is "// &
+                              "nothing to compensate and the sink would be a "// &
+                              "pure, unexplained mass loss.")
+            has_error = .true.
+         end if
+      end block
+      ! Cover mask (atmospheric forcing masked per cell):
+      ! * wind pair: masked face-wise at configure (`ocean_surface_stress_apply_cover`), which
+      !   also silences the implicit vdiff stress fold and the MLE front sampler and refreshes
+      !   `stress_mag`, so KPP/EPBL `u*` is zero-wind under cover;
+      ! * `q_heat`/`q_salt`, bands, mass-flux enthalpies and `salt_flux`: masked in
+      !   `ocean_surface_flux_assemble` (cover-aware twin), so KPP/EPBL `B_0` reads the masked
+      !   values;
+      ! * shortwave penetration and surface restoring carry the factor themselves. `[ocean.psurf]
+      !   enable` is not refused: the cavity is the `ms%p_top` producer, so the seam composes
+      !   with the ice load rather than clobbering it.
+
+      ! (E4) Constant α/β under a NONLINEAR EOS in a cavity — a WARNING,
+      ! deliberately, not a refusal.  ISOMIP+ prescribes the LINEAR EOS
+      ! (Asay-Davis et al. 2016 Table 4), and there the constants ARE
+      ! that EOS's exact coefficients, so every shipped cavity input
+      ! is unaffected and must keep running untouched.  Under Wright or
+      ! Roquet the pair is a constant stand-in for a coefficient that
+      ! collapses toward zero at the freezing point and roughly doubles
+      ! by 1000 dbar — exactly the corner a cavity sits in.
+      if (trim(adjustl(cfg%ocean%vmix%buoyancy_coeffs)) == "constant" .and. &
+          trim(adjustl(cfg%ocean%eos%eos)) /= "linear") then
+         call logger%warning("[ocean.cavity_melt] enable=true with a "// &
+                             "NONLINEAR EOS ([ocean.eos] eos='"// &
+                             trim(adjustl(cfg%ocean%eos%eos))//"') but "// &
+                             "[ocean.vmix] buoyancy_coeffs='constant'.  The "// &
+                             "KPP surface buoyancy flux B_0 and the "// &
+                             "double-diffusion density ratio will size the "// &
+                             "melt-driven buoyancy with the SCALAR "// &
+                             "[ocean.ic] alpha_T/beta_S, not with the "// &
+                             "derivatives of the density this run actually "// &
+                             "integrates.  Near the freezing point thermal "// &
+                             "expansion is several times smaller than at 10 degC "// &
+                             "and grows strongly with pressure, so the boundary "// &
+                             "layer under the shelf can be mis-sized (and in the "// &
+                             "cold-fresh corner mis-signed).  Set "// &
+                             "buoyancy_coeffs='eos' unless you are reproducing a "// &
+                             "constant-coefficient reference.")
+      end if
+   end subroutine validate_cavity_melt
+
+   subroutine validate_top_drag_wetdry(cfg, has_error)
+      !! Ice-shelf top drag and wetting/drying.
+      use rdb_vcoord, only: parse_vcoord_type
+      use rdb_constants, only: VCOORD_SIGMA, VCOORD_EULERIAN_Z
+      use rdb_ocean_top_drag, only: parse_tdrag_variant, tdrag_variant_is_implemented, &
+                                    TDRAG_LINEAR, TDRAG_QUADRATIC
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Ice-shelf TOP drag ([ocean.tdrag], Phase 4a) ----
       ! Default off ⇒ this whole block is skipped and every path is
       ! bit-identical.  Every restriction below fails loud: a top drag
@@ -3237,6 +3493,16 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_top_drag_wetdry
+
+   subroutine validate_restore_pseudo_salt(cfg, has_error)
+      !! Surface salinity restoring and the pseudo-salt tracer.
+      use rdb_ocean_pseudo_salt, only: pseudo_salt_conflicts_restore, pseudo_salt_conflicts_ice, &
+                                       pseudo_salt_needs_thermo_warning
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- [ocean.restore]: file-based SSS restoring ----
       ! Every sss_* knob is inert without `sss_file`; a knob that would be
       ! silently ignored is refused instead.
@@ -3330,6 +3596,14 @@ contains
                              "advection/diffusion transport only — a legitimate "// &
                              "but narrower use of the diagnostic")
       end if
+   end subroutine validate_restore_pseudo_salt
+
+   subroutine validate_sea_ice(cfg, has_error)
+      !! Sea-ice slot, frazil and category transport.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Sea-ice: whole-slot envelope (applies to enable=.true.) ----
       ! The sea ice runs on the ocean's decomposition: the category state,
       ! the EVP ice velocity and the blended surface stress are
@@ -3405,6 +3679,16 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_sea_ice
+
+   subroutine validate_sea_ice_dynamics(cfg, has_error)
+      !! C-grid EVP dynamics and truncation knobs of the sea ice.
+      use rdb_ice_config, only: ice_scheme_is_cice
+      use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
+                                          OBC_TRIPOLAR_FOLD
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! ---- Sea-ice PR 5: C-grid EVP dynamics envelope ----
       ! `dynamics=.true.` requests `ice_evp_step` every outer step; the v1
@@ -3531,6 +3815,13 @@ contains
                            "(the knob only reaches the EVP subcycle loop)")
          has_error = .true.
       end if
+   end subroutine validate_sea_ice_dynamics
+
+   subroutine validate_sponge_map(cfg, has_error)
+      !! Map-driven sponge.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! ---- Map-driven sponge ([ocean.sponge], PR-23) ----
       if (cfg%ocean%sponge%enable) then
@@ -3618,6 +3909,14 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_sponge_map
+
+   subroutine validate_bt_step_wave_drag(cfg, has_error)
+      !! Barotropic substep choice and linear wave drag.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! [ocean.bt] dtbt: the OM3-style substep definition REPLACES the
       ! n_inner derivation, so it may not be combined with the other one.
       if (bt_dtbt_is_set(cfg%ocean%bt)) then
@@ -3692,6 +3991,15 @@ contains
                                 "(PR-14/PR-30), not a substitute")
          end if
       end if
+   end subroutine validate_bt_step_wave_drag
+
+   subroutine validate_sea_ice_state(cfg, has_error)
+      !! Category bounds, CICE config, initial ice, snow and flooding.
+      use rdb_ice_config, only: ice_config_validate
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+
       ! ---- Sea-ice PR-58: ITD category-bound override envelope ----
       ! `hlim=...` is consumed entirely inside `ice%init` (called from
       ! `ocean_state_init_from_config`, BEFORE the thermo cadence), so —
@@ -3863,6 +4171,14 @@ contains
             has_error = .true.
          end if
       end if
+   end subroutine validate_sea_ice_state
+
+   subroutine validate_bt_halo_misc(cfg, has_error)
+      !! Barotropic wide halo, porous barriers and ideal age.
+      use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_TRIPOLAR_FOLD
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
 
       ! ---- BT wide-halo march-in (bt_halo > 0) exclusions ----
       if (cfg%ocean%bt%bt_halo > 0) then
@@ -4012,6 +4328,18 @@ contains
                              "false: no age tracer is registered, so both knobs are "// &
                              "silently inert")
       end if
+   end subroutine validate_bt_halo_misc
+
+   subroutine validate_surface_forcing(cfg, has_error)
+      !! Surface components, freshwater, file and atmosphere forcing.
+      use rdb_ice_config, only: ice_scheme_is_cice
+      use rdb_ocean_surface_flux, only: parse_surface_freshwater, SURF_FW_NONE, SURF_FW_VIRTUAL, &
+                                        SURF_FW_MASS, parse_runoff_under_shelf, &
+                                        ROF_SHELF_MOM6, ROF_SHELF_INVALID
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+         !! Set on a failure, never cleared.
+      integer :: atm_code
 
       ! ---- Surface-flux component set (PR-12) ----
       ! The component set only feeds the thermo path (the assembler
@@ -4242,22 +4570,7 @@ contains
 
       ! ---- [ocean.wombatlite] sources: the closed-column light + ecosystem step ----
       call wombatlite_validate(cfg, has_error)
-
-      if (has_error) then
-         ! NOTE: this is a terminal ROLLUP over many independent checks above
-         ! (most of which log their own specific reason via `logger%error`
-         ! but do not individually push to the error ring — instrumenting
-         ! all ~160 of them is out of scope for this pass). This message is
-         ! therefore GENERIC by construction; a caller wanting the specific
-         ! reason should also look at ring index 1 (the most recently
-         ! instrumented check, if any fired) rather than only index 0.
-         call fail("Configuration validation failed — see errors above", ierr, &
-                   OCEAN_STATUS_ERR_CONFIG_VALIDATE)
-         return
-      end if
-      if (present(ierr)) ierr = OCEAN_STATUS_OK
-
-   end subroutine validate_config
+   end subroutine validate_surface_forcing
 
    subroutine wombatlite_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.wombatlite] sources`, `gas_exchange`, the external inputs
@@ -4268,6 +4581,17 @@ contains
       !! `test_wombatlite_gasex :: test_refusals`, for the inputs `test_wombatlite_inputs :: test_refusals`, for
       !! the dust `test_dust_refusals` and for the diagnostics `test_wombatlite_diags :: test_refusals` read it
       !! back).
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+
+      call wl_check_named_diags(cfg, has_error)
+      call wl_check_ic_gas(cfg, has_error)
+      call wl_check_loads_files(cfg, has_error)
+      call wl_check_sources(cfg, has_error)
+   end subroutine wombatlite_validate
+
+   subroutine wl_check_named_diags(cfg, has_error)
+      !! WOMBAT-lite tracers and diagnostics named in `[ocean.diag] diags`.
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
       logical :: want(N_WL_DIAG)
@@ -4281,8 +4605,8 @@ contains
       if (.not. cfg%ocean%wombatlite%enable) then
          do i = 1, N_WL_TRACER_NAME
             if (.not. want_tr(i)) cycle
-            call refuse("[ocean.diag] diags names the WOMBAT-lite tracer '"//trim(WL_TRACER_NAME(i))// &
-                        "', which needs [ocean.wombatlite] enable = true")
+            call wl_refuse(has_error, "[ocean.diag] diags names the WOMBAT-lite tracer '"//trim(WL_TRACER_NAME(i))// &
+                           "', which needs [ocean.wombatlite] enable = true")
          end do
       end if
       ! A WOMBAT-lite diagnostic named in `[ocean.diag] diags` needs the part of the package that computes it:
@@ -4299,20 +4623,26 @@ contains
             part_on = cfg%ocean%wombatlite%sources
          end select
          if (.not. cfg%ocean%wombatlite%enable) then
-            call refuse("[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
-                        "', which needs [ocean.wombatlite] enable = true")
+            call wl_refuse(has_error, "[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
+                           "', which needs [ocean.wombatlite] enable = true")
          else if (.not. part_on) then
-            call refuse("[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
-                        "', which needs [ocean.wombatlite] "//trim(wl_diag_needs_name(WL_DIAG_NEEDS(i)))// &
-                        " = true (and sources = true)")
+            call wl_refuse(has_error, "[ocean.diag] diags names the WOMBAT-lite diagnostic '"//trim(WL_DIAG_NAME(i))// &
+                           "', which needs [ocean.wombatlite] "//trim(wl_diag_needs_name(WL_DIAG_NEEDS(i)))// &
+                           " = true (and sources = true)")
          end if
       end do
+   end subroutine wl_check_named_diags
+
+   subroutine wl_check_ic_gas(cfg, has_error)
+      !! Initial condition, sinking and gas exchange.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
 
       if (cfg%ocean%wombatlite%sources .and. trim(cfg%ocean%wombatlite%ic_source) == "uniform") then
          if (.not. (cfg%ocean%wombatlite%ic_uniform_dic > 0.0_wp .and. cfg%ocean%wombatlite%ic_uniform_alk > 0.0_wp)) then
-            call refuse('[ocean.wombatlite] sources = true with ic_source = "uniform" needs '// &
-                        "ic_uniform_dic > 0 and ic_uniform_alk > 0 (mol kg-1): the carbonate solve "// &
-                        "fails at the first step on a zero or negative DIC or alkalinity")
+            call wl_refuse(has_error, '[ocean.wombatlite] sources = true with ic_source = "uniform" needs '// &
+                           "ic_uniform_dic > 0 and ic_uniform_alk > 0 (mol kg-1): the carbonate solve "// &
+                           "fails at the first step on a zero or negative DIC or alkalinity")
          end if
       end if
       if (cfg%ocean%wombatlite%sinking .and. .not. cfg%ocean%wombatlite%sources) then
@@ -4321,152 +4651,165 @@ contains
          has_error = .true.
       end if
       if (cfg%ocean%wombatlite%gas_exchange .and. .not. cfg%ocean%wombatlite%sources) then
-         call refuse("[ocean.wombatlite] gas_exchange = true requires sources = true "// &
-                     "(the flux uses the surface carbonate solve of the source step)")
+         call wl_refuse(has_error, "[ocean.wombatlite] gas_exchange = true requires sources = true "// &
+                        "(the flux uses the surface carbonate solve of the source step)")
       end if
       if (cfg%ocean%wombatlite%gas_exchange) then
          if (cfg%ocean%wombatlite%wind_const < 0.0_wp .and. .not. cfg%ocean%bulk_flux%enable) then
-            call refuse("[ocean.wombatlite] gas_exchange = true needs a wind: enable the bulk forcing "// &
-                        "([ocean.atm_forcing] + [ocean.bulk_flux]), which also supplies the ice fraction "// &
-                        "and the sea-level pressure (the test-only wind_const >= 0 is the other source)")
+            call wl_refuse(has_error, "[ocean.wombatlite] gas_exchange = true needs a wind: enable the bulk forcing "// &
+                           "([ocean.atm_forcing] + [ocean.bulk_flux]), which also supplies the ice fraction "// &
+                           "and the sea-level pressure (the test-only wind_const >= 0 is the other source)")
          end if
          if (.not. (cfg%ocean%wombatlite%xco2 >= 0.0_wp .and. cfg%ocean%wombatlite%xco2 <= 1.0_wp)) then
-            call refuse("[ocean.wombatlite] xco2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
+            call wl_refuse(has_error, "[ocean.wombatlite] xco2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
          end if
          if (.not. (cfg%ocean%wombatlite%xo2 >= 0.0_wp .and. cfg%ocean%wombatlite%xo2 <= 1.0_wp)) then
-            call refuse("[ocean.wombatlite] xo2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
+            call wl_refuse(has_error, "[ocean.wombatlite] xo2 is a mole fraction and must lie in [0, 1] (mol mol-1)")
          end if
          if (.not. (cfg%ocean%wombatlite%pa_per_atm > 0.0_wp)) then
-            call refuse("[ocean.wombatlite] pa_per_atm (Pa per atmosphere) must be > 0")
+            call wl_refuse(has_error, "[ocean.wombatlite] pa_per_atm (Pa per atmosphere) must be > 0")
          end if
          if (cfg%ocean%wombatlite%wind_const >= 0.0_wp .and. (cfg%ocean%bulk_flux%enable .or. cfg%ocean%ice%enable)) then
-            call refuse("[ocean.wombatlite] wind_const (test only) is refused with the bulk forcing or sea ice: "// &
-                        "it would silently ignore the real wind and the ice cover")
+            call wl_refuse(has_error, "[ocean.wombatlite] wind_const (test only) is refused with the bulk forcing or sea ice: "// &
+                           "it would silently ignore the real wind and the ice cover")
          end if
       end if
+   end subroutine wl_check_ic_gas
+
+   subroutine wl_check_loads_files(cfg, has_error)
+      !! Runoff loads, virtual fluxes, and the CO2 and dust files.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+
       if (cfg%ocean%wombatlite%runoff_loads) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call refuse("[ocean.wombatlite] runoff_loads = true requires sources = true "// &
-                        "(the loads are deposited by the source step)")
+            call wl_refuse(has_error, "[ocean.wombatlite] runoff_loads = true requires sources = true "// &
+                           "(the loads are deposited by the source step)")
          end if
          if (trim(cfg%ocean%forcing%freshwater) /= "mass") then
-            call refuse("[ocean.wombatlite] runoff_loads = true requires [ocean.forcing] freshwater = "// &
-                        '"mass": under "virtual" or "none" the runoff water never dilutes the tracers, '// &
-                        "so a load would be a pure source with no matching volume")
+            call wl_refuse(has_error, "[ocean.wombatlite] runoff_loads = true requires [ocean.forcing] freshwater = "// &
+                           '"mass": under "virtual" or "none" the runoff water never dilutes the tracers, '// &
+                           "so a load would be a pure source with no matching volume")
          end if
          if (.not. (cfg%ocean%dataovr%enable .and. len_trim(cfg%ocean%dataovr%lrunoff%file) > 0)) then
-            call refuse("[ocean.wombatlite] runoff_loads = true needs a liquid-runoff source: "// &
-                        "[ocean.dataovr] enable = true with an lrunoff_file")
+            call wl_refuse(has_error, "[ocean.wombatlite] runoff_loads = true needs a liquid-runoff source: "// &
+                           "[ocean.dataovr] enable = true with an lrunoff_file")
          end if
       end if
       if (cfg%ocean%wombatlite%virtual_flux) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call refuse("[ocean.wombatlite] virtual_flux = true requires sources = true "// &
-                        "(the virtual fluxes are deposited by the source step)")
+            call wl_refuse(has_error, "[ocean.wombatlite] virtual_flux = true requires sources = true "// &
+                           "(the virtual fluxes are deposited by the source step)")
          end if
          if (len_trim(cfg%ocean%restore%sss_file) == 0 .or. .not. cfg%ocean%restore%enable_restore_salt .or. &
              .not. cfg%ocean%restore%piston_s > 0.0_wp) then
-            call refuse("[ocean.wombatlite] virtual_flux = true needs the file salinity restoring "// &
-                        "([ocean.restore] enable_restore_salt, piston_s > 0, sss_file): the virtual fluxes "// &
-                        "scale its salt flux")
+            call wl_refuse(has_error, "[ocean.wombatlite] virtual_flux = true needs the file salinity restoring "// &
+                           "([ocean.restore] enable_restore_salt, piston_s > 0, sss_file): the virtual fluxes "// &
+                           "scale its salt flux")
          end if
          if (.not. cfg%ocean%wombatlite%sal_global > 0.0_wp) then
-            call refuse("[ocean.wombatlite] sal_global must be positive")
+            call wl_refuse(has_error, "[ocean.wombatlite] sal_global must be positive")
          end if
       end if
       if (len_trim(cfg%ocean%wombatlite%co2_file) > 0) then
          if (.not. cfg%ocean%wombatlite%gas_exchange) then
-            call refuse("[ocean.wombatlite] co2_file needs gas_exchange = true")
+            call wl_refuse(has_error, "[ocean.wombatlite] co2_file needs gas_exchange = true")
          end if
          if (len_trim(cfg%start_date) == 0) then
-            call refuse("[ocean.wombatlite] co2_file needs [time] start_date: the series is stamped in "// &
-                        "absolute dates")
+            call wl_refuse(has_error, "[ocean.wombatlite] co2_file needs [time] start_date: the series is stamped in "// &
+                           "absolute dates")
          end if
 #ifdef RDB_NO_NETCDF
-         call refuse("[ocean.wombatlite] co2_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
+         call wl_refuse(has_error, "[ocean.wombatlite] co2_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
 #endif
          if (len_trim(cfg%ocean%wombatlite%co2_var) == 0) then
-            call refuse("[ocean.wombatlite] co2_file is set but co2_var is blank")
+            call wl_refuse(has_error, "[ocean.wombatlite] co2_file is set but co2_var is blank")
          end if
       end if
       if (len_trim(cfg%ocean%wombatlite%dust_file) > 0) then
          if (.not. cfg%ocean%wombatlite%sources) then
-            call refuse("[ocean.wombatlite] dust_file requires sources = true "// &
-                        "(the dust is deposited by the source step)")
+            call wl_refuse(has_error, "[ocean.wombatlite] dust_file requires sources = true "// &
+                           "(the dust is deposited by the source step)")
          end if
 #ifdef RDB_NO_NETCDF
-         call refuse("[ocean.wombatlite] dust_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
+         call wl_refuse(has_error, "[ocean.wombatlite] dust_file needs a NetCDF build (RDB_ENABLE_NETCDF=OFF)")
 #endif
          if (len_trim(cfg%ocean%wombatlite%dust_var) == 0) then
-            call refuse("[ocean.wombatlite] dust_file is set but dust_var is blank")
+            call wl_refuse(has_error, "[ocean.wombatlite] dust_file is set but dust_var is blank")
          end if
          select case (trim(cfg%ocean%wombatlite%dust_under_ice))
          case ("full")
             continue
          case ("open_water")
             if (.not. cfg%ocean%bulk_flux%enable) then
-               call refuse('[ocean.wombatlite] dust_under_ice = "open_water" needs the bulk forcing '// &
-                           "([ocean.bulk_flux] enable): the open-water fraction comes from it")
+               call wl_refuse(has_error, '[ocean.wombatlite] dust_under_ice = "open_water" needs the bulk forcing '// &
+                              "([ocean.bulk_flux] enable): the open-water fraction comes from it")
             end if
          case default
-            call refuse("[ocean.wombatlite] dust_under_ice must be 'full' or 'open_water', got '"// &
-                        trim(cfg%ocean%wombatlite%dust_under_ice)//"'")
+            call wl_refuse(has_error, "[ocean.wombatlite] dust_under_ice must be 'full' or 'open_water', got '"// &
+                           trim(cfg%ocean%wombatlite%dust_under_ice)//"'")
          end select
       end if
+   end subroutine wl_check_loads_files
+
+   subroutine wl_check_sources(cfg, has_error)
+      !! What the source step needs from the rest of the configuration.
+      type(config_t), intent(in) :: cfg
+      logical, intent(inout) :: has_error
+
       if (.not. cfg%ocean%wombatlite%sources) return
       if (.not. cfg%ocean%wombatlite%enable) then
-         call refuse("[ocean.wombatlite] sources = true requires enable = true "// &
-                     "(the source step acts on the 13 registered tracers)")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires enable = true "// &
+                        "(the source step acts on the 13 registered tracers)")
       end if
       if (trim(cfg%ocean%bt%split_scheme) /= "pred_corr") then
-         call refuse("[ocean.wombatlite] sources = true requires [ocean.bt] "// &
-                     "split_scheme = 'pred_corr': a non-linear source applied on the two "// &
-                     "identical stages of 'ssp_rk2' and averaged is not one application "// &
-                     "(v1 refuses it rather than approximate it)")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires [ocean.bt] "// &
+                        "split_scheme = 'pred_corr': a non-linear source applied on the two "// &
+                        "identical stages of 'ssp_rk2' and averaged is not one application "// &
+                        "(v1 refuses it rather than approximate it)")
       end if
       if (cfg%ocean%bt%n_inner < 1 .and. .not. bt_split_derived(cfg%ocean%bt)) then
-         call refuse("[ocean.wombatlite] sources = true requires the split-explicit solver "// &
-                     "([ocean.bt] n_inner >= 1 or auto_n_inner = true): the unsplit stepper "// &
-                     "is a two-stage average and has no single application point")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires the split-explicit solver "// &
+                        "([ocean.bt] n_inner >= 1 or auto_n_inner = true): the unsplit stepper "// &
+                        "is a two-stage average and has no single application point")
       end if
       if (.not. cfg%ocean%thermo%enable_thermodynamics) then
-         call refuse("[ocean.wombatlite] sources = true requires [ocean.thermo] "// &
-                     "enable_thermodynamics = true (the source rides the thermo cadence)")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires [ocean.thermo] "// &
+                        "enable_thermodynamics = true (the source rides the thermo cadence)")
       end if
       if (.not. cfg%ocean%forcing%enable_components .or. &
           trim(cfg%ocean%thermo%sw_source) /= "q_sw") then
-         call refuse("[ocean.wombatlite] sources = true requires the shortwave component: "// &
-                     "[ocean.forcing] enable_components = true and [ocean.thermo] "// &
-                     "sw_source = 'q_sw' (the light model reads the net shortwave sw_net; "// &
-                     "without it every column would be dark)")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires the shortwave component: "// &
+                        "[ocean.forcing] enable_components = true and [ocean.thermo] "// &
+                        "sw_source = 'q_sw' (the light model reads the net shortwave sw_net; "// &
+                        "without it every column would be dark)")
       end if
       if (cfg%ocean%cavity_dyn%enable) then
-         call refuse("[ocean.wombatlite] sources = true is refused with an ice-shelf cavity "// &
-                     "([ocean.cavity_dyn] enable = true): the carbonate chemistry takes its pressure from "// &
-                     "the depth below the top of the live column, which under a cavity is the ice base, "// &
-                     "not the sea surface")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true is refused with an ice-shelf cavity "// &
+                        "([ocean.cavity_dyn] enable = true): the carbonate chemistry takes its pressure from "// &
+                        "the depth below the top of the live column, which under a cavity is the ice base, "// &
+                        "not the sea surface")
       end if
       if (.not. (cfg%ocean%epbl%enable .or. (cfg%ocean%vmix%use_closure .and. cfg%ocean%vmix%use_kpp))) then
-         call refuse("[ocean.wombatlite] sources = true requires a boundary-layer depth: [ocean.epbl] "// &
-                     "enable = true, or [ocean.vmix] use_kpp = true with use_closure = true. Without one "// &
-                     "the depth would be 0 m, so no layer would count as mixed (the mixed-layer light "// &
-                     "would be the layer light and the iron coagulation would use its below-mixed-layer "// &
-                     "factor everywhere)")
+         call wl_refuse(has_error, "[ocean.wombatlite] sources = true requires a boundary-layer depth: [ocean.epbl] "// &
+                        "enable = true, or [ocean.vmix] use_kpp = true with use_closure = true. Without one "// &
+                        "the depth would be 0 m, so no layer would count as mixed (the mixed-layer light "// &
+                        "would be the layer light and the iron coagulation would use its below-mixed-layer "// &
+                        "factor everywhere)")
       end if
       if (cfg%ocean%wombatlite%dt_npzd < 1.0_wp) then
-         call refuse("[ocean.wombatlite] dt_npzd must be >= 1 s")
+         call wl_refuse(has_error, "[ocean.wombatlite] dt_npzd must be >= 1 s")
       end if
+   end subroutine wl_check_sources
 
-   contains
-
-      subroutine refuse(reason)
-         !! Log `reason`, push it to the error ring and mark the configuration refused.
-         character(len=*), intent(in) :: reason
-         call logger%error(reason)
-         call error_ring_push(reason)
-         has_error = .true.
-      end subroutine refuse
-   end subroutine wombatlite_validate
+   subroutine wl_refuse(has_error, reason)
+      !! Log `reason`, push it to the error ring and mark the configuration refused.
+      logical, intent(inout) :: has_error
+      character(len=*), intent(in) :: reason
+      call logger%error(reason)
+      call error_ring_push(reason)
+      has_error = .true.
+   end subroutine wl_refuse
 
    subroutine fw_mass_validate(cfg, has_error)
       !! Configure-time envelope of `[ocean.forcing] freshwater = "mass"` (real Boussinesq
