@@ -1506,7 +1506,7 @@ Ocean diag-manager output controls.
 | `reproducing_sums` | `true` |  | Order-invariant EFP console totals + budget terms: identical console on every rank count, exact drift residual (false = the pre-v0.1.0 FP sums) |
 | `output_precision` | `"double"` |  | Element width of the diag NetCDF data vars; 'single' halves the bytes written (restarts/gauges/console totals stay double regardless) |
 | `diag_remap_scheme` | `"ppm"` |  | Reconstruction for the conservative diagnostic vertical remap |
-| `diags` | `""` |  | Unified diag list modifying the default set: name[:off][:cadence][:op] (e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); cadence <int>s/m/h/d or monthly; default empty = canonical set |
+| `diags` | `""` |  | Unified diag list modifying the default set: name[:off][:cadence][:op][:coord][:as=output_name] (e.g. 'vorticity_z:1d  KE:off  vmo:density:mean  vmo:z:mean:as=vmo_z'); cadence <int>s/m/h/d or monthly; default empty = canonical set |
 
 ### [ocean.bc]
 

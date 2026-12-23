@@ -19,7 +19,7 @@ module test_ocean_diag
                              DIAG_VGRID_Z_FIXED, DIAG_OP_UNSET, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_LAYER, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, DIAG_MISSING_VALUE, &
-                             diag_spec_t, parse_diag_spec
+                             diag_spec_t, parse_diag_spec, diag_spec_output_name
    use rdb_ocean_diag_fills, only: register_default_diags, fill_ssh, fill_ke, &
                                    fill_temperature, fill_sst, fill_sss, remap_layer_to_z, &
                                    set_diag_remap_method, is_canonical_diag_name, &
@@ -37,6 +37,8 @@ module test_ocean_diag
                                 budget_total_ke, budget_contributor_t
    use rdb_eos, only: TS_CONS_ABS
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
+   use rdb_error_ring, only: error_ring_clear, error_ring_count, error_ring_get
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -70,6 +72,9 @@ contains
                   new_unittest("parse_diag_spec_coord", test_parse_spec_coord), &
                   new_unittest("spec_parses_integral_op", test_spec_parses_integral_op), &
                   new_unittest("spec_parses_density_coord", test_spec_parses_density_coord), &
+                  new_unittest("spec_parses_output_name", test_spec_parses_output_name), &
+                  new_unittest("diags_repeated_field_registers_each_entry", test_repeated_fields), &
+                  new_unittest("diags_repeats_refused_with_reason", test_repeat_refusals), &
                   new_unittest("diags_spec_cadence_op_override", test_spec_override), &
                   new_unittest("diags_spec_coord_routes_to_vgrid", test_spec_coord_routing), &
                   new_unittest("mask_vanished_sets_has_missing", test_mask_has_missing), &
@@ -435,6 +440,133 @@ contains
          call check(error, size(parse_diag_spec("   ")) == 0, "blank => empty array")
       end block checks
    end subroutine test_parse_spec
+
+   subroutine test_spec_parses_output_name(error)
+      !! `:as=` keeps the case of the name, sits anywhere among the attributes and defaults to the field
+      !! name; an unusable name is recorded in `problem`, not stored.
+      type(error_type), allocatable, intent(out) :: error
+      type(diag_spec_t), allocatable :: s(:)
+      character(len=*), parameter :: N63 = repeat("a", 63)
+      integer :: i
+      checks: block
+         s = parse_diag_spec("vmo:density:AS=Vmo_Rho:1d:mean, vmo  SST:as="//N63)
+         call check(error, size(s) == 3, "three entries")
+         if (allocated(error)) exit checks
+         call check(error, trim(s(1)%name) == "vmo" .and. trim(diag_spec_output_name(s(1))) == "Vmo_Rho", &
+                    "the output name keeps its case")
+         if (allocated(error)) exit checks
+         call check(error, s(1)%coord == DIAG_VGRID_DENSITY .and. s(1)%time_op == DIAG_OP_MEAN .and. &
+                    s(1)%dt_out == 86400.0_wp, "the attributes around as= still apply")
+         if (allocated(error)) exit checks
+         call check(error, trim(diag_spec_output_name(s(2))) == "vmo", "no as= => the field name")
+         if (allocated(error)) exit checks
+         call check(error, trim(diag_spec_output_name(s(3))) == N63 .and. len_trim(s(3)%problem) == 0, &
+                    "63 characters fit")
+         if (allocated(error)) exit checks
+         s = parse_diag_spec("vmo:as= vmo:as="//N63//"b vmo:as=2x vmo:as=a-b vmo:as=a/b vmo:as=time_q "// &
+                             "vmo:as=z_vmo vmo:as=x vmo:as=a:as=b vmo:as=_a")
+         call check(error, size(s) == 10, "ten bad entries")
+         if (allocated(error)) exit checks
+         do i = 1, size(s)
+            call check(error, len_trim(s(i)%problem) > 0, "not a usable name: "//trim(s(i)%entry))
+            if (allocated(error)) exit checks
+         end do
+      end block checks
+   end subroutine test_spec_parses_output_name
+
+   subroutine test_repeated_fields(error)
+      !! A field named by several entries registers one variable per entry, each with its own name, cadence,
+      !! operator and grid: a default canonical field (temperature), an opt-in one (SST), gated ice ones (the
+      !! default `aice`, the opt-in `ice_conc`) and a derived one (vmo). Entries replace the default output.
+      type(error_type), allocatable, intent(out) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: ierr, i, n
+      character(len=11), parameter :: NAMES(16) = [character(len=11) :: &
+                                                   "SSH", "temperature", "T_month", "salinity", "SST", "SST_max", &
+                                                   "u", "v", "KE_1h", "aice", "aice_d", "hi", "hs", "Tsfc", &
+                                                   "ice_conc", "ice_2"]
+      checks: block
+         call setup_state_ice(grid, state, ncat=1)
+         call state%diag%set_output_z_levels([10.0_wp, 20.0_wp])
+         call state%diag%set_output_density_levels([1024.0_wp, 1025.0_wp, 1026.0_wp, 1027.0_wp])
+         call apply_diag_selection(state, "temperature:1d temperature:30d:z:as=T_month SST:1d "// &
+                                   "SST:30d:max:as=SST_max KE:1h:as=KE_1h aice aice:1d:as=aice_d ice_conc "// &
+                                   "ice_conc:instant:as=ice_2 vmo:density vmo:z:mean:1d:as=vmo_z", &
+                                   dt_out=3600.0_wp, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "distinct output names are accepted")
+         if (allocated(error)) exit checks
+         ! The 16 below, the seven ice rates, vmo and vmo_z.
+         n = state%diag%nvars
+         call check(error, n == 25, "25 outputs registered")
+         if (allocated(error)) exit checks
+         do i = 1, size(NAMES)
+            call check(error, trim(state%diag%vars(i)%name) == trim(NAMES(i)), "slot of "//trim(NAMES(i)))
+            if (allocated(error)) exit checks
+         end do
+         associate (v => state%diag%vars)
+            call check(error, v(2)%dt_out == 86400.0_wp .and. &
+                       v(2)%output_vgrid == DIAG_VGRID_LAYER, "temperature: daily on layers")
+            if (allocated(error)) exit checks
+            call check(error, v(3)%dt_out == 2592000.0_wp .and. v(3)%output_vgrid == DIAG_VGRID_Z_FIXED .and. &
+                       trim(v(3)%units) == trim(v(2)%units), "T_month: monthly on z, same metadata")
+            if (allocated(error)) exit checks
+            call check(error, v(5)%time_op == DIAG_OP_MEAN .and. v(6)%time_op == DIAG_OP_MAX, "SST mean and max")
+            if (allocated(error)) exit checks
+            call check(error, v(16)%time_op == DIAG_OP_INSTANT .and. v(15)%time_op == DIAG_OP_MEAN, "ice_conc twice")
+            if (allocated(error)) exit checks
+            call check(error, trim(v(n - 1)%name) == "vmo" .and. v(n - 1)%output_vgrid == DIAG_VGRID_DENSITY .and. &
+                       size(v(n - 1)%output_buffer, 3) == 4, "vmo on density")
+            if (allocated(error)) exit checks
+            call check(error, trim(v(n)%name) == "vmo_z" .and. v(n)%output_vgrid == DIAG_VGRID_Z_FIXED .and. &
+                       size(v(n)%output_buffer, 3) == 2 .and. v(n)%is_extensive, "vmo_z on z")
+            if (allocated(error)) exit checks
+         end associate
+         call check(error,.not. state%diag%is_registered("KE"), "an entry with as= replaces the plain output")
+      end block checks
+      call state%destroy()
+   end subroutine test_repeated_fields
+
+   subroutine test_repeat_refusals(error)
+      !! Entries that would share an output name, or contradict each other, are refused with a reason that
+      !! names the entry and the fix, and nothing is registered.
+      type(error_type), allocatable, intent(out) :: error
+
+      call check_diags_refused("KE:1d KE:6h", "'KE:6h' is refused: 'KE:1d' already names this field, and a repeat "// &
+                               "needs its own output name; add one, e.g. 'KE:6h:as=KE_2'", error)
+      call check_diags_refused("vmo:density vmo:z", "'vmo:z:as=vmo_2'", error)
+      call check_diags_refused("ice_conc ice_conc", "'ice_conc:as=ice_conc_2'", error)
+      call check_diags_refused("KE KE:as=q u:as=q", "'u:as=q' is refused: 'KE:as=q' already writes the output name 'q'", error)
+      call check_diags_refused("vmo vmo:z:as=vmo", "'vmo' already writes the output name 'vmo'", error)
+      call check_diags_refused("vmo:as=KE", "'KE' is the name of another diagnostic", error)
+      call check_diags_refused("KE:as=vmo", "'vmo' is the name of another diagnostic", error)
+      call check_diags_refused("KE:off KE:as=q", "':off' drops a field altogether; remove the ':off' entry", error)
+      call check_diags_refused("vmo:as=q vmo:off", "':off' drops a field altogether; remove the ':off' entry", error)
+      call check_diags_refused("KE:off:as=q", "takes no 'as='", error)
+      call check_diags_refused("vmo:as=", "'as=' has no name", error)
+      call check_diags_refused("vmo:as=9a", "must be a letter followed by", error)
+      call check_diags_refused("vmo:as=time_vmo", "reserved for the dimensions", error)
+      call check_diags_refused("vmo:as="//repeat("a", 64), "longer than 63", error)
+   end subroutine test_repeat_refusals
+
+   subroutine check_diags_refused(spec, reason, error)
+      !! `apply_diag_selection(spec)` returns an error, pushes `reason` and registers nothing.
+      character(len=*), intent(in) :: spec, reason
+      type(error_type), allocatable, intent(inout) :: error
+      type(hgrid_t) :: grid
+      type(ocean_state_t) :: state
+      integer :: ierr
+      if (allocated(error)) return
+      call setup_state(grid, state)
+      call error_ring_clear()
+      call apply_diag_selection(state, spec, ierr=ierr)
+      call check(error, ierr /= OCEAN_STATUS_OK .and. state%diag%nvars == 0, "must be refused: "//spec)
+      if (.not. allocated(error)) then
+         call check(error, error_ring_count() == 1 .and. index(error_ring_get(0), reason) > 0, &
+                    "reason for '"//spec//"': "//trim(error_ring_get(0)))
+      end if
+      call state%destroy()
+   end subroutine check_diags_refused
 
    subroutine test_spec_override(error)
       !! A canonical-name spec entry overrides its cadence + time-op at

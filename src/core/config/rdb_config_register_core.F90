@@ -1143,8 +1143,9 @@ contains
                           allowed=[character(len=6) :: "pcm", "plm", "ppm", "ppm_h4", "pqm"]))
       ps => cfg%ocean%diag%diags
       call g%add(nml_string("diags", ps, &
-                            "Unified diag list modifying the default set: name[:off][:cadence][:op] "// &
-                            "(e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); cadence <int>s/m/h/d or monthly; "// &
+                            "Unified diag list modifying the default set: name[:off][:cadence][:op][:coord][:as=output_name] "// &
+                            "(e.g. 'vorticity_z:1d  KE:off  vmo:density:mean  vmo:z:mean:as=vmo_z'); "// &
+                            "cadence <int>s/m/h/d or monthly; "// &
                             "default empty = canonical set"))
       call schema%add_group(g)
    end subroutine register_ocean_diag

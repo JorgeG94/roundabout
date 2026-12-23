@@ -22,7 +22,7 @@ module rdb_ocean_diag_fills
    use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
                              DIAG_OP_MAX, DIAG_OP_MIN, DIAG_OP_UNSET, &
-                             diag_spec_t, diag_remap_proc, diag_fill_proc, &
+                             diag_spec_t, diag_spec_output_name, diag_remap_proc, diag_fill_proc, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, &
                              DIAG_VGRID_DENSITY, DIAG_COORD_UNSET, &
@@ -3210,7 +3210,8 @@ contains
        !! each canonical diagnostic consults it: a `:off` entry skips registration entirely, and
        !! `:cadence` / `:op` / `:coord` attributes override the defaults. `default_coord` (the
        !! global `[ocean.diag] vgrid`, default LAYER) sets the output vgrid for layered diagnostics
-       !! absent a per-diag `:coord`. The canonical set also gains `ice_conc` / `ice_thick` when
+       !! absent a per-diag `:coord`. A diagnostic named by several entries (`:as=`) is registered once
+       !! per entry, each with its own fill and buffers. The canonical set also gains `ice_conc` / `ice_thick` when
        !! `[ocean.ice] enable`.
       type(ocean_state_t), intent(inout), target :: state
       real(wp), intent(in), optional :: dt_out
@@ -3570,12 +3571,9 @@ contains
 
    subroutine register_one_canonical(state, specs, default_coord, dtout, name, units, &
                                      fill, n3, def_op, long_name, standard_name)
-      !! Register one canonical diagnostic, applying its `specs` entry:
-      !! skip if `:off`; override cadence / time-op; pick the output vgrid
-      !! (`:coord` override, else `default_coord`, else LAYER) and attach the
-      !! matching conservative remap.  2D diagnostics (`n3 <= 1`) ignore any
-      !! coord request (no vertical to remap).  All canonical diagnostics are
-      !! INTENSIVE (thickness-weighted average on remap).
+      !! Register one canonical diagnostic: once with the defaults when `specs` does not name it, else once
+      !! per entry that names it (never for an `:off` entry), each with that entry's overrides and output
+      !! name. `apply_diag_selection` has already refused repeats that share an output name.
       type(ocean_state_t), intent(inout), target :: state
       type(diag_spec_t), intent(in), optional :: specs(:)
       integer, intent(in) :: default_coord, n3, def_op
@@ -3583,66 +3581,71 @@ contains
       character(len=*), intent(in) :: name, units, long_name
       character(len=*), intent(in), optional :: standard_name
       procedure(diag_fill_proc) :: fill
+      type(diag_spec_t) :: plain
+      logical :: named
+      integer :: i
+
+      named = .false.
+      if (present(specs)) then
+         do i = 1, size(specs)
+            if (trim(specs(i)%name) /= trim(name)) cycle
+            named = .true.
+            if (specs(i)%off) cycle
+            call register_canonical_entry(state, specs(i), default_coord, dtout, units, fill, n3, def_op, &
+                                          long_name, standard_name)
+         end do
+      end if
+      if (named) return
+      plain%name = name
+      call register_canonical_entry(state, plain, default_coord, dtout, units, fill, n3, def_op, &
+                                    long_name, standard_name)
+   end subroutine register_one_canonical
+
+   subroutine register_canonical_entry(state, spec, default_coord, dtout, units, fill, n3, def_op, &
+                                       long_name, standard_name)
+      !! Register one output of a canonical diagnostic, applying `spec`:
+      !! override cadence / time-op; pick the output vgrid
+      !! (`:coord` override, else `default_coord`, else LAYER) and attach the
+      !! matching conservative remap.  2D diagnostics (`n3 <= 1`) ignore any
+      !! coord request (no vertical to remap).  All canonical diagnostics are
+      !! INTENSIVE (thickness-weighted average on remap).
+      type(ocean_state_t), intent(inout), target :: state
+      type(diag_spec_t), intent(in) :: spec
+      integer, intent(in) :: default_coord, n3, def_op
+      real(wp), intent(in) :: dtout
+      character(len=*), intent(in) :: units, long_name
+      character(len=*), intent(in), optional :: standard_name
+      procedure(diag_fill_proc) :: fill
+      character(len=64) :: out_name
       integer :: nx, ny, op, coord
       real(wp) :: dto
-      logical :: skip
       procedure(diag_remap_proc), pointer :: remap
 
+      out_name = diag_spec_output_name(spec)
       op = def_op
       dto = dtout
       coord = default_coord
-      call resolve_canonical_spec(specs, name, op, dto, coord, skip)
-      if (skip) return
+      if (spec%time_op /= DIAG_OP_UNSET) op = spec%time_op
+      if (spec%dt_out > 0.0_wp .or. cadence_is_monthly(spec%dt_out)) dto = spec%dt_out
+      if (spec%coord /= DIAG_COORD_UNSET) coord = spec%coord
       ! 2D fields have no vertical axis to remap onto.
       if (n3 <= 1) coord = DIAG_VGRID_LAYER
       call coord_remap_proc(coord, remap)
       nx = size(state%barotropic%h, 1)
       ny = size(state%barotropic%h, 2)
       if (associated(remap)) then
-         call state%diag%register(name, units=units, fill=fill, n1=nx, n2=ny, n3=n3, &
+         call state%diag%register(trim(out_name), units=units, fill=fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=long_name, standard_name=standard_name, &
                                   time_op=op, dt_out=dto, output_vgrid=coord, &
                                   remap=remap, is_extensive=.false., &
                                   has_missing=(diag_mask_vanished .and. &
                                                coord /= DIAG_VGRID_DENSITY))
       else
-         call state%diag%register(name, units=units, fill=fill, n1=nx, n2=ny, n3=n3, &
+         call state%diag%register(trim(out_name), units=units, fill=fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=long_name, standard_name=standard_name, &
                                   time_op=op, dt_out=dto)
       end if
-   end subroutine register_one_canonical
-
-   pure subroutine resolve_canonical_spec(specs, name, time_op, dt_out, coord, skip)
-      !! Look up canonical diagnostic `name` in the parsed `specs` and apply
-      !! its overrides: `skip=.true.` if the entry is `:off`; otherwise
-      !! `time_op` / `dt_out` / `coord` are overwritten when the entry sets
-      !! them.  No matching entry (or absent `specs`) leaves the caller's
-      !! defaults untouched.
-      type(diag_spec_t), intent(in), optional :: specs(:)
-      character(len=*), intent(in) :: name
-      integer, intent(inout) :: time_op
-      real(wp), intent(inout) :: dt_out
-      integer, intent(inout) :: coord
-      logical, intent(out) :: skip
-      integer :: i
-
-      skip = .false.
-      if (.not. present(specs)) return
-      do i = 1, size(specs)
-         if (trim(specs(i)%name) == trim(name)) then
-            if (specs(i)%off) then
-               skip = .true.
-               return
-            end if
-            if (specs(i)%time_op /= DIAG_OP_UNSET) time_op = specs(i)%time_op
-            if (specs(i)%dt_out > 0.0_wp .or. cadence_is_monthly(specs(i)%dt_out)) then
-               dt_out = specs(i)%dt_out
-            end if
-            if (specs(i)%coord /= DIAG_COORD_UNSET) coord = specs(i)%coord
-            return
-         end if
-      end do
-   end subroutine resolve_canonical_spec
+   end subroutine register_canonical_entry
 
    pure function spec_requested(specs, name) result(yes)
       !! `.true.` when the parsed `diags` list names `name` and does not

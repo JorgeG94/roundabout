@@ -35,7 +35,7 @@ module rdb_ocean_diag
 
    public :: ocean_diag_t, diag_var_t, diag_fill_proc, diag_remap_proc
    public :: diag_emit_proc, ocean_diag_nc_stream_t
-   public :: diag_spec_t, parse_diag_spec
+   public :: diag_spec_t, parse_diag_spec, diag_spec_output_name
    public :: cadence_is_monthly
    public :: diag_reduce_stats, diag_field_stats
       !! Exposed for `test_ocean_diag_reduce`: the emit-path statistics
@@ -158,6 +158,9 @@ module rdb_ocean_diag
       real(wp) :: dt_out = -1.0_wp
          !! `:<n>s/m/h/d` cadence override (s), or `DIAG_DT_MONTHLY` for `:monthly`; -1 = unset
       integer  :: coord = DIAG_COORD_UNSET  !! `:layer/z/zstar/sigma` output-vgrid override
+      character(len=64) :: alias = ""       !! `:as=<name>` output name (case kept); blank => `name`
+      character(len=128) :: entry = ""      !! the entry as written, for messages
+      character(len=128) :: problem = ""    !! why the `as=` attribute is not usable; blank => fine
    end type diag_spec_t
 
    type :: ocean_diag_nc_stream_t
@@ -369,6 +372,9 @@ module rdb_ocean_diag
    end type ocean_diag_t
 
    integer, parameter :: INITIAL_CAPACITY = 16
+   integer, parameter :: MAX_ALIAS_LEN = 63
+      !! Longest `as=` name: `diag_var_t%name` holds 64, and the 64-byte name buffer the Python layer hands
+      !! the C ABI needs room for the terminating null.
 
 contains
 
@@ -378,9 +384,11 @@ contains
       !!   * `off` skips the diagnostic
       !!   * `instant`/`mean`/`max`/`min` override the time operator
       !!   * `<int><unit>` (s/m/h/d) overrides the cadence; `monthly` = every calendar month
+      !!   * `as=<name>` sets the output name, which lets one field appear in several entries
       !! The first colon field is the diagnostic name (case-sensitive); attributes are
       !! case-insensitive. A blank string yields a zero-length array (the bit-identical default).
-      !! An unrecognised attribute fails loud.
+      !! An unrecognised attribute fails loud. A bad `as=` is recorded in `problem`, and repeats are not
+      !! judged here: `apply_diag_selection` refuses both.
       character(len=*), intent(in) :: spec
       type(diag_spec_t), allocatable :: specs(:)
       character(len=len(spec)) :: buf
@@ -441,6 +449,7 @@ contains
       character(len=:), allocatable :: attr
 
       m = len_trim(tok)
+      s%entry = tok(1:m)
       ! First colon field is the name.
       p = index(tok(1:m), ":")
       if (p == 0) then
@@ -454,13 +463,18 @@ contains
       do while (p <= m)
          q = index(tok(p:m), ":")
          if (q == 0) then
-            attr = lower_ascii(tok(p:m))
+            attr = tok(p:m)
             p = m + 1
          else
-            attr = lower_ascii(tok(p:p + q - 2))
+            attr = tok(p:p + q - 2)
             p = p + q
          end if
          if (len_trim(attr) == 0) cycle
+         if (index(lower_ascii(attr), "as=") == 1) then
+            call parse_alias_attr(attr(4:), s)
+            cycle
+         end if
+         attr = lower_ascii(attr)
 
          select case (attr)
          case ("off")
@@ -495,7 +509,7 @@ contains
                call logger%error("unknown diag attribute '"//attr// &
                                  "' in spec token '"//trim(tok)// &
                                  "'; valid: off | instant|mean|max|min|integral | "// &
-                                 "layer|z|zstar|sigma|density | <int>s/m/h/d | monthly")
+                                 "layer|z|zstar|sigma|density | <int>s/m/h/d | monthly | as=<name>")
                error stop "parse_diag_spec: unknown attribute"
             end if
          end select
@@ -508,6 +522,37 @@ contains
       logical :: monthly
       monthly = dt_out <= DIAG_DT_MONTHLY
    end function cadence_is_monthly
+
+   pure subroutine parse_alias_attr(alias, s)
+      !! Store the `as=` output name in `s%alias`, or say in `s%problem` why it cannot be one. Allowed: a
+      !! letter, then letters, digits and underscores (the CF naming rule, legal in every NetCDF format).
+      !! `x`, `y` and the `time_` / `z_` prefixes are the file's own dimension and coordinate names.
+      character(len=*), intent(in) :: alias
+      type(diag_spec_t), intent(inout) :: s
+      character(len=*), parameter :: LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+      if (len_trim(s%alias) > 0) then
+         s%problem = "it has more than one 'as='"
+      else if (len(alias) == 0) then
+         s%problem = "'as=' has no name"
+      else if (len(alias) > MAX_ALIAS_LEN) then
+         s%problem = "the 'as=' name is longer than 63 characters"
+      else if (verify(alias(1:1), LETTERS) /= 0 .or. verify(alias, LETTERS//"0123456789_") /= 0) then
+         s%problem = "the 'as=' name must be a letter followed by letters, digits or underscores"
+      else if (alias == "x" .or. alias == "y" .or. index(alias, "time_") == 1 .or. index(alias, "z_") == 1) then
+         s%problem = "'x', 'y', 'time_...' and 'z_...' are reserved for the dimensions of the output file"
+      else
+         s%alias = alias
+      end if
+   end subroutine parse_alias_attr
+
+   pure function diag_spec_output_name(s) result(name)
+      !! Name the entry's diagnostic is registered and written under: its `as=` name, else the field name.
+      type(diag_spec_t), intent(in) :: s
+      character(len=64) :: name
+      name = s%name
+      if (len_trim(s%alias) > 0) name = s%alias
+   end function diag_spec_output_name
 
    pure subroutine parse_cadence_attr(s, secs, ok)
       !! Parse a cadence attribute `<int><unit>` (unit s/m/h/d) to seconds.
@@ -805,8 +850,8 @@ contains
    end subroutine ocean_diag_register
 
    subroutine ocean_diag_disable(this, name)
-      !! Turn OFF the registered diagnostic `name` so the dispatcher skips
-      !! it entirely (no fill, no fold, no emit).  Fail-loud if `name`
+      !! Turn OFF the registered diagnostic with output name `name` (its
+      !! `as=` name if it has one) so the dispatcher skips it entirely (no fill, no fold, no emit).  Fail-loud if `name`
       !! matches no registered var — a typo must not silently leave a
       !! diagnostic running.  Lists the registered names on abort.
       class(ocean_diag_t), intent(inout) :: this

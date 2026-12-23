@@ -8,16 +8,17 @@ module rdb_ocean_diag_derived
    use pic_logger, only: global_logger
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
    use rdb_eos, only: TS_CONS_ABS
-   use rdb_error_ring, only: error_ring_push
+   use rdb_error_ring, only: error_ring_push, fail
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_INTEGRAL, DIAG_OP_UNSET, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
-                             DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, &
+                             DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, diag_spec_output_name, &
                              DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    use rdb_ocean_surface_flux_diag, only: surface_flux_diag_request, SFD_NAPPLIED, SFD_FRAZIL, &
                                           SFD_HEAT, SFD_HEAT_RESTORE, SFD_SALT, SFD_SALT_RESTORE, &
                                           SFD_SW, SFD_LW, SFD_LATENT, SFD_SENSIBLE, SFD_FUSION_SNOW, &
@@ -515,18 +516,20 @@ contains
       end do
    end function derived_catalog_requires
 
-   subroutine register_derived(state, name, time_op, dt_out, coord)
+   subroutine register_derived(state, name, time_op, dt_out, coord, out_name)
        !! Register ONE derived diagnostic by catalog `name` (used by `apply_diag_selection`): look
        !! it up and forward to `state%diag%register(...)` with the catalog metadata + correct
        !! buffer shape. Error-stops on an unknown name. `coord` (a `DIAG_VGRID_*`) sets the output
        !! vgrid for a LAYERED diag + attaches the conservative remap (2D entries ignore it);
-       !! default LAYER. Remaps INTENSIVE.
+       !! default LAYER. Remaps INTENSIVE. `out_name` is the name it is registered under (default `name`).
       type(ocean_state_t), intent(inout), target :: state
       character(len=*), intent(in) :: name
       integer, intent(in), optional :: time_op
       real(wp), intent(in), optional :: dt_out
       integer, intent(in), optional :: coord
+      character(len=*), intent(in), optional :: out_name
       integer :: i, idx, nx, ny, nz, n3, ocoord
+      character(len=64) :: reg_name
       type(derived_entry_t) :: entry
       procedure(diag_remap_proc), pointer :: remap
 
@@ -606,6 +609,9 @@ contains
          continue
       end select
 
+      reg_name = entry%name
+      if (present(out_name)) reg_name = out_name
+
       nx = size(state%barotropic%h, 1)
       ny = size(state%barotropic%h, 2)
       nz = state%multilayer%nz_ml
@@ -621,7 +627,7 @@ contains
       call coord_remap_proc(ocoord, remap)
 
       if (associated(remap)) then
-         call state%diag%register(name=trim(entry%name), units=trim(entry%units), &
+         call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &
                                   standard_name=trim(entry%standard_name), &
@@ -641,7 +647,7 @@ contains
          ! `masks_land` entry (`vorticity_z`, `fill_vorticity_z_impl`) writes `DIAG_MISSING_VALUE`
          ! at every land T-cell regardless of `mask_vanished_layers`, so it advertises
          ! unconditionally too.
-         call state%diag%register(name=trim(entry%name), units=trim(entry%units), &
+         call state%diag%register(name=trim(reg_name), units=trim(entry%units), &
                                   fill=entry%fill, n1=nx, n2=ny, n3=n3, &
                                   long_name=trim(entry%long_name), &
                                   standard_name=trim(entry%standard_name), &
@@ -701,21 +707,86 @@ contains
       error stop "register_derived: derived diagnostic requires a knob that is off"
    end subroutine derived_requires_fail
 
-   subroutine apply_diag_selection(state, spec, dt_out, default_coord)
+   subroutine check_diag_specs(specs, ierr)
+      !! Refuse `diags` entries that cannot each have their own output, logging and pushing one reason per
+      !! bad entry (`diag_spec_conflict`). `ierr` absent: `error stop`.
+      type(diag_spec_t), intent(in) :: specs(:)
+      integer, intent(out), optional :: ierr
+      character(len=:), allocatable :: reason
+      integer :: i, istat
+
+      istat = OCEAN_STATUS_OK
+      do i = 1, size(specs)
+         reason = diag_spec_conflict(specs, i)
+         if (len(reason) == 0) cycle
+         call fail("[ocean.diag] diags entry '"//trim(specs(i)%entry)//"' is refused: "//reason, &
+                   istat, OCEAN_STATUS_ERR_SETUP)
+      end do
+      if (present(ierr)) then
+         ierr = istat
+      else if (istat /= OCEAN_STATUS_OK) then
+         error stop "apply_diag_selection: refused [ocean.diag] diags entry"
+      end if
+   end subroutine check_diag_specs
+
+   function diag_spec_conflict(specs, i) result(reason)
+      !! Why entry `i` cannot be written beside the entries before it, with the fix; zero length when it can.
+      !! `:off` drops the whole field, so it stands alone. A repeat needs `as=`. An output name is used once,
+      !! and is never the name of another field: that would put the wrong quantity under a known name, and
+      !! would clash with that field's own output whenever it is on.
+      type(diag_spec_t), intent(in) :: specs(:)
+      integer, intent(in) :: i
+      character(len=:), allocatable :: reason
+      character(len=:), allocatable :: field, out
+      integer :: j
+
+      reason = ""
+      field = trim(specs(i)%name)
+      out = trim(diag_spec_output_name(specs(i)))
+      if (len_trim(specs(i)%problem) > 0) then
+         reason = trim(specs(i)%problem)
+      else if (specs(i)%off .and. len_trim(specs(i)%alias) > 0) then
+         reason = "':off' drops the field '"//field//"' altogether and takes no 'as='; keep one of the two"
+      else if (out /= field .and. (is_canonical_diag_name(out) .or. derived_catalog_requires(out) >= 0)) then
+         reason = "'"//out//"' is the name of another diagnostic; choose another 'as=' name"
+      end if
+      if (len(reason) > 0) return
+
+      do j = 1, i - 1
+         if (trim(specs(j)%name) == field) then
+            if (specs(i)%off .or. specs(j)%off) then
+               reason = "'"//trim(specs(j)%entry)//"' names the same field, and ':off' drops a field "// &
+                        "altogether; remove the ':off' entry (a named field writes only its entries) or the other one"
+            else if (len_trim(specs(i)%alias) == 0) then
+               reason = "'"//trim(specs(j)%entry)//"' already names this field, and a repeat needs its own "// &
+                        "output name; add one, e.g. '"//trim(specs(i)%entry)//":as="//field//"_2'"
+            end if
+         end if
+         if (len(reason) == 0 .and. .not. (specs(i)%off .or. specs(j)%off) .and. &
+             trim(diag_spec_output_name(specs(j))) == out) then
+            reason = "'"//trim(specs(j)%entry)//"' already writes the output name '"//out// &
+                     "'; choose another 'as=' name"
+         end if
+         if (len(reason) > 0) return
+      end do
+   end function diag_spec_conflict
+
+   subroutine apply_diag_selection(state, spec, dt_out, default_coord, ierr)
        !! Configure the ocean diagnostic set from the unified `[ocean.diag] diags` selection string.
        !! Parses `spec` once, registers the canonical defaults (with per-diagnostic `:off` /
        !! `:cadence` / `:op` / `:coord` overrides), then registers spec-named derived diagnostics.
-       !!
        !! `default_coord` (`DIAG_VGRID_*`, default LAYER) is the global output vgrid for layered
        !! diagnostics without a per-diag `:coord`. A spec name that is neither canonical nor derived
        !! fails loud via `register_derived`; `:off` on an unregistered non-canonical name is a
        !! no-op.
-       !!
+       !! Each entry is an output of its own (`:as=` names a repeat). Entries `check_diag_specs` refuses
+       !! register nothing: `ierr` is set, or `error stop` without it.
        !! Must run AFTER the output-level setters so non-layer diagnostics size their remap targets.
       type(ocean_state_t), intent(inout), target :: state
       character(len=*), intent(in) :: spec
       real(wp), intent(in), optional :: dt_out
       integer, intent(in), optional :: default_coord
+      integer, intent(out), optional :: ierr
       type(diag_spec_t), allocatable :: specs(:)
       integer :: i, op, dcoord, coord
       real(wp) :: dtout, dto
@@ -726,6 +797,10 @@ contains
       if (present(default_coord)) dcoord = default_coord
 
       specs = parse_diag_spec(spec)
+      call check_diag_specs(specs, ierr)
+      if (present(ierr)) then
+         if (ierr /= OCEAN_STATUS_OK) return
+      end if
 
       ! Canonical set, with the spec's per-diagnostic skips / overrides.
       call register_default_diags(state, dt_out=dtout, specs=specs, default_coord=dcoord)
@@ -735,7 +810,7 @@ contains
       do i = 1, size(specs)
          if (specs(i)%off) cycle
          if (is_canonical_diag_name(trim(specs(i)%name))) then
-            if (.not. state%diag%is_registered(trim(specs(i)%name))) then
+            if (.not. state%diag%is_registered(trim(diag_spec_output_name(specs(i))))) then
                call global_logger%warning( &
                   "[ocean.diag] diags requested '"//trim(specs(i)%name)// &
                   "', which is a canonical diagnostic but is NOT registered — it will "// &
@@ -751,7 +826,8 @@ contains
          end if
          coord = dcoord
          if (specs(i)%coord /= DIAG_COORD_UNSET) coord = specs(i)%coord
-         call register_derived(state, trim(specs(i)%name), time_op=op, dt_out=dto, coord=coord)
+         call register_derived(state, trim(specs(i)%name), time_op=op, dt_out=dto, coord=coord, &
+                               out_name=trim(diag_spec_output_name(specs(i))))
       end do
    end subroutine apply_diag_selection
 

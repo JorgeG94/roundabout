@@ -238,7 +238,8 @@ contains
    pure subroutine wl_name_scan(spec, names, want)
       !! Which of `names` the `[ocean.diag] diags` string `spec` requests: `want(i)` is true when the FIRST entry
       !! that names `names(i)` (exact case) has no `:`-separated attribute reading `off` (case-insensitive); a later
-      !! entry for the same name is ignored, as the registry's `resolve_canonical_spec` does. Entries are separated
+      !! entry for the same name does not matter: the registry refuses `:off` beside another entry of its field, so a
+      !! repeat (`:as=`) is on when the first entry is. Entries are separated
       !! by commas and/or blanks; other attributes are ignored here (their syntax is checked by the diagnostic
       !! manager's own parser, `parse_diag_spec`).
       character(len=*), intent(in) :: spec

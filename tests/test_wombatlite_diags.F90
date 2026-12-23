@@ -203,7 +203,7 @@ contains
       call check(error, count(want) == 4, "nothing else is requested")
       if (allocated(error)) return
       ! The scan answers what the registry registers: the first entry naming a diagnostic decides
-      ! (`resolve_canonical_spec` stops there), on the manager's own parse of the same strings.
+      ! (`apply_diag_selection` refuses `:off` beside another entry of its field), on the manager's own parse of the same strings.
       call check_scan_matches_registry("npp3d:off npp3d", error)
       if (allocated(error)) return
       call check_scan_matches_registry("npp3d npp3d:off", error)
