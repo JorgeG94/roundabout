@@ -1,0 +1,727 @@
+# Ten-year climatology run of om3_1deg_75L.toml, with the output an evaluation needs.
+#
+# The model settings are those of om3_1deg_75L.toml (read its notes below); only
+# [time], [output] and [ocean.diag] differ:
+#
+#   [time]    1958-01-01 to 1968-01-01: 3652 days, with the leap days of 1960 and 1964.
+#   [output]  one checkpoint after 1826 days, on 1 January 1963.  Averaging windows are
+#             not in a checkpoint, so a checkpoint inside a month cuts that month's mean.
+#             To resume: restart_file = "./output/restart_rank_000000.nc" (one rank) or
+#             "./output" (many); the output goes to new files named after the step.
+#   [ocean.diag]
+#     calendar-month means of
+#       - potential temperature, practical salinity (as WOA13), u, v, KE, ideal age
+#       - transports on model layers: umo, vmo, and the Gent-McWilliams part uhGM, vhGM.
+#         The overturning is vmo + vhGM; MOM6's vmo already holds both.
+#       - the same two on sigma_2 classes: vmo_rho, vhGM_rho
+#       - SST, SSS, mixed-layer depth (mean and largest), wind stress
+#       - net surface heat flux and its parts, salt flux and its restoring part,
+#         net fresh water
+#       - sea ice: the default CICE set, and the drift
+#     daily means of SSH, SST and ice concentration.
+#
+# The forcing repeats every 365 days and the model calendar has leap years, so the
+# forcing date is 1 day ahead of the model date from March 1960, 2 from March 1964.
+# ACCESS-OM3's own repeat-year runs may use another forcing year than the one set in
+# [ocean.atm_forcing]: use the same year in both before comparing them.
+#
+# STATUS: the output list was run on a small case on a CPU.  This input has NOT been
+# run: time a few days first, the layered means are sampled every step.
+#
+# ---- notes of om3_1deg_75L.toml ----
+#
+# Global 1-degree tripolar ocean + CICE-port sea ice, ACCESS-OM3-type settings,
+# 75 vertical levels, OM3's own Coriolis / mixing / time-step settings.
+#
+# This is om3_1deg.toml (50 levels, dt = 1800 s) with the vertical grid and the
+# physics set to ACCESS-OM3's: dt = 3600 s, DT_THERM = 7200 s, Coriolis, vertical
+# and lateral mixing as in OM3's MOM_input (access-om3-configs, MC_100km_jra_ryf).
+# Every knob a multi-year run needs in order to survive is written out
+# explicitly, also where the value is the code default, so a later default
+# change cannot remove a fix silently.  The knobs marked SURVIVAL below each
+# remove one measured abort; the table lists the failure, where it hit and the
+# commit of the fix (all measured on the 50-level, dt = 1800 s input).
+#
+#   knob                                  failure removed                where / when                     commit
+#   ------------------------------------  -----------------------------  -------------------------------  ---------
+#   [ocean.thermo] sw_bed_absorb_minthick bed shortwave heats sub-metre   day 104; ice ICE_ERR_DYN_VEL at  6d6b2ce27
+#     = 1.0                               z* bed slivers to 811 degC      the fold cell (37,320)
+#   [vcoord] zfixed_closed_faces = true   open z* staircase: 15 m sea-    day 544 (year 2); Amundsen       574647ba6
+#                                         surface head, 2-4 m/s jets,     shelf (192,15), ICE_ERR_DYN_VEL
+#                                         ice above its 10 m/s guard
+#   [ocean.ice] bound_salinity = true,    surface salinity below 0 under  day 685 (year 2); Kara Sea       574647ba6
+#     min_salinity = 0.01                 ice growth; freezing point > 0  river mouth (37,290),
+#                                                                         ICE_ERR_TBOT
+#   [ocean.ice_thermo] ice_ref_salinity   not an abort: the OM3 value;    --                               e0afb4d67
+#     = 5.0                               it sets how much salt the
+#                                         growth above asks for
+#   [ocean.psurf] rigid_ice = true,       grid-scale ice-load / sea-      year 4, all four 5-year runs;    be88f45c0
+#     rigid_ice_mass = 100.0              surface breathing mode, ice     Arctic and NE Greenland shelf,
+#     ([ocean.bt] bt_halo = 0 with it)    at 2-7 m/s                      TRANSPORT_NEG_AREA
+#   [ocean.psurf] ice_load_min_column     ice load presses a shoal        year 4, after the abort above    be88f45c0
+#     = 2.0                               column empty (11.2 m column,    was removed; fresh-water mass
+#                                         10.25 m of load, 6 mm left)     step
+#   [ocean.pgf] maxvel = 6.0              velocity truncation (OM3        guard, no abort attributed       --
+#                                         MAXVEL); bounds a runaway
+#                                         face instead of a blow-up
+#
+# Kept OFF on purpose: [ocean.pgf] mass_weight (OM3 sets
+# MASS_WEIGHT_IN_PRESSURE_GRADIENT).  On this case it did not remove the
+# day-544 abort and raised En by 60-70 % and doubled MaxCFL from day 1
+# (measured with 574647ba6); closed faces are the fix used here.
+#
+# The salinity floor is not conserving: the salt it adds is not booked in the
+# console salt budget (relative error 4.6e-10 at day 760, one river-mouth cell).
+#
+#
+# STATUS (2026-12-20): --validate-only accepted; 60 days from the cold start at
+# dt = 3600 s on one V100 with ALL the OM3 switches above: finite, En 5.23E-04 m2/s2,
+# MaxCFL 0.073, 12.5 s per simulated day (no bisection needed).  Run with
+# SYNTHETIC tideamp / roughness / chlorophyll / SSS files; not rerun with the
+# real input files listed below (the 125-level input was).  NOT multi-year
+# verified.
+#
+# VERTICAL GRID: OM3's grid is INPUT/ocean_vgrid.nc (75 levels, interfaces =
+# zeta), which was not available when this file was written.  The grid below
+# is a 75-level tanh STAND-IN with the same tanh parameters as the 50- and
+# 125-level inputs.  To use OM3's exact grid, on a machine that has the file:
+#
+#     python3 tools/vgrid_to_dz.py ocean_vgrid.nc
+#
+# which prints a `z_fixed_dz = [...]` list; paste it into [vcoord] and set
+# `z_fixed_profile = "list"` (delete the z_fixed_dz_top / _tanh_ lines).
+#
+# OM3 PHYSICS SWITCHED ON (every one has a knob; the OM3 parameter is named at
+# the knob): ROQUET_RHO + USE_CONTEMP_ABSSAL (cons_abs) + TFREEZE_FORM =
+# TEOS_POLY + C_P = 3992; WOA IC converted theta/SP -> CT/SA on read
+# ([ocean.zinit] input_convention = "pot_prac"); VAR_PEN_SW (Manizza 2005,
+# 3 bands, INPUT/seawifs_1998-2006_smoothed_2X.nc); RESTORE_SALINITY (FLUXCONST
+# = 0.11, MAX_DELTA_SRESTORE = 0.5, net-zero by scaling, INPUT/salt_sfc_restore.nc,
+# variable salt, WOA13 practical); FRAZIL + PRESSURE_DEPENDENT_FRAZIL + RECLAIM_FRAZIL;
+# REMAPPING_SCHEME = PPM_H4; TRACER_ADVECTION_SCHEME = PPM:H3;
+# USE_IDEAL_AGE_TRACER; ice_in kcatbound = 0, ustar_min = 5e-4, highfreq,
+# albicev/albicei/albsnowv/albsnowi = 0.86/0.44/0.98/0.70, ahmax = 0.1,
+# sw_redist, emissivity = 0.95, advection = remap.  The ice keeps
+# tfrz_option = "linear_salt" as in OM3's ice_in; the config converts at the
+# ice boundary and accepts it with the TEOS ocean freezing point.
+#
+# STILL OFF: MASS_WEIGHT_IN_PRESSURE_GRADIENT (above).
+# INPUT FILES (MOM6 OM_1deg set, already on this 360x320 grid, except the SSS
+# target): tidal_amplitude.nc (tideamp), topog.nc (h2), the SeaWiFS 1998-2006
+# monthly chlorophyll climatology (chl_a), and salt_sfc_restore.nc built from
+# the WOA13 monthly surface salinity by tools/woa_sss_to_model.py:
+#   python3 tools/woa_sss_to_model.py INPUT/ocean_hgrid.nc \
+#       woa13_decav_s_monthly_fulldepth_01.nc INPUT/salt_sfc_restore.nc
+# These are OM4/OM_1deg-class data, not OM3's own files, which are on OM3's
+# grid.
+#
+# NOT IMPLEMENTED: BOUND_BT_CORRECTION
+# NOT IMPLEMENTED: BT_PROJECT_VELOCITY
+# NOT IMPLEMENTED: CFL_TRUNCATE_RAMP_TIME
+# NOT IMPLEMENTED: USE_RESTRICTIVE_TOLERANCE_CHECK
+# NOT IMPLEMENTED: USE_JACKSON_PARAM (JHL08 is the only kappa-shear form)
+# NOT IMPLEMENTED: BLD_DECAYING_TFILTER
+# NOT IMPLEMENTED: BODNER_HMIN_BUG
+# NOT IMPLEMENTED: EPBL_MLD_ITER_BUG
+# NOT IMPLEMENTED: VERTEX_SHEAR_VISCOSITY_BUG
+# NOT IMPLEMENTED: BBL_MIXING_AS_MAX (the BBL mixing here is always additive)
+# NOT IMPLEMENTED: USE_STORED_SLOPES
+# NOT IMPLEMENTED: CHANNEL_DRAG (the knob needs a side-drag coefficient, OM3 gives none)
+# NOT IMPLEMENTED: ETA_TOLERANCE / VELOCITY_TOLERANCE
+# NOT IMPLEMENTED (no knob): REMAPPING_USE_OM4_SUBCELLS = False,
+#   LATENT_HEAT_FUSION = 3.337e5 / LATENT_HEAT_VAPORIZATION = 2.501e6 (fixed
+#   constants), MAX_P_SURF = 0, ENTHALPY_FROM_COUPLER, SRUNOFF_LATENT_HEAT /
+#   SRUNOFF_DEPTH_MAX, CHECK_BAD_SURFACE_VALS / BAD_VAL_*, MAXTRUNC,
+#   ice_in dsdt_slow_mode, ponds_nml, ssh_stress = "coupled", kalg / r_snw
+#
+[sim]
+sim_type = "ocean"
+
+[grid]
+nx     = 360
+ny     = 320
+nghost = 3
+
+[ocean.grid]
+grid_config     = "supergrid"
+supergrid_file  = "INPUT/ocean_hgrid.nc"
+coriolis_scheme = "planetary"
+rad_earth       = 6.371e6
+
+[time]
+start_date   = "1958-01-01"
+t_end        = 3652.0
+time_unit    = "day"
+# OM3 DT = 3600 and DT_THERM = 7200 (the latter is [ocean.vmix]
+# dt_therm_ratio = 2).
+dt_fixed     = 3600.0
+cfl_interval = 1
+
+[physics]
+wind_stress_x = 0.0
+wind_stress_y = 0.0
+
+[ocean.forcing]
+freshwater        = "mass"
+# Largest fraction of a live layer one evaporative withdrawal may take
+# (OM3 EVAP_CFL_LIMIT; the code default, written out).
+fw_evap_cfl_limit = 0.8
+# Required by `[ocean.atm_forcing] enable` (PLAN_C2c.md S3) --
+# this run's surface fluxes are the bulk-flux components, not the
+# legacy scalar wind/heat knobs.
+enable_components = true
+
+[ocean.dataovr]
+# Runoff on the model grid (kg m-2 s-1), wet cells only; monthly records
+# repeated every 365 days.
+enable        = true
+time_mode     = "cyclic"
+cycle_period  = 3.1536e7
+lrunoff_file  = "INPUT/runoff_liquid_om1deg.nc"
+lrunoff_var   = "runoff"
+frunoff_file  = "INPUT/runoff_frozen_om1deg.nc"
+frunoff_var   = "runoff"
+
+[ocean.psurf]
+enable              = true
+ice_load            = true
+ice_load_balance_ic = true
+# SURVIVAL (be88f45c0).  Rigid sea ice (MOM6 USE_RIGID_SEA_ICE +
+# DYNAMIC_SURFACE_PRESSURE, SEA_ICE_RIGID_MASS = 100): under the ice load
+# the barotropic substeps resist vertical surface motion.  Without it, ice
+# 5-20 m thick grows a grid-scale load / sea-surface oscillation (the ice
+# transport moves the load once per 1800 s step, slower than the ~1300 s
+# grid-scale barotropic gravity wave) that ended every 5-year run in
+# year 4 on TRANSPORT_NEG_AREA (Arctic, NE Greenland shelf).  The four
+# values after the mass are the code defaults (MOM6 KV_SEA_ICE,
+# DENSITY_SEA_ICE, ICE_LENGTH_DYN_PSURF, CONST_DYN_PSURF), written out.
+rigid_ice           = true
+rigid_ice_mass      = 100.0
+rigid_ice_kv        = 1.0e9
+rigid_ice_density   = 900.0
+rigid_ice_length    = 1.0e4
+rigid_ice_const     = 0.9
+# SURVIVAL (be88f45c0).  Grounded ice: ridged ice thicker than a shoal is deep would press the
+# column empty (a 11.2 m column under 10.25 m of water-equivalent load
+# stopped the fresh-water mass step); the weight beyond what a 2 m water
+# column floats is carried by the seabed.
+ice_load_min_column = 2.0
+
+[ocean.atm_forcing]
+# JRA55-do-style prescribed atmospheric state -> bulk-flux ocean/ice
+# surface forcing (OM3 forcing wave-3). RYF 1990-05-01 (the OMIP/
+# JRA55-do spin-up convention): the reader wraps the single 1990-05-
+# 01 .. 1991-04-30 year forever, independent of `[time]
+# start_date` above (which only sets the model's own calendar/
+# coszen epoch).
+enable          = true
+time_mode       = "repeat_year"
+ryf_start_date  = "1958-01-01"
+ryf_period_days = 365.0
+filelist_tas    = "INPUT/filelists/tas.txt"
+filelist_huss   = "INPUT/filelists/huss.txt"
+filelist_uas    = "INPUT/filelists/uas.txt"
+filelist_vas    = "INPUT/filelists/vas.txt"
+filelist_psl    = "INPUT/filelists/psl.txt"
+filelist_rlds   = "INPUT/filelists/rlds.txt"
+filelist_rsds   = "INPUT/filelists/rsds.txt"
+filelist_prra   = "INPUT/filelists/prra.txt"
+filelist_prsn   = "INPUT/filelists/prsn.txt"
+states_regrid   = "bilinear"
+fluxes_regrid   = "conservative"
+sw_interp       = "coszen"
+wind_relative   = true
+ocean_albedo    = 0.066
+
+[ocean.bulk_flux]
+# Large & Yeager (2004/2009) Monin-Obukhov bulk-flux kernel. JRA55-do
+# measures BOTH wind and air temperature/humidity at 10 m (unlike the
+# CORE/OMIP convention of 2 m for the latter pair) -- set z_ta = 10
+# to match (PLAN_C2c.md S3 "z_ta=2 ... JRA: both 10 m => ship
+# inputs set z_ta=10").
+enable      = true
+n_iter      = 5
+z_wind      = 10.0
+z_ta        = 10.0
+# LY09's net-longwave formula uses emissivity = 1 (see the C3 flag in
+# PLAN_C2c.md S3); this run keeps the seawater default (0.97, Konda
+# et al. 1994) explicit so the choice is visible, and the first real
+# run compares the resulting q_lw against OM3's own rlds - sigma*SST^4
+# to decide between them (PLAN_C2c.md S7 risk 3).
+emissivity  = 0.97
+
+[nonhydrostatic]
+nz_layers = 75
+
+[vcoord]
+# MOM6 z* (PLAN_C2c.md S6), not the global_1deg_ice.toml base's
+# z_fixed -- the nominal-depth table (`z_fixed_profile`) is shared by
+# both families (CLAUDE.md "Vertical Coordinates" S VCOORD_ZSTAR).
+vcoord_type            = "zstar"
+# Thickness of the inert bed fillers (the code default, written out; must
+# stay <= H_VANISHED = 1.5e-4 m).
+zstar_h_min            = 1.0e-4
+# 75-level tanh STAND-IN for OM3's ocean_vgrid.nc (see the file header for the
+# command that replaces it with OM3's exact grid).
+z_fixed_profile        = "tanh"
+z_fixed_dz_top         = 2.0
+z_fixed_tanh_center    = 0.5
+z_fixed_tanh_width     = 0.25
+# SURVIVAL (574647ba6).  Partial-step face closure (Adcroft, Hill & Marshall 1997): the faces
+# below the shallower bed of a step are closed.  Left open, deep water
+# entered a 9.5 m shoal cell beside 457-931 m columns on the Antarctic
+# shelf through the faces below its bed, built a 15 m sea-surface head
+# across the cliff over ~200 days and drove the sea ice past its 10 m/s
+# velocity guard on day 544.
+zfixed_closed_faces    = true
+# OM3 REMAPPING_SCHEME = PPM_H4 (the h4 edge-value PPM; the code default is "ppm").
+remap_method           = "ppm_h4"
+
+[ocean.topo]
+topo_config    = "file"
+max_depth      = 6500.0
+wind_config    = "constant"
+taux_magnitude = 0.0
+
+[output]
+bathymetry_file = "INPUT/bathy_om1deg.nc"
+output_dir      = "./output"
+output_to_file  = false
+restart_interval = 157766400.0   # s: 1826 days
+
+[ocean.bc]
+west  = "periodic"
+east  = "periodic"
+south = "wall"
+north = "tripolar_fold"
+
+[ocean.zinit]
+enable = true
+source = "file"
+file   = "INPUT/ic_woa13_jan.nc"
+# The file holds WOA potential temperature / practical salinity.  Under
+# ts_convention = "cons_abs" the model CONVERTS it on read (SP -> SA, then
+# theta -> CT; docs/CAPABILITIES_AND_LIMITATIONS.md, TEOS-10 conversions), so
+# this is the knob that makes the OM3 EOS consistent with a WOA IC.  "cons_abs"
+# here would take the file as already CT/SA.
+input_convention = "pot_prac"
+
+[ocean.pgf]
+form        = "fv_mom6"
+# Velocity truncation (OM3 MAXVEL): a guard, not the fix of a named abort.
+maxvel      = 6.0
+# Kept off on purpose (OM3 sets MASS_WEIGHT_IN_PRESSURE_GRADIENT): on this
+# case it did not remove the day-544 abort and raised En by 60-70 % and
+# doubled MaxCFL from day 1.  The closed faces of [vcoord] are the fix.
+mass_weight = false
+
+[ocean.coriolis]
+# OM3 CORIOLIS_SCHEME = SADOURNY75_ENSTRO: the Sadourny (1975) enstrophy-
+# conserving PV flux (the code default form), centred corner->face PV
+# interpolation.  OM3 BOUND_CORIOLIS = True.
+form                = "sadourny"
+pv_adv_scheme       = "centered"
+bound_coriolis      = true
+
+[ocean.hvisc]
+# OM3 lateral viscosity: LAPLACIAN with the background floors only (no dynamic
+# Laplacian Smagorinsky/Leith) plus a flow-aware BIHARMONIC.
+#   KH_VEL_SCALE = 0.01      kh_vel_scale
+#   KH_SIN_LAT = 2000        kh_sin_lat  (KH_PWR_OF_SINE = 4, the default)
+#   AH_VEL_SCALE = 0.01      ah_vel_scale
+#   SMAGORINSKY_AH = True    smag_ah
+#   SMAG_BI_CONST = 0.06     smag_bi_const
+#   BOUND_CORIOLIS_BIHARM    bound_coriolis_biharm (MOM6 default True with
+#                            SMAGORINSKY_AH; BOUND_CORIOLIS_VEL = 6 m/s)
+#   RESOLN_SCALED_KH = True  resoln_scaled_visc (needs [ocean.varmix])
+#   KH_RES_FN_POWER = 100    [ocean.varmix] kh_res_fn_power
+nu_h                  = 0.0
+lateral_closure       = "none"
+kh_vel_scale          = 0.01
+kh_sin_lat            = 2000.0
+kh_pwr_of_sine        = 4.0
+ah_vel_scale          = 0.01
+smag_ah               = true
+smag_bi_const         = 0.06
+bound_coriolis_biharm = true
+bound_coriolis_vel    = 6.0
+resoln_scaled_visc    = true
+bound_kh              = true
+[ocean.bdrag]
+# OM3 BOTTOMDRAGLAW (quadratic, CDRAG = 3e-3 default), HBBL = 10,
+# DRAG_BG_VEL = 0.1, BBL_THICK_MIN = 0.1.
+form          = "quadratic"
+cd            = 3.0e-3
+hbbl          = 10.0
+bg_vel        = 0.1
+bbl_thick_min = 0.1
+
+[ocean.bt]
+split_scheme   = "pred_corr"
+# OM3 DTBT = -0.9 (0.9 of the largest stable barotropic step, MOM6 sense) with
+# DTBT_RESET_PERIOD = 0 (re-derived every step).  This REPLACES auto_n_inner
+# (the two are refused together).  Composes with rigid_ice and bt_halo = 0.
+dtbt              = -0.9
+dtbt_reset_period = 0.0
+# OM3 BEBT = 0.2 (the code default is 0.1).
+bebt           = 0.2
+# visc_rem_chain with [ocean.vdiff] hvel_mom6 + bbl_glue (code default,
+# written out): the bottom drag lives in the vertical viscosity, which keeps
+# grounded slivers and the near-bed layers at a step from running away.
+visc_rem_chain = true
+# SURVIVAL (be88f45c0).  Required by [ocean.psurf] rigid_ice: the wide-halo
+# barotropic march-in carries no copy of the rigidity, so rigid_ice with
+# bt_halo > 0 is refused.  0 is also what the automatic choice resolves to
+# with it (and with dtbt_reset_period >= 0).
+bt_halo        = 0
+
+[ocean.vdiff]
+# Code defaults, written out (see [ocean.bt] visc_rem_chain).
+hvel_mom6 = true
+bbl_glue  = true
+
+[ocean.continuity]
+# Code default, written out: continuous donor-flip flux in the barotropic
+# transport renormalisation.
+renorm_consistent_flux = true
+
+[ocean.restore]
+# OM3 RESTORE_SALINITY = True: surface salinity restored to a monthly
+# climatology as a salt FLUX (SRESTORE_AS_SFLUX = True).
+#   FLUXCONST = 0.11 m/day               piston_s
+#   SALT_RESTORE_FILE                    sss_file (model grid, monthly, cyclic)
+#   SALT_RESTORE_VARIABLE = asalt        sss_var  (OM3's file is ABSOLUTE
+#                                        salinity; the WOA13 target here is
+#                                        PRACTICAL, converted to SA on read:
+#                                        sss_convention = "practical")
+#   MAX_DELTA_SRESTORE = 0.5             max_delta_sss
+#   ADJUST_NET_SRESTORE_BY_SCALING       sss_adjust_net_zero + sss_adjust_by_scaling
+# OM3 restores no SST.
+enable_restore_salt   = true
+piston_s              = 0.11
+sss_file              = "INPUT/salt_sfc_restore.nc"
+sss_var               = "salt"
+sss_as_sflux          = true
+sss_convention        = "practical"
+sss_time_cyclic       = true
+sss_cycle_period      = 3.1536e7
+max_delta_sss         = 0.5
+sss_adjust_net_zero   = true
+sss_adjust_by_scaling = true
+
+[ocean.eos]
+# OM3 EQN_OF_STATE = ROQUET_RHO with USE_CONTEMP_ABSSAL = True: the prognostic
+# T / S are TEOS-10 Conservative Temperature / Absolute Salinity.
+# OM3 TFREEZE_FORM = TEOS_POLY: the TEOS-10 polynomial ocean freezing point
+# CT_f(SA, p) (needs cons_abs); tfreeze_sat_frac = 0 is no dissolved air (OM3).
+# OM3 C_P = 3992 (the code default under both conventions, written out).
+# The sea ice stays theta / SP (tfrz_option = "linear_salt" below, as in OM3's
+# ice_in): the config converts once at the ice boundary and does not refuse the
+# pair.  The initial condition is converted theta/SP -> CT/SA on read, see
+# [ocean.zinit] input_convention.
+eos              = "roquet_rho"
+ts_convention    = "cons_abs"
+tfreeze_form     = "teos_poly"
+tfreeze_sat_frac = 0.0
+c_p              = 3992.0
+
+[ocean.thermo]
+# The bulk-flux SW component (`sf%q_sw`) is the real per-cell
+# `(1-albedo)*rsds`, not the legacy uniform `q_heat` -- `sw_source =
+# "q_sw"` tells the shortwave-penetration deposition kernel + both
+# boundary-layer schemes to read it (PLAN_C2c.md S6).
+sw_source      = "q_sw"
+# OM3 VAR_PEN_SW = True, PEN_SW_NBANDS = 3, CHL_FILE, CHL_VARNAME = CHL (here
+# the MOM6 OM_1deg SeaWiFS climatology, variable chl_a):
+# the chlorophyll-dependent N-band penetrating shortwave of Manizza et al.
+# (2005) (MOM6's own default coefficients, which are the code defaults here).
+# The scheme band-absorbs the WHOLE shortwave, so sw_pen_frac must stay 0
+# (unset; the two-band sw_pen_frac / sw_band_ratio / sw_zeta1 / sw_zeta2 of the
+# earlier inputs are not used).  The file is monthly (12 records), cyclic, on
+# the model grid, in mg m-3.
+sw_scheme      = "manizza05"
+sw_nbands      = 3
+sw_chl_file    = "INPUT/seawifs_1998-2006_smoothed_2X.nc"
+sw_chl_var     = "chl_a"
+# SURVIVAL (6d6b2ce27).  Shortwave that reaches the bed is absorbed over at
+# least 1 m of live water (MOM6 PEN_SW_ABSORB_MINTHICK; the code default,
+# written out).  Deposited into sub-metre z* bed slivers it heated them to
+# 811 degC and the run stopped on day 104 with ICE_ERR_DYN_VEL at the fold
+# cell (37,320).
+sw_bed_absorb_minthick = 1.0
+
+[ocean.vmix]
+use_closure      = true
+interior_closure = "none"
+use_kpp          = false
+# OM3 DT_THERM = 7200 = 2 x DT; DIABATIC_FIRST = False (the OM3 interval
+# order); THICKNESSDIFFUSE_FIRST = True is the GM/VarMix/MEKE refresh leading
+# the interval (fixed by diabatic_first = false).  OM3 DT_TRACER_ADVECT =
+# DT_THERM: the windowed tracer advection at 2 x DT.
+dt_therm_ratio         = 2
+dt_tracer_advect_ratio = 2
+diabatic_first         = false
+# OM3 TRACER_ADVECTION_SCHEME = PPM:H3.
+tracer_advection_scheme = "ppm_h3"
+# Background: OM3 KV = 1e-4 (pp81_nu_bg, the additive kv term) and
+# KD = 1.5e-5 (pp81_kappa_bg); PRANDTL_BKGND = 1 (bkgnd_prandtl), so the
+# momentum floor is 1 x Kd_bg + KV.
+pp81_nu_bg       = 1.0e-4
+pp81_kappa_bg    = 1.5e-5
+bkgnd_prandtl    = 1.0
+# OM3 HENYEY_IGW_BACKGROUND = True, KD_MIN = 2e-6, HENYEY_MAX_LAT = 73
+# (the N0/(2 Omega) = 20 reference is the MOM6 default).
+bkgnd_henyey           = true
+bkgnd_kd_min           = 2.0e-6
+bkgnd_henyey_n0_2omega = 20.0
+bkgnd_henyey_max_lat   = 73.0
+# OM3 KD_MAX = 0.1 (tracer diffusivity ceiling).
+kd_max           = 0.1
+
+[ocean.ddiff]
+# OM3 DOUBLE_DIFFUSION = True, MAX_RRHO_SALT_FINGERS = 2.55 (the other
+# coefficients are MOM6 defaults).
+enable          = true
+strat_param_max = 2.55
+
+[ocean.epbl]
+# OM3 ePBL (see the 50-level input for the OM4-mstar derivation).
+#   EPBL_MSTAR_SCHEME = OM4      mstar_scheme
+#   MSTAR_CAP = 1.25, MSTAR2_COEF1 = 0.29, MSTAR2_COEF2 = 0.152
+#   NSTAR = 0.06, MSTAR_CONV_ADJ = 0.667, TKE_DECAY = 0.01
+#   ML_OMEGA_FRAC = 0.001, MIX_LEN_EXPONENT = 1.0
+#   EPBL_TRANSITION_SCALE = 0.01 translay_scale
+#   EPBL_IS_ADDITIVE = False     combine = "max_shear" (bg + max(ePBL, shear))
+#   EPBL_LANGMUIR_SCHEME = ADDITIVE, USE_LA_LI2016 -> use_lt, lt_scheme
+#   LT_ENHANCE_COEF = 0.044, LT_ENHANCE_EXP = -1.5
+#   LT_MOD_LAC1/4/5 = 0/0/0.22   lt_lac1/4/5
+#   DO_RIVERMIX = True, RIVERMIX_DEPTH = 40
+enable          = true
+mstar_scheme    = "om4"
+mstar_cap       = 1.25
+mstar_coef1     = 0.29
+c_ek            = 0.152
+mstar_conv_adj  = 0.667
+nstar           = 0.06
+tke_decay       = 0.01
+omega_frac      = 0.001
+mixlen_exponent = 1.0
+translay_scale  = 0.01
+use_lt          = true
+lt_scheme       = "additive"
+lt_enhance_coef = 0.044
+lt_enhance_exp  = -1.5
+lt_lac1         = 0.0
+lt_lac4         = 0.0
+lt_lac5         = 0.22
+combine         = "max_shear"
+rivermix_depth  = 40.0
+
+[ocean.kappa_shear]
+# OM3 kappa-shear: VERTEX_SHEAR = True (corner solve; geometric mean is the
+# MOM6 default False), MAX_RINO_IT = 25 (max_inner_it), KD_KAPPA_SHEAR_0 =
+# 1.5e-5 (kappa_0).  Every other JHL08 parameter is the MOM6 default, which
+# is the roundabout default.
+enable       = true
+at_vertex    = true
+max_inner_it = 25
+kappa_0      = 1.5e-5
+
+[ocean.tidal_mixing]
+# OM3 INT_TIDE_DISSIPATION = True, INT_TIDE_PROFILE = POLZIN_09 (Polzin 2009),
+# READ_TIDEAMP, TIDEAMP_FILE, H2_FILE, TKE_ITIDE_MAX = 0.1, KAPPA_ITIDES =
+# 6.28319e-4, KAPPA_H2_FACTOR = 0.84, INT_TIDE_DECAY_SCALE = 300.3003 (= the
+# Polzin minimum decay scale), KD_MAX = 0.1 with energy reinjection,
+# SIMPLE_TKE_TO_KD (the polzin / reinject / lump / mean_interfaces set below).
+# The two files are MOM6 OM_1deg's tidal_amplitude.nc (tideamp, m/s) and
+# topog.nc (h2, sub-grid topography variance, m2), both on this grid.
+enable                   = true
+profile                  = "polzin"
+e_compute                = true
+tideamp_source           = "file"
+tideamp_file             = "INPUT/tidal_amplitude.nc"
+tideamp_var              = "tideamp"
+h2_source                = "file"
+h2_file                  = "INPUT/topog.nc"
+h2_var                   = "h2"
+kappa_itides             = 6.28319e-4
+kappa_h2                 = 0.84
+e_max                    = 0.1
+zeta                     = 300.3003003003003
+polzin_min_decay_scale   = 300.3003003003003
+kd_max                   = 0.1
+n2_bot_rough_avg         = true
+energy_limiter           = "reinject"
+bed_share                = "lump"
+n2_layer_form            = "mean_interfaces"
+
+[ocean.bbl_mixing]
+# OM3 USE_LOTW_BBL_DIFFUSIVITY = True, BBL_EFFIC = 0.01 (the code default is
+# 0.2), KD_MAX = 0.1.  Needs the viscous BBL ([ocean.vdiff] bbl_glue).
+enable = true
+effic  = 0.01
+kd_max = 0.1
+
+[ocean.tracers]
+# OM3 USE_IDEAL_AGE_TRACER = True (the ideal-age climatology metric; surface
+# value reset to 0).
+enable_ideal_age = true
+
+[ocean.slopes]
+# Neutral slopes: needed by GM, Redi, VarMix and the MEKE Eady length.
+enable = true
+
+[ocean.wavespeed]
+# First-baroclinic and equivalent-barotropic speed (VarMix resolution
+# function, MEKE, KHTH_USE_EBT_STRUCT, FGNV).
+enable = true
+use_ebt = true
+
+[ocean.varmix]
+# OM3 USE_VARIABLE_MIXING = True, RESOLN_SCALED_KHTH = True,
+# KH_RES_FN_POWER = 100, KHTR_SLOPE_CFF = 0.25.  KHTH / KHTR backgrounds are 0
+# (OM3 sets none); MEKE adds to them.  VISBECK_L_SCALE is the MOM6 default 0,
+# which makes the Visbeck term itself zero: KHTR_SLOPE_CFF is carried for parity.
+enable             = true
+use_visbeck        = true
+resoln_scaled_khth = true
+kh_res_fn_power    = 100
+khtr_slope_cff     = 0.25
+
+[ocean.gm]
+# OM3 THICKNESSDIFFUSE = True with KHTH = 0 (diffusivity comes from VarMix +
+# MEKE), KHTH_MAX_CFL = 0.1, KHTH_USE_EBT_STRUCT = True,
+# KHTH_USE_FGNV_STREAMFUNCTION = True, FGNV_FILTER_SCALE = 0.1,
+# MEKE_GM_SRC_ALT = False (gm_src_form = "work").
+enable            = true
+khth              = 0.0
+khth_max_cfl      = 0.1
+use_ebt_struct    = true
+use_fgnv          = true
+fgnv_filter_scale = 0.1
+gm_src_form       = "work"
+
+[ocean.redi]
+# OM3 USE_NEUTRAL_DIFFUSION = True, KHTR = 50, CHECK_DIFFUSIVE_CFL = True,
+# MAX_TR_DIFFUSION_CFL = 2.
+enable              = true
+khtr                = 50.0
+check_diffusive_cfl = true
+max_diffusive_cfl   = 2.0
+
+[ocean.meke]
+# OM3 USE_MEKE = True.
+#   MEKE_GMCOEFF = 1.0, MEKE_BGSRC = 1e-13, MEKE_KHTH_FAC = 0.5,
+#   MEKE_KHTR_FAC = 0.5, MEKE_KHMEKE_FAC = 1.0,
+#   MEKE_VISCOSITY_COEFF_KU = 1.0, MEKE_ALPHA_RHINES = 0.15,
+#   MEKE_ALPHA_EADY = 0.15.  The remaining MEKE parameters are MOM6 defaults.
+# MOM6 ADDS Ku = MEKE_VISCOSITY_COEFF_KU*sqrt(2*MEKE)*Lmix to the harmonic
+# viscosity, so OM3's +1.0 is extra eddy viscosity, not backscatter: it is
+# `ku_visc_coeff` (MOM6 sign), not `backscatter_visc_coeff_ku`.
+enable                    = true
+gmcoeff                   = 1.0
+bgsrc                     = 1.0e-13
+khth_fac                  = 0.5
+khtr_fac                  = 0.5
+khmeke_fac                = 1.0
+ku_visc_coeff             = 1.0
+alpha_rhines              = 0.15
+alpha_eady                = 0.15
+
+[ocean.foxkemper]
+# OM3 MIXEDLAYER_RESTRAT = True, USE_BODNER23 = True, CR = 0.0175,
+# MLD_DECAYING_TFILTER = 2.592e6, MIN_WSTAR2 = 1e-9, MLE_USE_PBL_MLD = True
+# (the ePBL mixed-layer depth).  BLD_DECAYING_TFILTER = 8.64e4 and
+# BODNER_HMIN_BUG have no knob.
+enable         = true
+use_bodner     = true
+cr             = 0.0175
+mld_decay_time = 2.592e6
+min_wstar2     = 1.0e-9
+
+[ocean.ice]
+# The CICE6/Icepack port (scheme = "cice"): Bitz-Lipscomb thermodynamics,
+# 5-category ITD, EVP rheology + category transport, and the melt-potential
+# provider (hfreeze, OM3's 10 m) that scheme needs.  The SIS2 restoring
+# knobs (air_temp/restore_lambda/sw_down/snowfall) are inert: the ice
+# atmospheric seam is dispatched to `ice_atm_forcing_from_atm` whenever
+# `[ocean.atm_forcing] enable` holds.
+enable    = true
+scheme    = "cice"
+ncat      = 5
+nilyr     = 4
+hfreeze   = 10.0
+transport = true
+dynamics  = true
+# SURVIVAL (574647ba6).  OM3's BOUND_SALINITY: the CICE-port ice books its salt at
+# ice_ref_salinity (OM3: 5 ppt) whatever the salinity of the water it grows
+# from, so at a river mouth fresher than that its growth asks for more
+# salt than the surface layer holds.  Without the floor the Kara Sea
+# river-mouth cell (37,290) went negative on day 685, its freezing point
+# rose above 0 and the basal growth stopped the run (ICE_ERR_TBOT).  The
+# floor must be > 0 (OM3's MIN_SALINITY is 0): at S = 0 the linear
+# freezing point is 0 and the same bit fires; the salt the floor adds is
+# not booked in the console salt budget.
+bound_salinity = true
+min_salinity   = 0.01
+# OM3 FRAZIL = True, PRESSURE_DEPENDENT_FRAZIL = True, RECLAIM_FRAZIL (MOM6
+# default True): full-column frazil sweep with the freezing point at layer
+# pressure.  Under cons_abs the freezing point is the TEOS-10 CT_f(SA, p).
+frazil_column             = true
+pressure_dependent_frazil = true
+reclaim_frazil            = true
+# OM3 ice_in kcatbound = 0 (the code default is 1).
+kcatbound = 0
+
+[ocean.ice_thermo]
+update_ocn_f     = true
+# OM3's reference salinity of the ice (e0afb4d67; the code default is
+# CICE's 4 ppt).  Not a fix by itself: it sets how much salt ice growth
+# asks of the surface layer, hence how soon bound_salinity acts.
+ice_ref_salinity = 5.0
+# The ice-side freezing point (OM3's value and the code default, written
+# out).  The min_salinity floor of [ocean.ice] is sized for this form: at
+# S = 0.01 the linear freezing point is -5.4e-4 degC, below the ice's
+# Tbot guard.
+tfrz_option      = "linear_salt"
+# OM3 ice_in ustar_min = 5e-4 (the ice's friction-velocity floor; the code
+# default is 5e-3) and emissivity = 0.95 (the code default is 0.985).
+ustar_min  = 5.0e-4
+emissivity = 0.95
+
+[ocean.ice_sw]
+# OM3 ice_in shortwave_nml: CCSM3 albedos and the shortwave redistribution.
+albicev  = 0.86
+albicei  = 0.44
+albsnowv = 0.98
+albsnowi = 0.70
+ahmax    = 0.1
+sw_redist = true
+
+[ocean.ice_atm]
+# OM3 ice_in forcing_nml highfreq = .true.: stress from the ice-relative wind.
+highfreq = true
+
+[ocean.ice_dyn]
+# Ice face speed above which the run stops with ICE_ERR_DYN_VEL (the code
+# default, written out).  It never clamps: it is the check that caught the
+# day-104 and day-544 ocean defects, and it stays armed.
+vel_cap = 10.0
+# OM3 ice_in advection = "remap" (incremental remapping; the code default, written out).
+advection = "remap"
+
+[ocean.diag]
+enabled          = true
+filename         = "om3_1deg_climatology"
+default_cadence  = "monthly"
+output_precision = "single"
+# sigma_2 classes (kg m-3): finer where the bottom water is.
+rho_levels       = [1020.0, 1024.0, 1026.0, 1028.0, 1029.0, 1030.0, 1031.0, 1032.0, 1032.5, 1033.0,
+                    1033.5, 1034.0, 1034.5, 1035.0, 1035.25, 1035.5, 1035.75, 1036.0, 1036.2, 1036.4,
+                    1036.5, 1036.6, 1036.7, 1036.8, 1036.85, 1036.9, 1036.95, 1037.0, 1037.05, 1037.1,
+                    1037.15, 1037.2, 1037.25, 1037.3, 1037.4, 1037.6, 1038.0]
+n_rho_levels     = 37
+diags            = "SSH:1d:mean SST:mean SST:1d:as=SST_day SSS:mean temperature:off salinity:off temperature_pt:mean salinity_sp:mean umo:mean vmo:mean uhGM:mean vhGM:mean vmo:rho:mean:as=vmo_rho vhGM:rho:mean:as=vhGM_rho Kd_EPBL:off Kd_KSHEAR:off Kd_TIDAL:off Kd_BBL:off mld_density:mean mld_density:max:as=mld_max tauuo:mean tauvo:mean ice_u:mean ice_v:mean aice aice:1d:as=aice_day hfds:mean hfsifrazil:mean rsntds:mean rlntds:mean hflso:mean hfsso:mean salt_flux:mean salt_flux_added:mean net_fw"
+
+[logging]
+status_interval = 1.0
