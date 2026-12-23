@@ -692,14 +692,14 @@ contains
    end subroutine test_typo_routes_to_derived
 
    subroutine test_gate_hint_coverage(error)
-      !! PR-64 §9 case 5 — the anti-drift lock. Each of the thirty-five
+      !! PR-64 §9 case 5 — the anti-drift lock. Each of the thirty-nine
       !! conditionally-registered canonical names has a non-empty
       !! `canonical_diag_gate_hint`; each of the four unconditional names
       !! (SSH/u/v/KE) has an empty one. The count of non-empty hints across
-      !! this canonical subset must equal 35 — so a future PR that adds a
+      !! this canonical subset must equal 39 — so a future PR that adds a
       !! further gated canonical diagnostic to `register_default_diags`
       !! without adding its hint here fails THIS test (§13's lock-step
-      !! contract). (OM3 C2c-2b added the ten `atm_*` names; the 13 WOMBATlite tracers the rest.)
+      !! contract). (OM3 C2c-2b added the ten `atm_*` names; then 13 WOMBATlite tracers, 4 suspended-frazil fields.)
       type(error_type), allocatable, intent(out) :: error
       character(len=16), parameter :: gated(*) = [character(len=16) :: &
                                                   "temperature", "salinity", "SST", "SSS", "age", &
@@ -709,7 +709,8 @@ contains
                                                   "atm_vas", "atm_psl", "atm_rlds", &
                                                   "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz", &
                                                   "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", &
-                                                  "detfe", "caco3", "dic", "alk", "fe", "pchl"]
+                                                  "detfe", "caco3", "dic", "alk", "fe", "pchl", &
+                                                  "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
       character(len=16), parameter :: ungated(*) = [character(len=16) :: &
                                                     "SSH", "u", "v", "KE"]
       character(len=16), parameter :: all_canonical(*) = [character(len=16) :: &
@@ -722,7 +723,8 @@ contains
                                                           "atm_rsds", "atm_prra", "atm_prsn", &
                                                           "atm_cosz", &
                                                           "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", &
-                                                          "detfe", "caco3", "dic", "alk", "fe", "pchl"]
+                                                          "detfe", "caco3", "dic", "alk", "fe", "pchl", &
+                                                          "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
       integer :: i, n_hinted
       checks: block
          do i = 1, size(gated)
@@ -742,8 +744,8 @@ contains
                n_hinted = n_hinted + 1
             end if
          end do
-         call check(error, n_hinted == 35, &
-                    "exactly 35 of the 39 canonical names checked should carry a gate hint")
+         call check(error, n_hinted == 39, &
+                    "exactly 39 of the 43 canonical names checked should carry a gate hint")
       end block checks
    end subroutine test_gate_hint_coverage
 

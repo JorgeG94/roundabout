@@ -14,6 +14,9 @@
 !!   * `smoke_2d`              closed basin, wind, thermodynamics + dynamics + transport + ridging: finite, area <= 1
 !!                             after every step, mass and salt conserved against the fluxes, ridging happens.
 !!   * `restart_round_trip`    N + checkpoint (mid thermo window) + N == 2N, every registry field bitwise.
+!!   * `suspended_frazil_*`    `[ocean.ice_frazil]`: a freeze-up whose supercooling becomes ice only through rising
+!!                             crystals, with the same closures (the crystals' latent heat counted as ocean heat);
+!!                             the refusals; the restart round trip; branching on <-> off from one checkpoint; buoyancy.
 !!   * `consumers_follow`      the scheme-neutral aggregates the diagnostics, console totals and the bulk forcing read
 !!                             are the new state's.
 module test_cice_engine
@@ -32,6 +35,8 @@ module test_cice_engine
                      nf90_noerr
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
+   use rdb_eos, only: eos_t, eos_density_point
+   use rdb_ocean_eos_compute, only: ocean_eos_compute
    use rdb_ice_ledger, only: ice_ledger_mirror_t, ICE_LEDGER_WATER, ICE_LEDGER_SALT, ICE_LEDGER_HEAT
    use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_hooks_manifest, ice_cice_post_enter
    use rdb_ice_step_cice, only: ICE_NSTAGE
@@ -93,6 +98,11 @@ contains
                   new_unittest("consumers_follow", test_consumers), &
                   new_unittest("melt_cap_pending_ratio3", test_melt_cap_pending), &
                   new_unittest("ice_free_freezeup_closure", test_freezeup), &
+                  new_unittest("suspended_frazil_freezeup_closure", test_frazil_freezeup), &
+                  new_unittest("suspended_frazil_refusals", test_frazil_refusals), &
+                  new_unittest("suspended_frazil_restart", test_frazil_restart), &
+                  new_unittest("suspended_frazil_branch_on_off", test_frazil_branch), &
+                  new_unittest("suspended_frazil_buoyancy", test_frazil_buoyancy), &
                   new_unittest("island_and_cold_start", test_island), &
                   new_unittest("wind_handoff_open_and_covered", test_wind_handoff), &
                   new_unittest("sis2_file_conversion", test_sis2_conversion), &
@@ -351,7 +361,8 @@ contains
    end function rho0_cp
 
    subroutine ocean_totals(engine, heat, salt)
-      !! `sum(rho0 cp h T A)` [J] and `sum(rho0 h S A)` [kg of salinity-mass] over the owned cells.
+      !! `sum(rho0 cp h T A)` [J] and `sum(rho0 h S A)` [kg of salinity-mass] over the owned cells. With
+      !! suspended frazil the heat is `cp T - Lfresh c`: what crystals gave the water is not yet handed over.
       type(ocean_engine_t), intent(inout) :: engine
       real(wp), intent(out) :: heat, salt
       associate (ms => engine%state%multilayer)
@@ -359,6 +370,11 @@ contains
                                                      engine%state%metrics%areaT, engine%grid%nghost)
          salt = engine%state%eos%rho0*compute_total_tracer(ms%tracers(ms%idx_salinity)%c, ms%h_layer, &
                                                            engine%state%metrics%areaT, engine%grid%nghost)
+         if (engine%state%ice_frazil%idx > 0) then
+            heat = heat - engine%state%eos%rho0*engine%state%ice_frazil%p%Lfresh* &
+                   compute_total_tracer(ms%tracers(engine%state%ice_frazil%idx)%c, ms%h_layer, &
+                                        engine%state%metrics%areaT, engine%grid%nghost)
+         end if
       end associate
    end subroutine ocean_totals
 
@@ -512,6 +528,9 @@ contains
       call check(error,.not. engine%state%icec%is_init, "the run slots are not initialised")
       if (allocated(error)) goto 900
       call check(error, engine%state%icec%bytes() == 0_int64, "the run slots count no bytes")
+      if (allocated(error)) goto 900
+      call check(error, engine%state%ice_frazil%idx == 0 .and. engine%state%ice_frazil%bytes() == 0_int64 .and. &
+                 size(engine%state%multilayer%tracers) == 2, "no crystal tracer without [ocean.ice_frazil]")
       if (allocated(error)) goto 900
       call check(error,.not. engine%state%ice%dync%is_init, "the C-grid slot is absent under sis2_c")
       call ocean_state_build_restart_registry(engine%state, engine%grid, reg)
@@ -1130,6 +1149,242 @@ write (*, '(a,2es12.4,a,2es12.4)') "  basin 200 steps: total ice volume upwind/r
       if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt closes")
       call finish_engine(engine)
    end subroutine test_freezeup
+
+   function cold_nml(geom, frazil) result(nml)
+      !! A case with an ice-free ocean below its freezing point everywhere, with or without crystals.
+      character(len=*), intent(in) :: geom
+      logical, intent(in) :: frazil
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = replace(case_nml(geom), 'conc_config = "uniform"', 'conc_config = "zero"')
+      nml = replace(nml, "initial_temperature = -1.0", "initial_temperature = -2.0")
+      nml = replace(nml, "T_init_surface = -1.0"//NL//"T_init_bottom = -1.0", &
+                    "T_init_surface = -2.0"//NL//"T_init_bottom = -2.0")
+      if (frazil) nml = nml//"[ocean.ice_frazil]"//NL//"enable = true"//NL//"radius = 2.0e-4"//NL
+   end function cold_nml
+
+   subroutine test_frazil_freezeup(error)
+      !! From open supercooled water to ice, all ledgers closed: a column stepped every step, and a windy
+      !! channel over a seamount with tracers stepped every second step.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      type(closure_t) :: cl
+      real(wp) :: t, in_suspension
+      logical :: ok
+      integer :: ratio
+
+      do ratio = 1, 2
+         if (ratio == 1) call make_engine(engine, cfg, cold_nml("column", .true.), ok)
+         if (ratio == 2) call make_engine(engine, cfg, cold_nml("channel", .true.), ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call run_closed(engine, cfg, t, 144, ok, cl, merge(150.0_wp, 180.0_wp, ratio == 1), ratio)
+         call check(error, ok, "144 steps ran")
+         if (.not. allocated(error)) call report_closure("frazil (water salt heat | ocean heat salt)", cl)
+         associate (c => engine%state%multilayer%tracers(engine%state%ice_frazil%idx)%c)
+            !$acc update self(c)
+            in_suspension = maxval(c)
+         end associate
+         if (.not. allocated(error)) call check(error, cl%finite, "finite, no error bit")
+         if (.not. allocated(error)) call check(error, in_suspension > 1.0e-9_wp, "crystals are in suspension at the end")
+         if (.not. allocated(error)) call check(error, cl%vice_last > cl%vice_first, "surfaced crystals made ice")
+         if (.not. allocated(error)) call check(error, cl%water < 1.0e-9_wp .and. cl%salt < 1.0e-9_wp, "ice water and salt close")
+         if (.not. allocated(error)) call check(error, cl%heat < 1.0e-5_wp, "ice heat closes")
+         if (.not. allocated(error)) call check(error, cl%ocean_heat < 1.0e-6_wp, "ocean heat closes")
+         if (.not. allocated(error)) call check(error, cl%ocean_salt < 1.0e-9_wp, "ocean salt closes")
+         call finish_engine(engine)
+         if (allocated(error)) return
+      end do
+   end subroutine test_frazil_freezeup
+
+   subroutine test_frazil_refusals(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN) :: msgs(ICE_CONFIG_MAX_MSGS)
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=32) :: line(9), key(9), key2(4)
+      integer :: k, n, ierr
+
+      call ensure_comm()
+      line(1) = ""
+      key(1) = ""
+      line(2) = "radius = 5.0e-6"
+      key(2) = "radius must"
+      line(3) = "radius = 0.0"
+      key(3) = "radius must"
+      line(4) = "radius = 4.0e-3"
+      key(4) = "radius must"
+      line(5) = "aspect_ratio = 1.0"
+      key(5) = "aspect_ratio"
+      line(6) = "nusselt = 0.0"
+      key(6) = "nusselt"
+      line(7) = "growth_factor = 0.0"
+      key(7) = "growth_factor"
+      line(8) = "rise_velocity = -0.5"
+      key(8) = "rise_velocity"
+      line(9) = "seed = 0.0"
+      key(9) = "seed must"
+      key2(1) = "cavity_dyn"
+      key2(2) = "frazil_column"
+      key2(3) = "update_ocn_f"
+      key2(4) = "scheme='cice'"
+      do k = 1, size(line)
+         nml = cold_nml("column", .false.)//"[ocean.ice_frazil]"//NL//"enable = true"//NL//trim(line(k))//NL
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
+         call ice_config_check(cfg, msgs, n)
+         if (k == 1) then
+            call check(error, ierr == OCEAN_STATUS_OK .and. n == 0, "the defaults are accepted: "//trim(msgs(1)))
+         else
+            call check(error, n == 1 .and. mentions(msgs, n, trim(key(k))), trim(line(k))//" is refused by name")
+         end if
+         if (allocated(error)) return
+      end do
+      do k = 1, size(key2)
+         nml = cold_nml("column", .true.)
+         select case (k)
+         case (1)
+            nml = nml//"[ocean.cavity_dyn]"//NL//"enable = true"//NL
+         case (2)
+            nml = replace(nml, "nilyr = 4", "nilyr = 4"//NL//"frazil_column = true")
+         case (3)
+            nml = replace(nml, "update_ocn_f = true", "update_ocn_f = false")
+         case default
+            nml = replace(nml, 'scheme = "cice"', 'scheme = "sis2"')
+         end select
+         call read_config_from_toml_string(nml, cfg, ierr=ierr)
+         call ice_config_check(cfg, msgs, n)
+         call check(error, any(index(msgs(1:n), "[ocean.ice_frazil]") > 0 .and. index(msgs(1:n), trim(key2(k))) > 0), &
+                    "refused with its cause: "//trim(key2(k)))
+         if (allocated(error)) return
+      end do
+      ! A linear equation of state blind to salinity cannot carry the crystals' buoyancy.
+      call read_config_from_toml_string(cold_nml("column", .true.), cfg, ierr=ierr)
+      cfg%ocean%ic%beta_S = 0.0_wp
+      call ice_config_check(cfg, msgs, n)
+      call check(error, n == 1 .and. mentions(msgs, n, "buoyancy"), "buoyancy without beta_S is refused")
+      if (allocated(error)) return
+      cfg%ocean%ice_frazil%buoyancy = .false.
+      call ice_config_check(cfg, msgs, n)
+      call check(error, n == 0, "passive crystals run without beta_S")
+   end subroutine test_frazil_refusals
+
+   subroutine test_frazil_buoyancy(error)
+      !! `buoyancy` reaches the density of an engine run: with it the stored density is that of the water
+      !! less the crystals' part, without it that of the water; and the flow responds.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: engine
+      type(config_t) :: cfg
+      real(wp) :: t, dev(2), lift
+      real(wp), allocatable :: u(:, :, :), water(:, :, :)
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+      integer :: arm
+      logical :: ok
+
+      do arm = 1, 2
+         nml = cold_nml("channel", .true.)
+         if (arm == 2) nml = nml//"buoyancy = false"//NL
+         call make_engine(engine, cfg, nml//"[ocean.eos]"//NL//'eos = "wright"'//NL, ok)
+         call check(error, ok, "engine setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call advance(engine, cfg, t, 48, ok)
+         call check(error, ok, "48 steps ran")
+         if (allocated(error)) return
+         associate (ms => engine%state%multilayer, eos => engine%state%eos, idx => engine%state%ice_frazil%idx)
+            call ocean_eos_compute(eos, ms)
+            associate (rho => ms%rho_layer, c => ms%tracers(idx)%c, ts => ms%tracers(ms%idx_salinity)%c, &
+                       tt => ms%tracers(ms%idx_temperature)%c, uf => ms%u_face_x_layer)
+               !$acc update self(rho, c, ts, tt, uf, ms%h_layer)
+               allocate (water, mold=rho)
+               call eos_wright_reference(eos, tt, ts, water)
+               lift = maxval((water - rho)*merge(1.0_wp, 0.0_wp, ms%h_layer > 1.0e-3_wp))
+               dev(arm) = lift/(1028.0_wp*maxval(c))
+               if (arm == 1) u = uf
+               if (arm == 2 .and. .not. allocated(error)) call check(error, maxval(abs(u - uf)) > 0.0_wp, "the flow responds")
+            end associate
+            if (.not. allocated(error)) call check(error, ms%idx_buoyant_ice == merge(idx, 0, arm == 1), "option latched")
+         end associate
+         deallocate (water)
+         call finish_engine(engine)
+         if (allocated(error)) return
+      end do
+      ! 1/917 against 1/1027 less the brine: 0.093 of the water density per unit crystal fraction
+      call check(error, dev(1) > 0.08_wp .and. dev(1) < 0.11_wp, "crystals lighten the water by their buoyancy")
+      if (allocated(error)) return
+      call check(error, dev(2) < 1.0e-6_wp, "passive crystals do not")
+   end subroutine test_frazil_buoyancy
+
+   subroutine eos_wright_reference(eos, tt, ts, rho)
+      !! Host density of the water without its crystals, at the reference pressure of `rho_layer`.
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: tt(:, :, :), ts(:, :, :)
+      real(wp), intent(out) :: rho(:, :, :)
+      integer :: i, j, k
+      do k = 1, size(rho, 3)
+         do j = 1, size(rho, 2)
+            do i = 1, size(rho, 1)
+               rho(i, j, k) = eos_density_point(eos, tt(i, j, k), ts(i, j, k), eos%p_ref)
+            end do
+         end do
+      end do
+   end subroutine eos_wright_reference
+
+   subroutine test_frazil_restart(error)
+      type(error_type), allocatable, intent(out) :: error
+      call restart_case(error, cold_nml("channel", .true.))
+   end subroutine test_frazil_restart
+
+   subroutine test_frazil_branch(error)
+      !! One checkpoint starts both arms of an on/off experiment: a file without crystals resumes with them
+      !! at zero, a file with crystals resumes without them.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: a, b
+      type(config_t) :: cfg_a, cfg_b
+      real(wp) :: t
+      real(wp), allocatable :: t_a(:, :, :)
+      integer :: arm, step, ierr
+      logical :: ok
+
+      do arm = 1, 2
+         call make_engine(a, cfg_a, cold_nml("column", arm == 2), ok)
+         call check(error, ok, "engine A setup failed")
+         if (allocated(error)) return
+         t = 0.0_wp
+         call advance(a, cfg_a, t, 3, ok)
+         call ocean_state_restart_write(a%state, a%grid, a%decomp, FN, t, 3, ierr=ierr)
+         ! the restart write has brought the host copies up to date
+         if (arm == 2) call check(error, maxval(a%state%multilayer%tracers(a%state%ice_frazil%idx)%c) > 1.0e-9_wp, &
+                                  "the checkpoint holds crystals")
+         t_a = a%state%multilayer%tracers(a%state%multilayer%idx_temperature)%c
+         call finish_engine(a)
+         if (allocated(error)) return
+         call check(error, ok .and. ierr == OCEAN_STATUS_OK, "checkpoint written")
+         if (allocated(error)) return
+         call make_engine(b, cfg_b, cold_nml("column", arm == 1), ok, restart_file=FN, t0=t, step0=step)
+         call check(error, ok .and. step == 3, "the other arm resumes")
+         if (allocated(error)) return
+         if (arm == 1) then
+            call check(error, maxval(abs(b%state%multilayer%tracers(b%state%ice_frazil%idx)%c)) <= 0.0_wp, &
+                       "crystals start at zero")
+         else
+            call check(error, b%state%ice_frazil%idx == 0 .and. size(b%state%multilayer%tracers) == 2, "no crystal tracer")
+         end if
+         if (.not. allocated(error)) then
+            call check(error, maxval(abs(b%state%multilayer%tracers(b%state%multilayer%idx_temperature)%c - t_a)) <= 0.0_wp, &
+                       "both arms start from the same temperature")
+         end if
+         call advance(b, cfg_b, t, 3, ok)
+         if (.not. allocated(error)) call check(error, ok, "and runs on")
+         call finish_engine(b)
+         call delete_file(FN)
+         if (allocated(error)) return
+      end do
+   end subroutine test_frazil_branch
 
    subroutine test_island(error)
       !! A land mask with an island inside the basin: the cold start from `[ocean.ice_ic]` seeds wet cells only,

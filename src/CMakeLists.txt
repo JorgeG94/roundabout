@@ -106,6 +106,7 @@ set(CORE_SOURCES
     # Ocean-side EOS shim over the C-grid multilayer state — keeps rdb_eos
     # itself free of ocean-state dependencies; depends on rdb_eos +
     # rdb_multilayer_state (both declared above).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/rdb_ocean_density_salinity.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/state/rdb_ocean_eos_compute.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_tide_astro.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_tides.F90
@@ -230,6 +231,8 @@ set(CORE_SOURCES
     # Sea-ice PR 1: ocean-side frazil accumulator (freezing-point clamp), called
     # from the driver after each ocean outer step.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_frazil.F90
+    # Suspended frazil ([ocean.ice_frazil]): crystals as a rising tracer.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_frazil_suspended.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/thermo/rdb_ice_melt_potential.F90
     # Sea-ice PR 3c: coupleable atmospheric-forcing seam filler (v1 scalar
     # restoring); depends only on rdb_ice_state (already declared above).

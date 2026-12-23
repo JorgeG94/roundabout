@@ -868,6 +868,22 @@ Temperature, salinity, velocity and sea level of a larger model at the 'open' an
 | `time_mode` | `"linear"` |  | Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0 |
 | `cycle_period` | `0.0` | s | Period of time_mode='cyclic'; must be > 0 then |
 
+### [ocean.ice_frazil]
+
+Suspended frazil ice: crystals as a rising, growing and melting tracer, instead of the freezing-point clamp (needs [ocean.ice] scheme='cice').
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `enable` | `false` |  | Carry frazil crystals as a tracer; sea ice forms where they surface |
+| `radius` | `5.0e-4` | m | Crystal radius, one size per run (in [1e-5, 3.5e-3]) |
+| `aspect_ratio` | `0.02` |  | Crystal thickness over diameter, in [1e-3, 1) |
+| `nusselt` | `0.2` |  | Heat transfer to a crystal relative to molecular diffusion (0 to 1e3); 0.2 = slowed by salt rejected at the crystal |
+| `growth_factor` | `-1.0` |  | Edge-growth geometry factor (up to 1e6); -1 = from aspect_ratio (Rees Jones and Wells 2015) |
+| `rise_velocity` | `-1.0` | m/s | Crystal rise speed (0 to 1); -1 = from radius (Morse and Richard 2009) |
+| `seed` | `1.0e-9` | kg/kg | Crystal mass fraction assumed present in supercooled water (0 < seed <= 1e-3) |
+| `pressure_dependent` | `true` |  | Freezing point at the layer's pressure instead of the surface value |
+| `buoyancy` | `true` |  | Suspended crystals lighten the water (pressure force, stratification, mixing); false = passive crystals |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).

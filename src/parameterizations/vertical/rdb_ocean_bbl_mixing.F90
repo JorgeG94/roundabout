@@ -34,6 +34,7 @@ module rdb_ocean_bbl_mixing
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_eos, only: eos_t
    use rdb_ocean_tidal_mixing, only: column_layer_n2_l
    use, intrinsic :: iso_fortran_env, only: int64
@@ -448,13 +449,15 @@ contains
       !! array-of-DT indirection blocks NVHPC device codegen).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bbl_mixing_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (.not. this%enable) return
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
+      call density_salinity(ms, s_rho)
       call bbl_mixing_compute_impl(grid%nx_total, grid%ny_total, ms%nz_ml, ms%h_layer, &
                                    ms%tracers(ms%idx_temperature)%c, &
-                                   ms%tracers(ms%idx_salinity)%c, ms%wet_mask, &
+                                   s_rho, ms%wet_mask, &
                                    ms%k_bot, this%eos, this%rho0, this%ustar_bbl, &
                                    this%ke_loss_bbl, this%f_abs_h, this%effic, &
                                    this%max_decay, this%use_omega, this%omega2, &

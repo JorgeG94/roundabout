@@ -22,6 +22,7 @@ module rdb_ocean_vdiff
    use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_density_derivs
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use, intrinsic :: iso_fortran_env, only: int64
@@ -568,7 +569,7 @@ contains
       !! Open-boundary faces read their cells like any interior face (no zero-gradient projection).
       type(hgrid_t), intent(in) :: grid
       type(ocean_vdiff_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       type(eos_t), intent(in) :: eos
          !! The run's equation of state, for `∂ρ/∂T` and `∂ρ/∂S`.
       real(wp), intent(in) :: f_corner(grid%nx_total + 1, grid%ny_total + 1)
@@ -578,6 +579,7 @@ contains
       logical :: use_eos
       integer(int64) :: o_ct, o_cs
       integer(int64) :: o(VDIFF_POOL_NFIELDS)
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (.not. (this%bbl_glue .and. this%bbl_per_face)) return
       nx = grid%nx_total
@@ -592,8 +594,8 @@ contains
       if (use_eos) then
          call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, &
                                    ms%tracers(ms%idx_temperature)%c, fld_pool(o_ct))
-         call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, &
-                                   ms%tracers(ms%idx_salinity)%c, fld_pool(o_cs))
+         call density_salinity(ms, s_rho)
+         call bbl_column_conc_impl(nx, ny, nz, ms%h_layer, s_rho, fld_pool(o_cs))
       end if
       call bbl_faces_impl(nx + 1, ny, nx, ny, nz, .true., &
                           ms%u_face_x_layer, ms%v_face_y_layer, ms%h_layer, ms%wet_mask, &

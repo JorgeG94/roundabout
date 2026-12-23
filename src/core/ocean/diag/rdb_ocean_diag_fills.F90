@@ -18,6 +18,8 @@ module rdb_ocean_diag_fills
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
                                     KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
@@ -39,6 +41,7 @@ module rdb_ocean_diag_fills
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
+   use rdb_ice_frazil_suspended, only: frazil_supercooling, frazil_inventory, frazil_surfacing
    use rdb_wombatlite_types, only: WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
                                    WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
                                    WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
@@ -143,7 +146,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 125
+   integer, parameter :: N_CANONICAL_DIAGS = 129
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -175,7 +178,8 @@ module rdb_ocean_diag_fills
                                     "no3", "phy", "phyfe", "o2", "zoo", "zoofe", "det", "detfe", &
                                     "caco3", "dic", "alk", "fe", "pchl", &
                                     "fast_ind", "fast_prod", "fast_taux", "fast_tauy", "fast_hold", "fast_hi", &
-                                    "fast_map", "fast_open"]
+                                    "fast_map", "fast_open", &
+                                    "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -996,6 +1000,50 @@ contains
          fill => null()
       end select
    end subroutine wombatlite_diag_fill
+
+   subroutine fill_frazil_conc(state_handle, buf)
+      !! Suspended frazil crystals (kg ice / kg sea water), registered with `[ocean.ice_frazil] enable`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_tracer_impl(state%multilayer%h_layer, &
+                               state%multilayer%tracers(state%ice_frazil%idx)%c, buf)
+      end select
+   end subroutine fill_frazil_conc
+
+   subroutine fill_supercooling(state_handle, buf)
+      !! `T_f - T` (K) at the pressure the frazil kernel uses; positive = supercooled.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call frazil_supercooling(state%ice_frazil, state%multilayer, state%eos, state%metrics%wet_T, &
+                                  ieee_value(0.0_wp, ieee_quiet_nan), buf)
+      end select
+   end subroutine fill_supercooling
+
+   subroutine fill_frazil_inventory(state_handle, buf)
+      !! Suspended ice mass of the column (kg m-2).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call frazil_inventory(state%ice_frazil, state%multilayer, state%metrics%wet_T, &
+                               ieee_value(0.0_wp, ieee_quiet_nan), buf)
+      end select
+   end subroutine fill_frazil_inventory
+
+   subroutine fill_frazil_surfacing(state_handle, buf)
+      !! Crystal mass surfacing into the ice model (kg m-2 s-1) over the last outer step.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call frazil_surfacing(state%ice_frazil, state%metrics%wet_T, &
+                               ieee_value(0.0_wp, ieee_quiet_nan), buf)
+      end select
+   end subroutine fill_frazil_surfacing
 
    subroutine fill_pseudo_salt_diff(state_handle, buf)
       !! Pseudo-salt deviation D = pseudo_salt - S (psu): a direct,
@@ -2691,8 +2739,8 @@ contains
    subroutine remap_layer_to_density(state_handle, z_out, layer_buf, output_buf, is_extensive)
       !! Conservative layer→DENSITY-space remap (`DIAG_VGRID_DENSITY`).
       !! `z_out(:)` = monotone-increasing target potential DENSITIES (kg/m³).
-      !! Per column: layer potential density via device EOS at the diag
-      !! reference pressure, invert the profile to target-interface depths
+      !! Per column: layer potential density via device EOS (`density_salinity`, as
+      !! `rho_layer`) at the diag reference pressure, invert the profile to target-interface depths
       !! (`invert_density_targets_l`), then remap.  Lightest target → surface.
       !! `is_extensive=.false.` ⇒ INTENSIVE (weighted average); `.true.` ⇒
       !! EXTENSIVE (column integral redistributed across bins, Σ preserved).
@@ -2702,33 +2750,43 @@ contains
       real(wp), intent(in) :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in) :: is_extensive
-      integer :: it, is_, nwork, nlev, nblk
-      real(wp) :: pref
       select type (state => state_handle)
       class is (ocean_state_t)
-         it = state%multilayer%idx_temperature
-         is_ = state%multilayer%idx_salinity
-         pref = state%vcoord%rho_ref_pressure
-         if (it <= 0 .or. is_ <= 0) then
-            call fill_zero_impl(output_buf)
-            return
-         end if
-         call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
-                                        max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
-         call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
-                                          size(layer_buf, 3), size(z_out), &
-                                          size(state%multilayer%h_layer, 1), &
-                                          size(state%multilayer%h_layer, 2), &
-                                          size(state%multilayer%h_layer, 3), &
-                                          size(output_buf, 1), size(output_buf, 2), &
-                                          size(output_buf, 3), state%multilayer%h_layer, &
-                                          state%multilayer%tracers(it)%c, &
-                                          state%multilayer%tracers(is_)%c, &
-                                          state%eos, pref, z_out, &
-                                          layer_buf, output_buf, is_extensive, &
-                                          diag_remap_method, nwork, nlev, nblk, col_pool)
+         call remap_state_to_density(state%multilayer, state%eos, state%vcoord%rho_ref_pressure, z_out, &
+                                     layer_buf, output_buf, is_extensive)
       end select
    end subroutine remap_layer_to_density
+
+   subroutine remap_state_to_density(ms, eos, pref, z_out, layer_buf, output_buf, is_extensive)
+      !! Host shim of `remap_layer_to_density`: `ms` is a target dummy (`density_salinity`), which the
+      !! `diag_remap_proc` interface does not offer.
+      type(multilayer_state_t), intent(in), target :: ms
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: pref
+      real(wp), intent(in) :: z_out(:)
+      real(wp), intent(in) :: layer_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)
+      logical, intent(in) :: is_extensive
+      integer :: nwork, nlev, nblk
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
+
+      if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) then
+         call fill_zero_impl(output_buf)
+         return
+      end if
+      call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
+                                     max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
+      call density_salinity(ms, s_rho)
+      call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
+                                       size(layer_buf, 3), size(z_out), &
+                                       size(ms%h_layer, 1), size(ms%h_layer, 2), size(ms%h_layer, 3), &
+                                       size(output_buf, 1), size(output_buf, 2), &
+                                       size(output_buf, 3), ms%h_layer, &
+                                       ms%tracers(ms%idx_temperature)%c, s_rho, &
+                                       eos, pref, z_out, &
+                                       layer_buf, output_buf, is_extensive, &
+                                       diag_remap_method, nwork, nlev, nblk, col_pool)
+   end subroutine remap_state_to_density
 
    pure subroutine remap_layer_to_density_impl(nx, ny, nz, n_bin, hx, hy, hz, ox, oy, oz, &
                                                h_layer, hT, hS, eos, rho_ref_p, &
@@ -3240,6 +3298,20 @@ contains
                                      fill_pseudo_salt_diff, nz, DIAG_OP_MEAN, &
                                      "difference_between_pseudo_salt_and_salt")
       end if
+      if (state%ice_frazil%enable) then
+         call register_one_canonical(state, specs, dcoord, dtout, "frazil_conc", "kg kg-1", &
+                                     fill_frazil_conc, nz, DIAG_OP_MEAN, &
+                                     "suspended frazil ice mass per mass of sea water")
+         call register_one_canonical(state, specs, dcoord, dtout, "supercooling", "K", &
+                                     fill_supercooling, nz, DIAG_OP_MEAN, &
+                                     "in-situ freezing point minus temperature")
+         call register_one_canonical(state, specs, dcoord, dtout, "frazil_inv", "kg m-2", &
+                                     fill_frazil_inventory, 1, DIAG_OP_MEAN, &
+                                     "suspended frazil ice mass of the column")
+         call register_one_canonical(state, specs, dcoord, dtout, "frazil_rise", "kg m-2 s-1", &
+                                     fill_frazil_surfacing, 1, DIAG_OP_MEAN, &
+                                     "frazil ice mass surfacing into the sea ice")
+      end if
       if (state%wombatlite%enable) then
          do n_wl = 1, WL_NTRACER
             if (state%wombatlite%idx(n_wl) <= 0) cycle
@@ -3673,6 +3745,8 @@ contains
       case ("atm_tas", "atm_huss", "atm_uas", "atm_vas", "atm_psl", &
             "atm_rlds", "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz")
          hint = "[ocean.atm_forcing] enable"
+      case ("frazil_conc", "supercooling", "frazil_inv", "frazil_rise")
+         hint = "[ocean.ice_frazil] enable"
       case ("net_fw", "evap", "lprec", "fprec", "fw_passdown")
          hint = "[ocean.forcing] freshwater = 'mass'"
       case ("npp3d", "zsp3d", "phy_mu", "pchl_mu", "phygrow", "phymorl", "phymorq", "phy_lpar", "phy_lnit", &

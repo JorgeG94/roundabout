@@ -37,7 +37,7 @@ module rdb_config
    public :: config_t
    public :: ocean_config_t, ocean_grid_config_t, &
              ocean_coriolis_config_t, ocean_thermo_config_t, &
-             ocean_ice_config_t, ocean_ice_ic_config_t, &
+             ocean_ice_config_t, ocean_ice_frazil_config_t, ocean_ice_ic_config_t, &
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
              ocean_ice_fast_config_t, &
@@ -906,6 +906,33 @@ module rdb_config
       real(wp) :: cycle_period = 0.0_wp
          !! Period of `"cyclic"` [s]; > 0 then.
    end type ocean_obc_data_config_t
+
+   type :: ocean_ice_frazil_config_t
+      !! `[ocean.ice_frazil]`: suspended frazil ice (`rdb_ice_frazil_suspended`). Crystals are an ocean
+      !! tracer that grows in supercooled water, melts in warm water, rises, and becomes sea ice where it
+      !! surfaces; replaces the freezing-point clamp. Default OFF = bit-identical, no tracer registered.
+      !! Needs `[ocean.ice] scheme="cice"`; the refusals are in `ice_config_check`.
+      logical :: enable = .false.
+         !! Master switch.
+      real(wp) :: radius = 5.0e-4_wp
+         !! Crystal radius [m], one size per run; sets the rise speed and the growth rate. In [1e-5, 3.5e-3].
+      real(wp) :: aspect_ratio = 0.02_wp
+         !! Crystal thickness over diameter; in [1e-3, 1).
+      real(wp) :: nusselt = 0.2_wp
+         !! Heat transfer to a crystal relative to molecular diffusion in fresh water; in (0, 1e3]. The
+         !! default is the slowing by salt rejected at the crystal edge (Rees Jones and Wells 2015, eq. 37:
+         !! about 1/6; 0.2 in earlier models); above 1 for turbulence.
+      real(wp) :: growth_factor = -1.0_wp
+         !! Edge-growth geometry factor; in (0, 1e6], or -1 for the fit in `aspect_ratio` (`frazil_edge_factor`).
+      real(wp) :: rise_velocity = -1.0_wp
+         !! Rise speed [m/s]; in [0, 1], or -1 for the fit in `radius` (`frazil_rise_speed`).
+      real(wp) :: seed = 1.0e-9_wp
+         !! Crystal mass fraction assumed present in any supercooled layer (nuclei); in (0, 1e-3].
+      logical :: pressure_dependent = .true.
+         !! Freezing point at the layer's pressure (about -7.5e-4 K per metre) instead of the surface value.
+      logical :: buoyancy = .true.
+         !! Suspended crystals lighten the water (`rdb_ocean_density_salinity`); false = passive crystals.
+   end type ocean_ice_frazil_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -3960,6 +3987,8 @@ module rdb_config
          !! Sea ice at open edges (`[ocean.ice_obc]`).  Default unset => byte-identical.
       type(ocean_obc_data_config_t)   :: obc_data
          !! The ocean at open edges, read from files (`[ocean.obc_data]`).  Default no file => byte-identical.
+      type(ocean_ice_frazil_config_t) :: ice_frazil
+         !! Suspended frazil ice (`[ocean.ice_frazil]`).  Default off => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4994,6 +5023,13 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_obc_data
+
+      module subroutine register_ocean_ice_frazil(cfg, schema)
+            !! See submodule [[rdb_config_register_forcing]].
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_ice_frazil
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

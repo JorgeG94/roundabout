@@ -34,6 +34,7 @@ module rdb_ocean_tidal_mixing
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_eos, only: eos_t, eos_specvol_derivs
    use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
@@ -424,13 +425,15 @@ contains
       !! column pool (`rdb_column_pool`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_tidal_mixing_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       real(wp), intent(in) :: dt
 
       integer :: nwork, nblk
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       if (dt < 0.0_wp) return
       if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) return
+      call density_salinity(ms, s_rho)
 
       nwork = tm_nwork_override
       if (nwork < 1) nwork = ws_balanced_nwork(grid%nx_total*grid%ny_total, TM_NWORK_CAP)
@@ -438,7 +441,7 @@ contains
       call column_pool_ensure(tm_ws_elems(ms%nz_ml, nwork))
       call tidal_mixing_column_kernel(this, ms, grid%nx_total, grid%ny_total, ms%nz_ml, &
                                       ms%tracers(ms%idx_temperature)%c, &
-                                      ms%tracers(ms%idx_salinity)%c, &
+                                      s_rho, &
                                       nwork, nblk, col_pool)
    end subroutine tidal_mixing_compute
 

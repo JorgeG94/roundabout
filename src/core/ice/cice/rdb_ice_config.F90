@@ -27,6 +27,7 @@ module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_config, only: config_t, ocean_ice_atm_config_t, ocean_ice_obc_edge_config_t
+   use rdb_eos, only: parse_eos_variant, EOS_VARIANT_LINEAR
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
                              ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
@@ -36,6 +37,7 @@ module rdb_ice_config
                              ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM, &
                              ICE_TFRZ_LINEAR_SALT, ICE_TFRZ_CONSTANT, ICE_TFRZ_MINUS1P8, &
                              ICE_CONDUCT_BUBBLY, ICE_CONDUCT_MU71
+   use rdb_ice_frazil_suspended, only: FRAZIL_RADIUS_MAX, FRAZIL_RADIUS_MIN, FRAZIL_ASPECT_MIN
    use pic_logger, only: logger => global_logger
    implicit none
    private
@@ -114,6 +116,7 @@ contains
                          "startup wind. Use [ocean.bulk_flux], [physics] wind_stress_x/y, or dynamics=false")
          end if
       end if
+      if (cfg%ocean%ice_frazil%enable) call check_suspended_frazil(cfg, msgs, n)
 
       if (.not. ice_scheme_is_cice(cfg) .and. any(ice_edge_modes(cfg) /= "unset")) then
          call add_msg(msgs, n, "[ocean.ice_obc] needs [ocean.ice] scheme='cice' (the SIS2 ice has no open edge)")
@@ -582,6 +585,59 @@ contains
                       "(the near-IR band is 1 - sw_vis_frac, so the two sum to 1)")
       end if
    end subroutine ice_config_check
+
+   pure subroutine check_suspended_frazil(cfg, msgs, n)
+      !! Refusals of `[ocean.ice_frazil] enable = true`. Every range test is written so that NaN fails.
+      type(config_t), intent(in) :: cfg
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(ICE_CONFIG_MAX_MSGS)
+      integer, intent(inout) :: n
+      character(len=*), parameter :: G = "[ocean.ice_frazil] "
+
+      if (.not. (cfg%ocean%ice%enable .and. ice_scheme_is_cice(cfg))) then
+         call add_msg(msgs, n, G//"enable=true needs [ocean.ice] enable=true and scheme='cice' (the "// &
+                      "crystals that surface are handed to that ice model)")
+      end if
+      if (cfg%ocean%cavity_dyn%enable) then
+         call add_msg(msgs, n, G//"enable=true with [ocean.cavity_dyn] enable=true is not supported "// &
+                      "(crystals reaching an ice-shelf base would be booked as sea ice)")
+      end if
+      if (cfg%ocean%ice%frazil_column) then
+         call add_msg(msgs, n, G//"enable=true with [ocean.ice] frazil_column=true: choose one (the "// &
+                      "column clamp removes the supercooling the crystals grow from)")
+      end if
+      if (.not. cfg%ocean%ice_thermo%update_ocn_f) then
+         call add_msg(msgs, n, G//"enable=true needs [ocean.ice_thermo] update_ocn_f=true (else the water "// &
+                      "and salt of the crystals never leave the ocean)")
+      end if
+      associate (f => cfg%ocean%ice_frazil)
+         if (.not. (f%radius >= FRAZIL_RADIUS_MIN .and. f%radius <= FRAZIL_RADIUS_MAX)) then
+            call add_msg(msgs, n, G//"radius must lie in [1e-5, 3.5e-3] m (upper end: the rise-speed fit)")
+         end if
+         if (.not. (f%aspect_ratio >= FRAZIL_ASPECT_MIN .and. f%aspect_ratio < 1.0_wp)) then
+            call add_msg(msgs, n, G//"aspect_ratio must lie in [1e-3, 1) (range of the edge-growth fit)")
+         end if
+         if (.not. (f%nusselt > 0.0_wp .and. f%nusselt <= 1.0e3_wp)) then
+            call add_msg(msgs, n, G//"nusselt must lie in (0, 1e3]")
+         end if
+         if (.not. (f%growth_factor == -1.0_wp .or. &
+                    (f%growth_factor > 0.0_wp .and. f%growth_factor <= 1.0e6_wp))) then
+            call add_msg(msgs, n, G//"growth_factor must lie in (0, 1e6], or be -1 (from aspect_ratio)")
+         end if
+         if (.not. (f%rise_velocity == -1.0_wp .or. &
+                    (f%rise_velocity >= 0.0_wp .and. f%rise_velocity <= 1.0_wp))) then
+            call add_msg(msgs, n, G//"rise_velocity must lie in [0, 1] m/s, or be -1 (from radius)")
+         end if
+         if (.not. (f%seed > 0.0_wp .and. f%seed <= 1.0e-3_wp)) then
+            call add_msg(msgs, n, G//"seed must lie in (0, 1e-3]")
+         end if
+         if (f%buoyancy .and. parse_eos_variant(cfg%ocean%eos%eos) == EOS_VARIANT_LINEAR .and. &
+             .not. (cfg%ocean%ic%beta_S > 0.0_wp)) then
+            call add_msg(msgs, n, G//"buoyancy=true with the linear equation of state needs "// &
+                         "[ocean.ic] beta_S > 0 (the crystals enter density as a salinity); "// &
+                         "set buoyancy=false for passive crystals")
+         end if
+      end associate
+   end subroutine check_suspended_frazil
 
    pure function uniform_atmosphere_set(cfg) result(set)
       !! Any knob of the uniform atmosphere away from its default: the five `uni_*` fields the

@@ -227,6 +227,11 @@ module rdb_multilayer_state
       integer :: idx_pseudo_salt = 0
          !! Index into tracers(:) for the pseudo-salt verification tracer.
          !! 0 = not registered.
+      integer :: idx_buoyant_ice = 0
+         !! Index into tracers(:) of suspended ice [kg/kg] that lightens the water
+         !! (`rdb_ocean_density_salinity`). 0 = density follows T and S alone.
+      real(wp) :: buoyant_ice_g0 = 0.0_wp, buoyant_ice_g1 = 0.0_wp
+         !! Salinity that a unit fraction of that ice takes off in density, `g0 + g1 S` (`ice_haline_fit`).
       logical :: registry_locked = .false.
          !! Set by `enter_data`, cleared by `exit_data`. While locked,
          !! `register_passive_tracer` REFUSES: the device map snapshots `tracers(:)`
@@ -446,6 +451,9 @@ contains
       this%idx_temperature = 0
       this%idx_age = 0
       this%idx_pseudo_salt = 0
+      this%idx_buoyant_ice = 0
+      this%buoyant_ice_g0 = 0.0_wp
+      this%buoyant_ice_g1 = 0.0_wp
       this%registry_locked = .false.
       if (allocated(this%h_layer)) deallocate (this%h_layer)
       if (allocated(this%h_layer0)) deallocate (this%h_layer0)

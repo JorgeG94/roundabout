@@ -61,9 +61,16 @@ contains
          ! --- Tracers (registry-of-registries) ---
          if (allocated(state%multilayer%tracers)) then
             do it = 1, size(state%multilayer%tracers)
+               if (it == state%ice_frazil%idx) cycle
                write (tag, "(A,I0)") "tracer_c_", it
                call register_full_3d(reg, trim(tag), state%multilayer%tracers(it)%c)
             end do
+         end if
+         ! --- Suspended frazil crystals: their own OPTIONAL tag, not counted in the file's
+         !     `n_tracers`, so an experiment with crystals branches from a checkpoint without them
+         !     (they start at zero) and the reverse. ---
+         if (state%ice_frazil%idx > 0) then
+            call register_full_3d_opt(reg, "ice_frazil_conc", state%multilayer%tracers(state%ice_frazil%idx)%c)
          end if
          ! --- pred_corr step time-means.  Under `[ocean.bt] split_scheme="pred_corr"` these are
          !     CARRIED STATE, not scratch: the predictor's Coriolis-advection and horizontal
@@ -712,7 +719,8 @@ contains
       meta%idx_salinity = state%multilayer%idx_salinity
       meta%idx_temperature = state%multilayer%idx_temperature
       if (allocated(state%multilayer%tracers)) then
-         meta%n_tracers = size(state%multilayer%tracers)
+         ! The crystal tracer carries its own optional tag (see the registry) and is not counted.
+         meta%n_tracers = size(state%multilayer%tracers) - merge(1, 0, state%ice_frazil%idx > 0)
       else
          meta%n_tracers = 0
       end if
@@ -828,6 +836,10 @@ contains
       end if
       if (local_ierr == 0) then
          call convert_legacy_tracer_content(state, reg)
+         if (state%ice_frazil%idx <= 0 .and. file_holds_frazil(filename)) then
+            call logger%warning("Restart file "//trim(filename)//" holds suspended frazil (ice_frazil_conc) but "// &
+                                "[ocean.ice_frazil] is off: the crystals and their latent heat are dropped")
+         end if
          state%dyn%outer_step_count = osc
          ! Record whether THIS read found vmix_kv (vs. an older checkpoint without it, or this
          ! call never running on a mismatch); `configure_ocean_lateral`'s config-copy reads it to
@@ -857,6 +869,18 @@ contains
    end subroutine ocean_state_restart_read
 
 #ifndef RDB_NO_NETCDF
+   function file_holds_frazil(filename) result(holds)
+      !! Whether a restart file carries the suspended-frazil crystals (false when it cannot be opened).
+      character(len=*), intent(in) :: filename
+      logical :: holds
+      integer :: ncid, varid
+
+      holds = .false.
+      if (nf90_open(trim(filename), nf90_nowrite, ncid) /= nf90_noerr) return
+      holds = nf90_inq_varid(ncid, "ice_frazil_conc", varid) == nf90_noerr
+      varid = nf90_close(ncid)
+   end function file_holds_frazil
+
    subroutine resume_cice_ice(state, grid, decomp, filename, reg, meta, ierr)
       !! Start path of the CICE-port ice state after the run registry was read: v2 tags (read
       !! already), a SIS2 checkpoint (read into a short-lived legacy registry, converted ONCE,
