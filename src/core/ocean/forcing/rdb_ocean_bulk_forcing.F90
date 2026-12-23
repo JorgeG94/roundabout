@@ -347,7 +347,7 @@ contains
          end if
          call bulk_forcing_copy_face_impl(nx, ny, ss%tau_x, ss%tau_y, ice%tau_a_x, ice%tau_a_y)
          if (blend_c) then
-            call ice_dyn_c_face_fraction(grid, cgrid, ice)
+            call ice_dyn_c_face_fraction(grid, bc, cgrid, ice)
             call ice_ocean_stress_flux_c(metrics, ss, ice, grid, bc)
          else
             call ice_ocean_stress_flux(metrics, ss, ice, grid, bc)

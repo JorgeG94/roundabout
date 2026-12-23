@@ -12,7 +12,7 @@ module rdb_ice_ledger_terms
    !! relative residual is `abs(res)/scale`. Mass and salt close to round-off; therm1 heat includes
    !! the vertical solver tolerance `ICE_FERRMAX`.
    !!
-   !! Remap clipping is booked in a separate clip record (`ice_led_clip_*`). Thin-snow resets to
+   !! Remap clipping and the ice that crosses an open edge are booked in a separate record (`ice_led_clip_*`). Thin-snow resets to
    !! `-rhos*Lfresh` are reported as `snow_reset`, not booked. The virtual-salt hand-off gives the
    !! ocean no water, so its `cp*T*dM` reference-enthalpy term is omitted.
    !!
@@ -60,9 +60,10 @@ module rdb_ice_ledger_terms
    integer, parameter :: ICE_LT_SALT = 2
    integer, parameter :: ICE_LT_HEAT = 3
 
-   integer, parameter :: ICE_LT_NCLIP = 6
-      !! Values of the transport clip record: clipped cells, area created, ice and snow volume dropped, ice and snow
-      !! enthalpy dropped (`remap_ledger_t`, per cell, in the planes of `remap_flux_workspace_t%clip`).
+   integer, parameter :: ICE_LT_NCLIP = 10
+      !! Values of the transport record: clipped cells, area created, ice and snow volume dropped, ice and snow
+      !! enthalpy dropped (`remap_ledger_t`), then ice and snow volume and ice and snow enthalpy that left through
+      !! the open edges; all per cell, in the planes of `remap_flux_workspace_t%clip`.
    integer, parameter :: IX_FLUX0 = 3*(ICE_LT_NSTAGE + 1)
    integer, parameter :: IX_SW = IX_FLUX0 + 3*ICE_LT_NSTAGE + 1
    integer, parameter :: IX_ATM = IX_SW
@@ -73,7 +74,7 @@ module rdb_ice_ledger_terms
    integer, parameter :: IX_BND = IX_SNR + 1
    integer, parameter :: ICE_LT_NV = IX_BND
       !! Number of EFP values a step reduces (ONE collective): 3 state totals at each of the `begin` and the 8
-      !! stages, 3 flux sums per stage, `fswthru`, 3 atmosphere sums, the new-ice volume, 3 sources, the 6 clip
+      !! stages, 3 flux sums per stage, `fswthru`, 3 atmosphere sums, the new-ice volume, 3 sources, the 10 clip
       !! values, the thin-snow reset and the heat bound.
 
    type :: ice_ledger_tab_t
@@ -101,6 +102,11 @@ module rdb_ice_ledger_terms
       real(wp) :: clip_w = 0.0_wp, clip_s = 0.0_wp, clip_h = 0.0_wp
          !! The same clip record as a SOURCE of the transport stage in the three lines [kg, kg, J] (negative: a
          !! sink of the state): `-(rhoi vice + rhos vsno)`, `-rhoi vice Sref 1e-3`, `-(eice + esno - rhos Lfresh vsno)`.
+      real(wp) :: obc_vice = 0.0_wp, obc_vsno = 0.0_wp, obc_eice = 0.0_wp, obc_esno = 0.0_wp
+         !! What LEFT the domain through the open edges in the transport (`[ocean.ice_obc]`; negative: net inflow):
+         !! ice and snow volume [m3] and enthalpy [J, the snow one in the packed frame].
+      real(wp) :: obc_w = 0.0_wp, obc_s = 0.0_wp, obc_h = 0.0_wp
+         !! The same as a SOURCE of the transport stage in the three lines [kg, kg, J], with the formulas of `clip_*`.
       real(wp) :: snow_reset = 0.0_wp
          !! DIAGNOSTIC, not a booked term [J]: the energy the vertical-profile initialisation of the
          !! thermodynamics ADDS to the state by resetting the snow thinner than `hs_min` to the melting enthalpy
@@ -153,7 +159,8 @@ module rdb_ice_ledger_terms
       real(wp) :: worst(3) = 0.0_wp
          !! Worst per-step `max_stage |res|/scale` per line (restart state).
       real(wp) :: cum_clip(ICE_LT_NCLIP) = 0.0_wp
-         !! Cumulative GLOBAL transport clip record (restart state): clipped cells, area, vice, vsno, eice, esno.
+         !! Cumulative GLOBAL transport clip record (restart state): clipped cells, area, vice, vsno, eice, esno,
+         !! then the vice, vsno, eice, esno that left through the open edges.
       real(wp) :: cum_snow_reset = 0.0_wp
          !! Cumulative thin-snow reset energy [J] (restart state).
       real(wp) :: cum_zap(3) = 0.0_wp
@@ -380,7 +387,8 @@ contains
       integer :: q, s
       character(len=64) :: tag
       character(len=7), parameter :: CLIPNAME(ICE_LT_NCLIP) = &
-                                     [character(len=7) :: "n", "area", "vice", "vsno", "eice", "esno"]
+                                     [character(len=7) :: "n", "area", "vice", "vsno", "eice", "esno", &
+                                      "obcvice", "obcvsno", "obceice", "obcesno"]
 
       if (.not. this%is_init) return
       do s = 1, ICE_LT_NSTAGE
@@ -699,8 +707,8 @@ contains
 
    subroutine tl_book_clip(this, clip)
       !! Keep this rank's transport clip record of the step: the per-cell planes of the remap
-      !! (`remap_flux_workspace_t%clip`: clipped count, area created, ice and snow volume and enthalpy dropped),
-      !! summed over the owned cells with the EFP sums (six reductions, no collective).  Call it after the
+      !! (`remap_flux_workspace_t%clip`: clipped count, area created, ice and snow volume and enthalpy dropped,
+      !! and what crossed the open edges), summed over the owned cells with the EFP sums (no collective).  Call it after the
       !! transport and before the `transport` probe; `end_step` combines it with everything else and books it as a
       !! source of the `transport` stage (module docstring).  A step whose transport does not run the remap books none.
       class(ice_term_ledger_t), intent(inout) :: this
@@ -785,9 +793,16 @@ contains
             t%clip_w = -(this%rhoi*t%drop_vice + this%rhos*t%drop_vsno)
             t%clip_s = -(this%rhoi*t%drop_vice*this%sref*1.0e-3_wp)
             t%clip_h = -(t%drop_eice + t%drop_esno - this%rhos*this%lfresh*t%drop_vsno)
-            srcw(ICE_LT_TRANSPORT) = t%clip_w
-            srcs(ICE_LT_TRANSPORT) = t%clip_s
-            srch(ICE_LT_TRANSPORT) = t%clip_h
+            t%obc_vice = g(ice_lt_ix_clip(7))
+            t%obc_vsno = g(ice_lt_ix_clip(8))
+            t%obc_eice = g(ice_lt_ix_clip(9))
+            t%obc_esno = g(ice_lt_ix_clip(10))
+            t%obc_w = -(this%rhoi*t%obc_vice + this%rhos*t%obc_vsno)
+            t%obc_s = -(this%rhoi*t%obc_vice*this%sref*1.0e-3_wp)
+            t%obc_h = -(t%obc_eice + t%obc_esno - this%rhos*this%lfresh*t%obc_vsno)
+            srcw(ICE_LT_TRANSPORT) = t%clip_w + t%obc_w
+            srcs(ICE_LT_TRANSPORT) = t%clip_s + t%obc_s
+            srch(ICE_LT_TRANSPORT) = t%clip_h + t%obc_h
          end if
          srcw(ICE_LT_THERM1) = t%snow + t%evap
          srcw(ICE_LT_REMAP) = t%rain
@@ -834,7 +849,8 @@ contains
             end if
             this%cum_zap(q) = this%cum_zap(q) + (t%fout(q, ICE_LT_CLEANUP) + t%fout(q, ICE_LT_TRANSPORT))
          end do
-         this%cum_clip = this%cum_clip + [t%n_clip, t%clip_area, t%drop_vice, t%drop_vsno, t%drop_eice, t%drop_esno]
+         this%cum_clip = this%cum_clip + [t%n_clip, t%clip_area, t%drop_vice, t%drop_vsno, t%drop_eice, t%drop_esno, &
+                                          t%obc_vice, t%obc_vsno, t%obc_eice, t%obc_esno]
          this%cum_snow_reset = this%cum_snow_reset + t%snow_reset
       end associate
       this%nsteps = this%nsteps + 1.0_wp

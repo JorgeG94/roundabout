@@ -390,6 +390,7 @@ program rdb_tests
    use test_cice_cavity, only: cice_cavity_collect => collect_cice_cavity_tests
    use test_sis2_cavity, only: sis2_cavity_collect => collect_sis2_cavity_tests
    use test_ice_fast, only: ice_fast_collect => collect_ice_fast_tests
+   use test_ice_obc, only: ice_obc_collect => collect_ice_obc_tests
    use test_cice_tripole, only: cice_tripole_collect => collect_cice_tripole_tests
    use test_cice_forcing, only: cice_forcing_collect => collect_cice_forcing_tests
    use test_cice_closure, only: cice_closure_collect => collect_cice_closure_tests
@@ -789,6 +790,7 @@ program rdb_tests
                 new_testsuite("cice_cavity", cice_cavity_collect), &
                 new_testsuite("sis2_cavity", sis2_cavity_collect), &
                 new_testsuite("ice_fast", ice_fast_collect), &
+                new_testsuite("ice_obc", ice_obc_collect), &
                 new_testsuite("cice_tripole", cice_tripole_collect), &
                 new_testsuite("cice_forcing", cice_forcing_collect), &
                 new_testsuite("cice_closure", cice_closure_collect), &

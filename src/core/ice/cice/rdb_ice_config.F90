@@ -20,13 +20,13 @@
 !! is reported by `./rdb --validate-only`. Value-level checks (an unsupported thermodynamics
 !! option, a non-positive `ahmax`) apply under either scheme; structure checks (layer and
 !! category counts, `hlim`) apply under `scheme="cice"`. `scheme="cice"` runs on any rank count
-!! on walls and periodic edges, within the envelope the checks spell out; the tripolar fold
-!! (remap advection) and the named-term ledger run on several ranks; across the fold the
+!! on walls, periodic edges and, with `[ocean.ice_obc]`, open edges, within the envelope the
+!! checks spell out; the tripolar fold (remap advection) and the named-term ledger run on several ranks; across the fold the
 !! upwind advection stays refused.
 module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
-   use rdb_config, only: config_t, ocean_ice_atm_config_t
+   use rdb_config, only: config_t, ocean_ice_atm_config_t, ocean_ice_obc_edge_config_t
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
                              ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
@@ -115,6 +115,10 @@ contains
          end if
       end if
 
+      if (.not. ice_scheme_is_cice(cfg) .and. any(ice_edge_modes(cfg) /= "unset")) then
+         call add_msg(msgs, n, "[ocean.ice_obc] needs [ocean.ice] scheme='cice' (the SIS2 ice has no open edge)")
+      end if
+
       ! ---- structure: scheme ----
       if (ice_scheme_is_cice(cfg)) then
          nilyr = cfg%ocean%ice%nilyr
@@ -192,10 +196,22 @@ contains
             call add_msg(msgs, n, "[ocean.wetdry] enable=true is not supported by scheme='cice' "// &
                          "(the ice masks are static)")
          end if
-         if (.not. (edge_is_closed(cfg%ocean%bc%west) .and. edge_is_closed(cfg%ocean%bc%east) .and. &
-                    edge_is_closed(cfg%ocean%bc%south) .and. edge_is_closed(cfg%ocean%bc%north, fold_ok=.true.))) then
-            call add_msg(msgs, n, "[ocean.bc] scheme='cice' supports 'wall' or 'periodic' edges "// &
-                         "only (an open ocean boundary is land for the ice dynamics)")
+         call check_ice_edge("west", cfg%ocean%bc%west, cfg%ocean%ice_obc%west, .false., msgs, n)
+         call check_ice_edge("east", cfg%ocean%bc%east, cfg%ocean%ice_obc%east, .false., msgs, n)
+         call check_ice_edge("south", cfg%ocean%bc%south, cfg%ocean%ice_obc%south, .false., msgs, n)
+         call check_ice_edge("north", cfg%ocean%bc%north, cfg%ocean%ice_obc%north, .true., msgs, n)
+         if (prescribed_ice_edge(cfg) .and. .not. cfg%ocean%bulk_flux%enable .and. &
+             (cfg%ocean%ice_atm%uni_uas /= 0.0_wp .or. cfg%ocean%ice_atm%uni_vas /= 0.0_wp) .and. &
+             trim(cfg%ocean%topo%wind_config) == "constant" .and. &
+             cfg%wind_stress_x == 0.0_wp .and. cfg%wind_stress_y == 0.0_wp) then
+            call add_msg(msgs, n, "[ocean.ice_obc] a 'prescribed' edge under [ocean.ice_atm] uni_uas/uni_vas needs "// &
+                         "[physics] wind_stress_x/wind_stress_y of the same wind (it drives the prescribed ice into "// &
+                         "ice-free water)")
+         end if
+         if (cfg%ocean%ice%ledger .and. trim(adjustl(cfg%ocean%ice_dyn%advection)) == "upwind" .and. &
+             any_ice_edge_open(cfg)) then
+            call add_msg(msgs, n, "[ocean.ice_obc] an edge open for the ice with [ocean.ice] ledger=true needs "// &
+                         "[ocean.ice_dyn] advection='remap' (only the remapping books the ice that crosses it)")
          end if
          if (.not. cfg%ocean%thermo%enable_thermodynamics) then
             call add_msg(msgs, n, "[ocean.thermo] scheme='cice' needs enable_thermodynamics=true "// &
@@ -572,6 +588,90 @@ contains
       end associate
       set = set .or. cfg%ocean%ice%sw_down /= 0.0_wp .or. cfg%ocean%ice%snowfall /= 0.0_wp
    end function uniform_atmosphere_set
+
+   pure function ice_edge_modes(cfg) result(m)
+      !! The four `[ocean.ice_obc]` modes: west, east, south, north.
+      type(config_t), intent(in) :: cfg
+      character(len=16) :: m(4)
+
+      m = [character(len=16) :: adjustl(cfg%ocean%ice_obc%west%mode), adjustl(cfg%ocean%ice_obc%east%mode), &
+           adjustl(cfg%ocean%ice_obc%south%mode), adjustl(cfg%ocean%ice_obc%north%mode)]
+   end function ice_edge_modes
+
+   pure function any_ice_edge_open(cfg) result(any_open)
+      !! Some `[ocean.ice_obc]` mode lets the ice through.
+      type(config_t), intent(in) :: cfg
+      logical :: any_open
+
+      any_open = any(ice_edge_modes(cfg) == "zero_gradient") .or. any(ice_edge_modes(cfg) == "prescribed")
+   end function any_ice_edge_open
+
+   pure function prescribed_ice_edge(cfg) result(yes)
+      !! Some edge brings prescribed ice in.
+      type(config_t), intent(in) :: cfg
+      logical :: yes
+
+      yes = any(ice_edge_modes(cfg) == "prescribed" .and. &
+                [cfg%ocean%ice_obc%west%conc, cfg%ocean%ice_obc%east%conc, cfg%ocean%ice_obc%south%conc, &
+                 cfg%ocean%ice_obc%north%conc] > 0.0_wp)
+   end function prescribed_ice_edge
+
+   pure subroutine check_ice_edge(edge, bc_tag, e, fold_ok, msgs, n)
+      !! The refusals of one edge: moving ice at an open ocean edge needs a mode, a mode needs an open ocean
+      !! edge, and the prescribed column must be physical (one too thick for the last category is refused at setup).
+      character(len=*), intent(in) :: edge
+      character(len=*), intent(in) :: bc_tag
+         !! `[ocean.bc] <edge>`.
+      type(ocean_ice_obc_edge_config_t), intent(in) :: e
+      logical, intent(in) :: fold_ok
+      character(len=ICE_CONFIG_MSG_LEN), intent(inout) :: msgs(:)
+      integer, intent(inout) :: n
+      character(len=16) :: mode, tag
+
+      mode = adjustl(e%mode)
+      tag = adjustl(bc_tag)
+      if (edge_is_closed(tag, fold_ok)) then
+         if (mode /= "unset") then
+            call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" is set but [ocean.bc] "//edge//" = '"//trim(tag)// &
+                         "' is not an open edge (it would be silently inert)")
+         end if
+         return
+      end if
+      select case (tag)
+      case ("open", "tidal", "clamped", "chapman", "sponge")
+         continue
+      case default
+         call add_msg(msgs, n, "[ocean.bc] "//edge//" = '"//trim(tag)//"' is not supported with moving sea ice")
+         return
+      end select
+      select case (mode)
+      case ("unset")
+         call add_msg(msgs, n, "[ocean.bc] "//edge//" = '"//trim(tag)//"' with moving sea ice needs [ocean.ice_obc] "// &
+                      edge//": 'closed' (land for the ice), 'zero_gradient' or 'prescribed'")
+      case ("closed")
+         continue
+      case ("zero_gradient", "prescribed")
+         if (tag == "sponge") then
+            call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" = '"//trim(mode)//"' needs an open ocean edge; the "// &
+                         "outer face of a sponge is a wall (use 'closed')")
+         end if
+      case default
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" must be 'unset', 'closed', 'zero_gradient' or 'prescribed'")
+      end select
+      if (mode /= "prescribed") return
+      if (.not. unit_closed(e%conc)) then
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_conc must lie in [0, 1]")
+      end if
+      if (.not. (e%h_ice > 0.0_wp .and. ieee_is_finite(e%h_ice))) then
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_h_ice must be > 0")
+      end if
+      if (.not. (e%h_snow >= 0.0_wp .and. ieee_is_finite(e%h_snow))) then
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_h_snow must be >= 0")
+      end if
+      if (.not. (e%t_ice <= 0.0_wp .and. e%t_ice > -100.0_wp)) then
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_t_ice must lie in (-100, 0] degC")
+      end if
+   end subroutine check_ice_edge
 
    pure function edge_is_closed(tag, fold_ok) result(ok)
       !! A boundary tag the ice dynamics can live with: a wall or a periodic seam, and on the north edge

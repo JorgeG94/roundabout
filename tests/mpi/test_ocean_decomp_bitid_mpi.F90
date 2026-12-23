@@ -272,7 +272,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(267) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(271) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -342,6 +342,8 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fast_map", "cice_ice_fast_force", &
                                                  "cice_ice_fold_fast", "cice_ice_fold_fastmap", &
                                                  "cice_ice_fold_fastforce", &
+                                                 "cice_ice_obc", "cice_ice_obc_led", "cice_ice_obc_fast", &
+                                                 "cice_ice_fold_obc_led", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
@@ -423,6 +425,7 @@ program test_ocean_decomp_bitid_mpi
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
           index(base, "cice_ice_fast") == 1 .or. index(base, "cice_ice_fold_fast") == 1 .or. &
+          base == "cice_ice_obc_fast" .or. &
           index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
           (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
@@ -3465,8 +3468,8 @@ contains
       !! no fold): the full step (import, atmosphere, thermodynamics + ITD, dynamics with the category
       !! strength, remap transport, ridging, hand-off) on a cold column just above the liquidus under an
       !! oblique wind.  `cice_ice`: the re-entrant channel over a seamount (the ice crosses the wrap seam
-      !! and every rank seam); `_wall`: a closed flat basin; `_island`: a closed basin with an interior
-      !! land block (land crossing the seams); `_bulk`: the channel under the prescribed atmosphere of
+      !! and every rank seam); `_obc`: open edges the ice crosses on all four sides; `_wall`: a closed
+      !! flat basin; `_island`: a closed basin with an interior land block (land crossing the seams); `_bulk`: the channel under the prescribed atmosphere of
       !! `[ocean.atm_forcing]` (the atmosphere-prepare path with regridded, non-uniform fields).
       character(len=*), intent(in) :: label, scheme
       integer, intent(in) :: px, py
@@ -3520,6 +3523,25 @@ contains
                 'topo_config = "island"'//NL// &
                 "max_depth = 1000.0"//NL// &
                 "slope_scale = 0.15"//NL
+      end if
+      if (index(lbl, "cice_ice_obc") == 1) then
+         ! moving ice across open edges on all four sides, prescribed on two of them: the rank that owns an edge fills
+         ! the ghosts beyond it, corners and the rows past a seam included
+         bc = "[ocean.bc]"//NL// &
+              'west = "open"'//NL// &
+              'east = "open"'//NL// &
+              'south = "open"'//NL// &
+              'north = "open"'//NL// &
+              "[ocean.ice_obc]"//NL// &
+              'west = "prescribed"'//NL// &
+              "west_conc = 0.9"//NL// &
+              "west_h_ice = 1.5"//NL// &
+              "west_h_snow = 0.2"//NL// &
+              'east = "zero_gradient"'//NL// &
+              'south = "zero_gradient"'//NL// &
+              'north = "prescribed"'//NL// &
+              "north_conc = 0.3"//NL// &
+              "north_h_ice = 0.5"//NL
       end if
       if (lbl == "cice_ice_frazil") then
          ! Supercooled, shallow, weakly stratified water (below): frazil fires in every column, next to
@@ -3767,6 +3789,13 @@ contains
                            "[ocean.thermo]"//new_line("a")// &
                            "enable_thermodynamics = true"//new_line("a")// &
                            "q_heat = -100.0"//new_line("a"))
+      end if
+      if (lbl == "cice_ice_fold_obc") then
+         ! the cap open to the south: land in the edge row, latitude-dependent metrics beyond it, a periodic axis
+         ! across it, the fold on the other side
+         call replace_once(nml, 'south = "wall"'//NL, 'south = "open"'//NL)
+         nml = nml//"[ocean.ice_obc]"//NL//'south = "prescribed"'//NL//"south_conc = 0.5"//NL// &
+               "south_h_ice = 0.8"//NL
       end if
       if (index(lbl, "_fast") > 0) then
          ! landfast ice with the indicator on: grounded icebergs in patches across and along the rank seams, on the wrap
@@ -4888,7 +4917,7 @@ contains
       do q = 1, 3
          do e = 1, 8
             if (q == 3 .and. e == 1) cycle
-            r = abs(ref%led(n - 43 + (q - 1) + 3*(e - 1)))/max(ref%led(n - 19 + q - 1), tiny(1.0_wp))
+            r = abs(ref%led(n - 47 + (q - 1) + 3*(e - 1)))/max(ref%led(n - 23 + q - 1), tiny(1.0_wp))
             if (.not. (r < 1.0e-9_wp)) then
                write (*, '(3a,2i2,es10.2,a,i0)') "FAIL ", tag, ": the ledger does not close (line, stage, |res|/scale):", q, e, r, &
                   ", rank ", rank
@@ -4903,7 +4932,7 @@ contains
          end if
       end if
       if (.not. all(ieee_is_finite(ref%led)) .or. .not. (ref%led(n - 3) > 0.0_wp) .or. &
-          .not. all(ref%led(n - 19:n - 17) > 0.0_wp) .or. .not. (ref%led(n - 2) > 0.0_wp) .or. .not. (ref%led(n) < 0.0_wp)) then
+          .not. all(ref%led(n - 23:n - 21) > 0.0_wp) .or. .not. (ref%led(n - 2) > 0.0_wp) .or. .not. (ref%led(n) < 0.0_wp)) then
  write (*, '(3a,i0)') "FAIL ", tag, ": the ledger report is dead (non-finite, no steps, a zero scale, or empty totals), rank ", rank
          n_fail = n_fail + 1
       end if
@@ -5479,7 +5508,8 @@ contains
                   reshape(L%tab%res, [size(L%tab%res)]), L%tab%scale, &
                   L%tab%snow, L%tab%rain, L%tab%evap, L%tab%lw_in, L%tab%snow_enth, L%tab%atm_rad, L%tab%atm_lat, &
                   L%tab%frz_lat, L%tab%n_clip, L%tab%clip_area, L%tab%drop_vice, L%tab%drop_vsno, L%tab%drop_eice, &
-                  L%tab%drop_esno, L%tab%clip_w, L%tab%clip_s, L%tab%clip_h, L%tab%snow_reset, L%tab%heat_bound, &
+                  L%tab%drop_esno, L%tab%clip_w, L%tab%clip_s, L%tab%clip_h, L%tab%obc_vice, L%tab%obc_vsno, L%tab%obc_eice, &
+                  L%tab%obc_esno, L%tab%snow_reset, L%tab%heat_bound, &
                   reshape(L%cum_res, [size(L%cum_res)]), L%cum_scale, L%worst, L%cum_clip, L%cum_snow_reset, &
                   L%cum_zap, L%nsteps, m, sa, e]
          s%led_on = .true.
@@ -6051,7 +6081,8 @@ contains
       if (label == "sea_ice_cdyn_fold" .or. label == "sea_ice_cdyn_edge" .or. label == "cice_ice_fold" .or. label == "cice_ice_fold_led" .or. &
           label == "cice_ice_bulk_fold" .or. label == "cice_ice_fw_mass_fold" .or. label == "cice_ice_fw_mass_bfold" .or. &
           label == "cice_ice_bulk_cz_fold" .or. label == "cice_ice_bulk_cz_s_fold" .or. &
-          label == BULK_CDYN//"_fold" .or. label == "cice_ice_fwm_rigid_fold" .or. index(label, "cice_ice_fold_fast") == 1) then
+          label == BULK_CDYN//"_fold" .or. label == "cice_ice_fwm_rigid_fold" .or. index(label, "cice_ice_fold_fast") == 1 .or. &
+          index(label, "cice_ice_fold_obc") == 1) then
          ! the cap grid is 30 x 24
          seam_x = [16, 9, 17, 24]
          seam_y = [13, 7, 13, 19]

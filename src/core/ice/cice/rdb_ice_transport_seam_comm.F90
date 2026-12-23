@@ -16,7 +16,7 @@ module rdb_ice_transport_seam_comm
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, ICE_EDGE_CLOSED
    use rdb_halo, only: halo_allreduce_sum_vec, halo_allreduce_efp_list, halo_allreduce_min
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d, ocean_periodic_wrap_centre_2d
@@ -57,6 +57,11 @@ contains
       seam%sum_i8 => comm_sum_i8
       seam%sum_efp => comm_sum_efp
       seam%pair_fold_dist => comm_pair_fold
+      seam%open_edge = any([bc%west%ice_mode, bc%east%ice_mode, bc%south%ice_mode, bc%north%ice_mode] /= ICE_EDGE_CLOSED)
+      seam%open_w = bc%has_west .and. bc%west%ice_mode /= ICE_EDGE_CLOSED
+      seam%open_e = bc%has_east .and. bc%east%ice_mode /= ICE_EDGE_CLOSED
+      seam%open_s = bc%has_south .and. bc%south%ice_mode /= ICE_EDGE_CLOSED
+      seam%open_n = bc%has_north .and. bc%north%ice_mode /= ICE_EDGE_CLOSED
       seam%min_i => comm_min_i
       ! the batch size is the minimum over the ranks: tiles differ, and the batch loop and the fold pairing are
       ! collective per batch

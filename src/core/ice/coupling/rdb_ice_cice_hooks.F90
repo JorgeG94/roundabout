@@ -10,7 +10,7 @@ module rdb_ice_cice_hooks
    !!
    !! **Stages.** `ocean_import` (melt potential each step; frazil bank consumed by new ice;
    !! OPEN averager window); `velocity_to_T` (`highfreq` only); `atm_prepare`; `halo_state`,
-   !! `halo_state_post` (category-state ghosts: ocean exchange, periodic wrap, tripolar fold);
+   !! `halo_state_post` (category-state ghosts: ocean exchange, periodic wrap, tripolar fold, open edges);
    !! `stress_to_faces` (ghost ring of the T wind stress, then averaged onto `strairxE/yN`);
    !! `dynamics` (C-grid EVP with the category strength); `transport`; `ridging` (cells with
    !! several passes set `ICE_ERR_RIDGE_PASSES`); `ocean_handoff` (accumulate fluxes, apply the
@@ -45,6 +45,7 @@ module rdb_ice_cice_hooks
    use rdb_ice_atm_inputs, only: ice_atm_prepare_cell_inputs, ice_atm_heights, ice_atm_velocity_T, &
                                  ice_atm_stress_to_faces
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
+   use rdb_ice_obc, only: ice_obc_any, ice_obc_fill_state, ice_obc_fill_centre
    use rdb_ice_fast, only: ice_fast_build_static
    use rdb_ice_fast_ind, only: ice_fast_ind_step
    use rdb_ice_transport_cice, only: ice_step_transport, transport_result_t, TRANSPORT_CFG_OK
@@ -215,6 +216,7 @@ contains
       integer :: gi0, gj0, gnx, gny
 
       if (.not. state%ice%cice%is_init) return
+      call ice_obc_fill_state(state%icec%obc, grid, state%bc, state%ice_cgrid%hm, state%ice%cice)
       call ice_update_state(state%ice%cice, .true.)
       call ice_aggregates_fill(state%ice)
       if (state%icec%fast%is_init) then
@@ -348,11 +350,13 @@ contains
    subroutine wrap_category_state(c)
       !! The halo refresh of the category state and `aice0` (module docstring): the ocean's two-pass
       !! exchange (the periodic wrap on an axis that is not split; a wall edge keeps its ghosts) and the
-      !! tripolar fold, through `ice_halo_category_state` (`rdb_ice_transport_seam_comm`).
+      !! tripolar fold, through `ice_halo_category_state` (`rdb_ice_transport_seam_comm`), then the ghosts
+      !! beyond the open edges (`rdb_ice_obc`).
       type(ice_cice_state_t), intent(inout) :: c
 
       call ice_halo_category_state(G, S%bc, c%nx, c%ny, c%ncat, c%nilyr, c%nslyr, c%aicen, c%vicen, c%vsnon, &
                                    c%Tsfcn, c%qicen, c%sicen, c%qsnon, c%aice0)
+      call ice_obc_fill_state(S%icec%obc, G, S%bc, S%ice_cgrid%hm, c)
    end subroutine wrap_category_state
 
    ! ------------------------------------------------------------------
@@ -484,6 +488,10 @@ contains
          call ice_halo_centre_pair(G, S%bc, ctx%cice%nx, ctx%cice%ny, ctx%work%strair_x_T, ctx%work%strair_y_T, &
                                    test_fold=merge(2, merge(1, 0, iand(ice_mr_test_skip, ICE_SKIP_FOLD_SIGN) /= 0), &
                                                    iand(ice_mr_test_skip, ICE_SKIP_FOLD_PAIR) /= 0))
+      end if
+      if (ice_obc_any(S%bc)) then
+         call ice_obc_fill_centre(G, S%bc, ctx%work%strair_x_T)
+         call ice_obc_fill_centre(G, S%bc, ctx%work%strair_y_T)
       end if
       call ice_atm_stress_to_faces(ctx%cice%nx, ctx%cice%ny, is, ie, js, je, ctx%work%strair_x_T, &
                                    ctx%work%strair_y_T, S%ice_cgrid%tarea, S%ice_cgrid%earea, &

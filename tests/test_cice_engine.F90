@@ -554,7 +554,7 @@ contains
          if (index(msgs(k), "not runnable") > 0) call check(error, .false., "the 'not runnable' refusal is gone")
       end do
       key = [character(len=80) :: "transport_buffer_mib", "ndtd /= 1", "nghost >= 3", "tripolar north fold", &
-             "wetdry", "(accepted)", "'wall' or 'periodic'", "enable_thermodynamics", "enable_components", &
+             "wetdry", "(accepted)", "needs [ocean.ice_obc] west", "enable_thermodynamics", "enable_components", &
              "hfreeze > 0", "(accepted)", "needs dynamics=true", "needs transport=true", &
              "is ambiguous", "tau_x/tau_y files"]
       do k = 1, 15

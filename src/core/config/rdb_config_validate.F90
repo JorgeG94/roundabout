@@ -3282,21 +3282,21 @@ contains
                               "enable=true (the ice slot must be live)")
             has_error = .true.
          end if
-         ! v1 envelope: every edge must be WALL or PERIODIC — no OBC/tidal/
-         ! sponge/clamped/Chapman edges for ice (the momentum solve has no
-         ! notion of an open ice boundary yet).
-         if (.not. any(ocean_bc_type_from_string(cfg%ocean%bc%west) == &
+         ! Every edge must be WALL or PERIODIC under the SIS2 ice, whose momentum solve has no notion of an
+         ! open ice boundary. The CICE port has one (`[ocean.ice_obc]`); `ice_config_check` checks its edges.
+         if (.not. ice_scheme_is_cice(cfg) .and. ( &
+             .not. any(ocean_bc_type_from_string(cfg%ocean%bc%west) == &
                        [OBC_WALL, OBC_PERIODIC]) .or. &
              .not. any(ocean_bc_type_from_string(cfg%ocean%bc%east) == &
                        [OBC_WALL, OBC_PERIODIC]) .or. &
              .not. any(ocean_bc_type_from_string(cfg%ocean%bc%south) == &
                        [OBC_WALL, OBC_PERIODIC]) .or. &
              .not. any(ocean_bc_type_from_string(cfg%ocean%bc%north) == &
-                       [OBC_WALL, OBC_PERIODIC, OBC_TRIPOLAR_FOLD])) then
+                       [OBC_WALL, OBC_PERIODIC, OBC_TRIPOLAR_FOLD]))) then
             call logger%error("[ocean.ice] dynamics=true requires every "// &
                               "[ocean.bc] edge to be 'wall' or 'periodic' (the north "// &
-                              "edge may also be 'tripolar_fold'; v1: no "// &
-                              "OBC/tidal/sponge/clamped/Chapman edges for ice dynamics)")
+                              "edge may also be 'tripolar_fold') under scheme='sis2'; "// &
+                              "scheme='cice' supports open edges through [ocean.ice_obc]")
             has_error = .true.
          end if
          ! Tripolar north fold (A6, #164; multi-rank A7, #143): EVP folds the

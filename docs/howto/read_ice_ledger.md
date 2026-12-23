@@ -66,8 +66,10 @@ coupling. `test_cice_closure` computes its size independently and reports it.
 
 **Several ranks.** Every number above is the GLOBAL one on every rank (one EFP collective per ice step, in
 `end_step`), bitwise the one-rank value on every `px x py` split; the console line is the same on every rank.
-**Three named diagnostics.** `tab%clip_*` / `drop_*` (cumulative `ice_led_clip_*`): what the remap's guards drop
-(booked as a sink of the `transport` stage, zero until a guard fires); `fout(:, cleanup)` (cumulative
+**Four named diagnostics.** `tab%clip_*` / `drop_*` (cumulative `ice_led_clip_*`): what the remap's guards drop
+(booked as a sink of the `transport` stage, zero until a guard fires); `tab%obc_*` (cumulative `ice_led_clip_obc*`):
+the ice and snow volume and enthalpy that left through the open edges of `[ocean.ice_obc]`, booked the same way,
+negative for a net inflow; `fout(:, cleanup)` (cumulative
 `ice_led_zap_*`): the ITD clean-up zaps, mass and salt positive, heat negative; `tab%snow_reset` (cumulative
 `ice_led_snow_reset`): the energy the thin-snow enthalpy reset adds inside `therm1`, REPORTED to attribute part of the
 `therm1` heat residual, not subtracted.  `cum_zap` is the `cleanup` stage plus the post-transport clean-up (`transport`); the post-ridging clean-up's zaps are in `fout(:, ridging)` with the ridged snow lost to the ocean and are not accumulated.  With `advection = "upwind"` no clip record exists and the scheme's own sub-`puny` loss (at most `puny` times the thickness per cell) stays in the `transport` residual, unbooked.

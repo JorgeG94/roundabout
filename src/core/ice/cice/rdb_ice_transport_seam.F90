@@ -77,6 +77,11 @@ module rdb_ice_transport_seam
          !! negative control; the model never clears it.
       logical :: pair_tracers = .true.
          !! `.false.` pairs the area flux only (diagnostic switch of the tests' negative control).
+      logical :: open_edge = .false.
+         !! Ice crosses an edge of the DOMAIN (`[ocean.ice_obc]`; rank-uniform): the global sums before and after
+         !! differ by what crossed, so the conservation comparison of `transport_check` is skipped.
+      logical :: open_w = .false., open_e = .false., open_s = .false., open_n = .false.
+         !! This rank owns that edge and ice crosses it: the ledger books the flux through it.
       integer :: nbatch = 0
          !! Category indices per flux batch, the MINIMUM over the ranks (0: not bound, use the local one).  The
          !! batch loop and the fold pairing are collective per batch, so every rank must run the same batches.

@@ -29,6 +29,16 @@ contains
          bc%south%bc_type = ocean_bc_type_from_string(bc_cfg%south)
          bc%north%bc_type = ocean_bc_type_from_string(bc_cfg%north)
 
+         ! ---- Sea ice at the edge ----
+         bc%west%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%west%mode)
+         bc%east%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%east%mode)
+         bc%south%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%south%mode)
+         bc%north%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%north%mode)
+         bc%west%ice_inflow = bc%west%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%west%conc > 0.0_wp
+         bc%east%ice_inflow = bc%east%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%east%conc > 0.0_wp
+         bc%south%ice_inflow = bc%south%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%south%conc > 0.0_wp
+         bc%north%ice_inflow = bc%north%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%north%conc > 0.0_wp
+
          ! ---- Clamped Dirichlet values ----
          bc%west%clamped_eta = bc_cfg%west_clamped_eta
          bc%east%clamped_eta = bc_cfg%east_clamped_eta
