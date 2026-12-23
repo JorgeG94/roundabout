@@ -35,6 +35,7 @@ module rdb_ocean_diag_derived
    public :: fill_temperature_pt, fill_salinity_sp
    public :: fill_temperature_pt_impl, fill_salinity_sp_impl
    public :: fill_umo, fill_vmo, fill_tauuo, fill_tauvo, fill_kd_interface
+   public :: fill_uhgm, fill_vhgm
    public :: fill_ice_speed, fill_ice_u, fill_ice_v
    public :: deposit_time_op_ok
    public :: fill_melt, fill_melt_m_per_yr, fill_thermal_driving
@@ -62,6 +63,8 @@ module rdb_ocean_diag_derived
       !! Needs `[ocean.restore] enable_restore_temp` and a non-zero `piston_t`.
    integer, parameter, public :: DERIVED_REQ_RESTORE_S = 8
       !! Needs `[ocean.restore] enable_restore_salt` and a non-zero `piston_s`.
+   integer, parameter, public :: DERIVED_REQ_GM = 9
+      !! Needs `[ocean.gm] enable` (the bolus transports are allocated only then).
 
    type :: derived_entry_t
       !! One entry in the static catalog.  Buffer layout is implicit
@@ -95,7 +98,7 @@ module rdb_ocean_diag_derived
           !! `SFD_*` plane of `surface_flux%diag_flux` the fill copies; 0 for every other entry.
    end type derived_entry_t
 
-   integer, parameter :: N_BASE = 32
+   integer, parameter :: N_BASE = 34
       !! Entries listed one by one in `ensure_catalog_initialised`.
    integer, parameter :: N_SURFACE_FLUX = 14
       !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
@@ -336,6 +339,21 @@ contains
                     standard_name="ocean_mass_y_transport", &
                     fill=fill_vmo, is_layered=.true., is_extensive=.true.)
       ! MOM6/CMOR name: vmo.
+      ! ---- The Gent-McWilliams bolus transport, which `umo`/`vmo` do not hold.
+      CATALOG(33) = derived_entry_t( &
+                    name="uhGM", &
+                    long_name="ocean_mass_x_transport_per_layer_due_to_gm_thickness_diffusion", &
+                    units="kg s-1", &
+                    fill=fill_uhgm, is_layered=.true., &
+                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+      ! MOM6 name: uhGM.
+      CATALOG(34) = derived_entry_t( &
+                    name="vhGM", &
+                    long_name="ocean_mass_y_transport_per_layer_due_to_gm_thickness_diffusion", &
+                    units="kg s-1", &
+                    fill=fill_vhgm, is_layered=.true., &
+                    requires=DERIVED_REQ_GM, is_extensive=.true.)
+      ! MOM6 name: vhGM.
       CATALOG(26) = derived_entry_t( &
                     name="tauuo", &
                     long_name="surface_downward_eastward_wind_stress_on_u_face", &
@@ -578,6 +596,11 @@ contains
             call derived_requires_fail(trim(entry%name), &
                                        "[ocean.restore] piston_s /= 0 with enable_restore_salt", &
                                        "the SSS restoring deposit")
+         end if
+      case (DERIVED_REQ_GM)
+         if (.not. state%gm%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.gm] enable", &
+                                       "the Gent-McWilliams bolus transport")
          end if
       case default
          continue
@@ -1147,8 +1170,10 @@ contains
        !! bounding faces onto the T-cell for a depth-integrated VELOCITY diagnostic).
        !! `umo = rho_0 · mass_flux_x_layer` (Boussinesq). A STAGE flux: `mass_flux_x_layer` is
        !! overwritten by every `rdb_continuity` call, so this reports whatever the LAST continuity
-       !! call of the step left there, not a time-mean. See `fill_mass_transport_x_impl` for the
-       !! face/T-cell index convention (and the dropped eastmost boundary face).
+       !! call of the step left there, not a time-mean. It holds the mixed-layer eddy transport
+       !! (`mle_fold_x`), not the Gent-McWilliams one (`fill_uhgm`). See
+       !! `fill_mass_transport_x_impl` for the face/T-cell index convention (and the dropped eastmost
+       !! boundary face).
       class(*), intent(in) :: state_handle
       real(wp), intent(inout) :: buf(:, :, :)
       select type (state => state_handle)
@@ -1205,6 +1230,34 @@ contains
          buf(i, j, k) = rho0*mass_flux_y(i, j, k)
       end do
    end subroutine fill_mass_transport_y_impl
+
+   subroutine fill_uhgm(state_handle, buf)
+      !! Gent-McWilliams bolus mass transport per layer through the zonal (u) face, kg/s: MOM6
+      !! `uhGM`. `rho_0 * gm%uhD`, on the faces of `umo` (`fill_mass_transport_x_impl`).
+      !!
+      !! `gm%uhD` is the transport that moved `h_layer`: `continuity_gm_apply` closes the edges in
+      !! place, runs once per outer step at any `dt_therm_ratio` / `dt_tracer_advect_ratio`, and
+      !! nothing writes `uhD` after it. Not part of `umo`: total transport = `umo + uhGM`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         if (.not. allocated(state%gm%uhD)) return
+         call fill_mass_transport_x_impl(state%gm%uhD, state%eos%rho0, buf)
+      end select
+   end subroutine fill_uhgm
+
+   subroutine fill_vhgm(state_handle, buf)
+      !! Gent-McWilliams bolus mass transport per layer through the meridional (v) face, kg/s: MOM6
+      !! `vhGM`. Mirror of `fill_uhgm`: total transport = `vmo + vhGM`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         if (.not. allocated(state%gm%vhD)) return
+         call fill_mass_transport_y_impl(state%gm%vhD, state%eos%rho0, buf)
+      end select
+   end subroutine fill_vhgm
 
    subroutine fill_tauuo(state_handle, buf)
        !! Applied zonal wind stress on the u face (N/m^2): MOM6/CMOR `tauuo`. Direct read of

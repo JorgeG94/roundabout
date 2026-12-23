@@ -1408,7 +1408,7 @@ contains
    ! ---------------------------------------------------------------------
 
    subroutine test_derived_catalog_size(error)
-      !! Catalog ships 46 entries (14 surface heat and salt fluxes + 30 + the TEOS-10 temperature_pt / salinity_sp pair): 7 base + 3 sea-ice velocity diags +
+      !! Catalog ships 48 entries (14 surface heat and salt fluxes + uhGM / vhGM + 30 + the TEOS-10 temperature_pt / salinity_sp pair): 7 base + 3 sea-ice velocity diags +
       !! 13 ice-shelf-cavity diags (11 melt-interface, gated on
       !! `[ocean.cavity_melt]`, and 2 geometry, gated on
       !! `[ocean.cavity_dyn]`) + 5 ACCESS-OM3-parity diags (C7 part 1:
@@ -1418,7 +1418,7 @@ contains
       type(error_type), allocatable, intent(out) :: error
       integer :: n
       n = derived_catalog_size()
-      call check(error, n == 46, "derived catalog should hold 46 entries")
+      call check(error, n == 48, "derived catalog should hold 48 entries")
    end subroutine test_derived_catalog_size
 
    subroutine test_derived_h_layer(error)
