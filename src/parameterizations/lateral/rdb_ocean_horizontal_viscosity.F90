@@ -691,12 +691,12 @@ contains
       call hvisc_fp_offsets(nx, ny, nz,.not. this%keep_coefs, o, ntot)
       call field_pool_acquire(ntot, 0_int64, "hvisc")
       if (this%keep_coefs) then
-         call hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+         call hvisc_tendencies_body(metrics, this, u, v, h, nx, ny, nz, &
                                     fld_pool(o(1)), fld_pool(o(2)), fld_pool(o(3)), fld_pool(o(4)), &
                                     this%str_xy%data, this%ah_t%data, this%ah4_t%data, &
                                     this%ah4_q%data, lateral_mix, dt)
       else
-         call hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+         call hvisc_tendencies_body(metrics, this, u, v, h, nx, ny, nz, &
                                     fld_pool(o(1)), fld_pool(o(2)), fld_pool(o(3)), fld_pool(o(4)), &
                                     fld_pool(o(5)), fld_pool(o(6)), fld_pool(o(7)), fld_pool(o(8)), &
                                     lateral_mix, dt)
@@ -730,7 +730,7 @@ contains
       end if
    end subroutine hvisc_fp_offsets
 
-   subroutine hvisc_tendencies_body(grid, metrics, this, ms, u, v, h, nx, ny, nz, &
+   subroutine hvisc_tendencies_body(metrics, this, u, v, h, nx, ny, nz, &
                                     lap_u, lap_v, str_xx, ah_q, str_xy, ah_t, ah4_t, ah4_q, &
                                     lateral_mix, dt)
       !! Fill `du_visc` and `dv_visc` with `nu_h * Laplacian` of the face velocities, per layer.
@@ -743,10 +743,8 @@ contains
       !! Closure dispatch: with `lateral_mix` present and `closure /= LMIX_NONE`, per-face
       !! viscosity comes from `lateral_mix%ah_face_x` / `ah_face_y`; the caller runs
       !! `ocean_lateral_mix_compute_leith` first. Otherwise the scalar `nu_h` path (bit-identical).
-      type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_horizontal_viscosity_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
       ! assumed-shape-ok: forwarded straight to explicit-shape impl dummies,
       ! never indexed here (outer-shim source-selection layer, SPEC S3).
       real(wp), intent(in) :: u(:, :, :), v(:, :, :), h(:, :, :)
@@ -2196,7 +2194,7 @@ contains
                              + (h2uq + h2vq)*(huS + huN + hvW + hvE))
    end function hvisc_hq_harmonic
 
-   pure function raw_sh_xx(u_face, v_face, idxCu, idyCu, idxCv, dy_dxT, dx_dyT, &
+   pure function raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, &
                            i, j, k, nx, ny, nz) result(sh_xx)
       !! Raw tension strain `sh_xx = du/dx − dv/dy` at T-cell (i,j),
       !! mirroring Phase-1's gradient form (unmasked — used only by the
@@ -2206,7 +2204,7 @@ contains
       !$acc routine seq
       integer, intent(in) :: i, j, k, nx, ny, nz
       real(wp), intent(in) :: u_face(nx + 1, ny, nz), v_face(nx, ny + 1, nz)
-      real(wp), intent(in) :: idxCu(nx + 1, ny), idyCu(nx + 1, ny), idxCv(nx, ny + 1)
+      real(wp), intent(in) :: idyCu(nx + 1, ny), idxCv(nx, ny + 1)
       real(wp), intent(in) :: dy_dxT(nx, ny), dx_dyT(nx, ny)
       real(wp) :: sh_xx
       sh_xx = dy_dxT(i, j)*(idyCu(i + 1, j)*u_face(i + 1, j, k) - idyCu(i, j)*u_face(i, j, k)) &
@@ -2348,10 +2346,10 @@ contains
          ! (i-1,j),(i,j).  Slip + h_q reuse Phase-2 forms.
          do concurrent(k=1:nz, j=2:ny, i=2:nx) local(shxx_at_q, h_q, slip, huS, huN, hvW, hvE)
             shxx_at_q = 0.25_wp*( &
-                        (raw_sh_xx(u_face, v_face, idxCu, idyCu, idxCv, dy_dxT, dx_dyT, i - 1, j - 1, k, nx, ny, nz) + &
-                         raw_sh_xx(u_face, v_face, idxCu, idyCu, idxCv, dy_dxT, dx_dyT, i, j, k, nx, ny, nz)) + &
-                        (raw_sh_xx(u_face, v_face, idxCu, idyCu, idxCv, dy_dxT, dx_dyT, i, j - 1, k, nx, ny, nz) + &
-                         raw_sh_xx(u_face, v_face, idxCu, idyCu, idxCv, dy_dxT, dx_dyT, i - 1, j, k, nx, ny, nz)))
+                        (raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, i - 1, j - 1, k, nx, ny, nz) + &
+                         raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, i, j, k, nx, ny, nz)) + &
+                        (raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, i, j - 1, k, nx, ny, nz) + &
+                         raw_sh_xx(u_face, v_face, idyCu, idxCv, dy_dxT, dx_dyT, i - 1, j, k, nx, ny, nz)))
             h_q = 0.25_wp*((h_layer(i - 1, j - 1, k) + h_layer(i, j, k)) + &
                            (h_layer(i - 1, j, k) + h_layer(i, j - 1, k)))
             if (thin) then

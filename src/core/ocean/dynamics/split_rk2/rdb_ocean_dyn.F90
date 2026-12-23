@@ -1263,7 +1263,7 @@ contains
       ! No-op when absent / disabled (bit-identical).
       if (present(slopes) .and. therm_active) then
          if (slopes%enable) then
-            call ocean_slopes_compute(grid, metrics, eos, slopes, ms, therm_dt)
+            call ocean_slopes_compute(metrics, eos, slopes, ms, therm_dt)
          end if
       end if
 
@@ -3195,7 +3195,7 @@ contains
                   ! ensures VarMix-enabled ⇒ slopes allocated) and uses the
                   ! slope only for the (here-zero) Eady SN term — the
                   ! resolution function it fills needs only cg1.
-                  call varmix_compute(grid, metrics, varmix, slopes, &
+                  call varmix_compute(grid, varmix, slopes, &
                                       wavespeed, ms)
                end if
             end if
@@ -3215,14 +3215,14 @@ contains
          if (dyn%enable_thermodynamics .and. dyn%is_gm_refresh_step()) then
             if (gm%enable .and. present(slopes)) then
                call profiler_start("ocean_gm")
-               call ocean_slopes_compute(grid, metrics, eos, slopes, ms, dyn%therm_dt(dt))
+               call ocean_slopes_compute(metrics, eos, slopes, ms, dyn%therm_dt(dt))
                ! VarMix (capability [4]): fill the spatially-varying pre-CFL
                ! base KhTh face field from the fresh slopes + cg1; the GM
                ! operator consumes it as its external base.  When VarMix is
                ! absent / disabled GM falls back to its scalar khth.
                if (present(varmix) .and. present(wavespeed)) then
                   if (varmix%enable) then
-                     call varmix_compute(grid, metrics, varmix, slopes, &
+                     call varmix_compute(grid, varmix, slopes, &
                                          wavespeed, ms)
                   end if
                end if

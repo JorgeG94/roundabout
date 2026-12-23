@@ -1487,7 +1487,7 @@ contains
    ! =================================================================
 
    subroutine metrics_fill_tripolar(this, grid, lon_west, lat_south, &
-                                    dlon_deg, dlat_deg, rad_earth, phi_join, lon_pole)
+                                    dlat_deg, rad_earth, phi_join, lon_pole)
       !! Fill every metric array for an analytic TRIPOLAR grid (Murray 1996): lon-lat below
       !! `phi_join`, and a conformal bipolar Arctic cap above (grid poles at `(phi_join, lon_pole)`
       !! and `(phi_join, lon_pole+180)`; see `rdb_ocean_bipolar`). It builds an in-memory MOM6-style
@@ -1499,7 +1499,7 @@ contains
       !! per rank at configure time; a distributed (px > 1) grid would need a tile-local build.
       type(ocean_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
-      real(wp), intent(in) :: lon_west, lat_south, dlon_deg, dlat_deg
+      real(wp), intent(in) :: lon_west, lat_south, dlat_deg
       real(wp), intent(in) :: rad_earth, phi_join, lon_pole
 
       type(hgrid_t) :: gwhole

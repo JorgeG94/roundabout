@@ -368,7 +368,7 @@ contains
       integer :: nx, ny, nx_face, ny_uface, nx_vface, ny_face, nz
       logical :: do_stress, do_drag, do_remnant, solve_mom, do_corner, do_top, do_ice
       real(wp) :: rho0_l, corner_prandtl_l
-      integer(int64) :: o_au, o_bu, o_cu, o_ru, o_av, o_bv, o_cv, o_rv, o_kv
+      integer(int64) :: o_cu, o_ru, o_cv, o_rv, o_kv
       integer(int64) :: o(VDIFF_POOL_NFIELDS)
 
       nx = grid%nx_total
@@ -430,12 +430,8 @@ contains
       ! Solve scratch: the momentum layout of the shared field pool, held for this call.
       call field_pool_acquire(vdiff_fp_real(this), 0_int64, "vdiff_momentum")
       call vdiff_fp_offsets(this, VDIFF_FP_MOMENTUM, o)
-      o_au = o(1)
-      o_bu = o(2)
       o_cu = o(3)
       o_ru = o(4)
-      o_av = o(5)
-      o_bv = o(6)
       o_cv = o(7)
       o_rv = o(8)
       o_kv = o(9)
@@ -444,7 +440,6 @@ contains
             nx_face, ny_uface, nz, dt, &
             ms%u_face_x_layer, ms%h_layer, kv_source, ms%wet_mask, &
             .true., nx, ny, this%use_harmonic, &
-            fld_pool(o_au), fld_pool(o_bu), &
             fld_pool(o_cu), fld_pool(o_ru), &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
             do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
@@ -458,7 +453,6 @@ contains
             nx_vface, ny_face, nz, dt, &
             ms%v_face_y_layer, ms%h_layer, kv_source, ms%wet_mask, &
             .false., nx, ny, this%use_harmonic, &
-            fld_pool(o_av), fld_pool(o_bv), &
             fld_pool(o_cv), fld_pool(o_rv), &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
             do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
@@ -475,7 +469,6 @@ contains
             nx_face, ny_uface, nz, dt, &
             ms%u_face_x_layer, ms%h_layer, fld_pool(o_kv), ms%wet_mask, &
             .true., nx, ny, this%use_harmonic, &
-            fld_pool(o_au), fld_pool(o_bu), &
             fld_pool(o_cu), fld_pool(o_ru), &
             do_stress, do_drag, rho0_l, tau_u, lambda_bot_u, &
             do_top, lambda_top_u, cover_u, do_ice, ice_lam_u, ice_uref_u, &
@@ -489,7 +482,6 @@ contains
             nx_vface, ny_face, nz, dt, &
             ms%v_face_y_layer, ms%h_layer, fld_pool(o_kv), ms%wet_mask, &
             .false., nx, ny, this%use_harmonic, &
-            fld_pool(o_av), fld_pool(o_bv), &
             fld_pool(o_cv), fld_pool(o_rv), &
             do_stress, do_drag, rho0_l, tau_v, lambda_bot_v, &
             do_top, lambda_top_v, cover_v, do_ice, ice_lam_v, ice_uref_v, &
@@ -503,7 +495,7 @@ contains
       call field_pool_release("vdiff_momentum")
    end subroutine vdiff_apply_momentum
 
-   subroutine vdiff_bbl_configure(this, nx, ny, nz, form, cd, r_linear, hbbl, bg_vel, &
+   subroutine vdiff_bbl_configure(this, form, cd, r_linear, hbbl, bg_vel, &
                                   thick_min, rino_cap, rho0, kv_bg)
       !! Latch the MOM6 per-face bottom boundary layer (`bbl_per_face`) from the bottom-drag
       !! configuration and size its workspace. Called once at configure, before `enter_data`,
@@ -514,8 +506,6 @@ contains
       !! `HBBL = hbbl`, `KV = kv_bg`, `BBL_USE_EOS = True` (mandatory in ALE mode).
       !! The glue is left off (`bbl_glue = .false.`) when the form has no drag or `hbbl <= 0`.
       class(ocean_vdiff_t), intent(inout) :: this
-      integer, intent(in) :: nx, ny, nz
-         !! Cell-centred extents (ghosts included) of the workspace.
       integer, intent(in) :: form
          !! `BBL_FORM_LINEAR` or `BBL_FORM_QUADRATIC`.
       real(wp), intent(in) :: cd
@@ -1230,7 +1220,7 @@ contains
                                                  wet_cell, &
                                                  x_face, nx_cells, ny_cells, &
                                                  use_harmonic, &
-                                                 a_diag, b_diag, c_diag, rhs, &
+                                                 c_diag, rhs, &
                                                  do_stress, do_drag, rho0, &
                                                  tau_face, lambda_bot, &
                                                  do_top, lambda_top, cover_face, &
@@ -1263,11 +1253,6 @@ contains
          !! (mask ≡ 1) ⇒ bit-identical.  Only read when `do_stress`.
       logical, intent(in) :: x_face
       logical, intent(in) :: use_harmonic
-      real(wp), intent(inout) :: a_diag(nu, nv, nz)
-         !! Unused since the fused sweep (no row is stored before it is
-         !! eliminated); kept so the call sites are unchanged.
-      real(wp), intent(inout) :: b_diag(nu, nv, nz)
-         !! Unused, as `a_diag`.
       real(wp), intent(inout) :: c_diag(nu, nv, nz)
          !! Scratch: ends holding the Thomas c'.
       real(wp), intent(inout) :: rhs(nu, nv, nz)

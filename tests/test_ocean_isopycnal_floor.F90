@@ -452,10 +452,10 @@ contains
             call continuity_save_h_pair(ct, ms)
             if (idir == 1) then
                call continuity_apply_zonal(grid, metrics, ms, DT, h_min=AH)
-               call tracer_advect_zonal(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, ms%h_layer, h_floor=AH)
+               call tracer_advect_zonal(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, h_floor=AH)
             else
                call continuity_apply_meridional(grid, metrics, ms, DT, h_min=AH)
-               call tracer_advect_meridional(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, ms%h_layer, h_floor=AH)
+               call tracer_advect_meridional(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, h_floor=AH)
             end if
             call map_out_ms(ms, ct)
 
@@ -538,10 +538,10 @@ contains
             call continuity_save_h_pair(ct, ms)
             if (idir == 1) then
                call continuity_apply_zonal(grid, metrics, ms, DT, h_min=AH)
-               call tracer_advect_zonal(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, ms%h_layer, h_floor=AH)
+               call tracer_advect_zonal(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, h_floor=AH)
             else
                call continuity_apply_meridional(grid, metrics, ms, DT, h_min=AH)
-               call tracer_advect_meridional(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, ms%h_layer, h_floor=AH)
+               call tracer_advect_meridional(grid, metrics, ct, ms, DT, ct%h_pair_prev%data, h_floor=AH)
             end if
             call map_out_ms(ms, ct)
 

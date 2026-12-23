@@ -1158,26 +1158,26 @@ contains
       do concurrent(j=1:ny, i=1:nx) local(wsum)
          wsum = 0.0_wp
          if (i >= 2) then               ! west face, columns (i-1, i)
-            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, h_layer, e_int, t_fill, &
+            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, e_int, t_fill, &
                                        s_fill, i - 1, j, i, j, uhD, open_u, i, j, use_open)
          end if
          if (i + 1 <= nx) then          ! east face, columns (i, i+1)
-            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, h_layer, e_int, t_fill, &
+            wsum = wsum + gm_work_face(nx, ny, nz, nx + 1, ny, eos, rho0, e_int, t_fill, &
                                        s_fill, i, j, i + 1, j, uhD, open_u, i + 1, j, use_open)
          end if
          if (j >= 2) then               ! south face, columns (j-1, j)
-            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, h_layer, e_int, t_fill, &
+            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, e_int, t_fill, &
                                        s_fill, i, j - 1, i, j, vhD, open_v, i, j, use_open)
          end if
          if (j + 1 <= ny) then          ! north face, columns (j, j+1)
-            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, h_layer, e_int, t_fill, &
+            wsum = wsum + gm_work_face(nx, ny, nz, nx, ny + 1, eos, rho0, e_int, t_fill, &
                                        s_fill, i, j, i, j + 1, vhD, open_v, i, j + 1, use_open)
          end if
          gm_src(i, j) = 0.5_wp*wsum/areaT(i, j)
       end do
    end subroutine gm_work_source_impl
 
-   pure function gm_work_face(nx, ny, nz, nfx, nfy, eos, rho0, h_layer, e_int, t_fill, s_fill, &
+   pure function gm_work_face(nx, ny, nz, nfx, nfy, eos, rho0, e_int, t_fill, s_fill, &
                               il, jl, ir, jr, uh, op, fa, fb, use_open) result(w)
       !$acc routine seq
       !! Potential-energy release rate (W) of the bolus transports `uhf(k) = uh(fa, fb, k)`
@@ -1193,7 +1193,6 @@ contains
       integer, intent(in) :: nx, ny, nz, nfx, nfy, il, jl, ir, jr, fa, fb
       type(eos_t), intent(in) :: eos
       real(wp), intent(in) :: rho0
-      real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: e_int(nx, ny, nz + 1)
          !! Interface heights (`gm_interface_heights`), `el`/`er` below.
       real(wp), intent(in) :: t_fill(nx, ny, nz)

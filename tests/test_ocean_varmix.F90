@@ -115,7 +115,7 @@ contains
       call vm%build_static(metrics, f_centre)
 
       call map_in(ms, sl, ws, vm)
-      call varmix_compute(grid, metrics, vm, sl, ws, ms)
+      call varmix_compute(grid, vm, sl, ws, ms)
       call map_out(ms, sl, ws, vm)
       r = vm%res_fn_u(3, 3)
       call destroy_all(grid, ms, metrics, sl, ws, vm, f_centre)
@@ -231,7 +231,7 @@ contains
          call vm%build_static(metrics, f_centre)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
          r_coarse = vm%res_fn_u(3, 3)
          call destroy_all(grid, ms, metrics, sl, ws, vm, f_centre)
@@ -250,7 +250,7 @@ contains
          call vm%build_static(metrics, f_centre)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
          r_fine = vm%res_fn_u(3, 3)
          call destroy_all(grid, ms, metrics, sl, ws, vm, f_centre)
@@ -306,7 +306,7 @@ contains
          call vm%build_static(metrics, f_centre)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
          ! Pick the interior row nearest the equator (f≈0).
          r_eq = vm%res_fn_u(4, ng + NY/2)
@@ -357,7 +357,7 @@ contains
          call build_uniform_static(vm, metrics, grid, 1.0e-4_wp)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
 
          ! slope_y = 0 ⇒ S² = slope_x² ⇒ SN_u = sqrt(SLOPE²·N2).  (The
@@ -415,7 +415,7 @@ contains
          call build_uniform_static(vm, metrics, grid, 1.0e-4_wp)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
 
          sn_expect = sqrt((SX*SX + SY*SY)*N2)              ! orthogonal in S^2
@@ -503,7 +503,7 @@ contains
          call build_uniform_static(vm, metrics, grid, 1.0e-4_wp)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
          sn_got = vm%sn_u(IF_U, JR)
 
@@ -587,7 +587,7 @@ contains
          call vm%build_static(metrics, f_centre)
 
          call map_in(ms, sl, ws, vm)
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          call map_out(ms, sl, ws, vm)
          r = vm%res_fn_u(3, 3)
          kh_got = vm%khth_u(3, 3)
@@ -658,7 +658,7 @@ contains
          !$acc enter data copyin(gm_off)
          call gm_off%enter_data()
 
-         call varmix_compute(grid, metrics, vm, sl, ws, ms)
+         call varmix_compute(grid, vm, sl, ws, ms)
          ! GM with the VarMix external base.
          call gm_compute_transports(grid, metrics, gm_on, sl, ms, DTT, &
                                     khth_ext_u=vm%khth_u, khth_ext_v=vm%khth_v)

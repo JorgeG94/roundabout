@@ -213,12 +213,11 @@ contains
       !$acc exit data delete(this%slope_x, this%slope_y)
    end subroutine ocean_slopes_exit_data_impl
 
-   subroutine ocean_slopes_compute(grid, metrics, eos, slopes, ms, dt)
+   subroutine ocean_slopes_compute(metrics, eos, slopes, ms, dt)
       !! Public entry point — fill `slope_x`/`slope_y` + `n2_u`/`n2_v` at
       !! all interfaces.  No-op if absent / uninitialised / disabled, so
       !! the driver can call it unconditionally.  Pipeline: vert-fill T/S
       !! → build interface heights `e_int` → u-face pass → v-face pass.
-      type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(eos_t), intent(in) :: eos
       type(ocean_slopes_t), intent(inout), optional :: slopes
@@ -240,17 +239,16 @@ contains
       ! Outer shim: dereference the tracer-registry c arrays (array of
       ! derived types ⇒ device indirection) on the host, pass the flat
       ! top-level allocatables into the flat-impl kernel.
-      call ocean_slopes_compute_impl(grid, metrics, eos, slopes, ms, &
+      call ocean_slopes_compute_impl(metrics, eos, slopes, ms, &
                                      ms%h_layer, &
                                      ms%tracers(ms%idx_temperature)%c, &
                                      s_rho, dt)
    end subroutine ocean_slopes_compute
 
-   subroutine ocean_slopes_compute_impl(grid, metrics, eos, slopes, ms, &
+   subroutine ocean_slopes_compute_impl(metrics, eos, slopes, ms, &
                                         h_layer, t_htr, s_htr, dt)
       !! Flat-impl: explicit-shape dummies for the prognostic arrays so
       !! NVHPC doesn't descriptor-walk per launch.
-      type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
       type(eos_t), intent(in) :: eos
       type(ocean_slopes_t), intent(inout) :: slopes

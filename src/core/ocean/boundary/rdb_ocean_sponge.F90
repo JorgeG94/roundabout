@@ -547,7 +547,7 @@ contains
                                                  sp%idamp_h, map_decay, map_nx, map_ny, &
                                                  ms%heat_budget_sponge, nx, ny, nz)
             else
-               call relax_map_tracer_impl(ms%tracers(it)%c, ms%h_layer, &
+               call relax_map_tracer_impl(ms%tracers(it)%c, &
                                           sp%ref_tracer, it, sp%n_tracers, &
                                           sp%idamp_h, map_decay, map_nx, map_ny, nx, ny, nz)
             end if
@@ -592,7 +592,7 @@ contains
       end do
    end subroutine relax_map_v_impl
 
-   pure subroutine relax_map_tracer_impl(c, h_layer, ref_tracer, it, n_tr, &
+   pure subroutine relax_map_tracer_impl(c, ref_tracer, it, n_tr, &
                                          idamp_h, decay_w, nxw, nyw, nx, ny, nz)
        !! Relax one tracer's `c` toward `ref_tracer(:,:,:,it)` at rate `idamp_h`, no budget mirror
        !! (every tracer except S/T; see `relax_map_tracer_budget_impl`). `ref_tracer` is passed
@@ -600,7 +600,6 @@ contains
        !! (`dc-assumed-shape` descriptor-walk trap).
       integer, intent(in)    :: it, n_tr, nxw, nyw, nx, ny, nz
       real(wp), intent(inout) :: c(nx, ny, nz)
-      real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: ref_tracer(nx, ny, nz, n_tr)
       real(wp), intent(in)    :: idamp_h(nx, ny)
       real(wp), intent(in)    :: decay_w(nxw, nyw)
@@ -810,7 +809,7 @@ contains
             if (it > size(bc%west%clamped_tracer)) cycle
             C_bc = bc%west%clamped_tracer(it)
             call sponge_relax_band_x_tracer(ms, it, nxt, nyt, nz, &
-                                            j0, j1, wall_face, band, +1, strength, C_bc, dt)
+                                            j0, j1, wall_face, band, +1, C_bc)
          end do
       end if
 
@@ -829,7 +828,7 @@ contains
             if (it > size(bc%east%clamped_tracer)) cycle
             C_bc = bc%east%clamped_tracer(it)
             call sponge_relax_band_x_tracer(ms, it, nxt, nyt, nz, &
-                                            j0, j1, wall_face, band, -1, strength, C_bc, dt)
+                                            j0, j1, wall_face, band, -1, C_bc)
          end do
       end if
 
@@ -848,7 +847,7 @@ contains
             if (it > size(bc%south%clamped_tracer)) cycle
             C_bc = bc%south%clamped_tracer(it)
             call sponge_relax_band_y_tracer(ms, it, nxt, nyt, nz, &
-                                            i0, i1, wall_face, band, +1, strength, C_bc, dt)
+                                            i0, i1, wall_face, band, +1, C_bc)
          end do
       end if
 
@@ -867,19 +866,19 @@ contains
             if (it > size(bc%north%clamped_tracer)) cycle
             C_bc = bc%north%clamped_tracer(it)
             call sponge_relax_band_y_tracer(ms, it, nxt, nyt, nz, &
-                                            i0, i1, wall_face, band, -1, strength, C_bc, dt)
+                                            i0, i1, wall_face, band, -1, C_bc)
          end do
       end if
    end subroutine ocean_sponge_apply_tracers
 
    subroutine sponge_relax_band_x_tracer(ms, it, nx_total, ny_total, nz, &
-                                         j0, j1, wall_face, band, side, strength, C_bc, dt)
+                                         j0, j1, wall_face, band, side, C_bc)
        !! Host dispatch for one tracer's `relax_band_x_impl` call: routes the S/T budget mirror so
        !! the legacy band sponge's tracer sink is instrumented like the map-driven path, without an
        !! `if` in each of the four edge blocks of `ocean_sponge_apply_tracers`.
       type(multilayer_state_t), intent(inout) :: ms
       integer, intent(in) :: it, nx_total, ny_total, nz, j0, j1, wall_face, band, side
-      real(wp), intent(in) :: strength, C_bc, dt
+      real(wp), intent(in) :: C_bc
       integer :: e
 
       ! Edge column of `band_decay`: west 1 / east 2.  `dt` is carried by the
@@ -887,44 +886,44 @@ contains
       e = merge(1, 2, side > 0)
       if (it == ms%idx_salinity) then
          call relax_band_x_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                j0, j1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e, &
+                                j0, j1, wall_face, band, side, C_bc, band_decay, band_cap, e, &
                                 budget=ms%salt_budget_sponge)
       else if (it == ms%idx_temperature) then
          call relax_band_x_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                j0, j1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e, &
+                                j0, j1, wall_face, band, side, C_bc, band_decay, band_cap, e, &
                                 budget=ms%heat_budget_sponge)
       else
          call relax_band_x_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                j0, j1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e)
+                                j0, j1, wall_face, band, side, C_bc, band_decay, band_cap, e)
       end if
    end subroutine sponge_relax_band_x_tracer
 
    subroutine sponge_relax_band_y_tracer(ms, it, nx_total, ny_total, nz, &
-                                         i0, i1, wall_face, band, side, strength, C_bc, dt)
+                                         i0, i1, wall_face, band, side, C_bc)
       !! Mirror of `sponge_relax_band_x_tracer` for the y-direction.
       type(multilayer_state_t), intent(inout) :: ms
       integer, intent(in) :: it, nx_total, ny_total, nz, i0, i1, wall_face, band, side
-      real(wp), intent(in) :: strength, C_bc, dt
+      real(wp), intent(in) :: C_bc
       integer :: e
 
       ! Edge column of `band_decay`: south 3 / north 4.
       e = merge(3, 4, side > 0)
       if (it == ms%idx_salinity) then
          call relax_band_y_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                i0, i1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e, &
+                                i0, i1, wall_face, band, side, C_bc, band_decay, band_cap, e, &
                                 budget=ms%salt_budget_sponge)
       else if (it == ms%idx_temperature) then
          call relax_band_y_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                i0, i1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e, &
+                                i0, i1, wall_face, band, side, C_bc, band_decay, band_cap, e, &
                                 budget=ms%heat_budget_sponge)
       else
          call relax_band_y_impl(ms%tracers(it)%c, ms%h_layer, nx_total, ny_total, nz, &
-                                i0, i1, wall_face, band, side, strength, C_bc, band_decay, band_cap, e)
+                                i0, i1, wall_face, band, side, C_bc, band_decay, band_cap, e)
       end if
    end subroutine sponge_relax_band_y_tracer
 
    pure subroutine relax_band_x_impl(c, h_layer, nx_total, ny_total, nz, &
-                                     j0, j1, wall_face, band, side, strength, C_bc, bd, ncap, e, budget)
+                                     j0, j1, wall_face, band, side, C_bc, bd, ncap, e, budget)
        !! Cosine-ramp tracer relaxation in a west/east sponge band. Explicit-shape dummies; the
        !! per-tracer slice is passed by the caller. `side = +1` for the west edge (cells wall_face
        !! .. wall_face+band-1), `side = -1` for the east edge (cells wall_face-1 .. wall_face-band).
@@ -937,7 +936,7 @@ contains
       integer, intent(in) :: nx_total, ny_total, nz, j0, j1, wall_face, band, side, ncap, e
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
       real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: strength, C_bc
+      real(wp), intent(in)    :: C_bc
       real(wp), intent(in)    :: bd(0:ncap - 1, 4)
       real(wp), intent(inout), optional :: budget(nx_total, ny_total, nz)
 
@@ -963,13 +962,13 @@ contains
    end subroutine relax_band_x_impl
 
    pure subroutine relax_band_y_impl(c, h_layer, nx_total, ny_total, nz, &
-                                     i0, i1, wall_face, band, side, strength, C_bc, bd, ncap, e, budget)
+                                     i0, i1, wall_face, band, side, C_bc, bd, ncap, e, budget)
       !! Cosine-ramp tracer relaxation in a south/north sponge band.
       !! Mirror of `relax_band_x_impl` for the y-direction; see its docstring for `budget`.
       integer, intent(in) :: nx_total, ny_total, nz, i0, i1, wall_face, band, side, ncap, e
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
       real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: strength, C_bc
+      real(wp), intent(in)    :: C_bc
       real(wp), intent(in)    :: bd(0:ncap - 1, 4)
       real(wp), intent(inout), optional :: budget(nx_total, ny_total, nz)
 

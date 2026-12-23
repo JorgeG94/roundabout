@@ -917,7 +917,7 @@ contains
                                  sf%sw_net, sw_ctke_active, sf%sw_pen_frac, &
                                  sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                  sf%sw_chl, sf%sw_nb, sf%sw_frac, sf%sw_kappa, &
-                                 ms%wet_mask, this%in_eos, river_active, runoff, nx, ny)
+                                 ms%wet_mask, this%in_eos, river_active, runoff)
       else
          call epbl_column_kernel(grid, this, ms, &
                                  ms%tracers(ms%idx_temperature)%c, &
@@ -928,7 +928,7 @@ contains
                                  sf%Q_heat, sw_ctke_active, sf%sw_pen_frac, &
                                  sf%sw_band_ratio, sf%sw_zeta1, sf%sw_zeta2, &
                                  sf%sw_chl, sf%sw_nb, sf%sw_frac, sf%sw_kappa, &
-                                 ms%wet_mask, this%in_eos, river_active, runoff, nx, ny)
+                                 ms%wet_mask, this%in_eos, river_active, runoff)
       end if
    end subroutine epbl_compute_runoff
 
@@ -938,7 +938,7 @@ contains
                                       sw_src_field, sw_ctke_active, sw_pen_frac, &
                                       sw_R, sw_zeta1, sw_zeta2, &
                                       sw_chl, sw_nb, sw_frac, sw_kappa, wet_mask_field, &
-                                      p_top_in_eos, river_active, runoff_field, nx_arg, ny_arg)
+                                      p_top_in_eos, river_active, runoff_field)
       !! Per-column EPBL solve (`do concurrent (j, i)`, serial in k; sweep state in scalars).
       !! Kinematic surface fluxes: `q_t_kin = Q_heat_field(i,j) / (rho0 · cp)` [degC·m/s],
       !! `q_s_kin = Q_salt_field(i,j) / rho0` [PSU·m/s].
@@ -993,8 +993,6 @@ contains
       real(wp), intent(in) :: runoff_field(:, :)   ! assumed-shape-ok: outer-shim pass; thermo cadence
          !! Total runoff mass flux (kg/m^2/s), `sf%runoff` (`lrunoff + frunoff`, seam ghosts
          !! exchanged); read only when `river_active`.
-      integer, intent(in) :: nx_arg, ny_arg
-         !! Grid extents — used to bounds-check Q_* indexing.
 
       integer :: nx, ny, nz
 

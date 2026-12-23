@@ -181,7 +181,7 @@ contains
           .and. present(eos) .and. allocated(ms%tracers) &
           .and. ms%idx_temperature > 0 .and. ms%idx_salinity > 0) then
          call density_salinity(ms, s_rho)
-         call build_ts_concentration(nx, ny, nz, vcoord%remap_h_old, &
+         call build_ts_concentration(nx, ny, nz, &
                                      ms%tracers(ms%idx_temperature)%c, &
                                      s_rho, vcoord%remap_conc_t, vcoord%remap_conc_s)
          ! HYCOM = RHO inversion + z*-floor/monotonize deltas (hybrid=.true.);
@@ -1295,7 +1295,7 @@ contains
           .and. present(eos) .and. allocated(ms%tracers) &
           .and. ms%idx_temperature > 0 .and. ms%idx_salinity > 0) then
          call density_salinity(ms, s_rho)
-         call build_ts_concentration(nx, ny, nz, vcoord%remap_h_old, &
+         call build_ts_concentration(nx, ny, nz, &
                                      ms%tracers(ms%idx_temperature)%c, &
                                      s_rho, vcoord%remap_conc_t, vcoord%remap_conc_s)
          ! HYCOM = RHO inversion + z*-floor/monotonize deltas (hybrid=.true.);
@@ -1556,13 +1556,12 @@ contains
       end do
    end subroutine ocean_remap_scan_preconditions
 
-   pure subroutine build_ts_concentration(nx, ny, nz, h_old, c_T, c_S, conc_t, conc_s)
+   pure subroutine build_ts_concentration(nx, ny, nz, c_T, c_S, conc_t, conc_s)
       !! Copy the stored layer-mean T/S concentrations into the VCOORD_RHO /
       !! HYCOM density-inversion scratch (the tracers ARE concentrations, so
-      !! this is a plain copy; `h_old` is kept for the call signature).
+      !! this is a plain copy).
       !! Flat-impl, explicit-shape; one cadence-bounded launch per remap.
       integer, intent(in) :: nx, ny, nz
-      real(wp), intent(in) :: h_old(nx, ny, nz)
       real(wp), intent(in) :: c_T(nx, ny, nz)
       real(wp), intent(in) :: c_S(nx, ny, nz)
       real(wp), intent(out) :: conc_t(nx, ny, nz)

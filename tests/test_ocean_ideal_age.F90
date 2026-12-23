@@ -152,7 +152,7 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
 
-      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                     DT, nx, ny, NZ)
 
       expected_sub = DT
@@ -209,7 +209,7 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       do n_iter = 1, N_STEPS
-         call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+         call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                        DT, nx, ny, NZ)
       end do
 
@@ -240,9 +240,9 @@ contains
       ms%tracers(ms%idx_age)%c = 0.0_wp
 
       ! Two age-steps so subsurface ages by 2·DT, then one reset.
-      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                     DT, nx, ny, NZ)
-      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                     DT, nx, ny, NZ)
       call reset_mapped(ms%tracers(ms%idx_age)%c, ms%h_layer, &
                         0.0_wp, nx, ny, NZ)
@@ -271,7 +271,7 @@ contains
       nx = grid%nx_total
       ny = grid%ny_total
       ms%tracers(ms%idx_age)%c = 0.0_wp
-      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                     DT, nx, ny, NZ)
       sub_before = ms%tracers(ms%idx_age)%c(nx/2, ny/2, 1)
 

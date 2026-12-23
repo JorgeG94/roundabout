@@ -179,7 +179,7 @@ contains
 
       ! ---- 1. h (validated), unstaged tracers keep their concentration ----
       if (any_h) then
-         call apply_h(state, staged_h, is_staged, nx, ny, nz, ng, ierr_local)
+         call apply_h(state, staged_h, nx, ny, nz, ng, ierr_local)
          if (ierr_local /= OCEAN_STATUS_OK) then
             if (present(ierr)) ierr = ierr_local
             return
@@ -293,13 +293,12 @@ contains
       if (present(ierr)) ierr = ierr_local
    end subroutine shape_fail
 
-   subroutine apply_h(state, staged_h, is_staged, nx, ny, nz, ng, ierr)
+   subroutine apply_h(state, staged_h, nx, ny, nz, ng, ierr)
       !! Validate `staged_h` on wet cells and write it; unstaged tracers are
       !! rescaled so their concentration survives the thickness change.
       type(ocean_state_t), intent(inout) :: state
       integer, intent(in) :: nx, ny, nz, ng
       real(wp), intent(in) :: staged_h(nx, ny, nz)
-      logical, intent(in) :: is_staged(:)
       integer, intent(out) :: ierr
 
       integer :: i, j, k, it, ierr_local

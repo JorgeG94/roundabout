@@ -82,7 +82,7 @@ contains
       ng = NGHOST
       call mt%init(g)
       call ms%init(g)
-      call metrics_fill_tripolar(mt, g, lon_w, lat_s, dlon, dlat, R_EARTH, phi_join, lon_pole)
+      call metrics_fill_tripolar(mt, g, lon_w, lat_s, dlat, R_EARTH, phi_join, lon_pole)
       call metrics_finalize(mt)
       call metrics_fill_spherical(ms, g, lon_w, lat_s, dlon, dlat, R_EARTH)
       call metrics_finalize(ms)
@@ -254,7 +254,7 @@ contains
       g = make_grid(ni, nj, dlon, dlat)
       ng = NGHOST
       call m%init(g)
-      call metrics_fill_tripolar(m, g, lon_w, lat_s, dlon, dlat, R_EARTH, phi_join, lon_pole)
+      call metrics_fill_tripolar(m, g, lon_w, lat_s, dlat, R_EARTH, phi_join, lon_pole)
       call metrics_finalize(m)
 
       ! Sum areaT over the cells whose SOUTH corner latitude (the lon-lat

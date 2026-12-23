@@ -86,7 +86,7 @@ contains
       call wrap_c(np, hTr(:, :, 1))
       if (h3) then
          !$acc data copyin(areaT, uhh, hprev, hTr, wet) create(tr) copyout(F)
-         call drain_fill_conc(nx, NY, 1, hTr, hprev, tr)
+         call drain_fill_conc(nx, NY, 1, hTr, tr)
          !$acc update self(tr)
          call wrap_c(np, tr(:, :, 1))
          !$acc update device(tr)
@@ -96,7 +96,7 @@ contains
          !$acc end data
       else
          !$acc data copyin(areaT, uhh, hprev, hTr, wet) create(tr, pal, par, pa6) copyout(F)
-         call drain_parabola_x(nx, NY, 1, wet, hTr, hprev, tr, pal, par, pa6, uhh)
+         call drain_parabola_x(nx, NY, 1, wet, hTr, pal, par, pa6, uhh)
          !$acc update self(pal, par, pa6)
          call wrap_c(np, pal(:, :, 1))
          call wrap_c(np, par(:, :, 1))

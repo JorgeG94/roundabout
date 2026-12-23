@@ -187,7 +187,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          ! Kernel stores the BOUNDED slope drdx/sqrt(drdx^2+drdz^2) (MOM6
@@ -283,7 +283,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          ! Expected slope at u-face (i) interface K: -(e_iw - e_i)/dx where
@@ -347,7 +347,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          mx = max(maxval(abs(sl%slope_x)), maxval(abs(sl%slope_y)))
@@ -399,7 +399,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          mx = max(maxval(abs(sl%slope_x)), maxval(abs(sl%slope_y)))
@@ -445,7 +445,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          ! Interior u-faces (i=2..nx) interior interfaces (K=2..nz): N2 > 0.
@@ -525,7 +525,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call map_out(ms, metrics, sl)
 
          ! No NaN / Inf and no huge spike anywhere (fill prevented the
@@ -595,7 +595,7 @@ contains
          end do
 
          call map_in(ms, metrics, grid, sl)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          !$acc update self(sl%t_fill)
          call map_out(ms, metrics, sl)
 

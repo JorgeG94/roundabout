@@ -328,7 +328,7 @@ contains
          if (allocated(error)) exit checks
 
          call map_in(ms, sl, gm)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call pull_back(ms, sl, gm)
          call map_out(ms, sl, gm)
@@ -401,7 +401,7 @@ contains
       checks: block
          call map_in(ms, sl, gm, ct)
          do it = 1, NSTEP
-            call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+            call ocean_slopes_compute(metrics, eos, sl, ms, DT)
             call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
             call continuity_gm_apply(grid, metrics, ct, ms, gm, DT, 1.0_wp, TR_MODE_ADVECT)
             call pull_back(ms, sl, gm)
@@ -487,7 +487,7 @@ contains
          if (allocated(error)) exit checks
 
          call map_in(ms, sl, gm)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call pull_back(ms, sl, gm)
          call map_out(ms, sl, gm)

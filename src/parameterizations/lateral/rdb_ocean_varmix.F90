@@ -346,13 +346,12 @@ contains
    ! cadence, BEFORE gm_compute_transports.
    ! =================================================================
 
-   subroutine varmix_compute(grid, metrics, this, slopes, wavespeed, ms)
+   subroutine varmix_compute(grid, this, slopes, wavespeed, ms)
       !! Fill `res_fn_*`, `sn_*`, `khth_*`, `khtr_*` (the pre-CFL base face
       !! coefficients) from the static grid terms, the slopes/N^2 slot, and
       !! the first-mode wave speed `cg1`.  No-op when disabled / the deps are
       !! absent.  The CFL cap is applied downstream by GM.
       type(hgrid_t), intent(in) :: grid
-      type(ocean_metrics_t), intent(in) :: metrics
       type(ocean_varmix_t), intent(inout) :: this
       type(ocean_slopes_t), intent(in) :: slopes
       type(ocean_wave_speed_t), intent(in) :: wavespeed

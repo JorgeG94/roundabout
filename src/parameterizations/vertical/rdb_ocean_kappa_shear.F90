@@ -2239,7 +2239,7 @@ contains
          wa = 2
          wb = nz
          call ks_picard_window(nz, wa, wb, 2, nz, nz + 1, ks_src, ke_src, 0, 1.0_wp, &
-                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               tke_min, f2_val, &
                                c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
                                max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
                                tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
@@ -2324,7 +2324,7 @@ contains
          end do
          call ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_w, ke_w, margin, &
                                1.0_wp/real(nwin, wp), &
-                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               tke_min, f2_val, &
                                c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
                                max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
                                tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
@@ -2380,7 +2380,7 @@ contains
          end do
          call ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_w, ke_w, margin, &
                                1.0_wp/real(nwin, wp), &
-                               tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                               tke_min, f2_val, &
                                c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
                                max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
                                tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
@@ -2428,7 +2428,7 @@ contains
    end subroutine ks_win_seed
 
    pure subroutine ks_picard_window(nz, wa, wb, lim_lo, lim_hi, tail_hi, ks_src, ke_src, margin, actw, &
-                                    tke_min, f2_val, ri_crit, shearmix_rate, fri_curvature, &
+                                    tke_min, f2_val, &
                                     c_n2, c_s2, ilambda2, kappa_0, kappa_trunc, tke_bg, tol_err, &
                                     max_inner_it, n2_in, s2_in, k_q_io, idz_s, hint_s, il2_s, e1_s, &
                                     tke_o, kappa_o, ksrc_sc, tkedec_sc, aq_sc, dq_sc, cq_sc, &
@@ -2449,7 +2449,6 @@ contains
       real(wp), intent(in) :: actw
       real(wp), intent(inout) :: act(4)
       real(wp), intent(in) :: tke_min, f2_val
-      real(wp), intent(in) :: ri_crit, shearmix_rate, fri_curvature
       real(wp), intent(in) :: c_n2, c_s2, ilambda2, kappa_0
       real(wp), intent(in) :: kappa_trunc, tke_bg, tol_err
       real(wp), intent(in) :: n2_in(KS_LD, nz + 1), s2_in(KS_LD, nz + 1)

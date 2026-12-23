@@ -182,17 +182,17 @@ contains
             case (TRACER_BUDGET_HEAT)
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(2)), ms%w_interface, ms%tracers(it)%c, &
                   fld_pool(fo(1)), budget=ms%heat_budget_vert_adv)
             case (TRACER_BUDGET_SALT)
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(2)), ms%w_interface, ms%tracers(it)%c, &
                   fld_pool(fo(1)), budget=ms%salt_budget_vert_adv)
             case default
                call tracer_advect_vertical_one_impl( &
                   grid%nx_total, grid%ny_total, ms%nz_ml, dt, &
-                  fld_pool(fo(2)), ms%h_layer, ms%w_interface, ms%tracers(it)%c, &
+                  fld_pool(fo(2)), ms%w_interface, ms%tracers(it)%c, &
                   fld_pool(fo(1)))
             end select
          end do
@@ -240,7 +240,7 @@ contains
    end subroutine apply_w_to_h_layer
 
    pure subroutine tracer_advect_vertical_one_impl(nx, ny, nz, dt, &
-                                                   h_before, h_after, w_interface, c, F_face, budget)
+                                                   h_before, w_interface, c, F_face, budget)
       !! Flat-impl first-order upwind-in-z vertical advection for one tracer, in two passes. A
       !! single pass races under `do concurrent`: each layer reads its neighbour's `c` while it is
       !! written.
@@ -256,9 +256,6 @@ contains
       real(wp), intent(in) :: h_before(nx, ny, nz)
          !! Thickness before the vertical update (`h-`); the upwind donor concentration is read
          !! against it.
-      real(wp), intent(in) :: h_after(nx, ny, nz)
-         !! Thickness after the vertical update (`h+`); retained for the pair's contract (the
-         !! divide recomputes `h+` from `w_interface`).
       real(wp), intent(in) :: w_interface(nx, ny, nz + 1)
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(inout) :: F_face(nx, ny, nz + 1)

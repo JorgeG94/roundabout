@@ -1114,7 +1114,7 @@ contains
             ! touch the physical cross-extent, so unfilled ghost×ghost corners
             ! would accumulate garbage under inflow and blow up T/S.  Upwind
             ! fills then overwrite the physical edges, leaving corners zero-grad.
-            call fill_tracer_ghosts_zerograd(ms%tracers(it)%c, ms%h_layer, &
+            call fill_tracer_ghosts_zerograd(ms%tracers(it)%c, &
                                              nxt, nyt, nz, i_w, i_e, j_s, j_n, &
                                              grid%nghost, bc_w, bc_e, bc_s, bc_n)
 
@@ -1122,14 +1122,14 @@ contains
             if (is_open_ish(bc_w)) then
                if (allocated(bc%tres_west)) then
                   call fill_ghost_west_res( &
-                     ms%tracers(it)%c, ms%h_layer, bc%tres_west, &
-                     nxt, nyt, nz, i_w, j_s, j_n, grid%nghost, it, size(bc%tres_west, 3))
+                     ms%tracers(it)%c, bc%tres_west, &
+                     nxt, nyt, nz, j_s, j_n, grid%nghost, it, size(bc%tres_west, 3))
                else if (allocated(bc%data_tracer_west)) then
                   call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_west, nxt, nyt, nz, &
                                              i_w, i_w, 0, j_s, j_n, grid%nghost, 1.0_wp, it, &
                                              size(bc%data_tracer_west, 3))
                else
-                  call fill_ghost_west_sign(ms%tracers(it)%c, ms%h_layer, &
+                  call fill_ghost_west_sign(ms%tracers(it)%c, &
                                             ms%u_face_x_layer, &
                                             nxt, nyt, nz, i_w, j_s, j_n, grid%nghost, &
                                             get_clamped_tracer(bc%west%clamped_tracer, it))
@@ -1140,14 +1140,14 @@ contains
             if (is_open_ish(bc_e)) then
                if (allocated(bc%tres_east)) then
                   call fill_ghost_east_res( &
-                     ms%tracers(it)%c, ms%h_layer, bc%tres_east, &
-                     nxt, nyt, nz, i_e, j_s, j_n, grid%nghost, it, size(bc%tres_east, 3))
+                     ms%tracers(it)%c, bc%tres_east, &
+                     nxt, nyt, nz, j_s, j_n, grid%nghost, it, size(bc%tres_east, 3))
                else if (allocated(bc%data_tracer_east)) then
                   call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_east, nxt, nyt, nz, &
                                              i_e, i_e + 1, nxt - grid%nghost, j_s, j_n, grid%nghost, -1.0_wp, it, &
                                              size(bc%data_tracer_east, 3))
                else
-                  call fill_ghost_east_sign(ms%tracers(it)%c, ms%h_layer, &
+                  call fill_ghost_east_sign(ms%tracers(it)%c, &
                                             ms%u_face_x_layer, &
                                             nxt, nyt, nz, i_e, j_s, j_n, grid%nghost, &
                                             get_clamped_tracer(bc%east%clamped_tracer, it))
@@ -1158,14 +1158,14 @@ contains
             if (is_open_ish(bc_s)) then
                if (allocated(bc%tres_south)) then
                   call fill_ghost_south_res( &
-                     ms%tracers(it)%c, ms%h_layer, bc%tres_south, &
-                     nxt, nyt, nz, j_s, i_w, i_e, grid%nghost, it, size(bc%tres_south, 3))
+                     ms%tracers(it)%c, bc%tres_south, &
+                     nxt, nyt, nz, i_w, i_e, grid%nghost, it, size(bc%tres_south, 3))
                else if (allocated(bc%data_tracer_south)) then
                   call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_south, nxt, nyt, nz, &
                                                   j_s, j_s, 0, i_w, i_e, grid%nghost, 1.0_wp, it, &
                                                   size(bc%data_tracer_south, 3))
                else
-                  call fill_ghost_south_sign(ms%tracers(it)%c, ms%h_layer, &
+                  call fill_ghost_south_sign(ms%tracers(it)%c, &
                                              ms%v_face_y_layer, &
                                              nxt, nyt, nz, j_s, i_w, i_e, grid%nghost, &
                                              get_clamped_tracer(bc%south%clamped_tracer, it))
@@ -1176,14 +1176,14 @@ contains
             if (is_open_ish(bc_n)) then
                if (allocated(bc%tres_north)) then
                   call fill_ghost_north_res( &
-                     ms%tracers(it)%c, ms%h_layer, bc%tres_north, &
-                     nxt, nyt, nz, j_n, i_w, i_e, grid%nghost, it, size(bc%tres_north, 3))
+                     ms%tracers(it)%c, bc%tres_north, &
+                     nxt, nyt, nz, i_w, i_e, grid%nghost, it, size(bc%tres_north, 3))
                else if (allocated(bc%data_tracer_north)) then
                   call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_north, nxt, nyt, nz, &
                                                   j_n, j_n + 1, nyt - grid%nghost, i_w, i_e, grid%nghost, -1.0_wp, it, &
                                                   size(bc%data_tracer_north, 3))
                else
-                  call fill_ghost_north_sign(ms%tracers(it)%c, ms%h_layer, &
+                  call fill_ghost_north_sign(ms%tracers(it)%c, &
                                              ms%v_face_y_layer, &
                                              nxt, nyt, nz, j_n, i_w, i_e, grid%nghost, &
                                              get_clamped_tracer(bc%north%clamped_tracer, it))
@@ -1251,7 +1251,7 @@ contains
       if (allocated(ms%tracers)) then
          do it = 1, size(ms%tracers)
             if (.not. allocated(ms%tracers(it)%c)) cycle
-            call fill_tracer_ghosts_zerograd(ms%tracers(it)%c, ms%h_layer, &
+            call fill_tracer_ghosts_zerograd(ms%tracers(it)%c, &
                                              nxt, nyt, nz, i_w, i_e, j_s, j_n, &
                                              grid%nghost, bc_w, bc_e, bc_s, bc_n)
          end do
@@ -1345,7 +1345,7 @@ contains
       end if
    end function get_clamped_tracer
 
-   pure subroutine fill_tracer_ghosts_zerograd(c, h_layer, nx_total, ny_total, nz, &
+   pure subroutine fill_tracer_ghosts_zerograd(c, nx_total, ny_total, nz, &
                                                i_w, i_e, j_s, j_n, nghost, &
                                                bc_w, bc_e, bc_s, bc_n)
       !! Zero-gradient CONCENTRATION fill of a tracer's c ghosts at open-ish
@@ -1355,7 +1355,6 @@ contains
       !! blow-up under inflow).  Same gating/corner coverage as fill_h_layer_ghosts.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       integer, intent(in) :: i_w, i_e, j_s, j_n
       integer, intent(in) :: bc_w, bc_e, bc_s, bc_n
       integer :: i, j, k, g
@@ -1423,7 +1422,7 @@ contains
       end if
    end subroutine fill_h_layer_ghosts
 
-   pure subroutine fill_tracer_ghosts_zonal(c, h_layer, u_layer, &
+   pure subroutine fill_tracer_ghosts_zonal(c, u_layer, &
                                             nx_total, ny_total, nz, &
                                             i_w, i_e, j_s, j_n, nghost, &
                                             bc_w, bc_e, &
@@ -1435,7 +1434,6 @@ contains
       !! East outflow : u(i_e,j,k) >= 0
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: u_layer(nx_total + 1, ny_total, nz)
       integer, intent(in) :: i_w, i_e, j_s, j_n
       integer, intent(in) :: bc_w, bc_e
@@ -1476,7 +1474,7 @@ contains
       end if
    end subroutine fill_tracer_ghosts_zonal
 
-   pure subroutine fill_tracer_ghosts_meridional(c, h_layer, v_layer, &
+   pure subroutine fill_tracer_ghosts_meridional(c, v_layer, &
                                                  nx_total, ny_total, nz, &
                                                  i_w, i_e, j_s, j_n, nghost, &
                                                  bc_s, bc_n, &
@@ -1484,7 +1482,6 @@ contains
       !! Upwind-aware tracer ghost fill for south and north open edges.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: v_layer(nx_total, ny_total + 1, nz)
       integer, intent(in) :: i_w, i_e, j_s, j_n
       integer, intent(in) :: bc_s, bc_n
@@ -1526,16 +1523,15 @@ contains
    ! Per-edge helpers: reservoir path (unconditional concentration)
    ! -----------------------------------------------------------------
 
-   pure subroutine fill_ghost_west_res(c, h_layer, tres_w, &
+   pure subroutine fill_ghost_west_res(c, tres_w, &
                                        nx_total, ny_total, nz, &
-                                       i_w, j0, j1, nghost, it, n_tr)
+                                       j0, j1, nghost, it, n_tr)
       !! Reservoir-based ghost fill, west edge.
       !! c_ghost = tres_w(j, k, it) — unconditional.
       integer, intent(in) :: nx_total, ny_total, nz, nghost, it, n_tr
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: tres_w(ny_total, nz, n_tr)
-      integer, intent(in) :: i_w, j0, j1
+      integer, intent(in) :: j0, j1
       integer :: j, k, g
       real(wp) :: c_bc
       do concurrent(k=1:nz, j=j0:j1, g=1:nghost) local(c_bc)
@@ -1544,15 +1540,14 @@ contains
       end do
    end subroutine fill_ghost_west_res
 
-   pure subroutine fill_ghost_east_res(c, h_layer, tres_e, &
+   pure subroutine fill_ghost_east_res(c, tres_e, &
                                        nx_total, ny_total, nz, &
-                                       i_e, j0, j1, nghost, it, n_tr)
+                                       j0, j1, nghost, it, n_tr)
       !! Reservoir-based ghost fill, east edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost, it, n_tr
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: tres_e(ny_total, nz, n_tr)
-      integer, intent(in) :: i_e, j0, j1
+      integer, intent(in) :: j0, j1
       integer :: j, k, g
       real(wp) :: c_bc
       do concurrent(k=1:nz, j=j0:j1, g=1:nghost) local(c_bc)
@@ -1561,15 +1556,14 @@ contains
       end do
    end subroutine fill_ghost_east_res
 
-   pure subroutine fill_ghost_south_res(c, h_layer, tres_s, &
+   pure subroutine fill_ghost_south_res(c, tres_s, &
                                         nx_total, ny_total, nz, &
-                                        j_s, i0, i1, nghost, it, n_tr)
+                                        i0, i1, nghost, it, n_tr)
       !! Reservoir-based ghost fill, south edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost, it, n_tr
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: tres_s(nx_total, nz, n_tr)
-      integer, intent(in) :: j_s, i0, i1
+      integer, intent(in) :: i0, i1
       integer :: i, k, g
       real(wp) :: c_bc
       do concurrent(k=1:nz, i=i0:i1, g=1:nghost) local(c_bc)
@@ -1578,15 +1572,14 @@ contains
       end do
    end subroutine fill_ghost_south_res
 
-   pure subroutine fill_ghost_north_res(c, h_layer, tres_n, &
+   pure subroutine fill_ghost_north_res(c, tres_n, &
                                         nx_total, ny_total, nz, &
-                                        j_n, i0, i1, nghost, it, n_tr)
+                                        i0, i1, nghost, it, n_tr)
       !! Reservoir-based ghost fill, north edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost, it, n_tr
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: tres_n(nx_total, nz, n_tr)
-      integer, intent(in) :: j_n, i0, i1
+      integer, intent(in) :: i0, i1
       integer :: i, k, g
       real(wp) :: c_bc
       do concurrent(k=1:nz, i=i0:i1, g=1:nghost) local(c_bc)
@@ -1597,13 +1590,12 @@ contains
 
    ! Per-edge helpers: sign-switch path (default fallback)
 
-   pure subroutine fill_ghost_west_sign(c, h_layer, u_layer, &
+   pure subroutine fill_ghost_west_sign(c, u_layer, &
                                         nx_total, ny_total, nz, &
                                         i_w, j0, j1, nghost, clamped_tr_w)
       !! Sign-switch ghost fill for the west edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: u_layer(nx_total + 1, ny_total, nz)
       integer, intent(in) :: i_w, j0, j1
       real(wp), intent(in) :: clamped_tr_w
@@ -1620,13 +1612,12 @@ contains
       end do
    end subroutine fill_ghost_west_sign
 
-   pure subroutine fill_ghost_east_sign(c, h_layer, u_layer, &
+   pure subroutine fill_ghost_east_sign(c, u_layer, &
                                         nx_total, ny_total, nz, &
                                         i_e, j0, j1, nghost, clamped_tr_e)
       !! Sign-switch ghost fill for the east edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: u_layer(nx_total + 1, ny_total, nz)
       integer, intent(in) :: i_e, j0, j1
       real(wp), intent(in) :: clamped_tr_e
@@ -1643,13 +1634,12 @@ contains
       end do
    end subroutine fill_ghost_east_sign
 
-   pure subroutine fill_ghost_south_sign(c, h_layer, v_layer, &
+   pure subroutine fill_ghost_south_sign(c, v_layer, &
                                          nx_total, ny_total, nz, &
                                          j_s, i0, i1, nghost, clamped_tr_s)
       !! Sign-switch ghost fill for the south edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: v_layer(nx_total, ny_total + 1, nz)
       integer, intent(in) :: j_s, i0, i1
       real(wp), intent(in) :: clamped_tr_s
@@ -1666,13 +1656,12 @@ contains
       end do
    end subroutine fill_ghost_south_sign
 
-   pure subroutine fill_ghost_north_sign(c, h_layer, v_layer, &
+   pure subroutine fill_ghost_north_sign(c, v_layer, &
                                          nx_total, ny_total, nz, &
                                          j_n, i0, i1, nghost, clamped_tr_n)
       !! Sign-switch ghost fill for the north edge.
       integer, intent(in) :: nx_total, ny_total, nz, nghost
       real(wp), intent(inout) :: c(nx_total, ny_total, nz)
-      real(wp), intent(in)    :: h_layer(nx_total, ny_total, nz)
       real(wp), intent(in)    :: v_layer(nx_total, ny_total + 1, nz)
       integer, intent(in) :: j_n, i0, i1
       real(wp), intent(in) :: clamped_tr_n

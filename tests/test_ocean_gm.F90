@@ -202,7 +202,7 @@ contains
          call fill_tilted_TS(ms, grid, NZ, DZ, 1.0e-4_wp)
 
          call map_in(ms, sl, gm)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call map_out(ms, sl, gm)
 
@@ -266,7 +266,7 @@ contains
          call fill_tilted_TS(ms, grid, NZ, DZ, 5.0e-2_wp)
 
          call map_in(ms, sl, gm)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call map_out(ms, sl, gm)
 
@@ -311,7 +311,7 @@ contains
          call fill_tilted_TS(ms, grid, NZ, DZ, 1.0e-4_wp)
 
          call map_in(ms, sl, gm)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call map_out(ms, sl, gm)
 
@@ -404,7 +404,7 @@ contains
          prev = tilt0 + 1.0_wp
          monotone = .true.
          do it = 1, NSTEP
-            call ocean_slopes_compute(grid, metrics, eos, sl, ms, DTL)
+            call ocean_slopes_compute(metrics, eos, sl, ms, DTL)
             call gm_compute_transports(grid, metrics, gm, sl, ms, DTL)
             call continuity_gm_apply(grid, metrics, ct, ms, gm, DTL, 1.0_wp, TR_MODE_ADVECT)
             !$acc update self(ms%h_layer)
@@ -469,7 +469,7 @@ contains
          ssum0 = sum_phys_tr(ms, ms%idx_salinity, i0, i1, j0, j1, NZ)
 
          call map_in_ct(ms, sl, gm, ct)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call continuity_gm_apply(grid, metrics, ct, ms, gm, DT, 1.0_wp, TR_MODE_ADVECT)
          call map_out_ct(ms, sl, gm, ct)
@@ -538,7 +538,7 @@ contains
          ssum0 = sum_phys_tr(ms, ms%idx_salinity, i0, i1, j0, j1, NZ)
 
          call map_in_ct(ms, sl, gm, ct)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
          call continuity_gm_apply(grid, metrics, ct, ms, gm, DT, 1.0_wp, TR_MODE_ADVECT)
          call map_out_ct(ms, sl, gm, ct)
@@ -778,7 +778,7 @@ contains
          allocate (ebt(grid%nx_total, grid%ny_total, NZ), source=1.0_wp)
          call map_in(ms, sl, gm)
          !$acc enter data copyin(ebt)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call run_struct(grid, metrics, gm, sl, ms, .false., ebt)
          u0 = gm%uhD
          v0 = gm%vhD
@@ -829,7 +829,7 @@ contains
          ebt(:, :, 1:K0) = 0.0_wp
          call map_in(ms, sl, gm)
          !$acc enter data copyin(ebt)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call run_struct(grid, metrics, gm, sl, ms, .true., ebt)
          !$acc exit data delete(ebt)
          call map_out(ms, sl, gm)
@@ -915,7 +915,7 @@ contains
          end do
          call map_in(ms, sl, gm)
          !$acc enter data copyin(ebt)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          call run_struct(grid, metrics, gm, sl, ms, .false., ebt)
          g0 = gm%gm_src
          do m = 2, NZ
@@ -1003,7 +1003,7 @@ contains
          ssum0 = sum(ms%h_layer*ms%tracers(ms%idx_salinity)%c)
          call map_in_ct(ms, sl, gm, ct)
          !$acc enter data copyin(ebt)
-         call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+         call ocean_slopes_compute(metrics, eos, sl, ms, DT)
          gm%use_ebt_struct = .true.
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT, ebt_struct=ebt)
          !$acc update self(gm%uhD)

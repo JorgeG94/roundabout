@@ -517,8 +517,8 @@ contains
       call vd%init(grid, nz_ml=NZ)
       vd%hvel_mom6 = .true.
       vd%bbl_glue = .true.
-      call vdiff_bbl_configure(vd, grid%nx_total, grid%ny_total, NZ, BBL_FORM_QUADRATIC, 5.0e-4_wp, &
-                               0.0_wp, 10.0_wp, 0.1_wp, 0.0_wp, .false., RHO0, 1.0e-4_wp)
+      call vdiff_bbl_configure(vd, BBL_FORM_QUADRATIC, 5.0e-4_wp, 0.0_wp, &
+                               10.0_wp, 0.1_wp, 0.0_wp, .false., RHO0, 1.0e-4_wp)
       allocate (f_c(grid%nx_total + 1, grid%ny_total + 1), source=0.0_wp)
       !$acc enter data copyin(vd, f_c)
       call vd%enter_data()
@@ -546,7 +546,7 @@ contains
       call sl%set_bathymetry(sum(ms%h_layer, dim=3))
       !$acc enter data copyin(sl)
       call sl%enter_data()
-      call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+      call ocean_slopes_compute(metrics, eos, sl, ms, DT)
       !$acc update self(sl%slope_x, sl%slope_y, sl%n2_u, sl%n2_v)
       out = [pack(sl%slope_x, .true.), pack(sl%slope_y, .true.), &
              pack(sl%n2_u, .true.), pack(sl%n2_v, .true.)]

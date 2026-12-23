@@ -1574,11 +1574,10 @@ contains
                call redi_fast_face_flux(nx, ny, nz, this%nsurf, this%fp_nb, nb, dt, nghost, nxp, nyp, &
                                         wall_w, wall_e, wall_s, wall_n, &
                                         this%khtr_u, this%khtr_v, metrics%dy_cu, metrics%dx_cv, &
-                                        metrics%idxCu, metrics%idyCv, metrics%areaT, ms%h_layer, &
+                                        metrics%idxCu, metrics%idyCv, metrics%areaT, &
                                         fld_pool(o_tl), fld_pool(o_ti), fld_pool(o_al), fld_pool(o_ar), &
                                         this%uPoL, this%uPoR, this%uKoL, this%uKoR, this%uhEff, &
                                         this%vPoL, this%vPoR, this%vKoL, this%vKoR, this%vhEff, &
-                                        this%uKb, this%uKt, this%vKb, this%vKt, metrics%use_closed_faces, &
                                         use_cap, cfl_cap, n_itt, fld_pool(o_fu), fld_pool(o_fv), &
                                         redi_kernel_nwork(this%nwork, (nx + 1)*(ny + 1)*nb), &
                                         this%ws_nzw, this%ws_nblk, col_pool)
@@ -2150,9 +2149,9 @@ contains
    end subroutine redi_fast_recon
 
    pure subroutine redi_fast_face_flux(nx, ny, nz, ns, nb, nuse, dt, nghost, nxp, nyp, wall_w, wall_e, wall_s, wall_n, &
-                                       khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT, h_layer, &
+                                       khtr_u, khtr_v, dy_cu, dx_cv, idxCu, idyCv, areaT, &
                                        tl, ti, al, ar, uPoL, uPoR, uKoL, uKoR, uhEff, &
-                                       vPoL, vPoR, vKoL, vKoR, vhEff, uKb, uKt, vKb, vKt, use_open, &
+                                       vPoL, vPoR, vKoL, vKoR, vhEff, &
                                        use_cap, cap, n_itt, fu, fv, nwork, nzw, nblk, ws)
       !! Fast path K2: the sublayer fluxes of every interior, non-wall face, ONCE per face
       !! (`flx = dT * hEff * coef`, the arithmetic of `redi_face_flux` with the window 1..nz:
@@ -2169,14 +2168,12 @@ contains
       logical, intent(in) :: wall_w, wall_e, wall_s, wall_n, use_cap
       real(wp), intent(in) :: khtr_u(nx + 1, ny), khtr_v(nx, ny + 1)
       real(wp), intent(in) :: dy_cu(nx + 1, ny), dx_cv(nx, ny + 1), idxCu(nx + 1, ny), idyCv(nx, ny + 1)
-      real(wp), intent(in) :: areaT(nx, ny), h_layer(nx, ny, nz)
+      real(wp), intent(in) :: areaT(nx, ny)
       real(wp), intent(in) :: tl(nb, nx, ny, nz), ti(nb, nx, ny, nz + 1), al(nb, nx, ny, nz), ar(nb, nx, ny, nz)
       real(wp), intent(in) :: uPoL(nx + 1, ny, ns), uPoR(nx + 1, ny, ns), uhEff(nx + 1, ny, ns - 1)
       integer, intent(in) :: uKoL(nx + 1, ny, ns), uKoR(nx + 1, ny, ns)
       real(wp), intent(in) :: vPoL(nx, ny + 1, ns), vPoR(nx, ny + 1, ns), vhEff(nx, ny + 1, ns - 1)
       integer, intent(in) :: vKoL(nx, ny + 1, ns), vKoR(nx, ny + 1, ns)
-      integer, intent(in) :: uKb(nx + 1, ny), uKt(nx + 1, ny), vKb(nx, ny + 1), vKt(nx, ny + 1)
-      logical, intent(in) :: use_open
       real(wp), intent(inout) :: fu(nb, nx + 1, ny, ns - 1), fv(nb, nx, ny + 1, ns - 1)
       real(wp), intent(inout) :: ws(WS_LANES, REDI_NSLOT, nzw, nblk)
       integer :: w, lane, blk, f, fa, fb, iL, jL, iR, jR, k, ks, nfu, nfv, wuf_w, wuf_e, wvf_s, wvf_n

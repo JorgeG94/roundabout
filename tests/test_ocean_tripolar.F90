@@ -650,7 +650,7 @@ contains
          nj_c = NJ(c)
          call grid%init(ni_c, nj_c, NGHOST, 360.0_wp/real(ni_c, wp), DLATC(c))
          call m%init(grid)
-         call metrics_fill_tripolar(m, grid, 0.0_wp, LATS(c), 360.0_wp/real(ni_c, wp), &
+         call metrics_fill_tripolar(m, grid, 0.0_wp, LATS(c), &
                                     DLATC(c), REARTH, PHIJ(c), LONP(c))
          call metrics_finalize(m)
          ng = grid%nghost
@@ -988,7 +988,7 @@ contains
          call fold_north_centre(wet, nxt, nyt, ni, nj, ng)
          ! Metrics with the island masked (host edit BEFORE the device map).
          call metrics%init(grid)
-         call metrics_fill_tripolar(metrics, grid, LON_W, LAT_S, DLON, DLAT, &
+         call metrics_fill_tripolar(metrics, grid, LON_W, LAT_S, DLAT, &
                                     REARTH, PHI_JOIN, LON_POLE)
          call metrics_finalize(metrics)
          call metrics_apply_land_mask(metrics, wet, grid, periodic_x=.true., &
@@ -1050,7 +1050,7 @@ contains
       real(wp), intent(in) :: lon_w, lat_s, dlon_c, dlat_c, phi_j, lon_p
       real(wp), allocatable :: wet(:, :)
       call metrics%init(grid)
-      call metrics_fill_tripolar(metrics, grid, lon_w, lat_s, dlon_c, dlat_c, &
+      call metrics_fill_tripolar(metrics, grid, lon_w, lat_s, dlat_c, &
                                  REARTH, phi_j, lon_p)
       call metrics_finalize(metrics)
       allocate (wet(grid%nx_total, grid%ny_total), source=1.0_wp)

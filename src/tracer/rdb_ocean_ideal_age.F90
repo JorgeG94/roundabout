@@ -47,17 +47,16 @@ contains
          if (.not. active) return
       end if
       if (ms%idx_age <= 0) return
-      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, ms%h_layer, &
+      call ocean_ideal_age_age_step(ms%tracers(ms%idx_age)%c, &
                                     dt, grid%nx_total, grid%ny_total, ms%nz_ml)
    end subroutine ocean_ideal_age_apply
 
-   pure subroutine ocean_ideal_age_age_step(c_age, h_layer, dt, nx, ny, nz)
+   pure subroutine ocean_ideal_age_age_step(c_age, dt, nx, ny, nz)
       !! Interior aging, `k = 1 .. nz-1` (subsurface layers only; `k = nz` belongs to
       !! `ocean_ideal_age_reset_step`): `c_age(i,j,k) += dt`.  `dt` is the caller's `therm_dt`,
       !! a per-RK2-stage source; two stages + `rk2_average_field_3d` net one `+dt` per step.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(inout) :: c_age(nx, ny, nz)
-      real(wp), intent(in) :: h_layer(nx, ny, nz)
       real(wp), intent(in) :: dt
 
       integer :: i, j, k

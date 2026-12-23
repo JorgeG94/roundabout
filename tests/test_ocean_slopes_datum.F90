@@ -224,7 +224,7 @@ contains
       !$acc enter data copyin(gm)
       call gm%enter_data()
 
-      call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+      call ocean_slopes_compute(metrics, eos, sl, ms, DT)
       call gm_compute_transports(grid, metrics, gm, sl, ms, DT)
 
       !$acc update self(gm%uhD, gm%vhD, gm%gm_src)

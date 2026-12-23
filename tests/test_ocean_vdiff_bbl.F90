@@ -521,7 +521,7 @@ contains
       allocate (f_c(grid%nx_total + 1, grid%ny_total + 1), source=f0)
       vd%hvel_mom6 = .true.
       vd%bbl_glue = .true.
-      call vdiff_bbl_configure(vd, grid%nx_total, grid%ny_total, nz, form, cd, r_lin, &
+      call vdiff_bbl_configure(vd, form, cd, r_lin, &
                                10.0_wp, bg, 0.0_wp, .false., RHO0, 1.0e-4_wp)
       call map_in(ms, vd)
       !$acc enter data copyin(f_c)

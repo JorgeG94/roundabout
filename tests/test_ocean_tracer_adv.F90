@@ -103,7 +103,7 @@ contains
       ! bit-identical to advecting first.
       call continuity_save_h_pair(ct, ms)
       call continuity_apply_fluxes(ms, dt)
-      call tracer_advect(grid, metrics, ct, ms, dt, ct%h_pair_prev%data, ms%h_layer)
+      call tracer_advect(grid, metrics, ct, ms, dt, ct%h_pair_prev%data)
    end subroutine run_step
 
    ! -----------------------------------------------------------------

@@ -254,7 +254,7 @@ contains
       call gm%enter_data()
       !$acc enter data copyin(cg1)
 
-      call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+      call ocean_slopes_compute(metrics, eos, sl, ms, DT)
       gm%use_fgnv = .false.
       call gm_compute_transports(grid, metrics, gm, sl, ms, DT, cg1=cg1)
       !$acc update self(gm%uhD, gm%vhD)
@@ -436,7 +436,7 @@ contains
          monotone = .true.
          pe = pe0
          do it = 1, NSTEP
-            call ocean_slopes_compute(grid, metrics, eos, sl, ms, DTL)
+            call ocean_slopes_compute(metrics, eos, sl, ms, DTL)
             call gm_compute_transports(grid, metrics, gm, sl, ms, DTL, cg1=cg1)
             call continuity_gm_apply(grid, metrics, ct, ms, gm, DTL, 1.0_wp, TR_MODE_ADVECT)
             !$acc update self(ms%h_layer)
@@ -510,7 +510,7 @@ contains
       !$acc enter data copyin(gm)
       call gm%enter_data()
       !$acc enter data copyin(cg1, ebt)
-      call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+      call ocean_slopes_compute(metrics, eos, sl, ms, DT)
       gm%use_fgnv = .false.
       call gm_compute_transports(grid, metrics, gm, sl, ms, DT, ebt_struct=ebt, cg1=cg1)
       !$acc update self(gm%uhD)

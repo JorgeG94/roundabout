@@ -352,9 +352,6 @@ contains
          bbl_hbbl = cfg%ocean%bdrag%hbbl
          if (bbl_hbbl <= 0.0_wp) bbl_hbbl = cfg%ocean%vdiff%hbbl_visc
          call vdiff_bbl_configure(ocean_state%vdiff, &
-                                  size(ocean_state%multilayer%h_layer, 1), &
-                                  size(ocean_state%multilayer%h_layer, 2), &
-                                  size(ocean_state%multilayer%h_layer, 3), &
                                   bbl_form, cfg%ocean%bdrag%cd, cfg%ocean%bdrag%r, &
                                   bbl_hbbl, cfg%ocean%bdrag%bg_vel, &
                                   cfg%ocean%bdrag%bbl_thick_min, &

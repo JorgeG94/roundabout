@@ -382,8 +382,8 @@ contains
       nsum = 0.0_wp
       do j = 2, 5
          do i = 2, 6
-            call sss_cell_flux(c(i, j, NZ - merge(1, 0, i == 4 .and. j == 3)), 10.0_wp, tgt(i, j), wet(i, j), coef, &
-                               999.0_wp, 0.0_wp, .false., f, pw)
+            call sss_cell_flux(c(i, j, NZ - merge(1, 0, i == 4 .and. j == 3)), tgt(i, j), wet(i, j), coef, &
+                               999.0_wp, .false., f, pw)
             p = p + AREA*max(f, 0.0_wp)
             nsum = nsum + AREA*min(f, 0.0_wp)
          end do
@@ -392,7 +392,7 @@ contains
       if (allocated(error)) return
       call sss_net_factors(p, nsum, fpos, fneg)
       !$acc data copyin(h, ktop, c, tgt, wet, cover) copy(fexp)
-      call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., SSS_NET_SCALE, &
+      call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., SSS_NET_SCALE, &
                            fpos, fneg, 0.0_wp, fexp)
       !$acc end data
       s1 = 0.0_wp
@@ -469,7 +469,7 @@ contains
       do j = 2, 5
          do i = 2, 6
             kt = NZ - merge(1, 0, i == 4 .and. j == 3)
-            call sss_cell_flux(c(i, j, kt), 10.0_wp, tgt(i, j), wet(i, j), coef, 999.0_wp, 0.0_wp, .false., f, pw)
+            call sss_cell_flux(c(i, j, kt), tgt(i, j), wet(i, j), coef, 999.0_wp, .false., f, pw)
             p = p + AREA*max(f, 0.0_wp)
             nsum = nsum + AREA*min(f, 0.0_wp)
             aopen = aopen + AREA*pw
@@ -487,9 +487,9 @@ contains
          bud = 0.0_wp
          fexp = 0.0_wp
          !$acc data copyin(h, ktop, tgt, wet, cover) copy(c1, bud, fexp) copyin(c)
-         call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., mode, &
+         call sss_export_impl(NX, NY, NZ, c, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., mode, &
                               fpos, fneg, shift, fexp)
-         call sss_deposit_impl(NX, NY, NZ, c1, bud, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, 0.0_wp, .false., &
+         call sss_deposit_impl(NX, NY, NZ, c1, bud, h, tgt, wet, cover, .false., ktop, coef, 999.0_wp, .false., &
                                mode, fpos, fneg, shift, DT/RHO0)
          !$acc end data
          do j = 2, 5

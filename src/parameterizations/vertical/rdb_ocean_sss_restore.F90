@@ -61,7 +61,7 @@ module rdb_ocean_sss_restore
 
 contains
 
-   pure subroutine sss_cell_flux(c, h, tgt_in, w_open, coef, max_delta, h_min, &
+   pure subroutine sss_cell_flux(c, tgt_in, w_open, coef, max_delta, &
                                  convert_sp, f, pw)
       !! Restoring salt flux of one cell (steps 1-2 above).  `coef` is
       !! `rho0 * w`.  `pw` is the participation weight: the open fraction
@@ -70,8 +70,6 @@ contains
       !$acc routine seq
       real(wp), intent(in) :: c
          !! Surface-layer salinity `S` [g/kg].
-      real(wp), intent(in) :: h
-         !! Surface-layer thickness [m].
       real(wp), intent(in) :: tgt_in
          !! Target salinity as read (SP when `convert_sp`).
       real(wp), intent(in) :: w_open
@@ -80,8 +78,6 @@ contains
          !! `rho0 * w`.
       real(wp), intent(in) :: max_delta
          !! Clamp on `|S_tgt - S|` [g/kg].
-      real(wp), intent(in) :: h_min
-         !! Floor on `h` for the surface concentration [m].
       logical, intent(in) :: convert_sp
       real(wp), intent(out) :: f
       real(wp), intent(out) :: pw
@@ -124,7 +120,7 @@ contains
    end subroutine sss_net_factors
 
    function sss_flux_sums(mode, nx, ny, nz, ng, c, h_layer, tgt, wet, cover, use_cover, &
-                          areaT, k_top, coef, max_delta, h_min, convert_sp) result(tot)
+                          areaT, k_top, coef, max_delta, convert_sp) result(tot)
       !! Rank-LOCAL EFP area integral over physical cells of one
       !! integrand: `mode = SUM_POS` -> `A max(F,0)`, `SUM_NEG` ->
       !! `A min(F,0)`, `SUM_AREA` -> `A * participation`.  One device
@@ -138,7 +134,7 @@ contains
       logical, intent(in) :: use_cover
       real(wp), intent(in) :: areaT(nx, ny)
       integer, intent(in) :: k_top(nx, ny)
-      real(wp), intent(in) :: coef, max_delta, h_min
+      real(wp), intent(in) :: coef, max_delta
       logical, intent(in) :: convert_sp
       type(efp_t) :: tot
       integer :: i, j, kt
@@ -162,8 +158,8 @@ contains
             kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
             ow = wet(i, j)
             if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-            call sss_cell_flux(c(i, j, kt), h_layer(i, j, kt), tgt(i, j), ow, &
-                               coef, max_delta, h_min, convert_sp, f, pw)
+            call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                               coef, max_delta, convert_sp, f, pw)
             select case (mode)
             case (SUM_POS)
                val = areaT(i, j)*max(f, 0.0_wp)
@@ -189,7 +185,7 @@ contains
    end function sss_flux_sums
 
    function sss_flux_maxabs(nx, ny, nz, ng, c, h_layer, tgt, wet, cover, use_cover, &
-                            k_top, coef, max_delta, h_min, convert_sp) result(fmax)
+                            k_top, coef, max_delta, convert_sp) result(fmax)
       !! Rank-local `max |F|` over physical cells (before the net
       !! adjustment); a diagnostic for the sparse progress line.
       integer, intent(in) :: nx, ny, nz, ng
@@ -200,7 +196,7 @@ contains
       real(wp), intent(in) :: cover(nx, ny)
       logical, intent(in) :: use_cover
       integer, intent(in) :: k_top(nx, ny)
-      real(wp), intent(in) :: coef, max_delta, h_min
+      real(wp), intent(in) :: coef, max_delta
       logical, intent(in) :: convert_sp
       real(wp) :: fmax
       integer :: i, j, kt
@@ -213,15 +209,15 @@ contains
             kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
             ow = wet(i, j)
             if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-            call sss_cell_flux(c(i, j, kt), h_layer(i, j, kt), tgt(i, j), ow, &
-                               coef, max_delta, h_min, convert_sp, f, pw)
+            call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                               coef, max_delta, convert_sp, f, pw)
             fmax = max(fmax, abs(f))
          end do
       end do
    end function sss_flux_maxabs
 
    pure subroutine sss_deposit_impl(nx, ny, nz, c, budget, h_layer, tgt, wet, cover, &
-                                    use_cover, k_top, coef, max_delta, h_min, convert_sp, &
+                                    use_cover, k_top, coef, max_delta, convert_sp, &
                                     net_mode, fpos, fneg, shift, inv_scale)
       !! Recompute `F`, apply the net adjustment, and deposit
       !! `inv_scale * F` (`inv_scale = dt/rho0`) into the first live layer
@@ -236,7 +232,7 @@ contains
       real(wp), intent(in) :: cover(nx, ny)
       logical, intent(in) :: use_cover
       integer, intent(in) :: k_top(nx, ny)
-      real(wp), intent(in) :: coef, max_delta, h_min
+      real(wp), intent(in) :: coef, max_delta
       logical, intent(in) :: convert_sp
       integer, intent(in) :: net_mode
       real(wp), intent(in) :: fpos, fneg
@@ -250,8 +246,8 @@ contains
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          ow = wet(i, j)
          if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-         call sss_cell_flux(c(i, j, kt), h_layer(i, j, kt), tgt(i, j), ow, &
-                            coef, max_delta, h_min, convert_sp, f, pw)
+         call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                            coef, max_delta, convert_sp, f, pw)
          if (net_mode == SSS_NET_SCALE) then
             if (f > 0.0_wp) then
                f = f*fpos
@@ -268,7 +264,7 @@ contains
    end subroutine sss_deposit_impl
 
    pure subroutine sss_export_impl(nx, ny, nz, c, h_layer, tgt, wet, cover, use_cover, k_top, coef, max_delta, &
-                                   h_min, convert_sp, net_mode, fpos, fneg, shift, fexp)
+                                   convert_sp, net_mode, fpos, fneg, shift, fexp)
       !! The flux `sss_deposit_impl` deposits (steps 1-3 above, same arithmetic), written to `fexp` (g salt m-2 s-1)
       !! over the full array; nothing is deposited. Cells with no live water or no participation get 0.
       integer, intent(in) :: nx, ny, nz
@@ -279,7 +275,7 @@ contains
       real(wp), intent(in) :: cover(nx, ny)
       logical, intent(in) :: use_cover
       integer, intent(in) :: k_top(nx, ny)
-      real(wp), intent(in) :: coef, max_delta, h_min
+      real(wp), intent(in) :: coef, max_delta
       logical, intent(in) :: convert_sp
       integer, intent(in) :: net_mode
       real(wp), intent(in) :: fpos, fneg, shift
@@ -290,8 +286,8 @@ contains
          kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
          ow = wet(i, j)
          if (use_cover) ow = ow*(1.0_wp - cover(i, j))
-         call sss_cell_flux(c(i, j, kt), h_layer(i, j, kt), tgt(i, j), ow, &
-                            coef, max_delta, h_min, convert_sp, f, pw)
+         call sss_cell_flux(c(i, j, kt), tgt(i, j), ow, &
+                            coef, max_delta, convert_sp, f, pw)
          if (net_mode == SSS_NET_SCALE) then
             if (f > 0.0_wp) then
                f = f*fpos
@@ -372,12 +368,12 @@ contains
          if (use_cover) then
             fmax_loc = sss_flux_maxabs(nx, ny, nz, ng, ms%tracers(idx_S)%c, ms%h_layer, &
                                        sf%sss_target, ms%wet_mask, metrics%cover_frac, &
-                                       .true., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                                       .true., ms%k_top, coef, sf%sss_max_delta, &
                                        sf%sss_convert_sp)
          else
             fmax_loc = sss_flux_maxabs(nx, ny, nz, ng, ms%tracers(idx_S)%c, ms%h_layer, &
                                        sf%sss_target, ms%wet_mask, ms%wet_mask, &
-                                       .false., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                                       .false., ms%k_top, coef, sf%sss_max_delta, &
                                        sf%sss_convert_sp)
          end if
          if (grid%i_offset_global == 0 .and. grid%j_offset_global == 0) then
@@ -405,12 +401,12 @@ contains
             loc(m) = sss_flux_sums(m, nx, ny, nz, ng, ms%tracers(idx_S)%c, ms%h_layer, &
                                    sf%sss_target, ms%wet_mask, metrics%cover_frac, .true., &
                                    metrics%areaT, ms%k_top, coef, sf%sss_max_delta, &
-                                   sf%h_min, sf%sss_convert_sp)
+                                   sf%sss_convert_sp)
          else
             loc(m) = sss_flux_sums(m, nx, ny, nz, ng, ms%tracers(idx_S)%c, ms%h_layer, &
                                    sf%sss_target, ms%wet_mask, ms%wet_mask, .false., &
                                    metrics%areaT, ms%k_top, coef, sf%sss_max_delta, &
-                                   sf%h_min, sf%sss_convert_sp)
+                                   sf%sss_convert_sp)
          end if
       end do
    end subroutine sums_all
@@ -427,11 +423,11 @@ contains
       if (mx /= nx .or. my /= ny) error stop "ocean_sss_restore_apply: f_export has the wrong shape"
       if (use_cover) then
          call sss_export_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%h_layer, sf%sss_target, ms%wet_mask, &
-                              metrics%cover_frac, .true., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                              metrics%cover_frac, .true., ms%k_top, coef, sf%sss_max_delta, &
                               sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, fexp)
       else
          call sss_export_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%h_layer, sf%sss_target, ms%wet_mask, &
-                              ms%wet_mask, .false., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                              ms%wet_mask, .false., ms%k_top, coef, sf%sss_max_delta, &
                               sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, fexp)
       end if
    end subroutine export_dispatch
@@ -448,13 +444,13 @@ contains
       if (use_cover) then
          call sss_deposit_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%salt_budget_surface, &
                                ms%h_layer, sf%sss_target, ms%wet_mask, metrics%cover_frac, &
-                               .true., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                               .true., ms%k_top, coef, sf%sss_max_delta, &
                                sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, &
                                inv_scale)
       else
          call sss_deposit_impl(nx, ny, nz, ms%tracers(idx_S)%c, ms%salt_budget_surface, &
                                ms%h_layer, sf%sss_target, ms%wet_mask, ms%wet_mask, &
-                               .false., ms%k_top, coef, sf%sss_max_delta, sf%h_min, &
+                               .false., ms%k_top, coef, sf%sss_max_delta, &
                                sf%sss_convert_sp, sf%sss_net_mode, fpos, fneg, shift, &
                                inv_scale)
       end if

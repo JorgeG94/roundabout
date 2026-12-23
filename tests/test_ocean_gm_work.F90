@@ -308,7 +308,7 @@ contains
       call gm%enter_data()
       !$acc enter data copyin(cg1)
 
-      call ocean_slopes_compute(grid, metrics, eos, sl, ms, DT)
+      call ocean_slopes_compute(metrics, eos, sl, ms, DT)
       if (use_fgnv) then
          call gm_compute_transports(grid, metrics, gm, sl, ms, DT, cg1=cg1)
       else

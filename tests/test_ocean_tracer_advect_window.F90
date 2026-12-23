@@ -140,7 +140,7 @@ contains
          call metrics%enter_data()
          !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_x(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, trw, pal, par, pa6, uhh)
+                               pal, par, pa6, uhh)
          call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, uhh, &
                                  ct%hprev_work, pal, par, pa6, F)
          !$acc update self(F, pal, par, pa6)
@@ -1223,7 +1223,7 @@ contains
          call metrics%enter_data()
          !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_x(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, trw, pal, par, pa6, uhh)
+                               pal, par, pa6, uhh)
          call drain_swept_flux_x(nx, ny, NZ, metrics%areaT, uhh, &
                                  ct%hprev_work, pal, par, pa6, F)
          !$acc update self(F)
@@ -1295,7 +1295,7 @@ contains
          call metrics%enter_data()
          !$acc data copy(F, trw, pal, par, pa6) copyin(uhh)
          call drain_parabola_y(nx, ny, NZ, metrics%wet_T, ms%tracers(ms%idx_salinity)%c, &
-                               ct%hprev_work, trw, pal, par, pa6, uhh)
+                               pal, par, pa6, uhh)
          call drain_swept_flux_y(nx, ny, NZ, metrics%areaT, uhh, &
                                  ct%hprev_work, pal, par, pa6, F)
          !$acc update self(F)

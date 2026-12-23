@@ -1907,7 +1907,7 @@ contains
                                                      ms%heat_budget_surface, &
                                                      ms%h_layer, ms%wet_mask, cover_frac, &
                                                      dt*sf%restore_piston_T, &
-                                                     sf%restore_T_target, sf%h_min, &
+                                                     sf%restore_T_target, &
                                                      ms%k_top, nz, nx, ny)
          end if
          if (idx_S > 0 .and. sf%has_restore_S) then
@@ -1915,7 +1915,7 @@ contains
                                                      ms%salt_budget_surface, &
                                                      ms%h_layer, ms%wet_mask, cover_frac, &
                                                      dt*sf%restore_piston_S, &
-                                                     sf%restore_S_target, sf%h_min, &
+                                                     sf%restore_S_target, &
                                                      ms%k_top, nz, nx, ny)
          end if
          return
@@ -1930,7 +1930,7 @@ contains
                                             ms%heat_budget_surface, &
                                             ms%h_layer, ms%wet_mask, &
                                             dt*sf%restore_piston_T, &
-                                            sf%restore_T_target, sf%h_min, &
+                                            sf%restore_T_target, &
                                             ms%k_top, nz, nx, ny)
       end if
       if (idx_S > 0 .and. sf%has_restore_S) then
@@ -1938,14 +1938,14 @@ contains
                                             ms%salt_budget_surface, &
                                             ms%h_layer, ms%wet_mask, &
                                             dt*sf%restore_piston_S, &
-                                            sf%restore_S_target, sf%h_min, &
+                                            sf%restore_S_target, &
                                             ms%k_top, nz, nx, ny)
       end if
    end subroutine ocean_surface_restore_apply_tracers
 
    pure subroutine apply_surface_restore_2d_impl(c, budget, h_layer, &
                                                  wet_mask, dt_piston, tgt, &
-                                                 h_min, k_top, nz, nx, ny)
+                                                 k_top, nz, nx, ny)
       !! Stamp the per-step restoring increment `dt·p·(target - surf)·
       !! wet_mask` onto the first live layer from the top (`k_top`, normally `nz`) of a tracer's c array
       !! and mirror it into the matching budget contributor.
@@ -1961,7 +1961,7 @@ contains
       real(wp), intent(inout) :: budget(nx, ny, nz)
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: wet_mask(nx, ny)
-      real(wp), intent(in)    :: dt_piston, tgt, h_min
+      real(wp), intent(in)    :: dt_piston, tgt
       integer, intent(in)    :: k_top(nx, ny)
          !! `ms%k_top`; the surface layer is the first LIVE one at or below it.
       integer :: i, j, kt
@@ -1977,7 +1977,7 @@ contains
 
    pure subroutine apply_surface_restore_2d_cover_impl(c, budget, h_layer, &
                                                        wet_mask, cover_frac, dt_piston, &
-                                                       tgt, h_min, k_top, nz, nx, ny)
+                                                       tgt, k_top, nz, nx, ny)
       !! Ice-shelf-cover twin of `apply_surface_restore_2d_impl`: the
       !! open-water factor `1 - cover_frac` composes multiplicatively
       !! with `wet_mask`, so a covered column receives EXACTLY zero
@@ -1991,7 +1991,7 @@ contains
       real(wp), intent(in)    :: h_layer(nx, ny, nz)
       real(wp), intent(in)    :: wet_mask(nx, ny)
       real(wp), intent(in)    :: cover_frac(nx, ny)
-      real(wp), intent(in)    :: dt_piston, tgt, h_min
+      real(wp), intent(in)    :: dt_piston, tgt
       integer, intent(in)    :: k_top(nx, ny)
          !! `ms%k_top`; the surface layer is the first LIVE one at or below it.
       integer :: i, j, kt
@@ -2759,7 +2759,7 @@ contains
             sf%lprec, sf%fprec, sf%lrunoff, sf%frunoff, sf%seaice_melt, sf%vprec, &
             sf%fw_net, sf%Q_salt_tracer, &
             ms%tracers(idx_T)%c, ms%h_layer, ms%wet_mask, cover_frac, &
-            sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%h_min, sf%rof_shelf_latent, &
+            sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%rof_shelf_latent, &
             sf%fw_mode, ms%k_top, nz, nx, ny)
          sf%q_assembled = 1.0_wp
          return
@@ -2775,7 +2775,7 @@ contains
          sf%lprec, sf%fprec, sf%lrunoff, sf%frunoff, sf%seaice_melt, sf%vprec, &
          sf%fw_net, sf%Q_salt_tracer, &
          ms%tracers(idx_T)%c, ms%h_layer, ms%wet_mask, &
-         sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%h_min, sf%fw_mode, ms%k_top, nz, nx, ny)
+         sf%Q_heat_const, sf%Q_salt_const, sf%cp, sf%fw_mode, ms%k_top, nz, nx, ny)
       sf%q_assembled = 1.0_wp
    end subroutine ocean_surface_flux_assemble
 
@@ -2790,7 +2790,7 @@ contains
                                                 lprec, fprec, lrunoff, frunoff, seaice_melt, vprec, &
                                                 fw_net, Q_salt_tracer, &
                                                 c_T, h_layer, wet_mask, &
-                                                Q_heat_const, Q_salt_const, cp, h_min, fw_mode, k_top, &
+                                                Q_heat_const, Q_salt_const, cp, fw_mode, k_top, &
                                                 nz, nx, ny)
       !! Flat `do concurrent` kernel — explicit-shape dummies, integer
       !! dims declared first (decl-order, ifx #8586).  See
@@ -2812,7 +2812,7 @@ contains
       real(wp), intent(inout) :: fw_net(nx, ny), Q_salt_tracer(nx, ny)
          !! `freshwater = "mass"` outputs; written only under `fw_mode == SURF_FW_MASS`.
       real(wp), intent(in)    :: c_T(nx, ny, nz), h_layer(nx, ny, nz), wet_mask(nx, ny)
-      real(wp), intent(in)    :: Q_heat_const, Q_salt_const, cp, h_min
+      real(wp), intent(in)    :: Q_heat_const, Q_salt_const, cp
       integer, intent(in)    :: fw_mode
          !! `sf%fw_mode`, by value: `SURF_FW_NONE` (legacy sums), `SURF_FW_VIRTUAL`
          !! (virtual-salt form) or `SURF_FW_MASS` (virtual salt for `B_0`, real
@@ -2880,7 +2880,7 @@ contains
                                                       lprec, fprec, lrunoff, frunoff, seaice_melt, vprec, &
                                                       fw_net, Q_salt_tracer, &
                                                       c_T, h_layer, wet_mask, cover_frac, &
-                                                      Q_heat_const, Q_salt_const, cp, h_min, rof_lat, &
+                                                      Q_heat_const, Q_salt_const, cp, rof_lat, &
                                                       fw_mode, k_top, nz, nx, ny)
       !! Ice-shelf-cover twin of `ocean_surfflux_assemble_impl`: `open_f = 1 - cover_frac`
       !! multiplies the ATMOSPHERIC group, NOT the cavity group and NOT the runoff group.
@@ -2907,7 +2907,7 @@ contains
          !! `freshwater = "mass"` outputs; written only under `fw_mode == SURF_FW_MASS`.
       real(wp), intent(in)    :: c_T(nx, ny, nz), h_layer(nx, ny, nz), wet_mask(nx, ny)
       real(wp), intent(in)    :: cover_frac(nx, ny)
-      real(wp), intent(in)    :: Q_heat_const, Q_salt_const, cp, h_min
+      real(wp), intent(in)    :: Q_heat_const, Q_salt_const, cp
       real(wp), intent(in)    :: rof_lat
          !! `sf%rof_shelf_latent`: share of `q_fus_rof` a covered cell keeps.
       integer, intent(in)    :: fw_mode

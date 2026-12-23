@@ -101,7 +101,7 @@ contains
          ! grid%dx / grid%dy are dlon / dlat in DEGREES here (as spherical).
          call metrics_fill_tripolar(ocean_state%metrics, grid, &
                                     cfg%ocean%grid%lon_west, cfg%ocean%grid%lat_south, &
-                                    grid%dx, grid%dy, cfg%ocean%grid%rad_earth, &
+                                    grid%dy, cfg%ocean%grid%rad_earth, &
                                     cfg%ocean%grid%phi_join, cfg%ocean%grid%lon_pole)
       case default   ! GRID_CONFIG_CARTESIAN
          call metrics_fill_cartesian(ocean_state%metrics, grid, grid%dx, grid%dy)

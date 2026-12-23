@@ -103,7 +103,7 @@ contains
       real(wp), intent(in) :: rad_earth, phi_join, lon_pole
       call metrics%init(grid)
       call metrics_fill_tripolar(metrics, grid, lon_west, lat_south, &
-                                 dlon_deg, dlat_deg, rad_earth, phi_join, lon_pole)
+                                 dlat_deg, rad_earth, phi_join, lon_pole)
       call metrics_finalize(metrics)
       !$acc enter data copyin(metrics)
       call metrics%enter_data()

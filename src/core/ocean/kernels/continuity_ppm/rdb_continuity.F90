@@ -2359,7 +2359,7 @@ contains
       call continuity_apply_meridional(grid, metrics, ms, dt)
    end subroutine continuity_step_split
 
-   pure subroutine tracer_advect_zonal(grid, metrics, this, ms, dt, h_before, h_after, bc, h_floor)
+   pure subroutine tracer_advect_zonal(grid, metrics, this, ms, dt, h_before, bc, h_floor)
       !! Zonal half of the direction-split tracer advection: as `tracer_advect`,
       !! but updating `c` with only the x-direction mass flux.  Companion to
       !! `tracer_advect_meridional`; both are interleaved with the continuity
@@ -2375,8 +2375,6 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: h_before(grid%nx_total, grid%ny_total, ms%nz_ml)
          !! Layer thickness before this direction's continuity update (`h⁻`).
-      real(wp), intent(in) :: h_after(grid%nx_total, grid%ny_total, ms%nz_ml)
-         !! Layer thickness continuity wrote for this direction (`h⁺`).
       type(ocean_bc_state_t), intent(in), optional :: bc
       real(wp), intent(in), optional :: h_floor
          !! Angstrom floor (m) the paired continuity applied (`max(h, h_floor)`).
@@ -2433,7 +2431,7 @@ contains
             call tracer_advect_zonal_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_x_layer, &
                this%h_face_left_x%data, &
@@ -2443,7 +2441,7 @@ contains
             call tracer_advect_zonal_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_x_layer, &
                this%h_face_left_x%data, &
@@ -2453,7 +2451,7 @@ contains
             call tracer_advect_zonal_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_x_layer, &
                this%h_face_left_x%data, &
@@ -2462,7 +2460,7 @@ contains
       end do
    end subroutine tracer_advect_zonal
 
-   pure subroutine tracer_advect_meridional(grid, metrics, this, ms, dt, h_before, h_after, bc, h_floor)
+   pure subroutine tracer_advect_meridional(grid, metrics, this, ms, dt, h_before, bc, h_floor)
       !! Meridional half of the direction-split tracer advection.
       !! Reads the post-zonal `h_layer` (since
       !! `continuity_apply_zonal` has already updated h
@@ -2479,8 +2477,6 @@ contains
       real(wp), intent(in) :: dt
       real(wp), intent(in) :: h_before(grid%nx_total, grid%ny_total, ms%nz_ml)
          !! Layer thickness before this direction's continuity update (`h⁻`).
-      real(wp), intent(in) :: h_after(grid%nx_total, grid%ny_total, ms%nz_ml)
-         !! Layer thickness continuity wrote for this direction (`h⁺`).
       type(ocean_bc_state_t), intent(in), optional :: bc
       real(wp), intent(in), optional :: h_floor
          !! Angstrom floor (m) the paired continuity applied (`max(h, h_floor)`).
@@ -2531,7 +2527,7 @@ contains
             call tracer_advect_meridional_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_y_layer, &
                this%h_face_left_y%data, &
@@ -2541,7 +2537,7 @@ contains
             call tracer_advect_meridional_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_y_layer, &
                this%h_face_left_y%data, &
@@ -2551,7 +2547,7 @@ contains
             call tracer_advect_meridional_one_impl( &
                grid%nx_total, grid%ny_total, ms%nz_ml, &
                dt, metrics%iareaT, metrics%wet_T, &
-               h_before, h_after, &
+               h_before, &
                ms%tracers(it)%c, &
                ms%mass_flux_y_layer, &
                this%h_face_left_y%data, &
@@ -2769,10 +2765,10 @@ contains
       end if
       if (do_adv) then
          if (present(bc)) then
-            call tracer_advect_zonal(grid, metrics, this, ms, dt, this%h_pair_prev%data, ms%h_layer, bc=bc, &
+            call tracer_advect_zonal(grid, metrics, this, ms, dt, this%h_pair_prev%data, bc=bc, &
                                      h_floor=h_min_use)
          else
-            call tracer_advect_zonal(grid, metrics, this, ms, dt, this%h_pair_prev%data, ms%h_layer, &
+            call tracer_advect_zonal(grid, metrics, this, ms, dt, this%h_pair_prev%data, &
                                      h_floor=h_min_use)
          end if
       end if
@@ -2895,10 +2891,10 @@ contains
       end if
       if (do_adv) then
          if (present(bc)) then
-            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, ms%h_layer, bc=bc, &
+            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, bc=bc, &
                                           h_floor=h_min_use)
          else
-            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, ms%h_layer, &
+            call tracer_advect_meridional(grid, metrics, this, ms, dt, this%h_pair_prev%data, &
                                           h_floor=h_min_use)
          end if
       end if
@@ -3038,7 +3034,7 @@ contains
       call cgm_h_x_impl(nx, ny, nz, dt, gm%uhD, metrics%iareaT, ms%h_layer)
       if (tracer_mode /= TR_MODE_ACCUMULATE) then
          call gm_tracer_advect_x(grid, metrics, this, ms, gm%uhD, dt, budget_w, &
-                                 this%h_pair_prev%data, ms%h_layer)
+                                 this%h_pair_prev%data)
       end if
       if (want_flux_h) then
          call cgm_fh_x_impl(nx, ny, nz, gm%uhD, metrics%iareaT, ms%flux_h_layer)
@@ -3080,7 +3076,7 @@ contains
       call cgm_h_y_impl(nx, ny, nz, dt, gm%vhD, metrics%iareaT, ms%h_layer)
       if (tracer_mode /= TR_MODE_ACCUMULATE) then
          call gm_tracer_advect_y(grid, metrics, this, ms, gm%vhD, dt, budget_w, &
-                                 this%h_pair_prev%data, ms%h_layer)
+                                 this%h_pair_prev%data)
       end if
       if (want_flux_h) then
          call cgm_fh_y_impl(nx, ny, nz, gm%vhD, metrics%iareaT, ms%flux_h_layer)
@@ -3203,7 +3199,7 @@ contains
       end do
    end subroutine cgm_fh_y_impl
 
-   pure subroutine gm_tracer_advect_x(grid, metrics, this, ms, uflux, dt, budget_w, h_before, h_after)
+   pure subroutine gm_tracer_advect_x(grid, metrics, this, ms, uflux, dt, budget_w, h_before)
       !! Zonal PPM tracer advection of every horizontally-advected tracer by
       !! the GM bolus flux `uflux` (the resolved path's own kernel,
       !! `tracer_advect_zonal_one_impl`; heat/salt budgets weighted by
@@ -3218,8 +3214,6 @@ contains
       real(wp), intent(in) :: dt, budget_w
       real(wp), intent(in) :: h_before(grid%nx_total, grid%ny_total, ms%nz_ml)
          !! Layer thickness before this direction's continuity update (`h⁻`).
-      real(wp), intent(in) :: h_after(grid%nx_total, grid%ny_total, ms%nz_ml)
-         !! Layer thickness continuity wrote for this direction (`h⁺`).
       integer :: it
       if (.not. allocated(ms%tracers)) return
       do it = 1, size(ms%tracers)
@@ -3227,26 +3221,26 @@ contains
          select case (ms%tracers(it)%budget_id)
          case (TRACER_BUDGET_HEAT)
             call tracer_advect_zonal_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                              dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                              dt, metrics%iareaT, metrics%wet_T, h_before, &
                                               ms%tracers(it)%c, uflux, &
                                               this%h_face_left_x%data, this%h_face_right_x%data, &
                                               budget_adv=ms%heat_budget_horiz_adv, budget_w=budget_w, h3=this%tracer_h3)
          case (TRACER_BUDGET_SALT)
             call tracer_advect_zonal_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                              dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                              dt, metrics%iareaT, metrics%wet_T, h_before, &
                                               ms%tracers(it)%c, uflux, &
                                               this%h_face_left_x%data, this%h_face_right_x%data, &
                                               budget_adv=ms%salt_budget_horiz_adv, budget_w=budget_w, h3=this%tracer_h3)
          case default
             call tracer_advect_zonal_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                              dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                              dt, metrics%iareaT, metrics%wet_T, h_before, &
                                               ms%tracers(it)%c, uflux, &
                                               this%h_face_left_x%data, this%h_face_right_x%data, h3=this%tracer_h3)
          end select
       end do
    end subroutine gm_tracer_advect_x
 
-   pure subroutine gm_tracer_advect_y(grid, metrics, this, ms, vflux, dt, budget_w, h_before, h_after)
+   pure subroutine gm_tracer_advect_y(grid, metrics, this, ms, vflux, dt, budget_w, h_before)
       !! Meridional twin of `gm_tracer_advect_x`.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
@@ -3257,8 +3251,6 @@ contains
       real(wp), intent(in) :: dt, budget_w
       real(wp), intent(in) :: h_before(grid%nx_total, grid%ny_total, ms%nz_ml)
          !! Layer thickness before this direction's continuity update (`h⁻`).
-      real(wp), intent(in) :: h_after(grid%nx_total, grid%ny_total, ms%nz_ml)
-         !! Layer thickness continuity wrote for this direction (`h⁺`).
       integer :: it
       if (.not. allocated(ms%tracers)) return
       do it = 1, size(ms%tracers)
@@ -3266,19 +3258,19 @@ contains
          select case (ms%tracers(it)%budget_id)
          case (TRACER_BUDGET_HEAT)
             call tracer_advect_meridional_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                                   dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                                   dt, metrics%iareaT, metrics%wet_T, h_before, &
                                                    ms%tracers(it)%c, vflux, &
                                                    this%h_face_left_y%data, this%h_face_right_y%data, &
                                                    budget_adv=ms%heat_budget_horiz_adv, budget_w=budget_w, h3=this%tracer_h3)
          case (TRACER_BUDGET_SALT)
             call tracer_advect_meridional_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                                   dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                                   dt, metrics%iareaT, metrics%wet_T, h_before, &
                                                    ms%tracers(it)%c, vflux, &
                                                    this%h_face_left_y%data, this%h_face_right_y%data, &
                                                    budget_adv=ms%salt_budget_horiz_adv, budget_w=budget_w, h3=this%tracer_h3)
          case default
             call tracer_advect_meridional_one_impl(grid%nx_total, grid%ny_total, ms%nz_ml, &
-                                                   dt, metrics%iareaT, metrics%wet_T, h_before, h_after, &
+                                                   dt, metrics%iareaT, metrics%wet_T, h_before, &
                                                    ms%tracers(it)%c, vflux, &
                                                    this%h_face_left_y%data, this%h_face_right_y%data, h3=this%tracer_h3)
          end select
@@ -3439,7 +3431,7 @@ contains
       end do
    end subroutine accumulate_flux_y
 
-   pure subroutine tracer_advect_zonal_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, h_after, c, &
+   pure subroutine tracer_advect_zonal_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, c, &
                                                 mass_flux_x, &
                                                 Tr_face_left_x, Tr_face_right_x, &
                                                 budget_adv, budget_w, h3, h_floor)
@@ -3457,11 +3449,6 @@ contains
       real(wp), intent(in) :: iareaT(nx, ny)
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: h_before(nx, ny, nz)
-      real(wp), intent(in) :: h_after(nx, ny, nz)
-         !! The thickness continuity wrote for THIS direction (the `h⁺` of the
-         !! `h⁻ → h⁺` pair; `h_before` is the `h⁻`).  Retained for the pair's
-         !! contract; the update divides by the UNFLOORED `h⁺` recomputed from
-         !! the fluxes (see the update loop).
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in) :: mass_flux_x(nx + 1, ny, nz)
       real(wp), intent(inout) :: Tr_face_left_x(nx + 1, ny, nz)
@@ -3627,7 +3614,7 @@ contains
       end if
    end subroutine tracer_advect_zonal_one_impl
 
-   pure subroutine tracer_advect_meridional_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, h_after, c, &
+   pure subroutine tracer_advect_meridional_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, c, &
                                                      mass_flux_y, &
                                                      Tr_face_left_y, Tr_face_right_y, &
                                                      budget_adv, budget_w, h3, h_floor)
@@ -3644,11 +3631,6 @@ contains
       real(wp), intent(in) :: iareaT(nx, ny)
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: h_before(nx, ny, nz)
-      real(wp), intent(in) :: h_after(nx, ny, nz)
-         !! The thickness continuity wrote for THIS direction (the `h⁺` of the
-         !! `h⁻ → h⁺` pair; `h_before` is the `h⁻`).  Retained for the pair's
-         !! contract; the update divides by the UNFLOORED `h⁺` recomputed from
-         !! the fluxes (see the update loop).
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in) :: mass_flux_y(nx, ny + 1, nz)
       real(wp), intent(inout) :: Tr_face_left_y(nx, ny + 1, nz)
@@ -3807,7 +3789,7 @@ contains
       call drain_copy_3d(size(ms%h_layer, 1), size(ms%h_layer, 2), ms%nz_ml, ms%h_layer, this%h_pair_prev%data)
    end subroutine continuity_save_h_pair
 
-   subroutine tracer_advect(grid, metrics, this, ms, dt, h_before, h_after)
+   subroutine tracer_advect(grid, metrics, this, ms, dt, h_before)
       !! **Test-only** (no production caller): unsplit 2-D tracer advection, the
       !! reference oracle for the split `tracer_advect_zonal`/`_meridional`.  Per-layer
       !! PPM advection over the registry `ms%tracers(:)`; per-tracer gate
@@ -3823,12 +3805,6 @@ contains
       real(wp), intent(in) :: h_before(grid%nx_total, grid%ny_total, ms%nz_ml)
          !! Layer thickness before the continuity update (`h⁻`); the
          !! caller snapshots it with `continuity_save_h_pair`.
-      real(wp), intent(in) :: h_after(grid%nx_total, grid%ny_total, ms%nz_ml)
-         !! Layer thickness the continuity update wrote (`h⁺`), i.e.
-         !! `ms%h_layer` read AFTER `continuity_apply_fluxes`.  The kernel
-         !! consumes only `h_before` while the tracer is stored as content
-         !! (so running it after the apply is bit-identical to running it
-         !! before); the concentration update divides by `h_after`.
 
       integer :: it
 
@@ -3839,7 +3815,7 @@ contains
          call tracer_advect_one_impl( &
             grid%nx_total, grid%ny_total, ms%nz_ml, &
             dt, metrics%iareaT, metrics%wet_T, &
-            h_before, h_after, &
+            h_before, &
             ms%tracers(it)%c, &
             ms%mass_flux_x_layer, &
             ms%mass_flux_y_layer, &
@@ -3850,7 +3826,7 @@ contains
       end do
    end subroutine tracer_advect
 
-   pure subroutine tracer_advect_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, h_after, c, &
+   pure subroutine tracer_advect_one_impl(nx, ny, nz, dt, iareaT, wet_T, h_before, c, &
                                           mass_flux_x, mass_flux_y, &
                                           Tr_face_left_x, Tr_face_right_x, &
                                           Tr_face_left_y, Tr_face_right_y)
@@ -3870,9 +3846,6 @@ contains
       real(wp), intent(in) :: wet_T(nx, ny)
       real(wp), intent(in) :: h_before(nx, ny, nz)
          !! Thickness before the continuity update (`h⁻`).
-      real(wp), intent(in) :: h_after(nx, ny, nz)
-         !! Thickness the continuity update wrote (`h⁺`); unused while the
-         !! tracer is stored as content.
       real(wp), intent(inout) :: c(nx, ny, nz)
       real(wp), intent(in) :: mass_flux_x(nx + 1, ny, nz)
       real(wp), intent(in) :: mass_flux_y(nx, ny + 1, nz)
@@ -4359,8 +4332,8 @@ contains
                                           this%hprev_work, ms%tracers(it)%c, metrics%wet_T, &
                                           this%tr_flux_x)
             else if (this%tracer_recon == TRACER_RECON_PPM) then
-               call drain_parabola_x(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, this%hprev_work, &
-                                     this%tr_work, this%pal, this%par, this%pa6, this%uhh_x)
+               call drain_parabola_x(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, &
+                                     this%pal, this%par, this%pa6, this%uhh_x)
                ! Wrap the parabola coefficients so a seam-face donor that lands
                ! in a ghost column carries the SAME (full-PPM) reconstruction as
                ! its physical image — the ghost band is otherwise PCM, which
@@ -4384,7 +4357,7 @@ contains
                ! stencils read consistent ghosts (the WENO reach is wider
                ! than PPM's — the wrap must cover the widest rung), then
                ! evaluate the swept face flux directly from Tr.
-               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%hprev_work, this%tr_work)
+               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%tr_work)
                call drain_wrap_centre(this%tr_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                       per_x, per_y, fold_n, skip_halo=.true.)
                call drain_swept_flux_x_weno(nx, ny, nz, nghost, open_w, open_e, metrics%areaT, &
@@ -4458,8 +4431,8 @@ contains
                                           this%hprev_work, ms%tracers(it)%c, metrics%wet_T, &
                                           this%tr_flux_y)
             else if (this%tracer_recon == TRACER_RECON_PPM) then
-               call drain_parabola_y(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, this%hprev_work, &
-                                     this%tr_work, this%pal, this%par, this%pa6, this%uhh_y)
+               call drain_parabola_y(nx, ny, nz, metrics%wet_T, ms%tracers(it)%c, &
+                                     this%pal, this%par, this%pa6, this%uhh_y)
                ! Wrap the meridional parabola coefficients (see the zonal note).
                ! Batch the 3 independent parabola-coeff wraps async on queue 1,
                ! sync once before the swept flux reads them.
@@ -4475,7 +4448,7 @@ contains
                                        this%tr_flux_y)
             else
                ! Q6 WENO drain (meridional; see the zonal branch note).
-               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%hprev_work, this%tr_work)
+               call drain_fill_conc(nx, ny, nz, ms%tracers(it)%c, this%tr_work)
                call drain_wrap_centre(this%tr_work, nx, ny, nz, nx_phys, ny_phys, nghost, &
                                       per_x, per_y, fold_n, skip_halo=.true.)
                call drain_swept_flux_y_weno(nx, ny, nz, nghost, open_s, open_n, metrics%areaT, &
@@ -5346,7 +5319,7 @@ contains
       end do
    end subroutine drain_limit_y
 
-   pure subroutine drain_parabola_x(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6, uhh)
+   pure subroutine drain_parabola_x(nx, ny, nz, wet_T, c, aL, aR, a6, uhh)
       !! Rebuild the per-cell zonal CW PPM parabola from the CURRENT Tr = c, on
       !! every pass.  Interior cells (3..nx-2) use the limited PPM edges; the
       !! 2-cell boundary band falls back to PCM (`aL = aR = Tr`, first order), as
@@ -5357,8 +5330,8 @@ contains
       !! Periodic seams are unaffected.  Revisit if near-wall diffusion matters.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: wet_T(nx, ny)
-      real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
-      real(wp), intent(inout) :: tr(nx, ny, nz), aL(nx, ny, nz), aR(nx, ny, nz)
+      real(wp), intent(in) :: c(nx, ny, nz)
+      real(wp), intent(inout) :: aL(nx, ny, nz), aR(nx, ny, nz)
          !! `tr` is no longer written (the stencil reads `c` directly); kept for the call shape.
       real(wp), intent(inout) :: a6(nx, ny, nz)
       real(wp), intent(in) :: uhh(nx + 1, ny, nz)
@@ -5406,14 +5379,14 @@ contains
       end do
    end subroutine drain_parabola_x
 
-   pure subroutine drain_parabola_y(nx, ny, nz, wet_T, c, hprev, tr, aL, aR, a6, uhh)
+   pure subroutine drain_parabola_y(nx, ny, nz, wet_T, c, aL, aR, a6, uhh)
       !! Meridional analogue of drain_parabola_x.  aL = south-edge,
       !! aR = north-edge value of each cell.  Mirror-T at land
       !! neighbours (C2); bit-identical for all-wet.
       integer, intent(in) :: nx, ny, nz
       real(wp), intent(in) :: wet_T(nx, ny)
-      real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
-      real(wp), intent(inout) :: tr(nx, ny, nz), aL(nx, ny, nz), aR(nx, ny, nz)
+      real(wp), intent(in) :: c(nx, ny, nz)
+      real(wp), intent(inout) :: aL(nx, ny, nz), aR(nx, ny, nz)
          !! `tr` is no longer written (the stencil reads `c` directly); kept for the call shape.
       real(wp), intent(inout) :: a6(nx, ny, nz)
       real(wp), intent(in) :: uhh(nx, ny + 1, nz)
@@ -5561,11 +5534,11 @@ contains
    ! Domain walls degrade through the rung ladder (`recon_rung_for_face`), so reads
    ! stay in [1,nx]/[1,ny] for nghost >= the configure minimum (weno5→3, 7→4, 9→5).
 
-   pure subroutine drain_fill_conc(nx, ny, nz, c, hprev, tr)
+   pure subroutine drain_fill_conc(nx, ny, nz, c, tr)
       !! Concentration field Tr = c for the WENO drain (the stored tracer IS the concentration,
       !! so this is a copy into the drain's work field).
       integer, intent(in) :: nx, ny, nz
-      real(wp), intent(in) :: c(nx, ny, nz), hprev(nx, ny, nz)
+      real(wp), intent(in) :: c(nx, ny, nz)
       real(wp), intent(inout) :: tr(nx, ny, nz)
       integer :: i, j, k
       do concurrent(k=1:nz, j=1:ny, i=1:nx)
