@@ -92,7 +92,7 @@ Before committing:
 
 ```bash
 pre-commit run --all-files
-fortitude check --config-file fortitude.toml
+fortitude check --config fortitude.toml
 ```
 
 ## Rules
