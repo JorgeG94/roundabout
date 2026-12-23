@@ -41,7 +41,7 @@ module rdb_ocean_data_input
    use rdb_error_ring, only: fail
    use rdb_calendar, only: date_t, parse_date, parse_time_units, seconds_to_date, calendar_noleap_clim365_time, &
                            date_to_seconds_since, calendar_ryf_wrap_time, calendar_clim365_time, &
-                           CLIM365_YEAR_SECONDS
+                           calendar_name_is_implemented, CLIM365_YEAR_SECONDS
    implicit none
    private
 
@@ -646,11 +646,13 @@ contains
    subroutine ocean_data_input_register_segment_2d(this, file, var, grid, edge, &
                                                    dest_n1, dest_n2, id, time_mode, &
                                                    cycle_period, t_offset, t_scale, &
-                                                   scale, add_offset, oor, ierr)
+                                                   scale, add_offset, oor, whole_line, start_date, ierr)
       !! Register a 2-D OBC-segment field.  The degenerate horizontal axis (x for west/east, y for
       !! south/north) reads as `start=1, count=1`; the along-edge axis slices from the global
       !! index range as `register_2d` does.  `dest_i0`/`dest_j0` are implied by `edge`
       !! (degenerate axis -> 1; along-edge axis -> `grid%nghost + 1`), not arguments.
+      !! `whole_line`: the slab is the whole edge of the global grid on every rank that registers it, landing at
+      !! 1, and the file must have exactly that length. `start_date` dates the axis, see `register_common`.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
       type(hgrid_t), intent(in) :: grid
@@ -659,18 +661,34 @@ contains
       character(len=*), intent(in), optional :: time_mode
       real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
       integer, intent(in), optional :: oor
+      logical, intent(in), optional :: whole_line
+      character(len=*), intent(in), optional :: start_date
       integer, intent(out), optional :: ierr
 
-      integer :: i0, j0, nx, ny, di0, dj0
+      integer :: i0, j0, nx, ny, di0, dj0, nx_file, ny_file
 
       call segment_geometry(grid, edge, i0, j0, nx, ny, di0, dj0, ierr=ierr)
       if (present(ierr)) then
          if (ierr /= OCEAN_STATUS_OK) return
       end if
+      nx_file = 0
+      ny_file = 0
+      if (present(whole_line)) then
+         if (whole_line) then
+            i0 = 1
+            j0 = 1
+            if (edge == DATA_EDGE_SOUTH .or. edge == DATA_EDGE_NORTH) nx = grid%nx_global
+            if (edge == DATA_EDGE_WEST .or. edge == DATA_EDGE_EAST) ny = grid%ny_global
+            di0 = 1
+            dj0 = 1
+            nx_file = nx
+            ny_file = ny
+         end if
+      end if
       call register_common(this, file, var, .false., i0, j0, nx, ny, 1, &
                            di0, dj0, dest_n1, dest_n2, 1, &
                            time_mode, cycle_period, t_offset, t_scale, scale, add_offset, oor, id, &
-                           edge=edge, ierr=ierr)
+                           edge=edge, nx_file=nx_file, ny_file=ny_file, start_date=start_date, ierr=ierr)
    end subroutine ocean_data_input_register_segment_2d
 
    subroutine ocean_data_input_register_segment_3d(this, file, var, grid, edge, nz_src, &
@@ -1045,7 +1063,7 @@ contains
    subroutine register_common(this, file, var, is_3d, i0, j0, nx, ny, nz, &
                               dest_i0, dest_j0, dest_n1, dest_n2, dest_n3, &
                               time_mode, cycle_period, t_offset, t_scale, scale, add_offset, &
-                              oor, id, edge, clim_start_date, clim_axis, nx_file, ny_file, ierr)
+                              oor, id, edge, clim_start_date, clim_axis, nx_file, ny_file, start_date, ierr)
       !! Shared registration body for register_2d/_3d/_segment_2d/_segment_3d.
       !! `(i0, j0, nx, ny, nz)` are FILE-side start/count (already resolved by the caller: global
       !! offset slicing for the base variants, degenerate-axis geometry for the segment variants).
@@ -1067,6 +1085,9 @@ contains
          !! "cyclic"` and `cycle_period = CLIM365_YEAR_SECONDS` on a 2-D field, else the registration is refused.
       integer, intent(in), optional :: nx_file, ny_file
          !! Horizontal extents the file must have exactly; absent or 0: any that hold this rank's slab.
+      character(len=*), intent(in), optional :: start_date
+         !! Date of model time `t = 0` (blank: none). With it, an axis whose CF units carry a reference date is
+         !! read at its own dates (proleptic Gregorian only, else refused). Otherwise the axis counts from `t = 0`.
       integer, intent(out), optional :: ierr
          !! Non-zero (`OCEAN_STATUS_ERR_SETUP`/`OCEAN_STATUS_ERR_IO`) on a registry/file/dimension
          !! failure when present; absent => `error stop`.
@@ -1083,7 +1104,7 @@ contains
       logical :: clim_ok
       real(wp) :: t_lo, t_hi
       type(date_t) :: clim_epoch, file_epoch
-      logical :: clim_axis_mode, have_epoch, noleap, cal_ok
+      logical :: clim_axis_mode, have_epoch, noleap, cal_ok, dated
       real(wp) :: t_map
       integer :: shift
       character(len=:), allocatable :: cal_str, bad_msg
@@ -1318,11 +1339,30 @@ contains
                have_epoch = .true.
             else
                call nc_get_att_text(ncid, tvarid, "units", units_str, units_ok)
+               dated = .false.
+               if (units_ok .and. present(start_date)) dated = len_trim(start_date) > 0 .and. index(units_str, " since ") > 0
                if (units_ok) then
                   call data_input_time_scale_from_units(trim(units_str), t_scale_eff, units_ok)
                end if
                ! units_ok = .false. (absent/unrecognised attribute) keeps the seconds-default, the
                ! common case for a model-native file with no CF units attribute.
+               if (dated) then
+                  call parse_date(start_date, clim_epoch, cal_ok)
+                  if (cal_ok) call parse_time_units(trim(units_str), t_map, file_epoch, cal_ok)
+                  if (.not. cal_ok) then
+                     bad_msg = "cannot be read by date: '"//trim(units_str)//"' against start_date '"//trim(start_date)// &
+                               "' (<second|minute|hour|day>s since YYYY-MM-DD[ hh:mm:ss])"
+                     exit clim_chk
+                  end if
+                  fld%t_offset = fld%t_offset + date_to_seconds_since(clim_epoch, file_epoch)
+                  call nc_get_att_text(ncid, tvarid, "calendar", cal_str, cal_ok)
+                  if (cal_ok) then
+                     if (.not. calendar_name_is_implemented(cal_str)) then
+                        bad_msg = "has calendar '"//trim(cal_str)//"'; only the Gregorian one can be read by date"
+                        exit clim_chk
+                     end if
+                  end if
+               end if
             end if
             fld%t_axis = fld%t_axis*t_scale_eff
 
@@ -1381,7 +1421,7 @@ contains
             this%nfields = this%nfields - 1
             deallocate (fld%t_axis)
             call nc_close(ncid)
-            call fail("ocean_data_input: '"//trim(var)//"' in "//trim(file)//" calendar-year/climatology axis "//bad_msg, &
+            call fail("ocean_data_input: '"//trim(var)//"' in "//trim(file)//": the time axis "//bad_msg, &
                       ierr, OCEAN_STATUS_ERR_IO)
             return
          end if

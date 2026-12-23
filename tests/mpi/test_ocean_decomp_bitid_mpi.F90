@@ -126,6 +126,9 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
       !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
    character(len=*), parameter :: FAST_FILE = "bitid_fast.nc", FAST_FOLD = "bitid_fast_fold.nc"
+   character(len=*), parameter :: EDGE_W_FILE = "bitid_edge_w.nc", EDGE_N_FILE = "bitid_edge_n.nc", &
+                                  EDGE_FOLD_FILE = "bitid_edge_fold.nc"
+      !! Ice beyond the open edges of the `cice_ice_obc_file*` and `cice_ice_fold_obc_file` cases.
       !! Icebergs and a landfast map of the `cice_ice_fast*` cases (basin) and `cice_ice_fold_fast*` (tripolar cap).
    character(len=*), parameter :: SSS_FOLD = "bitid_sss_fold.nc"
       !! The two-record SSS restoring target on the tripolar cap (`wl_full_fold` / `wl_ice_fw`).
@@ -272,7 +275,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(274) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(276) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -345,6 +348,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fold_fastforce", &
                                                  "cice_ice_obc", "cice_ice_obc_led", "cice_ice_obc_fast", &
                                                  "cice_ice_fw_mass_obc", "cice_ice_fold_obc_led", &
+                                                 "cice_ice_obc_file_led", "cice_ice_fold_obc_file", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
@@ -426,7 +430,8 @@ program test_ocean_decomp_bitid_mpi
           base == "tidal_polzin" .or. &
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
           index(base, "cice_ice_fast") == 1 .or. index(base, "cice_ice_fold_fast") == 1 .or. &
-          base == "cice_ice_obc_fast" .or. &
+          base == "cice_ice_obc_fast" .or. index(base, "cice_ice_obc_file") == 1 .or. &
+          base == "cice_ice_fold_obc_file" .or. &
           index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
           (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
@@ -3543,6 +3548,11 @@ contains
               'north = "prescribed"'//NL// &
               "north_conc = 0.3"//NL// &
               "north_h_ice = 0.5"//NL
+         if (index(lbl, "cice_ice_obc_file") == 1) then
+            ! the same two edges from files that vary along the edge and in time, before and after the checkpoint
+            call replace_once(bc, 'west = "prescribed"', 'west = "file"'//NL//'west_file = "'//EDGE_W_FILE//'"')
+            call replace_once(bc, 'north = "prescribed"', 'north = "file"'//NL//'north_file = "'//EDGE_N_FILE//'"')
+         end if
       end if
       if (lbl == "cice_ice_frazil" .or. lbl == "cice_ice_frzsus") then
          ! Supercooled, shallow, weakly stratified water (below): frazil fires in every column, next to
@@ -3808,12 +3818,16 @@ contains
                            "enable_thermodynamics = true"//new_line("a")// &
                            "q_heat = -100.0"//new_line("a"))
       end if
-      if (lbl == "cice_ice_fold_obc") then
+      if (index(lbl, "cice_ice_fold_obc") == 1) then
          ! the cap open to the south: land in the edge row, latitude-dependent metrics beyond it, a periodic axis
          ! across it, the fold on the other side
          call replace_once(nml, 'south = "wall"'//NL, 'south = "open"'//NL)
          nml = nml//"[ocean.ice_obc]"//NL//'south = "prescribed"'//NL//"south_conc = 0.5"//NL// &
                "south_h_ice = 0.8"//NL
+         if (index(lbl, "_file") > 0) then
+            ! a file line on a periodic axis: the ghosts past its ends wrap
+            call replace_once(nml, 'south = "prescribed"', 'south = "file"'//NL//'south_file = "'//EDGE_FOLD_FILE//'"')
+         end if
       end if
       if (index(lbl, "_fast") > 0) then
          ! landfast ice with the indicator on: grounded icebergs in patches across and along the rank seams, on the wrap
@@ -7582,6 +7596,9 @@ contains
       call write_runoff_files()
       call write_dust_climatology(DUST_FILE, NX_G, NY_G)
       call write_dust_climatology(DUST_FOLD, 30, 24)
+      call write_edge_file(EDGE_W_FILE, 1, NY_G)
+      call write_edge_file(EDGE_N_FILE, NX_G, 1)
+      call write_edge_file(EDGE_FOLD_FILE, 30, 1)
       call write_fast_file(FAST_FILE, NX_G, NY_G, reshape([12, 15, 8, 11, 14, 14, 3, 4, 5, 6, 10, 10, 1, 1, 14, 14], [4, 4]))
       call write_fast_file(FAST_FOLD, 30, 24, reshape([14, 17, 23, 24, 5, 6, 24, 24, 9, 11, 12, 13, 24, 26, 19, 21], [4, 4]))
       call write_sss_target(SSS_FOLD, 30, 24)
@@ -7626,6 +7643,42 @@ contains
       call rdb_put_var_1d(ncid, v2, [0.0_wp, 86400.0_wp])
       call nc_close(ncid)
    end subroutine write_sss_target
+
+   subroutine write_edge_file(path, n1, n2)
+      !! `path`: ice along an edge of `n1 x n2` cells (one of them 1) for `[ocean.ice_obc]`, uneven along the edge, with
+      !! records at 0, 4 h and 9 h and a last one far off (linear between).
+      character(len=*), intent(in) :: path
+      integer, intent(in) :: n1, n2
+      real(wp) :: f(n1, n2, 4, 4)
+      integer :: ncid, dx_, dy_, dt_, v(5), ierr, i, j, m
+
+      do m = 1, 4
+         do j = 1, n2
+            do i = 1, n1
+               f(i, j, m, 1) = 0.1_wp*real(modulo(3*max(i, j) + 2*m, 10), wp)
+               f(i, j, m, 2) = f(i, j, m, 1)*(0.4_wp + 0.1_wp*real(max(i, j), wp) + 0.2_wp*real(m, wp))
+               f(i, j, m, 3) = 0.1_wp*f(i, j, m, 1)
+               f(i, j, m, 4) = -3.0_wp - 0.2_wp*real(max(i, j), wp) - real(m, wp)
+            end do
+         end do
+      end do
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", n1, dx_)
+      call nc_def_dim(ncid, "y", n2, dy_)
+      call nc_def_dim(ncid, "time", 4, dt_)
+      call nc_def_var_3d(ncid, "aice", [dx_, dy_, dt_], v(1))
+      call nc_def_var_3d(ncid, "hi", [dx_, dy_, dt_], v(2))
+      call nc_def_var_3d(ncid, "hs", [dx_, dy_, dt_], v(3))
+      call nc_def_var_3d(ncid, "Tsfc", [dx_, dy_, dt_], v(4))
+      call rdb_def_var_1d(ncid, "time", dt_, v(5))
+      call nc_put_att(ncid, v(5), "units", "seconds since 0001-01-01 00:00:00")
+      call nc_enddef(ncid)
+      do m = 1, 4
+         ierr = nf90_put_var(ncid, v(m), f(:, :, :, m))
+      end do
+      call rdb_put_var_1d(ncid, v(5), [0.0_wp, 14400.0_wp, 32400.0_wp, 1.0e7_wp])
+      call nc_close(ncid)
+   end subroutine write_edge_file
 
    subroutine write_fast_file(path, nx, ny, box)
       !! `path`: landfast input on an nx x ny grid, cells `box(:, b) = [i0, i1, j0, j1]`. `berg_lambda(x, y, time)`,

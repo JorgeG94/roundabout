@@ -34,10 +34,10 @@ contains
          bc%east%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%east%mode)
          bc%south%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%south%mode)
          bc%north%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%north%mode)
-         bc%west%ice_inflow = bc%west%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%west%conc > 0.0_wp
-         bc%east%ice_inflow = bc%east%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%east%conc > 0.0_wp
-         bc%south%ice_inflow = bc%south%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%south%conc > 0.0_wp
-         bc%north%ice_inflow = bc%north%ice_mode == ICE_EDGE_PRESCRIBED .and. cfg%ocean%ice_obc%north%conc > 0.0_wp
+         bc%west%ice_inflow = brings_ice(cfg%ocean%ice_obc%west)
+         bc%east%ice_inflow = brings_ice(cfg%ocean%ice_obc%east)
+         bc%south%ice_inflow = brings_ice(cfg%ocean%ice_obc%south)
+         bc%north%ice_inflow = brings_ice(cfg%ocean%ice_obc%north)
 
          ! ---- Clamped Dirichlet values ----
          bc%west%clamped_eta = bc_cfg%west_clamped_eta
@@ -518,5 +518,13 @@ contains
       end if
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_obc_edge_nodal
+
+   pure function brings_ice(e) result(yes)
+      !! Ice from beyond this edge may enter ice-free water (`ice_inflow`): the edge prescribes some.
+      type(ocean_ice_obc_edge_config_t), intent(in) :: e
+      logical :: yes
+
+      yes = trim(adjustl(e%mode)) == "file" .or. (trim(adjustl(e%mode)) == "prescribed" .and. e%conc > 0.0_wp)
+   end function brings_ice
 
 end submodule rdb_ocean_setup_bc

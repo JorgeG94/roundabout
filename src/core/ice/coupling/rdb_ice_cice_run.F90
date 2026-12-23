@@ -134,7 +134,7 @@ contains
       call this%ledger%init(cice, cfg%ocean%ice%ledger)
       call this%fast%init(grid, cfg)
       call this%fast_ind%init(grid, cfg)
-      call this%obc%init(cfg, cice, e)
+      call this%obc%init(grid, cfg, cice, e)
       if (e /= 0) then
          ierr = 5
          return
