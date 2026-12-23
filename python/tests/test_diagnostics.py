@@ -156,13 +156,14 @@ def test_diagnostics_bad_token_raises_before_create():
 
 def test_diagnostics_names_and_cadence_reach_the_config():
     cfg = rdb.Config()
-    rdb.Diagnostics(names=["KE:off", "temperature:6h:mean"],
+    rdb.Diagnostics(names=["KE:off", "temperature:6h:mean", "SST:monthly:mean"],
                        every=1800.0, filename="mydiag",
                        precision="single").apply(cfg)
     text = cfg.to_toml()
     assert "diags = " in text
     assert "KE:off" in text
     assert "temperature:6h:mean" in text
+    assert "SST:monthly:mean" in text
     assert "dt_out = 1800.0" in text
     assert 'filename = "mydiag"' in text
     assert 'output_precision = "single"' in text

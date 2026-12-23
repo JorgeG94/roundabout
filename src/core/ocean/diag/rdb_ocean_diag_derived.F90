@@ -13,7 +13,7 @@ module rdb_ocean_diag_derived
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_UNSET, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, &
-                             DIAG_MISSING_VALUE
+                             DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint
@@ -531,7 +531,9 @@ contains
          op = DIAG_OP_INSTANT
          if (specs(i)%time_op /= DIAG_OP_UNSET) op = specs(i)%time_op
          dto = dtout
-         if (specs(i)%dt_out > 0.0_wp) dto = specs(i)%dt_out
+         if (specs(i)%dt_out > 0.0_wp .or. cadence_is_monthly(specs(i)%dt_out)) then
+            dto = specs(i)%dt_out
+         end if
          coord = dcoord
          if (specs(i)%coord /= DIAG_COORD_UNSET) coord = specs(i)%coord
          call register_derived(state, trim(specs(i)%name), time_op=op, dt_out=dto, coord=coord)

@@ -563,6 +563,12 @@ contains
                            "n_rho_levels <= "//to_string(MAX_OCEAN_DIAG_Z_LEVELS))
          has_error = .true.
       end if
+      if (.not. diag_monthly_ok(cfg)) then
+         call logger%error("[ocean.diag] monthly output (default_cadence = 'monthly' or a ':monthly' "// &
+                           "entry in diags) requires [time] start_date: calendar months need the date "// &
+                           "of model time 0")
+         has_error = .true.
+      end if
       if (cfg%ocean%diag%enabled .and. cfg%ocean%diag%dt_out <= 0.0_wp) then
          call logger%error("ocean_diag_dt_out must be > 0 when "// &
                            "ocean_diag_enabled = true")
@@ -5617,6 +5623,21 @@ contains
          end if
       end do
    end function diag_density_levels_ok
+
+   pure logical module function diag_monthly_ok(cfg) result(ok)
+      !! `.false.` iff diagnostics are on, some output is monthly (`default_cadence = "monthly"` or a
+      !! `:monthly` attribute anywhere in `diags`) and `[time] start_date` is blank or malformed.
+      use rdb_calendar, only: date_t, parse_date
+      type(config_t), intent(in) :: cfg
+      type(date_t) :: date
+
+      ok = .true.
+      if (.not. cfg%ocean%diag%enabled) return
+      if (trim(cfg%ocean%diag%default_cadence) == "monthly" .or. &
+          index(to_lower(cfg%ocean%diag%diags), ":monthly") > 0) then
+         call parse_date(cfg%start_date, date, ok)
+      end if
+   end function diag_monthly_ok
 
    pure logical module function sponge_source_is_implemented(tag) result(ok)
       !! .true. iff `[ocean.sponge] damp_source` names a source that is actually filled. `"file"` is

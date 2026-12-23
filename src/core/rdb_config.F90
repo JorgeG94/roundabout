@@ -74,6 +74,7 @@ module rdb_config
    public :: read_config_from_toml_string
    public :: validate_config
    public :: diag_density_levels_ok
+   public :: diag_monthly_ok
    public :: dataovr_entry_is_valid, dataovr_time_is_valid
    public :: dataovr_freshwater_needs_components, dataovr_any_tag_set
    public :: dataovr_runoff_needs_freshwater
@@ -3778,6 +3779,11 @@ module rdb_config
       real(wp) :: dt_out = 3600.0_wp
          !! Cadence (s) at which the diag manager fires every variable's
          !! time op (INSTANT writes, MEAN flushes the accumulator, etc.).
+      character(len=8) :: default_cadence = "dt_out"
+         !! Cadence of the diagnostics that name none in `diags`: `"dt_out"`
+         !! (default, a fixed length) or `"monthly"` (calendar months of the
+         !! model's proleptic-Gregorian calendar; needs `[time] start_date`,
+         !! `dt_out` is then unused).
       character(len=16) :: vgrid = "layer"
          !! Default output vertical grid for layer-shaped diags: "layer"
          !! (native `nz_ml` layers, default), "z_fixed" (conservative remap
@@ -3839,7 +3845,8 @@ module rdb_config
       character(len=512) :: diags = ""
          !! Unified diagnostic selection list: whitespace/comma-separated entries, each
          !! `name[:attr]...` with order-free colon attributes: `off` (skip it), a cadence `1h`/`6h`/
-         !! `30m`/`1d` (output interval), or an op `instant`/`mean`/`max`/`min` (time reduction).
+         !! `30m`/`1d` (output interval) or `monthly` (calendar months, needs `[time] start_date`),
+         !! or an op `instant`/`mean`/`max`/`min` (time reduction).
          !! A `name` matching a canonical default applies its attributes (`:off` drops it); a name
          !! from the derived catalog (`rdb_ocean_diag_derived`) is added. Example:
          !! `"vorticity_z:1d  KE:off  temperature:6h:mean"`. Default empty leaves the canonical set
@@ -4721,6 +4728,12 @@ module rdb_config
          integer, intent(in) :: n_rho_levels
          real(wp), intent(in) :: rho_levels(:)
       end function diag_density_levels_ok
+
+      pure logical module function diag_monthly_ok(cfg) result(ok)
+            !! See submodule [[rdb_config_validate]].
+         implicit none
+         type(config_t), intent(in) :: cfg
+      end function diag_monthly_ok
 
       pure logical module function sponge_source_is_implemented(tag) result(ok)
             !! See submodule [[rdb_config_validate]].

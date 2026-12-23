@@ -8982,6 +8982,15 @@ class OceanDiag(Group):
         default=3600.0,
     )
 
+    default_cadence = Enum(
+        'default_cadence',
+        doc='Cadence of the diags that name none: dt_out, or calendar months (needs [time] start_date)',
+        units='',
+        required=False,
+        default='dt_out',
+        allowed=('dt_out', 'monthly'),
+    )
+
     vgrid = Enum(
         'vgrid',
         doc='Default output vertical grid for layer-shaped diags',
@@ -9103,7 +9112,7 @@ class OceanDiag(Group):
 
     diags = Str(
         'diags',
-        doc="Unified diag list modifying the default set: name[:off][:cadence][:op] (e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); default empty = canonical set",
+        doc="Unified diag list modifying the default set: name[:off][:cadence][:op] (e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); cadence <int>s/m/h/d or monthly; default empty = canonical set",
         units='',
         required=False,
         default='',
@@ -9655,4 +9664,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1058
+N_KNOBS = 1059

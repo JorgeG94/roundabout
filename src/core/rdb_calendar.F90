@@ -24,6 +24,7 @@ module rdb_calendar
    public :: date_t
    public :: gregorian_day_number, day_number_to_date, days_since_1900
    public :: date_to_seconds_since, seconds_to_date
+   public :: next_month_start, date_to_string
    public :: parse_date, parse_time_units
    public :: calendar_name_is_implemented
    public :: calendar_ryf_wrap_time
@@ -125,6 +126,28 @@ contains
       date%mi = int((sec_of_day - real(date%h, wp)*3600.0_wp)/60.0_wp)
       date%s = sec_of_day - real(date%h, wp)*3600.0_wp - real(date%mi, wp)*60.0_wp
    end subroutine seconds_to_date
+
+   pure function next_month_start(t, epoch) result(t_next)
+      !! Seconds from `epoch` to the first calendar-month boundary (day 1, 00:00:00) strictly after `t`.
+      real(wp), intent(in) :: t
+      type(date_t), intent(in) :: epoch
+      real(wp) :: t_next
+      type(date_t) :: now, first
+
+      call seconds_to_date(t, epoch, now)
+      first%y = now%y + now%m/N_MONTHS
+      first%m = mod(now%m, N_MONTHS) + 1
+      first%d = 1
+      t_next = date_to_seconds_since(first, epoch)
+   end function next_month_start
+
+   pure function date_to_string(date) result(str)
+      !! "YYYY-MM-DD hh:mm:ss" (whole seconds, the fraction is dropped).
+      type(date_t), intent(in) :: date
+      character(len=19) :: str
+      write (str, "(I4.4,A,I2.2,A,I2.2,A,I2.2,A,I2.2,A,I2.2)") &
+         date%y, "-", date%m, "-", date%d, " ", date%h, ":", date%mi, ":", int(date%s)
+   end function date_to_string
 
    pure subroutine parse_date(str, date, ok)
       !! Parse "YYYY-MM-DD" or "YYYY-MM-DD hh:mm:ss" (CF reference-date

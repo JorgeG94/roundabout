@@ -24,6 +24,7 @@ module rdb_ocean_diag
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64, real32
    use pic_logger, only: logger => global_logger
+   use rdb_calendar, only: date_t, next_month_start
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
@@ -35,6 +36,7 @@ module rdb_ocean_diag
    public :: ocean_diag_t, diag_var_t, diag_fill_proc, diag_remap_proc
    public :: diag_emit_proc, ocean_diag_nc_stream_t
    public :: diag_spec_t, parse_diag_spec
+   public :: cadence_is_monthly
    public :: diag_reduce_stats, diag_field_stats
       !! Exposed for `test_ocean_diag_reduce`: the emit-path statistics
       !! reduction is the only device kernel in this module, so it is unit
@@ -127,6 +129,14 @@ module rdb_ocean_diag
       !! through an OBC face are the conserved quantity, not
       !! their per-step rate.
 
+   ! ---- Calendar cadence ----
+   real(wp), parameter, public :: DIAG_DT_MONTHLY = -2.0_wp
+      !! `dt_out` value meaning "every calendar month" instead of a length in seconds: the window
+      !! ends at the first of the month, 00:00, of `ocean_diag_t%start_date + t`.
+      !! Test it with `cadence_is_monthly`.
+   real(wp), parameter :: MONTH_END_TOL = 1.0e-3_wp
+      !! A step ending this close before a month boundary (s) has reached it: round-off of `t`.
+
    ! ---- Unified diagnostic-selection spec ----
    integer, parameter, public :: DIAG_OP_UNSET = -1
       !! `diag_spec_t%time_op` sentinel: attribute not given => keep the
@@ -145,7 +155,8 @@ module rdb_ocean_diag
       character(len=64) :: name = ""        !! diagnostic name (catalog or canonical)
       logical  :: off = .false.             !! `:off` => skip this diagnostic
       integer  :: time_op = DIAG_OP_UNSET   !! `:instant/mean/max/min` override
-      real(wp) :: dt_out = -1.0_wp          !! `:<n>s/m/h/d` cadence override (<0 = unset)
+      real(wp) :: dt_out = -1.0_wp
+         !! `:<n>s/m/h/d` cadence override (s), or `DIAG_DT_MONTHLY` for `:monthly`; -1 = unset
       integer  :: coord = DIAG_COORD_UNSET  !! `:layer/z/zstar/sigma` output-vgrid override
    end type diag_spec_t
 
@@ -199,6 +210,7 @@ module rdb_ocean_diag
       real(wp) :: dt_out = 3600.0_wp
          !! Output cadence (s).  Manager keeps a per-var counter and
          !! fires when the accumulated dt passes the threshold.
+         !! `DIAG_DT_MONTHLY` fires at calendar month ends instead.
 
       ! ---- Buffers ----
       ! `output_buffer` is the post-remap buffer that gets written. `layer_buffer` is the
@@ -319,6 +331,15 @@ module rdb_ocean_diag
       real(wp) :: dt_last_eval = 0.0_wp
          !! Wall time at last evaluation pass (s).
 
+      ! ---- Calendar ----
+      logical :: has_start_date = .false.
+         !! `start_date` is set. Required by `DIAG_DT_MONTHLY`.
+      type(date_t) :: start_date
+         !! Proleptic-Gregorian date of model time 0 (`[time] start_date`).
+      real(wp) :: t_month_end = -huge(1.0_wp)
+         !! Model time (s) at which the open calendar-month window ends. Derived from the absolute
+         !! time of the first step after a start or resume, so it needs no checkpoint.
+
       ! ---- NetCDF stream ----
       ! Inline state (no `use netcdf` here); `rdb_ocean_diag_netcdf` opens / writes / closes
       ! against this.
@@ -356,7 +377,7 @@ contains
       !! whitespace/comma-separated; colon-separated attributes within an entry are order-free:
       !!   * `off` skips the diagnostic
       !!   * `instant`/`mean`/`max`/`min` override the time operator
-      !!   * `<int><unit>` (s/m/h/d) overrides the cadence
+      !!   * `<int><unit>` (s/m/h/d) overrides the cadence; `monthly` = every calendar month
       !! The first colon field is the diagnostic name (case-sensitive); attributes are
       !! case-insensitive. A blank string yields a zero-length array (the bit-identical default).
       !! An unrecognised attribute fails loud.
@@ -464,6 +485,8 @@ contains
             s%coord = DIAG_VGRID_SIGMA
          case ("density", "rho")
             s%coord = DIAG_VGRID_DENSITY
+         case ("monthly")
+            s%dt_out = DIAG_DT_MONTHLY
          case default
             call parse_cadence_attr(attr, secs, ok)
             if (ok) then
@@ -472,12 +495,19 @@ contains
                call logger%error("unknown diag attribute '"//attr// &
                                  "' in spec token '"//trim(tok)// &
                                  "'; valid: off | instant|mean|max|min|integral | "// &
-                                 "layer|z|zstar|sigma|density | <int>s/m/h/d")
+                                 "layer|z|zstar|sigma|density | <int>s/m/h/d | monthly")
                error stop "parse_diag_spec: unknown attribute"
             end if
          end select
       end do
    end subroutine parse_one_spec_token
+
+   pure elemental function cadence_is_monthly(dt_out) result(monthly)
+      !! `.true.` when `dt_out` is the calendar-month cadence `DIAG_DT_MONTHLY`.
+      real(wp), intent(in) :: dt_out
+      logical :: monthly
+      monthly = dt_out <= DIAG_DT_MONTHLY
+   end function cadence_is_monthly
 
    pure subroutine parse_cadence_attr(s, secs, ok)
       !! Parse a cadence attribute `<int><unit>` (unit s/m/h/d) to seconds.
@@ -532,6 +562,8 @@ contains
       class(ocean_diag_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       this%grid = grid
+      this%has_start_date = .false.
+      this%t_month_end = -huge(1.0_wp)
       this%nvars = 0
       this%nvars_max = INITIAL_CAPACITY
       allocate (this%vars(this%nvars_max))
@@ -930,17 +962,33 @@ contains
       real(wp), intent(in) :: t
       integer :: i, n_valid, n_total
       real(wp) :: vmin, vmax, vmean, t_emit
-      logical :: fire
+      logical :: fire, month_end
       character(len=256) :: line
       character(len=64) :: missing_tag
 
       if (.not. this%is_init) return
       if (.not. this%enabled) return
 
+      ! Calendar-month variables fire on the first step that reaches a month boundary, found from `t`
+      ! and `start_date`, never from `dt_accum`: no drift, and a resumed run stays on the calendar.
+      month_end = .false.
+      if (this%has_start_date) then
+         if (this%t_month_end < 0.0_wp) then
+            this%t_month_end = next_month_start(t - dt + MONTH_END_TOL, this%start_date)
+         end if
+         month_end = t + MONTH_END_TOL >= this%t_month_end
+         if (month_end) this%t_month_end = next_month_start(t + MONTH_END_TOL, this%start_date)
+      end if
+
       do i = 1, this%nvars
          associate (v => this%vars(i))
             v%dt_accum = v%dt_accum + dt
-            fire = (v%dt_accum + 1.0e-9_wp >= v%dt_out)
+            if (cadence_is_monthly(v%dt_out)) then
+               if (.not. this%has_start_date) error stop "ocean_diag%step: monthly output needs a start date"
+               fire = month_end
+            else
+               fire = (v%dt_accum + 1.0e-9_wp >= v%dt_out)
+            end if
 
             if (.not. associated(v%fill)) cycle
             if (.not. v%enabled) cycle

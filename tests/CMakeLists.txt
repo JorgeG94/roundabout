@@ -401,6 +401,7 @@ set(RDB_TESTS
     "test_ocean_diag_remap|test_ocean_diag_remap|collect_ocean_diag_remap_tests|ocean_diag_remap|ocean"
     "test_ocean_diag_netcdf|test_ocean_diag_netcdf|collect_ocean_diag_netcdf_tests|ocean_diag_netcdf|ocean"
     "test_ocean_diag_precision|test_ocean_diag_precision|collect_ocean_diag_precision_tests|ocean_diag_precision|ocean"
+    "test_ocean_diag_calendar|test_ocean_diag_calendar|collect_ocean_diag_calendar_tests|ocean_diag_calendar|ocean"
     "test_ocean_boundary|test_ocean_boundary|collect_ocean_boundary_tests|ocean_boundary|ocean"
     "test_ocean_periodic|test_ocean_periodic|collect_ocean_periodic_tests|ocean_periodic|ocean"
     "test_ocean_periodic_seam_file|test_ocean_periodic_seam_file|collect_ocean_periodic_seam_file_tests|ocean_periodic_seam_file|ocean"
@@ -531,6 +532,7 @@ set(NETCDF_TESTS
     test_ocean_surface_flux_interval_mean
     test_ocean_diag_netcdf
     test_ocean_diag_precision
+    test_ocean_diag_calendar
     test_ocean_supergrid
     test_ocean_status_returns
     test_ocean_zinit
@@ -587,6 +589,7 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_surface_flux_interval_mean
     test_ocean_diag_netcdf
     test_ocean_diag_precision
+    test_ocean_diag_calendar
     test_ocean_supergrid
     # `use rdb_driver`, which src/CMakeLists.txt only compiles with NetCDF on
     test_ocean_diag_remap
