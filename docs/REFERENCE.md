@@ -1104,6 +1104,51 @@ consumes for temperature — not one closure's own piece (cf.
 value at the T-cell's WEST/SOUTH/bottom-interface index (the `u`/`KE`
 face→T-cell convention), unaveraged.
 
+**Surface heat and salt fluxes** (derived catalog, opt in through `diags`;
+2-D, positive into the ocean, land is missing data). There are two groups,
+and they differ in time.
+
+*Applied*: what the step that just ended put into the water column, taken
+from the accumulators behind the console's heat and salt budgets. Their time
+integral over any window is the content the surface gave the column in that
+window, with no offset.
+
+| Name | Units | Meaning | Needs |
+|---|---|---|---|
+| `hfds` | W m-2 | Net heat flux: assembled flux, shortwave at every depth, SST restoring, sea ice, frazil, cavity melt and the enthalpy of fresh-water mass (relative to 0 °C). Not the geothermal flux, not a sponge | `[ocean.thermo] enable_thermodynamics` |
+| `hfsifrazil` | W m-2 | The frazil part of `hfds` | `[ocean.ice] enable` |
+| `heat_restore` | W m-2 | The SST restoring part of `hfds` | `[ocean.restore] enable_restore_temp`, `piston_t` |
+| `salt_flux` | kg m-2 s-1 | Net salt flux. Under `freshwater = "virtual"` it includes the virtual salt flux; under `"mass"` it does not | `[ocean.thermo] enable_thermodynamics` |
+| `salt_flux_added` | kg m-2 s-1 | The salinity restoring part of `salt_flux` (scalar or file target, after the net adjustment) | `[ocean.restore] enable_restore_salt`, `piston_s` |
+
+*Assembled*: the components as they were summed into the flux, with the
+ice-shelf cover applied. The sum is formed at the end of a thermo step and the
+next thermo step spends it, so these lead `hfds` and `salt_flux` by one thermo
+interval (`dt_therm_ratio` steps). Over a window the difference is one interval
+at each end. All need `[ocean.forcing] enable_components`.
+
+| Name | Units | Meaning |
+|---|---|---|
+| `rsntds` | W m-2 | Net shortwave: open water plus transmitted through sea ice |
+| `rlntds` | W m-2 | Net longwave |
+| `hflso` | W m-2 | Latent heat of evaporation plus the fusion of snow and frozen runoff, as MOM6 defines it |
+| `hfsso` | W m-2 | Sensible heat |
+| `hfsnthermds`, `hfibthermds` | W m-2 | The snow and the frozen-runoff fusion inside `hflso` |
+| `heat_added` | W m-2 | `[ocean.thermo] q_heat` plus the data-override or C API heat flux. SST restoring is in `heat_restore`, not here |
+| `seaice_melt_heat` | W m-2 | Sea-ice heat without shortwave and frazil (also needs `[ocean.ice] enable`) |
+| `salt_flux_ice` | kg m-2 s-1 | Sea-ice salt as handed to the ocean (also needs `[ocean.ice] enable`). CMOR `sfdsi` only under `freshwater = "mass"`; otherwise it holds the virtual salt of the ice's melt water too, hence the other name |
+
+`hfds` minus `hfsifrazil`, `heat_restore` and the components (a part of
+`hflso` counted once) leaves the cavity's heat and the enthalpy of the
+fresh-water mass. MOM6 writes ice plus restoring salt as `sfdsi`; compare that
+with `salt_flux` under `freshwater = "mass"`. The salinity floor
+`[ocean.ice] bound_salinity` adds salt that no budget books, so `salt_flux`
+misses it, as the console does.
+
+With `dt_therm_ratio = N > 1` one step takes the deposit of `N`, so the applied
+fluxes (except `hfsifrazil`) are refused with any operator but `:mean` and
+`:integral`. A request whose switch is off is a configure error.
+
 ### `[boundary]`
 
 | Parameter | Default | Description |

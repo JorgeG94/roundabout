@@ -345,6 +345,7 @@ program rdb_tests
    use test_ocean_knob_retirement, only: ocean_knob_retirement_collect => collect_ocean_knob_retirement_tests
    use test_ocean_pgf_mont, only: ocean_pgf_mont_collect => collect_ocean_pgf_mont_tests
    use test_ocean_surface_fw_mass, only: ocean_surface_fw_mass_collect => collect_ocean_surface_fw_mass_tests
+   use test_ocean_surface_flux_diags, only: ocean_surface_flux_diags_collect => collect_ocean_surface_flux_diags_tests
    use test_ocean_surface_flux_interval_mean, only: ocean_surface_flux_interval_mean_collect => &
                                                     collect_ocean_surface_flux_interval_mean_tests
    use test_ocean_runoff, only: ocean_runoff_collect => collect_ocean_runoff_tests
@@ -751,6 +752,7 @@ program rdb_tests
                 new_testsuite("ocean_knob_retirement", ocean_knob_retirement_collect), &
                 new_testsuite("ocean_pgf_mont", ocean_pgf_mont_collect), &
                 new_testsuite("ocean_surface_fw_mass", ocean_surface_fw_mass_collect), &
+                new_testsuite("ocean_surface_flux_diags", ocean_surface_flux_diags_collect), &
                 new_testsuite("ocean_surface_flux_interval_mean", ocean_surface_flux_interval_mean_collect), &
                 new_testsuite("ocean_runoff", ocean_runoff_collect), &
                 new_testsuite("ocean_cavity_file_forcing", ocean_cavity_file_forcing_collect), &

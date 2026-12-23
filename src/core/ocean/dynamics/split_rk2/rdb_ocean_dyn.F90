@@ -124,6 +124,7 @@ module rdb_ocean_dyn
                                      ocean_surface_flux_apply_tracers, &
                                      ocean_surface_flux_apply_sw_penetration, &
                                      ocean_surface_restore_apply_tracers
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_restore_probe
    use rdb_ocean_surface_fw_mass, only: ocean_surface_fw_mass_step, fw_mass_rederive_bt_eta
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
                                        ocean_surface_stress_compute_tendencies, &
@@ -1318,6 +1319,7 @@ contains
       ! `virtual_flux` reads it: export only then.
       if (present(wl)) export_flux = wl%virtual_flux .and. allocated(wl%vf_restore)
 
+      if (therm_active) call restore_probe(ms, -1.0_wp)
       if (metrics%use_cavity) then
          call ocean_surface_flux_apply_sw_penetration(grid, sf, ms, therm_dt, &
                                                       active=therm_active, &
@@ -1343,7 +1345,25 @@ contains
             end if
          end if
       end if
+      if (therm_active) call restore_probe(ms, 1.0_wp)
    end subroutine apply_sw_and_restore
+
+   subroutine restore_probe(ms, sgn)
+      !! Books the restoring part of the surface budgets for its diagnostics: -1 before
+      !! `apply_sw_and_restore`'s kernels, +1 after them. The shortwave between the two calls only
+      !! moves heat within the column, so its column sum is zero to round-off. No-op unless requested.
+      type(multilayer_state_t), intent(inout) :: ms
+      real(wp), intent(in) :: sgn
+
+      if (allocated(ms%heat_budget_restore)) then
+         call surface_flux_diag_restore_probe(size(ms%heat_budget_restore, 1), size(ms%heat_budget_restore, 2), &
+                                              ms%nz_ml, ms%heat_budget_surface, sgn, ms%heat_budget_restore)
+      end if
+      if (allocated(ms%salt_budget_restore)) then
+         call surface_flux_diag_restore_probe(size(ms%salt_budget_restore, 1), size(ms%salt_budget_restore, 2), &
+                                              ms%nz_ml, ms%salt_budget_surface, sgn, ms%salt_budget_restore)
+      end if
+   end subroutine restore_probe
 
    subroutine vmix_build_coefficients(grid, dyn, vmix, vd, ss, ms, dt, refresh_slow, sf, epbl, kshear, vmix_tidal, metrics)
       !! Assemble the vertical-mixing coefficients `vmix%kv/kt/ks`: interior seed
