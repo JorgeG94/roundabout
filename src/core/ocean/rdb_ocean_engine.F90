@@ -61,7 +61,7 @@ module rdb_ocean_engine
                                      parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
-   use rdb_ocean_p_surf, only: p_surf_balance_ic_impl
+   use rdb_ocean_p_surf, only: p_surf_balance_ic_impl, p_surf_open_edges
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_ocean_setup, only: configure_ocean_metrics, configure_ocean_land_mask, &
@@ -2232,6 +2232,11 @@ contains
                                                engine%state%bc)
       end if
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
+      ! `[ocean.psurf] obc_inverse_barometer`: land and the ghosts beyond the open edges, on the assembled field.
+      if (engine%state%bc%inverse_barometer) then
+         call p_surf_open_edges(engine%grid, engine%state%bc, engine%state%metrics%wet_T, engine%state%p_surf%rho0, &
+                                engine%state%dyn%bt_work%g_bt, engine%state%surface_flux%p_surf)
+      end if
 
       ! Does THIS step deliver the thermo-cadence fresh-water mass?  Latched BEFORE the dynamics
       ! advance the cadence counter (the delivery is gated on the pre-increment counter in
