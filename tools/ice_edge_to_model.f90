@@ -40,8 +40,8 @@ program ice_edge_to_model
    integer, parameter :: NVAR = 4                !! conc, vice, vsno, tsfc
    character(len=4), parameter :: OUT_NAME(NVAR) = [character(len=4) :: "aice", "hi", "hs", "Tsfc"]
    character(len=40), parameter :: OUT_LONG(NVAR) = [character(len=40) :: "ice concentration", &
-                                                     "ice volume per cell area", "snow volume per cell area", &
-                                                     "surface temperature of the ice"]
+                                                                          "ice volume per cell area", "snow volume per cell area", &
+                                                                                                   "surface temperature of the ice"]
    character(len=4), parameter :: OUT_UNITS(NVAR) = [character(len=4) :: "1", "m", "m", "degC"]
 
    type :: opts_t
@@ -139,12 +139,13 @@ contains
       character(len=1024), allocatable, intent(out) :: files(:)
       character(len=1024) :: line
       integer :: u, ios
+      character(len=256) :: msg
 
       allocate (files(0))
-      open (newunit=u, file=path, status="old", action="read", iostat=ios)
-      if (ios /= 0) call fail("cannot open "//path)
+      open (newunit=u, file=path, status="old", action="read", iostat=ios, iomsg=msg)
+      if (ios /= 0) call fail("cannot open "//path//": "//trim(msg))
       do
-         read (u, "(a)", iostat=ios) line
+         read (u, "(a)", iostat=ios, iomsg=msg) line
          if (ios /= 0) exit
          if (len_trim(line) > 0) files = [files, [adjustl(line)]]
       end do
@@ -157,7 +158,8 @@ contains
       character(len=*), intent(in) :: path, edge
       real(dp), allocatable, intent(out) :: lon(:), lat(:)
       real(dp), allocatable :: x(:, :), y(:, :)
-      integer :: nc, v, d(2), nxp, nyp, nx, ny
+      integer :: nc, v, nxp, nyp, nx, ny
+      integer :: d(2)
 
       call check(nf90_open(path, nf90_nowrite, nc), path)
       call check(nf90_inq_varid(nc, "x", v), "variable x of "//path)
@@ -195,7 +197,8 @@ contains
       type(opts_t), intent(in) :: opt
       integer, intent(out) :: nx, ny
       real(dp), allocatable, intent(out) :: lon(:, :), lat(:, :)
-      integer :: v, nd, d(3)
+      integer :: v, nd
+      integer :: d(3)
 
       call check(nf90_inq_varid(nc, trim(opt%var(1)), v), "variable "//trim(opt%var(1)))
       call check(nf90_inquire_variable(nc, v, ndims=nd), trim(opt%var(1)))
@@ -261,10 +264,12 @@ contains
       !! The `NEAR` nearest sea cells of every edge point and their weights; `far`: largest distance used [m].
       real(dp), intent(in) :: lon(:, :), lat(:, :), conc(:, :), lon_e(:), lat_e(:)
       integer, intent(out) :: inear(:, :), jnear(:, :)
-      real(dp), intent(out) :: wnear(:, :), far
+      real(dp), intent(out) :: far
+      real(dp), intent(out) :: wnear(:, :)
       real(dp), allocatable :: q(:, :)
       integer, allocatable :: ic(:), jc(:)
-      real(dp) :: p(3), d2, best(NEAR), lat_lo, lat_hi
+      real(dp) :: d2, lat_lo, lat_hi
+      real(dp) :: p(3), best(NEAR)
       integer :: i, j, l, m, n, k
       logical :: sea
 
@@ -332,9 +337,11 @@ contains
       real(dp), allocatable :: lon_e(:), lat_e(:), lon(:, :), lat(:, :), first(:, :), f(:, :, :), line(:, :), wnear(:, :)
       integer, allocatable :: inear(:, :), jnear(:, :)
       logical :: have(NVAR)
-      real(dp) :: far, time, t_last, g(NVAR), a, w, wa, mean_a, h_max
+      real(dp) :: far, time, t_last, a, w, wa, mean_a, h_max
+      real(dp) :: g(NVAR)
       integer :: nc, no, nx, ny, nx2, ny2, n, ifile, irec, nrec, vt, dt_, k, l, m, i0, i1, j0, j1, i, j
-      integer :: vo(NVAR), vto, nout, n1, n2, dx, dy, dto
+      integer :: vto, nout, n1, n2, dx, dy, dto
+      integer :: vo(NVAR)
 
       call read_list(p_list, files)
       call edge_points(p_hgrid, trim(opt%edge), lon_e, lat_e)
@@ -353,9 +360,10 @@ contains
       calendar = text_att(nc, vt, "calendar")
       call check(nf90_close(nc), "close")
       if (index(units, " since ") == 0) call fail("the time axis has no '<unit> since <date>'")
-      if (index("|noleap|no_leap|365_day|360_day|all_leap|366_day|julian|", "|"//trim(calendar)//"|") > 0) &
+      if (index("|noleap|no_leap|365_day|360_day|all_leap|366_day|julian|", "|"//trim(calendar)//"|") > 0) then
          write (error_unit, "(a)") "ice_edge_to_model: warning: the model refuses the calendar '"//trim(calendar)// &
-         "' in a run with a start_date"
+            "' in a run with a start_date"
+      end if
       deallocate (first)
       i0 = minval(inear)
       i1 = maxval(inear)
@@ -396,8 +404,9 @@ contains
          call source_extent(nc, opt, nx2, ny2)
          if (nx2 /= nx .or. ny2 /= ny) call fail(trim(files(ifile))//" is on another grid than the first file")
          call check(nf90_inq_varid(nc, trim(opt%time), vt), "variable "//trim(opt%time))
-         if (text_att(nc, vt, "units") /= units .or. text_att(nc, vt, "calendar") /= calendar) &
+         if (text_att(nc, vt, "units") /= units .or. text_att(nc, vt, "calendar") /= calendar) then
             call fail(trim(files(ifile))//" counts its time from another date or calendar than the first file")
+         end if
          call check(nf90_inq_dimid(nc, trim(opt%time), dt_), "dimension "//trim(opt%time))
          call check(nf90_inquire_dimension(nc, dt_, len=nrec), "records")
          do irec = 1, nrec
@@ -419,7 +428,7 @@ contains
                                                          "cell that was sea in the first record")
                   if (opt%percent) a = 0.01_dp*a
                   if (a < -1.0e-3_dp .or. a > 1.001_dp) call fail(trim(files(ifile))//": a concentration outside "// &
-                                                                   "[0, 1]; is it in per cent (--percent yes)?")
+                                                                  "[0, 1]; is it in per cent (--percent yes)?")
                   a = min(max(a, 0.0_dp), 1.0_dp)
                   g(1) = g(1) + w*a
                   g(2) = g(2) + w*volume(f(i, j, 2), a, opt%floe)
@@ -430,9 +439,10 @@ contains
                   end if
                end do
                g(4) = merge(g(4)/max(wa, tiny(1.0_dp)), T_OPEN, wa > 0.0_dp)
-               if (have(4) .and. (g(4) < -90.0_dp .or. g(4) > 5.0_dp)) &
+               if (have(4) .and. (g(4) < -90.0_dp .or. g(4) > 5.0_dp)) then
                   call fail(trim(files(ifile))//": a surface temperature outside [-90, 5] degC; is it in kelvins "// &
                             "(--kelvin yes)?")
+               end if
                if (g(1) > 1.0e-3_dp) h_max = max(h_max, g(2)/g(1))
                line(l, :) = g
             end do
@@ -459,7 +469,8 @@ contains
       integer, intent(in) :: nc
       type(opts_t), intent(in) :: opt
       integer, intent(out) :: nx, ny
-      integer :: v, d(3)
+      integer :: v
+      integer :: d(3)
 
       call check(nf90_inq_varid(nc, trim(opt%var(1)), v), "variable "//trim(opt%var(1)))
       call check(nf90_inquire_variable(nc, v, dimids=d), trim(opt%var(1)))
@@ -497,7 +508,8 @@ contains
       real(dp) :: x(2*NX + 1, 2*NY + 1), y(2*NX + 1, 2*NY + 1), a(1, NY, 3), h(1, NY, 3), t(1, NY, 3), tt(3)
       real(dp) :: a_n(NX, 1, 3)
       character(len=:), allocatable :: units
-      integer :: i, j, u, nc, v, d(2)
+      integer :: i, j, u, nc, v
+      integer :: d(2)
 
       do j = 1, 2*NY + 1
          do i = 1, 2*NX + 1
@@ -566,7 +578,9 @@ contains
       integer, intent(in) :: sx, sy
       real(dp), intent(in) :: days(:)
       real(dp) :: lon(sx), lat(sy), a(sx, sy, size(days)), h(sx, sy, size(days)), t(sx, sy, size(days))
-      integer :: nc, d(3), v(6), i, j, m
+      integer :: nc, i, j, m
+      integer, parameter :: NV = 6
+      integer :: d(3), v(NV)
 
       do i = 1, sx
          lon(i) = 170.5_dp + real(i - 1, dp)

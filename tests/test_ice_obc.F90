@@ -1043,8 +1043,8 @@ contains
                   if (ci%aicen(i, j, n) > 0.0_wp) worst = max(worst, abs(ci%Tsfcn(i, j, n) - ts), &
                                                               abs(ci%vsnon(i, j, n) - s))
                   if (ci%aicen(i, j, n) > 0.0_wp) one_slab = one_slab .and. &
-                       ci%vicen(i, j, n) >= ci%hin_max(n - 1)*ci%aicen(i, j, n) .and. &
-                       ci%vicen(i, j, n) < ci%hin_max(n)*ci%aicen(i, j, n)
+                                                             ci%vicen(i, j, n) >= ci%hin_max(n - 1)*ci%aicen(i, j, n) .and. &
+                                                             ci%vicen(i, j, n) < ci%hin_max(n)*ci%aicen(i, j, n)
                end do
             end do
             a = (1.0_wp - we)*edge_conc(l, 1) + we*edge_conc(l, 2)

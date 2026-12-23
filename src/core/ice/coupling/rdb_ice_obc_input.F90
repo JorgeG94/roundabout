@@ -80,6 +80,7 @@ contains
             call fail("ice_obc_input_configure: [ocean.ice_obc] "//trim(EDGE_NAME(k))//"_file could not be registered", &
                       ierr, OCEAN_STATUS_ERR_SETUP)
             return
+         case default     ! 0: the file can be used
          end select
       end do
    end subroutine ice_obc_input_configure
