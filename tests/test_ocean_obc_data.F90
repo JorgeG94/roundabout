@@ -73,6 +73,13 @@ module test_ocean_obc_data
 
 contains
 
+   pure function new_case() result(c)
+      !! A `case_t` with its defaults. The empty constructor `case_t()` would not do: nvfortran 26.9
+      !! refuses it for a type with deferred-length components (F-0155), and does not reset the
+      !! default-initialised array `bc`, so an edge an earlier case opened would stay open.
+      type(case_t) :: c
+   end function new_case
+
    subroutine collect_ocean_obc_data_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
@@ -376,7 +383,7 @@ contains
       call expect(error, c, .true., "Orlanski with an inflow time is accepted")
       if (allocated(error)) return
       do k = 1, 15
-         c = case_t()
+         c = new_case()
          c%bc(1) = "open"
          c%data = file_of(1)
          select case (k)
@@ -415,7 +422,7 @@ contains
          if (allocated(error)) return
       end do
       ! without the file each of the pairings above that is legal by itself stays so
-      c = case_t()
+      c = new_case()
       c%bc(1) = "open"
       c%more = "nudge_tau_in = 3600.0"//NL
       call expect(error, c, .true., "the nudging toward constants stays")
@@ -527,7 +534,7 @@ contains
       real(wp) :: sgn
 
       do k = 1, 4
-         c = case_t()
+         c = new_case()
          c%bc(k) = "open"
          c%data = file_of(k)
          sgn = merge(1.0_wp, -1.0_wp, k == 1 .or. k == 3)
@@ -620,7 +627,7 @@ contains
       integer :: i, pass
 
       do pass = 1, 2
-         c = case_t()
+         c = new_case()
          c%bc = [character(len=8) :: "tidal", "open", "wall", "open"]
          c%f0 = -1.2e-4_wp
          c%more = 'flather_form = "full"'//NL//"west_n_tidal = 1"//NL//"west_tidal_amp = [0.4]"//NL// &
@@ -832,7 +839,7 @@ contains
       logical :: ok
 
       do k = 1, 7
-         c = case_t()
+         c = new_case()
          c%bc(1) = "open"
          c%data = file_of(1)
          select case (k)
@@ -859,7 +866,7 @@ contains
          call engine_teardown(e)
       end do
 
-      c = case_t()
+      c = new_case()
       c%bc(1) = "open"
       c%data = file_of(1)
       call write_edge(1, 16, w, DAY, "seconds")
