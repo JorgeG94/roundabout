@@ -31,8 +31,10 @@ module rdb_field_pool
    implicit none
    private
 
+   ! allow(C202)
    real(wp), allocatable, target, save, public :: fld_pool(:)
       !! Shared real field scratch, device-mapped while allocated.
+   ! allow(C202)
    integer, allocatable, target, save, public :: fld_ipool(:)
       !! Shared integer field scratch.
 

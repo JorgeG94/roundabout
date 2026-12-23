@@ -42,6 +42,7 @@ module rdb_ice_ledger_terms
    public :: ICE_LT_NV, ICE_LT_NCLIP, ice_lt_ix_state, ice_lt_ix_flux, ice_lt_ix_clip
    public :: ice_lt_test_local
 
+   ! allow(C202)
    integer, save :: ice_lt_test_local = 0
       !! TEST HOOK, never set by the model: the index (`ice_lt_ix_*`) of ONE value of the step's vector that `end_step`
       !! leaves RANK-LOCAL (its cross-rank sum is discarded).  The decomposition test sets it to show that a ledger

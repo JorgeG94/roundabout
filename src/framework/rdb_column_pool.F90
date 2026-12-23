@@ -24,8 +24,10 @@ module rdb_column_pool
    implicit none
    private
 
+   ! allow(C202)
    real(wp), allocatable, target, save, public :: col_pool(:)
       !! Shared real workspace, device-mapped while allocated.
+   ! allow(C202)
    integer, allocatable, target, save, public :: col_ipool(:)
       !! Shared integer workspace (index scratch of kappa-shear and Redi).
 

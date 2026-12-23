@@ -1309,7 +1309,6 @@ contains
       use pic_strings, only: to_string
       use rdb_error_ring, only: fail
       use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-      use rdb_grid_reduce, only: grid_allreduce_sum_i8
       type(hgrid_t), intent(in) :: grid
          !! Horizontal grid (for `nx_total`/`ny_total`).
       type(ocean_cavity_flux_t), intent(inout) :: cav

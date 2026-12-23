@@ -163,7 +163,6 @@ contains
                              trim(cfg%rho_target_profile)//"); z* floor "// &
                              trim(cfg%z_fixed_profile)//", top dz "// &
                              to_string(hycom_top_dz(ocean_state%vcoord))//" m)")
-         else
          end if
          ! Echo the IC thickness seed only when it is NOT the default: "uniform_z" changes the
          ! resting isopycnal geometry, not just a tolerance, and is otherwise invisible after

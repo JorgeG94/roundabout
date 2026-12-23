@@ -437,11 +437,11 @@ contains
 
    contains
 
-      pure function harm_len2(a2, b2) result(d2)
+      pure function harm_len2(a2, b2) result(len2)
          real(wp), intent(in) :: a2, b2
-         real(wp) :: d2
-         d2 = 0.0_wp
-         if (a2 + b2 > 0.0_wp) d2 = 2.0_wp*a2*b2/(a2 + b2)
+         real(wp) :: len2
+         len2 = 0.0_wp
+         if (a2 + b2 > 0.0_wp) len2 = 2.0_wp*a2*b2/(a2 + b2)
       end function harm_len2
 
       ! Sums of |coefficients| of the stress-form Laplacian L at a face:

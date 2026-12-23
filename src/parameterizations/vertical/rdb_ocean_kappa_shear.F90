@@ -3322,7 +3322,7 @@ contains
       stats(ST_ITERS) = real(n_inner, wp)
       stats(ST_SUB) = real(n_sub, wp)
       stats(ST_TRIALS) = real(n_trial, wp)
-      stats(ST_ACT1:ST_ACT1 + 3) = act(:)
+      stats(ST_ACT1:ST_ACT1 + 3) = act
       if (n_sub == max_substep_it) stats(ST_CAP_SUB) = 1.0_wp
       n_outer = (n_inner + n_outer)*nz
    end subroutine ks_solve_column

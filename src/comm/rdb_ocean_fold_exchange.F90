@@ -364,7 +364,7 @@ contains
       !! reserved run keeps this at 0, so a test can turn the regrow warning
       !! into a failure.
       integer :: n
-      n = sum(fxc(:)%grow_count)
+      n = sum(fxc%grow_count)
    end function ocean_fold_exchange_grow_count
 
    pure function fx_ctx_bytes(this) result(nbytes)

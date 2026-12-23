@@ -68,6 +68,7 @@ module rdb_ice_cice_hooks
    public :: ice_cice_bind, ice_cice_step, ice_cice_step_result, ice_cice_ic_apply, ice_cice_post_enter, ice_cice_ledger_report
    public :: ice_cice_unbind, ice_cice_hooks_manifest
 
+   ! allow(C202)
    integer, save, public :: ice_mr_test_skip = 0
       !! TEST SEAM of the decomposition tests' negative controls, `0` in every run: bit 1 skips the exchange of the
       !! T-cell wind stress, bit 4 the category-state halo, bit 8 folds that stress pair as a SCALAR (the wrong sign), bit 16

@@ -443,7 +443,7 @@ contains
       call top_drag_fill_face_cover_impl(ocean_state%tdrag%cover_u, &
                                          ocean_state%tdrag%cover_v, &
                                          ocean_state%metrics%cover_frac, nx, ny)
-      ocean_state%tdrag%cover_t(:, :) = ocean_state%metrics%cover_frac(:, :)
+      ocean_state%tdrag%cover_t(:, :) = ocean_state%metrics%cover_frac
       ! Faces 1 and nx+1 (1 and ny+1) are left 0 by the fill (no stencil of their own); on a tile
       ! seam or a periodic wrap that ghost face must be its owner's value. HOST side, before
       ! `ocean_state_enter_data`; the guard is the rank-uniform `ocean_halo_is_init()`. Single

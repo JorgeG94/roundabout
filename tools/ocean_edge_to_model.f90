@@ -662,7 +662,7 @@ contains
       type(opts_t) :: o
       real(dp) :: x(2*NX + 1, 2*NY + 1), y(2*NX + 1, 2*NY + 1), t(1, NY, 4, 3), s(1, NY, 4, 3), u(1, NY, 4, 3)
       real(dp) :: a, b, clat, w
-      real(dp) :: h(1, NY, 3), v_n(NX, 1, 4, 3), z(4), tt(3)
+      real(dp) :: h(1, NY, 3), vel_n(NX, 1, 4, 3), z(4), tt(3)
       character(len=:), allocatable :: units
       integer :: i, j, un, nc, v, v2
       integer :: d(2)
@@ -731,20 +731,20 @@ contains
       call expect(nf90_inq_varid(nc, "ssh", v) /= nf90_noerr .and. nf90_inq_varid(nc, "temp", v) /= nf90_noerr, &
                   "a variable that is 'none' is left out")
       call check(nf90_inq_varid(nc, "v", v), "v")
-      call check(nf90_get_var(nc, v, v_n), "v")
+      call check(nf90_get_var(nc, v, vel_n), "v")
       call check(nf90_close(nc), "close")
       ! -0.013 m/s; the grid is turned a degree more at its north end, where the parallels are longer
       w = 0.1_dp*cos(TURN) - 0.2_dp*sin(TURN)
-      call expect(all(abs(v_n - w) < 6.0e-3_dp), "the velocity across a north edge")
+      call expect(all(abs(vel_n - w) < 6.0e-3_dp), "the velocity across a north edge")
 
       ! the opposite edges have the same positive direction
       o%edge = "south"
       call convert("sea_selftest_hgrid.nc", "sea_selftest.txt", "sea_selftest_s.nc", o)
       call check(nf90_open("sea_selftest_s.nc", nf90_nowrite, nc), "open")
       call check(nf90_inq_varid(nc, "v", v), "v")
-      call check(nf90_get_var(nc, v, v_n), "v")
+      call check(nf90_get_var(nc, v, vel_n), "v")
       call check(nf90_close(nc), "close")
-      call expect(all(abs(v_n - w) < 6.0e-3_dp), "the velocity across a south edge")
+      call expect(all(abs(vel_n - w) < 6.0e-3_dp), "the velocity across a south edge")
       o%edge = "east"
       call convert("sea_selftest_hgrid.nc", "sea_selftest.txt", "sea_selftest_e.nc", o)
       call check(nf90_open("sea_selftest_e.nc", nf90_nowrite, nc), "open")

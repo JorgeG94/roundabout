@@ -185,8 +185,11 @@ module rdb_ocean_dyn
    ! Probes in `run_stage_split` print max|c_S - bcdiag_S_ref|
    ! after each kernel call.  All probes early-return when disabled, so
    ! production paths are unaffected; tests set `bcdiag_enabled = .true.`.
+   ! allow(C202)
    logical, public, save :: bcdiag_enabled = .false.
+   ! allow(C202)
    real(wp), public, save :: bcdiag_S_ref = 35.0_wp
+   ! allow(C202)
    integer, public, save :: bcdiag_step_limit = 2
       !! Probe only the first `bcdiag_step_limit` outer steps (keeps trace bounded).
 
