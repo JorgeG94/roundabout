@@ -102,6 +102,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
@@ -1043,7 +1044,15 @@ contains
       ! Landfast ice: the iceberg field or the observed map (before enter_data); no-op unless `[ocean.ice_fast] enable`.
       call ice_fast_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%icec%fast, ierr=ierr)
       if (setup_failed(ierr)) return
+      ! Sea ice beyond the open edges (before enter_data); no-op without an edge of mode "file" in `[ocean.ice_obc]`.
+      call ice_obc_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%icec%obc, ierr=ierr)
+      if (setup_failed(ierr)) return
 #else
+      if (engine%state%icec%obc%any_file) then
+         call fail("engine_setup: [ocean.ice_obc] an edge reads a file but this build has no NetCDF support "// &
+                   "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
       if (cfg%ocean%ice_fast%enable) then
          call fail("engine_setup: [ocean.ice_fast] enable = true reads a file but this build has no NetCDF "// &
                    "support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -2131,6 +2140,11 @@ contains
 
 #ifndef RDB_NO_NETCDF
       call ocean_data_input_update_all(engine%state%data_input, t)
+      ! Sea ice beyond the open edges at this time, before anything reads the ice; no-op without an edge file.
+      if (engine%state%icec%obc%any_file) then
+         call ice_obc_input_apply(engine%state%icec%obc, engine%state%data_input, engine%grid, engine%state%bc, &
+                                  engine%state%ice_cgrid%hm, engine%state%ice, t)
+      end if
       call ocean_data_forcing_apply(engine%state%data_forcing, engine%state%data_input, &
                                     engine%grid, engine%state%surface_stress, &
                                     engine%state%surface_flux, engine%state%bc, t, &

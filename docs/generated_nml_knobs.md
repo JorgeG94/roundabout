@@ -817,26 +817,36 @@ Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' 
 
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
-| `west` | `"unset"` |  | Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it |
+| `west` | `"unset"` |  | Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it, file = it is read from west_file |
 | `west_conc` | `0.0` |  | west='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
 | `west_h_ice` | `1.0` | m | west='prescribed': its thickness; must be > 0 |
 | `west_h_snow` | `0.0` | m | west='prescribed': the snow on it; must be >= 0 |
 | `west_t_ice` | `-10.0` | degC | west='prescribed': its surface temperature (linear to the freezing point below) |
-| `east` | `"unset"` |  | Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it |
+| `west_file` | `""` |  | west='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `east` | `"unset"` |  | Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it, file = it is read from east_file |
 | `east_conc` | `0.0` |  | east='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
 | `east_h_ice` | `1.0` | m | east='prescribed': its thickness; must be > 0 |
 | `east_h_snow` | `0.0` | m | east='prescribed': the snow on it; must be >= 0 |
 | `east_t_ice` | `-10.0` | degC | east='prescribed': its surface temperature (linear to the freezing point below) |
-| `south` | `"unset"` |  | Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it |
+| `east_file` | `""` |  | east='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `south` | `"unset"` |  | Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it, file = it is read from south_file |
 | `south_conc` | `0.0` |  | south='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
 | `south_h_ice` | `1.0` | m | south='prescribed': its thickness; must be > 0 |
 | `south_h_snow` | `0.0` | m | south='prescribed': the snow on it; must be >= 0 |
 | `south_t_ice` | `-10.0` | degC | south='prescribed': its surface temperature (linear to the freezing point below) |
-| `north` | `"unset"` |  | Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it |
+| `south_file` | `""` |  | south='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `north` | `"unset"` |  | Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it, file = it is read from north_file |
 | `north_conc` | `0.0` |  | north='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
 | `north_h_ice` | `1.0` | m | north='prescribed': its thickness; must be > 0 |
 | `north_h_snow` | `0.0` | m | north='prescribed': the snow on it; must be >= 0 |
 | `north_t_ice` | `-10.0` | degC | north='prescribed': its surface temperature (linear to the freezing point below) |
+| `north_file` | `""` |  | north='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `var_conc` | `"aice"` |  | Variable of the edge files: ice concentration, 0 to 1 |
+| `var_vice` | `"hi"` |  | Variable of the edge files: ice volume per cell area, in m |
+| `var_vsno` | `"hs"` |  | Variable of the edge files: snow volume per cell area, in m; empty = not in the files, <edge>_h_snow on the ice |
+| `var_tsfc` | `"Tsfc"` |  | Variable of the edge files: surface temperature, in degC; empty = not in the files, <edge>_t_ice |
+| `time_mode` | `"linear"` |  | Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0 |
+| `cycle_period` | `0.0` | s | Period of time_mode='cyclic'; must be > 0 then |
 
 ### [ocean.ice_ic]
 

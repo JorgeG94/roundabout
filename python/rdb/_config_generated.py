@@ -4767,11 +4767,11 @@ class OceanIceObc(Group):
 
     west = Enum(
         'west',
-        doc='Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it',
+        doc='Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it, file = it is read from west_file',
         units='',
         required=False,
         default='unset',
-        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
     )
 
     west_conc = Real(
@@ -4806,13 +4806,22 @@ class OceanIceObc(Group):
         default=-10.0,
     )
 
+    west_file = Str(
+        'west_file',
+        doc="west='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
     east = Enum(
         'east',
-        doc='Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it',
+        doc='Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it, file = it is read from east_file',
         units='',
         required=False,
         default='unset',
-        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
     )
 
     east_conc = Real(
@@ -4847,13 +4856,22 @@ class OceanIceObc(Group):
         default=-10.0,
     )
 
+    east_file = Str(
+        'east_file',
+        doc="east='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
     south = Enum(
         'south',
-        doc='Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it',
+        doc='Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it, file = it is read from south_file',
         units='',
         required=False,
         default='unset',
-        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
     )
 
     south_conc = Real(
@@ -4888,13 +4906,22 @@ class OceanIceObc(Group):
         default=-10.0,
     )
 
+    south_file = Str(
+        'south_file',
+        doc="south='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
     north = Enum(
         'north',
-        doc='Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it',
+        doc='Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it, file = it is read from north_file',
         units='',
         required=False,
         default='unset',
-        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
     )
 
     north_conc = Real(
@@ -4927,6 +4954,68 @@ class OceanIceObc(Group):
         units='degC',
         required=False,
         default=-10.0,
+    )
+
+    north_file = Str(
+        'north_file',
+        doc="north='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    var_conc = Str(
+        'var_conc',
+        doc='Variable of the edge files: ice concentration, 0 to 1',
+        units='',
+        required=False,
+        default='aice',
+        max_len=64,
+    )
+
+    var_vice = Str(
+        'var_vice',
+        doc='Variable of the edge files: ice volume per cell area, in m',
+        units='',
+        required=False,
+        default='hi',
+        max_len=64,
+    )
+
+    var_vsno = Str(
+        'var_vsno',
+        doc='Variable of the edge files: snow volume per cell area, in m; empty = not in the files, <edge>_h_snow on the ice',
+        units='',
+        required=False,
+        default='hs',
+        max_len=64,
+    )
+
+    var_tsfc = Str(
+        'var_tsfc',
+        doc='Variable of the edge files: surface temperature, in degC; empty = not in the files, <edge>_t_ice',
+        units='',
+        required=False,
+        default='Tsfc',
+        max_len=64,
+    )
+
+    time_mode = Enum(
+        'time_mode',
+        doc='Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
+    cycle_period = Real(
+        'cycle_period',
+        doc="Period of time_mode='cyclic'; must be > 0 then",
+        units='s',
+        required=False,
+        default=0.0,
     )
 
 
@@ -9353,4 +9442,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 71
-N_KNOBS = 1023
+N_KNOBS = 1035

@@ -11,12 +11,15 @@
 !!   * `landfast_edge`        cells held by icebergs at the edge close it for the ice.
 !!   * `load_at_rest`         heavy ice on a resting ocean between open edges: the inverse barometer at the edges
 !!                            keeps it at rest, without it water pours in.
-!!   * `restart`              a checkpoint resumes bit for bit.
+!!   * `restart`              a checkpoint resumes bit for bit, with constant and with file ice beyond the edges.
+!!   * `file_as_prescribed`   a file that holds the constant column gives the same run bit for bit.
+!!   * `file_in_time`         ice that varies along the edge and in time is read at its dates, cell by cell.
+!!   * `file_refusals`        a file that cannot be meant is refused, and a value that is no ice state is counted.
 module test_ice_obc
    use, intrinsic :: iso_fortran_env, only: int64
    use testdrive, only: new_unittest, unittest_type, error_type, check
    use netcdf, only: nf90_create, nf90_def_dim, nf90_def_var, nf90_enddef, nf90_put_var, nf90_close, nf90_clobber, &
-                     nf90_double, nf90_noerr
+                     nf90_double, nf90_noerr, nf90_put_att
    use rdb_constants, only: wp
    use rdb_config, only: config_t, read_config_from_toml_string
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, engine_step, engine_step_ice, &
@@ -26,6 +29,7 @@ module test_ice_obc
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
    use rdb_ice_config, only: ice_config_check, ICE_CONFIG_MSG_LEN, ICE_CONFIG_MAX_MSGS
+   use rdb_ice_obc, only: ice_obc_line_build
    use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
    use rdb_ice_ledger_terms, only: ICE_LT_WATER, ICE_LT_SALT, ICE_LT_HEAT
    implicit none
@@ -35,6 +39,7 @@ module test_ice_obc
 
    character(len=1), parameter :: NL = new_line("a")
    character(len=*), parameter :: F_RST = "test_ice_obc_rt.nc", F_BERG = "test_ice_obc_berg.nc"
+   character(len=*), parameter :: F_W = "test_ice_obc_w.nc", F_N = "test_ice_obc_n.nc", F_E = "test_ice_obc_e.nc"
    real(wp), parameter :: DT = 600.0_wp
    logical :: comm_inited = .false.
 
@@ -52,6 +57,7 @@ module test_ice_obc
       character(len=:), allocatable :: more
          !! Further tables.
       character(len=8) :: advection = "remap"
+      real(wp) :: t_end = 86400.0_wp
       real(wp) :: conc = 0.6_wp, taux = 0.1_wp, tauy = 0.0_wp, f0 = 0.0_wp
       logical :: ledger = .false.
       logical :: load = .false.
@@ -59,6 +65,8 @@ module test_ice_obc
       real(wp) :: p_const = 0.0_wp
          !! `[ocean.psurf] p_surf_const`.
       character(len=6) :: flather = "legacy"
+      character(len=:), allocatable :: start_date
+         !! `[time] start_date`.
    end type case_t
 
 contains
@@ -74,7 +82,10 @@ contains
                   new_unittest("ledger_inflow", test_inflow), &
                   new_unittest("landfast_edge", test_landfast), &
                   new_unittest("load_at_rest", test_load), &
-                  new_unittest("restart", test_restart) &
+                  new_unittest("restart", test_restart), &
+                  new_unittest("file_as_prescribed", test_file_constant), &
+                  new_unittest("file_in_time", test_file_time), &
+                  new_unittest("file_refusals", test_file_refusals) &
                   ]
    end subroutine collect_ice_obc_tests
 
@@ -110,7 +121,9 @@ contains
       character(len=:), allocatable :: nml
 
       nml = "[sim]"//NL//'sim_type = "ocean"'//NL// &
-            "[time]"//NL//"t_end = 864000.0"//NL//"dt_fixed = 600.0"//NL// &
+            "[time]"//NL//"t_end = "//num(c%t_end)//NL//"dt_fixed = 600.0"//NL
+      if (allocated(c%start_date)) nml = nml//'start_date = "'//c%start_date//'"'//NL
+      nml = nml// &
             "[nonhydrostatic]"//NL//"nz_layers = 3"//NL// &
             "[tracer]"//NL//"initial_temperature = -1.5"//NL//"initial_salinity = 34.0"//NL// &
             "T_init_surface = -1.5"//NL//"T_init_bottom = -1.5"//NL// &
@@ -777,13 +790,25 @@ contains
 
    subroutine test_restart(error)
       type(error_type), allocatable, intent(out) :: error
+      integer :: pass
+
+      do pass = 1, 2
+         call resume_case(error, pass == 2)
+         if (allocated(error)) return
+      end do
+   end subroutine test_restart
+
+   subroutine resume_case(error, from_file)
+      !! 7 + 6 steps in one run and across a checkpoint; `from_file`: the prescribed ice varies in time.
+      type(error_type), allocatable, intent(out) :: error
+      logical, intent(in) :: from_file
       type(ocean_engine_t), target :: ea, eb
       type(config_t) :: cfg
       type(case_t) :: c
       type(field_t), allocatable :: sa(:), sb(:)
       real(wp) :: t
-      integer :: e, i, j, k, ierr
-      logical :: ok, same
+      integer :: ierr
+      logical :: ok
 
       c%west = "open"
       c%east = "open"
@@ -793,6 +818,13 @@ contains
       c%ledger = .true.
       c%obc = 'west = "prescribed"'//NL//"west_conc = 0.8"//NL//'east = "zero_gradient"'//NL// &
               'north = "zero_gradient"'//NL
+      if (from_file) then
+         c%start_date = "2010-07-01"
+         call write_edge(F_W, 1, c%ny, [0.0_wp, 5000.0_wp, 90000.0_wp], "seconds since 2010-07-01", varying=.true.)
+         call write_edge(F_N, c%nx, 1, [4343.0_wp, 4345.0_wp, 4400.0_wp], "hours since 2010-01-01 00:00:00", varying=.true.)
+         c%obc = 'west = "file"'//NL//'west_file = "'//F_W//'"'//NL//'east = "zero_gradient"'//NL// &
+                 'north = "file"'//NL//'north_file = "'//F_N//'"'//NL
+      end if
       call make_engine(ea, cfg, nml_of(c), ok)
       call check(error, ok, "setup, straight run")
       if (allocated(error)) return
@@ -816,6 +848,17 @@ contains
       if (allocated(error)) return
       call take_snapshot(eb, sb)
       call finish_engine(eb)
+      call check_same(error, sa, sb, "the restart")
+   end subroutine resume_case
+
+   subroutine check_same(error, sa, sb, what)
+      !! Two snapshots are equal bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      type(field_t), intent(in) :: sa(:), sb(:)
+      character(len=*), intent(in) :: what
+      integer :: e, i, j, k
+      logical :: same
+
       call check(error, size(sa) == size(sb), "registry sizes")
       if (allocated(error)) return
       do e = 1, size(sa)
@@ -827,9 +870,289 @@ contains
                end do
             end do
          end do
-         call check(error, same, trim(sa(e)%tag)//" differs after the restart")
+         call check(error, same, trim(sa(e)%tag)//" differs after "//what)
          if (allocated(error)) return
       end do
-   end subroutine test_restart
+   end subroutine check_same
+
+   ! ------------------------------------------------------------------
+   ! ice from files
+   ! ------------------------------------------------------------------
+
+   pure function edge_conc(l, m) result(a)
+      !! Concentration of the varying file in cell `l` at record `m`: two gaps in the ice, moving with the record.
+      integer, intent(in) :: l, m
+      real(wp) :: a
+
+      a = 0.1_wp*real(modulo(l + 2*m, 8), wp)
+   end function edge_conc
+
+   pure function edge_thick(l, m) result(h)
+      !! Its thickness [m]: through three categories along the edge.
+      integer, intent(in) :: l, m
+      real(wp) :: h
+
+      h = 0.3_wp + 0.15_wp*real(l, wp) + 0.1_wp*real(m, wp)
+   end function edge_thick
+
+   pure function edge_tsfc(l, m) result(t)
+      !! Its surface temperature [degC].
+      integer, intent(in) :: l, m
+      real(wp) :: t
+
+      t = -5.0_wp - 0.2_wp*real(l, wp) - real(m, wp)
+   end function edge_tsfc
+
+   subroutine write_edge(path, n1, n2, time, units, varying, calendar)
+      !! An edge file: the varying ice, or concentration 0.5, thickness 1 m, snow 0.25 m, -10 degC.
+      character(len=*), intent(in) :: path, units
+      integer, intent(in) :: n1, n2
+      real(wp), intent(in) :: time(:)
+      logical, intent(in) :: varying
+      character(len=*), intent(in), optional :: calendar
+      real(wp), allocatable :: f(:, :, :, :)
+      integer :: nc, dx, dy, dt_, vt, v(4), e, l, m, i, j
+
+      allocate (f(n1, n2, size(time), 4))
+      do m = 1, size(time)
+         do j = 1, n2
+            do i = 1, n1
+               l = max(i, j)
+               f(i, j, m, 1) = 0.5_wp
+               f(i, j, m, 2) = 0.5_wp
+               f(i, j, m, 3) = 0.125_wp
+               f(i, j, m, 4) = -10.0_wp
+               if (.not. varying) cycle
+               f(i, j, m, 1) = edge_conc(l, m)
+               f(i, j, m, 2) = edge_conc(l, m)*edge_thick(l, m)
+               f(i, j, m, 3) = 0.1_wp*edge_conc(l, m)
+               f(i, j, m, 4) = edge_tsfc(l, m)
+            end do
+         end do
+      end do
+      e = nf90_create(path, nf90_clobber, nc)
+      if (e /= nf90_noerr) error stop "test_ice_obc: cannot create an edge file"
+      e = nf90_def_dim(nc, "x", n1, dx)
+      e = nf90_def_dim(nc, "y", n2, dy)
+      e = nf90_def_dim(nc, "time", size(time), dt_)
+      e = nf90_def_var(nc, "time", nf90_double, [dt_], vt)
+      e = nf90_put_att(nc, vt, "units", units)
+      if (present(calendar)) e = nf90_put_att(nc, vt, "calendar", calendar)
+      e = nf90_def_var(nc, "aice", nf90_double, [dx, dy, dt_], v(1))
+      e = nf90_def_var(nc, "hi", nf90_double, [dx, dy, dt_], v(2))
+      e = nf90_def_var(nc, "hs", nf90_double, [dx, dy, dt_], v(3))
+      e = nf90_def_var(nc, "Tsfc", nf90_double, [dx, dy, dt_], v(4))
+      e = nf90_enddef(nc)
+      e = nf90_put_var(nc, vt, time)
+      do m = 1, 4
+         e = nf90_put_var(nc, v(m), f(:, :, :, m))
+         if (e /= nf90_noerr) error stop "test_ice_obc: cannot write an edge file"
+      end do
+      e = nf90_close(nc)
+   end subroutine write_edge
+
+   subroutine test_file_constant(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: ea, eb, ec
+      type(case_t) :: c
+      type(field_t), allocatable :: sa(:), sb(:)
+      character(len=:), allocatable :: head
+
+      c%west = "open"
+      c%north = "open"
+      c%east = "open"
+      c%taux = 0.1_wp
+      c%tauy = -0.06_wp
+      c%ledger = .true.
+      head = 'east = "zero_gradient"'//NL
+      c%obc = head//'west = "prescribed"'//NL//"west_conc = 0.5"//NL//"west_h_ice = 1.0"//NL//"west_h_snow = 0.25"//NL// &
+              "west_t_ice = -10.0"//NL//'north = "prescribed"'//NL//"north_conc = 0.5"//NL//"north_h_ice = 1.0"//NL// &
+              "north_h_snow = 0.25"//NL//"north_t_ice = -10.0"//NL
+      call run_case(error, ea, c, 8)
+      if (allocated(error)) return
+      call take_snapshot(ea, sa)
+      call finish_engine(ea)
+
+      call write_edge(F_W, 1, c%ny, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
+      call write_edge(F_N, c%nx, 1, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
+      c%obc = head//'west = "file"'//NL//'west_file = "'//F_W//'"'//NL//'north = "file"'//NL//'north_file = "'//F_N//'"'//NL
+      call run_case(error, eb, c, 8)
+      if (allocated(error)) return
+      call take_snapshot(eb, sb)
+      call finish_engine(eb)
+      call check_same(error, sa, sb, "reading the constant column from a file")
+      if (allocated(error)) return
+
+      ! one record, and the snow and the temperature from the keys of the edge
+      deallocate (sb)
+      call write_edge(F_W, 1, c%ny, [0.0_wp], "seconds", varying=.false.)
+      call write_edge(F_N, c%nx, 1, [0.0_wp], "seconds", varying=.false.)
+      c%obc = c%obc//'time_mode = "static"'//NL//'var_vsno = ""'//NL//'var_tsfc = ""'//NL// &
+              "west_h_snow = 0.25"//NL//"west_t_ice = -10.0"//NL//"north_h_snow = 0.25"//NL//"north_t_ice = -10.0"//NL
+      call run_case(error, ec, c, 8)
+      if (allocated(error)) return
+      call take_snapshot(ec, sb)
+      call finish_engine(ec)
+      call check_same(error, sa, sb, "a static file without snow and temperature")
+   end subroutine test_file_constant
+
+   subroutine test_file_time(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(case_t) :: c
+      real(wp) :: w, we, a, v, s, ts, worst
+      integer :: ng, i, j, l, n
+      logical :: one_slab
+
+      ! t = 0 is noon of 1 January, half way between the records of 1 and 2 January 00:00
+      c%start_date = "2010-01-01 12:00:00"
+      c%west = "open"
+      c%south = "open"
+      c%east = "open"
+      call write_edge(F_E, 1, c%ny, [-1.0_wp, 1.5_wp], "days since 2010-01-01", varying=.true.)
+      call write_edge(F_W, 1, c%ny, [14609.0_wp, 14610.0_wp, 14611.0_wp], "days since 1970-01-01 00:00:00", varying=.true.)
+      call write_edge(F_N, c%nx, 1, [350640.0_wp, 350664.0_wp], "hours since 1970-01-01", varying=.true., calendar="GREGORIAN")
+      c%obc = 'west = "file"'//NL//'west_file = "'//F_W//'"'//NL//'south = "file"'//NL//'south_file = "'//F_N//'"'//NL// &
+              'east = "file"'//NL//'east_file = "'//F_E//'"'//NL
+      c%t_end = 43200.0_wp
+      call run_case(error, e, c, 4)
+      if (allocated(error)) return
+      ng = e%grid%nghost
+      worst = 0.0_wp
+      one_slab = .true.
+      associate (ci => e%state%ice%cice)
+         ! the ghosts hold the ice of the start of the last step
+         w = (43200.0_wp + 3.0_wp*DT)/86400.0_wp
+         we = (1.5_wp + 3.0_wp*DT/86400.0_wp)/2.5_wp
+         do j = ng + 1, ng + c%ny
+            l = j - ng
+            a = (1.0_wp - w)*edge_conc(l, 2) + w*edge_conc(l, 3)
+            v = (1.0_wp - w)*edge_conc(l, 2)*edge_thick(l, 2) + w*edge_conc(l, 3)*edge_thick(l, 3)
+            do i = 1, ng
+               worst = max(worst, abs(sum(ci%aicen(i, j, :)) - a), abs(sum(ci%vicen(i, j, :)) - v), &
+                           abs(ci%aice0(i, j) - (1.0_wp - a)))
+               ts = (1.0_wp - w)*edge_tsfc(l, 2) + w*edge_tsfc(l, 3)
+               s = 0.1_wp*a
+               do n = 1, ci%ncat
+                  if (ci%aicen(i, j, n) > 0.0_wp) worst = max(worst, abs(ci%Tsfcn(i, j, n) - ts), &
+                                                              abs(ci%vsnon(i, j, n) - s))
+                  if (ci%aicen(i, j, n) > 0.0_wp) one_slab = one_slab .and. &
+                       ci%vicen(i, j, n) >= ci%hin_max(n - 1)*ci%aicen(i, j, n) .and. &
+                       ci%vicen(i, j, n) < ci%hin_max(n)*ci%aicen(i, j, n)
+               end do
+            end do
+            a = (1.0_wp - we)*edge_conc(l, 1) + we*edge_conc(l, 2)
+            do i = ng + c%nx + 1, 2*ng + c%nx
+               worst = max(worst, abs(sum(ci%aicen(i, j, :)) - a))
+            end do
+         end do
+         do j = 1, ng
+            do i = ng + 1, ng + c%nx
+               l = i - ng
+               a = (1.0_wp - w)*edge_conc(l, 1) + w*edge_conc(l, 2)
+               worst = max(worst, abs(sum(ci%aicen(i, j, :)) - a))
+            end do
+            worst = max(worst, abs(sum(ci%aicen(ng, j, :)) - sum(ci%aicen(ng + 1, j, :))))
+         end do
+      end associate
+      call finish_engine(e)
+      call check(error, worst < 1.0e-9_wp, "the ghosts hold the ice of the file at the time of the step")
+      if (allocated(error)) return
+      call check(error, one_slab, "each slab is in the category of its thickness")
+      if (allocated(error)) return
+
+      ! cyclic: records at 300 s and 900 s of a cycle of 1200 s, so 1800 s is 600 s, half way between them
+      c = case_t()
+      c%west = "open"
+      c%obc = 'west = "file"'//NL//'west_file = "'//F_W//'"'//NL//'time_mode = "cyclic"'//NL//"cycle_period = 1200.0"//NL
+      call write_edge(F_W, 1, c%ny, [300.0_wp, 900.0_wp], "seconds", varying=.true.)
+      call run_case(error, e, c, 4)
+      if (allocated(error)) return
+      worst = 0.0_wp
+      do l = 1, c%ny
+         worst = max(worst, abs(sum(e%state%ice%cice%aicen(1, ng + l, :)) - 0.5_wp*(edge_conc(l, 1) + edge_conc(l, 2))))
+      end do
+      call finish_engine(e)
+      call check(error, worst < 1.0e-9_wp, "a cyclic file repeats")
+   end subroutine test_file_time
+
+   subroutine test_file_refusals(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e
+      type(case_t) :: c
+      type(config_t) :: cfg
+      character(len=:), allocatable :: file_line
+      integer(int64) :: nbad
+      integer :: ierr, k
+      logical :: ok
+
+      c%west = "open"
+      file_line = 'west = "file"'//NL//'west_file = "'//F_W//'"'//NL
+      c%obc = 'west = "file"'//NL
+      call expect(error, c, "west = 'file' needs west_file")
+      if (allocated(error)) return
+      c%obc = 'west = "prescribed"'//NL//'west_file = "x.nc"'//NL
+      call expect(error, c, "west_file is set but west is not 'file'")
+      if (allocated(error)) return
+      c%obc = file_line//'time_mode = "cyclic"'//NL
+      call expect(error, c, "needs cycle_period > 0")
+      if (allocated(error)) return
+      c%obc = file_line//'var_vice = ""'//NL
+      call expect(error, c, "must name variables")
+      if (allocated(error)) return
+      c%obc = file_line
+      call expect(error, c, "")
+      if (allocated(error)) return
+      do k = 1, 6
+         select case (k)
+         case (1)      ! another grid
+            call write_edge(F_W, 1, c%ny + 1, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
+         case (2)      ! one record, not declared static
+            call write_edge(F_W, 1, c%ny, [0.0_wp], "seconds", varying=.false.)
+         case (3)      ! a dated axis of another calendar
+            c%start_date = "2010-01-01"
+            call write_edge(F_W, 1, c%ny, [0.0_wp, 1.0_wp], "days since 2010-01-01", varying=.false., calendar="noleap")
+         case (4)      ! a reference date that cannot be read
+            call write_edge(F_W, 1, c%ny, [0.0_wp, 9.0_wp], "days since 2010-01-01T00:00:00", varying=.false.)
+         case (5)      ! ends before the run
+            call write_edge(F_W, 1, c%ny, [0.0_wp, 0.5_wp], "days since 2010-01-01", varying=.false.)
+         case default  ! the axis across the edge is not 1 cell
+            call write_edge(F_W, c%nx, c%ny, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
+         end select
+         call read_config_from_toml_string(nml_of(c), cfg, ierr=ierr)
+         call engine_setup(e, cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "an unusable edge file was accepted")
+         if (allocated(error)) return
+         call engine_teardown(e)
+      end do
+
+      c = case_t()
+      c%west = "open"
+      c%obc = file_line
+      call write_edge(F_W, 1, c%ny, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
+      call make_engine(e, cfg, nml_of(c), ok)
+      call check(error, ok, "setup")
+      if (allocated(error)) return
+      associate (s => e%state, l => e%state%icec%obc%line(1))
+         l%a = 0.5_wp
+         l%v = 0.5_wp
+         l%s = 0.1_wp
+         l%t = -10.0_wp
+         l%a(3) = 50.0_wp       ! per cent
+         l%t(5) = 263.0_wp      ! kelvins
+         l%v(7) = 1.0e30_wp     ! a fill value
+         l%s(9) = -0.5_wp
+         !$acc update device(l%a, l%v, l%s, l%t)
+         call ice_obc_line_build(s%icec%obc, e%grid, s%ice%cice, s%ice_cgrid%hm, nbad)
+         !$acc update self(l%aicen, l%qicen, l%aice0)
+         call check(error, nbad == 4_int64, "the values that are no ice state are counted")
+         if (.not. allocated(error)) then
+            call check(error, all(l%aicen(3, :) == 0.0_wp) .and. l%aice0(3, 1) == 1.0_wp .and. &
+                       abs(sum(l%aicen(4, :)) - 0.5_wp) < 1.0e-15_wp .and. all(l%qicen < 0.0_wp), &
+                       "a bad cell is open water, its neighbours keep their ice")
+         end if
+      end associate
+      call finish_engine(e)
+   end subroutine test_file_refusals
 
 end module test_ice_obc

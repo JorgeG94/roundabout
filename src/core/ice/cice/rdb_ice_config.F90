@@ -204,9 +204,17 @@ contains
              (cfg%ocean%ice_atm%uni_uas /= 0.0_wp .or. cfg%ocean%ice_atm%uni_vas /= 0.0_wp) .and. &
              trim(cfg%ocean%topo%wind_config) == "constant" .and. &
              cfg%wind_stress_x == 0.0_wp .and. cfg%wind_stress_y == 0.0_wp) then
-            call add_msg(msgs, n, "[ocean.ice_obc] a 'prescribed' edge under [ocean.ice_atm] uni_uas/uni_vas needs "// &
+            call add_msg(msgs, n, "[ocean.ice_obc] a 'prescribed' or 'file' edge under [ocean.ice_atm] uni_uas/uni_vas needs "// &
                          "[physics] wind_stress_x/wind_stress_y of the same wind (it drives the prescribed ice into "// &
                          "ice-free water)")
+         end if
+         if (any(ice_edge_modes(cfg) == "file")) then
+            if (len_trim(cfg%ocean%ice_obc%var_conc) == 0 .or. len_trim(cfg%ocean%ice_obc%var_vice) == 0) then
+               call add_msg(msgs, n, "[ocean.ice_obc] var_conc and var_vice must name variables of the edge files")
+            end if
+            if (trim(cfg%ocean%ice_obc%time_mode) == "cyclic" .and. .not. cfg%ocean%ice_obc%cycle_period > 0.0_wp) then
+               call add_msg(msgs, n, "[ocean.ice_obc] time_mode='cyclic' needs cycle_period > 0")
+            end if
          end if
          if (cfg%ocean%ice%ledger .and. trim(adjustl(cfg%ocean%ice_dyn%advection)) == "upwind" .and. &
              any_ice_edge_open(cfg)) then
@@ -603,7 +611,8 @@ contains
       type(config_t), intent(in) :: cfg
       logical :: any_open
 
-      any_open = any(ice_edge_modes(cfg) == "zero_gradient") .or. any(ice_edge_modes(cfg) == "prescribed")
+      any_open = any(ice_edge_modes(cfg) == "zero_gradient") .or. any(ice_edge_modes(cfg) == "prescribed") .or. &
+                 any(ice_edge_modes(cfg) == "file")
    end function any_ice_edge_open
 
    pure function prescribed_ice_edge(cfg) result(yes)
@@ -613,7 +622,7 @@ contains
 
       yes = any(ice_edge_modes(cfg) == "prescribed" .and. &
                 [cfg%ocean%ice_obc%west%conc, cfg%ocean%ice_obc%east%conc, cfg%ocean%ice_obc%south%conc, &
-                 cfg%ocean%ice_obc%north%conc] > 0.0_wp)
+                 cfg%ocean%ice_obc%north%conc] > 0.0_wp) .or. any(ice_edge_modes(cfg) == "file")
    end function prescribed_ice_edge
 
    pure subroutine check_ice_edge(edge, bc_tag, e, fold_ok, msgs, n)
@@ -647,18 +656,27 @@ contains
       select case (mode)
       case ("unset")
          call add_msg(msgs, n, "[ocean.bc] "//edge//" = '"//trim(tag)//"' with moving sea ice needs [ocean.ice_obc] "// &
-                      edge//": 'closed' (land for the ice), 'zero_gradient' or 'prescribed'")
+                      edge//": 'closed' (land for the ice), 'zero_gradient', 'prescribed' or 'file'")
       case ("closed")
          continue
-      case ("zero_gradient", "prescribed")
+      case ("zero_gradient", "prescribed", "file")
          if (tag == "sponge") then
             call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" = '"//trim(mode)//"' needs an open ocean edge; the "// &
                          "outer face of a sponge is a wall (use 'closed')")
          end if
       case default
-         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" must be 'unset', 'closed', 'zero_gradient' or 'prescribed'")
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" must be 'unset', 'closed', 'zero_gradient', "// &
+                      "'prescribed' or 'file'")
       end select
-      if (mode /= "prescribed") return
+      if (mode == "file") then
+         if (len_trim(e%file) == 0) then
+            call add_msg(msgs, n, "[ocean.ice_obc] "//edge//" = 'file' needs "//edge//"_file")
+         end if
+      else if (len_trim(e%file) > 0) then
+         call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_file is set but "//edge//" is not 'file' (it would be "// &
+                      "silently ignored)")
+      end if
+      if (mode /= "prescribed" .and. mode /= "file") return
       if (.not. unit_closed(e%conc)) then
          call add_msg(msgs, n, "[ocean.ice_obc] "//edge//"_conc must lie in [0, 1]")
       end if

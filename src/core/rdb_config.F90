@@ -839,7 +839,8 @@ module rdb_config
       character(len=16) :: mode = "unset"
          !! `"unset"`: moving ice is refused while the ocean edge is open. `"closed"`: the edge is
          !! land for the ice. `"zero_gradient"`: the ice beyond the edge is a copy of the edge cell.
-         !! `"prescribed"`: it is the constant column below.
+         !! `"prescribed"`: it is the constant column below. `"file"`: it is read from `file`, a column
+         !! per cell along the edge, varying in time.
       real(wp) :: conc = 0.0_wp
          !! `"prescribed"`: concentration beyond the edge; in [0, 1]. It enters ice-free water with the free
          !! drift under the OCEAN's wind stress (bulk forcing, else `[physics] wind_stress_x/y`).
@@ -849,12 +850,28 @@ module rdb_config
          !! The snow on it [m]; >= 0.
       real(wp) :: t_ice = -10.0_wp
          !! Its surface temperature [degC]; linear to the freezing point below, as `[ocean.ice_ic]`.
+      character(len=256) :: file = ""
+         !! `"file"`: NetCDF file of the ice along this edge, extents `(1, ny, t)` for west and east and
+         !! `(nx, 1, t)` for south and north (`tools/ice_edge_to_model.f90` writes it).
    end type ocean_ice_obc_edge_config_t
 
    type :: ocean_ice_obc_config_t
       !! `[ocean.ice_obc]`: moving sea ice at the open edges of the ocean (`rdb_ice_obc`).
       !! `scheme="cice"` only.
       type(ocean_ice_obc_edge_config_t) :: west, east, south, north
+      character(len=64) :: var_conc = "aice"
+         !! Variable of the edge files: concentration, 0 to 1. The default names are those of CICE output.
+      character(len=64) :: var_vice = "hi"
+         !! Ice volume per cell area [m] (not the thickness of the floes).
+      character(len=64) :: var_vsno = "hs"
+         !! Snow volume per cell area [m]; `""`: not in the file, the snow is `<edge>_h_snow` deep on the ice.
+      character(len=64) :: var_tsfc = "Tsfc"
+         !! Surface temperature [degC]; `""`: not in the file, it is `<edge>_t_ice`.
+      character(len=16) :: time_mode = "linear"
+         !! `"linear"`, `"cyclic"` or `"static"`. With `[time] start_date` and a reference date in the units
+         !! of the axis the records are read at their dates, else the axis counts from model time 0.
+      real(wp) :: cycle_period = 0.0_wp
+         !! Period of `"cyclic"` [s]; > 0 then.
    end type ocean_ice_obc_config_t
 
    type :: ocean_ice_ic_config_t
