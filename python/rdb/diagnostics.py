@@ -69,12 +69,12 @@ def _validate_token(token: str) -> str:
         low = attr.lower()
         if low == "off" or low in _TIME_OPS or low in _COORDS:
             continue
-        if _is_cadence(low):
+        if low == "monthly" or _is_cadence(low):
             continue
         raise ValueError(
             f"unknown diagnostic attribute {attr!r} in spec token "
             f"{token!r}; valid: off | instant|mean|max|min|integral | "
-            f"layer|z|zstar|sigma|density|rho | <int>s/m/h/d")
+            f"layer|z|zstar|sigma|density|rho | <int>s/m/h/d | monthly")
     return token
 
 

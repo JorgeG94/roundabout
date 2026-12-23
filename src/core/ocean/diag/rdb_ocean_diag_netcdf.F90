@@ -16,6 +16,7 @@ module rdb_ocean_diag_netcdf
                      nf90_open, nf90_close, nf90_nowrite, nf90_noerr, nf90_inquire, &
                      nf90_inquire_dimension, nf90_max_name
    use pic_logger, only: logger => global_logger
+   use rdb_calendar, only: date_to_string
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
                             nc_def_dim, nc_def_var_3d, nc_def_var_4d, &
@@ -25,7 +26,7 @@ module rdb_ocean_diag_netcdf
                             nc_put_var_3d_slice, nc_put_var_4d_slice, &
                             nc_put_var_3d_slice_r4, nc_put_var_4d_slice_r4, &
                             rdb_def_var_1d, NC_WP, NC_R4
-   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE
+   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private
@@ -150,6 +151,13 @@ contains
       call nc_put_att_global(diag%nc_stream%ncid, "title", &
                              "Roundabout ocean-path diagnostics", ierr=local_ierr)
       if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+      ! The date of time 0. The `units` of the time variables stay "seconds since simulation start".
+      if (diag%has_start_date) then
+         call nc_put_att_global(diag%nc_stream%ncid, "start_date", date_to_string(diag%start_date), ierr=local_ierr)
+         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+         call nc_put_att_global(diag%nc_stream%ncid, "calendar", "proleptic_gregorian", ierr=local_ierr)
+         if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+      end if
 
       ! Decomposition window attrs, written only in multi-rank runs. The merge tool uses these to
       ! place each rank's physical-cell slice into the global array, trimming the `nghost` halo on
@@ -251,6 +259,10 @@ contains
             if (len_trim(v%standard_name) > 0) then
                call nc_put_att(diag%nc_stream%ncid, v%nc_varid, &
                                "standard_name", trim(v%standard_name), ierr=local_ierr)
+               if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
+            end if
+            if (cadence_is_monthly(v%dt_out)) then
+               call nc_put_att(diag%nc_stream%ncid, v%nc_varid, "output_cadence", "calendar month", ierr=local_ierr)
                if (.not. diag_io_ok(local_ierr, ierr, diag%nc_stream%ncid)) return
             end if
             if (v%has_missing) then

@@ -198,8 +198,12 @@ contains
       call logger%info("  Duration: "//trim(format_startup_real(cfg%t_end))//" s | dt="// &
                        trim(format_startup_real(cfg%dt_fixed))//" s")
       if (cfg%ocean%diag%enabled) then
-         call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)// &
-                          " every "//trim(format_startup_real(cfg%ocean%diag%dt_out))//" s")
+         if (trim(cfg%ocean%diag%default_cadence) == "monthly") then
+            call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)//" every calendar month")
+         else
+            call logger%info("  Diag:     "//trim(cfg%ocean%diag%filename)// &
+                             " every "//trim(format_startup_real(cfg%ocean%diag%dt_out))//" s")
+         end if
       end if
 
       call logger%info("")

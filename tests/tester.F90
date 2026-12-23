@@ -422,6 +422,7 @@ program rdb_tests
    use test_ocean_geostrophic_adjustment_ic, only: ocean_geostrophic_adjustment_ic_collect => &
                                                    collect_ocean_geostrophic_adjustment_ic_tests
    use test_ocean_diag_precision, only: ocean_diag_precision_collect => collect_ocean_diag_precision_tests
+   use test_ocean_diag_calendar, only: ocean_diag_calendar_collect => collect_ocean_diag_calendar_tests
    use test_ocean_boundary, only: ocean_boundary_collect => collect_ocean_boundary_tests
    use test_ocean_surface_flux_seam, only: ocean_surface_flux_seam_collect => collect_ocean_surface_flux_seam_tests
    use test_ocean_driver_diag, only: ocean_driver_diag_collect => collect_ocean_driver_diag_tests
@@ -824,6 +825,7 @@ program rdb_tests
                 new_testsuite("ocean_balance_velocity", ocean_balance_velocity_collect), &
                 new_testsuite("ocean_geostrophic_adjustment_ic", ocean_geostrophic_adjustment_ic_collect), &
                 new_testsuite("ocean_diag_precision", ocean_diag_precision_collect), &
+                new_testsuite("ocean_diag_calendar", ocean_diag_calendar_collect), &
                 new_testsuite("ocean_boundary", ocean_boundary_collect), &
                 new_testsuite("ocean_surface_flux_seam", ocean_surface_flux_seam_collect), &
                 new_testsuite("ocean_driver_diag", ocean_driver_diag_collect), &

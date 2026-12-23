@@ -13,9 +13,10 @@ module rdb_ocean_engine
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
+   use rdb_calendar, only: parse_date
    use rdb_column_pool, only: column_pool_cleanup
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
-                         BT_HALO_AUTO_SENTINEL
+                         BT_HALO_AUTO_SENTINEL, diag_monthly_ok
    use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
                          decomp_auto_factor
@@ -33,7 +34,8 @@ module rdb_ocean_engine
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
    use rdb_ocean_density_salinity, only: density_salinity_cleanup
    use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
-                             DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
+                             DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY, &
+                             DIAG_DT_MONTHLY
    use rdb_ocean_diag_derived, only: apply_diag_selection
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
@@ -1915,9 +1917,22 @@ contains
          character(len=512) :: rank_filename
          character(len=32) :: segment_tag
          logical :: multi_rank_diag
+         real(wp) :: dt_default
 
          call set_diag_remap_method(parse_diag_remap_scheme(cfg%ocean%diag%diag_remap_scheme))
          call set_diag_mask_vanished(cfg%ocean%diag%mask_vanished_layers)
+
+         ! Date of model time 0. `validate_config` refuses these too; library callers can skip it.
+         if (len_trim(cfg%start_date) > 0) then
+            call parse_date(cfg%start_date, state%diag%start_date, state%diag%has_start_date)
+         end if
+         if (.not. diag_monthly_ok(cfg)) then
+            call fail("[ocean.diag] monthly output (default_cadence or ':monthly' in diags) needs a "// &
+                      "valid [time] start_date", ierr, OCEAN_STATUS_ERR_SETUP)
+            return
+         end if
+         dt_default = cfg%ocean%diag%dt_out
+         if (trim(cfg%ocean%diag%default_cadence) == "monthly") dt_default = DIAG_DT_MONTHLY
 
          if (cfg%ocean%diag%n_z_levels > 0) then
             call state%diag%set_output_z_levels( &
@@ -1956,7 +1971,7 @@ contains
                                                 state%diag%n_zstar_out))
          end if
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
-                                   dt_out=cfg%ocean%diag%dt_out, &
+                                   dt_out=dt_default, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid))
 
          segment_tag = ""

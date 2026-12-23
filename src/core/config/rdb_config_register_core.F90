@@ -1083,6 +1083,10 @@ contains
                             "appends _from_step<step> and never overwrites an earlier file)"))
       pr => cfg%ocean%diag%dt_out
       call g%add(nml_real("dt_out", pr, "Diag-fire cadence (in time_unit)"))
+      ps => cfg%ocean%diag%default_cadence
+      call g%add(nml_enum("default_cadence", ps, &
+                          "Cadence of the diags that name none: dt_out, or calendar months (needs [time] start_date)", &
+                          allowed=[character(len=7) :: "dt_out", "monthly"]))
       ps => cfg%ocean%diag%vgrid
       call g%add(nml_enum("vgrid", ps, "Default output vertical grid for layer-shaped diags", &
                           allowed=[character(len=7) :: "layer", "z_fixed", "sigma", "zstar", "density"]))
@@ -1140,7 +1144,7 @@ contains
       ps => cfg%ocean%diag%diags
       call g%add(nml_string("diags", ps, &
                             "Unified diag list modifying the default set: name[:off][:cadence][:op] "// &
-                            "(e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); "// &
+                            "(e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); cadence <int>s/m/h/d or monthly; "// &
                             "default empty = canonical set"))
       call schema%add_group(g)
    end subroutine register_ocean_diag

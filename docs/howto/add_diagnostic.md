@@ -47,7 +47,8 @@ as `do concurrent`. (See `fill_ke` / `fill_ke_impl` — the template to copy.)
 3. **Register it** — either it flows through `register_derived` by name (driver/test
    opt-in), or for an always-on field add a `call state%diag%register(...)` in
    `register_default_diags`.
-4. **Cadence / time-op** — pass `time_op=` and `dt_out=` to `register`. For fixed-z
+4. **Cadence / time-op** — pass `time_op=` and `dt_out=` to `register`
+   (`DIAG_DT_MONTHLY` = calendar months; test it with `cadence_is_monthly`, never `dt_out > 0`). For fixed-z
    output, call `set_output_z_levels` *before* register and pass
    `output_vgrid=DIAG_VGRID_Z_FIXED, remap=remap_layer_to_z` (intensive) or
    `remap=remap_layer_to_z_extensive` (extensive). For density-space output, call
@@ -83,6 +84,8 @@ open_stream) **before** `ocean_state_enter_data`. So:
   integral preservation; extensive column-sum conservation), density-space remap
   (bin value match + lightest→surface ordering; extensive conservation), and the
   on-device (enter_data) round-trip.
+- `tests/test_ocean_diag_calendar.F90` — calendar-month cadence (leap February, mid-month start,
+  a step that does not divide the month, resume, refusal without `start_date`).
 - `tests/test_ocean_diag_netcdf.F90` — 2D/3D var written per fire; close unbinds the
   emit hook.
 - `tests/test_ocean_driver_diag.F90` — end-to-end through the driver (default set +

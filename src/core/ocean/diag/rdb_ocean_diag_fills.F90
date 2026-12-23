@@ -26,7 +26,7 @@ module rdb_ocean_diag_fills
                              DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, &
                              DIAG_VGRID_DENSITY, DIAG_COORD_UNSET, &
-                             DIAG_MISSING_VALUE
+                             DIAG_MISSING_VALUE, cadence_is_monthly
    use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
                                     KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_state, only: ocean_state_t
@@ -3635,7 +3635,9 @@ contains
                return
             end if
             if (specs(i)%time_op /= DIAG_OP_UNSET) time_op = specs(i)%time_op
-            if (specs(i)%dt_out > 0.0_wp) dt_out = specs(i)%dt_out
+            if (specs(i)%dt_out > 0.0_wp .or. cadence_is_monthly(specs(i)%dt_out)) then
+               dt_out = specs(i)%dt_out
+            end if
             if (specs(i)%coord /= DIAG_COORD_UNSET) coord = specs(i)%coord
             return
          end if

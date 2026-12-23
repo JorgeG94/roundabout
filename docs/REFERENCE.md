@@ -969,8 +969,9 @@ regenerated from the live schema and is the authority for them.
 | `restart_file` | `""` | Warm start from restart file. The resumed run writes its diagnostics to new files, `<filename>_from_step<step>_rank_NNNNNN.nc`; mean, max and min windows restart empty |
 
 Snapshot output itself is driven by the diagnostics manager
-(`[ocean.diag]`: `enabled`, `filename`, `dt_out`, the `diags`
-selection knob, per-diag output vcoord remap, `output_precision`).
+(`[ocean.diag]`: `enabled`, `filename`, `dt_out`, `default_cadence`
+(`"dt_out"` or calendar `"monthly"`), the `diags` selection knob
+(`name[:off][:<int>s/m/h/d or :monthly][:op]`), per-diag output vcoord remap, `output_precision`).
 Per-rank files merge offline via `tools/merge_output.py`.
 
 **Sea-ice diagnostics, CICE names** (canonical set, default on when
