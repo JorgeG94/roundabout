@@ -286,9 +286,9 @@ contains
          !! Sign of a velocity that enters: +1 west, -1 east.
       real(wp), intent(in) :: g_in, g_out
       integer :: j, k
-      real(wp) :: w, hs, uh, shift
+      real(wp) :: w, hs, uh, u_adj
 
-      do concurrent(j=j0:j1) local(k, w, hs, uh, shift)
+      do concurrent(j=j0:j1) local(k, w, hs, uh, u_adj)
          hs = 0.0_wp
          uh = 0.0_wp
          do k = 1, nz
@@ -297,9 +297,9 @@ contains
             hs = hs + h_layer(i_int, j, k)
             uh = uh + h_layer(i_int, j, k)*u_layer(i_face, j, k)
          end do
-         shift = ubt_end(i_face, j) - uh/max(hs, H_DIV_EPS)
+         u_adj = ubt_end(i_face, j) - uh/max(hs, H_DIV_EPS)
          do k = 1, nz
-            u_layer(i_face, j, k) = u_layer(i_face, j, k) + shift
+            u_layer(i_face, j, k) = u_layer(i_face, j, k) + u_adj
          end do
       end do
    end subroutine relax_to_file_zonal
@@ -313,9 +313,9 @@ contains
       real(wp), intent(in) :: v_data(nx_total, nz), vb_data(nx_total)
       real(wp), intent(in) :: inward, g_in, g_out
       integer :: i, k
-      real(wp) :: w, hs, vh, shift
+      real(wp) :: w, hs, vh, v_adj
 
-      do concurrent(i=i0:i1) local(k, w, hs, vh, shift)
+      do concurrent(i=i0:i1) local(k, w, hs, vh, v_adj)
          hs = 0.0_wp
          vh = 0.0_wp
          do k = 1, nz
@@ -324,9 +324,9 @@ contains
             hs = hs + h_layer(i, j_int, k)
             vh = vh + h_layer(i, j_int, k)*v_layer(i, j_face, k)
          end do
-         shift = vbt_end(i, j_face) - vh/max(hs, H_DIV_EPS)
+         v_adj = vbt_end(i, j_face) - vh/max(hs, H_DIV_EPS)
          do k = 1, nz
-            v_layer(i, j_face, k) = v_layer(i, j_face, k) + shift
+            v_layer(i, j_face, k) = v_layer(i, j_face, k) + v_adj
          end do
       end do
    end subroutine relax_to_file_meridional
