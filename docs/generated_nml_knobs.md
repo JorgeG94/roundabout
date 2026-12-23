@@ -864,6 +864,26 @@ Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' 
 | `time_mode` | `"linear"` |  | Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0 |
 | `cycle_period` | `0.0` | s | Period of time_mode='cyclic'; must be > 0 then |
 
+### [ocean.obc_data]
+
+Temperature, salinity, velocity and sea level of a larger model at the 'open' and 'tidal' edges, read from files (each variable of an edge takes one of the [ocean.data] max_fields).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `west_file` | `""` |  | NetCDF file of the ocean along the west edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc] |
+| `east_file` | `""` |  | NetCDF file of the ocean along the east edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc] |
+| `south_file` | `""` |  | NetCDF file of the ocean along the south edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc] |
+| `north_file` | `""` |  | NetCDF file of the ocean along the north edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc] |
+| `var_temp` | `"temp"` |  | Variable of the edge files: temperature, in degC, of the kind the model carries; empty = not in the files, <edge>_inflow_T |
+| `var_salt` | `"salt"` |  | Variable of the edge files: salinity, in g/kg; empty = not in the files, <edge>_inflow_S |
+| `var_u` | `"u"` |  | Variable of the edge files: velocity across a west or east edge, in m/s, positive along +x of the model grid; empty = not in the files |
+| `var_v` | `"v"` |  | Variable of the edge files: velocity across a south or north edge, in m/s, positive along +y of the model grid; empty = not in the files |
+| `var_ssh` | `"ssh"` |  | Variable of the edge files: sea level, in m, without the inverse barometer; empty = not in the files |
+| `var_depth` | `"depth"` |  | Variable of the edge files: depth of the levels, in m, positive down and increasing (a coordinate variable) |
+| `ssh_offset` | `0.0` | m | Added to the sea level of the files; the resting sea level of the model is 0, that of a global model is not |
+| `time_mode` | `"linear"` |  | Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0 |
+| `cycle_period` | `0.0` | s | Period of time_mode='cyclic'; must be > 0 then |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).

@@ -103,6 +103,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_ocean_obc_input, only: ocean_obc_input_configure, ocean_obc_input_apply
    use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
@@ -1159,6 +1160,19 @@ contains
                                           engine%staged_periodic_y, ierr=ierr)
          if (setup_failed(ierr)) return
       end if
+#ifndef RDB_NO_NETCDF
+      ! The larger model's ocean at the open edges: needs the edges, before enter_data; no-op without a file.
+      call ocean_obc_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%multilayer, &
+                                     engine%state%bc, engine%state%obc, t_restart_local, ierr=ierr)
+      if (setup_failed(ierr)) return
+#else
+      if (len_trim(cfg%ocean%obc_data%west_file) + len_trim(cfg%ocean%obc_data%east_file) + &
+          len_trim(cfg%ocean%obc_data%south_file) + len_trim(cfg%ocean%obc_data%north_file) > 0) then
+         call fail("engine_setup: [ocean.obc_data] an edge reads a file but this build has no NetCDF support "// &
+                   "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
+#endif
       ! PR-23 sponge: build the per-cell idamp maps from the just-configured
       ! edge tags. Must run AFTER configure_ocean_bc, BEFORE enter_data.
       call configure_ocean_sponge(cfg, engine%state, engine%grid, rank)
@@ -2142,6 +2156,12 @@ contains
 
 #ifndef RDB_NO_NETCDF
       call ocean_data_input_update_all(engine%state%data_input, t)
+      ! The larger model's ocean at the open edges, on the layers of this step; no-op without a file.
+      if (engine%state%obc%any_file) then
+         call ocean_obc_input_apply(engine%state%obc, engine%state%data_input, engine%grid, &
+                                    engine%state%multilayer, engine%state%barotropic%b, &
+                                    engine%state%multilayer%wet_mask, engine%state%bc, t)
+      end if
       ! Sea ice beyond the open edges at this time, before anything reads the ice; no-op without an edge file.
       if (engine%state%icec%obc%any_file) then
          call ice_obc_input_apply(engine%state%icec%obc, engine%state%data_input, engine%grid, engine%state%bc, &

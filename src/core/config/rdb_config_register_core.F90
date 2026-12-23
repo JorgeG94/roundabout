@@ -55,6 +55,7 @@ contains
       call register_ocean_ice_fast(cfg, schema)
       call register_ocean_ice_frazil(cfg, schema)
       call register_ocean_ice_obc(cfg, schema)
+      call register_ocean_obc_data(cfg, schema)
       call register_ocean_ice_ic(cfg, schema)
       call register_ocean_restore(cfg, schema)
       call register_ocean_geothermal(cfg, schema)

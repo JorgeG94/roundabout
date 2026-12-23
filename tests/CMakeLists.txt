@@ -288,6 +288,7 @@ set(RDB_TESTS
     "test_sis2_cavity|test_sis2_cavity|collect_sis2_cavity_tests|sis2_cavity|ocean"
     "test_ice_fast|test_ice_fast|collect_ice_fast_tests|ice_fast|ocean"
     "test_ice_obc|test_ice_obc|collect_ice_obc_tests|ice_obc|ocean"
+    "test_ocean_obc_data|test_ocean_obc_data|collect_ocean_obc_data_tests|ocean_obc_data|ocean"
     "test_cice_tripole|test_cice_tripole|collect_cice_tripole_tests|cice_tripole|ocean"
     "test_cice_forcing|test_cice_forcing|collect_cice_forcing_tests|cice_forcing|ocean"
     "test_cice_closure|test_cice_closure|collect_cice_closure_tests|cice_closure|ocean"
@@ -515,6 +516,7 @@ set(NETCDF_TESTS
     test_cice_engine
     test_ice_fast
     test_ice_obc
+    test_ocean_obc_data
     test_cice_forcing
     test_cice_coupling
     test_cice_state
@@ -569,6 +571,7 @@ set(NETCDF_REQUIRED_TESTS
     test_sis2_cavity
     test_ice_fast
     test_ice_obc
+    test_ocean_obc_data
     test_cice_coupling
     test_cice_state
     test_cice_step_plan
