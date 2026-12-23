@@ -110,8 +110,8 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_tide_astro.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_tides.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/forcing/rdb_ocean_p_surf.F90
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_obc.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_boundary_types.F90
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_obc.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_boundary_data.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_sponge.F90
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/boundary/rdb_ocean_periodic.F90
@@ -306,6 +306,8 @@ if(RDB_ENABLE_NETCDF)
     # WOMBATlite dust iron: registration of the dust-flux file + the per-step
     # read.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_dust.F90
+    # The larger model's ocean at the open edges ([ocean.obc_data]).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ocean/io/rdb_ocean_obc_input.F90
     # Sea ice at the open edges, read from files ([ocean.ice_obc] <edge>_file).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_obc_input.F90
     # Landfast ice inputs (grounded icebergs).

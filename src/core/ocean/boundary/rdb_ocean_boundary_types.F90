@@ -262,16 +262,17 @@ module rdb_ocean_boundary_types
       real(wp) :: ext_v_south = 0.0_wp  !! Exterior barotropic v, south (m/s).
       real(wp) :: ext_v_north = 0.0_wp  !! Exterior barotropic v, north (m/s).
 
-      ! Per-step boundary data populated by the data source before each outer
-      ! step. Shapes (ny[+1], nz_ml) or (nx[+1], nz_ml) per edge. Empty when
-      ! all edges are WALL (the data source sizes them only when needed).
+      ! Boundary data of the step on the layers of the edge cells (`ocean_obc_build`). Allocated per edge that this
+      ! rank owns and that reads a file (`[ocean.obc_data]`), each for the variables the file has.
+      ! `data_u/v`: anomaly of the velocity across the edge from its depth mean `data_ub/vb`.
       real(wp), allocatable :: data_u_west(:, :), data_u_east(:, :)
       real(wp), allocatable :: data_v_south(:, :), data_v_north(:, :)
+      real(wp), allocatable :: data_ub_west(:), data_ub_east(:), data_vb_south(:), data_vb_north(:)
       real(wp), allocatable :: data_eta_west(:), data_eta_east(:)
       real(wp), allocatable :: data_eta_south(:), data_eta_north(:)
       real(wp), allocatable :: data_tracer_west(:, :, :), data_tracer_east(:, :, :)
       real(wp), allocatable :: data_tracer_south(:, :, :), data_tracer_north(:, :, :)
-         !! (ny|nx, nz_ml, n_tracers).
+         !! (ny_total|nx_total, nz_ml, n_tracers); a tracer that is not in the file keeps `clamped_tracer`.
 
       ! Cached grid metadata (avoids passing the grid through every helper).
       integer :: nx_total = 0, ny_total = 0
@@ -492,6 +493,10 @@ contains
       if (allocated(this%data_u_east)) deallocate (this%data_u_east)
       if (allocated(this%data_v_south)) deallocate (this%data_v_south)
       if (allocated(this%data_v_north)) deallocate (this%data_v_north)
+      if (allocated(this%data_ub_west)) deallocate (this%data_ub_west)
+      if (allocated(this%data_ub_east)) deallocate (this%data_ub_east)
+      if (allocated(this%data_vb_south)) deallocate (this%data_vb_south)
+      if (allocated(this%data_vb_north)) deallocate (this%data_vb_north)
       if (allocated(this%data_eta_west)) deallocate (this%data_eta_west)
       if (allocated(this%data_eta_east)) deallocate (this%data_eta_east)
       if (allocated(this%data_eta_south)) deallocate (this%data_eta_south)
@@ -510,8 +515,8 @@ contains
       !! the component attach.  Reverse applies on exit (components first, parent
       !! last).  Missing the parent copyin causes UVM-page-fault per DC launch.
       !!
-      !! The reservoir and Orlanski radiation arrays are mapped; the data_* buffers remain host-only (not
-      !! consumed by device kernels).
+      !! The reservoir and Orlanski radiation arrays are mapped; the data_* arrays of edges that read a file.
+      !! They are allocated before this runs and filled on the device once per step.
       type(ocean_bc_state_t), intent(inout) :: this
       if (.not. this%is_init) return
       !$acc enter data copyin(this)
@@ -552,12 +557,110 @@ contains
       if (allocated(this%u_prev_north)) then
          !$acc enter data copyin(this%u_prev_north)
       end if
+      ! Boundary data read from files.
+      if (allocated(this%data_u_west)) then
+         !$acc enter data copyin(this%data_u_west)
+      end if
+      if (allocated(this%data_ub_west)) then
+         !$acc enter data copyin(this%data_ub_west)
+      end if
+      if (allocated(this%data_eta_west)) then
+         !$acc enter data copyin(this%data_eta_west)
+      end if
+      if (allocated(this%data_tracer_west)) then
+         !$acc enter data copyin(this%data_tracer_west)
+      end if
+      if (allocated(this%data_u_east)) then
+         !$acc enter data copyin(this%data_u_east)
+      end if
+      if (allocated(this%data_ub_east)) then
+         !$acc enter data copyin(this%data_ub_east)
+      end if
+      if (allocated(this%data_eta_east)) then
+         !$acc enter data copyin(this%data_eta_east)
+      end if
+      if (allocated(this%data_tracer_east)) then
+         !$acc enter data copyin(this%data_tracer_east)
+      end if
+      if (allocated(this%data_v_south)) then
+         !$acc enter data copyin(this%data_v_south)
+      end if
+      if (allocated(this%data_vb_south)) then
+         !$acc enter data copyin(this%data_vb_south)
+      end if
+      if (allocated(this%data_eta_south)) then
+         !$acc enter data copyin(this%data_eta_south)
+      end if
+      if (allocated(this%data_tracer_south)) then
+         !$acc enter data copyin(this%data_tracer_south)
+      end if
+      if (allocated(this%data_v_north)) then
+         !$acc enter data copyin(this%data_v_north)
+      end if
+      if (allocated(this%data_vb_north)) then
+         !$acc enter data copyin(this%data_vb_north)
+      end if
+      if (allocated(this%data_eta_north)) then
+         !$acc enter data copyin(this%data_eta_north)
+      end if
+      if (allocated(this%data_tracer_north)) then
+         !$acc enter data copyin(this%data_tracer_north)
+      end if
    end subroutine ocean_bc_state_enter_data
 
    subroutine ocean_bc_state_exit_data(this)
       !! GPU unmapping — components first, parent last (reverse of enter_data).
       type(ocean_bc_state_t), intent(inout) :: this
       if (.not. this%is_init) return
+      ! Boundary data read from files.
+      if (allocated(this%data_tracer_north)) then
+         !$acc exit data delete(this%data_tracer_north)
+      end if
+      if (allocated(this%data_eta_north)) then
+         !$acc exit data delete(this%data_eta_north)
+      end if
+      if (allocated(this%data_vb_north)) then
+         !$acc exit data delete(this%data_vb_north)
+      end if
+      if (allocated(this%data_v_north)) then
+         !$acc exit data delete(this%data_v_north)
+      end if
+      if (allocated(this%data_tracer_south)) then
+         !$acc exit data delete(this%data_tracer_south)
+      end if
+      if (allocated(this%data_eta_south)) then
+         !$acc exit data delete(this%data_eta_south)
+      end if
+      if (allocated(this%data_vb_south)) then
+         !$acc exit data delete(this%data_vb_south)
+      end if
+      if (allocated(this%data_v_south)) then
+         !$acc exit data delete(this%data_v_south)
+      end if
+      if (allocated(this%data_tracer_east)) then
+         !$acc exit data delete(this%data_tracer_east)
+      end if
+      if (allocated(this%data_eta_east)) then
+         !$acc exit data delete(this%data_eta_east)
+      end if
+      if (allocated(this%data_ub_east)) then
+         !$acc exit data delete(this%data_ub_east)
+      end if
+      if (allocated(this%data_u_east)) then
+         !$acc exit data delete(this%data_u_east)
+      end if
+      if (allocated(this%data_tracer_west)) then
+         !$acc exit data delete(this%data_tracer_west)
+      end if
+      if (allocated(this%data_eta_west)) then
+         !$acc exit data delete(this%data_eta_west)
+      end if
+      if (allocated(this%data_ub_west)) then
+         !$acc exit data delete(this%data_ub_west)
+      end if
+      if (allocated(this%data_u_west)) then
+         !$acc exit data delete(this%data_u_west)
+      end if
       ! Orlanski arrays (§2, v2) — reverse allocation order.
       if (allocated(this%u_prev_north)) then
          !$acc exit data delete(this%u_prev_north)
@@ -796,6 +899,10 @@ contains
                + arr_bytes(this%data_u_east) &
                + arr_bytes(this%data_v_south) &
                + arr_bytes(this%data_v_north) &
+               + arr_bytes(this%data_ub_west) &
+               + arr_bytes(this%data_ub_east) &
+               + arr_bytes(this%data_vb_south) &
+               + arr_bytes(this%data_vb_north) &
                + arr_bytes(this%data_eta_west) &
                + arr_bytes(this%data_eta_east) &
                + arr_bytes(this%data_eta_south) &

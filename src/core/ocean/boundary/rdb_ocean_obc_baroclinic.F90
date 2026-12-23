@@ -59,7 +59,7 @@ contains
       !! Nudging (Marchesiello et al. 2001) runs after either scheme when the selected tau > 0,
       !! toward `clamped_u/v`: tau_in when incoming (dhdt·dhdx ≤ 0 Orlanski; outward vel ≤ 0
       !! anomaly), else tau_out. CLAMPED sets u_layer(wall) = clamped_u for all layers.
-      !! No-op when no edge is open-ish.
+      !! An edge with a velocity from a file (`data_u/v_*`) nudges to that instead (`relax_to_file_zonal`).
       type(hgrid_t), intent(in) :: grid
       type(ocean_bc_state_t), intent(inout) :: bc
       type(barotropic_workstate_t), intent(in) :: bt_work
@@ -72,6 +72,8 @@ contains
       integer :: i_w, i_e, j_s, j_n
       integer :: nz, nx, ny, nxt, nyt
       integer :: rad_scheme
+      real(wp) :: g_in, g_out
+         !! Weight of the velocity from a file where it enters and leaves the domain.
 
       bc_w = bc%west%bc_type
       bc_e = bc%east%bc_type
@@ -112,7 +114,8 @@ contains
                                      bc%rx_west, bc%u_prev_west, &
                                      nxt, nyt, nz, i_w, j_s, j_n, &
                                      bc%orlanski_rx_max, bc%orlanski_gamma, &
-                                     bc%nudge_tau_in, bc%nudge_tau_out, &
+                                     tau_unless(bc%nudge_tau_in, allocated(bc%data_u_west)), &
+                                     tau_unless(bc%nudge_tau_out, allocated(bc%data_u_west)), &
                                      dt, bc%west%clamped_u)
          else if (bc_w == OBC_CLAMPED) then
             call apply_clamped_zonal_west(ms%u_face_x_layer, nxt, nyt, nz, i_w, j_s, j_n, &
@@ -123,7 +126,8 @@ contains
                                      bc%rx_east, bc%u_prev_east, &
                                      nxt, nyt, nz, i_e, j_s, j_n, &
                                      bc%orlanski_rx_max, bc%orlanski_gamma, &
-                                     bc%nudge_tau_in, bc%nudge_tau_out, &
+                                     tau_unless(bc%nudge_tau_in, allocated(bc%data_u_east)), &
+                                     tau_unless(bc%nudge_tau_out, allocated(bc%data_u_east)), &
                                      dt, bc%east%clamped_u)
          else if (bc_e == OBC_CLAMPED) then
             call apply_clamped_zonal_east(ms%u_face_x_layer, nxt, nyt, nz, i_e, j_s, j_n, &
@@ -135,7 +139,8 @@ contains
                                       bc%rx_south, bc%u_prev_south, &
                                       nxt, nyt, nz, j_s, i_w, i_e - 1, &
                                       bc%orlanski_rx_max, bc%orlanski_gamma, &
-                                      bc%nudge_tau_in, bc%nudge_tau_out, &
+                                      tau_unless(bc%nudge_tau_in, allocated(bc%data_v_south)), &
+                                      tau_unless(bc%nudge_tau_out, allocated(bc%data_v_south)), &
                                       dt, bc%south%clamped_v)
          else if (bc_s == OBC_CLAMPED) then
             call apply_clamped_meridional_south(ms%v_face_y_layer, nxt, nyt, nz, j_s, i_w, i_e - 1, &
@@ -146,7 +151,8 @@ contains
                                       bc%rx_north, bc%u_prev_north, &
                                       nxt, nyt, nz, j_n, i_w, i_e - 1, &
                                       bc%orlanski_rx_max, bc%orlanski_gamma, &
-                                      bc%nudge_tau_in, bc%nudge_tau_out, &
+                                      tau_unless(bc%nudge_tau_in, allocated(bc%data_v_north)), &
+                                      tau_unless(bc%nudge_tau_out, allocated(bc%data_v_north)), &
                                       dt, bc%north%clamped_v)
          else if (bc_n == OBC_CLAMPED) then
             call apply_clamped_meridional_north(ms%v_face_y_layer, nxt, nyt, nz, j_n, i_w, i_e - 1, &
@@ -232,6 +238,26 @@ contains
          end if
       end if
 
+      ! ---- Layers of the larger model (`[ocean.obc_data]`) ----
+      g_in = 1.0_wp
+      g_out = 0.0_wp
+      if (rad_scheme == RAD_ORLANSKI) then
+         g_in = dt/(bc%nudge_tau_in + dt)
+         if (bc%nudge_tau_out > 0.0_wp) g_out = dt/(bc%nudge_tau_out + dt)
+      end if
+      if (bc_w /= OBC_WALL .and. allocated(bc%data_u_west)) &
+         call relax_to_file_zonal(ms%u_face_x_layer, ms%h_layer, bt_work%bt_ubt_end, bc%data_u_west, bc%data_ub_west, nxt, &
+                                  nyt, nz, i_w, i_w, j_s, j_n - 1, 1.0_wp, g_in, g_out)
+      if (bc_e /= OBC_WALL .and. allocated(bc%data_u_east)) &
+         call relax_to_file_zonal(ms%u_face_x_layer, ms%h_layer, bt_work%bt_ubt_end, bc%data_u_east, bc%data_ub_east, nxt, &
+                                  nyt, nz, i_e, i_e - 1, j_s, j_n - 1, -1.0_wp, g_in, g_out)
+      if (bc_s /= OBC_WALL .and. allocated(bc%data_v_south)) &
+         call relax_to_file_meridional(ms%v_face_y_layer, ms%h_layer, bt_work%bt_vbt_end, bc%data_v_south, bc%data_vb_south, &
+                                       nxt, nyt, nz, j_s, j_s, i_w, i_e - 1, 1.0_wp, g_in, g_out)
+      if (bc_n /= OBC_WALL .and. allocated(bc%data_v_north)) &
+         call relax_to_file_meridional(ms%v_face_y_layer, ms%h_layer, bt_work%bt_vbt_end, bc%data_v_north, bc%data_vb_north, &
+                                       nxt, nyt, nz, j_n, j_n - 1, i_w, i_e - 1, -1.0_wp, g_in, g_out)
+
       ! Zero-gradient fill of the per-layer VELOCITY ghosts incl. ghost×ghost
       ! corners: the corner-adjacent C-grid Coriolis/KE/vorticity stencil reads
       ! the diagonal corner ghost, so unfilled corner garbage blows up (open-edge
@@ -241,6 +267,65 @@ contains
                                 nxt, nyt, nz, grid%nghost, nx, ny, &
                                 bc_w, bc_e, bc_s, bc_n)
    end subroutine ocean_obc_apply_baroclinic
+
+   pure subroutine relax_to_file_zonal(u_layer, h_layer, ubt_end, u_data, ub_data, nx_total, ny_total, nz, i_face, i_int, &
+                                       j0, j1, inward, g_in, g_out)
+      !! Relax the layers at a west or east edge face toward `ubt_end + u_data`, the anomaly of the larger model on
+      !! the velocity of the barotropic step: weight `g_in` where the velocity of the larger model,
+      !! `ub_data + u_data`, enters the domain and `g_out` where it leaves. The sum over the layers stays the
+      !! barotropic transport.
+      integer, intent(in) :: nx_total, ny_total, nz, i_face, i_int, j0, j1
+      real(wp), intent(inout) :: u_layer(nx_total + 1, ny_total, nz)
+      real(wp), intent(in) :: h_layer(nx_total, ny_total, nz), ubt_end(nx_total + 1, ny_total)
+      real(wp), intent(in) :: u_data(ny_total, nz), ub_data(ny_total)
+      real(wp), intent(in) :: inward
+         !! Sign of a velocity that enters: +1 west, -1 east.
+      real(wp), intent(in) :: g_in, g_out
+      integer :: j, k
+      real(wp) :: w, hs, uh, shift
+
+      do concurrent(j=j0:j1) local(k, w, hs, uh, shift)
+         hs = 0.0_wp
+         uh = 0.0_wp
+         do k = 1, nz
+            w = merge(g_in, g_out, inward*(ub_data(j) + u_data(j, k)) > 0.0_wp)
+            u_layer(i_face, j, k) = (1.0_wp - w)*u_layer(i_face, j, k) + w*(ubt_end(i_face, j) + u_data(j, k))
+            hs = hs + h_layer(i_int, j, k)
+            uh = uh + h_layer(i_int, j, k)*u_layer(i_face, j, k)
+         end do
+         shift = ubt_end(i_face, j) - uh/max(hs, H_DIV_EPS)
+         do k = 1, nz
+            u_layer(i_face, j, k) = u_layer(i_face, j, k) + shift
+         end do
+      end do
+   end subroutine relax_to_file_zonal
+
+   pure subroutine relax_to_file_meridional(v_layer, h_layer, vbt_end, v_data, vb_data, nx_total, ny_total, nz, j_face, &
+                                            j_int, i0, i1, inward, g_in, g_out)
+      !! `relax_to_file_zonal` on a south (`inward = 1`) or north (`-1`) edge.
+      integer, intent(in) :: nx_total, ny_total, nz, j_face, j_int, i0, i1
+      real(wp), intent(inout) :: v_layer(nx_total, ny_total + 1, nz)
+      real(wp), intent(in) :: h_layer(nx_total, ny_total, nz), vbt_end(nx_total, ny_total + 1)
+      real(wp), intent(in) :: v_data(nx_total, nz), vb_data(nx_total)
+      real(wp), intent(in) :: inward, g_in, g_out
+      integer :: i, k
+      real(wp) :: w, hs, vh, shift
+
+      do concurrent(i=i0:i1) local(k, w, hs, vh, shift)
+         hs = 0.0_wp
+         vh = 0.0_wp
+         do k = 1, nz
+            w = merge(g_in, g_out, inward*(vb_data(i) + v_data(i, k)) > 0.0_wp)
+            v_layer(i, j_face, k) = (1.0_wp - w)*v_layer(i, j_face, k) + w*(vbt_end(i, j_face) + v_data(i, k))
+            hs = hs + h_layer(i, j_int, k)
+            vh = vh + h_layer(i, j_int, k)*v_layer(i, j_face, k)
+         end do
+         shift = vbt_end(i, j_face) - vh/max(hs, H_DIV_EPS)
+         do k = 1, nz
+            v_layer(i, j_face, k) = v_layer(i, j_face, k) + shift
+         end do
+      end do
+   end subroutine relax_to_file_meridional
 
    pure subroutine fill_uv_layer_ghosts(u_layer, v_layer, &
                                         nx_total, ny_total, nz, nghost, &
@@ -968,7 +1053,7 @@ contains
       !! Fill h_layer and tracer c ghosts at open-ish edges.
       !! h_layer: zero-gradient (copy adjacent interior column).
       !! Tracer c per (j,k): outflow ⇒ ghost := interior (zero-gradient);
-      !! inflow ⇒ ghost c := clamped_tracer(it).  Inflow criterion
+      !! inflow ⇒ ghost c := clamped_tracer(it), or the layer of an edge file (`data_tracer_*`).  Inflow criterion
       !! uses the per-layer wall-face velocity sign (outward-normal convention):
       !! west inflow u_wall>0, east u_wall<0, south v_wall>0, north v_wall<0.
       !! No-op when no edge is open-ish.  Per-tracer loop outside the DCs.
@@ -1035,6 +1120,10 @@ contains
                   call fill_ghost_west_res( &
                      ms%tracers(it)%c, ms%h_layer, bc%tres_west, &
                      nxt, nyt, nz, i_w, j_s, j_n, grid%nghost, it, size(bc%tres_west, 3))
+               else if (allocated(bc%data_tracer_west)) then
+                  call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_west, nxt, nyt, nz, &
+                       i_w, i_w, 0, j_s, j_n, grid%nghost, 1.0_wp, it, &
+                       size(bc%data_tracer_west, 3))
                else
                   call fill_ghost_west_sign(ms%tracers(it)%c, ms%h_layer, &
                                             ms%u_face_x_layer, &
@@ -1049,6 +1138,10 @@ contains
                   call fill_ghost_east_res( &
                      ms%tracers(it)%c, ms%h_layer, bc%tres_east, &
                      nxt, nyt, nz, i_e, j_s, j_n, grid%nghost, it, size(bc%tres_east, 3))
+               else if (allocated(bc%data_tracer_east)) then
+                  call fill_ghost_file_zonal(ms%tracers(it)%c, ms%u_face_x_layer, bc%data_tracer_east, nxt, nyt, nz, &
+                       i_e, i_e + 1, nxt - grid%nghost, j_s, j_n, grid%nghost, -1.0_wp, it, &
+                       size(bc%data_tracer_east, 3))
                else
                   call fill_ghost_east_sign(ms%tracers(it)%c, ms%h_layer, &
                                             ms%u_face_x_layer, &
@@ -1063,6 +1156,10 @@ contains
                   call fill_ghost_south_res( &
                      ms%tracers(it)%c, ms%h_layer, bc%tres_south, &
                      nxt, nyt, nz, j_s, i_w, i_e, grid%nghost, it, size(bc%tres_south, 3))
+               else if (allocated(bc%data_tracer_south)) then
+                  call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_south, nxt, nyt, nz, &
+                       j_s, j_s, 0, i_w, i_e, grid%nghost, 1.0_wp, it, &
+                       size(bc%data_tracer_south, 3))
                else
                   call fill_ghost_south_sign(ms%tracers(it)%c, ms%h_layer, &
                                              ms%v_face_y_layer, &
@@ -1077,6 +1174,10 @@ contains
                   call fill_ghost_north_res( &
                      ms%tracers(it)%c, ms%h_layer, bc%tres_north, &
                      nxt, nyt, nz, j_n, i_w, i_e, grid%nghost, it, size(bc%tres_north, 3))
+               else if (allocated(bc%data_tracer_north)) then
+                  call fill_ghost_file_meridional(ms%tracers(it)%c, ms%v_face_y_layer, bc%data_tracer_north, nxt, nyt, nz, &
+                       j_n, j_n + 1, nyt - grid%nghost, i_w, i_e, grid%nghost, -1.0_wp, it, &
+                       size(bc%data_tracer_north, 3))
                else
                   call fill_ghost_north_sign(ms%tracers(it)%c, ms%h_layer, &
                                              ms%v_face_y_layer, &
@@ -1585,6 +1686,50 @@ contains
    end subroutine fill_ghost_north_sign
 
    ! Open-edge tracer reservoir update
+
+   pure real(wp) function tau_unless(tau, off) result(res)
+      !! `tau`, or 0 (no nudging toward the constants) when `off`.
+      real(wp), intent(in) :: tau
+      logical, intent(in) :: off
+      res = merge(0.0_wp, tau, off)
+   end function tau_unless
+
+   pure subroutine fill_ghost_file_zonal(c, u_layer, data_tr, nx_total, ny_total, nz, i_int, i_face, i_off, j0, j1, nghost, &
+                                         inward, it, nt)
+      !! West or east ghosts `i_off + 1 : i_off + nghost` of tracer `it`: the larger model's value of the layer where
+      !! the edge velocity enters (`inward*u > 0`), the cell inside elsewhere.
+      integer, intent(in) :: nx_total, ny_total, nz, i_int, i_face, i_off, j0, j1, nghost, it, nt
+      real(wp), intent(inout) :: c(nx_total, ny_total, nz)
+      real(wp), intent(in) :: u_layer(nx_total + 1, ny_total, nz), data_tr(ny_total, nz, nt)
+      real(wp), intent(in) :: inward
+      integer :: j, k, g
+
+      do concurrent(k=1:nz, j=j0:j1, g=1:nghost)
+         if (inward*u_layer(i_face, j, k) > 0.0_wp) then
+            c(i_off + g, j, k) = data_tr(j, k, it)
+         else
+            c(i_off + g, j, k) = c(i_int, j, k)
+         end if
+      end do
+   end subroutine fill_ghost_file_zonal
+
+   pure subroutine fill_ghost_file_meridional(c, v_layer, data_tr, nx_total, ny_total, nz, j_int, j_face, j_off, i0, i1, &
+                                              nghost, inward, it, nt)
+      !! `fill_ghost_file_zonal` for south and north ghosts.
+      integer, intent(in) :: nx_total, ny_total, nz, j_int, j_face, j_off, i0, i1, nghost, it, nt
+      real(wp), intent(inout) :: c(nx_total, ny_total, nz)
+      real(wp), intent(in) :: v_layer(nx_total, ny_total + 1, nz), data_tr(nx_total, nz, nt)
+      real(wp), intent(in) :: inward
+      integer :: i, k, g
+
+      do concurrent(k=1:nz, i=i0:i1, g=1:nghost)
+         if (inward*v_layer(i, j_face, k) > 0.0_wp) then
+            c(i, j_off + g, k) = data_tr(i, k, it)
+         else
+            c(i, j_off + g, k) = c(i, j_int, k)
+         end if
+      end do
+   end subroutine fill_ghost_file_meridional
 
    subroutine ocean_obc_update_reservoirs(grid, bc, ms, dt)
       !! Evolve per-edge reservoir concentrations `tres` one timestep. Called after
