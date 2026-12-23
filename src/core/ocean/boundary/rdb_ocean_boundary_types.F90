@@ -78,6 +78,14 @@ module rdb_ocean_boundary_types
       !! a materially different model with no message); `validate_config` rejects it before
       !! `configure_ocean_bc` consumes the parse result.
 
+   ! ---- Sea ice at an edge (`[ocean.ice_obc]`) ----
+   integer, parameter, public :: ICE_EDGE_CLOSED = 0
+      !! Land for the ice (every edge without a mode).
+   integer, parameter, public :: ICE_EDGE_ZERO_GRADIENT = 1
+      !! Open; the ice beyond the edge is a copy of the edge cell.
+   integer, parameter, public :: ICE_EDGE_PRESCRIBED = 2
+      !! Open; the ice beyond the edge is a constant column.
+
    ! Multi-constituent tidal forcing: one TPXO/FES table feeds every edge.
    integer, parameter, public :: OBC_MAX_TIDAL_CONSTITUENTS = 8
 
@@ -116,6 +124,12 @@ module rdb_ocean_boundary_types
          !! mass `h_layer` left untouched) in the edge band.  Default .false. is bit-identical.  `h_layer`
          !! relaxation is a separate, map-driven capability gated by `[ocean.sponge] relax_h`, restricted to
          !! `VCOORD_LAGRANGIAN` (see `rdb_ocean_sponge.F90`).
+
+      ! Sea ice (`rdb_ice_obc`; host-read only).
+      integer :: ice_mode = ICE_EDGE_CLOSED
+         !! `ICE_EDGE_*`. Set by `configure_ocean_bc`; acts on the rank that owns the edge (`has_*`).
+      logical :: ice_inflow = .false.
+         !! `ICE_EDGE_PRESCRIBED` with ice to bring in (concentration above 0).
    end type ocean_bc_face_tag_t
 
    ! ---- Composed slot on ocean_state_t ----
@@ -236,6 +250,13 @@ module rdb_ocean_boundary_types
       logical  :: use_full_flather = .false.
          !! .false. = legacy (default, bit-identical); .true. = full Flather
          !! (Flather 1976 half-characteristic form with exterior velocity).
+      logical  :: inverse_barometer = .false.
+         !! `[ocean.psurf] obc_inverse_barometer`: the exterior sea level of the open edges stands at the inverse
+         !! barometer of the load at the edge, so the barotropic radiation acts on `eta - (eta_ib - ib_ref)`.
+      real(wp) :: ib_p_ref = 0.0_wp
+         !! The surface pressure [Pa] under which the exterior sea level is the target of the edge.
+      real(wp) :: ib_ref = 0.0_wp
+         !! Its `-p/(rho0 g_bt)` [m]; written by `p_surf_open_edges`.
       real(wp) :: ext_u_west = 0.0_wp  !! Exterior barotropic u, west  (m/s).
       real(wp) :: ext_u_east = 0.0_wp  !! Exterior barotropic u, east  (m/s).
       real(wp) :: ext_v_south = 0.0_wp  !! Exterior barotropic v, south (m/s).
@@ -288,6 +309,14 @@ contains
       this%east%bc_type = OBC_WALL
       this%south%bc_type = OBC_WALL
       this%north%bc_type = OBC_WALL
+      this%west%ice_mode = ICE_EDGE_CLOSED
+      this%east%ice_mode = ICE_EDGE_CLOSED
+      this%south%ice_mode = ICE_EDGE_CLOSED
+      this%north%ice_mode = ICE_EDGE_CLOSED
+      this%west%ice_inflow = .false.
+      this%east%ice_inflow = .false.
+      this%south%ice_inflow = .false.
+      this%north%ice_inflow = .false.
       ! Pre-allocate per-edge clamped_tracer arrays (zero) so callers can set
       ! Dirichlet values without allocating; only consulted on OBC_CLAMPED.
       if (this%n_tracers > 0) then

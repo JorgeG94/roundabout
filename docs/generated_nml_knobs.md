@@ -425,6 +425,8 @@ Atmospheric surface-pressure loading / inverse barometer (PR-17).
 | `enable` | `false` |  | Master switch (split-solver only; requires [ocean.forcing] enable_components=true) |
 | `in_eos` | `false` |  | Also feed the surface load to the equation of state as the top-of-column pressure p_top (requires enable=true; refused with the unported pressure builders) |
 | `ice_load` | `false` |  | Sea-ice + snow mass loading: p_surf = p_surf_const + g*(rho_i*vice + rho_s*vsno) (CICE-port ice only; REQUIRED by freshwater='mass' with sea ice, refused without it; requires enable=true) |
+| `obc_inverse_barometer` | `false` |  | Open edges: the exterior sea level of an 'open' or 'tidal' edge stands at the inverse barometer of the load at the edge (required by ice_load with an open edge and moving ice; requires enable=true and a load; refused with tides, wetdry, 'chapman' and 'nested' edges) |
+| `obc_p_ref` | `101325.0` | Pa | Sea-level pressure at which an open edge under obc_inverse_barometer with atm_load stands at its prescribed level (the mean over the ocean) |
 | `atm_load` | `false` |  | Add the bulk forcing's sea-level pressure (p_surf_atm = psl) to p_surf: the atmosphere's inverse barometer, seam ghosts exchanged every step (requires enable=true and [ocean.bulk_flux] enable). Off: p_surf stays the p_surf_const seed |
 | `ice_load_balance_ic` | `true` |  | Cold start with ice_load: lower the initial sea surface under the ice by (rho_i*vice+rho_s*vsno)/rho_0 so the start is in balance with the load (never on a warm restart) |
 | `p_surf_const` | `0.0` |  | Uniform atmospheric surface pressure (Pa) seeded into p_surf_atm (uniform => provably inert) |
@@ -808,6 +810,43 @@ Landfast ice: ice stopped on chosen cells inside the C-grid EVP (scheme='cice' o
 | `indicator_days` | `9` | days | Days that must count out of indicator_window; must be in [1, indicator_window] |
 | `indicator_window` | `11` | days | Length of the indicator window; must be in [1, 24] |
 | `polynya_aice_max` | `0.7` |  | Daily mean concentration below which the day's ice production counts as polynya production; must be in (0, 1] |
+
+### [ocean.ice_obc]
+
+Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' only).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `west` | `"unset"` |  | Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it, file = it is read from west_file |
+| `west_conc` | `0.0` |  | west='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `west_h_ice` | `1.0` | m | west='prescribed': its thickness; must be > 0 |
+| `west_h_snow` | `0.0` | m | west='prescribed': the snow on it; must be >= 0 |
+| `west_t_ice` | `-10.0` | degC | west='prescribed': its surface temperature (linear to the freezing point below) |
+| `west_file` | `""` |  | west='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `east` | `"unset"` |  | Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it, file = it is read from east_file |
+| `east_conc` | `0.0` |  | east='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `east_h_ice` | `1.0` | m | east='prescribed': its thickness; must be > 0 |
+| `east_h_snow` | `0.0` | m | east='prescribed': the snow on it; must be >= 0 |
+| `east_t_ice` | `-10.0` | degC | east='prescribed': its surface temperature (linear to the freezing point below) |
+| `east_file` | `""` |  | east='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `south` | `"unset"` |  | Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it, file = it is read from south_file |
+| `south_conc` | `0.0` |  | south='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `south_h_ice` | `1.0` | m | south='prescribed': its thickness; must be > 0 |
+| `south_h_snow` | `0.0` | m | south='prescribed': the snow on it; must be >= 0 |
+| `south_t_ice` | `-10.0` | degC | south='prescribed': its surface temperature (linear to the freezing point below) |
+| `south_file` | `""` |  | south='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `north` | `"unset"` |  | Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it, file = it is read from north_file |
+| `north_conc` | `0.0` |  | north='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `north_h_ice` | `1.0` | m | north='prescribed': its thickness; must be > 0 |
+| `north_h_snow` | `0.0` | m | north='prescribed': the snow on it; must be >= 0 |
+| `north_t_ice` | `-10.0` | degC | north='prescribed': its surface temperature (linear to the freezing point below) |
+| `north_file` | `""` |  | north='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90) |
+| `var_conc` | `"aice"` |  | Variable of the edge files: ice concentration, 0 to 1 |
+| `var_vice` | `"hi"` |  | Variable of the edge files: ice volume per cell area, in m |
+| `var_vsno` | `"hs"` |  | Variable of the edge files: snow volume per cell area, in m; empty = not in the files, <edge>_h_snow on the ice |
+| `var_tsfc` | `"Tsfc"` |  | Variable of the edge files: surface temperature, in degC; empty = not in the files, <edge>_t_ice |
+| `time_mode` | `"linear"` |  | Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0 |
+| `cycle_period` | `0.0` | s | Period of time_mode='cyclic'; must be > 0 then |
 
 ### [ocean.ice_ic]
 

@@ -2326,6 +2326,22 @@ class OceanPsurf(Group):
         default=False,
     )
 
+    obc_inverse_barometer = Bool(
+        'obc_inverse_barometer',
+        doc="Open edges: the exterior sea level of an 'open' or 'tidal' edge stands at the inverse barometer of the load at the edge (required by ice_load with an open edge and moving ice; requires enable=true and a load; refused with tides, wetdry, 'chapman' and 'nested' edges)",
+        units='',
+        required=False,
+        default=False,
+    )
+
+    obc_p_ref = Real(
+        'obc_p_ref',
+        doc='Sea-level pressure at which an open edge under obc_inverse_barometer with atm_load stands at its prescribed level (the mean over the ocean)',
+        units='Pa',
+        required=False,
+        default=101325.0,
+    )
+
     atm_load = Bool(
         'atm_load',
         doc="Add the bulk forcing's sea-level pressure (p_surf_atm = psl) to p_surf: the atmosphere's inverse barometer, seam ghosts exchanged every step (requires enable=true and [ocean.bulk_flux] enable). Off: p_surf stays the p_surf_const seed",
@@ -4740,6 +4756,266 @@ class OceanIceFast(Group):
         units='',
         required=False,
         default=0.7,
+    )
+
+
+class OceanIceObc(Group):
+    """`[ocean.ice_obc]` -- Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' only)."""
+
+    _group = 'ocean_ice_obc'
+    _table = 'ocean.ice_obc'
+
+    west = Enum(
+        'west',
+        doc='Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it, file = it is read from west_file',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
+    )
+
+    west_conc = Real(
+        'west_conc',
+        doc="west='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    west_h_ice = Real(
+        'west_h_ice',
+        doc="west='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    west_h_snow = Real(
+        'west_h_snow',
+        doc="west='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    west_t_ice = Real(
+        'west_t_ice',
+        doc="west='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    west_file = Str(
+        'west_file',
+        doc="west='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    east = Enum(
+        'east',
+        doc='Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it, file = it is read from east_file',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
+    )
+
+    east_conc = Real(
+        'east_conc',
+        doc="east='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    east_h_ice = Real(
+        'east_h_ice',
+        doc="east='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    east_h_snow = Real(
+        'east_h_snow',
+        doc="east='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    east_t_ice = Real(
+        'east_t_ice',
+        doc="east='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    east_file = Str(
+        'east_file',
+        doc="east='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    south = Enum(
+        'south',
+        doc='Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it, file = it is read from south_file',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
+    )
+
+    south_conc = Real(
+        'south_conc',
+        doc="south='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    south_h_ice = Real(
+        'south_h_ice',
+        doc="south='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    south_h_snow = Real(
+        'south_h_snow',
+        doc="south='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    south_t_ice = Real(
+        'south_t_ice',
+        doc="south='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    south_file = Str(
+        'south_file',
+        doc="south='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    north = Enum(
+        'north',
+        doc='Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it, file = it is read from north_file',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed', 'file'),
+    )
+
+    north_conc = Real(
+        'north_conc',
+        doc="north='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    north_h_ice = Real(
+        'north_h_ice',
+        doc="north='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    north_h_snow = Real(
+        'north_h_snow',
+        doc="north='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    north_t_ice = Real(
+        'north_t_ice',
+        doc="north='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    north_file = Str(
+        'north_file',
+        doc="north='file': NetCDF file of the ice along the edge (tools/ice_edge_to_model.f90)",
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    var_conc = Str(
+        'var_conc',
+        doc='Variable of the edge files: ice concentration, 0 to 1',
+        units='',
+        required=False,
+        default='aice',
+        max_len=64,
+    )
+
+    var_vice = Str(
+        'var_vice',
+        doc='Variable of the edge files: ice volume per cell area, in m',
+        units='',
+        required=False,
+        default='hi',
+        max_len=64,
+    )
+
+    var_vsno = Str(
+        'var_vsno',
+        doc='Variable of the edge files: snow volume per cell area, in m; empty = not in the files, <edge>_h_snow on the ice',
+        units='',
+        required=False,
+        default='hs',
+        max_len=64,
+    )
+
+    var_tsfc = Str(
+        'var_tsfc',
+        doc='Variable of the edge files: surface temperature, in degC; empty = not in the files, <edge>_t_ice',
+        units='',
+        required=False,
+        default='Tsfc',
+        max_len=64,
+    )
+
+    time_mode = Enum(
+        'time_mode',
+        doc='Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
+    cycle_period = Real(
+        'cycle_period',
+        doc="Period of time_mode='cyclic'; must be > 0 then",
+        units='s',
+        required=False,
+        default=0.0,
     )
 
 
@@ -9133,6 +9409,7 @@ GENERATED_GROUPS = {
     'ocean_ice_atm': OceanIceAtm,
     'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_fast': OceanIceFast,
+    'ocean_ice_obc': OceanIceObc,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -9164,5 +9441,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 70
-N_KNOBS = 1003
+N_GROUPS = 71
+N_KNOBS = 1035

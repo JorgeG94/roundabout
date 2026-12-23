@@ -41,6 +41,7 @@ module rdb_config
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
              ocean_ice_fast_config_t, &
+             ocean_ice_obc_config_t, ocean_ice_obc_edge_config_t, &
              ocean_restore_config_t, &
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
@@ -832,6 +833,46 @@ module rdb_config
          !! Daily mean concentration below which the day's ice production is polynya production;
          !! in (0, 1].
    end type ocean_ice_fast_config_t
+
+   type :: ocean_ice_obc_edge_config_t
+      !! What the sea ice does at one open edge of the ocean (`[ocean.ice_obc] <edge>*`).
+      character(len=16) :: mode = "unset"
+         !! `"unset"`: moving ice is refused while the ocean edge is open. `"closed"`: the edge is
+         !! land for the ice. `"zero_gradient"`: the ice beyond the edge is a copy of the edge cell.
+         !! `"prescribed"`: it is the constant column below. `"file"`: it is read from `file`, a column
+         !! per cell along the edge, varying in time.
+      real(wp) :: conc = 0.0_wp
+         !! `"prescribed"`: concentration beyond the edge; in [0, 1]. It enters ice-free water with the free
+         !! drift under the OCEAN's wind stress (bulk forcing, else `[physics] wind_stress_x/y`).
+      real(wp) :: h_ice = 1.0_wp
+         !! Its thickness [m]; > 0.
+      real(wp) :: h_snow = 0.0_wp
+         !! The snow on it [m]; >= 0.
+      real(wp) :: t_ice = -10.0_wp
+         !! Its surface temperature [degC]; linear to the freezing point below, as `[ocean.ice_ic]`.
+      character(len=256) :: file = ""
+         !! `"file"`: NetCDF file of the ice along this edge, extents `(1, ny, t)` for west and east and
+         !! `(nx, 1, t)` for south and north (`tools/ice_edge_to_model.f90` writes it).
+   end type ocean_ice_obc_edge_config_t
+
+   type :: ocean_ice_obc_config_t
+      !! `[ocean.ice_obc]`: moving sea ice at the open edges of the ocean (`rdb_ice_obc`).
+      !! `scheme="cice"` only.
+      type(ocean_ice_obc_edge_config_t) :: west, east, south, north
+      character(len=64) :: var_conc = "aice"
+         !! Variable of the edge files: concentration, 0 to 1. The default names are those of CICE output.
+      character(len=64) :: var_vice = "hi"
+         !! Ice volume per cell area [m] (not the thickness of the floes).
+      character(len=64) :: var_vsno = "hs"
+         !! Snow volume per cell area [m]; `""`: not in the file, the snow is `<edge>_h_snow` deep on the ice.
+      character(len=64) :: var_tsfc = "Tsfc"
+         !! Surface temperature [degC]; `""`: not in the file, it is `<edge>_t_ice`.
+      character(len=16) :: time_mode = "linear"
+         !! `"linear"`, `"cyclic"` or `"static"`. With `[time] start_date` and a reference date in the units
+         !! of the axis the records are read at their dates, else the axis counts from model time 0.
+      real(wp) :: cycle_period = 0.0_wp
+         !! Period of `"cyclic"` [s]; > 0 then.
+   end type ocean_ice_obc_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -2843,6 +2884,19 @@ module rdb_config
          !! freshwater = "mass"` and `scheme = "cice"`, and refused without mass (no water would
          !! leave under `"none"`/`"virtual"`). Requires `enable = .true.` and `[ocean.ice] scheme`
          !! = `"cice"`. The atmosphere joins only via `atm_load`. Default `.false.`.
+      logical :: obc_inverse_barometer = .false.
+         !! Open edges under a surface load: the exterior sea level an `open` or `tidal` edge radiates
+         !! against is `eta_target + eta_ib`, `eta_ib = -(p_surf - p_ref)/(rho0 g)` in
+         !! the edge cell (Flather 1976 on `eta - eta_ib`; `p_ref`: see `obc_p_ref`). Without it the
+         !! edge pulls the sea level under the load back to `eta_target`: 0.9 m of water pours in
+         !! under each metre of ice.
+         !! Required by `ice_load` with an open edge under `[ocean.ice] scheme = "cice"`. Refused with
+         !! `[ocean.wetdry]`, `[ocean.tides]` (the prescribed tide holds the whole tide) and
+         !! 'chapman' or 'nested' edges (built for the per-cell radiation only). Requires `enable` and a load.
+      real(wp) :: obc_p_ref = 101325.0_wp
+         !! With `atm_load`: the sea-level pressure (Pa) at which the exterior sea level of an open edge
+         !! is `eta_target`; use the mean pressure over the ocean. The edge sees `p_surf - obc_p_ref`.
+         !! Without `atm_load` the reference is `p_surf_const`.
       logical :: atm_load = .false.
          !! Add the bulk forcing's sea-level pressure (`p_surf_atm = psl`, Pa) to `p_surf`:
          !! `p_surf = p_surf_atm [+ ice weight]`, i.e. the atmosphere's inverse barometer (~1 cm per
@@ -3869,6 +3923,8 @@ module rdb_config
          !! CICE-port ice dynamics/transport knobs (`[ocean.ice_dyn]`).
       type(ocean_ice_fast_config_t)   :: ice_fast
          !! Landfast ice (`[ocean.ice_fast]`).  Default off => byte-identical.
+      type(ocean_ice_obc_config_t)    :: ice_obc
+         !! Sea ice at open edges (`[ocean.ice_obc]`).  Default unset => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4891,6 +4947,12 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_ice_fast
+
+      module subroutine register_ocean_ice_obc(cfg, schema)
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_ice_obc
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

@@ -29,6 +29,16 @@ contains
          bc%south%bc_type = ocean_bc_type_from_string(bc_cfg%south)
          bc%north%bc_type = ocean_bc_type_from_string(bc_cfg%north)
 
+         ! ---- Sea ice at the edge ----
+         bc%west%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%west%mode)
+         bc%east%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%east%mode)
+         bc%south%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%south%mode)
+         bc%north%ice_mode = ice_edge_mode_from_name(cfg%ocean%ice_obc%north%mode)
+         bc%west%ice_inflow = brings_ice(cfg%ocean%ice_obc%west)
+         bc%east%ice_inflow = brings_ice(cfg%ocean%ice_obc%east)
+         bc%south%ice_inflow = brings_ice(cfg%ocean%ice_obc%south)
+         bc%north%ice_inflow = brings_ice(cfg%ocean%ice_obc%north)
+
          ! ---- Clamped Dirichlet values ----
          bc%west%clamped_eta = bc_cfg%west_clamped_eta
          bc%east%clamped_eta = bc_cfg%east_clamped_eta
@@ -308,6 +318,9 @@ contains
          case default   ! "legacy" or anything else
             bc%use_full_flather = .false.
          end select
+         bc%inverse_barometer = cfg%ocean%psurf%enable .and. cfg%ocean%psurf%obc_inverse_barometer
+         ! what `p_surf` holds besides the anomaly the edge must see: the atmosphere's mean, or the uniform seed
+         bc%ib_p_ref = merge(cfg%ocean%psurf%obc_p_ref, cfg%ocean%psurf%p_surf_const, cfg%ocean%psurf%atm_load)
          bc%ext_u_west = bc_cfg%west_ext_u
          bc%ext_u_east = bc_cfg%east_ext_u
          bc%ext_v_south = bc_cfg%south_ext_v
@@ -505,5 +518,13 @@ contains
       end if
       if (present(ierr)) ierr = OCEAN_STATUS_OK
    end subroutine configure_obc_edge_nodal
+
+   pure function brings_ice(e) result(yes)
+      !! Ice from beyond this edge may enter ice-free water (`ice_inflow`): the edge prescribes some.
+      type(ocean_ice_obc_edge_config_t), intent(in) :: e
+      logical :: yes
+
+      yes = trim(adjustl(e%mode)) == "file" .or. (trim(adjustl(e%mode)) == "prescribed" .and. e%conc > 0.0_wp)
+   end function brings_ice
 
 end submodule rdb_ocean_setup_bc

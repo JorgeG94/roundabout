@@ -11,8 +11,9 @@ module rdb_ocean_p_surf
    !! isostatic cancellation. `eta_forcing` (`eta_eq` + `eta_sal` + `eta_ib`, metres) is refreshed
    !! ONCE per outer step and held static across the inner loop.
    !!
-   !! `p_surf` (assembled total, Pa, >= 0) is read-only here: the configure seed without
-   !! `ice_load`/`atm_load`, else a full overwrite each outer step (Adcroft et al. 2019).
+   !! `p_surf` (assembled total, Pa, >= 0) is the configure seed without
+   !! `ice_load`/`atm_load`, else a full overwrite each outer step (Adcroft et al. 2019). Only
+   !! `p_surf_open_edges` writes it here: land and the ghosts beyond open edges.
    !!
    !! Partition: the seam owns the response to a load NOT in the layer PGF. With
    !! `[ocean.pgf] p_top_in_bc` the load is in the PGF too, so `eta_pf_seam = eta_ib` is handed
@@ -20,13 +21,14 @@ module rdb_ocean_p_surf
    !! datum (ice draft in `bt_H_ref`) must NOT also enter `sf%p_surf`.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_OPEN, OBC_TIDAL, OBC_CLAMPED
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    implicit none
    private
 
    public :: ocean_p_surf_t
-   public :: p_surf_configure, p_surf_update_seam, p_surf_balance_ic_impl
+   public :: p_surf_configure, p_surf_update_seam, p_surf_open_edges, p_surf_balance_ic_impl
 
    type :: ocean_p_surf_t
       logical :: is_init = .false.
@@ -135,6 +137,55 @@ contains
          end if
       end do
    end subroutine p_surf_update_seam_impl
+
+   subroutine p_surf_open_edges(grid, bc, wet, rho0, g_bt, p_surf)
+      !! `[ocean.psurf] obc_inverse_barometer`: make the assembled `p_surf` of the outer step what the open edges
+      !! read, before the seam and `p_top` take it, and set `bc%ib_ref`. Land stands at `bc%ib_p_ref` (its sea
+      !! level carries no load either), and
+      !! the ghosts beyond an open edge copy the edge cell, x bands before y bands, as the barotropic step fills
+      !! those of its sea level. The seam ghosts must be valid.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(inout) :: bc
+      real(wp), intent(in) :: rho0, g_bt
+         !! Those of `p_surf_update_seam`.
+      real(wp), intent(in) :: wet(grid%nx_total, grid%ny_total)
+      real(wp), intent(inout) :: p_surf(grid%nx_total, grid%ny_total)
+      integer :: ng(4)
+
+      bc%ib_ref = -bc%ib_p_ref/(rho0*g_bt)
+      ng = 0
+      if (bc%has_west .and. any(bc%west%bc_type == [OBC_OPEN, OBC_TIDAL, OBC_CLAMPED])) ng(1) = grid%nghost
+      if (bc%has_east .and. any(bc%east%bc_type == [OBC_OPEN, OBC_TIDAL, OBC_CLAMPED])) ng(2) = grid%nghost
+      if (bc%has_south .and. any(bc%south%bc_type == [OBC_OPEN, OBC_TIDAL, OBC_CLAMPED])) ng(3) = grid%nghost
+      if (bc%has_north .and. any(bc%north%bc_type == [OBC_OPEN, OBC_TIDAL, OBC_CLAMPED])) ng(4) = grid%nghost
+      call p_surf_open_edges_impl(grid%nx_total, grid%ny_total, ng(1), ng(2), ng(3), ng(4), bc%ib_p_ref, wet, p_surf)
+   end subroutine p_surf_open_edges
+
+   pure subroutine p_surf_open_edges_impl(nx, ny, ng_w, ng_e, ng_s, ng_n, land, wet, fld)
+      !! Flat body of `p_surf_open_edges`; `ng_*` is the width of a ghost band, 0 where the edge is not open.
+      integer, intent(in) :: nx, ny, ng_w, ng_e, ng_s, ng_n
+      real(wp), intent(in) :: land
+         !! Value on land.
+      real(wp), intent(in) :: wet(nx, ny)
+      real(wp), intent(inout) :: fld(nx, ny)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         if (wet(i, j) < 0.5_wp) fld(i, j) = land
+      end do
+      do concurrent(j=1:ny, i=1:ng_w)
+         fld(i, j) = fld(ng_w + 1, j)
+      end do
+      do concurrent(j=1:ny, i=nx - ng_e + 1:nx)
+         fld(i, j) = fld(nx - ng_e, j)
+      end do
+      do concurrent(j=1:ng_s, i=1:nx)
+         fld(i, j) = fld(i, ng_s + 1)
+      end do
+      do concurrent(j=ny - ng_n + 1:ny, i=1:nx)
+         fld(i, j) = fld(i, ny - ng_n)
+      end do
+   end subroutine p_surf_open_edges_impl
 
    pure subroutine p_surf_balance_ic_impl(nx, ny, nz, i_rho0_g, p_load, wet, h_layer)
       !! Cold-start balance of a resting ocean with the weight on its surface

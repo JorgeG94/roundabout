@@ -11,7 +11,7 @@ module rdb_ocean_setup
    use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
    use rdb_constants, only: H_VANISHED, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR
    use rdb_constants, only: FRHAT_ARITHMETIC, FRHAT_HYBRID, parse_frhat_scheme
-   use rdb_config, only: config_t, bt_dtbt_is_set, ocean_bt_forcing_visc_rem_on, &
+   use rdb_config, only: config_t, ocean_ice_obc_edge_config_t, bt_dtbt_is_set, ocean_bt_forcing_visc_rem_on, &
                          ocean_bt_renorm_visc_rem_on, ocean_bt_rem_from_visc_rem_on, &
                          ocean_bt_visc_rem_producer_on
    use rdb_grid, only: hgrid_t
@@ -95,6 +95,7 @@ module rdb_ocean_setup
    use rdb_ocean_fold, only: fold_north_corner
    use rdb_ocean_tides, only: tides_configure_astronomy, tides_build_struct
    use rdb_ocean_p_surf, only: p_surf_configure
+   use rdb_ice_obc, only: ice_edge_mode_from_name
    use rdb_ocean_tide_astro, only: tide_name_index, days_since_1900, &
                                    parse_date_string, TIDES_CATALOG_SIZE, &
                                    equilibrium_arguments, nodal_fu, TIDE_NAME

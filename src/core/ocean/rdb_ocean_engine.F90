@@ -61,7 +61,7 @@ module rdb_ocean_engine
                                      parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
-   use rdb_ocean_p_surf, only: p_surf_balance_ic_impl
+   use rdb_ocean_p_surf, only: p_surf_balance_ic_impl, p_surf_open_edges
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_ocean_setup, only: configure_ocean_metrics, configure_ocean_land_mask, &
@@ -102,6 +102,7 @@ module rdb_ocean_engine
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
    use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
@@ -1043,7 +1044,15 @@ contains
       ! Landfast ice: the iceberg field or the observed map (before enter_data); no-op unless `[ocean.ice_fast] enable`.
       call ice_fast_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%icec%fast, ierr=ierr)
       if (setup_failed(ierr)) return
+      ! Sea ice beyond the open edges (before enter_data); no-op without an edge of mode "file" in `[ocean.ice_obc]`.
+      call ice_obc_input_configure(cfg, engine%state%data_input, engine%grid, engine%state%icec%obc, ierr=ierr)
+      if (setup_failed(ierr)) return
 #else
+      if (engine%state%icec%obc%any_file) then
+         call fail("engine_setup: [ocean.ice_obc] an edge reads a file but this build has no NetCDF support "// &
+                   "(RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
+         return
+      end if
       if (cfg%ocean%ice_fast%enable) then
          call fail("engine_setup: [ocean.ice_fast] enable = true reads a file but this build has no NetCDF "// &
                    "support (RDB_ENABLE_NETCDF=OFF)", ierr, OCEAN_STATUS_ERR_SETUP)
@@ -2131,6 +2140,11 @@ contains
 
 #ifndef RDB_NO_NETCDF
       call ocean_data_input_update_all(engine%state%data_input, t)
+      ! Sea ice beyond the open edges at this time, before anything reads the ice; no-op without an edge file.
+      if (engine%state%icec%obc%any_file) then
+         call ice_obc_input_apply(engine%state%icec%obc, engine%state%data_input, engine%grid, engine%state%bc, &
+                                  engine%state%ice_cgrid%hm, engine%state%ice, t)
+      end if
       call ocean_data_forcing_apply(engine%state%data_forcing, engine%state%data_input, &
                                     engine%grid, engine%state%surface_stress, &
                                     engine%state%surface_flux, engine%state%bc, t, &
@@ -2232,6 +2246,11 @@ contains
                                                engine%state%bc)
       end if
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
+      ! `[ocean.psurf] obc_inverse_barometer`: land and the ghosts beyond the open edges, on the assembled field.
+      if (engine%state%bc%inverse_barometer) then
+         call p_surf_open_edges(engine%grid, engine%state%bc, engine%state%metrics%wet_T, engine%state%p_surf%rho0, &
+                                engine%state%dyn%bt_work%g_bt, engine%state%surface_flux%p_surf)
+      end if
 
       ! Does THIS step deliver the thermo-cadence fresh-water mass?  Latched BEFORE the dynamics
       ! advance the cadence counter (the delivery is gated on the pre-increment counter in

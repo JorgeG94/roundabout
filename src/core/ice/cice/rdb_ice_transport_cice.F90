@@ -139,7 +139,7 @@ module rdb_ice_transport_cice
       integer :: worst_q = 0
          !! Index of that quantity.
       logical :: conserv_done = .false.
-         !! The conservation comparison ran (check on and the range small enough for the EFP sums).
+         !! The conservation comparison ran (check on, the range small enough for the EFP sums, no open edge).
       integer :: n_launch = 0
          !! Device launches issued by the driver (kernels, not the one-off host work).
       type(remap_ledger_t) :: ledger
@@ -568,7 +568,7 @@ contains
                                        w%a%aim, w%a%trm, w%before, ok)
          call seam_sum_efp(w%seam, w%nq, w%before)
          res%n_launch = res%n_launch + 2
-         res%conserv_done = seam_all_true(w%seam, ok)
+         res%conserv_done = seam_all_true(w%seam, ok) .and. .not. w%seam%open_edge
          if (w%chk%has_bounds) then
             call transport_bounds(w%chk, nxg, nyg, ncatg, ntrg, is + 1, ie - 1, js + 1, je - 1, puny, &
                                   w%a%tab%tracer_type(1:ntrg), w%a%tab%depend(1:ntrg), w%a%aim, w%a%trm, okb)

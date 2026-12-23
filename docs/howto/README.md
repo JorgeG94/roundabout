@@ -50,6 +50,7 @@ the kernel; the guide's job is to tell you *where the seam is and what to edit*.
 | [Get started on Frontier with AMD AFAR flang](frontier_afar.md) | OLCF Frontier (MI250X): the AFAR `amdflang` drop, its dependencies, building `auto/dc-openmp` for the GPU, running, the offload runtime's diagnostics, and the AFAR bugs to steer clear of |
 | [Prepare a runoff file](prepare_runoff_file.md) | `tools/om_runoff_to_model.f90`: remap a lon-lat runoff product onto the model grid for `[ocean.dataovr] lrunoff / frunoff` |
 | [Prepare the landfast ice files](prepare_landfast_files.md) | `tools/ice_bergs_to_model.py`, `tools/ice_fastmap_to_model.f90`: grounded icebergs and observed landfast maps on the model grid for `[ocean.ice_fast]` |
+| [Prepare the sea ice files of open edges](prepare_ice_edge_files.md) | `tools/ice_edge_to_model.f90`: concentration, volumes and surface temperature of a larger model along an edge, for `[ocean.ice_obc] <edge>_file` |
 | [Run the WOMBAT-lite biogeochemistry](run_wombatlite.md) | `[ocean.wombatlite]`: the host physics it needs, the stage order, the initial condition, the `co2_file` and `dust_file` formats, diagnostics, restarts and several ranks |
 
 ## Two-minute orientation

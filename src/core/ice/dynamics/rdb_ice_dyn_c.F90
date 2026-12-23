@@ -17,7 +17,8 @@ module rdb_ice_dyn_c
    !! is implicit, so momentum is not exactly conserved within a step. `tilt_ssh = "bt_mean"` (default)
    !! adds `bt_tilt_shift` (Hallberg 1997).
    !!
-   !! Open ocean boundaries are land for the ice. `strocnT_x/y` and the drag faces are restart state.
+   !! An open ocean edge is land for the ice unless `[ocean.ice_obc]` opens it (`rdb_ice_obc`).
+   !! `strocnT_x/y` and the drag faces are restart state.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
@@ -36,6 +37,8 @@ module rdb_ice_dyn_c
                                  ice_evp_c_face_fraction
    use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
+   use rdb_ice_obc, only: ice_obc_any, ice_obc_halo_faces, ice_obc_edge_faces, ice_obc_inflow_faces, &
+                          ice_obc_ghost_faces, ice_obc_edge_copy
    use rdb_ice_fast, only: ice_fast_t, ice_fast_hold, ice_fast_subcycle, ice_fast_ground
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
@@ -60,11 +63,12 @@ module rdb_ice_dyn_c
 
 contains
 
-   subroutine ice_dyn_c_face_fraction(grid, cm, ice)
+   subroutine ice_dyn_c_face_fraction(grid, bc, cm, ice)
       !! Rebuild the face concentrations `dync%w%aiE/aiN` from the CURRENT aggregate (module procedure
       !! of `rdb_ice_evp_c_prep`, the dynamics' own face rule); see `ice_evp_c_face_fraction`.  Host shim,
       !! one launch, no allocation.
       type(hgrid_t), intent(in) :: grid
+      type(ocean_bc_state_t), intent(in) :: bc
       type(ice_cgrid_metrics_t), intent(in) :: cm
       type(ocean_sea_ice_t), intent(inout) :: ice
       type(ice_evp_c_const_t) :: k
@@ -80,6 +84,7 @@ contains
       call ice_evp_c_face_fraction(ice%dync%w, k, grid%nx_total, grid%ny_total, ng + 1, ng + grid%nx_phys, &
                                    ng + 1, ng + grid%ny_phys, cm%hm, ice%aice, ice%vice, ice%vsno, cm%tarea, &
                                    cm%epm, cm%npm)
+      if (ice_obc_any(bc)) call ice_obc_edge_copy(grid, bc, ice%dync%w%aiE, ice%dync%w%aiN)
    end subroutine ice_dyn_c_face_fraction
 
    subroutine ice_dyn_c_metrics_build(grid, metrics, bc, ice, cm, ierr)
@@ -154,7 +159,7 @@ contains
       integer :: nx, ny, nz, ng, is, ie, js, je, ksub
       integer :: gi0, gj0, gnx, gny
       integer(int64) :: n_fatal_loc, n_fatal_glob
-      logical :: odd, keep_air, decomposed, skip_halo
+      logical :: odd, keep_air, decomposed, skip_halo, open_edge
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -174,6 +179,7 @@ contains
       end if
       odd = mod(k%ndte, 2) == 1
       decomposed = ocean_halo_is_decomposed()
+      open_edge = ice_obc_any(bc)
       gi0 = 0
       gj0 = 0
       gnx = grid%nx_phys
@@ -229,7 +235,7 @@ contains
          do_force = fast%force
       end if
       if (do_fast) call ice_fast_hold(fast, ice%dync%w, ice%u_ice, ice%v_ice, cm%hm, cm%tarea)
-      call ice_halo_faces(grid, bc, ice%u_ice, ice%v_ice)
+      call refresh_velocity(ice%u_ice, ice%v_ice)
       call ice_evp_c_copy_faces(nx, ny, ice%u_ice, ice%v_ice, ice%dync%w%u2, ice%dync%w%v2)
       call profiler_start("ice_evp_loop")
       do ksub = 1, k%ndte
@@ -251,7 +257,7 @@ contains
             end if
             call profiler_stop("ice_evp_kernels")
             call profiler_start("ice_evp_halo")
-            call ice_halo_faces(grid, bc, ice%dync%w%u2, ice%dync%w%v2)
+            call refresh_velocity(ice%dync%w%u2, ice%dync%w%v2)
             call profiler_stop("ice_evp_halo")
          else
             call profiler_start("ice_evp_kernels")
@@ -271,7 +277,7 @@ contains
             end if
             call profiler_stop("ice_evp_kernels")
             call profiler_start("ice_evp_halo")
-            call ice_halo_faces(grid, bc, ice%u_ice, ice%v_ice)
+            call refresh_velocity(ice%u_ice, ice%v_ice)
             call profiler_stop("ice_evp_halo")
          end if
       end do
@@ -283,6 +289,10 @@ contains
                             cm%dyE, cm%dxT, cm%dyT, cm%uarea, &
                             cm%tarear, ice%dync%uocnE, ice%dync%vocnE, ice%dync%uocnN, &
                             ice%dync%vocnN, ice%dync%ice_err)
+      if (open_edge) then
+         call ice_obc_edge_copy(grid, bc, ice%dync%w%aiE, ice%dync%w%aiN)
+         call ice_obc_edge_copy(grid, bc, ice%dync%w%strocnxE, ice%dync%w%strocnyN)
+      end if
       if (do_fast) call ice_fast_ground(fast, ice%dync%w, k, grid, bc, cm, ice%u_ice, ice%v_ice)
 
       if (ice%dync%implicit_ocean_drag) then
@@ -295,8 +305,8 @@ contains
          skip_halo = .false.
          if (present(cat)) skip_halo = cat%skip_impl_halo
          if (.not. skip_halo) then
-            call ice_halo_faces(grid, bc, ice%dync%uref_u, ice%dync%uref_v)
-            call ice_halo_faces(grid, bc, ice%dync%lam_u, ice%dync%lam_v, negate=.false.)
+            call ice_obc_halo_faces(grid, bc, cm%epm, cm%npm, ice%dync%uref_u, ice%dync%uref_v)
+            call ice_obc_halo_faces(grid, bc, cm%epm, cm%npm, ice%dync%lam_u, ice%dync%lam_v, negate=.false.)
          end if
       end if
       call dync_post_impl(nx, ny, is, ie, js, je, ice%dync%p%c%puny, ice%dync%w%strocnxE, &
@@ -319,6 +329,7 @@ contains
          call ocean_periodic_wrap_centre_2d(ice%dync%wN, nx, ny, grid%nx_phys, grid%ny_phys, ng, &
                                             bc%periodic_x, bc%periodic_y)
       end if
+      if (open_edge) call ice_obc_edge_copy(grid, bc, ice%dync%wE, ice%dync%wN)
       call dync_strocnt_impl(nx, ny, is, ie, js, je, ice%dync%wE, ice%dync%wN, cm%earea, &
                              cm%narea, cm%tarear, ice%dync%strocnT_x, ice%dync%strocnT_y)
 
@@ -345,6 +356,22 @@ contains
             call ice_err_enforce(summ, grid%nx_phys, ICE_ERR_FATAL_MASK)
          end if
       end if
+
+   contains
+
+      subroutine refresh_velocity(u, v)
+         !! The seam refresh of a velocity iterate, with the open edges (`rdb_ice_obc`) when there are any.
+         real(wp), intent(inout) :: u(nx + 1, ny), v(nx, ny + 1)
+
+         if (open_edge) then
+            call ice_obc_edge_faces(grid, bc, cm%epm, cm%npm, u, v)
+            call ice_obc_inflow_faces(grid, bc, k%rhow*k%cw, cm%epm, cm%npm, ice%dync%w%imask, ice%tau_a_x, &
+                                      ice%tau_a_y, ice%dync%uocnE, ice%dync%vocnN, u, v)
+         end if
+         call ice_halo_faces(grid, bc, u, v)
+         if (open_edge) call ice_obc_ghost_faces(grid, bc, u, v)
+      end subroutine refresh_velocity
+
    end subroutine ice_dyn_c_step
 
    ! ------------------------------------------------------------------

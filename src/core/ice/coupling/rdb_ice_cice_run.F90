@@ -40,6 +40,7 @@ module rdb_ice_cice_run
    use rdb_ice_params, only: ICE_ADVECT_REMAP
    use rdb_ice_ledger_terms, only: ice_term_ledger_t
    use rdb_ice_fast, only: ice_fast_t
+   use rdb_ice_obc, only: ice_obc_t
    use rdb_ice_fast_ind, only: ice_fast_ind_t
    implicit none
    private
@@ -72,6 +73,8 @@ module rdb_ice_cice_run
          !! The named-term conservation ledger (`[ocean.ice] ledger`; inert otherwise).
       type(ice_fast_t) :: fast
          !! Landfast ice (`[ocean.ice_fast]`; nothing allocated otherwise).
+      type(ice_obc_t) :: obc
+         !! Ice columns beyond the prescribed open edges (`[ocean.ice_obc]`; idem).
       type(ice_fast_ind_t) :: fast_ind
          !! Landfast indicator and polynya production (`[ocean.ice_fast] indicator`; idem).
       logical :: skip_thermo = .false.
@@ -95,7 +98,7 @@ contains
 
    subroutine run_init(this, grid, cfg, cice, ierr)
       !! Allocate every slot for `grid` and the structure of `cice`; host, once.  `ierr /= 0`
-      !! names the slot that refused (1 flux, 2 radiation, 3 work, 4 transport).
+      !! names the slot that refused (1 flux, 2 radiation, 3 work, 4 transport, 5 open edges).
       class(ice_cice_run_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
       type(config_t), intent(in) :: cfg
@@ -131,6 +134,11 @@ contains
       call this%ledger%init(cice, cfg%ocean%ice%ledger)
       call this%fast%init(grid, cfg)
       call this%fast_ind%init(grid, cfg)
+      call this%obc%init(grid, cfg, cice, e)
+      if (e /= 0) then
+         ierr = 5
+         return
+      end if
       call this%oin%init(grid)
       call this%tws%init(nx, ny, cice%ncat, cice%nilyr, cice%nslyr, .false., e, &
                          remap=(cice%p%transport%advection == ICE_ADVECT_REMAP), &
@@ -202,6 +210,7 @@ contains
       call this%ledger%enter_data()
       call this%fast%enter_data()
       call this%fast_ind%enter_data()
+      call this%obc%enter_data()
       !$acc enter data copyin(this%cosA, this%sinA)
       !$acc enter data copyin(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc enter data copyin(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
@@ -228,6 +237,7 @@ contains
       !$acc exit data delete(this%u_tas, this%u_huss, this%u_uas, this%u_vas, this%u_psl)
       !$acc exit data delete(this%u_rlds, this%u_prra, this%u_prsn, this%u_rsds)
       !$acc exit data delete(this%cosA, this%sinA)
+      call this%obc%exit_data()
       call this%fast_ind%exit_data()
       call this%fast%exit_data()
       call this%ledger%exit_data()
@@ -248,6 +258,7 @@ contains
       call this%ledger%destroy()
       call this%fast%destroy()
       call this%fast_ind%destroy()
+      call this%obc%destroy()
       call this%oin%destroy()
       call this%avg%destroy()
       call this%work%destroy()
@@ -269,7 +280,7 @@ contains
       if (.not. this%is_init) return
       nbytes = this%flux%bytes() + this%rad%bytes() + this%work%bytes() + this%avg%bytes() &
                + this%oin%bytes() + this%tws%bytes() + this%ledger%bytes() + this%fast%bytes() &
-               + this%fast_ind%bytes() &
+               + this%fast_ind%bytes() + this%obc%bytes() &
                + arr_bytes(this%cosA) + arr_bytes(this%sinA) &
                + arr_bytes(this%u_tas) + arr_bytes(this%u_huss) + arr_bytes(this%u_uas) &
                + arr_bytes(this%u_vas) + arr_bytes(this%u_psl) + arr_bytes(this%u_rlds) &

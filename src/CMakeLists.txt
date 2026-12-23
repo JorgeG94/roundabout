@@ -218,6 +218,9 @@ set(CORE_SOURCES
     # distributed fold pairing, the category-state halo); uses rdb_halo,
     # rdb_ocean_halo, rdb_ocean_fold_exchange.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/cice/rdb_ice_transport_seam_comm.F90
+    # Sea ice at open edges ([ocean.ice_obc]): ghost state and edge velocity; uses
+    # the face halo (rdb_ice_cgrid_metrics) and the seeder.
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_obc.F90
     # Landfast ice ([ocean.ice_fast]): the stop mask and its kernels; uses the
     # solver's packed mask (rdb_ice_evp_c_prep) and the centre halo.
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/dynamics/rdb_ice_fast.F90
@@ -303,6 +306,8 @@ if(RDB_ENABLE_NETCDF)
     # WOMBATlite dust iron: registration of the dust-flux file + the per-step
     # read.
     ${CMAKE_CURRENT_SOURCE_DIR}/bgc/rdb_wombatlite_dust.F90
+    # Sea ice at the open edges, read from files ([ocean.ice_obc] <edge>_file).
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_obc_input.F90
     # Landfast ice inputs (grounded icebergs).
     ${CMAKE_CURRENT_SOURCE_DIR}/core/ice/coupling/rdb_ice_fast_input.F90)
 endif()

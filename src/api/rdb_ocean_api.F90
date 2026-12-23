@@ -1884,7 +1884,7 @@ contains
          ice%tau_a_y = ss%tau_y
          !$acc update device(ice%tau_a_x, ice%tau_a_y)
          if (ice%dync%enable) then
-            call ice_dyn_c_face_fraction(h%grid, h%state%ice_cgrid, ice)
+            call ice_dyn_c_face_fraction(h%grid, h%state%bc, h%state%ice_cgrid, ice)
             call ice_ocean_stress_flux_c(h%state%metrics, ss, ice, h%grid, h%state%bc)
          else
             call ice_ocean_stress_flux(h%state%metrics, ss, ice, h%grid, h%state%bc)

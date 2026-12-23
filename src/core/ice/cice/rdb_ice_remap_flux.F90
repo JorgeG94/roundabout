@@ -66,7 +66,8 @@ module rdb_ice_remap_flux
    public :: remap_flux_bytes_per_index, remap_default_nbatch
    public :: REMAP_CFG_OK, REMAP_CFG_WORKSPACE, REMAP_CFG_TABLE, REMAP_CFG_RANGE, REMAP_CFG_MASK
    public :: REMAP_QUAD_W0, REMAP_QUAD_W1, REMAP_QUAD_FRAC
-   public :: remap_ledger_t, remap_ledger_impl, remap_ledger_cells_impl, remap_clip_reset, REMAP_TGROUP, REMAP_NCLIP
+   public :: remap_ledger_t, remap_ledger_impl, remap_ledger_cells_impl, remap_edge_cells_impl, remap_clip_reset
+   public :: REMAP_TGROUP, REMAP_NCLIP
 
    integer, parameter :: NGV = 3
       !! Counts reduced together over the ranks at one decision point.
@@ -83,8 +84,8 @@ module rdb_ice_remap_flux
       !! The window leaves no room for the three ghost cells.
    integer, parameter :: REMAP_CFG_MASK = 4
       !! The land mask holds a value other than 0 and 1.
-   integer, parameter :: REMAP_NCLIP = 6
-      !! Planes of `remap_flux_workspace_t%clip`.
+   integer, parameter :: REMAP_NCLIP = 10
+      !! Planes of `remap_flux_workspace_t%clip`: six of the guards, four of the open edges.
 
    real(wp), parameter :: REMAP_QUAD_W0 = -9.0_wp/16.0_wp
       !! Weight of the centroid in the four-point cubic rule (Stroud 1971).
@@ -138,8 +139,9 @@ module rdb_ice_remap_flux
          !! `(nx, ny, REMAP_NCLIP)` per-cell clip record of the LAST `remap_advect` (allocated only when `init` got
          !! `ledger = .true.`): plane 1 is 1 where a cell's new area was clipped, 2 the area created, 3/4 the
          !! ice/snow volume and 5/6 the ice/snow enthalpy content dropped (the fields of `remap_ledger_t`, per cell,
-         !! summed over the category batches).  The conservation ledger reduces the planes with the EFP sums, which
-         !! is what makes the clip record global and bitwise decomposition-independent.
+         !! summed over the category batches); 7/8 the ice/snow volume and 9/10 the ice/snow enthalpy content that
+         !! LEFT the domain through an open edge, held in the edge cells.  The conservation ledger
+         !! reduces the planes with the EFP sums, which is what makes the clip record global and bitwise decomposition-independent.
    contains
       procedure :: init => flux_ws_init
       procedure :: enter_data => flux_ws_enter_data
@@ -785,6 +787,64 @@ contains
       !$acc end data
    end subroutine remap_ledger_cells_impl
 
+   subroutine remap_edge_cells_impl(nx, ny, ntrace, nbatch, b0, b1, i0, i1, j0, j1, di, dj, sgn, nq1, nq2, nqs, mflx, clip)
+      !! The content crossing one open edge in the flux slots `b0:b1` of a batch, ADDED to planes 7..10 of its edge cells
+      !! `i0:i1, j0:j1` (one column or one row). `mflx` is the tracer flux array of that direction, read at the
+      !! face `(i - di, j - dj)`; `sgn = +1` where a positive flux leaves the domain (east, north), else `-1`.
+      !! Contents as `remap_ledger_cell`.
+      integer, intent(in) :: nx, ny, ntrace, nbatch, b0, b1, i0, i1, j0, j1, di, dj, nq1, nq2, nqs
+      real(wp), intent(in) :: sgn
+      real(wp), intent(in) :: mflx(nx, ny, ntrace, nbatch)
+      real(wp), intent(inout) :: clip(nx, ny, REMAP_NCLIP)
+      integer :: i, j, b, nt
+      real(wp) :: vi, vs, ei, es
+
+      !$acc data present(mflx, clip)
+      do concurrent(j=j0:j1, i=i0:i1) local(b, nt, vi, vs, ei, es)
+         vi = 0.0_wp
+         vs = 0.0_wp
+         ei = 0.0_wp
+         es = 0.0_wp
+         !$acc loop seq
+         do b = b0, b1
+            vi = vi + mflx(i - di, j - dj, 1, b)
+            vs = vs + mflx(i - di, j - dj, 2, b)
+            !$acc loop seq
+            do nt = nq1, nq2
+               ei = ei + mflx(i - di, j - dj, nt, b)/real(nq2 - nq1 + 1, wp)
+            end do
+            es = es + mflx(i - di, j - dj, nqs, b)
+         end do
+         clip(i, j, 7) = clip(i, j, 7) + sgn*vi
+         clip(i, j, 8) = clip(i, j, 8) + sgn*vs
+         clip(i, j, 9) = clip(i, j, 9) + sgn*ei
+         clip(i, j, 10) = clip(i, j, 10) + sgn*es
+      end do
+      !$acc end data
+   end subroutine remap_edge_cells_impl
+
+   subroutine remap_edge_cells(sm, ws, fw, is, ie, js, je, nlo, nhi)
+      !! `remap_edge_cells_impl` on each open edge this rank owns, for the categories `nlo..nhi` (host shim).
+      !! Slot 1 of a batch that starts at category 0 is the open water, which has no tracer flux.
+      type(transport_seam_t), intent(in) :: sm
+      type(transport_workspace_t), intent(in) :: ws
+      type(remap_flux_workspace_t), intent(inout) :: fw
+      integer, intent(in) :: is, ie, js, je, nlo, nhi
+      integer :: nqs, b0, b1
+
+      b0 = merge(2, 1, nlo == 0)
+      b1 = nhi - nlo + 1
+      nqs = ws%tab%nt_qsno + 2
+      if (sm%open_w) call remap_edge_cells_impl(ws%nx, ws%ny, ws%ntrace, fw%nbatch, b0, b1, is, is, js, je, 1, 0, -1.0_wp, &
+                                                4, nqs - 1, nqs, fw%mtflx_e, fw%clip)
+      if (sm%open_e) call remap_edge_cells_impl(ws%nx, ws%ny, ws%ntrace, fw%nbatch, b0, b1, ie, ie, js, je, 0, 0, 1.0_wp, &
+                                                4, nqs - 1, nqs, fw%mtflx_e, fw%clip)
+      if (sm%open_s) call remap_edge_cells_impl(ws%nx, ws%ny, ws%ntrace, fw%nbatch, b0, b1, is, ie, js, js, 0, 1, -1.0_wp, &
+                                                4, nqs - 1, nqs, fw%mtflx_n, fw%clip)
+      if (sm%open_n) call remap_edge_cells_impl(ws%nx, ws%ny, ws%ntrace, fw%nbatch, b0, b1, is, ie, je, je, 0, 0, 1.0_wp, &
+                                                4, nqs - 1, nqs, fw%mtflx_n, fw%clip)
+   end subroutine remap_edge_cells
+
    ! ------------------------------------------------------------------
    ! geometry error word
    ! ------------------------------------------------------------------
@@ -997,6 +1057,7 @@ contains
                                          ws%tab%tracer_type(1:ws%ntrace), ws%tab%depend(1:ws%ntrace), 4, &
                                          ws%tab%nt_qsno + 1, ws%tab%nt_qsno + 2, tarea, ws%aim, ws%trm, fw%mflx_e, &
                                          fw%mflx_n, fw%mtflx_e, fw%mtflx_n, fw%clip)
+            call remap_edge_cells(sm, ws, fw, is, ie, js, je, nlo, nhi)
             nlaunch = nlaunch + 1
          end if
          nlaunch = nlaunch + 5
