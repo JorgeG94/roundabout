@@ -286,6 +286,8 @@ program rdb_tests
    use test_ocean_vmix_no_pp81, only: ocean_vmix_no_pp81_collect => collect_ocean_vmix_no_pp81_tests
    use test_ocean_epbl_max_shear, only: ocean_epbl_max_shear_collect => collect_ocean_epbl_max_shear_tests
    use test_ocean_gm_work, only: ocean_gm_work_collect => collect_ocean_gm_work_tests
+   use test_ocean_gm_transport_diags, only: ocean_gm_transport_diags_collect => &
+                                            collect_ocean_gm_transport_diags_tests
    use test_ocean_bbl_mixing, only: ocean_bbl_mixing_collect => collect_ocean_bbl_mixing_tests
    use test_ocean_tracer_ppm_h3, only: ocean_tracer_ppm_h3_collect => collect_ocean_tracer_ppm_h3_tests
    use test_ocean_tracer_ppm_h3_drain, only: ocean_tracer_ppm_h3_drain_collect => collect_ocean_tracer_ppm_h3_drain_tests
@@ -697,6 +699,7 @@ program rdb_tests
                 new_testsuite("ocean_vmix_no_pp81", ocean_vmix_no_pp81_collect), &
                 new_testsuite("ocean_epbl_max_shear", ocean_epbl_max_shear_collect), &
                 new_testsuite("ocean_gm_work", ocean_gm_work_collect), &
+                new_testsuite("ocean_gm_transport_diags", ocean_gm_transport_diags_collect), &
                 new_testsuite("ocean_bbl_mixing", ocean_bbl_mixing_collect), &
                 new_testsuite("ocean_tracer_ppm_h3", ocean_tracer_ppm_h3_collect), &
                 new_testsuite("ocean_tracer_ppm_h3_drain", ocean_tracer_ppm_h3_drain_collect), &

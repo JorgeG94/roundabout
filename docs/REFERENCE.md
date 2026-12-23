@@ -1094,6 +1094,19 @@ array every call) — not a time-mean accumulated across the step's
 sub-stages. The outermost domain face (`i = nx+1` / `j = ny+1`) has no
 T-cell slot in the `(nx,ny,nz)` output buffer and is DROPPED, same as
 every other face diagnostic (`u`/`v`, `KE`, `tauuo`/`tauvo`).
+`umo` / `vmo` hold the resolved flow plus the mixed-layer eddy transport
+of `[ocean.foxkemper]`, but NOT the Gent-McWilliams bolus transport,
+which is applied after continuity. `uhGM` / `vhGM` (kg/s, 3-D, MOM6
+`uhGM`/`vhGM`) hold that one, on the same faces and with the same
+remaps; they need `[ocean.gm] enable = true` and are a configure error
+without it. With GM on, the total overturning transport is
+`vmo + vhGM` (and `umo + uhGM`). MOM6's own `umo`/`vmo` already contain
+GM, so compare the SUM with MOM6 or ACCESS-OM3 output. `uhGM` / `vhGM`
+are the transports that moved the layer thickness, after the caps and
+the closed edges. GM acts once every step, also with `dt_therm_ratio`
+or `dt_tracer_advect_ratio` above 1 (the ratios only hold the slopes and
+the tracers back), so `:mean` is the mean over all steps. The column sum
+is zero to round-off: GM moves no depth-integrated water.
 `tauuo` / `tauvo` (N/m², 2-D, MOM6 `tauuo`/`tauvo`) are the stress the
 momentum solve actually applied (`surface_stress%tau_x`/`tau_y`), face
 values reported as-is. `Kd_interface` (m²/s, 3-D, MOM6 `difvho`) is
