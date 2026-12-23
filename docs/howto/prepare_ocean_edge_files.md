@@ -51,6 +51,30 @@ Every cell takes the eight nearest sea columns of the source, each continued bel
 bottom with its deepest value. The tool prints the largest distance to one: a value far
 above the spacing of the source means that the edge runs where the source has land.
 
+## Example: GLORYS12 for 2010
+
+The reanalysis (1/12 degree, daily means from 1993, 50 levels) holds the ocean and the
+sea ice in one file. The download needs a free Copernicus Marine account. Take a few
+degrees around the edges and a day more at both ends, because the records are at noon:
+
+```bash
+copernicusmarine subset --dataset-id cmems_mod_glo_phy_my_0.083deg_P1D-m \
+  -v thetao -v so -v uo -v vo -v zos -v siconc -v sithick \
+  --start-datetime 2009-12-31 --end-datetime 2011-01-01 \
+  --minimum-longitude 55 --maximum-longitude 80 \
+  --minimum-latitude -70 --maximum-latitude -60 --output-filename glorys12_2010.nc
+echo glorys12_2010.nc > ocean.txt
+./ocean_edge_to_model INPUT/ocean_hgrid.nc ocean.txt INPUT/ocean_east.nc --edge east
+./ice_edge_to_model INPUT/ocean_hgrid.nc ocean.txt INPUT/ice_east.nc --edge east \
+  --conc siconc --vice sithick --floe yes --vsno none --tsfc none \
+  --lat-var latitude --lon-var longitude
+```
+
+There is no snow and no ice surface temperature, so set `var_vsno = ""` and
+`var_tsfc = ""` in `[ocean.ice_obc]`. Both tools were run on a synthetic file with this
+layout, not on the real one. Check there that `siconc` is 0 and not missing on ice-free
+water: the ice tool takes a cell that is missing in the first record for land.
+
 ## Sea level
 
 The model rests at sea level 0; a global model does not. Around Antarctica its mean
