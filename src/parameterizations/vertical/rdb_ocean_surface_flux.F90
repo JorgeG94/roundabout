@@ -555,6 +555,19 @@ module rdb_ocean_surface_flux
          !! Host scalar: 1 once `p_ice_load` holds a refreshed load (the restart carries it, so
          !! a warm restart resumes the carried load rather than rebuilding it from an ice state
          !! that is ahead of the delivery).
+
+      ! ---- Surface flux diagnostics (`rdb_ocean_surface_flux_diag`) ----
+      integer :: diag_therm_ratio = 1
+         !! `[ocean.vmix] dt_therm_ratio`, latched for the registration checks.
+      logical :: diag_thermo = .false.
+         !! `[ocean.thermo] enable_thermodynamics`, latched for the registration checks.
+      logical :: diag_components_set = .false.
+         !! The assembled slots of `diag_flux` hold a sample.
+      real(wp), allocatable :: diag_flux(:, :, :)
+         !! `(nx, ny, SFD_NSLOT)` fluxes in output units. Allocated only when one is requested.
+      real(wp), allocatable :: diag_prev(:, :, :)
+         !! `(nx, ny, SFD_NAPPLIED)` accumulator column sums at the end of the previous step.
+         !! Not restart state: the accumulators start every run from zero, as this does.
    contains
       procedure, non_overridable :: set_ice_load => ocean_surfflux_set_ice_load
       procedure, non_overridable :: set_atm_load => ocean_surfflux_set_atm_load
@@ -608,6 +621,9 @@ contains
       if (allocated(this%sw_frac)) deallocate (this%sw_frac)
       if (allocated(this%sw_kappa)) deallocate (this%sw_kappa)
       if (allocated(this%sw_chl_field)) deallocate (this%sw_chl_field)
+      if (allocated(this%diag_flux)) deallocate (this%diag_flux)
+      if (allocated(this%diag_prev)) deallocate (this%diag_prev)
+      this%diag_components_set = .false.
       call ocean_surfflux_dealloc_components(this)
    end subroutine ocean_surfflux_destroy
 
@@ -716,6 +732,9 @@ contains
          !$acc enter data copyin(this%accum)
          !$acc update device(this%accum)
       end if
+      if (allocated(this%diag_flux)) then
+         !$acc enter data copyin(this%diag_flux, this%diag_prev)
+      end if
    end subroutine ocean_surfflux_enter_data_impl
 
    subroutine ocean_surfflux_exit_data(this)
@@ -754,6 +773,9 @@ contains
       end if
       if (allocated(this%accum)) then
          !$acc exit data delete(this%accum)
+      end if
+      if (allocated(this%diag_flux)) then
+         !$acc exit data delete(this%diag_flux, this%diag_prev)
       end if
       if (allocated(this%sss_target)) then
          !$acc exit data delete(this%sss_target)
@@ -2262,7 +2284,8 @@ contains
                + arr_bytes(this%fw_net) + arr_bytes(this%Q_salt_tracer) &
                + arr_bytes(this%runoff) &
                + arr_bytes(this%p_surf_atm) + arr_bytes(this%p_surf) &
-               + arr_bytes(this%p_ice_load) + arr_bytes(this%p_ice_cap) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum)
+               + arr_bytes(this%p_ice_load) + arr_bytes(this%p_ice_cap) + arr_bytes(this%ice_mass_pre) + arr_bytes(this%accum) &
+               + arr_bytes(this%diag_flux) + arr_bytes(this%diag_prev)
    end function ocean_surface_flux_bytes
 
    pure subroutine ocean_surface_flux_apply_cover_const(sf, cover_frac)

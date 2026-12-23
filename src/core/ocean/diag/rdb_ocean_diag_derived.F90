@@ -10,7 +10,7 @@ module rdb_ocean_diag_derived
    use rdb_eos, only: TS_CONS_ABS
    use rdb_error_ring, only: error_ring_push
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
-                             DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_UNSET, &
+                             DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_INTEGRAL, DIAG_OP_UNSET, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, &
                              DIAG_MISSING_VALUE, cadence_is_monthly
@@ -18,6 +18,10 @@ module rdb_ocean_diag_derived
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_request, SFD_NAPPLIED, SFD_FRAZIL, &
+                                          SFD_HEAT, SFD_HEAT_RESTORE, SFD_SALT, SFD_SALT_RESTORE, &
+                                          SFD_SW, SFD_LW, SFD_LATENT, SFD_SENSIBLE, SFD_FUSION_SNOW, &
+                                          SFD_FUSION_RUNOFF, SFD_ICE_HEAT, SFD_HEAT_ADDED, SFD_ICE_SALT
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt
    implicit none
    private
@@ -32,6 +36,7 @@ module rdb_ocean_diag_derived
    public :: fill_temperature_pt_impl, fill_salinity_sp_impl
    public :: fill_umo, fill_vmo, fill_tauuo, fill_tauvo, fill_kd_interface
    public :: fill_ice_speed, fill_ice_u, fill_ice_v
+   public :: deposit_time_op_ok
    public :: fill_melt, fill_melt_m_per_yr, fill_thermal_driving
    public :: fill_haline_driving, fill_tbdry, fill_sbdry, fill_tfreeze_ib
    public :: fill_exch_vel_t, fill_exch_vel_s, fill_ustar_shelf
@@ -45,6 +50,18 @@ module rdb_ocean_diag_derived
    integer, parameter, public :: DERIVED_REQ_CAVITY_MELT = 2
       !! Needs `[ocean.cavity_melt] enable` (the melt slot), which in
       !! turn requires `[ocean.cavity_dyn]`.
+   integer, parameter, public :: DERIVED_REQ_THERMO = 3
+      !! Needs `[ocean.thermo] enable_thermodynamics`.
+   integer, parameter, public :: DERIVED_REQ_FLUX_COMPONENTS = 4
+      !! Needs `[ocean.forcing] enable_components`.
+   integer, parameter, public :: DERIVED_REQ_ICE = 5
+      !! Needs `[ocean.ice] enable`.
+   integer, parameter, public :: DERIVED_REQ_ICE_COMPONENTS = 6
+      !! Needs `[ocean.ice] enable` and `[ocean.forcing] enable_components`.
+   integer, parameter, public :: DERIVED_REQ_RESTORE_T = 7
+      !! Needs `[ocean.restore] enable_restore_temp` and a non-zero `piston_t`.
+   integer, parameter, public :: DERIVED_REQ_RESTORE_S = 8
+      !! Needs `[ocean.restore] enable_restore_salt` and a non-zero `piston_s`.
 
    type :: derived_entry_t
       !! One entry in the static catalog.  Buffer layout is implicit
@@ -74,9 +91,15 @@ module rdb_ocean_diag_derived
           !! `rho_layer`/`vorticity_z`). A per-layer FLUX (umo/vmo) is EXTENSIVE: combining two
           !! source layers into one target bin must SUM their transports, so those entries set
           !! `.true.`.
+      integer :: flux_slot = 0
+          !! `SFD_*` plane of `surface_flux%diag_flux` the fill copies; 0 for every other entry.
    end type derived_entry_t
 
-   integer, parameter :: N_CATALOG = 32
+   integer, parameter :: N_BASE = 32
+      !! Entries listed one by one in `ensure_catalog_initialised`.
+   integer, parameter :: N_SURFACE_FLUX = 14
+      !! Entries of `add_surface_flux_entries`, after the `N_BASE` first ones.
+   integer, parameter :: N_CATALOG = N_BASE + N_SURFACE_FLUX
    type(derived_entry_t) :: CATALOG(N_CATALOG)
    logical :: catalog_initialised = .false.
 
@@ -334,8 +357,113 @@ contains
                     standard_name="ocean_vertical_heat_diffusivity", &
                     fill=fill_kd_interface, is_layered=.true.)
       ! MOM6/CMOR name: difvho.
+      call add_surface_flux_entries()
       catalog_initialised = .true.
    end subroutine ensure_catalog_initialised
+
+   subroutine add_surface_flux_entries()
+      !! Surface heat and salt fluxes (`rdb_ocean_surface_flux_diag` holds their definitions and
+      !! timing). CMOR or MOM6 names where the meaning is the same; `heat_restore` and
+      !! `salt_flux_ice` are ours. Positive into the ocean.
+      CATALOG(N_BASE + 1) = derived_entry_t( &
+                            name="hfds", &
+                            long_name="net_downward_heat_flux_into_the_water_column_applied", &
+                            units="W m-2", &
+                            standard_name="surface_downward_heat_flux_in_sea_water", &
+                            fill=fill_hfds, is_layered=.false., &
+                            requires=DERIVED_REQ_THERMO, flux_slot=SFD_HEAT)
+      CATALOG(N_BASE + 2) = derived_entry_t( &
+                            name="hfsifrazil", &
+                            long_name="heat_flux_into_sea_water_due_to_frazil_ice_formation", &
+                            units="W m-2", &
+                            standard_name="heat_flux_into_sea_water_due_to_frazil_ice_formation", &
+                            fill=fill_hfsifrazil, is_layered=.false., &
+                            requires=DERIVED_REQ_ICE, flux_slot=SFD_FRAZIL)
+      CATALOG(N_BASE + 3) = derived_entry_t( &
+                            name="heat_restore", &
+                            long_name="heat_flux_into_sea_water_due_to_sst_restoring_applied", &
+                            units="W m-2", &
+                            standard_name="ocean_heat_flux_due_to_restoring", &
+                            fill=fill_heat_restore, is_layered=.false., &
+                            requires=DERIVED_REQ_RESTORE_T, flux_slot=SFD_HEAT_RESTORE)
+      CATALOG(N_BASE + 4) = derived_entry_t( &
+                            name="salt_flux", &
+                            long_name="net_downward_salt_flux_into_the_water_column_applied", &
+                            units="kg m-2 s-1", &
+                            standard_name="ocean_net_surface_salt_flux", &
+                            fill=fill_salt_flux, is_layered=.false., &
+                            requires=DERIVED_REQ_THERMO, flux_slot=SFD_SALT)
+      CATALOG(N_BASE + 5) = derived_entry_t( &
+                            name="salt_flux_added", &
+                            long_name="salt_flux_into_sea_water_due_to_sss_restoring_applied", &
+                            units="kg m-2 s-1", &
+                            standard_name="ocean_salt_flux_due_to_restoring", &
+                            fill=fill_salt_flux_added, is_layered=.false., &
+                            requires=DERIVED_REQ_RESTORE_S, flux_slot=SFD_SALT_RESTORE)
+      CATALOG(N_BASE + 6) = derived_entry_t( &
+                            name="rsntds", &
+                            long_name="net_downward_shortwave_flux_at_sea_water_surface", &
+                            units="W m-2", &
+                            standard_name="net_downward_shortwave_flux_at_sea_water_surface", &
+                            fill=fill_rsntds, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_SW)
+      CATALOG(N_BASE + 7) = derived_entry_t( &
+                            name="rlntds", &
+                            long_name="net_downward_longwave_flux_at_sea_water_surface", &
+                            units="W m-2", &
+                            standard_name="surface_net_downward_longwave_flux", &
+                            fill=fill_rlntds, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_LW)
+      CATALOG(N_BASE + 8) = derived_entry_t( &
+                            name="hflso", &
+                            long_name="downward_latent_heat_flux_evaporation_plus_melt_of_snow_and_frozen_runoff", &
+                            units="W m-2", &
+                            standard_name="surface_downward_latent_heat_flux", &
+                            fill=fill_hflso, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_LATENT)
+      CATALOG(N_BASE + 9) = derived_entry_t( &
+                            name="hfsso", &
+                            long_name="downward_sensible_heat_flux", &
+                            units="W m-2", &
+                            standard_name="surface_downward_sensible_heat_flux", &
+                            fill=fill_hfsso, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_SENSIBLE)
+      CATALOG(N_BASE + 10) = derived_entry_t( &
+                            name="hfsnthermds", &
+                            long_name="latent_heat_to_melt_frozen_precipitation", &
+                            units="W m-2", &
+                            standard_name="heat_flux_into_sea_water_due_to_snow_thermodynamics", &
+                            fill=fill_hfsnthermds, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_SNOW)
+      CATALOG(N_BASE + 11) = derived_entry_t( &
+                            name="hfibthermds", &
+                            long_name="latent_heat_to_melt_frozen_runoff", &
+                            units="W m-2", &
+                            standard_name="heat_flux_into_sea_water_due_to_iceberg_thermodynamics", &
+                            fill=fill_hfibthermds, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_RUNOFF)
+      CATALOG(N_BASE + 12) = derived_entry_t( &
+                            name="seaice_melt_heat", &
+                            long_name="sea_ice_to_ocean_heat_flux_without_shortwave_and_frazil", &
+                            units="W m-2", &
+                            standard_name="snow_ice_melt_heat_flux", &
+                            fill=fill_seaice_melt_heat, is_layered=.false., &
+                            requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_HEAT)
+      CATALOG(N_BASE + 13) = derived_entry_t( &
+                            name="heat_added", &
+                            long_name="prescribed_heat_flux_constant_plus_data_override", &
+                            units="W m-2", &
+                            standard_name="ocean_prescribed_heat_flux", &
+                            fill=fill_heat_added, is_layered=.false., &
+                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_HEAT_ADDED)
+      CATALOG(N_BASE + 14) = derived_entry_t( &
+                            name="salt_flux_ice", &
+                            long_name="sea_ice_to_ocean_salt_flux_as_handed_to_the_ocean", &
+                            units="kg m-2 s-1", &
+                            standard_name="ocean_salt_flux_due_to_sea_ice", &
+                            fill=fill_salt_flux_ice, is_layered=.false., &
+                            requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_SALT)
+   end subroutine add_surface_flux_entries
 
    function derived_catalog_size() result(n)
       !! Public only for the unit-test suite.
@@ -421,6 +549,36 @@ contains
             call derived_requires_fail(trim(entry%name), "[ocean.cavity_melt] enable", &
                                        "the basal-melt interface slot")
          end if
+      case (DERIVED_REQ_THERMO)
+         if (.not. state%surface_flux%diag_thermo) then
+            call derived_requires_fail(trim(entry%name), "[ocean.thermo] enable_thermodynamics", &
+                                       "the surface tracer deposits")
+         end if
+      case (DERIVED_REQ_FLUX_COMPONENTS, DERIVED_REQ_ICE_COMPONENTS)
+         if (.not. state%surface_flux%use_components) then
+            call derived_requires_fail(trim(entry%name), "[ocean.forcing] enable_components", &
+                                       "the surface flux components")
+         end if
+         if (entry%requires == DERIVED_REQ_ICE_COMPONENTS .and. .not. state%ice%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the sea-ice fluxes")
+         end if
+      case (DERIVED_REQ_ICE)
+         if (.not. state%ice%enable) then
+            call derived_requires_fail(trim(entry%name), "[ocean.ice] enable", "the frazil heat")
+         end if
+      case (DERIVED_REQ_RESTORE_T)
+         if (.not. (state%surface_flux%has_restore_T .and. state%surface_flux%diag_thermo)) then
+            call derived_requires_fail(trim(entry%name), &
+                                       "[ocean.restore] piston_t /= 0 with enable_restore_temp", &
+                                       "the SST restoring deposit")
+         end if
+      case (DERIVED_REQ_RESTORE_S)
+         if (.not. (state%surface_flux%diag_thermo .and. &
+                    (state%surface_flux%has_restore_S .or. state%surface_flux%has_restore_S_file))) then
+            call derived_requires_fail(trim(entry%name), &
+                                       "[ocean.restore] piston_s /= 0 with enable_restore_salt", &
+                                       "the SSS restoring deposit")
+         end if
       case default
          continue
       end select
@@ -428,6 +586,10 @@ contains
       nx = size(state%barotropic%h, 1)
       ny = size(state%barotropic%h, 2)
       nz = state%multilayer%nz_ml
+      if (entry%flux_slot > 0) then
+         call check_deposit_time_op(entry, state%surface_flux%diag_therm_ratio, time_op)
+         call surface_flux_diag_request(state%surface_flux, state%multilayer, nx, ny, entry%flux_slot)
+      end if
       n3 = nz
       if (.not. entry%is_layered) n3 = 1
 
@@ -465,6 +627,36 @@ contains
                                                entry%masks_land))
       end if
    end subroutine register_derived
+
+   pure function deposit_time_op_ok(flux_slot, therm_ratio, time_op) result(ok)
+      !! Whether `time_op` gives a flux for the surface flux slot `flux_slot`. With
+      !! `dt_therm_ratio = N > 1` the deposit of N steps lands on one step, so a snapshot or an
+      !! extreme of an applied slot is N times the flux or zero. The frazil clamp acts every step.
+      integer, intent(in) :: flux_slot, therm_ratio
+      integer, intent(in), optional :: time_op
+         !! Absent: the registry's default, instantaneous.
+      logical :: ok
+
+      ok = therm_ratio <= 1 .or. flux_slot > SFD_NAPPLIED .or. flux_slot == SFD_FRAZIL
+      if (ok .or. .not. present(time_op)) return
+      ok = time_op == DIAG_OP_MEAN .or. time_op == DIAG_OP_INTEGRAL
+   end function deposit_time_op_ok
+
+   subroutine check_deposit_time_op(entry, therm_ratio, time_op)
+      !! Refuse an applied surface flux whose time operator would not give a flux.
+      type(derived_entry_t), intent(in) :: entry
+      integer, intent(in) :: therm_ratio
+      integer, intent(in), optional :: time_op
+      character(len=:), allocatable :: msg
+
+      if (deposit_time_op_ok(entry%flux_slot, therm_ratio, time_op)) return
+      msg = "[ocean.diag] diags: '"//trim(entry%name)//"' needs ':mean' or ':integral' with "// &
+            "[ocean.vmix] dt_therm_ratio > 1: the whole thermo interval is deposited on one step, "// &
+            "so a single sample is not a flux."
+      call error_ring_push(msg)
+      call global_logger%error(msg)
+      error stop "register_derived: surface flux diagnostic needs a time mean"
+   end subroutine check_deposit_time_op
 
    subroutine derived_requires_fail(name, knob, what)
        !! Fail loud on a derived diagnostic whose prerequisite knob is off. Same three steps as
@@ -1063,6 +1255,127 @@ contains
          buf(i, j, 1) = tau_y(i, j)
       end do
    end subroutine fill_tau_y_impl
+
+   subroutine fill_flux_slot(state_handle, slot, buf)
+      !! `buf(:, :, 1) = surface_flux%diag_flux(:, :, slot)`. Land is NaN there already.
+      class(*), intent(in) :: state_handle
+      integer, intent(in) :: slot
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_flux_slot_impl(size(state%surface_flux%diag_flux, 1), size(state%surface_flux%diag_flux, 2), &
+                                  size(state%surface_flux%diag_flux, 3), slot, state%surface_flux%diag_flux, buf)
+      end select
+   end subroutine fill_flux_slot
+
+   pure subroutine fill_flux_slot_impl(nx, ny, nslot, slot, flux, buf)
+      integer, intent(in) :: nx, ny, nslot, slot
+      real(wp), intent(in) :: flux(nx, ny, nslot)
+      real(wp), intent(inout) :: buf(nx, ny, 1)
+      integer :: i, j
+
+      do concurrent(j=1:ny, i=1:nx)
+         buf(i, j, 1) = flux(i, j, slot)
+      end do
+   end subroutine fill_flux_slot_impl
+
+   subroutine fill_hfds(state_handle, buf)
+      !! `hfds`, slot `SFD_HEAT`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_HEAT, buf)
+   end subroutine fill_hfds
+
+   subroutine fill_hfsifrazil(state_handle, buf)
+      !! `hfsifrazil`, slot `SFD_FRAZIL`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_FRAZIL, buf)
+   end subroutine fill_hfsifrazil
+
+   subroutine fill_heat_restore(state_handle, buf)
+      !! `heat_restore`, slot `SFD_HEAT_RESTORE`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_HEAT_RESTORE, buf)
+   end subroutine fill_heat_restore
+
+   subroutine fill_salt_flux(state_handle, buf)
+      !! `salt_flux`, slot `SFD_SALT`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_SALT, buf)
+   end subroutine fill_salt_flux
+
+   subroutine fill_salt_flux_added(state_handle, buf)
+      !! `salt_flux_added`, slot `SFD_SALT_RESTORE`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_SALT_RESTORE, buf)
+   end subroutine fill_salt_flux_added
+
+   subroutine fill_rsntds(state_handle, buf)
+      !! `rsntds`, slot `SFD_SW`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_SW, buf)
+   end subroutine fill_rsntds
+
+   subroutine fill_rlntds(state_handle, buf)
+      !! `rlntds`, slot `SFD_LW`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_LW, buf)
+   end subroutine fill_rlntds
+
+   subroutine fill_hflso(state_handle, buf)
+      !! `hflso`, slot `SFD_LATENT`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_LATENT, buf)
+   end subroutine fill_hflso
+
+   subroutine fill_hfsso(state_handle, buf)
+      !! `hfsso`, slot `SFD_SENSIBLE`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_SENSIBLE, buf)
+   end subroutine fill_hfsso
+
+   subroutine fill_hfsnthermds(state_handle, buf)
+      !! `hfsnthermds`, slot `SFD_FUSION_SNOW`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_FUSION_SNOW, buf)
+   end subroutine fill_hfsnthermds
+
+   subroutine fill_hfibthermds(state_handle, buf)
+      !! `hfibthermds`, slot `SFD_FUSION_RUNOFF`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_FUSION_RUNOFF, buf)
+   end subroutine fill_hfibthermds
+
+   subroutine fill_seaice_melt_heat(state_handle, buf)
+      !! `seaice_melt_heat`, slot `SFD_ICE_HEAT`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_ICE_HEAT, buf)
+   end subroutine fill_seaice_melt_heat
+
+   subroutine fill_heat_added(state_handle, buf)
+      !! `heat_added`, slot `SFD_HEAT_ADDED`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_HEAT_ADDED, buf)
+   end subroutine fill_heat_added
+
+   subroutine fill_salt_flux_ice(state_handle, buf)
+      !! `salt_flux_ice`, slot `SFD_ICE_SALT`.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      call fill_flux_slot(state_handle, SFD_ICE_SALT, buf)
+   end subroutine fill_salt_flux_ice
 
    subroutine fill_kd_interface(state_handle, buf)
        !! Total diapycnal diffusivity applied to temperature (m^2/s): MOM6/CMOR `difvho`. Direct

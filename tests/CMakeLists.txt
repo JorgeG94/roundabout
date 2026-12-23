@@ -169,6 +169,7 @@ set(RDB_TESTS
     "test_ocean_cavity_engine|test_ocean_cavity_engine|collect_ocean_cavity_engine_tests|ocean_cavity_engine|ocean"
     "test_ocean_cavity_freshwater|test_ocean_cavity_freshwater|collect_ocean_cavity_freshwater_tests|ocean_cavity_freshwater|ocean"
     "test_ocean_surface_fw_mass|test_ocean_surface_fw_mass|collect_ocean_surface_fw_mass_tests|ocean_surface_fw_mass|ocean"
+    "test_ocean_surface_flux_diags|test_ocean_surface_flux_diags|collect_ocean_surface_flux_diags_tests|ocean_surface_flux_diags|ocean"
     "test_ocean_surface_flux_interval_mean|test_ocean_surface_flux_interval_mean|collect_ocean_surface_flux_interval_mean_tests|ocean_surface_flux_interval_mean|ocean"
     "test_ocean_runoff|test_ocean_runoff|collect_ocean_runoff_tests|ocean_runoff|ocean"
     "test_ocean_cavity_file_forcing|test_ocean_cavity_file_forcing|collect_ocean_cavity_file_forcing_tests|ocean_cavity_file_forcing|ocean"
@@ -525,6 +526,7 @@ set(NETCDF_TESTS
     test_cice_restart_convert
     test_cice_dyn_c_engine
     test_ocean_surface_fw_mass
+    test_ocean_surface_flux_diags
     test_static_2d_reader
     test_ocean_cavity_draft_file
     test_ocean_periodic_seam_file

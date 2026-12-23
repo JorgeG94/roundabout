@@ -31,6 +31,7 @@ module rdb_ocean_engine
                                        ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
                                        OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL, &
                                        OBC_CLAMPED, OBC_SPONGE
+   use rdb_ocean_budgets, only: ocean_budget_stage_weight
    use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
    use rdb_ocean_density_salinity, only: density_salinity_cleanup
    use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
@@ -40,7 +41,7 @@ module rdb_ocean_engine
    use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
                                    set_diag_mask_vanished, diag_remap_workspace_cleanup, &
                                    diag_col_workspace_reserve
-   use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
+   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR, ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
                             ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
    use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
@@ -93,6 +94,7 @@ module rdb_ocean_engine
                                      SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
                                      parse_runoff_under_shelf, ROF_SHELF_INVALID, &
                                      ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
+   use rdb_ocean_surface_flux_diag, only: surface_flux_diag_applied, surface_flux_diag_components
    use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
    use rdb_state, only: register_default_tracers
@@ -1970,6 +1972,14 @@ contains
                                                 state%diag%n_sigma_out, &
                                                 state%diag%n_zstar_out))
          end if
+         ! The surface flux diagnostics are gated on settings that are configured after this
+         ! call: latch them from the input (`set_restore` re-derives its two flags later).
+         state%surface_flux%diag_thermo = cfg%ocean%thermo%enable_thermodynamics
+         state%surface_flux%diag_therm_ratio = max(1, cfg%ocean%vmix%dt_therm_ratio)
+         state%surface_flux%has_restore_T = cfg%ocean%restore%enable_restore_temp .and. &
+                                            abs(cfg%ocean%restore%piston_t) > 0.0_wp
+         state%surface_flux%has_restore_S = cfg%ocean%restore%enable_restore_salt .and. &
+                                            abs(cfg%ocean%restore%piston_s) > 0.0_wp
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=dt_default, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid))
@@ -2898,6 +2908,14 @@ contains
       end if
 
       if (engine%diag_enabled) then
+         ! Surface flux diagnostics: the deposits of this step and the components just assembled.
+         ! No-op unless one is requested.  `heat_budget_frazil` is unallocated without sea ice.
+         call surface_flux_diag_applied(engine%state%surface_flux, engine%state%multilayer, dt, &
+                                        ocean_budget_stage_weight( &
+                                        engine%state%dyn%split_scheme == SPLIT_SCHEME_PRED_CORR), &
+                                        heat_budget_frazil=engine%state%ice%heat_budget_frazil)
+         call surface_flux_diag_components(engine%state%surface_flux, engine%state%multilayer, &
+                                           assembling, engine%state%metrics%cover_frac)
          call engine%state%diag%step(engine%state, dt, t + dt)
       end if
    end subroutine engine_step_finalize
