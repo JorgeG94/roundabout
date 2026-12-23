@@ -555,6 +555,10 @@ contains
             u1 = un
             call check(error, maxval(abs(un)) > 1.0e-3_wp .and. maxval(tr) > 5.4_wp, "warm water flows in")
          else
+            ! Shapes first: a comparison over an empty array would pass whatever the values.
+            call check(error, all(shape(tr) == shape(t1)) .and. all(shape(hl) == shape(h1)) .and. &
+                       all(shape(un) == shape(u1)), trim(EDGE(k))//" has the shape of west")
+            if (allocated(error)) return
             call check(error, maxval(abs(tr - t1)) < 1.0e-10_wp .and. maxval(abs(hl - h1)) < 1.0e-10_wp .and. &
                        maxval(abs(un - u1)) < 1.0e-10_wp, trim(EDGE(k))//" mirrors west")
          end if
