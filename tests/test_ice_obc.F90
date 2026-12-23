@@ -1068,7 +1068,7 @@ contains
       if (allocated(error)) return
 
       ! cyclic: records at 300 s and 900 s of a cycle of 1200 s, so 1800 s is 600 s, half way between them
-      c = case_t()
+      c = new_case()
       c%west = "open"
       c%obc = 'west = "file"'//NL//'west_file = "'//F_W//'"'//NL//'time_mode = "cyclic"'//NL//"cycle_period = 1200.0"//NL
       call write_edge(F_W, 1, c%ny, [300.0_wp, 900.0_wp], "seconds", varying=.true.)
@@ -1132,7 +1132,7 @@ contains
          call engine_teardown(e)
       end do
 
-      c = case_t()
+      c = new_case()
       c%west = "open"
       c%obc = file_line
       call write_edge(F_W, 1, c%ny, [0.0_wp, 86400.0_wp], "seconds", varying=.false.)
