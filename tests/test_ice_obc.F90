@@ -682,15 +682,17 @@ contains
 
    subroutine test_load(error)
       type(error_type), allocatable, intent(out) :: error
-      type(ocean_engine_t), target :: e(6)
+      type(ocean_engine_t), target :: e(7)
       type(config_t) :: cfg
       type(case_t) :: c
-      real(wp) :: umax(6), t
+      real(wp) :: umax(7), t
       integer :: k, ng
       logical :: ok
 
-      do k = 1, 6
-         ! 1 to 4: the two radiation forms on each pair of edges; 5, 6: 1 and 2 with the edges at the unloaded level
+      do k = 1, 7
+         ! 1 to 4: the two radiation forms on each pair of edges; 5, 6: 1 and 2 with the edges at the unloaded level;
+         ! 7: 1 with the atmosphere's pressure in the load, at the default `obc_p_ref` on the
+         ! owned cells and zero in the ghosts, as the bulk forcing leaves it (set by hand: it needs forcing files)
          c = case_t()
          c%load = .true.
          c%conc = 0.95_wp
@@ -707,10 +709,19 @@ contains
          if (k == 3 .or. k == 4) c%flather = "full"
          ! a uniform pressure under the ice moves nothing: the edges see the load above it
          c%p_const = merge(101325.0_wp, 0.0_wp, k == 3 .or. k == 4)
+         if (k == 7) c%more = "atm_load = true"//NL
          call make_engine(e(k), cfg, nml_of(c), ok)
          call check(error, ok, "setup")
          if (allocated(error)) return
-         if (k > 4) e(k)%state%bc%inverse_barometer = .false.
+         if (k == 5 .or. k == 6) e(k)%state%bc%inverse_barometer = .false.
+         if (k == 7) then
+            associate (sf => e(k)%state%surface_flux)
+               ng = e(k)%grid%nghost
+               sf%p_surf_atm = 0.0_wp
+               sf%p_surf_atm(ng + 1:ng + c%nx, ng + 1:ng + c%ny) = 101325.0_wp
+               !$acc update device(sf%p_surf_atm)
+            end associate
+         end if
          t = 0.0_wp
          call advance(e(k), cfg, t, 6, ok)
          call check(error, ok, "steps")
@@ -723,8 +734,10 @@ contains
          end associate
          call finish_engine(e(k))
       end do
-      write (*, "(a,6es12.4)") "  largest current, with and without the inverse barometer:", umax
+      write (*, "(a,7es12.4)") "  largest current, with and without the inverse barometer:", umax
       call check(error, all(umax(1:4) < 1.0e-3_wp), "the loaded ocean stays at rest")
+      if (allocated(error)) return
+      call check(error, umax(7) < 1.0e-3_wp, "the pressure of the atmosphere moves no water")
       if (allocated(error)) return
       call check(error, all(umax(5:6) > 50.0_wp*umax(1:2)), "without it the edges pour water in under the ice")
    end subroutine test_load

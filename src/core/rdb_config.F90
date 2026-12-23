@@ -2866,12 +2866,13 @@ module rdb_config
          !! = `"cice"`. The atmosphere joins only via `atm_load`. Default `.false.`.
       logical :: obc_inverse_barometer = .false.
          !! Open edges under a surface load: the exterior sea level an `open` or `tidal` edge radiates
-         !! against is `eta_target + eta_ib` with the inverse barometer `eta_ib = -p_surf/(rho0 g)` of
-         !! the edge cell (Flather 1976 on `eta - eta_ib`). Without it the edge pulls the sea level
-         !! under the load back to `eta_target`: 0.9 m of water pours in under each metre of ice.
+         !! against is `eta_target + eta_ib`, `eta_ib = -(p_surf - p_ref)/(rho0 g)` in
+         !! the edge cell (Flather 1976 on `eta - eta_ib`; `p_ref`: see `obc_p_ref`). Without it the
+         !! edge pulls the sea level under the load back to `eta_target`: 0.9 m of water pours in
+         !! under each metre of ice.
          !! Required by `ice_load` with an open edge under `[ocean.ice] scheme = "cice"`. Refused with
-         !! `[ocean.wetdry]`, `[ocean.tides]` (the prescribed tide holds the whole tide), 'chapman' and
-         !! 'nested' edges (their target follows the loaded sea level). Requires `enable` and a load.
+         !! `[ocean.wetdry]`, `[ocean.tides]` (the prescribed tide holds the whole tide) and
+         !! 'chapman' or 'nested' edges (built for the per-cell radiation only). Requires `enable` and a load.
       real(wp) :: obc_p_ref = 101325.0_wp
          !! With `atm_load`: the sea-level pressure (Pa) at which the exterior sea level of an open edge
          !! is `eta_target`; use the mean pressure over the ocean. The edge sees `p_surf - obc_p_ref`.
