@@ -17,9 +17,9 @@ module rdb_ocean_budgets
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, RHO_WATER
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_global, diag_mask_destroy
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

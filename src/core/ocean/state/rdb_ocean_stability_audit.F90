@@ -14,19 +14,19 @@ module rdb_ocean_stability_audit
    !! `stress_tensor` operator's always-on per-cell CFL limiter), since the raw `nu_h*dt/dx^2`
    !! is then not what the kernel uses (see `docs/CLOSURE_MATRIX.md` and the
    !! `rdb_ocean_horizontal_viscosity.F90` header).
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_config, only: config_t
    use rdb_constants, only: wp, PI, VCOORD_SIGMA, VCOORD_ZSIGMA, &
                             VCOORD_ZSTAR_SIGMA
-   use rdb_safe_math, only: safe_cos, safe_cbrt
-   use rdb_config, only: config_t
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
-   use rdb_vcoord, only: parse_vcoord_type
    use rdb_ocean_metrics, only: ocean_metrics_t, parse_grid_config, &
                                 parse_coriolis_scheme, GRID_CONFIG_CARTESIAN, &
                                 CORIOLIS_SCHEME_PLANETARY
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
-   use rdb_error_ring, only: fail
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_safe_math, only: safe_cos, safe_cbrt
+   use rdb_vcoord, only: parse_vcoord_type
    implicit none
    private
 

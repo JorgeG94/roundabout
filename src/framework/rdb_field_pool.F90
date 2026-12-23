@@ -24,10 +24,10 @@ module rdb_field_pool
    !!
    !! Debug: `RDB_DEBUG_POISON_FIELD_POOL` (non-empty, not `0`) fills the pool with NaN on every
    !! acquire, so a read of an unwritten field fails instead of reading the previous owner's data.
-   use rdb_constants, only: wp
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
+   use rdb_constants, only: wp
    implicit none
    private
 

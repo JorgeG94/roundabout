@@ -14,8 +14,8 @@ module rdb_ice_step_work
    !! `ice_strocnTx`, `ice_strocnTy`.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_ice_params, only: ice_salinity_profile
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_params, only: ice_salinity_profile
    implicit none
    private
 

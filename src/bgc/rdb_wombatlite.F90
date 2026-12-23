@@ -26,40 +26,40 @@ module rdb_wombatlite
    !! refused at configure). Adapted from WOMBAT-lite (Buchanan et al., CSIRO; ACCESS-NRI GFDL-generic-tracers,
    !! CC-BY-4.0, see LICENSES/CC-BY-4.0-WOMBAT-lite.txt).
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, H_VANISHED
    use rdb_config, only: ocean_wombatlite_config_t
+   use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_wombatlite_gasex, only: wl_gasex_flux_impl, wl_gasex_deposit_impl, wl_gasex_count_nonfinite, &
+                                   wl_gasex_count_capped, wl_gasex_accumulate_impl, wl_gasex_effective_impl, &
+                                   wl_gasex_surface_diag_impl
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_dgmap_t, wl_dgmap_from_slots, WL_NTRACER, WL_NAME, &
                                    WL_LONG_NAME, WL_UNITS, &
                                    WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
                                    WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
-   use rdb_wombatlite_gasex, only: wl_gasex_flux_impl, wl_gasex_deposit_impl, wl_gasex_count_nonfinite, &
-                                   wl_gasex_count_capped, wl_gasex_accumulate_impl, wl_gasex_effective_impl, &
-                                   wl_gasex_surface_diag_impl
 #ifndef RDB_NO_NETCDF
    use rdb_wombatlite_gasex, only: wl_gasex_inputs_impl
 #endif
+   use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
+   use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
+   use rdb_wombatlite_eco, only: wl_eco_impl, wl_eco_diag_impl, wl_dfe_floor_impl, wl_nsub
    use rdb_wombatlite_inputs, only: wl_loads_accumulate_impl, wl_loads_flux_impl, wl_loads_deposit_impl, wl_co2_interp, &
                                     wl_dust_deposit_impl, wl_dust_count_nonfinite
    use rdb_wombatlite_light, only: wl_light_impl, wl_par0_impl, wl_fill2d_impl, wl_copy2d_impl
-   use rdb_wombatlite_carbonate, only: wl_carbonate_eco_impl, wl_carbonate_count_nonfinite
-   use rdb_wombatlite_eco, only: wl_eco_impl, wl_eco_diag_impl, wl_dfe_floor_impl, wl_nsub
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SW_VIS_FRAC
-   use rdb_ocean_epbl, only: ocean_epbl_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
 #ifndef RDB_NO_NETCDF
    use rdb_atm_state, only: atm_state_t
    use rdb_ocean_bulk_forcing, only: bulk_forcing_t
 #endif
-   use rdb_wombatlite_sink, only: wl_sink_speed_impl, wl_sink_solve_impl, wl_sed_remin_impl, wl_bury_impl, &
-                                  wl_sink_kd_fill_impl, wl_sed_count_failed
-   use rdb_ocean_vmix, only: ocean_vmix_t
-   use rdb_halo, only: halo_allreduce_max, halo_allreduce_sum_i8
-   use rdb_ocean_vdiff, only: ocean_vdiff_t
-   use rdb_profiler, only: profiler_start, profiler_stop
    use pic_logger, only: global_logger
    use rdb_error_ring, only: error_ring_push
+   use rdb_halo, only: halo_allreduce_max, halo_allreduce_sum_i8
+   use rdb_ocean_vdiff, only: ocean_vdiff_t
+   use rdb_ocean_vmix, only: ocean_vmix_t
+   use rdb_profiler, only: profiler_start, profiler_stop
+   use rdb_wombatlite_sink, only: wl_sink_speed_impl, wl_sink_solve_impl, wl_sed_remin_impl, wl_bury_impl, &
+                                  wl_sink_kd_fill_impl, wl_sed_count_failed
    implicit none
    private
 

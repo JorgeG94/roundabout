@@ -37,8 +37,8 @@ module rdb_ice_remap_geom
    !! Callers provide `nghost >= 3` and the owned window `is:ie,js:je`; east outputs span
    !! `is-1:ie,js:je`, north outputs `is:ie,js-1:je`. Nothing outside the output windows is written;
    !! `test_cice_remap_geom` checks the input and output window extents. Errors are OR-ed into `ierr`.
-   use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use rdb_constants, only: wp
    use rdb_field_pool, only: fld_pool
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, ICE_ERR_TRANSPORT_CONSERV

@@ -15,9 +15,9 @@ module rdb_ocean_diag_ice_fast
    !! `polynya_aice_max`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp
-   use rdb_ocean_state, only: ocean_state_t
    use rdb_ice_fast_ind, only: fast_count_days
    use rdb_ocean_diag_ice_cice, only: cice_scaled_impl, MPS_TO_CMPDAY
+   use rdb_ocean_state, only: ocean_state_t
    implicit none
    private
 

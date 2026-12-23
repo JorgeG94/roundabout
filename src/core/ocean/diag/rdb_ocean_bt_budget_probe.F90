@@ -10,14 +10,14 @@ module rdb_ocean_bt_budget_probe
    !! Gated by `bt_work%debug_bt_budget` (input `ocean_debug_bt_budget`).
    !! Default off ⇒ existing runs unchanged. Best paired with serial
    !! multicore builds so prints land in causal order.
+   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_constants, only: wp
+   use rdb_coriolis_adv, only: coriolis_adv_t
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
-   use rdb_ocean_pressure_force, only: ocean_pressure_force_t
-   use rdb_coriolis_adv, only: coriolis_adv_t
-   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
    use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
+   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
+   use rdb_ocean_pressure_force, only: ocean_pressure_force_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    implicit none
    private

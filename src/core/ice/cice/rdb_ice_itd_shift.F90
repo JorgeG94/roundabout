@@ -45,9 +45,9 @@ module rdb_ice_itd_shift
    !!
    !! Dropped as inert for BL99 (no ponds, strata, brine-height, snow-density, aerosol or isotope tracers).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX
-   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_ITD_SHIFT_RANGE
    use rdb_ice_params, only: ice_trcr_depend, ice_intensive, ice_ntrcr, ice_trcr_get, ice_trcr_set, ice_trcr_set_mean, ICE_QNAN
    implicit none

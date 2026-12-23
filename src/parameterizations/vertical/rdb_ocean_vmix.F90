@@ -18,17 +18,17 @@ module rdb_ocean_vmix
    !! The vertical solves are backward-Euler tridiagonal, so large convective diffusivities
    !! are stable.  The assembly gate applies `kd_max` (below `kd_conv` it caps the convective
    !! coefficient).
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: H_DIV_EPS, wp, GRAVITY, PI, H_VANISHED, DEG2RAD
+   use rdb_eos, only: eos_t, eos_buoyancy_coeffs
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, SEAWATER_CP, &
                                      sw_transmission, sw_transmission_nb
-   use rdb_eos, only: eos_t, eos_buoyancy_coeffs
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    implicit none
    private
 

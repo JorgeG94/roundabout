@@ -25,16 +25,16 @@ module rdb_ocean_mle
    !!     Knob OFF => byte-identical.
    !!
    !! References: Fox-Kemper, Ferrari & Hallberg (2008); Fox-Kemper et al. (2011).
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_epbl, only: ocean_epbl_t
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    implicit none
    private
 

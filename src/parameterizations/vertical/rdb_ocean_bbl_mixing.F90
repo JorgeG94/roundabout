@@ -30,16 +30,16 @@ module rdb_ocean_bbl_mixing
 #else
    use rdb_constants, only: wp, OMEGA_EARTH, H_VANISHED, H_DIV_EPS, WS_LANES
 #endif
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
+   use rdb_eos, only: eos_t
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_eos, only: eos_t
    use rdb_ocean_tidal_mixing, only: column_layer_n2_l
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
    implicit none
 
 #ifdef LFORTRAN_PASSING

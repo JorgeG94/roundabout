@@ -26,9 +26,9 @@ module rdb_ocean_bulk_flux
    !! the module-local `rdb_sm_*` library bodies (`rdb_safe_math`), so a column's fluxes do not
    !! depend on its place in a vectorised loop or on the tile width.
    !!
-   use rdb_constants, only: wp, GRAVITY
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_constants, only: wp, GRAVITY
    use rdb_ice_enthalpy, only: ICE_LAT_FUS
    implicit none
    private

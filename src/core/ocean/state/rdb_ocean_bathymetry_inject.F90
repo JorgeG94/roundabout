@@ -16,10 +16,10 @@ module rdb_ocean_bathymetry_inject
    !! interior cell, as in `rdb_bathymetry::fill_bathymetry_ghosts_array`. Unfilled ghosts
    !! (`b=0`) let the EOS fall back to `rho_0` and fake a density jump that e-folds the basin
    !! in ~12 h. The copy is duplicated, not `use`d, to avoid the NetCDF-gated module.
-   use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD
-   use rdb_grid, only: hgrid_t
-   use rdb_error_ring, only: fail
    use pic_strings, only: to_string
+   use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, &
                                OCEAN_STATUS_ERR_BATHYMETRY_SIGN
    implicit none

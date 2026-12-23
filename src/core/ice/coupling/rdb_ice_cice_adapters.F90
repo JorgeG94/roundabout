@@ -27,10 +27,10 @@ module rdb_ice_cice_adapters
    !! top-of-step blend used by ocean dynamics.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_ice_flux_avg, only: ice_flux_avg_t, ice_flux_avg_reset, ice_flux_avg_scale
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
-   use rdb_ice_flux_avg, only: ice_flux_avg_t, ice_flux_avg_reset, ice_flux_avg_scale
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    implicit none
    private
 

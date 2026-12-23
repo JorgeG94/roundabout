@@ -23,20 +23,20 @@ module rdb_ocean_epbl
    !!
    !! Mutually exclusive with KPP. PP81 interior and background run underneath;
    !! `epbl_merge_into_kv_kt` folds `kd_int` into `vmix%kv`/`vmix%kt` additively or by max.
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED
+   use rdb_eos, only: eos_t, eos_specvol_derivs
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, &
                                      sw_transmission, sw_pe_cost_shape
-   use rdb_eos, only: eos_t, eos_specvol_derivs
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

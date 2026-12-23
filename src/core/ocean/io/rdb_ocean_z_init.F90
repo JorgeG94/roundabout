@@ -22,19 +22,19 @@ module rdb_ocean_z_init
    !! Runs at seed time, HOST-side, BEFORE `ocean_state_enter_data`: plain host `do` loops, NOT
    !! `do concurrent`. Compiled only with `RDB_ENABLE_NETCDF=ON`, so the `"linear"` source inherits
    !! that build requirement though it opens nothing.
-   use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_config, only: ocean_zinit_config_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_teos10_convert, only: sr_from_sp, ct_from_pt
-   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, &
-                            nc_get_var_slab_3d, nc_get_var_1d
    use netcdf, only: nf90_noerr, nf90_inq_varid, nf90_inquire_variable, &
                      nf90_inquire_dimension
    use pic_logger, only: logger => global_logger
-   use rdb_error_ring, only: fail
    use pic_strings, only: to_string
+   use rdb_config, only: ocean_zinit_config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, &
+                            nc_get_var_slab_3d, nc_get_var_1d
+   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
+   use rdb_teos10_convert, only: sr_from_sp, ct_from_pt
    implicit none
    private
 

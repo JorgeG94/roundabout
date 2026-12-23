@@ -9,13 +9,13 @@ module rdb_restart_schedule
    !! boundary. The window's transport and carry are not in the restart file, and draining a
    !! partial window early changes the trajectory, so writing mid-window would make the answer
    !! depend on `restart_interval`.
-   use rdb_constants, only: wp
    use rdb_config, only: config_t
-   use rdb_sim_clock, only: sim_clock_t
+   use rdb_constants, only: wp
+   use rdb_io_netcdf, only: output_rank_filename
+   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
    use rdb_ocean_engine, only: ocean_engine_t
    use rdb_ocean_state, only: ocean_state_restart_write
-   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
-   use rdb_io_netcdf, only: output_rank_filename
+   use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
 

@@ -26,11 +26,11 @@ module rdb_ice_init
    !! `"zero"` returns before touching any array, so restart bytes are unchanged.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
    use rdb_ice_column, only: ICE_RHO_ICE, ICE_RHO_SNOW, ICE_BULK_SALINITY
    use rdb_ice_enthalpy, only: ice_enth_from_ts
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
    implicit none
    private
 

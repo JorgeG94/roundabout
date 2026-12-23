@@ -45,8 +45,8 @@ module rdb_ice_remap_flux
    !! open water). `nb = ncat+1` is the one-batch default; smaller batches keep results bitwise. Owned inputs need
    !! two packed ghost rings (geometry three); the minimum window is `is >= 4`, `ie <= nx-3` (likewise `j`,
    !! `REMAP_CFG_RANGE`).
-   use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int8, int32, int64
    use rdb_constants, only: wp
    use rdb_field_pool, only: fld_pool
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, ICE_ERR_TRANSPORT_CONSERV

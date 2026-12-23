@@ -4,10 +4,10 @@ module rdb_ice_restart_register
    !! registry.  They live in the ocean layer because `restart_registry_t` does; the slots themselves
    !! (`rdb_ice_cice_state`, `rdb_ice_step_work`) are in `rdb_ice_core_objs` and know nothing of it.
    !! Tags, order and shapes are the restart-file contract; see the slot module docstrings.
-   use rdb_ocean_restart, only: restart_registry_t
    use pic_strings, only: to_string
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_step_work, only: ice_step_work_t
+   use rdb_ocean_restart, only: restart_registry_t
    implicit none
    private
 

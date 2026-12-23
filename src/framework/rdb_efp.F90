@@ -23,9 +23,9 @@ module rdb_efp
    !! counter that every entry point propagates, so a NaN/`+-Inf`/bin-1-overflow summand anywhere
    !! makes `efp_to_real` return a quiet NaN on every rank. The device twin `efp_decompose_impl`
    !! keeps the same handling.
-   use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite, &
                                                                                ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64, real64
    use pic_logger, only: logger => global_logger
    implicit none
    private

@@ -24,29 +24,29 @@ module rdb_ocean_bulk_forcing
     !!
     !! Writes components only, never `Q_heat`/`Q_salt` (the assembler rebuilds those);
     !! `lprec`/`fprec` get `heat_content_*` companions at SST. No salt component.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_atm_state, only: atm_state_t
+   use rdb_config, only: config_t, ocean_atm_forcing_config_t
    use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
-   use rdb_config, only: config_t, ocean_atm_forcing_config_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ice_state, only: ocean_sea_ice_t
-   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
-   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
    use rdb_ice_enthalpy, only: ICE_LAT_FUS
-   use rdb_atm_state, only: atm_state_t
-   use rdb_teos10_convert, only: pt_from_ct
+   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
+   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_bulk_flux, only: bulk_flux_config_t, bulk_flux_column, &
                                   bulk_flux_longwave_up, BULK_T0_KELVIN
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
-   use rdb_ocean_halo, only: ocean_halo_centre
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_flat
-   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_halo, only: ocean_halo_centre
+   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
+   use rdb_teos10_convert, only: pt_from_ct
    implicit none
    private
 

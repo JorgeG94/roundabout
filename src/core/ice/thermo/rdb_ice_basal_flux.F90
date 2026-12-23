@@ -24,12 +24,12 @@ module rdb_ice_basal_flux
    !! (rdb_ice_thermo_driver): one SST/SSS/T_f sample serves both fb and the column's ocean-side
    !! inputs, so they share one one-step-lagged snapshot.
    use rdb_constants, only: H_DIV_EPS, wp, RHO_WATER, H_VANISHED
-   use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t, eos_freezing_point, TS_CONS_ABS
-   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
+   use rdb_grid, only: hgrid_t
    use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
    implicit none
    private
    public :: ice_compute_basal_flux

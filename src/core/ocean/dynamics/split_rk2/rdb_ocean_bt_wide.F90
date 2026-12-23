@@ -20,21 +20,21 @@ module rdb_ocean_bt_wide
     !! model's arrays, host, once); `enter_data` (GPU present table); per outer step `copy_in` ->
     !! (entry exchange + substep) -> `copy_out` -> normal-width exit exchange (caller); `exit_data`;
     !! `destroy`.
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use rdb_barotropic_substep, only: barotropic_substep_nonlinear, bt_wide_cycle_len
+   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo, only: ocean_halo_packed_wide, &
                              ocean_halo_centre_2d_wide, &
                              ocean_halo_face_x_2d_wide, &
                              ocean_halo_face_y_2d_wide
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_profiler, only: profiler_start, profiler_stop
-   use rdb_barotropic_substep, only: barotropic_substep_nonlinear, bt_wide_cycle_len
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_mem_report, only: arr_bytes
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-   use pic_logger, only: logger => global_logger
    implicit none
    private
 

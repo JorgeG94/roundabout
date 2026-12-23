@@ -27,15 +27,15 @@ module rdb_ice_cgrid_metrics
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ICE_EDGE_CLOSED
+   use rdb_ocean_fold_apply, only: ocean_fold_face_pair_begin, &
+                                   ocean_fold_face_pair_finish
+   use rdb_ocean_halo, only: ocean_halo_face_pair_2d, &
+                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_y_2d
-   use rdb_ocean_halo, only: ocean_halo_face_pair_2d, &
-                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_ocean_fold_apply, only: ocean_fold_face_pair_begin, &
-                                   ocean_fold_face_pair_finish
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private

@@ -19,11 +19,11 @@ module rdb_ocean_p_surf
    !! `[ocean.pgf] p_top_in_bc` the load is in the PGF too, so `eta_pf_seam = eta_ib` is handed
    !! over and the forcing sheds `g*grad(eta_ib)` (no double count). A load already absorbed by a
    !! datum (ice draft in `bt_H_ref`) must NOT also enter `sf%p_surf`.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_OPEN, OBC_TIDAL, OBC_CLAMPED
-   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_OPEN, OBC_TIDAL, OBC_CLAMPED
    implicit none
    private
 

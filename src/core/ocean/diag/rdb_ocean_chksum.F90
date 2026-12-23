@@ -18,11 +18,11 @@ module rdb_ocean_chksum
    !! Gated by `[ocean.debug] chksum` with an optional `[chksum_start_step, chksum_end_step]`
    !! window. Default off is bit-identical. Multi-rank runs print one row set per rank.
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_halo, only: halo_allreduce_sum_i8
+   use rdb_multilayer_state, only: multilayer_state_t
    implicit none
    private
 

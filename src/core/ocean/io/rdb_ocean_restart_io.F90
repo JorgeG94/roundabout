@@ -8,18 +8,18 @@ module rdb_ocean_restart_io
    !! Durability: the write goes to `<filename>.tmp`, then a POSIX `rename(2)` atomically swaps it
    !! into place, so a crash mid-write leaves the previous checkpoint intact.
    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
-   use rdb_constants, only: wp
-   use rdb_decomp, only: decomp_t
-   use rdb_ocean_restart, only: restart_registry_t, RESTART_SCHEMA_VERSION
-   use rdb_io_netcdf, only: nc_check, nc_create_file, nc_open_read, nc_close, &
-                            nc_def_dim, nc_enddef, nc_put_att_global, &
-                            nc_put_att_global_int, nc_get_att_int, &
-                            NC_WP
    use netcdf, only: nf90_def_var, nf90_put_var, nf90_get_var, nf90_inq_varid, &
                      nf90_double, nf90_int, nf90_noerr
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: wp
+   use rdb_decomp, only: decomp_t
    use rdb_error_ring, only: error_ring_push
+   use rdb_io_netcdf, only: nc_check, nc_create_file, nc_open_read, nc_close, &
+                            nc_def_dim, nc_enddef, nc_put_att_global, &
+                            nc_put_att_global_int, nc_get_att_int, &
+                            NC_WP
+   use rdb_ocean_restart, only: restart_registry_t, RESTART_SCHEMA_VERSION
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private

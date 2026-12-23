@@ -18,22 +18,22 @@ module rdb_ice_step_cice
    !! state or flux write. The cell error word is cleared before import and enforced after therm2,
    !! dynamics, transport and the final aggregate; multi-rank verdicts are reduced so ranks stop
    !! together. A fatal bit returns `ICE_STEP_FATAL`; a failed hook or driver `ICE_STEP_STAGE_FAILED`.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state
+   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX
+   use rdb_ice_errors, only: ice_err_summary_t, ice_err_reduce, ice_err_is_fatal, ice_err_clear, ICE_ERR_FATAL_MASK
    use rdb_ice_flux_state, only: ice_flux_t, ice_flux_zero, ice_save_init, ice_slots_agree, ice_snap_thermo
-   use rdb_ice_rad_state, only: ice_rad_state_t
-   use rdb_ice_step_work, only: ice_step_work_t, ICE_STEP_INIT_OK, ICE_STEP_INIT_BAD
-   use rdb_ice_radiation, only: ICE_RAD_OK
-   use rdb_ice_sw_wiring, only: ice_step_sw_therm1
-   use rdb_ice_therm2, only: ice_step_therm2, ICE_THERM2_ALL
    use rdb_ice_ledger_terms, only: ice_term_ledger_t, ICE_LT_THERM1, ICE_LT_REMAP, ICE_LT_TRANSPORT, &
                                    ICE_LT_RIDGING
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use rdb_ice_radiation, only: ICE_RAD_OK
+   use rdb_ice_step_work, only: ice_step_work_t, ICE_STEP_INIT_OK, ICE_STEP_INIT_BAD
+   use rdb_ice_sw_wiring, only: ice_step_sw_therm1
+   use rdb_ice_therm2, only: ice_step_therm2, ICE_THERM2_ALL
    use rdb_ice_transport_cice, only: ICE_TRANSPORT_POST_NONE
    use rdb_ice_transport_seam, only: transport_seam_t, seam_max_one
-   use rdb_ice_errors, only: ice_err_summary_t, ice_err_reduce, ice_err_is_fatal, ice_err_clear, ICE_ERR_FATAL_MASK
    implicit none
    private
 

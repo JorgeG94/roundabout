@@ -13,8 +13,8 @@ module rdb_ocean_diag_netcdf
     !! `emit_post_fire` pointer bound here.
    use, intrinsic :: iso_fortran_env, only: int32, real32
    use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync
+   use pic_logger, only: logger => global_logger
    use rdb_constants, only: wp
-   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE
    use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
                             nc_def_dim, nc_def_var_3d, nc_def_var_4d, &
                             nc_enddef, nc_put_att, nc_put_att_real, &
@@ -23,7 +23,7 @@ module rdb_ocean_diag_netcdf
                             nc_put_var_3d_slice, nc_put_var_4d_slice, &
                             nc_put_var_3d_slice_r4, nc_put_var_4d_slice_r4, &
                             rdb_def_var_1d, NC_WP, NC_R4
-   use pic_logger, only: logger => global_logger
+   use rdb_ocean_diag, only: ocean_diag_t, diag_var_t, DIAG_MISSING_VALUE
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private

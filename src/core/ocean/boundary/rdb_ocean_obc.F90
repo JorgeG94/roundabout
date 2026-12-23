@@ -17,8 +17,8 @@ module rdb_ocean_obc
    !!   * Temperature and salinity are the ghost values of the layers that flow in; what flows out keeps its own.
    !!
    !! Nothing here is restart state: the lines are rebuilt from the file at the top of every step.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes

@@ -23,23 +23,23 @@ module rdb_ocean_balance_velocity
    !! untouched. **Decomposed:** bitwise equal to one rank; gated by `balance_*` in
    !! `test_ocean_decomp_bitid_mpi`. The device `hu`/`hv` seam ghosts keep tile-edge values.
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use rdb_constants, only: wp, H_VANISHED
-   use rdb_config, only: config_t
-   use rdb_grid, only: hgrid_t
-   use rdb_error_ring, only: fail
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IC_SEED, &
-                               OCEAN_STATUS_ERR_NOT_INITIALISED
-   use rdb_ocean_state, only: ocean_state_t
-   use rdb_ocean_boundary_types, only: OBC_TRIPOLAR_FOLD
-   use rdb_ocean_metrics, only: parse_grid_config, GRID_CONFIG_CARTESIAN, &
-                                GRID_CONFIG_SPHERICAL
-   use rdb_ocean_eos_compute, only: ocean_eos_compute
-   use rdb_ocean_pressure_force, only: ocean_pressure_force_compute
-   use rdb_barotropic_coupling, only: derive_bt_from_layers, pgf_free_surface_gravity
-   use rdb_ocean_halo, only: ocean_halo_is_decomposed, ocean_halo_centre
-   use rdb_halo, only: halo_allreduce_min, halo_allreduce_max, halo_allreduce_sum_i8
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_barotropic_coupling, only: derive_bt_from_layers, pgf_free_surface_gravity
+   use rdb_config, only: config_t
+   use rdb_constants, only: wp, H_VANISHED
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_min, halo_allreduce_max, halo_allreduce_sum_i8
+   use rdb_ocean_boundary_types, only: OBC_TRIPOLAR_FOLD
+   use rdb_ocean_eos_compute, only: ocean_eos_compute
+   use rdb_ocean_halo, only: ocean_halo_is_decomposed, ocean_halo_centre
+   use rdb_ocean_metrics, only: parse_grid_config, GRID_CONFIG_CARTESIAN, &
+                                GRID_CONFIG_SPHERICAL
+   use rdb_ocean_pressure_force, only: ocean_pressure_force_compute
+   use rdb_ocean_state, only: ocean_state_t
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IC_SEED, &
+                               OCEAN_STATUS_ERR_NOT_INITIALISED
    implicit none
    private
 

@@ -17,14 +17,14 @@ module rdb_ocean_hdiff_tracer
    !! Kernel state for the per-tracer horizontal-diffusion sweep: the tracer-side counterpart of
    !! `rdb_ocean_horizontal_viscosity`, with the same compute-then-apply pattern and scratch-buffer
    !! two-pass design for race-free `do concurrent`.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 

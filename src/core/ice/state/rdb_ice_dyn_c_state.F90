@@ -26,9 +26,9 @@ module rdb_ice_dyn_c_state
    !! (1979) on the aggregates (`kstrength = 0`), since this state has no category arrays for Rothrock.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ice_params, only: ice_params_t
    use rdb_ice_evp_c_prep, only: ice_evp_c_work_t
+   use rdb_ice_params, only: ice_params_t
+   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

@@ -42,15 +42,15 @@ module rdb_ice_therm1
    use rdb_constants, only: wp
    use rdb_ice_atmo, only: ice_atm_boundary_ice
    use rdb_ice_basal_heat, only: ice_basal_heat_step
-   use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_flux_state, only: ice_flux_t
-   use rdb_ice_rad_state, only: ice_rad_state_t
-   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_bl99, only: ice_temperature_changes, ICE_NITERMAX
+   use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX, ICE_NSLYR_MAX, ICE_NTHX, ICE_TH_EVAPI, ICE_TH_EVAPS, ICE_TH_MELTS
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
    use rdb_ice_flux, only: ice_flux_merge_impl
+   use rdb_ice_flux_state, only: ice_flux_t
    use rdb_ice_params, only: ice_constants_t, ice_atm_params_t
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_thermo_shared, only: ICE_SFC_BULK
    use rdb_ice_thickness, only: ice_thickness_changes, ice_conservation_check_vthermo, ice_update_state_vthermo, &
                                 ICE_FERRMAX

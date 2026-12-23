@@ -23,16 +23,16 @@ module rdb_ocean_isopycnal_slopes
    !! `metrics%use_closed_faces`: slope and N² are zeroed at every interface not strictly inside the
    !! open column (`open(ka) .and. open(kb)`), so no consumer reads a gradient formed against a
    !! filler.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
+   use rdb_eos, only: eos_t, eos_density_specvol_derivs
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_eos, only: eos_t, eos_density_specvol_derivs
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
-   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_ocean_metrics, only: ocean_metrics_t
    implicit none
    private
 

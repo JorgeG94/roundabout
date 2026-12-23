@@ -2,13 +2,13 @@
 module rdb_bathymetry
    !! Reads bathymetry (bottom elevation) from a NetCDF file into a 2D array on a structured
    !! grid.  With no file configured the bottom is flat.
+   use netcdf, only: nf90_inquire_variable, nf90_inquire_dimension, nf90_noerr
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, &
                             nc_get_dim_len, nc_get_varid, nc_get_var_slab_2d
-   use netcdf, only: nf90_inquire_variable, nf90_inquire_dimension, nf90_noerr
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    implicit none
    private

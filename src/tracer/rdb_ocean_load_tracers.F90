@@ -13,10 +13,10 @@ module rdb_ocean_load_tracers
    !! and cheap next to transport.
    !!
    !! Default N = 0 registers nothing, so every existing input is bit-identical.
-   use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
    use pic_logger, only: global_logger
    use rdb_error_ring, only: error_ring_push
+   use rdb_grid, only: hgrid_t
+   use rdb_multilayer_state, only: multilayer_state_t
    implicit none
    private
    public :: ocean_load_tracers_register

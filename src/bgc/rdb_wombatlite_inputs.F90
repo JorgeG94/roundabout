@@ -25,8 +25,8 @@ module rdb_wombatlite_inputs
    !! Owned cells only; a layer at or below `H_VANISHED` refuses the deposit (`rdb_conc_add_source`), and a column
    !! with no live water is skipped by `rdb_vl_first_live`. Dust iron (`dust_file`): `rdb_wombatlite_dust`.
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_is_finite
-   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    use rdb_calendar, only: date_t, parse_date, parse_time_units, date_to_seconds_since
+   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    implicit none
    private
 

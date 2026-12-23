@@ -24,8 +24,8 @@ module rdb_safe_math
    !! constants of `wp`. Only the pi/2 reduction of the trig functions is always real64.
    !!
    !! `sqrt` is IEEE-exact on every target (`safe_sqrt`); integer powers `x**n` are exact products.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    implicit none
    private

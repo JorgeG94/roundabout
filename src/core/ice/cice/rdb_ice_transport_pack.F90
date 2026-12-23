@@ -38,8 +38,8 @@ module rdb_ice_transport_pack
    !! unit category area, `Tsfc` degC, `qice` J/m3, `sice` ppt; ice layers top-down.
    !! Errors: non-finite input never falls into the `> puny` branch; pack and unpack count non-finite reads (`nbad`)
    !! and return `ICE_ERR_NONFINITE` in `ierr`.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
    use rdb_field_pool, only: fld_pool
    use rdb_ice_dims, only: ICE_NTRCR_MAX

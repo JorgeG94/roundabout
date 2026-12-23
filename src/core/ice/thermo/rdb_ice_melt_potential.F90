@@ -26,9 +26,9 @@ module rdb_ice_melt_potential
    !! Non-finite input gives NaN for both outputs of that cell, never a silent zero. Off by default.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
    use rdb_constants, only: wp, RHO_WATER, H_VANISHED
+   use rdb_eos, only: eos_t, eos_freezing_point
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_eos, only: eos_t, eos_freezing_point
    implicit none
    private
 

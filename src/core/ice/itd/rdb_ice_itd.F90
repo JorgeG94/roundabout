@@ -23,8 +23,8 @@ module rdb_ice_itd
    !! `ice%ncat == 1`, so lumped mode never runs this module.
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
+   use rdb_multilayer_state, only: multilayer_state_t
    implicit none
    private
 

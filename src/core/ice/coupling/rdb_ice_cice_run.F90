@@ -22,26 +22,26 @@ module rdb_ice_cice_run
    !! the `atm_prepare` hook when `[ocean.atm_forcing] enable = false`.  The heights
    !! of the forcing are `[ocean.bulk_flux] z_wind` and the fixed 10 m of the scalars.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_mem_report, only: arr_bytes
-   use rdb_safe_math, only: safe_cos, safe_sin
-   use rdb_ocean_restart, only: restart_registry_t
    use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_flux_state, only: ice_flux_t
-   use rdb_ice_rad_state, only: ice_rad_state_t
-   use rdb_ice_step_cice, only: ice_step_work_t, ICE_STEP_INIT_OK
-   use rdb_ice_grid_extents, only: ice_extents_from_grid
-   use rdb_ice_restart_register, only: ice_work_register_restart
-   use rdb_ice_flux_avg, only: ice_flux_avg_t
-   use rdb_ice_import_ocean, only: ice_ocean_in_t
-   use rdb_ice_transport_cice, only: transport_cice_ws_t, transport_result_t
-   use rdb_ice_params, only: ICE_ADVECT_REMAP
-   use rdb_ice_ledger_terms, only: ice_term_ledger_t
    use rdb_ice_fast, only: ice_fast_t
-   use rdb_ice_obc, only: ice_obc_t
    use rdb_ice_fast_ind, only: ice_fast_ind_t
+   use rdb_ice_flux_avg, only: ice_flux_avg_t
+   use rdb_ice_flux_state, only: ice_flux_t
+   use rdb_ice_grid_extents, only: ice_extents_from_grid
+   use rdb_ice_import_ocean, only: ice_ocean_in_t
+   use rdb_ice_ledger_terms, only: ice_term_ledger_t
+   use rdb_ice_obc, only: ice_obc_t
+   use rdb_ice_params, only: ICE_ADVECT_REMAP
+   use rdb_ice_rad_state, only: ice_rad_state_t
+   use rdb_ice_restart_register, only: ice_work_register_restart
+   use rdb_ice_step_cice, only: ice_step_work_t, ICE_STEP_INIT_OK
+   use rdb_ice_transport_cice, only: transport_cice_ws_t, transport_result_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_restart, only: restart_registry_t
+   use rdb_safe_math, only: safe_cos, safe_sin
    implicit none
    private
 

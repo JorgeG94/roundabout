@@ -47,13 +47,13 @@ module rdb_ice_basal_heat
    !! friction velocity, melt energy or lateral flux. `ICE_ERR_AICEN_NEG`: category area below `-puny`.
    !! On either bit the outputs are UNSPECIFIED and the cell must not be committed. Caller-owned
    !! preconditions (not tested): `floediam > 0`, `floeshape > 0`, `ustar_min >= 0`, validated `p%c`.
-   use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
+   use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICEN_NEG
    use rdb_ice_lateral_melt, only: ice_lateral_rside
-   use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private

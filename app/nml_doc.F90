@@ -4,10 +4,10 @@ program nml_doc
    !! strict schema against it, and render every group + knob to Markdown
    !! via `render_markdown`.  Output path is arg 1 (default `nml_knobs.md`).
    !! The defaults captured are the pristine `config_t` field initialisers.
+   use pic_io, only: to_char
+   use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t, build_rdb_schema
    use rdb_nml_schema, only: nml_schema_t
-   use pic_logger, only: logger => global_logger
-   use pic_io, only: to_char
    implicit none
 
    type(config_t), target :: cfg

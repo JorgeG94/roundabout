@@ -20,13 +20,13 @@ module rdb_ice_flux_avg
    !!
    !! **Lifecycle** (`mem:separate`): `init` allocates zeros; `enter_data` maps the component
    !! arrays with `copyin`; `exit_data` deletes them.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
+   use rdb_ice_flux_state, only: ice_flux_t
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_restart, only: restart_registry_t
-   use rdb_ice_flux_state, only: ice_flux_t
    implicit none
    private
 

@@ -5,29 +5,29 @@ module rdb_continuity
    !! face velocities and layer thicknesses are reused for tracer
    !! advection, preserving the discrete conservation relation. Boundary
    !! handling follows the configured ocean edge tags.
-   use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_barotropic_state, only: barotropic_state_t
+   use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_max
+   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
-                             scratch_3d_buffer_enter_data_impl, &
-                             scratch_3d_buffer_exit_data_impl
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_CLAMPED, OBC_PERIODIC, &
                                        OBC_TRIPOLAR_FOLD, ocean_bc_outer_face_tag
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d, &
-                                 ocean_periodic_wrap_face_x_3d, &
-                                 ocean_periodic_wrap_face_y_3d
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_3d_state
    use rdb_ocean_fold_exchange, only: ocean_fold_north_v_face, ocean_fold_north_centre, &
                                       ocean_fold_north_u_face
-   use rdb_ocean_mle, only: ocean_mle_t, mle_fold_x, mle_fold_y
    use rdb_ocean_gm, only: ocean_gm_t
-   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers, ocean_halo_exchange_centre_batch
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_face_x, ocean_halo_face_y, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_halo, only: halo_allreduce_max
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers, ocean_halo_exchange_centre_batch
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_mle, only: ocean_mle_t, mle_fold_x, mle_fold_y
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d, &
+                                 ocean_periodic_wrap_face_x_3d, &
+                                 ocean_periodic_wrap_face_y_3d
    use rdb_profiler, only: profiler_start, profiler_stop
    ! WENO tracer-face reconstruction ladder — reused verbatim from the
    ! coastal multilayer path (Q6).  Only the pure `!$acc routine seq`
@@ -38,10 +38,10 @@ module rdb_continuity
                              weno7_face_swept, weno9_face_swept, &
                              recon_rung_for_face, &
                              TRACER_RECON_PPM
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
-   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
+                             scratch_3d_buffer_enter_data_impl, &
+                             scratch_3d_buffer_exit_data_impl
+   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    implicit none
    private
 

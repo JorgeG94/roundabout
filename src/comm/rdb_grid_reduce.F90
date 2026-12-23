@@ -11,10 +11,10 @@ module rdb_grid_reduce
    !! the decomposition, so all ranks take the same branch.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
+   use rdb_efp, only: efp_t
    use rdb_grid, only: hgrid_t
    use rdb_halo, only: halo_allreduce_max, halo_allreduce_min, halo_allreduce_sum_i8, &
                        halo_allreduce_efp_list
-   use rdb_efp, only: efp_t
    implicit none
    private
 

@@ -27,9 +27,9 @@ module rdb_ice_restart_convert
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NILYR_MAX
+   use rdb_ice_enthalpy, only: ice_temp_from_en_s
    use rdb_ice_params, only: ice_params_t, ice_salinity_profile, ice_q_from_T, ice_qsno_init_from_T
    use rdb_ice_seed, only: ice_seed_uniform_impl, ICE_SEED_OK
-   use rdb_ice_enthalpy, only: ice_temp_from_en_s
    implicit none
    private
 

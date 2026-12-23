@@ -14,11 +14,11 @@
 !! Y-faces mirror this: seam faces `j = ng+1` and `j = ng+nyl+1` are never poisoned.
 module rdb_ocean_ghost_poison
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    implicit none
    private
 

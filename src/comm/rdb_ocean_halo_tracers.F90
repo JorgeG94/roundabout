@@ -11,11 +11,11 @@ module rdb_ocean_halo_tracers
    !! A separate module (not `rdb_ocean_halo_state`) so the kernel modules that exchange
    !! tracers mid-step (continuity, Redi, the dyn tracer-ghost refresh) can use it without
    !! importing the state-level halo module and its dependencies.
+   use rdb_constants, only: wp
+   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_halo, only: ocean_halo_centre_group_begin, ocean_halo_centre_group_pack, &
                              ocean_halo_centre_group_exchange, ocean_halo_centre_group_unpack, &
                              ocean_halo_centre_group_end
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_constants, only: wp
    implicit none
    private
    public :: ocean_halo_exchange_centre_tracers

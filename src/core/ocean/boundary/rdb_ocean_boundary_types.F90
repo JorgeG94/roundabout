@@ -5,14 +5,14 @@ module rdb_ocean_boundary_types
    !! tags are declared but `error stop` if encountered.  Per-edge granularity: each of the four outer
    !! edges carries one `ocean_bc_face_tag_t`, read independently by the dispatch helpers in
    !! `rdb_ocean_boundary`.
-   use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_tide_astro, only: TIDE_OMEGA, TIDES_CATALOG_SIZE
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
    use pic_ascii, only: to_lower
    use pic_logger, only: logger => global_logger
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_ocean_tide_astro, only: TIDE_OMEGA, TIDES_CATALOG_SIZE
    implicit none
    private
 

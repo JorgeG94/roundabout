@@ -20,7 +20,6 @@ module rdb_ocean_fold_apply
    !! owner-routed exchange (`rdb_ocean_fold_exchange`) over the north rank row, with the same
    !! fields, signs and projection. The optional `device_resident` only matters on that path.
    use rdb_constants, only: wp
-   use rdb_profiler, only: profiler_start, profiler_stop
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
@@ -32,6 +31,7 @@ module rdb_ocean_fold_apply
                                       ocean_fold_unpack, ocean_fold_end, &
                                       FOLD_STAG_T, FOLD_STAG_U, FOLD_STAG_V, &
                                       FOLD_STAG_CORNER
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 

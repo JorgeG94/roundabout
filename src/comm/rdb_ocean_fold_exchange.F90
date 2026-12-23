@@ -45,22 +45,22 @@ module rdb_ocean_fold_exchange
    !! `ctx` (default normal); a group is opened, packed, exchanged, unpacked and closed on ONE
    !! context.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
-   use rdb_mem_report, only: arr_bytes
-   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
+   use pic_logger, only: logger => global_logger
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, &
                           FOLD_ISEND_N, FOLD_IRECV_N
-   use rdb_comm_env, only: comm_env_compute_comm
-   use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_comm_env, only: comm_env_compute_comm
+   use rdb_constants, only: wp
+   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
    use rdb_error_ring, only: fail
+   use rdb_mem_report, only: arr_bytes
    use rdb_ocean_fold, only: fold_north_centre, fold_north_u_face, &
                              fold_north_v_face, fold_north_corner
    use rdb_ocean_fold_plan, only: fold_plan_t, fold_plan_build, fold_stagger_family, &
                                   fold_stagger_nrows, FOLD_PLAN_OK, FOLD_FAM_T, &
                                   FOLD_FAM_U, FOLD_NFAM, FOLD_ROW_WEST, FOLD_ROW_SELF, &
                                   FOLD_STAG_T, FOLD_STAG_U, FOLD_STAG_V, FOLD_STAG_CORNER
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
    implicit none
    private
 

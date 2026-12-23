@@ -2,29 +2,29 @@
 module rdb_driver
    !! Runs setup, time stepping, I/O, and teardown for a compute rank.
    !! `app/main.F90` uses `driver_run(cfg)` as the ocean entry point.
-   use rdb_constants, only: wp
+   use pic_knowledge, only: get_knowledge
+   use pic_logger, only: logger => global_logger, &
+                         debug_level, verbose_level, info_level, &
+                         performance_level, warning_level, error_level
+   use pic_timer, only: timer_type
+   use pic_types, only: int64, dp
+   use rdb_comm_env, only: comm_env_rank, comm_env_abort, comm_env_compute_rank, &
+                           comm_env_compute_size
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_halo, only: halo_allreduce_sum_vec
+   use rdb_mem_report, only: mem_host_rss_bytes, mem_log_state_budget, &
+                             mem_log_device_actuals, mem_set_counted_budget
+   use rdb_ocean_console, only: ocean_console_t
    ! Setup and stepping are shared with the API and bench through rdb_ocean_engine.
    use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
                                engine_step, engine_step_ice, engine_step_finalize, &
                                engine_exit_data, engine_teardown, diag_vgrid_from_name
    use rdb_ocean_status, only: OCEAN_STATUS_OK
-   use rdb_ocean_console, only: ocean_console_t
-   use rdb_restart_schedule, only: restart_schedule_t
-   use rdb_sim_clock, only: sim_clock_t
-   use pic_logger, only: logger => global_logger, &
-                         debug_level, verbose_level, info_level, &
-                         performance_level, warning_level, error_level
-   use pic_types, only: int64, dp
-   use pic_timer, only: timer_type
-   use rdb_comm_env, only: comm_env_rank, comm_env_abort, comm_env_compute_rank, &
-                           comm_env_compute_size
    use rdb_profiler, only: profiler_init, profiler_start, profiler_stop, &
                            profiler_report, profiler_end, profiler_get_time
-   use rdb_mem_report, only: mem_host_rss_bytes, mem_log_state_budget, &
-                             mem_log_device_actuals, mem_set_counted_budget
-   use pic_knowledge, only: get_knowledge
-   use rdb_halo, only: halo_allreduce_sum_vec
+   use rdb_restart_schedule, only: restart_schedule_t
+   use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
 

@@ -25,9 +25,9 @@ module rdb_comm_env
    !! something other than the real job communicator (see their docstrings
    !! below). Production code never calls them.
 
-   use rdb_constants, only: wp
    use pic_mpi_lib, only: comm_t, comm_world, pic_mpi_init, pic_mpi_finalize, &
                           bcast, abort_comm
+   use rdb_constants, only: wp
 #ifdef RDB_HAS_OPENACC_RUNTIME
    ! On NVHPC and Cray, stdpar (do concurrent) dispatches through the
    ! OpenACC runtime regardless of whether -acc= is on, so the openacc

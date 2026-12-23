@@ -17,10 +17,10 @@ module rdb_column_pool
    !!
    !! Debug: `RDB_DEBUG_POISON_COLUMN_POOL` (non-empty, not `0`) fills the pool with NaN (integer
    !! pool `-huge(0)`) on every ensure, so a read of an unwritten slot fails loudly.
-   use rdb_constants, only: wp
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: logger => global_logger
+   use rdb_constants, only: wp
    implicit none
    private
 

@@ -30,12 +30,12 @@ module rdb_ocean_surface_flux
    !! (`rdb_safe_math`); the deposition kernel and both boundary-layer schemes share these
    !! helpers, so they agree bit for bit and on any tile width.
    !!
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, SEAWATER_CP_DEFAULT, H_DIV_EPS, H_VANISHED
    use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
    implicit none
    private
 

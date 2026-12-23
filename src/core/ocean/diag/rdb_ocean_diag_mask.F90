@@ -13,10 +13,10 @@
 !! weight each cell by metric `areaT(i,j)` directly (`dx·dy` is dead on
 !! curvilinear grids). On uniform Cartesian the two agree.
 module rdb_ocean_diag_mask
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
-   use, intrinsic :: iso_fortran_env, only: int64
    implicit none
    private
 

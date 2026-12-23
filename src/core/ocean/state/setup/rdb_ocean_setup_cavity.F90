@@ -191,11 +191,11 @@ contains
       !! pressure seam; its one producer is `configure_ocean_cavity` (rebuilt per outer step in
       !! `ocean_dyn_step_split` when the psurf seam is live). A second writer would silently clobber
       !! it, so this routine asserts every ice-covered column carries at least its isostatic load.
+      use rdb_ocean_cavity_flux, only: ocean_cavity_set_open_area
       use rdb_ocean_cavity_melt, only: parse_cavity_exchange_law, parse_cavity_ice_mode, &
                                        CAVITY_LAW_HJ99, parse_cavity_freshwater, &
                                        parse_cavity_volume_comp, CAVITY_FW_MASS, &
                                        CAVITY_VC_UNIFORM_OPEN
-      use rdb_ocean_cavity_flux, only: ocean_cavity_set_open_area
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: ocean_state
       type(hgrid_t), intent(in) :: grid

@@ -29,27 +29,27 @@ module rdb_ocean_redi
 #else
    use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED, GRAVITY, WS_LANES
 #endif
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
+   use rdb_eos, only: eos_t, eos_density_specvol_derivs
    use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_eos, only: eos_t, eos_density_specvol_derivs
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
-   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
    use rdb_halo, only: halo_allreduce_max
-   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, ocean_bc_outer_face_tag
+   use rdb_ocean_density_salinity, only: density_salinity
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_3d_state
    use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_init, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_3d_state
-   use pic_logger, only: logger => global_logger
-   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    implicit none
 
 #ifdef LFORTRAN_PASSING

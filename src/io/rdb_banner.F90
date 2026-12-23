@@ -1,7 +1,7 @@
 !! This file contains the cute banner we will print when a simulation is run
 module rdb_banner
-   use pic_logger, only: logger => global_logger
    use pic_knowledge, only: get_knowledge
+   use pic_logger, only: logger => global_logger
    implicit none
    private
    public :: print_banner

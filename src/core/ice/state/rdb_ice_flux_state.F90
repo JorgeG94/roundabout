@@ -25,8 +25,8 @@ module rdb_ice_flux_state
    !! allocated, mapped or counted.
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NTHX, ice_extents_t
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NTHX, ice_extents_t
    use rdb_ice_flux, only: ice_flux_zero_impl, ice_flux_merge_impl, ice_save_init_impl, ice_snap_thermo_impl
    implicit none
    private

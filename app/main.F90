@@ -4,13 +4,13 @@ program rdb
    !! parsing + config load (including `--validate-only`), and output-directory bootstrap.
    !! All compute-side logic lives in `rdb_driver%driver_run`, so unit tests exercise the same
    !! lifecycle (`tests/unit/test_driver_smoke.F90`).
-   use rdb_config, only: config_t, read_config, validate_config
-   use rdb_nml_schema, only: nml_schema_t
-   use rdb_driver, only: driver_run, driver_validate, configure_log_level
+   use pic_logger, only: logger => global_logger
    use rdb_comm_env, only: comm_env_init, comm_env_setup_roles, comm_env_finalize, &
                            comm_env_rank, comm_env_abort, &
                            comm_env_compute_size
-   use pic_logger, only: logger => global_logger
+   use rdb_config, only: config_t, read_config, validate_config
+   use rdb_driver, only: driver_run, driver_validate, configure_log_level
+   use rdb_nml_schema, only: nml_schema_t
    implicit none
 
    type(config_t), target :: cfg

@@ -30,17 +30,17 @@ module rdb_ocean_gm
 #else
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY, OMEGA_EARTH, WS_LANES
 #endif
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
+   use rdb_eos, only: eos_t, eos_density_specvol_derivs
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t
-   use rdb_eos, only: eos_t, eos_density_specvol_derivs
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use rdb_ocean_metrics, only: ocean_metrics_t
    implicit none
 
 #ifdef LFORTRAN_PASSING

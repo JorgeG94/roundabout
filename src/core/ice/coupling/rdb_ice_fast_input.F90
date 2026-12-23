@@ -12,18 +12,18 @@ module rdb_ice_fast_input
    !! file with a single record needs `map_time_mode = "static"`. The axis counts from model time 0; the reference
    !! date in its units is not read.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp
+   use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
    use rdb_grid_reduce, only: grid_allreduce_max
+   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_fast, only: ice_fast_t, ice_fast_map_apply
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_load_static_2d, &
                                    ocean_data_input_register_2d, ocean_data_input_update_2d, DATA_OOR_ERROR
-   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
-   use rdb_ice_fast, only: ice_fast_t, ice_fast_map_apply
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
    implicit none
    private
 

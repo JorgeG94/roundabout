@@ -20,26 +20,26 @@ module rdb_atm_state
     !!
     !! The bucket length is derived at configure (`atm_sw_check_axis`). `orb_year` must stay at
     !! its default (the declination uses fixed Spencer coefficients). Ghosts are never written.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_constants, only: wp, TWO_PI, DEG2RAD
-   use rdb_safe_math, only: safe_sin, safe_cos
-   use rdb_grid, only: hgrid_t
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number
    use rdb_config, only: config_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_constants, only: wp, TWO_PI, DEG2RAD
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_varid, nc_get_var_1d, &
+                            nc_get_var_2d, nc_get_dim_len
    use rdb_ocean_data_input, only: ocean_data_input_t, &
                                    ocean_data_input_register_2d_filelist, &
                                    ocean_data_input_update_2d
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
    use rdb_regrid_latlon, only: regrid_weights_t, regrid_bnds_to_edges, &
                                 regrid_weights_bilinear, regrid_weights_conservative, &
                                 regrid_apply_2d_impl
-   use rdb_calendar, only: date_t, parse_date, seconds_to_date, gregorian_day_number
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
-   use rdb_error_ring, only: fail
-   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_varid, nc_get_var_1d, &
-                            nc_get_var_2d, nc_get_dim_len
-   use pic_strings, only: to_string
-   use pic_logger, only: logger => global_logger
+   use rdb_safe_math, only: safe_sin, safe_cos
    implicit none
    private
 

@@ -11,10 +11,10 @@ program cfg_dump
    !! timestamp or input-format text reaches them, so two `.toml` files that
    !! spell the same configuration give byte-identical output.
    !! Exit 0 on success, 1 when the input is missing or refused.
+   use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t, read_config
    use rdb_nml_schema, only: nml_schema_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK
-   use pic_logger, only: logger => global_logger
    implicit none
 
    type(config_t), target :: cfg

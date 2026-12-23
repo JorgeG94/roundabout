@@ -13,13 +13,16 @@ module rdb_ocean_obc_input
    !! **Time.** As the sea ice files (`rdb_ice_obc_input`): dated with `[time] start_date` and CF units with a
    !! reference date, else counted from model time 0. No record is held in silence.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
    use rdb_grid_reduce, only: grid_allreduce_max
    use rdb_halo, only: halo_allreduce_sum_i8
-   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_dim_len, nc_get_varid, nc_get_var_1d
+   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_face_tag_t, OBC_OPEN, OBC_TIDAL
    use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_register_segment_2d, &
                                    ocean_data_input_register_segment_3d, ocean_data_input_update_2d, &
@@ -27,9 +30,6 @@ module rdb_ocean_obc_input
                                    DATA_EDGE_SOUTH, DATA_EDGE_NORTH, DATA_TIME_LINEAR, DATA_TIME_STATIC
    use rdb_ocean_obc, only: ocean_obc_t, ocean_obc_line_t, ocean_obc_line_alloc, ocean_obc_build
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    implicit none
    private
 

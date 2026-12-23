@@ -16,10 +16,10 @@ module rdb_scratch_3d
    !! payload instead, so a checkpointed buffer keeps its restored value.  Default buffers are
    !! mapped `create` and zeroed on the device (`rdb_lazy_fill`); their host copy is undefined on
    !! an offload build until an `update self`.  Gate: `tests/test_scratch_3d_device.F90`.
-   use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
+   use rdb_constants, only: wp
    use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

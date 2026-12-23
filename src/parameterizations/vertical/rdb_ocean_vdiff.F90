@@ -18,17 +18,17 @@
 !! Backward Euler is unconditionally stable; accuracy needs dt K_v / h^2 <~ 1.
 !! Per-column work is serial in k; parallelism is `do concurrent (j, i)`.
 module rdb_ocean_vdiff
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED, GRAVITY
-   use rdb_grid, only: hgrid_t
    use rdb_eos, only: eos_t, eos_density_derivs
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_bbl_mixing, only: ocean_bbl_mixing_t
    use rdb_ocean_density_salinity, only: density_salinity
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ocean_bbl_mixing, only: ocean_bbl_mixing_t
-   use pic_logger, only: logger => global_logger
    implicit none
    private
 

@@ -1,19 +1,19 @@
 !! Runtime configuration (TOML input)
 module rdb_config
    !! Reads simulation parameters from a TOML input file
-   use rdb_constants, only: wp, DEG2RAD, SEAWATER_CP_DEFAULT
-   use pic_logger, only: logger => global_logger
-   use rdb_error_ring, only: fail, error_ring_push
-   use pic_strings, only: to_string
    use pic_ascii, only: to_lower
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_constants, only: wp, DEG2RAD, SEAWATER_CP_DEFAULT
+   use rdb_error_ring, only: fail, error_ring_push
+   use rdb_ice_enthalpy, only: ice_t_freeze
+   use rdb_ice_init, only: ice_ic_parse_conc_config, ICE_IC_CONC_INVALID
    use rdb_nml_schema, only: nml_schema_t, nml_group_t, &
                              nml_real, nml_int, nml_logical, nml_string, &
                              nml_enum, nml_real_array, nml_real_array_key_t
-   use rdb_ice_enthalpy, only: ice_t_freeze
-   use rdb_ice_init, only: ice_ic_parse_conc_config, ICE_IC_CONC_INVALID
+   use rdb_ocean_bulk_flux, only: bulk_flux_config_t, bulk_flux_config_n_iter_ok
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_PARSE, &
                                OCEAN_STATUS_ERR_CONFIG_VALIDATE
-   use rdb_ocean_bulk_flux, only: bulk_flux_config_t, bulk_flux_config_n_iter_ok
    implicit none
    private
 

@@ -24,30 +24,30 @@ module rdb_barotropic_substep
    !!
    !! The eta update uses distinct `local()` face-thickness variables per direction: reusing one
    !! miscompiled the flux divergence with gfortran 15.1 at `-O3 -funroll-loops`.
-   use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI
-   use rdb_safe_math, only: safe_cos
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, local_BT_cont_v_type
    use rdb_bt_cont_type, only: find_uhbt, find_vhbt
+   use rdb_constants, only: wp, FROUDE_CAP, H_DIV_EPS, TWO_PI
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_sum_vec
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_OPEN, OBC_CLAMPED, &
                                        OBC_TIDAL, OBC_CHAPMAN, OBC_PERIODIC, OBC_TRIPOLAR_FOLD
-   use rdb_ocean_halo, only: ocean_halo_face_x, ocean_halo_face_y, &
-                             ocean_halo_packed_wide, &
-                             ocean_halo_is_decomposed, &
-                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
-                             ocean_halo_global_extent, ocean_halo_centre
-   use rdb_halo, only: halo_allreduce_sum_vec
-   use rdb_ocean_halo_counters, only: oh_count_bt_u_mid, &
-                                      oh_count_suppress_on, oh_count_suppress_off
-   use rdb_profiler, only: profiler_start, profiler_stop
-   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed, ocean_fold_begin, &
                                       ocean_fold_pack, ocean_fold_exchange, &
                                       ocean_fold_unpack, ocean_fold_end, &
                                       ocean_fold_north_v_face, FOLD_STAG_T, FOLD_STAG_U, &
                                       FOLD_CTX_NORMAL, FOLD_CTX_WIDE, &
                                       ocean_fold_ctx_is_distributed
+   use rdb_ocean_halo, only: ocean_halo_face_x, ocean_halo_face_y, &
+                             ocean_halo_packed_wide, &
+                             ocean_halo_is_decomposed, &
+                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
+                             ocean_halo_global_extent, ocean_halo_centre
+   use rdb_ocean_halo_counters, only: oh_count_bt_u_mid, &
+                                      oh_count_suppress_on, oh_count_suppress_off
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_profiler, only: profiler_start, profiler_stop
+   use rdb_safe_math, only: safe_cos
    implicit none
    private
 

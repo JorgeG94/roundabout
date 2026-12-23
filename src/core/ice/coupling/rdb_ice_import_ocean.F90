@@ -22,18 +22,18 @@ module rdb_ice_import_ocean
    !! **Land, dry, vanished.** Such a cell gets `sst = sss = sss_ocn = Tf = frzmlt = 0`.
    !! **Non-finite input** (surface `h`, `T`, `S`, `frzmlt`, unknown `tfrz_option`) sets
    !! `ICE_ERR_NONFINITE` and writes NaN to every output of the cell.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp, H_VANISHED
+   use rdb_eos, only: eos_t, TS_CONS_ABS
    use rdb_grid, only: hgrid_t
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_errors, only: ICE_ERR_NONFINITE
+   use rdb_ice_flux_avg, only: ice_flux_avg_t
+   use rdb_ice_params, only: ICE_TFRZ_LINEAR_SALT, ICE_TFRZ_CONSTANT, ICE_TFRZ_MINUS1P8
    use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_eos, only: eos_t, TS_CONS_ABS
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
-   use rdb_ice_errors, only: ICE_ERR_NONFINITE
-   use rdb_ice_params, only: ICE_TFRZ_LINEAR_SALT, ICE_TFRZ_CONSTANT, ICE_TFRZ_MINUS1P8
-   use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_flux_avg, only: ice_flux_avg_t
    implicit none
    private
 

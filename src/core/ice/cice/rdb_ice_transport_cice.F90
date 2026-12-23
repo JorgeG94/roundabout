@@ -16,29 +16,29 @@ module rdb_ice_transport_cice
    !! before stages advance. EFP conservation sums are combined globally; remap fold-row fluxes are paired
    !! locally or by distributed fold exchange, and upwind across the fold is refused. Diagnostic error counts
    !! can depend on decomposition because ghost cells are counted. Workspaces are mapped once, not per call.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int32, int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, efp_to_real
    use rdb_field_pool, only: field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_ice_aggregate, only: ice_aggregate_state_impl
    use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, &
                              ICE_ERR_TRANSPORT_NEG_AREA, ICE_ERR_TRANSPORT_CONSERV
-   use rdb_ice_params, only: ice_params_t, ice_transport_params_valid, ICE_ADVECT_REMAP
-   use rdb_ice_aggregate, only: ice_aggregate_state_impl
    use rdb_ice_itd_cleanup, only: ice_cleanup_itd_step
-   use rdb_ice_transport_pack, only: transport_workspace_t, transport_tracer_table_build, TT_OK, &
-                                     transport_pack, transport_unpack
+   use rdb_ice_params, only: ice_params_t, ice_transport_params_valid, ICE_ADVECT_REMAP
+   use rdb_ice_remap_flux, only: remap_flux_workspace_t, remap_ledger_t, remap_flux_bytes_per_index, remap_advect, &
+                                 remap_clip_reset, remap_default_nbatch, REMAP_CFG_OK, REMAP_CFG_TABLE, REMAP_CFG_RANGE
+   use rdb_ice_remap_geom, only: remap_geom_workspace_t
+   use rdb_ice_remap_recon, only: recon_table_ok
+   use rdb_ice_remap_recon_batch, only: remap_recon_batch_t
    use rdb_ice_transport_checks, only: transport_check_workspace_t, transport_nquantities, &
                                        transport_check_finite, transport_check_neg_area, transport_check_cfl, &
                                        transport_conserved_sums, transport_bounds, transport_check_monotone
-   use rdb_ice_remap_geom, only: remap_geom_workspace_t
+   use rdb_ice_transport_pack, only: transport_workspace_t, transport_tracer_table_build, TT_OK, &
+                                     transport_pack, transport_unpack
    use rdb_ice_transport_seam, only: transport_seam_t, seam_sum_int, seam_sum_one, seam_or_bits, seam_sum_efp, seam_all_true
-   use rdb_ice_remap_recon, only: recon_table_ok
-   use rdb_ice_remap_recon_batch, only: remap_recon_batch_t
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
-   use rdb_ice_remap_flux, only: remap_flux_workspace_t, remap_ledger_t, remap_flux_bytes_per_index, remap_advect, &
-                                 remap_clip_reset, remap_default_nbatch, REMAP_CFG_OK, REMAP_CFG_TABLE, REMAP_CFG_RANGE
    use rdb_ice_upwind, only: upwind_advect, upwind_empty_tsfc, upwind_table_ok, UPWIND_CFG_OK, UPWIND_CFG_DEPEND, &
                              UPWIND_THICK_FLOOR
    implicit none

@@ -16,9 +16,9 @@ module rdb_ocean_tide_astro
    !!   * Cartwright & Tayler (1971) / Cartwright & Edden (1973) (amplitudes).
    !!   * Kowalik & Luick (2019), "Modern Theory and Practice of Tide
    !!     Analysis and Prediction" (Tables I.4 argument, I.6 nodal).
+   use rdb_calendar, only: gregorian_day_number, days_since_1900
    use rdb_constants, only: wp
    use rdb_safe_math, only: safe_cos, safe_sin
-   use rdb_calendar, only: gregorian_day_number, days_since_1900
    implicit none
    private
 

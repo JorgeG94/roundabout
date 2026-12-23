@@ -18,16 +18,16 @@ module rdb_halo
    !!   halo_exchange_2d_device — GPU-direct, blocking (CUDA-aware MPI)
    !!   halo_exchange_begin/end — async split for comm/compute overlap
    use, intrinsic :: iso_fortran_env, only: real64, int64
-   use rdb_constants, only: wp
-   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
+   use pic_logger, only: logger => global_logger
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, &
                           isend, irecv, waitall, allreduce, MPI_MIN, MPI_MAX, MPI_SUM, &
                           HALO_ISEND_N, HALO_IRECV_N
    use rdb_comm_env, only: comm_env_compute_comm
+   use rdb_constants, only: wp
+   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_TRANSPORT_WIDTH, EFP_MAX_RANKS, &
                       efp_to_transport, efp_from_transport, efp_carry, &
                       efp_bin1_within_transport_bound
-   use pic_logger, only: logger => global_logger
    implicit none
    private
 

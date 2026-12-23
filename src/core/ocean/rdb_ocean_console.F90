@@ -5,26 +5,26 @@ module rdb_ocean_console
    !! line. The driver asks `due` after each step and calls `report`; `report` is collective.
    !! It also prints the run's bookends on the console rank: `print_header` after setup,
    !! `print_summary` after the time loop and `print_totals` after the device unmap.
-   use rdb_constants, only: wp
-   use rdb_config, only: config_t
-   use rdb_console_stats, only: console_stats_t
-   use rdb_ocean_console_stats, only: ocean_console_stats_report
-   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_stage_weight
-   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
-   use rdb_ocean_engine, only: ocean_engine_t
-   use rdb_ocean_vmix, only: vmix_resolve_kd_min
-   use rdb_eos, only: TS_CONS_ABS
-   use rdb_ice_cice_hooks, only: ice_cice_ledger_report
-   use rdb_halo, only: halo_allreduce_sum
-   use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
-                             mem_log_computed_line
-   use rdb_banner, only: print_banner
-   use rdb_column_pool, only: column_pool_reserved_bytes
-   use rdb_field_pool, only: field_pool_reserved_bytes
-   use rdb_sim_clock, only: sim_clock_t
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
    use pic_types, only: int64, dp
+   use rdb_banner, only: print_banner
+   use rdb_column_pool, only: column_pool_reserved_bytes
+   use rdb_config, only: config_t
+   use rdb_console_stats, only: console_stats_t
+   use rdb_constants, only: wp
+   use rdb_eos, only: TS_CONS_ABS
+   use rdb_field_pool, only: field_pool_reserved_bytes
+   use rdb_halo, only: halo_allreduce_sum
+   use rdb_ice_cice_hooks, only: ice_cice_ledger_report
+   use rdb_mem_report, only: mem_log_device_growth, mem_log_computed_budget, &
+                             mem_log_computed_line
+   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_stage_weight
+   use rdb_ocean_console_stats, only: ocean_console_stats_report
+   use rdb_ocean_dyn, only: SPLIT_SCHEME_PRED_CORR
+   use rdb_ocean_engine, only: ocean_engine_t
+   use rdb_ocean_vmix, only: vmix_resolve_kd_min
+   use rdb_sim_clock, only: sim_clock_t
    implicit none
    private
 

@@ -16,12 +16,12 @@ module rdb_wombatlite_sink
    !! The bed is the first live layer from the bed (`rdb_vl_first_live_up`, per column per call; `k_bot` is
    !! not used); fillers are transparent to sinking. Where the description and the reference differ, the
    !! reference is followed and noted at the code.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
-   use rdb_wombatlite_types, only: wl_params_t, WL_NAN
    use rdb_wombatlite_carbonate, only: wl_carbonate_cell
+   use rdb_wombatlite_types, only: wl_params_t, WL_NAN
    implicit none
    private
 

@@ -25,10 +25,12 @@
 !! upwind advection stays refused.
 module rdb_ice_config
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp
+   use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t, ocean_ice_atm_config_t, ocean_ice_obc_edge_config_t
+   use rdb_constants, only: wp
    use rdb_eos, only: parse_eos_variant, EOS_VARIANT_LINEAR
    use rdb_ice_dims, only: ICE_NCAT_MAX, ICE_NILYR_MAX
+   use rdb_ice_frazil_suspended, only: FRAZIL_RADIUS_MAX, FRAZIL_RADIUS_MIN, FRAZIL_ASPECT_MIN
    use rdb_ice_params, only: ICE_ADVECT_UPWIND, ICE_ADVECT_REMAP, &
                              ice_params_t, ice_params_default, ice_constants, ice_constants_t, &
                              ice_atm_params_finalize, ice_ridge_params_t, ice_ridge_params_default, &
@@ -37,8 +39,6 @@ module rdb_ice_config
                              ICE_CONSTANTS_ICEPACK, ICE_CONSTANTS_CESM, &
                              ICE_TFRZ_LINEAR_SALT, ICE_TFRZ_CONSTANT, ICE_TFRZ_MINUS1P8, &
                              ICE_CONDUCT_BUBBLY, ICE_CONDUCT_MU71
-   use rdb_ice_frazil_suspended, only: FRAZIL_RADIUS_MAX, FRAZIL_RADIUS_MIN, FRAZIL_ASPECT_MIN
-   use pic_logger, only: logger => global_logger
    implicit none
    private
 

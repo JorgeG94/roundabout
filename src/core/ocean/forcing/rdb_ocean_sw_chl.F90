@@ -22,19 +22,19 @@ module rdb_ocean_sw_chl
    !! the file's year, so the first record (mid-January) is reached at about day 14.
    !! **Floor.**  Chlorophyll is floored at `SW_CHL_FLOOR` before the power so land / fill values
    !! (negative) and zeros are defined.
-   use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_config, only: ocean_thermo_config_t, MAX_SW_BANDS
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_data_input, only: ocean_data_input_t, &
                                    ocean_data_input_register_2d, &
                                    ocean_data_input_update_2d, DATA_OOR_ERROR
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, sw_opacity_manizza
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, sw_opacity_manizza
    implicit none
    private
 

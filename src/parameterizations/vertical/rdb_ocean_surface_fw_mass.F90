@@ -21,12 +21,12 @@
 !! Before the ALE remap, `bt_eta` must be re-derived (`ocean_dyn_step_split`), or the remap builds
 !! its target on `H + dh`. Refused at configure: SIS2 ice, dynamic wet/dry, Z/Lagrangian.
 module rdb_ocean_surface_fw_mass
-   use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER
-   use rdb_grid, only: hgrid_t
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_MAX_SUMMANDS, efp_carry
    use rdb_efp, only: efp_decompose_impl
+   use rdb_grid, only: hgrid_t
    use rdb_grid_reduce, only: grid_allreduce_sum_i8
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t

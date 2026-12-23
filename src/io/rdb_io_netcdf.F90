@@ -1,8 +1,8 @@
 !! Thin wrapper around netcdf-fortran (nf90_*) with error checking
 module rdb_io_netcdf
    !! NetCDF read/write primitives and an error-checking helper.
-   use, intrinsic :: iso_fortran_env, only: real32
    use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char, c_ptr, c_loc
+   use, intrinsic :: iso_fortran_env, only: real32
    use netcdf, only: nf90_noerr, nf90_strerror, nf90_create, nf90_open, &
                      nf90_close, nf90_def_dim, nf90_def_var, nf90_put_att, nf90_enddef, &
                      nf90_put_var, nf90_get_var, nf90_inq_dimid, nf90_inquire_dimension, &
@@ -10,9 +10,9 @@ module rdb_io_netcdf
                      nf90_clobber, nf90_netcdf4, nf90_nowrite, nf90_write, &
                      nf90_unlimited, nf90_double, nf90_float, nf90_int, nf90_global, &
                      nf90_redef, nf90_sync
-   use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: wp
    use rdb_error_ring, only: fail
    implicit none
    private

@@ -21,9 +21,9 @@ module rdb_ice_sw_wiring
    use rdb_constants, only: wp
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux_state, only: ice_flux_t
-   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_radiation, only: ice_step_radiation, ICE_RAD_OK
+   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_therm1, only: ice_step_therm1
    implicit none
    private

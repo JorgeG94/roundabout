@@ -1,10 +1,10 @@
 submodule(rdb_config) rdb_config_validate
    !! validate_config and its helper predicates.
+   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
+                               XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    use rdb_safe_math, only: safe_exp
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_DIAG_NAME, WL_DIAG_NEEDS, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
                                    wl_diag_scan, wl_diag_needs_name, N_WL_TRACER_NAME, WL_TRACER_NAME, wl_name_scan
-   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, &
-                               XW_OK, XW_ERR_COUNT, XW_ERR_NONINT, XW_ERR_PREFIX, XW_ERR_SUM
    implicit none
 
    real(wp), parameter :: VORTEX_F_MIN = 1.0e-6_wp
@@ -182,8 +182,8 @@ contains
 
    subroutine validate_tracer_scheme(cfg, has_error)
       !! Layer count and the tracer-advection scheme envelope.
-      use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
+      use rdb_vcoord, only: parse_vcoord_type
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -665,12 +665,12 @@ contains
 
    subroutine validate_vcoord(cfg, has_error)
       !! Vertical-coordinate profiles, floors and remap kernel.
+      use rdb_constants, only: VCOORD_ZSTAR, VCOORD_EULERIAN_Z, VCOORD_ZSIGMA, VCOORD_Z_FIXED, &
+                               VCOORD_RHO, VCOORD_HYCOM, H_VANISHED
       use rdb_vcoord, only: parse_vcoord_type, vcoord_h_min_is_coherent, parse_z_fixed_profile, &
                             z_fixed_nominal_dz, ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
                             ZFIXED_PROFILE_LIST, ZFIXED_DZ_OK, ZFIXED_DZ_ERR_COUNT, &
                             ZFIXED_DZ_ERR_TOO_DEEP
-      use rdb_constants, only: VCOORD_ZSTAR, VCOORD_EULERIAN_Z, VCOORD_ZSIGMA, VCOORD_Z_FIXED, &
-                               VCOORD_RHO, VCOORD_HYCOM, H_VANISHED
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -1019,9 +1019,9 @@ contains
 
    subroutine validate_lateral_viscosity(cfg, has_error)
       !! Lateral closures and the horizontal-viscosity bounds.
+      use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
       use rdb_ocean_lateral_mix, only: parse_lateral_closure, lateral_closure_is_implemented, &
                                        lateral_closure_conflicts_smag_ah, LMIX_LEITH_BIHARM
-      use rdb_ocean_horizontal_viscosity, only: aniso_mode_is_implemented
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -1339,8 +1339,8 @@ contains
 
    subroutine validate_drag_pgf_mixing(cfg, has_error)
       !! Bottom drag, reduced gravity and inert closures.
-      use rdb_ocean_lateral_mix, only: parse_lateral_closure, leith_biharm_is_inert
       use rdb_ocean_bottom_drag, only: parse_bdrag_variant, bdrag_variant_is_implemented
+      use rdb_ocean_lateral_mix, only: parse_lateral_closure, leith_biharm_is_inert
       use rdb_ocean_pressure_force, only: parse_opgf_variant, gprime_nz_is_supported
       use rdb_ocean_tidal_mixing, only: tidal_mixing_is_inert
       type(config_t), intent(in) :: cfg
@@ -1469,9 +1469,9 @@ contains
 
    subroutine validate_barotropic(cfg, has_error)
       !! Implicit vertical diffusion and the barotropic coupling knobs.
-      use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_EULERIAN_Z
       use rdb_ocean_pressure_force, only: parse_opgf_variant, OPGF_VARIANT_FV_MOM6
+      use rdb_vcoord, only: parse_vcoord_type
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -2557,12 +2557,12 @@ contains
 
    subroutine validate_cavity_vcoord(cfg, has_error)
       !! Vertical coordinates allowed under a shelf.
-      use rdb_vcoord, only: parse_vcoord_type, vcoord_is_sigma_shelf_zstar, parse_z_fixed_profile, &
-                            z_fixed_nominal_dz, ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
-                            ZFIXED_DZ_OK
       use rdb_constants, only: VCOORD_SIGMA, VCOORD_ZSTAR, VCOORD_EULERIAN_Z, VCOORD_ZSIGMA, &
                                VCOORD_LAGRANGIAN, VCOORD_ZSTAR_SIGMA, VCOORD_ZSTAR_FULL, &
                                VCOORD_Z_FIXED
+      use rdb_vcoord, only: parse_vcoord_type, vcoord_is_sigma_shelf_zstar, parse_z_fixed_profile, &
+                            z_fixed_nominal_dz, ZFIXED_PROFILE_INVALID, ZFIXED_PROFILE_UNIFORM, &
+                            ZFIXED_DZ_OK
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -3310,10 +3310,10 @@ contains
 
    subroutine validate_top_drag_wetdry(cfg, has_error)
       !! Ice-shelf top drag and wetting/drying.
-      use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_SIGMA, VCOORD_EULERIAN_Z
       use rdb_ocean_top_drag, only: parse_tdrag_variant, tdrag_variant_is_implemented, &
                                     TDRAG_LINEAR, TDRAG_QUADRATIC
+      use rdb_vcoord, only: parse_vcoord_type
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
          !! Set on a failure, never cleared.
@@ -4815,9 +4815,9 @@ contains
       !! Configure-time envelope of `[ocean.forcing] freshwater = "mass"` (real Boussinesq
       !! fresh-water volume, `rdb_ocean_surface_fw_mass`).  Every refusal names its reason: a
       !! silent composition here would be a wrong answer, not a crash.
-      use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
       use rdb_ice_config, only: ice_scheme_is_cice
+      use rdb_vcoord, only: parse_vcoord_type
       type(config_t), intent(in) :: cfg
       logical, intent(inout) :: has_error
       integer :: vc
@@ -5524,8 +5524,8 @@ contains
       !! 2 was not refined, so 2 is the bound of record.
       !!
       !! `.false.` whenever the cavity is off or the coordinate is not `z_fixed`.
-      use rdb_vcoord, only: parse_vcoord_type
       use rdb_constants, only: VCOORD_EULERIAN_Z, VCOORD_Z_FIXED
+      use rdb_vcoord, only: parse_vcoord_type
       type(config_t), intent(in) :: cfg
       logical :: below
       below = .false.

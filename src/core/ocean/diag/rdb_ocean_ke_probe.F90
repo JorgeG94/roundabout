@@ -18,15 +18,15 @@ module rdb_ocean_ke_probe
     !! window. Default off; model state is never written. `ke_probe_coradv_split` (`KE_ATTR_PV`) has
     !! no caller in the stepping loop; it needs the Coriolis scratch ghosts current when called.
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use rdb_constants, only: wp
-   use rdb_efp, only: efp_t, efp_carry, efp_to_real, EFP_DIGITS
-   use rdb_halo, only: halo_allreduce_efp_list
    use rdb_comm_env, only: comm_env_rank
+   use rdb_constants, only: wp
+   use rdb_coriolis_adv, only: coriolis_adv_t
+   use rdb_efp, only: efp_t, efp_carry, efp_to_real, EFP_DIGITS
    use rdb_efp, only: efp_decompose_impl, efp_summands_guard
    use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_efp_list
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_coriolis_adv, only: coriolis_adv_t
    implicit none
    private
 

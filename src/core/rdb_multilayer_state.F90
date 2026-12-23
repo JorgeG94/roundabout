@@ -11,13 +11,13 @@ module rdb_multilayer_state
    !! Lives at `ocean_state%multilayer`. The caller must set `this%nz_ml` before `init`
    !! (threaded through from `cfg%nz_layers`).
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, H_VANISHED
-   use rdb_grid, only: hgrid_t
-   use rdb_efp, only: EFP_DIGITS
-   use rdb_tracer, only: tracer_t, TRACER_BUDGET_NONE, TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use rdb_mem_report, only: arr_bytes
    use pic_logger, only: global_logger
+   use rdb_constants, only: wp, H_VANISHED
+   use rdb_efp, only: EFP_DIGITS
    use rdb_error_ring, only: error_ring_push
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_tracer, only: tracer_t, TRACER_BUDGET_NONE, TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    implicit none
    private
 

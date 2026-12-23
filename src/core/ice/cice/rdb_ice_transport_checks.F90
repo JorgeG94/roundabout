@@ -35,8 +35,8 @@ module rdb_ice_transport_checks
    !! `transport_bounds` takes, per `(i, j, nt, n)`, the min/max over the 5x5 neighbourhood of 3x3 local
    !! extrema, with ice-free neighbours replaced by the home cell. It reads `i +- 2`, `j +- 2`, so the caller
    !! keeps two valid rings. Its scratch is a DEBUG cost, allocated only when `transport_check` is on.
-   use, intrinsic :: iso_fortran_env, only: int32, int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int32, int64, real64
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_PREC_WIDTH, EFP_MAX_SUMMANDS, efp_carry, efp_to_real
    use rdb_ice_errors, only: ICE_ERR_NONE, ICE_ERR_NONFINITE, ICE_ERR_TRANSPORT_CFL, &

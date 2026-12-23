@@ -25,12 +25,12 @@ module rdb_ocean_min_thickness
 #else
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp, WS_LANES
 #endif
+   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_array_utils, only: ws_balanced_nwork
+   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_remap_column, only: remap_column_ppm_l
-   use rdb_array_utils, only: ws_balanced_nwork
-   use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
-   use, intrinsic :: iso_fortran_env, only: int64
 
    implicit none
 

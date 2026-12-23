@@ -26,22 +26,22 @@ module rdb_ocean_data_input
    !!
    !! Storage order: files must be FORTRAN-ordered `(x, y[, z], t)`; a horizontal-dimension mismatch aborts (no transpose).
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_config, only: ocean_data_config_t
-   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_var_1d, &
-                            nc_get_var_slab_3d, nc_get_att_text
    use netcdf, only: nf90_noerr, nf90_inq_varid, nf90_inquire_variable, &
                      nf90_inquire_dimension
-   use rdb_mem_report, only: arr_bytes
+   use pic_ascii, only: to_lower
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use pic_ascii, only: to_lower
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
-   use rdb_error_ring, only: fail
    use rdb_calendar, only: date_t, parse_date, parse_time_units, seconds_to_date, calendar_noleap_clim365_time, &
                            date_to_seconds_since, calendar_ryf_wrap_time, calendar_clim365_time, &
                            calendar_name_is_implemented, CLIM365_YEAR_SECONDS
+   use rdb_config, only: ocean_data_config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_var_1d, &
+                            nc_get_var_slab_3d, nc_get_att_text
+   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
    implicit none
    private
 

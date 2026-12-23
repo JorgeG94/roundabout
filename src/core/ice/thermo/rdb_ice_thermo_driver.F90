@@ -24,11 +24,11 @@ module rdb_ice_thermo_driver
    !! `ice%has_snowfall`; `rdb_ice_snow` delivers the ocean share after this step. Snow-ice flooding is
    !! column-internal and is not reduced here.
    use rdb_constants, only: wp, H_VANISHED
-   use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_eos, only: eos_t
+   use rdb_grid, only: hgrid_t
    use rdb_ice_column, only: ice_thermo_columns, ICE_BULK_SALINITY, ICE_RHO_ICE
    use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
+   use rdb_multilayer_state, only: multilayer_state_t
    implicit none
    private
    public :: ice_thermo_driver_step

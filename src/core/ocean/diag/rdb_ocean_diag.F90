@@ -21,13 +21,13 @@ module rdb_ocean_diag
    !!   3. **Vanished layers are missing, not zero** (NaN in the buffer,
    !!      excluded from console min/max/mean, zero weight in a remap); see
    !!      the consumer table in `docs/codebase/CONTRACTS.md`.
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64, real32
+   use pic_logger, only: logger => global_logger
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_destroy
-   use pic_logger, only: logger => global_logger
-   use, intrinsic :: iso_fortran_env, only: int64, real32
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_diag_mask, only: diag_mask_t, diag_mask_destroy
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    implicit none
    private

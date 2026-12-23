@@ -8,9 +8,9 @@ module rdb_ocean_eos_compute
    !! `rdb_eos`, so the shared EOS module carries zero ocean dependencies and reaches
    !! `eos_compute_arrays` without transitively depending on `rdb_multilayer_state`.
    use rdb_constants, only: wp
+   use rdb_eos, only: eos_t, eos_compute_arrays
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_eos, only: eos_t, eos_compute_arrays
    implicit none
    private
 

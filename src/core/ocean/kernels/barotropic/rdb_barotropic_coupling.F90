@@ -5,22 +5,22 @@
 !! `face_depth_mean_u/_v` (3D slow tendency → 2D face forcing),
 !! `apply_bt_correction` (bt time-mean → per-layer correction + h rescale).
 module rdb_barotropic_coupling
-   use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED, FRHAT_HYBRID, FRHAT_ARITHMETIC
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_barotropic_workstate, only: barotropic_workstate_t, local_BT_cont_u_type, &
                                        local_BT_cont_v_type
-   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED, FRHAT_HYBRID, FRHAT_ARITHMETIC
    use rdb_coriolis_adv, only: coriolis_adv_t
+   use rdb_grid, only: hgrid_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
+   use rdb_ocean_boundary_types, only: OBC_PERIODIC, OBC_TRIPOLAR_FOLD
+   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_pressure_force, only: ocean_pressure_force_t, OPGF_VARIANT_FV_MOM6, &
                                        OPGF_VARIANT_GPRIME
-   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
-   use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
-   use rdb_ocean_top_drag, only: ocean_top_drag_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
-   use rdb_ocean_boundary_types, only: OBC_PERIODIC, OBC_TRIPOLAR_FOLD
+   use rdb_ocean_top_drag, only: ocean_top_drag_t
    implicit none
    private
 

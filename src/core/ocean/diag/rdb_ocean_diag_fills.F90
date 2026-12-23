@@ -17,11 +17,9 @@ module rdb_ocean_diag_fills
                             REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
-   use rdb_ocean_state, only: ocean_state_t
+   use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
-                                    KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
                              DIAG_OP_MAX, DIAG_OP_MIN, DIAG_OP_UNSET, &
                              diag_spec_t, diag_remap_proc, diag_fill_proc, &
@@ -29,22 +27,26 @@ module rdb_ocean_diag_fills
                              DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, &
                              DIAG_VGRID_DENSITY, DIAG_COORD_UNSET, &
                              DIAG_MISSING_VALUE
-   use rdb_eos, only: eos_t, eos_density_point, TS_CONS_ABS
+   use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
+                                    KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
+   use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_vcoord, only: invert_density_targets_l
 #ifdef LFORTRAN_PASSING
    use rdb_remap_column, only: remap_column_l
 #else
    use rdb_remap_column, only: remap_column_l, REMAP_NSLOT
 #endif
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
-   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_ice_column, only: ICE_RHO_ICE
-   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
    use rdb_ice_frazil_suspended, only: frazil_supercooling, frazil_inventory, frazil_surfacing
-   use rdb_wombatlite_types, only: WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
-                                   WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
-                                   WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
+   use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
+                                      CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD, CD_DAIDTT, &
+                                      CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
+                                CD_FHOCN, CD_FSWTHRU, CD_FRESH, CD_FSALT, CD_EVAP, CD_ALBSNI, CD_EVAPI, CD_EVAPS, CD_MELTS, CD_FSWDN
+   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
+   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_deviation
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WL_DIAG_NAME, WL_DIAG_UNITS, WL_DIAG_LONG, WL_DIAG_NEEDS, &
                                    WL_DIAG_SLAB, WL_DIAG_NDIM, WL_NEEDS_SINKING, WL_NEEDS_GAS, &
                                WLD_NPP3D, WLD_ZSP3D, WLD_PHY_MU, WLD_PCHL_MU, WLD_PHYGROW, WLD_PHYMORL, WLD_PHYMORQ, WLD_PHY_LPAR, &
@@ -52,11 +54,9 @@ module rdb_ocean_diag_fills
                                    WLD_PIC2POC, WLD_FESOURCES, WLD_FESINKS, WLD_HTOTAL, WLD_OMEGA_CAL, WLD_OMEGA_ARA, WLD_RADBIO, &
                                    WLD_DET_VMOVE, WLD_CACO3_VMOVE, WLD_PCO2, WLD_DIC_STF, WLD_O2_STF, WLD_DIC_CSURF, WLD_ZEUPHOT, &
                                    WLD_DET_SEDIMENT, WLD_DETFE_SEDIMENT, WLD_CACO3_SEDIMENT
-   use rdb_ocean_diag_ice_fast, only: fast_fill, FD_IND, FD_HOLD, FD_HI, FD_MAP, FD_OPEN, FD_TAUX, FD_TAUY, FD_PROD
-   use rdb_ocean_diag_ice_cice, only: cice_fill, cice_scheme_active, CD_CONGEL, CD_FRAZIL, CD_SNOICE, &
-                                      CD_MELTT, CD_MELTB, CD_MELTL, CD_DVIDTT, CD_DVIDTD, CD_DAIDTT, &
-                                      CD_DAIDTD, CD_TSFC, CD_FSWABS, CD_FLWUP, CD_FSENS, CD_FLAT, &
-                                CD_FHOCN, CD_FSWTHRU, CD_FRESH, CD_FSALT, CD_EVAP, CD_ALBSNI, CD_EVAPI, CD_EVAPS, CD_MELTS, CD_FSWDN
+   use rdb_wombatlite_types, only: WL_NTRACER, WL_NAME, WL_LONG_NAME, WL_UNITS, &
+                                   WL_NO3, WL_PHY, WL_PHYFE, WL_O2, WL_ZOO, WL_ZOOFE, WL_DET, WL_DETFE, &
+                                   WL_CACO3, WL_DIC, WL_ALK, WL_FE, WL_PCHL
    implicit none
 
 #ifdef LFORTRAN_PASSING

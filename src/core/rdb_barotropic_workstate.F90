@@ -5,9 +5,9 @@ module rdb_barotropic_workstate
    !! `barotropic_state_t`. C-grid stagger: scalars at centres, u at east faces, v at north
    !! faces, zeta at corners. `F_slow_*`, `F_bt_*`, `ubt_at_n`, `vbt_at_n`, etc. are allocated
    !! only when `init` is passed `nz_ml` (barotropic-only unit tests skip them).
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, FRHAT_ARITHMETIC
    use rdb_grid, only: hgrid_t
-   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_mem_report, only: arr_bytes
    implicit none
    private

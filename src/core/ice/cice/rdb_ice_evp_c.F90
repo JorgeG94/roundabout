@@ -17,13 +17,13 @@ module rdb_ice_evp_c
    !! The engine folds through `ice_halo_faces`; `evp_fold_faces_impl` is checked against it by
    !! `test_cice_cgrid_metrics`. Metric-consistent corner lengths give zero solid-body strain on a sphere.
    !! Non-finite or over-cap face velocity sets `ICE_ERR_DYN_VEL`; non-finite viscosity is not clamped.
-   use, intrinsic :: iso_fortran_env, only: int8, int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int8, int32
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_DYN_VEL
-   use rdb_ice_params, only: ice_constants_t, ice_ridge_params_t
    use rdb_ice_evp_c_prep, only: ice_evp_c_const_t, ice_evp_c_work_t, ice_evp_c_prep, EVP_BIT_T, EVP_BIT_U, &
                                  EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, EVP_BIT_FN
+   use rdb_ice_params, only: ice_constants_t, ice_ridge_params_t
    implicit none
    private
 

@@ -16,16 +16,16 @@ module rdb_ice_transport_seam_comm
    use rdb_constants, only: wp
    use rdb_efp, only: efp_t
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t, ICE_EDGE_CLOSED
    use rdb_halo, only: halo_allreduce_sum_vec, halo_allreduce_efp_list, halo_allreduce_min
-   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d, ocean_periodic_wrap_centre_2d
+   use rdb_ice_errors, only: ice_err_summary_t, ice_err_set_combine, ice_err_combine_iface, ICE_NERR
+   use rdb_ice_transport_seam, only: transport_seam_t, seam_min_one
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, ICE_EDGE_CLOSED
    use rdb_ocean_fold_apply, only: ocean_fold_wrap_centre_flat, ocean_fold_wrap_centre_vector_pair
    use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed, ocean_fold_begin, ocean_fold_pack, &
                                       ocean_fold_exchange, ocean_fold_unpack, ocean_fold_end, &
                                       ocean_fold_exchange_reserve, FOLD_STAG_V
-   use rdb_ice_transport_seam, only: transport_seam_t, seam_min_one
-   use rdb_ice_errors, only: ice_err_summary_t, ice_err_set_combine, ice_err_combine_iface, ICE_NERR
+   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_3d, ocean_periodic_wrap_centre_2d
    implicit none
    private
 

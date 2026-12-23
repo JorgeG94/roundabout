@@ -16,10 +16,10 @@ module rdb_ocean_ideal_age
    !!
    !! Divergences from MOM6 `ideal_age_example.F90`: units are SECONDS, not years; the reset
    !! runs after the ALE remap (a hard Dirichlet, not a relaxation).
-   use rdb_safe_math, only: safe_exp
    use rdb_constants, only: H_VANISHED, H_DIV_EPS, wp
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_safe_math, only: safe_exp
    implicit none
    private
 

@@ -14,11 +14,11 @@ module rdb_nml_schema
    !!
    !! Required-key semantics: a `required=.true.` key must appear whenever
    !! its TABLE appears; an absent group is fine (defaults rule).
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
-   use rdb_constants, only: wp
+   use, intrinsic :: iso_fortran_env, only: int64
    use pic_logger, only: global_logger
+   use rdb_constants, only: wp
    use rdb_error_ring, only: error_ring_push
    implicit none
    private

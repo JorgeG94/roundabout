@@ -26,9 +26,9 @@ module rdb_ice_itd_params
    !! `d2 = 0.5/ncat` (default); `2` WMO classes (`ncat` = 5, 6, 7); `3` asymptotic widths (`ncat >= 2`).
    !! `kitd = 1` sets the top edge to `999.9` m. Bad selections return a status (the validator refuses them).
    use rdb_constants, only: wp
-   use rdb_safe_math, only: safe_tanh
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_params, only: ice_params_t
+   use rdb_safe_math, only: safe_tanh
    implicit none
    private
 

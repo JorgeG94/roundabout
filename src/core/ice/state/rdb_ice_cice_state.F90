@@ -26,10 +26,10 @@ module rdb_ice_cice_state
    !! would otherwise silently cold-start.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_ice_params, only: ice_params_t
+   use rdb_ice_aggregate, only: ice_aggregate_state_impl
    use rdb_ice_dims, only: ice_extents_t
    use rdb_ice_itd_params, only: ice_itd_bounds, ITD_BOUNDS_OK
-   use rdb_ice_aggregate, only: ice_aggregate_state_impl
+   use rdb_ice_params, only: ice_params_t
    use rdb_ice_seed, only: ice_seed_uniform_impl, ICE_SEED_OK, ICE_SEED_BAD_EXTENT
    implicit none
    private

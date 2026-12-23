@@ -6,8 +6,8 @@ module rdb_bt_cont_type
    !! `find_uhbt`/`find_duhbt_du` are `pure` + `!$acc routine seq` (callable from
    !! the BT substep `do concurrent`); `uhbt_to_ubt` keeps a Newton iteration and
    !! is host/single-thread only (OBC setup).
-   use rdb_constants, only: wp
    use rdb_barotropic_workstate, only: local_BT_cont_u_type, local_BT_cont_v_type
+   use rdb_constants, only: wp
    implicit none
    private
 

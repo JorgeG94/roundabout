@@ -24,19 +24,19 @@ module rdb_ocean_horizontal_viscosity
    !! `biharm_stress`: under `stress_tensor` the biharmonic is assembled from the stress-form
    !! strains (Griffies & Hallberg 2000), bounded jointly with the Laplacian, and the
    !! velocity-form add-on is skipped.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, PI
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, LMIX_NONE, &
                                     LMIX_LEITH_BIHARM, &
                                     kh_lat_floor, vel_scale_floor, harmonic_face_visc_active
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 

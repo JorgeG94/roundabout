@@ -24,10 +24,10 @@ module rdb_ocean_obc_baroclinic
    !! GPU rules: explicit-shape dummies; do concurrent j-outer/i-inner; depth-mean via sequential
    !! k-loop in the DC body (nz small); no per-step allocation; per-tracer loops OUTSIDE the DC kernels
    !! (outer-shim); never deref bc%... inside a DC body (pass rx/u_prev/tres arrays as dummies).
+   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_constants, only: H_DIV_EPS, wp, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, &
                                        OBC_WALL, OBC_OPEN, OBC_TIDAL, OBC_CHAPMAN, &
                                        OBC_NESTED, OBC_CLAMPED, OBC_PERIODIC

@@ -33,17 +33,17 @@ module rdb_ice_therm2
    !! Four `do concurrent (j, i)` sweeps, staged so each kernel keeps its own register footprint. A cell already
    !! carrying a FATAL bit is skipped; a counted `ICE_ERR_REMAP_FALLBACK` is not.
    !! The ICE-side freezing temperature `Tf` is `-depressT*sss`. The ocean is debited only through `fhocn`.
-   use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
-   use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_FATAL_MASK
    use rdb_ice_flux_state, only: ice_flux_t
-   use rdb_ice_step_work, only: ice_step_work_t
-   use rdb_ice_itd_linear, only: ice_linear_itd_cell
-   use rdb_ice_new_ice, only: ice_add_new_ice_cell
-   use rdb_ice_lateral_melt, only: ice_lateral_melt_cell
    use rdb_ice_itd_cleanup, only: ice_cleanup_itd_cell
+   use rdb_ice_itd_linear, only: ice_linear_itd_cell
+   use rdb_ice_lateral_melt, only: ice_lateral_melt_cell
+   use rdb_ice_new_ice, only: ice_add_new_ice_cell
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 

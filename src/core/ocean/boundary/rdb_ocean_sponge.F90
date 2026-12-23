@@ -24,13 +24,13 @@ module rdb_ocean_sponge
    !! Restart: the `idamp_*` maps and `ref_*` fields are NOT in the restart registry. The reference
    !! is re-derived from the re-seeded IC before the restart read, so `target_source="ic"` means the
    !! IC, not the resumed state (`test_ocean_sponge::sponge_reference_is_the_ic_not_the_restart`).
-   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_constants, only: wp, H_DIV_EPS, H_VANISHED
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_SPONGE
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

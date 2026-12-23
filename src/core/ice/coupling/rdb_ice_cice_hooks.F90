@@ -26,42 +26,42 @@ module rdb_ice_cice_hooks
    !! `ice%tau_a_x/y`, which the bulk forcing refreshes each step. Rain through the ice is
    !! removed from `fresh` unless `freshwater = "virtual"`; see `rdb_ice_cice_adapters`.
    use, intrinsic :: iso_fortran_env, only: int32
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_state, only: ocean_state_t
-   use rdb_ocean_halo, only: ocean_halo_nranks, ocean_halo_is_decomposed, ocean_halo_global_extent
-   use rdb_ice_state, only: ice_aggregates_fill
+   use rdb_ice_atm_inputs, only: ice_atm_prepare_cell_inputs, ice_atm_heights, ice_atm_velocity_T, &
+                                 ice_atm_stress_to_faces
+   use rdb_ice_cice_adapters, only: ice_cice_apply_window, ICE_ADAPT_OK
    use rdb_ice_cice_state, only: ice_cice_state_t, ice_update_state, ice_state_seed_uniform
+   use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
+   use rdb_ice_errors, only: ice_err_enforce, ice_err_set_combine, ice_err_combine_iface, ICE_ERR_RIDGE_PASSES, &
+                             ICE_ERR_FATAL_MASK
+   use rdb_ice_fast, only: ice_fast_build_static
+   use rdb_ice_fast_ind, only: ice_fast_ind_step
+   use rdb_ice_flux_avg, only: ice_flux_avg_accumulate, ice_flux_avg_stash_pending, ICE_AVG_OK
+   use rdb_ice_import_ocean, only: ice_import_ocean, ICE_IMPORT_OK
+   use rdb_ice_init, only: ice_ic_params_t, ICE_IC_CONC_UNIFORM, ICE_IC_CONC_LATITUDES
+   use rdb_ice_melt_potential, only: ice_melt_potential
+   use rdb_ice_obc, only: ice_obc_any, ice_obc_fill_state, ice_obc_fill_centre
+   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_c
+   use rdb_ice_ridge, only: ice_step_ridge
+   use rdb_ice_state, only: ice_aggregates_fill
    use rdb_ice_step_cice, only: ice_step_cice, ice_step_hooks_t, ice_step_opts_t, ice_step_result_t, &
                                 ice_step_ctx_t, ice_stage_name, ICE_STEP_OK, ICE_STEP_FATAL, &
                                 ICE_STAGE_OCEAN_IMPORT, ICE_STAGE_VELOCITY_TO_T, ICE_STAGE_ATM_PREPARE, &
                                 ICE_STAGE_HALO_STATE, ICE_STAGE_STRESS_TO_FACES, ICE_STAGE_DYNAMICS, &
                                 ICE_STAGE_TRANSPORT, ICE_STAGE_RIDGING, ICE_STAGE_HALO_STATE_POST, &
                                 ICE_STAGE_OCEAN_HANDOFF
-   use rdb_ice_errors, only: ice_err_enforce, ice_err_set_combine, ice_err_combine_iface, ICE_ERR_RIDGE_PASSES, &
-                             ICE_ERR_FATAL_MASK
-   use rdb_ice_melt_potential, only: ice_melt_potential
-   use rdb_ice_import_ocean, only: ice_import_ocean, ICE_IMPORT_OK
-   use rdb_ice_atm_inputs, only: ice_atm_prepare_cell_inputs, ice_atm_heights, ice_atm_velocity_T, &
-                                 ice_atm_stress_to_faces
-   use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_cat_t
-   use rdb_ice_obc, only: ice_obc_any, ice_obc_fill_state, ice_obc_fill_centre
-   use rdb_ice_fast, only: ice_fast_build_static
-   use rdb_ice_fast_ind, only: ice_fast_ind_step
    use rdb_ice_transport_cice, only: ice_step_transport, transport_result_t, TRANSPORT_CFG_OK
    use rdb_ice_transport_seam, only: seam_max_one
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind, ice_halo_category_state, ice_halo_centre_pair, &
                                           ice_transport_seam_bind_reductions, ice_err_bind_comm
-   use rdb_ice_ridge, only: ice_step_ridge
-   use rdb_ice_flux_avg, only: ice_flux_avg_accumulate, ice_flux_avg_stash_pending, ICE_AVG_OK
-   use rdb_ice_cice_adapters, only: ice_cice_apply_window, ICE_ADAPT_OK
+   use rdb_ocean_halo, only: ocean_halo_nranks, ocean_halo_is_decomposed, ocean_halo_global_extent
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
+   use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_ice_drift_begin, ocean_surface_flux_ice_drift_end, &
                                      ocean_surface_flux_assemble_p_surf
-   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
-   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux_c
-   use rdb_ice_init, only: ice_ic_params_t, ICE_IC_CONC_UNIFORM, ICE_IC_CONC_LATITUDES
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    implicit none
    private
 

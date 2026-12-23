@@ -553,8 +553,8 @@ contains
       !! `error stop`, so membership in the device-callable set is
       !! guaranteed HERE at configure time; the device `else` branch
       !! is then unreachable-by-contract.
-      use rdb_ocean_status, only: OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_OK
       use rdb_error_ring, only: fail
+      use rdb_ocean_status, only: OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_OK
       type(eos_t), intent(in) :: eos
       integer, intent(out), optional :: ierr
          !! `OCEAN_STATUS_ERR_SETUP` on an unsupported/unknown EOS variant

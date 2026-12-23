@@ -17,11 +17,11 @@ module rdb_ocean_vcoord
                             VCOORD_ZSTAR_FULL, VCOORD_ZSTAR_SIGMA, &
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM
 #endif
-   use rdb_grid, only: hgrid_t
-   use rdb_vcoord, only: STRETCH_UNIFORM, STRETCH_LOG, parse_vcoord_type
-   use rdb_eos, only: eos_t, eos_density_point
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_eos, only: eos_t, eos_density_point
+   use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
+   use rdb_vcoord, only: STRETCH_UNIFORM, STRETCH_LOG, parse_vcoord_type
 #ifndef LFORTRAN_PASSING
    use rdb_remap_column, only: REMAP_NSLOT
 #endif

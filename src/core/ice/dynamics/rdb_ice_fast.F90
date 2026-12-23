@@ -25,23 +25,23 @@ module rdb_ice_fast
    !! **Ghosts.** `fast_T` is exchanged, wrapped and folded as a centre scalar: both sides of a seam or fold agree.
    !! **Lifecycle** (`mem:separate`). `init` allocates only what is on; `enter_data` maps it; the masks are built on
    !! the device after that (`ice_fast_build_static`).
-   use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp
-   use rdb_config, only: config_t
-   use rdb_grid, only: hgrid_t
-   use rdb_mem_report, only: arr_bytes
-   use rdb_halo, only: halo_allreduce_sum_i8
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
-   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
-   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
-   use rdb_ice_evp_c_prep, only: ice_evp_c_work_t, ice_evp_c_const_t, EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, &
-                                 EVP_BIT_FN
-   use rdb_ice_evp_c, only: evp_div_x, evp_div_y, evp_wavg4
+   use, intrinsic :: iso_fortran_env, only: int8, int64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_sum_i8
+   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_evp_c, only: evp_div_x, evp_div_y, evp_wavg4
+   use rdb_ice_evp_c_prep, only: ice_evp_c_work_t, ice_evp_c_const_t, EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, &
+                                 EVP_BIT_FN
+   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    implicit none
    private
 

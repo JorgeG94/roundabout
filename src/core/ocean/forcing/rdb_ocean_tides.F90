@@ -25,15 +25,15 @@ module rdb_ocean_tides
    !! **Reproducibility.**  Every sin/cos is `safe_sin`/`safe_cos` (`rdb_safe_math`) and the
    !! time-growing constituent phase is reduced with `modulo(., 2 pi)` first, so `eta_eq` does
    !! not depend on a cell's vector position, the tile width or the model time.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, TWO_PI
-   use rdb_safe_math, only: safe_sin, safe_cos
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_ocean_tide_astro, only: TIDE_SPECIES, TIDE_AMP, TIDE_LOVE, &
                                    TIDE_OMEGA, TIDES_CATALOG_SIZE, &
                                    equilibrium_arguments, nodal_fu, &
                                    TIDE_DEG2RAD
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
+   use rdb_safe_math, only: safe_sin, safe_cos
    implicit none
    private
 

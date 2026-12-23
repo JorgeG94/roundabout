@@ -20,17 +20,17 @@ module rdb_ice_ledger_terms
    !! reduced by one EFP collective at `end_step` (Hallberg and Adcroft, 2014), so every rank must call
    !! it at the same points. Cumulative residuals, clip/zap and snow-reset totals, worst residuals and
    !! the step count are optional restart scalars; files written with the ledger off restart at zero.
-   use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_constants, only: wp
-   use rdb_mem_report, only: arr_bytes
    use rdb_efp, only: efp_t, efp_carry, efp_to_real
    use rdb_efp, only: efp_decompose_impl, efp_summands_guard
-   use rdb_ocean_restart, only: restart_registry_t
+   use rdb_ice_bl99, only: ICE_FERRMAX
    use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_flux_state, only: ice_flux_t
-   use rdb_ice_bl99, only: ICE_FERRMAX
    use rdb_ice_transport_seam, only: transport_seam_t, seam_sum_efp
+   use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_restart, only: restart_registry_t
    implicit none
    private
 

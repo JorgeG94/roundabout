@@ -19,14 +19,14 @@ module rdb_mem_report
    !! Device queries use `acc_get_property`, compiled only when `RDB_HAS_OPENACC_RUNTIME` is set
    !! (NVHPC + Cray). Elsewhere the device functions return `-1` and the loggers print host-only.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: wp
 #ifdef RDB_HAS_OPENACC_RUNTIME
+   use, intrinsic :: iso_c_binding, only: c_size_t
    use openacc, only: acc_get_device_num, acc_get_device_type, &
                       acc_get_property, acc_property_memory, &
                       acc_property_free_memory
-   use, intrinsic :: iso_c_binding, only: c_size_t
 #endif
    implicit none
    private

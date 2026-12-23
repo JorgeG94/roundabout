@@ -15,11 +15,11 @@ module rdb_ocean_pseudo_salt
    !! un-mirrored salinity source would make `D` measure that source: SSS piston restoring
    !! (`[ocean.restore] enable_restore_salt`) and sea-ice frazil / basal salt exchange
    !! (`[ocean.ice] enable`).
+   use pic_logger, only: global_logger
    use rdb_constants, only: wp, H_VANISHED
+   use rdb_error_ring, only: error_ring_push
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
-   use pic_logger, only: global_logger
-   use rdb_error_ring, only: error_ring_push
    implicit none
    private
 

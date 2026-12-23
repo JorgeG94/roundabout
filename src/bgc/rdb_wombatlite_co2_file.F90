@@ -11,17 +11,17 @@ module rdb_wombatlite_co2_file
    !! the span leaves the table, `"hold"` clamps.
    !! NetCDF builds only (`RDB_ENABLE_NETCDF`).
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp
-   use rdb_config, only: config_t
-   use rdb_calendar, only: calendar_name_is_implemented
-   use rdb_wombatlite_types, only: ocean_wombatlite_t
-   use rdb_wombatlite_inputs, only: wl_co2_axis_seconds, wl_co2_span_check
-   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_var_1d, nc_get_att_text
    use netcdf, only: nf90_noerr, nf90_inq_varid, nf90_inquire_variable, nf90_inquire_dimension
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
-   use rdb_error_ring, only: fail
    use pic_logger, only: global_logger
    use pic_strings, only: to_string
+   use rdb_calendar, only: calendar_name_is_implemented
+   use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
+   use rdb_io_netcdf, only: nc_open_read, nc_close, nc_get_var_1d, nc_get_att_text
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_IO
+   use rdb_wombatlite_inputs, only: wl_co2_axis_seconds, wl_co2_span_check
+   use rdb_wombatlite_types, only: ocean_wombatlite_t
    implicit none
    private
 

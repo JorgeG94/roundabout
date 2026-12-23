@@ -4,12 +4,12 @@ submodule(rdb_ocean_setup) rdb_ocean_setup_vmix
 #ifndef RDB_NO_NETCDF
    use rdb_bathymetry, only: load_static_2d_field
 #endif
-   use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use rdb_continuity, only: continuity_batch_setup
+   use rdb_ocean_density_salinity, only: density_salinity_configure
    use rdb_ocean_min_thickness, only: min_thickness_ws_reserve
    use rdb_ocean_status, only: OCEAN_STATUS_ERR_IO
-   use rdb_ocean_density_salinity, only: density_salinity_configure
-   use rdb_continuity, only: continuity_batch_setup
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use rdb_ocean_tidal_mixing, only: tidal_mixing_fold_static_fields
    implicit none
 
 contains

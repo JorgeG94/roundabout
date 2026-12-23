@@ -25,15 +25,15 @@ module rdb_ocean_surface_stress
    !! **Reproducibility.**  In this module the analytic wind-stress profiles (setup-time host
    !! loops) use `safe_sin`/`safe_cos` (`rdb_safe_math`).
    !!
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
-   use rdb_safe_math, only: safe_sin, safe_cos
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_safe_math, only: safe_sin, safe_cos
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

@@ -22,20 +22,20 @@ module rdb_ice_transport
    !! Decomposed runs need at least three ghost cells; CAS masses and riding tracers are exchanged each
    !! substep. Physical non-periodic walls are zeroed only where `bc%has_*`. Early-exit and error
    !! decisions are rank-uniform before acting.
-   use rdb_constants, only: wp
    use, intrinsic :: iso_fortran_env, only: real64
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
-   use rdb_ice_itd, only: ice_adjust_categories
-   use rdb_ice_column, only: ICE_RHO_ICE
+   use rdb_constants, only: wp
    use rdb_continuity, only: ppm_mirror_h, volcfl_face, ppm_limited_slope, &
                              ppm_cell_limiter, ppm_limit_pos
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_max, halo_allreduce_min
+   use rdb_ice_column, only: ICE_RHO_ICE
+   use rdb_ice_itd, only: ice_adjust_categories
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_select_mask
+   use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo, only: ocean_halo_is_init, ocean_halo_is_decomposed
    use rdb_ocean_halo_state, only: ocean_halo_exchange_ice_transport
-   use rdb_halo, only: halo_allreduce_max, halo_allreduce_min
+   use rdb_ocean_metrics, only: ocean_metrics_t
    implicit none
    private
 

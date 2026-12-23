@@ -19,10 +19,10 @@ module rdb_console_stats
    !! Initial values are captured on the first call (`is_initialised`);
    !! every later call reports drift relative to them.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
-   use rdb_constants, only: wp
-   use rdb_efp, only: efp_t, efp_real_diff
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: wp
+   use rdb_efp, only: efp_t, efp_real_diff
    implicit none
    private
 

@@ -25,13 +25,13 @@ module rdb_ice_cice_restart
    !! `enter_data`; and `ice_update_state(.true.)` (the aggregates are not restart state).  The SIS2
    !! counts are `[ocean.ice] ncat` / `nk_ice` (a SIS2 file must have been written with the same ones),
    !! and `Tf = -depressT*S_ref` of the EOS reference salinity.
-   use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_ocean_restart, only: restart_registry_t
+   use rdb_constants, only: wp
+   use rdb_ice_cice_state, only: ice_cice_state_t, ice_state_seed_uniform, ICE_STATE_VERSION
    use rdb_ice_restart_convert, only: ice_restart_convert_sis2, ice_convert_report_t, ICE_CONV_OK
    use rdb_ice_seed, only: ICE_SEED_OK
-   use rdb_ice_cice_state, only: ice_cice_state_t, ice_state_seed_uniform, ICE_STATE_VERSION
+   use rdb_ocean_restart, only: restart_registry_t
    implicit none
    private
 

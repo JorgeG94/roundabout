@@ -14,8 +14,8 @@ module rdb_ice_aggregate
    !! Non-finite input: a cell whose `aice + vice + vsno` is not finite gets non-finite outputs
    !! (no `max`/`min` clamp may launder it: `aice0` takes `aice` itself) and `ICE_ERR_NONFINITE`
    !! ORed into `ice_err(i,j)`.
-   use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
    implicit none

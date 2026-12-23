@@ -8,24 +8,89 @@ module rdb_ocean_setup
    !! Call order after `ocean_state%init_from_config` + `ocean_state_seed_from_cfg` +
    !! `register_default_tracers`:
    !!   configure_ocean_drag / _vmix / _lateral / _pgf / _bt / _bt_split
-   use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
-   use rdb_constants, only: H_VANISHED, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR
-   use rdb_constants, only: FRHAT_ARITHMETIC, FRHAT_HYBRID, parse_frhat_scheme
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_config, only: config_t, ocean_ice_obc_edge_config_t, bt_dtbt_is_set, ocean_bt_forcing_visc_rem_on, &
                          ocean_bt_renorm_visc_rem_on, ocean_bt_rem_from_visc_rem_on, &
                          ocean_bt_visc_rem_producer_on
-   use rdb_grid, only: hgrid_t
+   use rdb_constants, only: wp, GRAVITY, LAND_DEPTH_THRESHOLD
+   use rdb_constants, only: H_VANISHED, VCOORD_ZSTAR_FULL, VCOORD_ZSTAR
+   use rdb_constants, only: FRHAT_ARITHMETIC, FRHAT_HYBRID, parse_frhat_scheme
+   use rdb_coriolis_adv, only: parse_pv_variant, PV_VARIANT_SADOURNY_HK, &
+                               CORNER_H_CELL_MEAN, CORNER_H_MOM6_AREA, &
+                               parse_pv_adv_scheme
    use rdb_decomp, only: decomp_t
-   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_land_cells, &
-                              pgf_nonoverlap_gate_on
-   use rdb_ocean_pressure_force, only: OPGF_VARIANT_GPRIME, OPGF_VARIANT_FV_MOM6, &
-                                       OPGF_VARIANT_FV_WRIGHT, parse_opgf_variant, &
-                                       nonoverlap_vanish_tol_for
    use rdb_eos, only: parse_eos_variant, eos_validate, &
                       EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_ROQUET_RHO, &
                       parse_tfreeze_set, eos_apply_tfreeze_set, &
                       parse_ts_convention, parse_tfreeze_form, eos_apply_ts_convention, &
                       TFREEZE_SET_SEAICE
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_grid_reduce, only: grid_allreduce_max, grid_allreduce_min, grid_allreduce_sum_i8
+   use rdb_halo, only: halo_allreduce_min, halo_allreduce_sum
+   use rdb_ice_obc, only: ice_edge_mode_from_name
+   use rdb_ocean_bottom_drag, only: parse_bdrag_variant
+   use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, &
+                                       ocean_bc_validate_periodic, &
+                                       ocean_bc_validate_fold, &
+                                       OBC_WALL, OBC_PERIODIC, OBC_OPEN, OBC_TIDAL, &
+                                       OBC_CHAPMAN, OBC_NESTED, OBC_CLAMPED, OBC_SPONGE, &
+                                       OBC_TRIPOLAR_FOLD, ocean_bc_outer_face_tag, &
+                                       OBC_MAX_TIDAL_CONSTITUENTS, &
+                                       ocean_bc_face_tag_t, &
+                                       obc_tide_nodal_fill, obc_match_constituent
+   use rdb_ocean_cavity, only: cavity_fill_p_ice_ref, &
+                               cavity_datum_impl, cavity_datum_residual
+   use rdb_ocean_cavity_melt, only: CAVITY_GAMMA_RATIO_ISOMIP
+   use rdb_ocean_dyn, only: ocean_dt_tracer_advect_ratios_ok, &
+                            SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR
+   use rdb_ocean_epbl, only: parse_epbl_mstar_scheme, parse_epbl_vstar_scheme, &
+                             parse_epbl_combine, parse_epbl_lt_scheme, &
+                             EPBL_COMBINE_MAX_SHEAR
+   use rdb_ocean_fold, only: fold_north_corner
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
+   use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed
+   use rdb_ocean_geothermal, only: ocean_geothermal_t
+   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, &
+                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
+                             ocean_halo_face_x, ocean_halo_face_y, ocean_halo_is_init
+   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
+   use rdb_ocean_horizontal_viscosity, only: ocean_hvisc_set_aniso_direction
+   use rdb_ocean_lateral_mix, only: parse_lateral_closure, LMIX_NONE, &
+                                    LMIX_LEITH, LMIX_SMAGORINSKY, &
+                                    LMIX_BIHARMONIC, LMIX_LEITH_BIHARM
+   use rdb_ocean_metrics, only: metrics_finalize, metrics_fill_cartesian, &
+                                metrics_fill_spherical, metrics_fill_from_supergrid, &
+                                metrics_fill_tripolar, metrics_apply_land_mask, &
+                                metrics_fill_coriolis, parse_grid_config, &
+                                parse_coriolis_scheme, ocean_metrics_t, &
+                                GRID_CONFIG_CARTESIAN, GRID_CONFIG_SPHERICAL, &
+                                GRID_CONFIG_SUPERGRID, GRID_CONFIG_TRIPOLAR, &
+                                metrics_porous_alloc, metrics_closed_faces_alloc
+   use rdb_ocean_p_surf, only: p_surf_configure
+   use rdb_ocean_porous, only: parse_porous_source, parse_porous_eta_interp, &
+                               porous_fill_stats_resolved, &
+                               porous_stats_are_ordered, &
+                               POROUS_SOURCE_RESOLVED, POROUS_SOURCE_FILE
+   use rdb_ocean_pressure_force, only: OPGF_VARIANT_GPRIME, OPGF_VARIANT_FV_MOM6, &
+                                       OPGF_VARIANT_FV_WRIGHT, parse_opgf_variant, &
+                                       nonoverlap_vanish_tol_for
+   use rdb_ocean_sponge, only: sponge_band_alpha, SPONGE_RAMP_COSINE, SPONGE_RAMP_LINEAR
+   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_land_cells, &
+                              pgf_nonoverlap_gate_on
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_apply_cover_const
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_set_derived, &
+                                       ocean_surface_stress_apply_cover
+   use rdb_ocean_tide_astro, only: tide_name_index, days_since_1900, &
+                                   parse_date_string, TIDES_CATALOG_SIZE, &
+                                   equilibrium_arguments, nodal_fu, TIDE_NAME
+   use rdb_ocean_tides, only: tides_configure_astronomy, tides_build_struct
+   use rdb_ocean_top_drag, only: parse_tdrag_variant, TDRAG_QUADRATIC, &
+                                 top_drag_fill_face_cover_impl
    use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_EULERIAN_Z, &
                                VCOORD_RHO, VCOORD_HYCOM, VCOORD_LAGRANGIAN, &
                                VCOORD_Z_FIXED, ocean_vcoord_z_fixed_target, &
@@ -36,80 +101,15 @@ module rdb_ocean_setup
                                ocean_vcoord_set_z_fixed_profile, &
                                ocean_vcoord_count_ledges, &
                                ocean_vcoord_count_bed_steps, ocean_vcoord_t
-   use rdb_vcoord, only: parse_remap_method, parse_z_fixed_profile, z_fixed_nominal_dz, &
-                         vcoord_is_sigma_shelf_zstar, &
-                         ZFIXED_PROFILE_UNIFORM, ZFIXED_PROFILE_INVALID, ZFIXED_DZ_OK
-   use rdb_ocean_bottom_drag, only: parse_bdrag_variant
    use rdb_ocean_vdiff, only: vdiff_bbl_configure, BBL_FORM_LINEAR, BBL_FORM_QUADRATIC
-   use rdb_ocean_top_drag, only: parse_tdrag_variant, TDRAG_QUADRATIC, &
-                                 top_drag_fill_face_cover_impl
-   use rdb_ocean_lateral_mix, only: parse_lateral_closure, LMIX_NONE, &
-                                    LMIX_LEITH, LMIX_SMAGORINSKY, &
-                                    LMIX_BIHARMONIC, LMIX_LEITH_BIHARM
-   use rdb_ocean_horizontal_viscosity, only: ocean_hvisc_set_aniso_direction
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_set_derived, &
-                                       ocean_surface_stress_apply_cover
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_apply_cover_const
-   use rdb_coriolis_adv, only: parse_pv_variant, PV_VARIANT_SADOURNY_HK, &
-                               CORNER_H_CELL_MEAN, CORNER_H_MOM6_AREA, &
-                               parse_pv_adv_scheme
-   use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, &
-                                       ocean_bc_validate_periodic, &
-                                       ocean_bc_validate_fold, &
-                                       OBC_WALL, OBC_PERIODIC, OBC_OPEN, OBC_TIDAL, &
-                                       OBC_CHAPMAN, OBC_NESTED, OBC_CLAMPED, OBC_SPONGE, &
-                                       OBC_TRIPOLAR_FOLD, ocean_bc_outer_face_tag, &
-                                       OBC_MAX_TIDAL_CONSTITUENTS, &
-                                       ocean_bc_face_tag_t, &
-                                       obc_tide_nodal_fill, obc_match_constituent
-   use rdb_ocean_sponge, only: sponge_band_alpha, SPONGE_RAMP_COSINE, SPONGE_RAMP_LINEAR
-   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, &
-                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
-                             ocean_halo_face_x, ocean_halo_face_y, ocean_halo_is_init
-   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
-   use rdb_ocean_fold_exchange, only: ocean_fold_is_distributed
-   use rdb_ocean_metrics, only: metrics_finalize, metrics_fill_cartesian, &
-                                metrics_fill_spherical, metrics_fill_from_supergrid, &
-                                metrics_fill_tripolar, metrics_apply_land_mask, &
-                                metrics_fill_coriolis, parse_grid_config, &
-                                parse_coriolis_scheme, ocean_metrics_t, &
-                                GRID_CONFIG_CARTESIAN, GRID_CONFIG_SPHERICAL, &
-                                GRID_CONFIG_SUPERGRID, GRID_CONFIG_TRIPOLAR, &
-                                metrics_porous_alloc, metrics_closed_faces_alloc
-   use rdb_ocean_cavity, only: cavity_fill_p_ice_ref, &
-                               cavity_datum_impl, cavity_datum_residual
-   use rdb_ocean_cavity_melt, only: CAVITY_GAMMA_RATIO_ISOMIP
-   use rdb_ocean_porous, only: parse_porous_source, parse_porous_eta_interp, &
-                               porous_fill_stats_resolved, &
-                               porous_stats_are_ordered, &
-                               POROUS_SOURCE_RESOLVED, POROUS_SOURCE_FILE
-   use rdb_ocean_epbl, only: parse_epbl_mstar_scheme, parse_epbl_vstar_scheme, &
-                             parse_epbl_combine, parse_epbl_lt_scheme, &
-                             EPBL_COMBINE_MAX_SHEAR
    use rdb_ocean_vmix, only: parse_kpp_sw_method, &
                              parse_vmix_interior_closure, VMIX_INTERIOR_NONE, &
                              bkgnd_henyey_conflicts_profile, &
                              parse_buoyancy_coeffs, BUOY_COEFFS_INVALID
-   use rdb_ocean_geothermal, only: ocean_geothermal_t
-   use rdb_ocean_fold, only: fold_north_corner
-   use rdb_ocean_tides, only: tides_configure_astronomy, tides_build_struct
-   use rdb_ocean_p_surf, only: p_surf_configure
-   use rdb_ice_obc, only: ice_edge_mode_from_name
-   use rdb_ocean_tide_astro, only: tide_name_index, days_since_1900, &
-                                   parse_date_string, TIDES_CATALOG_SIZE, &
-                                   equilibrium_arguments, nodal_fu, TIDE_NAME
-   use rdb_ocean_dyn, only: ocean_dt_tracer_advect_ratios_ok, &
-                            SPLIT_SCHEME_SSP_RK2, SPLIT_SCHEME_PRED_CORR
    use rdb_recon_weno, only: parse_tracer_recon, TRACER_RECON_PPM
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_halo, only: halo_allreduce_min, halo_allreduce_sum
-   use rdb_grid_reduce, only: grid_allreduce_max, grid_allreduce_min, grid_allreduce_sum_i8
-   use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
+   use rdb_vcoord, only: parse_remap_method, parse_z_fixed_profile, z_fixed_nominal_dz, &
+                         vcoord_is_sigma_shelf_zstar, &
+                         ZFIXED_PROFILE_UNIFORM, ZFIXED_PROFILE_INVALID, ZFIXED_DZ_OK
    implicit none
    private
 

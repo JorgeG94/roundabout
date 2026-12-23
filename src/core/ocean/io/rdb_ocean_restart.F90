@@ -20,9 +20,9 @@ module rdb_ocean_restart
    !! host NetCDF write; host-only state (`device_mapped=.false.`) is skipped so `update self` is
    !! never issued on an unmapped array.  The read path runs BEFORE `ocean_state_enter_data`,
    !! writing the host interior so the subsequent enter_data carries values up to the device.
-   use rdb_constants, only: wp
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: wp
    implicit none
    private
 

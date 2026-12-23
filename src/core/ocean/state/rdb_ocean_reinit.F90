@@ -24,20 +24,20 @@ module rdb_ocean_reinit
    !! The wet/dry hysteresis mask is left to the first step.  (The tidal-mixing
    !! static fields are folded with the resting depth `barotropic%b`, which a
    !! `set_h` does not change, so they need no re-fold here.)
-   use rdb_grid, only: hgrid_t
+   use rdb_barotropic_coupling, only: derive_bt_from_layers
    use rdb_config, only: config_t
-   use rdb_ocean_status, only: OCEAN_STATUS_OK
+   use rdb_grid, only: hgrid_t
    use rdb_ocean_balance_velocity, only: ocean_balance_velocity
-   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_land_cells
-   use rdb_ocean_ic_inject, only: ocean_ic_fill_state_ghosts
    use rdb_ocean_eos_compute, only: ocean_eos_compute
-   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_seed
-   use rdb_ocean_sponge, only: ocean_sponge_snapshot_reference
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state
    use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state
+   use rdb_ocean_ic_inject, only: ocean_ic_fill_state_ghosts
    use rdb_ocean_periodic, only: ocean_periodic_wrap_state
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state
-   use rdb_barotropic_coupling, only: derive_bt_from_layers
+   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_seed
+   use rdb_ocean_sponge, only: ocean_sponge_snapshot_reference
+   use rdb_ocean_state, only: ocean_state_t, ocean_state_seed_land_cells
+   use rdb_ocean_status, only: OCEAN_STATUS_OK
    implicit none
    private
 

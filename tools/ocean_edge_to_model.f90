@@ -26,8 +26,8 @@ program ocean_edge_to_model
    !!           --lat-u NAME --lon-u NAME --lat-v NAME --lon-v NAME (the velocities on points of their own)
    !!           --kelvin yes
    !!           --selftest (no other argument)
-   use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+   use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
    use netcdf, only: nf90_open, nf90_close, nf90_create, nf90_enddef, nf90_noerr, nf90_nowrite, nf90_clobber, &
                      nf90_64bit_offset, nf90_double, nf90_global, nf90_unlimited, nf90_inq_varid, nf90_inq_dimid, &
                      nf90_inquire_dimension, nf90_inquire_variable, nf90_inquire_attribute, nf90_get_var, &

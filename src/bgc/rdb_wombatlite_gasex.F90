@@ -25,12 +25,12 @@ module rdb_wombatlite_gasex
    !! Non-finite input or failed solve: NaN flux (flagged by `wl_gasex_count_nonfinite`). Owned cells only.
    !! Transcendentals are the position-independent `rdb_sm_*` bodies of `rdb_safe_math_core.inc` / `_trig.inc`,
    !! included here as in the other WOMBAT-lite kernel modules; `sqrt` is the IEEE-exact intrinsic.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS
    use rdb_teos10_convert, only: pt_from_ct, sp_from_sr
-   use rdb_wombatlite_types, only: WL_NAN
    use rdb_wombatlite_carbonate, only: wl_carbonate_cell
+   use rdb_wombatlite_types, only: WL_NAN
    implicit none
    private
 

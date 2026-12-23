@@ -2,8 +2,8 @@
 module rdb_sim_clock
    !! One value type carrying where the run is in model time and wall time, so the driver loop
    !! and the console cadence read the same state instead of passing four loose scalars.
-   use rdb_constants, only: wp
    use pic_timer, only: timer_type
+   use rdb_constants, only: wp
    implicit none
    private
 

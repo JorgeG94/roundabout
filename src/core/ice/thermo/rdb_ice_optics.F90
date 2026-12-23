@@ -11,9 +11,9 @@ module rdb_ice_optics
    !!
    !! Everything pure + `!$acc routine seq`: called from inside the
    !! per-column `do concurrent` driver in `rdb_ice_column`.
-   use rdb_constants, only: wp
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_constants, only: wp
    use rdb_ice_enthalpy, only: ice_t_freeze
    implicit none
    private

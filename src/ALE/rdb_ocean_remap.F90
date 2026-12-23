@@ -32,17 +32,17 @@ module rdb_ocean_remap
 #else
    use rdb_remap_column, only: remap_column, REMAP_NSLOT, REMAP_CLOSE_RTOL
 #endif
+   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_column_pool, only: col_pool
+   use rdb_eos, only: eos_t
+   use rdb_field_pool, only: field_pool_acquire, field_pool_release
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
                                VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
                                ocean_vcoord_remap_ws_ensure, ocean_vcoord_fp_real, ocean_vcoord_fp_bind, &
                                ocean_vcoord_fp_unbind
-   use rdb_column_pool, only: col_pool
-   use rdb_field_pool, only: field_pool_acquire, field_pool_release
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_eos, only: eos_t
+   use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    implicit none
    private
 

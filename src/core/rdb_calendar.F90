@@ -16,8 +16,8 @@ module rdb_calendar
    !! Conventions §4.4 (the "<unit> since <reference-date>" time-units
    !! syntax parsed by `parse_time_units`).
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
    use pic_ascii, only: to_lower
+   use rdb_constants, only: wp
    implicit none
    private
 

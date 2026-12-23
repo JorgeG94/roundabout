@@ -24,19 +24,19 @@ module rdb_ice_obc
    !! **Corners and decomposition.** The west and east bands are filled for every row and the south and north
    !! bands then for every column, after the exchange. The edge faces themselves are set before it, on the
    !! owned rows, so an exchange along the edge carries them. A decomposed run equals the serial one bit for bit.
-   use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp
+   use, intrinsic :: iso_fortran_env, only: int8, int64
    use rdb_config, only: config_t, ocean_ice_obc_edge_config_t
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
+   use rdb_ice_cgrid_metrics, only: ice_halo_faces
+   use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_evp_c_prep, only: EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, EVP_BIT_FN
+   use rdb_ice_params, only: ice_constants_t, ice_salinity_profile, ice_q_from_T, ice_qsno_init_from_T
+   use rdb_ice_seed, only: ice_seed_uniform_impl
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_face_tag_t, ICE_EDGE_CLOSED, &
                                        ICE_EDGE_ZERO_GRADIENT, ICE_EDGE_PRESCRIBED
-   use rdb_ice_cgrid_metrics, only: ice_halo_faces
-   use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_params, only: ice_constants_t, ice_salinity_profile, ice_q_from_T, ice_qsno_init_from_T
-   use rdb_ice_seed, only: ice_seed_uniform_impl
-   use rdb_ice_evp_c_prep, only: EVP_BIT_E, EVP_BIT_N, EVP_BIT_FE, EVP_BIT_FN
    implicit none
    private
 

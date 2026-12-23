@@ -4,36 +4,10 @@ module rdb_ocean_dyn
    !! inner (barotropic) split-explicit RK2 integrator of the ocean
    !! dynamical core.  Carries the substep ratio `n_inner`, the fast-mode
    !! time-averaging accumulators, and energy/CFL diagnostic slots.
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
-   use rdb_grid, only: hgrid_t
-   use rdb_barotropic_state, only: barotropic_state_t
-   use rdb_barotropic_workstate, only: barotropic_workstate_t, &
-                                       barotropic_workstate_enter_data_impl, &
-                                       barotropic_workstate_exit_data_impl
-   use rdb_barotropic_substep, only: barotropic_substep_nonlinear_interior, barotropic_rigid_ice_set_mass
-   use rdb_ocean_bt_wide, only: bt_wide_t, bt_wide_substep
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_SPONGE, &
-                                       ocean_bc_outer_face_tag
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_state, &
-                                 ocean_periodic_wrap_centre_2d, &
-                                 ocean_periodic_wrap_centre_3d, &
-                                 ocean_periodic_wrap_face_x_3d, &
-                                 ocean_periodic_wrap_face_y_3d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_centre_3d_state, &
-                                   ocean_fold_wrap_time_means, ocean_fold_wrap_visc_rem
-   use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state
-   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
-   use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
-                             ocean_halo_bt_group_2d, ocean_halo_packed_wide, ocean_halo_centre, &
-                             ocean_halo_face_x, ocean_halo_face_y
-   use rdb_ocean_ghost_poison, only: ocean_poison_ghost_bands
-   use rdb_ocean_sponge, only: ocean_sponge_apply, ocean_sponge_apply_tracers, &
-                               ocean_sponge_apply_maps, ocean_sponge_t
-   use rdb_ocean_obc_baroclinic, only: ocean_obc_apply_baroclinic, &
-                                       ocean_obc_fill_ghosts, &
-                                       ocean_obc_refill_ghost_ssh, &
-                                       ocean_obc_update_reservoirs, &
-                                       ocean_obc_any_open_edge
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: output_unit, int64, real64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_barotropic_coupling, only: derive_bt_from_layers, &
                                       compute_h_face_upstream, &
                                       sum_slow_tendencies_into_F_slow, &
@@ -50,18 +24,12 @@ module rdb_ocean_dyn
                                       compute_bt_rem_from_visc_rem, &
                                       compute_bt_rem_wave_drag, mask_bt_rem, &
                                       set_local_BT_cont_types
-   use rdb_ocean_bt_budget_probe, only: print_bt_budget
-   use rdb_ocean_ke_probe, only: ke_probe_t, ke_probe_sample, ke_probe_coradv_split
-   use rdb_ocean_chksum, only: chksum_probe_t, chksum_state, chksum_bt, chksum_hotface, &
-                               rdb_debug_chksum, LOC_H, LOC_U, LOC_V
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_porous, only: porous_update_face_areas, &
-                               closed_faces_update_bt_widths
-   use rdb_ocean_metrics, only: ocean_metrics_t, &
-                                metrics_fill_cartesian, metrics_fill_spherical, &
-                                metrics_finalize, metrics_fill_coriolis, &
-                                GRID_CONFIG_CARTESIAN, GRID_CONFIG_SPHERICAL, &
-                                CORIOLIS_SCHEME_BETA_PLANE
+   use rdb_barotropic_state, only: barotropic_state_t
+   use rdb_barotropic_substep, only: barotropic_substep_nonlinear_interior, barotropic_rigid_ice_set_mass
+   use rdb_barotropic_workstate, only: barotropic_workstate_t, &
+                                       barotropic_workstate_enter_data_impl, &
+                                       barotropic_workstate_exit_data_impl
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_continuity, only: continuity_t, &
                              continuity_compute_fluxes_barotropic, &
                              continuity_apply_fluxes_barotropic, &
@@ -74,86 +42,118 @@ module rdb_ocean_dyn
                                coriolis_adv_apply_tendencies_barotropic, &
                                coriolis_adv_compute_tendencies, &
                                coriolis_adv_apply_tendencies
+   use rdb_efp, only: efp_carry, EFP_DIGITS, efp_decompose_impl
    use rdb_eos, only: eos_t
-   use rdb_ocean_eos_compute, only: ocean_eos_compute
-   use rdb_ocean_pressure_force, only: ocean_pressure_force_t, &
-                                       ocean_pressure_force_compute, &
-                                       ocean_pressure_force_apply
-   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t, &
-                                             ocean_horizontal_viscosity_compute_tendencies, &
-                                             ocean_horizontal_viscosity_apply_tendencies, &
-                                             ocean_horizontal_viscosity_compute_ke_diss
-   use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, ocean_lateral_mix_compute
-   use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t, ocean_slopes_compute
-   use rdb_ocean_mle, only: ocean_mle_t, mle_compute_transports
-   use rdb_ocean_gm, only: ocean_gm_t, gm_compute_transports, gm_work_source
-   use rdb_ocean_redi, only: ocean_redi_t, redi_calc_coeffs, redi_apply_flux
-   use rdb_ocean_varmix, only: ocean_varmix_t, varmix_compute
-   use rdb_ocean_meke, only: ocean_meke_t, meke_step, meke_backscatter_apply
-   use rdb_ocean_wave_speed, only: ocean_wave_speed_t, wavespeed_compute
-   use rdb_ocean_top_drag, only: ocean_top_drag_t, &
-                                 ocean_top_drag_compute_tendencies, &
-                                 ocean_top_drag_apply_tendencies
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_bbl_mixing, only: bbl_mixing_set_tke, bbl_mixing_compute, &
+                                   bbl_mixing_merge_into_kt
    use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t, &
                                     ocean_bottom_drag_compute_tendencies, &
                                     ocean_bottom_drag_apply_tendencies, &
                                     ocean_channel_drag_compute_tendencies, &
                                     ocean_channel_drag_apply_tendencies
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
-                                       ocean_surface_stress_compute_tendencies, &
-                                       ocean_surface_stress_apply_tendencies
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, OBC_WALL, OBC_SPONGE, &
+                                       ocean_bc_outer_face_tag
+   use rdb_ocean_bt_budget_probe, only: print_bt_budget
+   use rdb_ocean_bt_wide, only: bt_wide_t, bt_wide_substep
+   use rdb_ocean_budgets, only: ocean_budget_stage_weight
+   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_t, ocean_cavity_mass_step
+   use rdb_ocean_chksum, only: chksum_probe_t, chksum_state, chksum_bt, chksum_hotface, &
+                               rdb_debug_chksum, LOC_H, LOC_U, LOC_V
+   use rdb_ocean_eos_compute, only: ocean_eos_compute
+   use rdb_ocean_epbl, only: ocean_epbl_t, epbl_compute, epbl_merge_into_kv_kt, &
+                             epbl_merge_max_shear, EPBL_COMBINE_MAX_SHEAR
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_centre_3d_state, &
+                                   ocean_fold_wrap_time_means, ocean_fold_wrap_visc_rem
+   use rdb_ocean_geothermal, only: ocean_geothermal_t, &
+                                   ocean_geothermal_apply_tracers
+   use rdb_ocean_ghost_poison, only: ocean_poison_ghost_bands
+   use rdb_ocean_gm, only: ocean_gm_t, gm_compute_transports, gm_work_source
+   use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y, &
+                             ocean_halo_bt_group_2d, ocean_halo_packed_wide, ocean_halo_centre, &
+                             ocean_halo_face_x, ocean_halo_face_y
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t, &
+                                     tracer_hdiff
+   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t, &
+                                             ocean_horizontal_viscosity_compute_tendencies, &
+                                             ocean_horizontal_viscosity_apply_tendencies, &
+                                             ocean_horizontal_viscosity_compute_ke_diss
+   use rdb_ocean_ideal_age, only: ocean_ideal_age_apply, ocean_ideal_age_reset_surface, &
+                                  ocean_ideal_age_young_val
+   use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t, ocean_slopes_compute
+   use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t, kappa_shear_compute, &
+                                    kappa_shear_merge_into_kv_kt
+   use rdb_ocean_ke_probe, only: ke_probe_t, ke_probe_sample, ke_probe_coradv_split
+   use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t, ocean_lateral_mix_compute
+   use rdb_ocean_meke, only: ocean_meke_t, meke_step, meke_backscatter_apply
+   use rdb_ocean_metrics, only: ocean_metrics_t, &
+                                metrics_fill_cartesian, metrics_fill_spherical, &
+                                metrics_finalize, metrics_fill_coriolis, &
+                                GRID_CONFIG_CARTESIAN, GRID_CONFIG_SPHERICAL, &
+                                CORIOLIS_SCHEME_BETA_PLANE
+   use rdb_ocean_min_thickness, only: ocean_apply_conservative_min_thickness
+   use rdb_ocean_mle, only: ocean_mle_t, mle_compute_transports
+   use rdb_ocean_obc_baroclinic, only: ocean_obc_apply_baroclinic, &
+                                       ocean_obc_fill_ghosts, &
+                                       ocean_obc_refill_ghost_ssh, &
+                                       ocean_obc_update_reservoirs, &
+                                       ocean_obc_any_open_edge
+   use rdb_ocean_p_surf, only: ocean_p_surf_t, p_surf_update_seam
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_state, &
+                                 ocean_periodic_wrap_centre_2d, &
+                                 ocean_periodic_wrap_centre_3d, &
+                                 ocean_periodic_wrap_face_x_3d, &
+                                 ocean_periodic_wrap_face_y_3d
+   use rdb_ocean_porous, only: porous_update_face_areas, &
+                               closed_faces_update_bt_widths
+   use rdb_ocean_pressure_force, only: ocean_pressure_force_t, &
+                                       ocean_pressure_force_compute, &
+                                       ocean_pressure_force_apply
+   use rdb_ocean_redi, only: ocean_redi_t, redi_calc_coeffs, redi_apply_flux
+   use rdb_ocean_remap, only: ocean_apply_ale_remap_step, &
+                              ocean_remap_scan_preconditions, &
+                              OCEAN_REMAP_PRECOND_RTOL
+   use rdb_ocean_sponge, only: ocean_sponge_apply, ocean_sponge_apply_tracers, &
+                               ocean_sponge_apply_maps, ocean_sponge_t
+   use rdb_ocean_sss_restore, only: ocean_sss_restore_apply
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, &
                                      ocean_surface_flux_apply_tracers, &
                                      ocean_surface_flux_apply_sw_penetration, &
                                      ocean_surface_restore_apply_tracers
-   use rdb_ocean_sss_restore, only: ocean_sss_restore_apply
-   use rdb_ocean_geothermal, only: ocean_geothermal_t, &
-                                   ocean_geothermal_apply_tracers
-   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_t, ocean_cavity_mass_step
    use rdb_ocean_surface_fw_mass, only: ocean_surface_fw_mass_step, fw_mass_rederive_bt_eta
-   use rdb_ocean_ideal_age, only: ocean_ideal_age_apply, ocean_ideal_age_reset_surface, &
-                                  ocean_ideal_age_young_val
-   use rdb_wombatlite_types, only: ocean_wombatlite_t
-   use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink
-   use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t, &
-                                           compute_w_from_continuity, &
-                                           tracer_advect_vertical
-   use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t, &
-                                     tracer_hdiff
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
+                                       ocean_surface_stress_compute_tendencies, &
+                                       ocean_surface_stress_apply_tendencies
+   use rdb_ocean_tidal_mixing, only: ocean_tidal_mixing_t, tidal_mixing_compute, &
+                                     tidal_mixing_merge_into_kt
+   use rdb_ocean_tides, only: ocean_tides_t, tides_update_eta_eq, &
+                              tides_update_eta_sal
+   use rdb_ocean_top_drag, only: ocean_top_drag_t, &
+                                 ocean_top_drag_compute_tendencies, &
+                                 ocean_top_drag_apply_tendencies
+   use rdb_ocean_varmix, only: ocean_varmix_t, varmix_compute
+   use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
    use rdb_ocean_vdiff, only: ocean_vdiff_t, &
                               vdiff_apply_momentum, &
                               vdiff_apply_tracers, &
                               vdiff_set_viscous_bbl
+   use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t, &
+                                           compute_w_from_continuity, &
+                                           tracer_advect_vertical
    use rdb_ocean_vmix, only: ocean_vmix_t, vmix_compute_pp81, &
                              vmix_seed_interior_none, &
                              vmix_apply_kpp_overlay, vmix_add_kv_ml_invz2, &
                              vmix_apply_nonlocal_tendencies, vmix_assemble, &
                              vmix_apply_convection, vmix_split_kd_heat_salt, &
                              VMIX_INTERIOR_PP81, VMIX_INTERIOR_NONE
-   use rdb_ocean_epbl, only: ocean_epbl_t, epbl_compute, epbl_merge_into_kv_kt, &
-                             epbl_merge_max_shear, EPBL_COMBINE_MAX_SHEAR
-   use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t, kappa_shear_compute, &
-                                    kappa_shear_merge_into_kv_kt
-   use rdb_ocean_bbl_mixing, only: bbl_mixing_set_tke, bbl_mixing_compute, &
-                                   bbl_mixing_merge_into_kt
-   use rdb_ocean_tidal_mixing, only: ocean_tidal_mixing_t, tidal_mixing_compute, &
-                                     tidal_mixing_merge_into_kt
-   use rdb_ocean_tides, only: ocean_tides_t, tides_update_eta_eq, &
-                              tides_update_eta_sal
-   use rdb_ocean_p_surf, only: ocean_p_surf_t, p_surf_update_seam
-   use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN
-   use rdb_ocean_remap, only: ocean_apply_ale_remap_step, &
-                              ocean_remap_scan_preconditions, &
-                              OCEAN_REMAP_PRECOND_RTOL
-   use rdb_ocean_min_thickness, only: ocean_apply_conservative_min_thickness
+   use rdb_ocean_wave_speed, only: ocean_wave_speed_t, wavespeed_compute
    use rdb_profiler, only: profiler_start, profiler_stop
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
-   use, intrinsic :: iso_fortran_env, only: output_unit, int64, real64
-   use rdb_efp, only: efp_carry, EFP_DIGITS, efp_decompose_impl
-   use rdb_ocean_budgets, only: ocean_budget_stage_weight
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
+   use rdb_wombatlite, only: ocean_wombatlite_source, ocean_wombatlite_sink
+   use rdb_wombatlite_types, only: ocean_wombatlite_t
    implicit none
    private
 

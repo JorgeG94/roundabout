@@ -22,14 +22,14 @@ module rdb_ocean_wave_speed
 #else
    use rdb_constants, only: wp, GRAVITY, WS_LANES
 #endif
-   use rdb_grid, only: hgrid_t
-   use rdb_remap_column, only: remap_column_plm_l
+   use, intrinsic :: iso_fortran_env, only: int64, real64
    use rdb_array_utils, only: ws_balanced_nwork
    use rdb_column_pool, only: col_pool, column_pool_ensure, column_pool_reserve
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use, intrinsic :: iso_fortran_env, only: int64, real64
-   use rdb_mem_report, only: arr_bytes
+   use rdb_remap_column, only: remap_column_plm_l
    implicit none
 
 #ifdef LFORTRAN_PASSING

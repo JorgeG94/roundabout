@@ -25,14 +25,8 @@ module rdb_ocean_pressure_force
    !! in the top layer) DO carry it; the split sheds exactly that term from
    !! the barotropic forcing (`pgf_free_surface_gravity`,
    !! `set_fast_forcing_eta_pf`) and keeps the rest of the depth mean.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, GRAVITY, H_VANISHED, H_DIV_EPS
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_density_salinity, only: density_salinity
-   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
-                             scratch_3d_buffer_enter_data_impl, &
-                             scratch_3d_buffer_exit_data_impl
    use rdb_eos, only: eos_wright_pgf_column_sweep_impl, eos_t, &
                       EOS_VARIANT_LINEAR, EOS_VARIANT_WRIGHT_97, &
                       EOS_VARIANT_ROQUET_SPV, EOS_VARIANT_ROQUET_RHO, &
@@ -58,14 +52,20 @@ module rdb_ocean_pressure_force
                       RHO202, RHO210, RHO211, RHO220, RHO221, RHO230, RHO240, RHO300, &
                       RHO301, RHO310, RHO311, RHO320, RHO330, RHO400, RHO401, RHO410, &
                       RHO420, RHO500, RHO510, RHO600
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
+   use rdb_ocean_metrics, only: ocean_metrics_t
    ! (The Roquet coefficient tables feed `rdb_roquet_spv.inc` + `rdb_roquet_rho.inc`,
    ! included in `contains` for module-local, inlinable copies of the SpV / in-situ
    ! density values.)
    use rdb_ocean_pgf_reconstruct, only: boole_dpa_intz_layer, boole_dpa_face, &
                                         PGF_RECON_PLM, PGF_RECON_PPM
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
+   use rdb_scratch_3d, only: scratch_3d_buffer_t, &
+                             scratch_3d_buffer_enter_data_impl, &
+                             scratch_3d_buffer_exit_data_impl
    implicit none
    private
 

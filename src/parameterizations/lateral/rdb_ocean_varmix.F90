@@ -15,14 +15,14 @@ module rdb_ocean_varmix
    !! Not implemented: EBT/SQG vertical structure, depth tapering, the outcrop filter, OBC-aware
    !! face interpolation. Default off (`[ocean.varmix] enable = false`). Refs: Visbeck et al.
    !! (1997); Hallberg (2013); Eady (1949); Chelton et al. (1998); Gill (1982).
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_wave_speed, only: ocean_wave_speed_t
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

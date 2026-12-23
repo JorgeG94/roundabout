@@ -23,15 +23,15 @@ module rdb_ice_radiation
    !!
    !! **Not here.** The `fswthru` / `fswthru_vis` producer (`sum_n aicen*fswthrun`) and feeding therm1 are in
    !! `rdb_ice_sw_wiring`.
-   use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
+   use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_dims, only: ICE_NILYR_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE
-   use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_rad_state, only: ice_rad_state_t
    use rdb_ice_shortwave, only: ice_albedos_ccsm3, ice_absorbed_ccsm3, ICE_ALBOCN, ICE_SW_PUNY
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 

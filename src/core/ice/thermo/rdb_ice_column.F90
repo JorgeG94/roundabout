@@ -29,9 +29,9 @@ module rdb_ice_column
                                ICE_DTF_DS, ICE_ENTH_LIQ_0, ICE_LIQ_LIM, ICE_NK_MAX, &
                                ice_t_freeze, ice_enth_from_ts, ice_temp_from_en_s, &
                                ice_enthalpy_liquid_freeze, ice_enthalpy_liquid
-   use rdb_ice_optics, only: ice_optics_csim4
    use rdb_ice_mass, only: ice_snow_accumulate, ice_bottom_freeze, ice_top_melt_peel, &
                            ice_bottom_melt_peel, ice_rebalance_layers, ice_snow_ice_flood
+   use rdb_ice_optics, only: ice_optics_csim4
    implicit none
    private
 

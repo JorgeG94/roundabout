@@ -10,7 +10,12 @@
 !! The per-tracer loop is OUTSIDE any `do concurrent` region (outer-shim pattern:
 !! array-of-derived-types cannot be dereferenced on-device).
 module rdb_ocean_halo_state
-   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
+   use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_stress, ocean_fold_wrap_centre_flat
    use rdb_ocean_halo, only: ocean_halo_centre, &
                              ocean_halo_face_x, &
                              ocean_halo_face_y, &
@@ -18,19 +23,14 @@ module rdb_ocean_halo_state
                              ocean_halo_is_decomposed_y
    use rdb_ocean_halo_counters, only: oh_count_ml_state, &
                                       oh_count_suppress_on, oh_count_suppress_off
-   use rdb_profiler, only: profiler_start, profiler_stop
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_halo_tracers, only: ocean_halo_exchange_centre_tracers
    use rdb_ocean_periodic, only: ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_y_2d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_stress, ocean_fold_wrap_centre_flat
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
                                        ocean_surface_stress_set_derived, &
                                        ocean_surface_stress_apply_cover
-   use rdb_ice_state, only: ocean_sea_ice_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_constants, only: wp
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 

@@ -23,14 +23,14 @@
 !! `stress_top(nx,ny)` (N/m^2) is exported to `surface_stress%stress_shelf`, the under-ice `u_*`
 !! source for KPP and EPBL.
 module rdb_ocean_top_drag
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

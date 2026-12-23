@@ -19,17 +19,17 @@ module rdb_ocean_meke
    !!
    !! References: Jansen, Adcroft, Hallberg & Held (2015); Eden & Greatbatch
    !! (2008); Marshall, Maddison & Berloff (2012).
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, GRAVITY
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_ocean_gm, only: ocean_gm_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_varmix, only: ocean_varmix_t
    use rdb_ocean_wave_speed, only: ocean_wave_speed_t
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
-   use rdb_lazy_fill, only: alloc_fill, device_fill
    implicit none
    private
 

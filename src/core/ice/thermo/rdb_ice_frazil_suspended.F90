@@ -16,16 +16,16 @@ module rdb_ice_frazil_suspended
    !! Heat closes per column to round-off:
    !! `d(rho cp sum(h T)) - Lfresh d(rho sum(h c)) - d(frazil_heat) = 0`.
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, GRAVITY
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: global_logger
    use rdb_config, only: ocean_ice_frazil_config_t
+   use rdb_constants, only: wp, RHO_WATER, H_VANISHED, GRAVITY
    use rdb_eos, only: eos_t, eos_freezing_point
    use rdb_error_ring, only: error_ring_push
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_safe_math, only: safe_exp, safe_log, safe_pow
-   use pic_logger, only: global_logger
-   use, intrinsic :: iso_fortran_env, only: int64
    implicit none
    private
 

@@ -24,19 +24,19 @@ module rdb_ocean_sss_restore
    !! for any rank count. The caller exchanges the target's seam ghosts.
    !!
    !! A cell with a non-finite target or zero open fraction takes no part (`F = 0`).
-   use, intrinsic :: iso_fortran_env, only: int64, real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_efp, only: efp_decompose_impl
-   use rdb_efp, only: efp_t, EFP_DIGITS, efp_carry, efp_to_real
-   use rdb_halo, only: halo_allreduce_efp_list
-   use rdb_teos10_convert, only: sr_from_sp
+   use, intrinsic :: iso_fortran_env, only: int64, real64
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_constants, only: H_DIV_EPS, H_VANISHED, wp
+   use rdb_efp, only: efp_decompose_impl
+   use rdb_efp, only: efp_t, EFP_DIGITS, efp_carry, efp_to_real
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_efp_list
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_teos10_convert, only: sr_from_sp
    implicit none
    private
 

@@ -17,14 +17,14 @@ module rdb_ocean_ic_inject
    !! 6. EOS gated by `thermo_active`, as the step gates it.
    !!
    !! Nothing staged returns at once: bit-identical to an ordinary create. Single-rank only.
-   use rdb_constants, only: wp
-   use rdb_grid, only: hgrid_t
-   use rdb_error_ring, only: fail
-   use pic_strings, only: to_string
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_ocean_state, only: ocean_state_t
+   use pic_strings, only: to_string
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
    use rdb_ocean_eos_compute, only: ocean_eos_compute
    use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_seed
+   use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IC_SEED, &
                                OCEAN_STATUS_ERR_BAD_SHAPE, OCEAN_STATUS_ERR_NOT_FOUND
    implicit none

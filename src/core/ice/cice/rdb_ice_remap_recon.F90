@@ -35,8 +35,8 @@ module rdb_ice_remap_recon
    !! two valid rings for flux integration. `hm` must be exactly 0 or 1; invalid masks are refused.
    !! The non-finite input count covers the full read ring, including land, and is fatal.
    !! Masks and reconstruction run in separate device launches, on persistent buffers.
-   use, intrinsic :: iso_fortran_env, only: int8, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int8, int64
    use rdb_constants, only: wp
    use rdb_ice_transport_pack, only: transport_workspace_t
    implicit none

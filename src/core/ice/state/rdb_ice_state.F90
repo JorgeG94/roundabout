@@ -16,14 +16,14 @@ module rdb_ice_state
    !! For SIS2 EVP coupling, `tau_ocn_x/y` carry the exact blended stress written to the ocean stress
    !! slot. The host-only `tau_ocn_valid` flag marks a carried blend, so a resume copies the saved value
    !! rather than rebuilding it from concentrations that may have changed.
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_mem_report, only: arr_bytes
-   use rdb_ice_column, only: ICE_BULK_SALINITY, ICE_NK_MAX, ICE_RHO_ICE, ICE_RHO_SNOW
-   use rdb_ice_enthalpy, only: ICE_CP_BRINE, ICE_CP_ICE
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_column, only: ICE_BULK_SALINITY, ICE_NK_MAX, ICE_RHO_ICE, ICE_RHO_SNOW
    use rdb_ice_dyn_c_state, only: ice_dyn_c_t
-   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_ice_enthalpy, only: ICE_CP_BRINE, ICE_CP_ICE
+   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

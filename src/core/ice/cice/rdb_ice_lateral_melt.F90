@@ -42,11 +42,11 @@ module rdb_ice_lateral_melt
    !!
    !! **Errors (`ierr` bits).** `ICE_ERR_NONFINITE`: non-finite input (cell untouched); `ICE_ERR_AICE_RANGE`: `rside`
    !! outside [0, 1]; `ICE_ERR_AICEN_NEG`: category area below `-puny`. The last two leave the cell untouched.
-   use, intrinsic :: iso_fortran_env, only: int32, int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp
-   use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICE_RANGE, ICE_ERR_AICEN_NEG
    use rdb_ice_cice_state, only: ice_cice_state_t
+   use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICE_RANGE, ICE_ERR_AICEN_NEG
    use rdb_ice_flux_state, only: ice_flux_t
    use rdb_ice_step_work, only: ice_step_work_t
    implicit none

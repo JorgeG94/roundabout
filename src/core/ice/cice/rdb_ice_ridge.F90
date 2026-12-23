@@ -31,15 +31,15 @@ module rdb_ice_ridge
    !! `ncat` or `dt <= 0` is refused with `ok = .false.` and nothing touched. Updates the state in place and
    !! ADDS to `fresh`, `fsalt`, `fhocn` and the diagnostics `dardg1dt`, `dardg2dt`, `dvirdgdt`, `opening`.
    !! `niter(i,j)` counts ridging passes.
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
    use rdb_ice_errors, only: ICE_ERR_FATAL_MASK
+   use rdb_ice_itd_cleanup, only: ice_cleanup_itd_cell
    use rdb_ice_params, only: ice_params_t, ice_ridge_params_t, ice_constants_t, ice_ridge_params_valid
    use rdb_ice_ridge_itd, only: ice_strength_cell, RIDGE_NITERMAX
    use rdb_ice_ridge_shift, only: ice_ridge_ice_cell
-   use rdb_ice_itd_cleanup, only: ice_cleanup_itd_cell
    implicit none
    private
 

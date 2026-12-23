@@ -21,8 +21,8 @@ module rdb_ice_fast_ind
    !! the longest window allowed. The indicator is counted from it by a short loop where it is read
    !! (`fast_count_days`), so no bit intrinsic is needed on a device.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_mem_report, only: arr_bytes
    use rdb_ocean_restart, only: restart_registry_t

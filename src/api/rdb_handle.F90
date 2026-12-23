@@ -5,11 +5,11 @@
 module rdb_handle
    use, intrinsic :: iso_c_binding, only: c_associated, c_f_pointer, c_loc, &
                                                                              c_null_ptr, c_ptr
-   use rdb_constants, only: wp
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_state, only: ocean_state_t
    use rdb_ocean_engine, only: ocean_engine_t
+   use rdb_ocean_state, only: ocean_state_t
    implicit none
    private
 

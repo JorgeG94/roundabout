@@ -48,8 +48,8 @@ module rdb_ice_itd_cleanup
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_AICE_RANGE, ICE_ERR_AICEN_NEG
-   use rdb_ice_params, only: ice_params_t, ice_ntrcr, ice_nt_qice, ice_nt_qsno, ice_nt_sice, ICE_QNAN
    use rdb_ice_itd_shift, only: itd_rebin, itd_rebin_cell, itd_aggregate_cell
+   use rdb_ice_params, only: ice_params_t, ice_ntrcr, ice_nt_qice, ice_nt_qsno, ice_nt_sice, ICE_QNAN
    implicit none
    private
 

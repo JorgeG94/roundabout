@@ -24,27 +24,27 @@ module rdb_ocean_data_forcing
     !!
     !! Heat/salt target depends on `use_components` (`resolve_flux_targets`): under components the
     !! file feeds a component, since the assembler overwrites `Q_heat`/`Q_salt` every thermo step.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_config, only: ocean_dataovr_config_t, dataovr_entry_config_t, &
+                         ocean_restore_config_t
    use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
    use rdb_grid_reduce, only: grid_allreduce_sum_i8
    use rdb_ice_enthalpy, only: ICE_LAT_FUS
-   use rdb_config, only: ocean_dataovr_config_t, dataovr_entry_config_t, &
-                         ocean_restore_config_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_data_input, only: ocean_data_input_t, &
                                    ocean_data_input_register_2d, &
                                    ocean_data_input_update_2d, &
                                    DATA_OOR_ERROR, DATA_OOR_CLAMP
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress, &
                                    ocean_halo_exchange_centre_field
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, ocean_surface_flux_apply_cover_const
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t, ocean_surface_flux_apply_cover_const
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    implicit none
    private
 

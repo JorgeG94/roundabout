@@ -4,17 +4,17 @@ module rdb_coriolis_adv
    !! Coriolis-advection kernels. Supported forms include Sadourny
    !! enstrophy-conserving (default), Sadourny energy-conserving, and
    !! the Hollingsworth-Kallen correction.
+   use, intrinsic :: iso_fortran_env, only: int64, real64
+   use rdb_barotropic_state, only: barotropic_state_t
    use rdb_constants, only: wp, H_DIV_EPS
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_porous, only: porous_narrow_3d
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_barotropic_state, only: barotropic_state_t
+   use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_porous, only: porous_narrow_3d
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
-   use, intrinsic :: iso_fortran_env, only: int64, real64
-   use rdb_mem_report, only: arr_bytes
    implicit none
    private
 

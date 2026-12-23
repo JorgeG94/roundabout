@@ -17,22 +17,22 @@ module rdb_ice_obc_input
    !! **Restart.** The ghosts are rebuilt from the files at the top of every step, before anything reads them, so
    !! nothing of the lines is restart state.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_config, only: config_t
+   use rdb_constants, only: wp
+   use rdb_error_ring, only: fail
    use rdb_grid, only: hgrid_t
    use rdb_grid_reduce, only: grid_allreduce_max
    use rdb_halo, only: halo_allreduce_sum_i8
+   use rdb_ice_cice_state, only: ice_update_state
+   use rdb_ice_obc, only: ice_obc_t, ice_obc_line_t, ice_obc_line_build, ice_obc_fill_state
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_aggregates_fill
    use rdb_ocean_boundary_types, only: ocean_bc_state_t
    use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_register_segment_2d, &
                                    ocean_data_input_update_2d, DATA_OOR_ERROR, DATA_EDGE_WEST, DATA_EDGE_EAST, &
                                    DATA_EDGE_SOUTH, DATA_EDGE_NORTH, DATA_TIME_LINEAR, DATA_TIME_STATIC
-   use rdb_ice_obc, only: ice_obc_t, ice_obc_line_t, ice_obc_line_build, ice_obc_fill_state
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_aggregates_fill
-   use rdb_ice_cice_state, only: ice_update_state
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
-   use rdb_error_ring, only: fail
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    implicit none
    private
 

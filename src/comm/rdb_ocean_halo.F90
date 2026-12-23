@@ -36,28 +36,28 @@ module rdb_ocean_halo
    !! applies `ocean_periodic_wrap_*` locally or does nothing.  That is
    !! what lets this module compile and run against pic-mpi's serial
    !! backend, which `error stop`s on point-to-point calls by design.
-   use rdb_constants, only: wp
-   use rdb_profiler, only: profiler_start, profiler_stop
-   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
+   use pic_logger, only: logger => global_logger
    use pic_mpi_lib, only: comm_t, request_t, MPI_Status, &
                           isend, irecv, waitall, &
                           HALO_ISEND_N, HALO_IRECV_N
-   use rdb_comm_env, only: comm_env_compute_comm
-   use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_comm_env, only: comm_env_compute_comm
+   use rdb_constants, only: wp
+   use rdb_decomp, only: decomp_t, decomp_rank_from_coords
    use rdb_error_ring, only: fail
+   use rdb_ocean_halo_counters, only: oh_count_centre_2d, oh_count_centre_3d, &
+                                      oh_count_face_x_2d, oh_count_face_x_3d, &
+                                      oh_count_face_y_2d, oh_count_face_y_3d, &
+                                      oh_count_bt_group, oh_count_bt_packed, oh_count_msgs, &
+                                      oh_count_suppress_on, oh_count_suppress_off
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_centre_3d, &
                                  ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_x_3d, &
                                  ocean_periodic_wrap_face_y_2d, &
                                  ocean_periodic_wrap_face_y_3d
-   use rdb_ocean_halo_counters, only: oh_count_centre_2d, oh_count_centre_3d, &
-                                      oh_count_face_x_2d, oh_count_face_x_3d, &
-                                      oh_count_face_y_2d, oh_count_face_y_3d, &
-                                      oh_count_bt_group, oh_count_bt_packed, oh_count_msgs, &
-                                      oh_count_suppress_on, oh_count_suppress_off
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 

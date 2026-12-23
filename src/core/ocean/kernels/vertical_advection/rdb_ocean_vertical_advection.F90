@@ -18,12 +18,12 @@
 !! Per-tracer gating: respects `tracer_t%do_vertical_exchange` (default true); forced and
 !! diagnostic tracers can opt out at the registry level.
 module rdb_ocean_vertical_advection
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: H_VANISHED, wp, H_DIV_EPS
+   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
-   use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_field_pool, only: fld_pool, field_pool_reserve, field_pool_acquire, field_pool_release
    implicit none
    private
 

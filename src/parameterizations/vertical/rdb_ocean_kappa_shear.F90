@@ -36,13 +36,15 @@ module rdb_ocean_kappa_shear
 #else
    use rdb_constants, only: WS_LANES, wp, GRAVITY, H_VANISHED, H_DIV_EPS
 #endif
-   use rdb_massless, only: massless_build_maps, massless_merge_fields, &
-                           massless_interp_back
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
+   use pic_strings, only: to_string
+   use pic_timer, only: timer_type
    use rdb_array_utils, only: ws_default_nwork
    use rdb_column_pool, only: col_pool, col_ipool, column_pool_ensure, column_pool_reserve
-   use rdb_grid, only: hgrid_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_density_salinity, only: density_salinity
+   use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
    ! For the module-local `rdb_eos_specvol_derivs.inc` copy called in the column solve.
    use rdb_eos, only: eos_t, ALP000, ALP001, ALP002, ALP003, ALP010, ALP011, ALP012, ALP020, &
                       ALP021, ALP030, ALP031, ALP040, ALP050, ALP100, ALP101, ALP102, ALP110, &
@@ -78,18 +80,16 @@ module rdb_ocean_kappa_shear
                       SPV330, SPV400, SPV401, SPV410, SPV420, SPV500, SPV510, SPV600, TS_CONS_ABS, &
                       WRIGHT_A1, WRIGHT_A2, WRIGHT_B0, WRIGHT_B1, WRIGHT_B2, WRIGHT_B3, WRIGHT_B4, &
                       WRIGHT_B5, WRIGHT_C0, WRIGHT_C1, WRIGHT_C2, WRIGHT_C3, WRIGHT_C4, WRIGHT_C5
-   use rdb_teos10_convert, only: CT_SFAC, CP0
-   use, intrinsic :: iso_fortran_env, only: int64
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
-   use rdb_mem_report, only: arr_bytes
+   use rdb_grid, only: hgrid_t
    use rdb_halo, only: halo_allreduce_sum_vec, halo_allreduce_max, halo_allreduce_min
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
-   use rdb_profiler, only: profiler_start, profiler_stop
-   use pic_timer, only: timer_type
-   use rdb_comm_env, only: comm_env_compute_rank, comm_env_compute_size, comm_env_compute_comm
-   use pic_mpi_lib, only: comm_t, request_t, MPI_Status, waitall, KS_ISEND_N, KS_IRECV_N
    use rdb_lazy_fill, only: alloc_fill, device_fill
+   use rdb_massless, only: massless_build_maps, massless_merge_fields, &
+                           massless_interp_back
+   use rdb_mem_report, only: arr_bytes
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
+   use rdb_profiler, only: profiler_start, profiler_stop
+   use rdb_teos10_convert, only: CT_SFAC, CP0
    implicit none
    private
 

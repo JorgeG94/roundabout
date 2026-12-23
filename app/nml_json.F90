@@ -14,10 +14,10 @@ program nml_json
    !!
    !!     ./rdb_nml_json tmp_local_artifacts/schema.json
    !!     python3 tools/gen_python_config.py tmp_local_artifacts/schema.json python/rdb/_config_generated.py
+   use pic_io, only: to_char
+   use pic_logger, only: logger => global_logger
    use rdb_config, only: config_t, build_rdb_schema
    use rdb_nml_schema, only: nml_schema_t
-   use pic_logger, only: logger => global_logger
-   use pic_io, only: to_char
    implicit none
 
    type(config_t), target :: cfg

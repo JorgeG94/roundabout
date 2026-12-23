@@ -19,51 +19,49 @@
 !! so half-configured state is never reused. The one rollback boundary is destroy-the-whole-handle
 !! at `create()`; do not add retry-with-the-same-handle.
 module rdb_ocean_api
+   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_c_binding, only: c_char, c_double, c_int, c_loc, c_null_ptr, c_ptr
    use, intrinsic :: iso_fortran_env, only: output_unit
-   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_comm_env, only: comm_env_init
+   use rdb_config, only: read_config_from_toml_string, validate_config
    use rdb_constants, only: wp
+   use rdb_error_ring, only: fail, error_ring_push, error_ring_get, error_ring_count, &
+                             error_ring_clear, ERROR_RING_MSG_LEN
    use rdb_handle, only: ocean_handle_t, handle_create, handle_destroy, handle_check, &
                          HANDLE_OK
-   use rdb_config, only: read_config_from_toml_string, validate_config
+   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
+   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
+   use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
+   ! NetCDF-free (deliberately NOT `rdb_bathymetry`, which requires
+   ! RDB_ENABLE_NETCDF=ON purely because it also contains the NetCDF
+   ! reader — see rdb_ocean_bathymetry_inject's module docstring). Renamed
+   ! on import so the existing rdb_ocean_set_bathymetry call sites below
+   ! (P2) are untouched.
+   use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
+   use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name
+   use rdb_ocean_diag_fills, only: canonical_diag_catalog_size, canonical_diag_catalog_name
+   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
    use rdb_ocean_engine, only: engine_setup, engine_enter_data, engine_step, &
                                engine_step_ice, engine_step_finalize, engine_exit_data, &
                                engine_teardown
-   use rdb_ocean_dyn, only: ocean_dyn_flush_tracer_window
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_complete_interval
-   use rdb_comm_env, only: comm_env_init
+   use rdb_ocean_eos_compute, only: ocean_eos_compute
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
+   use rdb_ocean_halo, only: ocean_halo_is_decomposed
+   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field, &
+                                   ocean_seam_refresh_surface_stress
+   use rdb_ocean_halo_width, only: required_halo
+   use rdb_ocean_ic_inject, only: staged_tracer_t
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
+   use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_CONFIG_VALIDATE, &
                                OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_HANDLE, &
                                OCEAN_STATUS_ERR_ALREADY_EXISTS, &
                                OCEAN_STATUS_ERR_NOT_INITIALISED, &
                                OCEAN_STATUS_ERR_NOT_FOUND, OCEAN_STATUS_ERR_BAD_SHAPE, &
                                OCEAN_STATUS_ERR_NOT_PENDING, OCEAN_STATUS_ERR_IC_SEED
-   use rdb_error_ring, only: fail, error_ring_push, error_ring_get, error_ring_count, &
-                             error_ring_clear, ERROR_RING_MSG_LEN
-   use rdb_ocean_eos_compute, only: ocean_eos_compute
-   ! NetCDF-free (deliberately NOT `rdb_bathymetry`, which requires
-   ! RDB_ENABLE_NETCDF=ON purely because it also contains the NetCDF
-   ! reader — see rdb_ocean_bathymetry_inject's module docstring). Renamed
-   ! on import so the existing rdb_ocean_set_bathymetry call sites below
-   ! (P2) are untouched.
-   use rdb_ocean_ic_inject, only: staged_tracer_t
-   use rdb_ocean_reinit, only: ocean_rebaseline_apply, ocean_balance_apply
-   use rdb_ocean_balance_velocity, only: BALANCE_GEOSTROPHIC, BALANCE_GRADIENT
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
-   use rdb_ocean_bathymetry_inject, only: fill_bathymetry_ghosts_array => bathymetry_fill_ghosts_array
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
-   ! ---- P2.5: pre-create geometry injection ----
-   use rdb_ocean_halo_width, only: required_halo
-   use rdb_ocean_halo, only: ocean_halo_is_decomposed
-   use rdb_ocean_halo_state, only: ocean_halo_exchange_centre_field, &
-                                   ocean_seam_refresh_surface_stress
-   use rdb_ice_ocean_coupler, only: ice_ocean_stress_flux, ice_ocean_stress_flux_c
-   use rdb_ice_dyn_c, only: ice_dyn_c_face_fraction
-   ! ---- P7: diagnostics discoverability + in-memory access ----
-   use rdb_ocean_diag_derived, only: derived_catalog_size, derived_catalog_name
-   use rdb_ocean_diag_fills, only: canonical_diag_catalog_size, canonical_diag_catalog_name
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_complete_interval
    implicit none
    private
 

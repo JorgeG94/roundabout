@@ -47,14 +47,14 @@ module rdb_ice_itd_linear
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
+   use rdb_ice_cice_state, only: ice_cice_state_t
    use rdb_ice_dims, only: ICE_NCAT_MAX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE, ICE_ERR_ITD_HBNEW_ORDER, ICE_ERR_ITD_SHIFT_RANGE, &
                              ICE_ERR_REMAP_FALLBACK
-   use rdb_ice_params, only: ice_ntrcr, ice_trcr_get, ICE_QNAN
-   use rdb_ice_cice_state, only: ice_cice_state_t
-   use rdb_ice_step_work, only: ice_step_work_t
    use rdb_ice_itd_shift, only: itd_fit_line, itd_aggregate_area, itd_shift_ice, itd_shift_ice_cell, &
                                 itd_rebin, itd_rebin_cell
+   use rdb_ice_params, only: ice_ntrcr, ice_trcr_get, ICE_QNAN
+   use rdb_ice_step_work, only: ice_step_work_t
    implicit none
    private
 

@@ -21,16 +21,16 @@ module rdb_ice_ocean_coupler
    !! + down) on one path per mode: the `sw_ice` COMPONENT with components on, else added to
    !! `Q_heat`, since `q_sw` is part of `Q_heat`. It is never folded into `heat_flux_diag`.
    use rdb_constants, only: wp
+   use rdb_grid, only: hgrid_t
+   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, ice_select_mask
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
+   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t, &
                                        ocean_surface_stress_refresh_mag, &
                                        ocean_surface_stress_apply_cover
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, ice_select_mask
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_ocean_halo_state, only: ocean_seam_refresh_surface_stress
-   use rdb_ocean_halo, only: ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
    implicit none
    private
 

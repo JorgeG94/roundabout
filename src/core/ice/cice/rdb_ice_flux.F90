@@ -20,8 +20,8 @@ module rdb_ice_flux
    !!
    !! No kernel calls a procedure with a loop index, so the by-value index rule (nvfortran 26.5
    !! `do concurrent` bug) holds by construction.
-   use, intrinsic :: iso_fortran_env, only: int32
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int32
    use rdb_constants, only: wp
    use rdb_ice_dims, only: ICE_NTHX
    use rdb_ice_errors, only: ICE_ERR_NONFINITE

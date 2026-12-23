@@ -45,8 +45,8 @@ program om_runoff_to_model
    !!          --lon-name NAME (default lon) --lat-name NAME (default lat) --time-name NAME (default time)
    !!          --msub N (default 4)  --min-depth M (wet where depth > M, default 0)  --global
    !!          --selftest   (no other arguments)
-   use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: real64, error_unit, output_unit
    use netcdf, only: nf90_open, nf90_close, nf90_create, nf90_enddef, nf90_noerr, &
                      nf90_nowrite, nf90_clobber, nf90_64bit_offset, nf90_double, &
                      nf90_global, nf90_inq_varid, nf90_inq_dimid, &

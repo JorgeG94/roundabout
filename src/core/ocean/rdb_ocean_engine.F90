@@ -11,59 +11,52 @@ module rdb_ocean_engine
    !! NetCDF support is optional. NetCDF-only paths are guarded and fail
    !! explicitly if requested in a build without NetCDF.
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp
+   use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
+   use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
+   use rdb_column_pool, only: column_pool_cleanup
    use rdb_config, only: config_t, ocean_ice_config_t, bt_dtbt_is_set, resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL
-   use rdb_vcoord, only: parse_remap_method
-   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, XW_OK
-   use rdb_state, only: register_default_tracers
-   use rdb_grid, only: hgrid_t
+   use rdb_constants, only: wp
    use rdb_decomp, only: decomp_t, decomp_init_from_config, decomp_log_summary, &
                          decomp_auto_factor
-   use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data, &
-                              ocean_state_seed_from_cfg, ocean_state_restart_read, &
-                              ocean_state_seed_temp_perturbation
+   use rdb_decomp_split, only: decomp_split_min_width, decomp_x_widths_check, XW_OK
+   use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
+   use rdb_field_pool, only: field_pool_cleanup
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_sum_i8, halo_allreduce_min
+   use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
+                                       ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
+                                       OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL, &
+                                       OBC_CLAMPED, OBC_SPONGE
+   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
+   use rdb_ocean_density_salinity, only: density_salinity_cleanup
+   use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
+                             DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
+   use rdb_ocean_diag_derived, only: apply_diag_selection
+   use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
+                                   set_diag_mask_vanished, diag_remap_workspace_cleanup, &
+                                   diag_col_workspace_reserve
+   use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
+                            ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
+   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
+                                      ocean_fold_exchange_destroy, ocean_fold_north_corner, &
+                                      FOLD_CTX_WIDE
+   use rdb_ocean_geothermal, only: ocean_geothermal_t
    use rdb_ocean_halo, only: ocean_halo_init, ocean_halo_destroy, ocean_halo_reserve, &
                              ocean_halo_centre, &
                              ocean_halo_bt_group_2d, ocean_halo_face_x, &
                              ocean_halo_bt_group_2d_wide, ocean_halo_is_decomposed, &
                              ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_halo, only: halo_allreduce_sum_i8, halo_allreduce_min
-   use rdb_barotropic_dtbt, only: bt_dtbt_dt_max, bt_dtbt_n_inner
    use rdb_ocean_halo_state, only: ocean_halo_exchange_ml_state, ocean_halo_exchange_ice_state, &
                                    ocean_halo_exchange_ice_fluxes, &
                                    ocean_seam_refresh_surface_flux, ocean_seam_refresh_sw_net, &
                                    ocean_halo_exchange_centre_field
-   use rdb_ocean_fold_exchange, only: ocean_fold_exchange_init, ocean_fold_exchange_reserve, &
-                                      ocean_fold_exchange_destroy, ocean_fold_north_corner, &
-                                      FOLD_CTX_WIDE
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_state, ocean_periodic_wrap_centre_2d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_state, ocean_fold_wrap_eta_2d, ocean_fold_wrap_centre_flat
-   use rdb_ocean_boundary_data, only: ocean_boundary_data_constant_t
-   use rdb_barotropic_substep, only: chapman_setup_corner, chapman_workspace_cleanup, barotropic_rigid_ice_cleanup
-   use rdb_ocean_boundary_types, only: ocean_bc_state_set_edges, ocean_bc_state_set_topology, &
-                                       ocean_bc_type_from_string, OBC_PERIODIC, OBC_WALL, &
-                                       OBC_TRIPOLAR_FOLD, OBC_CHAPMAN, OBC_OPEN, OBC_TIDAL, &
-                                       OBC_CLAMPED, OBC_SPONGE
    use rdb_ocean_metrics, only: metrics_assemble_from_supergrid_arrays, metrics_finalize, &
                                 metrics_fold_periodic_ghosts
-   use rdb_eos, only: parse_ts_convention, TS_CONS_ABS
-   use rdb_ocean_dyn, only: ocean_dyn_step, ocean_dyn_step_split, ocean_porous_refresh, &
-                            ocean_dyn_enable_bt_wide, isopycnal_vanish_tol
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, ocean_surface_flux_set_ice_ground, &
-                                     ocean_surface_flux_ice_load_floating, &
-                                     ocean_surface_flux_refresh_sw_net, &
-                                     ocean_surface_flux_accumulate, &
-                                     ocean_surface_flux_apply_interval_mean, &
-                                     ocean_surface_flux_clear_accum, &
-                                     ocean_surface_flux_fw_virtual_step, parse_surface_freshwater, &
-                                     SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
-                                     parse_runoff_under_shelf, ROF_SHELF_INVALID, &
-                                     ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
    use rdb_ocean_p_surf, only: p_surf_balance_ic_impl, p_surf_open_edges
-   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_step
-   use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_state, ocean_periodic_wrap_centre_2d
    use rdb_ocean_setup, only: configure_ocean_metrics, configure_ocean_land_mask, &
                               configure_ocean_forcing, &
                               configure_ocean_drag, &
@@ -82,68 +75,75 @@ module rdb_ocean_engine
                               configure_ocean_top_drag, &
                               configure_ocean_wetdry, &
                               configure_ocean_sponge
-   use rdb_ocean_stability_audit, only: ocean_stability_audit
    use rdb_ocean_sponge, only: ocean_sponge_snapshot_reference, ocean_sponge_refresh_target
-   use rdb_ocean_geothermal, only: ocean_geothermal_t
-   use rdb_ocean_diag_fills, only: set_diag_remap_method, parse_diag_remap_scheme, &
-                                   set_diag_mask_vanished, diag_remap_workspace_cleanup, &
-                                   diag_col_workspace_reserve
-   use rdb_column_pool, only: column_pool_cleanup
-   use rdb_field_pool, only: field_pool_cleanup
-   use rdb_ocean_density_salinity, only: density_salinity_cleanup
-   use rdb_ocean_diag_derived, only: apply_diag_selection
-   use rdb_ocean_diag, only: DIAG_VGRID_LAYER, DIAG_VGRID_Z_FIXED, &
-                             DIAG_VGRID_SIGMA, DIAG_VGRID_ZSTAR, DIAG_VGRID_DENSITY
+   use rdb_ocean_stability_audit, only: ocean_stability_audit
+   use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, ocean_state_exit_data, &
+                              ocean_state_seed_from_cfg, ocean_state_restart_read, &
+                              ocean_state_seed_temp_perturbation
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_assemble, ocean_surface_flux_set_ice_ground, &
+                                     ocean_surface_flux_ice_load_floating, &
+                                     ocean_surface_flux_refresh_sw_net, &
+                                     ocean_surface_flux_accumulate, &
+                                     ocean_surface_flux_apply_interval_mean, &
+                                     ocean_surface_flux_clear_accum, &
+                                     ocean_surface_flux_fw_virtual_step, parse_surface_freshwater, &
+                                     SURF_FW_MASS, SURF_FW_INVALID, SURF_FW_VIRTUAL, &
+                                     parse_runoff_under_shelf, ROF_SHELF_INVALID, &
+                                     ocean_surface_flux_apply_ice_load, ocean_surface_flux_assemble_p_surf
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_set_shelf_from_ustar
+   use rdb_ocean_vcoord, only: parse_ocean_vcoord_type, VCOORD_LAGRANGIAN
+   use rdb_state, only: register_default_tracers
+   use rdb_vcoord, only: parse_remap_method
 #ifndef RDB_NO_NETCDF
-   use rdb_ocean_diag_netcdf, only: open_stream, close_stream
-   use rdb_ocean_data_input, only: ocean_data_input_update_all
-   use rdb_ocean_data_forcing, only: ocean_data_forcing_configure, ocean_data_forcing_apply, &
-                                     ocean_data_forcing_register_sss
-   use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
    use rdb_atm_state, only: atm_state_configure, atm_state_update
-   use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
-   use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
-   use rdb_ocean_obc_input, only: ocean_obc_input_configure, ocean_obc_input_apply
-   use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
-   use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
+   use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
+   use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
    use rdb_ocean_bulk_forcing, only: bulk_forcing_configure, bulk_forcing_apply, bulk_forcing_wants_cice_wind, &
                                      bulk_forcing_wants_sis2_wind
-   use rdb_io_netcdf, only: output_rank_filename, ensure_directory_exists
+   use rdb_ocean_data_forcing, only: ocean_data_forcing_configure, ocean_data_forcing_apply, &
+                                     ocean_data_forcing_register_sss
+   use rdb_ocean_data_input, only: ocean_data_input_update_all
+   use rdb_ocean_diag_netcdf, only: open_stream, close_stream
+   use rdb_ocean_obc_input, only: ocean_obc_input_configure, ocean_obc_input_apply
+   use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
+   use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
+   use rdb_wombatlite_co2_file, only: wombatlite_co2_configure
+   use rdb_wombatlite_dust, only: wombatlite_dust_configure, wombatlite_dust_apply
 #endif
-   use rdb_wombatlite, only: ocean_wombatlite_step_inputs
+   use rdb_ice_atm_forcing, only: ice_atm_forcing_restoring
+   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step, ice_cice_ic_apply, ice_cice_post_enter, &
+                                 ice_cice_unbind
+   use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_metrics_build
    use rdb_ice_evp, only: ice_evp_params_t, ice_evp_params_from_config, ice_evp_step
+   use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
+   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_step
+   use rdb_ice_frazil_uptake, only: ice_frazil_uptake
    use rdb_ice_init, only: ice_ic_params_t, ice_ic_params_from_config, ice_init_apply, &
                            ICE_IC_CONC_ZERO
+   use rdb_ice_melt_potential, only: ice_melt_potential
    use rdb_ice_ocean_coupler, only: ice_ocean_stress_resume_apply, ice_ocean_stress_cleanup, &
                                     ice_ocean_brine_flux, ice_ocean_heat_flux, &
                                     ice_ocean_sw_flux, ice_ocean_stress_flux, ice_ocean_stress_flux_c
-   use rdb_ice_dyn_c, only: ice_dyn_c_step, ice_dyn_c_metrics_build
    use rdb_ice_sw_wiring, only: ice_sw_wiring_cleanup
    use rdb_ice_transport_seam_comm, only: ice_transport_seam_bind
-   use rdb_ice_cice_hooks, only: ice_cice_bind, ice_cice_step, ice_cice_ic_apply, ice_cice_post_enter, &
-                                 ice_cice_unbind
-   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_step
-   use rdb_ice_frazil, only: ice_frazil_accumulate, ice_frazil_accumulate_column
-   use rdb_ice_melt_potential, only: ice_melt_potential
-   use rdb_ice_frazil_uptake, only: ice_frazil_uptake
-   use rdb_ice_atm_forcing, only: ice_atm_forcing_restoring
+   use rdb_wombatlite, only: ocean_wombatlite_step_inputs
 #ifndef RDB_NO_NETCDF
    use rdb_ice_atm_forcing, only: ice_atm_forcing_from_atm
 #endif
-   use rdb_ice_basal_flux, only: ice_compute_basal_flux
-   use rdb_ice_thermo_driver, only: ice_thermo_driver_step
-   use rdb_ice_state, only: ice_aggregates_fill, ice_select_mask, ice_cells_under_shelf
-   use rdb_ice_cgrid_metrics, only: ice_open_mask_fill
-   use rdb_ice_snow, only: ice_snowfall_ocean_share
-   use rdb_ice_itd, only: ice_adjust_categories
-   use rdb_ice_transport, only: ice_transport_step
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_SHAPE
-   use rdb_error_ring, only: fail
-   use rdb_ocean_ic_inject, only: staged_tracer_t, ocean_ic_apply_staged
-   use rdb_profiler, only: profiler_start, profiler_stop
    use pic_logger, only: logger => global_logger
    use pic_strings, only: to_string
+   use rdb_error_ring, only: fail
+   use rdb_ice_basal_flux, only: ice_compute_basal_flux
+   use rdb_ice_cgrid_metrics, only: ice_open_mask_fill
+   use rdb_ice_itd, only: ice_adjust_categories
+   use rdb_ice_snow, only: ice_snowfall_ocean_share
+   use rdb_ice_state, only: ice_aggregates_fill, ice_select_mask, ice_cells_under_shelf
+   use rdb_ice_thermo_driver, only: ice_thermo_driver_step
+   use rdb_ice_transport, only: ice_transport_step
+   use rdb_ocean_ic_inject, only: staged_tracer_t, ocean_ic_apply_staged
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_SHAPE
+   use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
 

@@ -13,21 +13,21 @@ module rdb_ocean_console_stats
    !! follow the registry deref (`ms%tracers(idx)%c`) inside an inlined reduction kernel. Initial
    !! values are captured on the first call; later calls report relative drift.
    use, intrinsic :: iso_fortran_env, only: int64, real64
-   use rdb_constants, only: wp, RHO_WATER
-   use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
+   use pic_logger, only: logger => global_logger
    use rdb_console_stats, only: console_stats_t, console_stats_report, &
                                 console_snapshot_t
-   use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
-   use rdb_ocean_halo_counters, only: oh_counters_format
-   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_src, ocean_budget_out, &
-                                ocean_budget_is_active, &
-                                ocean_heat_src_sum, ocean_salt_src_sum, ocean_frazil_heat_src
+   use rdb_constants, only: wp, RHO_WATER
    use rdb_efp, only: efp_t, EFP_DIGITS, &
                       efp_carry, efp_to_real, efp_from_real, efp_plus, &
                       efp_decompose_impl, efp_summands_guard
-   use pic_logger, only: logger => global_logger
+   use rdb_grid, only: hgrid_t
+   use rdb_halo, only: halo_allreduce_sum, halo_allreduce_max, halo_allreduce_efp_list
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_budgets, only: RK2_STAGE_WEIGHT, ocean_budget_src, ocean_budget_out, &
+                                ocean_budget_is_active, &
+                                ocean_heat_src_sum, ocean_salt_src_sum, ocean_frazil_heat_src
+   use rdb_ocean_halo_counters, only: oh_counters_format
+   use rdb_ocean_metrics, only: ocean_metrics_t
    implicit none
    private
 

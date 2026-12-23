@@ -11,6 +11,8 @@ module rdb_vcoord
    !!                    sum(dz)=H and relative spacing is preserved as eta changes.
    !!   - ZSTAR_FULL  -- per-column z_ref from local bathymetry (vanishing layers).
    !!   - ZSTAR_SIGMA -- smoothstep blend of sigma (shallow) and z*-lite (deep).
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
    use rdb_constants, only: wp, H_VANISHED, &
                             VCOORD_LAGRANGIAN, VCOORD_EULERIAN_Z, &
                             VCOORD_SIGMA, VCOORD_ZSIGMA, &
@@ -18,8 +20,6 @@ module rdb_vcoord
                             VCOORD_Z_FIXED, VCOORD_RHO, VCOORD_HYCOM, &
                             REMAP_PCM, REMAP_PLM, REMAP_PPM, REMAP_PPM_H4, REMAP_PQM
    use rdb_safe_math, only: safe_tanh
-   use pic_logger, only: logger => global_logger
-   use pic_strings, only: to_string
    implicit none
    private
 

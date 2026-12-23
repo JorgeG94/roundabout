@@ -5,88 +5,84 @@ module rdb_ocean_state
    !! is dispatched via the free `ocean_state_enter_data` / `ocean_state_exit_data`
    !! orchestrators; a new slot must be wired into both.
    use, intrinsic :: iso_fortran_env, only: int64
+   use pic_logger, only: logger => global_logger
+   use pic_strings, only: to_string
+   use rdb_barotropic_state, only: barotropic_state_t
+   use rdb_comm_env, only: comm_env_rank
    use rdb_constants, only: wp, LAND_DEPTH_THRESHOLD, GRAVITY, H_VANISHED, H_DIV_EPS, &
                             DEG2RAD, TWO_PI, VCOORD_Z_FIXED, VCOORD_ZSTAR_FULL, &
                             VCOORD_ZSTAR
-   use rdb_grid, only: hgrid_t
-   use rdb_safe_math, only: safe_exp
-   use pic_logger, only: logger => global_logger
-   use rdb_error_ring, only: fail
-   use pic_strings, only: to_string
-   use rdb_comm_env, only: comm_env_rank
-   use rdb_grid_reduce, only: grid_allreduce_max, grid_allreduce_min, grid_allreduce_sum_i8
-   use rdb_barotropic_state, only: barotropic_state_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
-   use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
-   use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
-   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
-   use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
-   use rdb_ocean_density_salinity, only: density_salinity_bytes
-   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_t, ice_frazil_suspended_register
-   use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
    use rdb_coriolis_adv, only: coriolis_adv_t
-   use rdb_ocean_pressure_force, only: ocean_pressure_force_t, parse_opgf_variant, &
-                                       OPGF_VARIANT_MONT, OPGF_VARIANT_FV_LITE, &
-                                       OPGF_VARIANT_FV_WRIGHT, OPGF_VARIANT_FV_MOM6
-   use rdb_ocean_vmix, only: ocean_vmix_t
-   use rdb_ocean_epbl, only: ocean_epbl_t
-   use rdb_ocean_wave_speed, only: ocean_wave_speed_t
-   use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t
-   use rdb_ocean_tidal_mixing, only: ocean_tidal_mixing_t
-   use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t
-   use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t
-   use rdb_ocean_mle, only: ocean_mle_t
-   use rdb_ocean_gm, only: ocean_gm_t
-   use rdb_ocean_redi, only: ocean_redi_t
-   use rdb_ocean_varmix, only: ocean_varmix_t
-   use rdb_ocean_meke, only: ocean_meke_t
-   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
-   use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
-   use rdb_ocean_top_drag, only: ocean_top_drag_t
-   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
-   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_t
-   use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t
-   use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
-   use rdb_ocean_vdiff, only: ocean_vdiff_t
    use rdb_eos, only: eos_t, parse_ts_convention, TS_CONS_ABS
-   use rdb_ocean_tides, only: ocean_tides_t
-   use rdb_ocean_p_surf, only: ocean_p_surf_t
-   use rdb_ice_state, only: ocean_sea_ice_t
-   use rdb_ice_config, only: ice_params_from_config, ice_scheme_is_cice
-   use rdb_ice_cice_run, only: ice_cice_run_t
+   use rdb_error_ring, only: fail
+   use rdb_grid, only: hgrid_t
+   use rdb_grid_reduce, only: grid_allreduce_max, grid_allreduce_min, grid_allreduce_sum_i8
    use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t
+   use rdb_ice_cice_run, only: ice_cice_run_t
+   use rdb_ice_config, only: ice_params_from_config, ice_scheme_is_cice
+   use rdb_ice_frazil_suspended, only: ice_frazil_suspended_t, ice_frazil_suspended_register
    use rdb_ice_grid_extents, only: ice_extents_from_grid
-   use rdb_ocean_obc, only: ocean_obc_t
+   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_bottom_drag, only: ocean_bottom_drag_t
    use rdb_ocean_boundary_types, only: ocean_bc_state_t, ocean_bc_state_init, &
                                        ocean_bc_state_destroy, &
                                        ocean_bc_state_enter_data, &
                                        ocean_bc_state_exit_data, &
                                        ocean_bc_type_from_string, OBC_PERIODIC, &
                                        OBC_TRIPOLAR_FOLD
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
-   use rdb_ocean_fold, only: fold_north_centre
-   use rdb_ocean_sponge, only: ocean_sponge_t
+   use rdb_ocean_cavity_flux, only: ocean_cavity_flux_t
+   use rdb_ocean_density_salinity, only: density_salinity_bytes
    use rdb_ocean_diag, only: ocean_diag_t
+   use rdb_ocean_dyn, only: ocean_dyn_t
+   use rdb_ocean_epbl, only: ocean_epbl_t
+   use rdb_ocean_fold, only: fold_north_centre
+   use rdb_ocean_gm, only: ocean_gm_t
+   use rdb_ocean_hdiff_tracer, only: ocean_hdiff_tracer_t
+   use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t
+   use rdb_ocean_isopycnal_slopes, only: ocean_slopes_t
+   use rdb_ocean_kappa_shear, only: ocean_kappa_shear_t
+   use rdb_ocean_lateral_mix, only: ocean_lateral_mix_t
+   use rdb_ocean_load_tracers, only: ocean_load_tracers_register, ocean_load_tracers_seed
+   use rdb_ocean_meke, only: ocean_meke_t
+   use rdb_ocean_mle, only: ocean_mle_t
+   use rdb_ocean_obc, only: ocean_obc_t
+   use rdb_ocean_p_surf, only: ocean_p_surf_t
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
+   use rdb_ocean_pressure_force, only: ocean_pressure_force_t, parse_opgf_variant, &
+                                       OPGF_VARIANT_MONT, OPGF_VARIANT_FV_LITE, &
+                                       OPGF_VARIANT_FV_WRIGHT, OPGF_VARIANT_FV_MOM6
+   use rdb_ocean_pseudo_salt, only: ocean_pseudo_salt_register, ocean_pseudo_salt_seed
+   use rdb_ocean_redi, only: ocean_redi_t
    use rdb_ocean_restart, only: ocean_restart_t, restart_registry_t
+   use rdb_ocean_sponge, only: ocean_sponge_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_ocean_surface_stress, only: ocean_surface_stress_t
+   use rdb_ocean_tidal_mixing, only: ocean_tidal_mixing_t
+   use rdb_ocean_tides, only: ocean_tides_t
+   use rdb_ocean_top_drag, only: ocean_top_drag_t
+   use rdb_ocean_varmix, only: ocean_varmix_t
+   use rdb_ocean_vdiff, only: ocean_vdiff_t
+   use rdb_ocean_vertical_advection, only: ocean_vertical_advection_t
+   use rdb_ocean_vmix, only: ocean_vmix_t
+   use rdb_ocean_wave_speed, only: ocean_wave_speed_t
+   use rdb_safe_math, only: safe_exp
+   use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
+   use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
+   use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
 #ifndef RDB_NO_NETCDF
-   use rdb_ocean_restart_io, only: ocean_restart_write_local, ocean_restart_read_local, &
-                                   ocean_restart_metadata_t
-   use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_load_static_2d
-   use rdb_ocean_data_forcing, only: ocean_data_forcing_t
-   use rdb_ocean_sw_chl, only: ocean_sw_chl_t
    use rdb_atm_state, only: atm_state_t
    use rdb_ocean_bulk_forcing, only: bulk_forcing_t
+   use rdb_ocean_data_forcing, only: ocean_data_forcing_t
+   use rdb_ocean_data_input, only: ocean_data_input_t, ocean_data_input_load_static_2d
+   use rdb_ocean_restart_io, only: ocean_restart_write_local, ocean_restart_read_local, &
+                                   ocean_restart_metadata_t
+   use rdb_ocean_sw_chl, only: ocean_sw_chl_t
 #endif
+   use rdb_config, only: config_t, ice_hlim_count
    use rdb_decomp, only: decomp_t
-   use rdb_ocean_vcoord, only: ocean_vcoord_t, parse_ocean_vcoord_type, &
-                               ocean_vcoord_z_fixed_target, &
-                               ocean_vcoord_z_fixed_target_uniform, &
-                               ocean_vcoord_zstar_target, &
-                               ocean_vcoord_eta0_target
-   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_bathymetry_inject, only: bathymetry_normalise_sign, bathymetry_fill_ghosts_array
    use rdb_ocean_cavity, only: parse_cavity_draft_config, parse_cavity_draft_source, &
                                CAVITY_DRAFT_NONE, CAVITY_DRAFT_FLAT, CAVITY_DRAFT_LINEAR, &
                                CAVITY_DRAFT_FILE, &
@@ -98,13 +94,17 @@ module rdb_ocean_state
                                cavity_count_grounded, cavity_fill_cover_frac, &
                                cavity_draft_is_finite_nonneg, CAVITY_BOUND_INF, &
                                cavity_trim_eta_linear_impl
-   use rdb_config, only: config_t, ice_hlim_count
-   use rdb_profiler, only: profiler_start, profiler_stop
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IC_SEED, &
                                OCEAN_STATUS_ERR_IO, OCEAN_STATUS_ERR_RESTART_SCHEMA, &
                                OCEAN_STATUS_ERR_RESTART_DECOMP, OCEAN_STATUS_ERR_RESTART_GRID, &
                                OCEAN_STATUS_ERR_BAD_SHAPE
-   use rdb_ocean_bathymetry_inject, only: bathymetry_normalise_sign, bathymetry_fill_ghosts_array
+   use rdb_ocean_vcoord, only: ocean_vcoord_t, parse_ocean_vcoord_type, &
+                               ocean_vcoord_z_fixed_target, &
+                               ocean_vcoord_z_fixed_target_uniform, &
+                               ocean_vcoord_zstar_target, &
+                               ocean_vcoord_eta0_target
+   use rdb_profiler, only: profiler_start, profiler_stop
 #ifndef RDB_NO_NETCDF
    use rdb_bathymetry, only: load_bathymetry_into_array
    use rdb_ocean_z_init, only: seed_ts_from_zfile, seed_ts_linear_z

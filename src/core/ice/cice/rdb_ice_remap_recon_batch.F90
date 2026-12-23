@@ -31,8 +31,8 @@ module rdb_ice_remap_recon_batch
    !! `remap_input_check` counts non-finite packed values and `hm` values neither 0 nor 1 over the whole
    !! read ring; the caller turns a non-finite count into `ICE_ERR_NONFINITE`.
    !! One `do concurrent (b, j, i)` launch per batch; the tracer loop is sequential within a thread.
-   use, intrinsic :: iso_fortran_env, only: int64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp
    use rdb_field_pool, only: fld_pool
    use rdb_ice_remap_recon, only: recon_limited_gradient, recon_table_ok, RECON_XXAV, RECON_CFG_OK, RECON_CFG_TABLE, &

@@ -22,24 +22,24 @@ module rdb_ice_dyn_c
    use, intrinsic :: iso_fortran_env, only: int64
    use rdb_constants, only: wp, H_VANISHED
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
-   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, ocean_halo_global_extent
    use rdb_halo, only: halo_allreduce_sum_i8
+   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
    use rdb_ice_column, only: ICE_RHO_ICE, ICE_RHO_SNOW
-   use rdb_ice_state, only: ocean_sea_ice_t
    use rdb_ice_errors, only: ICE_ERR_FATAL_MASK, ice_err_summary_t, ice_err_clear, ice_err_reduce, ice_err_combine_bound, &
                              ice_err_enforce, ice_err_is_fatal
+   use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
    use rdb_ice_evp_c_prep, only: ice_evp_c_const_t, ice_evp_c_constants, ice_evp_c_prep, ice_evp_c_ghost_ok, &
                                  ice_evp_c_face_fraction
-   use rdb_ice_evp_c, only: ice_evp_c_substep, ice_evp_c_average, ice_evp_c_finish, ice_evp_c_copy_faces
-   use rdb_ice_cgrid_metrics, only: ice_cgrid_metrics_t, ice_halo_faces
+   use rdb_ice_fast, only: ice_fast_t, ice_fast_hold, ice_fast_subcycle, ice_fast_ground
    use rdb_ice_obc, only: ice_obc_any, ice_obc_halo_faces, ice_obc_edge_faces, ice_obc_inflow_faces, &
                           ice_obc_ghost_faces, ice_obc_edge_copy
-   use rdb_ice_fast, only: ice_fast_t, ice_fast_hold, ice_fast_subcycle, ice_fast_ground
+   use rdb_ice_state, only: ocean_sea_ice_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_eta_2d
+   use rdb_ocean_halo, only: ocean_halo_centre, ocean_halo_is_decomposed, ocean_halo_global_extent
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private

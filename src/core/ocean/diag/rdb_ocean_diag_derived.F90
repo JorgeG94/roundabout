@@ -5,20 +5,20 @@
 !! the canonical `ice_conc`/`ice_thick` fills live in `rdb_ocean_diag_fills`, which this module USES.
 module rdb_ocean_diag_derived
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
+   use pic_logger, only: global_logger
    use rdb_constants, only: wp, GRAVITY, H_VANISHED
-   use rdb_ocean_state, only: ocean_state_t
+   use rdb_eos, only: TS_CONS_ABS
+   use rdb_error_ring, only: error_ring_push
    use rdb_ocean_diag, only: ocean_diag_t, diag_fill_proc, diag_remap_proc, &
                              DIAG_OP_MEAN, DIAG_OP_INSTANT, DIAG_OP_UNSET, &
                              DIAG_VGRID_LAYER, DIAG_VGRID_SURFACE, DIAG_COORD_UNSET, &
                              DIAG_VGRID_DENSITY, diag_spec_t, parse_diag_spec, &
                              DIAG_MISSING_VALUE
-   use rdb_eos, only: TS_CONS_ABS
-   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt
    use rdb_ocean_diag_fills, only: register_default_diags, is_canonical_diag_name, &
                                    coord_remap_proc, diag_mask_vanished_is_on, &
                                    canonical_diag_gate_hint
-   use pic_logger, only: global_logger
-   use rdb_error_ring, only: error_ring_push
+   use rdb_ocean_state, only: ocean_state_t
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt
    implicit none
    private
 

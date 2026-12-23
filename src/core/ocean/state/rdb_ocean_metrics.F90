@@ -26,15 +26,14 @@ module rdb_ocean_metrics
    !! References: MOM6 grid architecture (`MOM_dyn_horgrid` / `MOM_grid`)
    !! and the Adcroft reciprocal.
    use rdb_constants, only: wp
-   use rdb_safe_math, only: safe_sin, safe_cos, safe_tan, safe_atan, safe_atan2
    use rdb_grid, only: hgrid_t
+   use rdb_safe_math, only: safe_sin, safe_cos, safe_tan, safe_atan, safe_atan2
 #ifndef RDB_NO_NETCDF
+   use netcdf, only: nf90_inq_varid, nf90_noerr
    use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, &
                             nc_get_dim_len, nc_get_varid, nc_get_var_slab_2d
-   use netcdf, only: nf90_inq_varid, nf90_noerr
 #endif
-   use rdb_ocean_bipolar, only: bipolar_corner_latlon
-   use rdb_ocean_fold, only: fold_north_centre, fold_north_corner
+   use, intrinsic :: iso_fortran_env, only: int64
    ! NOTE (O3): the multi-rank wet_mask seam exchange is done by the CALLER
    ! (rdb_ocean_setup::configure_ocean_land_mask) on the wet_mask array BEFORE
    ! metrics_apply_land_mask runs — NOT here.  Importing the comm-layer
@@ -43,10 +42,11 @@ module rdb_ocean_metrics
    ! rdb_ocean_halo -> ... -> back).  Keeping the exchange in the caller (which
    ! is downstream of rdb_config) avoids the inversion.
    use pic_logger, only: logger => global_logger
-   use rdb_error_ring, only: fail
    use pic_strings, only: to_string
-   use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_error_ring, only: fail
    use rdb_mem_report, only: arr_bytes
+   use rdb_ocean_bipolar, only: bipolar_corner_latlon
+   use rdb_ocean_fold, only: fold_north_centre, fold_north_corner
    use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO, OCEAN_STATUS_ERR_SETUP
    implicit none
    private

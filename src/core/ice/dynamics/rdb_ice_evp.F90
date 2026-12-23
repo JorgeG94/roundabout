@@ -12,23 +12,23 @@ module rdb_ice_evp
    !! variable rheology cadence and specialized stress diagnostics. `project_ci` and the transport-CFL
    !! clips exist but default off (unlike SIS2). The v-momentum solve reads the pre-update u.
    !! At `ncat==1`, concentration is 1 where `m_ice > 0`.
-   use rdb_constants, only: wp
    use, intrinsic :: ieee_arithmetic, only: ieee_is_nan, ieee_is_finite
    use, intrinsic :: iso_fortran_env, only: int64
+   use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ice_column, only: ICE_RHO_ICE
    use rdb_ice_state, only: ocean_sea_ice_t, ice_cell_concentration_impl, evp_workspace_t, &
                             ice_select_mask
-   use rdb_ice_column, only: ICE_RHO_ICE
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_fold_apply, only: ocean_fold_wrap_face_pair, &
+                                   ocean_fold_wrap_evp_stress
+   use rdb_ocean_halo, only: ocean_halo_face_x, ocean_halo_face_y, &
+                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
+   use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_y_2d
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
-   use rdb_ocean_halo, only: ocean_halo_face_x, ocean_halo_face_y, &
-                             ocean_halo_is_decomposed_x, ocean_halo_is_decomposed_y
-   use rdb_ocean_fold_apply, only: ocean_fold_wrap_face_pair, &
-                                   ocean_fold_wrap_evp_stress
    implicit none
    private
 

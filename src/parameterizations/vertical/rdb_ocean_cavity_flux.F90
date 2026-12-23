@@ -26,19 +26,16 @@
 
 module rdb_ocean_cavity_flux
    use, intrinsic :: iso_fortran_env, only: int64
-   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER
-   use rdb_grid, only: hgrid_t
    use, intrinsic :: iso_fortran_env, only: real64
+   use rdb_constants, only: wp, H_VANISHED, H_DIV_EPS, RHO_WATER
    use rdb_efp, only: efp_t, EFP_DIGITS, EFP_MAX_SUMMANDS, efp_carry, efp_plus, &
                       efp_from_real, efp_to_real
    use rdb_efp, only: efp_decompose_impl
-   use rdb_grid_reduce, only: grid_allreduce_efp_list, grid_allreduce_sum_i8
    use rdb_eos, only: eos_t, TS_CONS_ABS
-   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt, sr_from_sp
+   use rdb_grid, only: hgrid_t
+   use rdb_grid_reduce, only: grid_allreduce_efp_list, grid_allreduce_sum_i8
    use rdb_mem_report, only: arr_bytes
    use rdb_multilayer_state, only: multilayer_state_t
-   use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_cavity_melt, only: ocean_cavity_const_t, ocean_cavity_exchange_t, &
                                     ocean_cavity_ice_t, cavity_melt_columns_2d, &
                                     cavity_liquidus_eos, &
@@ -48,6 +45,9 @@ module rdb_ocean_cavity_flux
                                     CAVITY_MELT_NO_PHYSICAL_ROOT, &
                                     CAVITY_FW_VIRTUAL, CAVITY_FW_MASS, &
                                     CAVITY_VC_NONE, CAVITY_VC_UNIFORM_OPEN
+   use rdb_ocean_metrics, only: ocean_metrics_t
+   use rdb_ocean_surface_flux, only: ocean_surface_flux_t
+   use rdb_teos10_convert, only: pt_from_ct, sp_from_sr, ct_from_pt, sr_from_sp
    implicit none
    private
 
