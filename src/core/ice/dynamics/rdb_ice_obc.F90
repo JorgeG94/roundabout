@@ -782,40 +782,46 @@ contains
       real(wp), intent(in) :: hin_max(0:ncat), sprof(nilyr), a(n), v(n), s(n), t(n)
       real(wp), intent(inout) :: aicen(n, ncat), vicen(n, ncat), vsnon(n, ncat), Tsfcn(n, ncat)
       real(wp), intent(inout) :: qicen(n, ncat, nilyr), sicen(n, ncat, nilyr), qsnon(n, ncat, nslyr), aice0(n)
-      integer :: i, m, k
+      integer :: i, m, mc, k
       real(wp) :: ai, ts, tk, tmlt
-      logical :: here
 
-      do concurrent(i=1:n)
-         aice0(i) = 1.0_wp
-         if (line_has_ice(a(i), v(i), s(i), t(i))) aice0(i) = 1.0_wp - min(a(i), 1.0_wp)
-      end do
-      do concurrent(m=1:ncat, i=1:n) local(ai, ts, tk, tmlt, here, k)
-         here = line_has_ice(a(i), v(i), s(i), t(i))
-         ai = min(a(i), 1.0_wp)
-         if (here) here = (m == ncat .or. v(i) < hin_max(m)*ai) .and. (m == 1 .or. v(i) >= hin_max(m - 1)*ai)
-         if (here) then
-            ts = min(t(i), c%Timelt)
-            aicen(i, m) = ai
-            vicen(i, m) = v(i)
-            vsnon(i, m) = max(s(i), 0.0_wp)
-         else
-            ts = min(tf, c%Timelt)
-            aicen(i, m) = 0.0_wp
-            vicen(i, m) = 0.0_wp
-            vsnon(i, m) = 0.0_wp
+      ! `mc`, found once per cell, is the category of the slab (0: open water)
+      do concurrent(i=1:n) local(ai, ts, tk, tmlt, m, mc, k)
+         ai = 0.0_wp
+         mc = 0
+         if (line_has_ice(a(i), v(i), s(i), t(i))) then
+            ai = min(a(i), 1.0_wp)
+            mc = 1
+            do while (mc < ncat)
+               if (v(i) < hin_max(mc)*ai) exit
+               mc = mc + 1
+            end do
          end if
-         Tsfcn(i, m) = ts
-         do k = 1, nilyr
-            tk = ts
-            if (here) tk = ts + (tf - ts)*((real(k, wp) - 0.5_wp)/real(nilyr, wp))
-            tmlt = 0.0_wp
-            if (l_brine) tmlt = -c%depressT*sprof(k)
-            sicen(i, m, k) = sprof(k)
-            qicen(i, m, k) = ice_q_from_T(min(tk, tmlt), sprof(k), c, l_brine)
-         end do
-         do k = 1, nslyr
-            qsnon(i, m, k) = ice_qsno_init_from_T(ts, c)
+         aice0(i) = 1.0_wp - ai
+         do m = 1, ncat
+            if (m == mc) then
+               ts = min(t(i), c%Timelt)
+               aicen(i, m) = ai
+               vicen(i, m) = v(i)
+               vsnon(i, m) = max(s(i), 0.0_wp)
+            else
+               ts = min(tf, c%Timelt)
+               aicen(i, m) = 0.0_wp
+               vicen(i, m) = 0.0_wp
+               vsnon(i, m) = 0.0_wp
+            end if
+            Tsfcn(i, m) = ts
+            do k = 1, nilyr
+               tk = ts
+               if (m == mc) tk = ts + (tf - ts)*((real(k, wp) - 0.5_wp)/real(nilyr, wp))
+               tmlt = 0.0_wp
+               if (l_brine) tmlt = -c%depressT*sprof(k)
+               sicen(i, m, k) = sprof(k)
+               qicen(i, m, k) = ice_q_from_T(min(tk, tmlt), sprof(k), c, l_brine)
+            end do
+            do k = 1, nslyr
+               qsnon(i, m, k) = ice_qsno_init_from_T(ts, c)
+            end do
          end do
       end do
    end subroutine line_columns

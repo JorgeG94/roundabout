@@ -1153,10 +1153,12 @@ contains
          !$acc update self(l%aicen, l%qicen, l%aice0)
          call check(error, nbad == 4_int64, "the values that are no ice state are counted")
          if (.not. allocated(error)) then
-            call check(error, all(l%aicen(3, :) == 0.0_wp) .and. l%aice0(3, 1) == 1.0_wp .and. &
-                       abs(sum(l%aicen(4, :)) - 0.5_wp) < 1.0e-15_wp .and. all(l%qicen < 0.0_wp), &
-                       "a bad cell is open water, its neighbours keep their ice")
+            call check(error, all(l%aicen(3, :) == 0.0_wp) .and. l%aice0(3, 1) == 1.0_wp, "a bad cell is open water")
          end if
+         if (.not. allocated(error)) then
+            call check(error, abs(sum(l%aicen(4, :)) - 0.5_wp) < 1.0e-15_wp, "the neighbours of a bad cell keep their ice")
+         end if
+         if (.not. allocated(error)) call check(error, all(l%qicen < 0.0_wp), "the ice enthalpy is negative")
       end associate
       call finish_engine(e)
    end subroutine test_file_refusals
