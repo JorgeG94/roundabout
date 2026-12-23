@@ -63,6 +63,12 @@ module test_ice_obc
 
 contains
 
+   pure function new_case() result(c)
+      !! A `case_t` with its defaults. nvfortran 26.9 refuses the empty constructor `case_t()` of a
+      !! type with deferred-length components (F-0155).
+      type(case_t) :: c
+   end function new_case
+
    subroutine collect_ice_obc_tests(testsuite)
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
@@ -449,7 +455,7 @@ contains
       integer :: ng, k
 
       do k = 1, 2
-         c = case_t()
+         c = new_case()
          c%f0 = -1.4e-4_wp
          c%west = "periodic"
          c%east = "periodic"
@@ -563,7 +569,7 @@ contains
 
       mid = 8
       do k = 1, 4
-         c = case_t()
+         c = new_case()
          c%conc = 0.0_wp
          c%taux = 0.0_wp
          c%tauy = 0.0_wp
@@ -693,7 +699,7 @@ contains
          ! 1 to 4: the two radiation forms on each pair of edges; 5, 6: 1 and 2 with the edges at the unloaded level;
          ! 7: 1 with the atmosphere's pressure in the load, at the default `obc_p_ref` on the
          ! owned cells and zero in the ghosts, as the bulk forcing leaves it (set by hand: it needs forcing files)
-         c = case_t()
+         c = new_case()
          c%load = .true.
          c%conc = 0.95_wp
          c%taux = 0.0_wp
