@@ -41,7 +41,7 @@ module rdb_config
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
              ocean_ice_fast_config_t, &
-             ocean_ice_obc_config_t, ocean_ice_obc_edge_config_t, &
+             ocean_ice_obc_config_t, ocean_ice_obc_edge_config_t, ocean_obc_data_config_t, &
              ocean_restore_config_t, &
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
@@ -873,6 +873,39 @@ module rdb_config
       real(wp) :: cycle_period = 0.0_wp
          !! Period of `"cyclic"` [s]; > 0 then.
    end type ocean_ice_obc_config_t
+
+   type :: ocean_obc_data_config_t
+      !! `[ocean.obc_data]`: the ocean of a larger model at the `open` and `tidal` edges, read from files
+      !! (`rdb_ocean_obc`). An edge without a file keeps the constants of `[ocean.bc]`.
+      character(len=256) :: west_file = ""
+         !! NetCDF file along the west edge, extents `(1, ny, nz, t)`, the sea level `(1, ny, t)`
+         !! (`tools/ocean_edge_to_model.f90` writes it).
+      character(len=256) :: east_file = ""
+         !! The same for the east edge.
+      character(len=256) :: south_file = ""
+         !! The south edge, `(nx, 1, nz, t)` and `(nx, 1, t)`.
+      character(len=256) :: north_file = ""
+         !! The same for the north edge.
+      character(len=64) :: var_temp = "temp"
+         !! Temperature [degC], the variable the model carries (potential or conservative). `""`, here and below:
+         !! not in the files, the constants of `[ocean.bc]` stay.
+      character(len=64) :: var_salt = "salt"
+         !! Salinity [g/kg].
+      character(len=64) :: var_u = "u"
+         !! Velocity across a west or east edge [m/s], positive along +x of the model grid.
+      character(len=64) :: var_v = "v"
+         !! Velocity across a south or north edge [m/s], positive along +y of the model grid.
+      character(len=64) :: var_ssh = "ssh"
+         !! Sea level [m], without the inverse barometer.
+      character(len=64) :: var_depth = "depth"
+         !! Depth of the levels [m], positive down, increasing: a coordinate variable.
+      real(wp) :: ssh_offset = 0.0_wp
+         !! Added to the sea level of the files [m]: the resting level of the model is 0.
+      character(len=16) :: time_mode = "linear"
+         !! `"linear"`, `"cyclic"` or `"static"`; dates as in `[ocean.ice_obc]`.
+      real(wp) :: cycle_period = 0.0_wp
+         !! Period of `"cyclic"` [s]; > 0 then.
+   end type ocean_obc_data_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -3925,6 +3958,8 @@ module rdb_config
          !! Landfast ice (`[ocean.ice_fast]`).  Default off => byte-identical.
       type(ocean_ice_obc_config_t)    :: ice_obc
          !! Sea ice at open edges (`[ocean.ice_obc]`).  Default unset => byte-identical.
+      type(ocean_obc_data_config_t)   :: obc_data
+         !! The ocean at open edges, read from files (`[ocean.obc_data]`).  Default no file => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4953,6 +4988,12 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_ice_obc
+
+      module subroutine register_ocean_obc_data(cfg, schema)
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_obc_data
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

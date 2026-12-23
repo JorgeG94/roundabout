@@ -5019,6 +5019,128 @@ class OceanIceObc(Group):
     )
 
 
+class OceanObcData(Group):
+    """`[ocean.obc_data]` -- Temperature, salinity, velocity and sea level of a larger model at the 'open' and 'tidal' edges, read from files (each variable of an edge takes one of the [ocean.data] max_fields)."""
+
+    _group = 'ocean_obc_data'
+    _table = 'ocean.obc_data'
+
+    west_file = Str(
+        'west_file',
+        doc='NetCDF file of the ocean along the west edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    east_file = Str(
+        'east_file',
+        doc='NetCDF file of the ocean along the east edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    south_file = Str(
+        'south_file',
+        doc='NetCDF file of the ocean along the south edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    north_file = Str(
+        'north_file',
+        doc='NetCDF file of the ocean along the north edge (tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]',
+        units='',
+        required=False,
+        default='',
+        max_len=256,
+    )
+
+    var_temp = Str(
+        'var_temp',
+        doc='Variable of the edge files: temperature, in degC, of the kind the model carries; empty = not in the files, <edge>_inflow_T',
+        units='',
+        required=False,
+        default='temp',
+        max_len=64,
+    )
+
+    var_salt = Str(
+        'var_salt',
+        doc='Variable of the edge files: salinity, in g/kg; empty = not in the files, <edge>_inflow_S',
+        units='',
+        required=False,
+        default='salt',
+        max_len=64,
+    )
+
+    var_u = Str(
+        'var_u',
+        doc='Variable of the edge files: velocity across a west or east edge, in m/s, positive along +x of the model grid; empty = not in the files',
+        units='',
+        required=False,
+        default='u',
+        max_len=64,
+    )
+
+    var_v = Str(
+        'var_v',
+        doc='Variable of the edge files: velocity across a south or north edge, in m/s, positive along +y of the model grid; empty = not in the files',
+        units='',
+        required=False,
+        default='v',
+        max_len=64,
+    )
+
+    var_ssh = Str(
+        'var_ssh',
+        doc='Variable of the edge files: sea level, in m, without the inverse barometer; empty = not in the files',
+        units='',
+        required=False,
+        default='ssh',
+        max_len=64,
+    )
+
+    var_depth = Str(
+        'var_depth',
+        doc='Variable of the edge files: depth of the levels, in m, positive down and increasing (a coordinate variable)',
+        units='',
+        required=False,
+        default='depth',
+        max_len=64,
+    )
+
+    ssh_offset = Real(
+        'ssh_offset',
+        doc='Added to the sea level of the files; the resting sea level of the model is 0, that of a global model is not',
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    time_mode = Enum(
+        'time_mode',
+        doc='Time-axis mode of the edge files; the records are read at their dates with [time] start_date and dated units, else the axis counts from model time 0',
+        units='',
+        required=False,
+        default='linear',
+        allowed=('linear', 'cyclic', 'static'),
+    )
+
+    cycle_period = Real(
+        'cycle_period',
+        doc="Period of time_mode='cyclic'; must be > 0 then",
+        units='s',
+        required=False,
+        default=0.0,
+    )
+
+
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
 
@@ -9410,6 +9532,7 @@ GENERATED_GROUPS = {
     'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_fast': OceanIceFast,
     'ocean_ice_obc': OceanIceObc,
+    'ocean_obc_data': OceanObcData,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -9441,5 +9564,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 71
-N_KNOBS = 1035
+N_GROUPS = 72
+N_KNOBS = 1048

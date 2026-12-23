@@ -1628,6 +1628,15 @@ contains
                call bsn_obc_ib_u_impl(nx, ny, i_e_face, i_e_int, i_e_int - 1, 1.0_wp, G, dt_inner, use_ff, &
                                       idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
          end if
+         ! The larger model beyond an open edge (`[ocean.obc_data]`).
+         if (present(bc)) then
+            if (has_w .and. allocated(bc%data_eta_west)) &
+               call bsn_obc_file_u_impl(nx, ny, i_w_face, i_w_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                        bc%data_ub_west, bc%data_eta_west, bt_ubt)
+            if (has_e .and. allocated(bc%data_eta_east)) &
+               call bsn_obc_file_u_impl(nx, ny, i_e_face, i_e_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                        bc%data_ub_east, bc%data_eta_east, bt_ubt)
+         end if
          ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
          ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
          ! already covers Pass 2c's u_at_v consumption inside the wide band.
@@ -1863,6 +1872,15 @@ contains
             if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) &
                call bsn_obc_ib_v_impl(nx, ny, j_n_face, j_n_int, j_n_int - 1, 1.0_wp, G, dt_inner, use_ff, &
                                       idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+         end if
+         ! The larger model beyond an open edge (`[ocean.obc_data]`).
+         if (present(bc)) then
+            if (has_s .and. allocated(bc%data_eta_south)) &
+               call bsn_obc_file_v_impl(nx, ny, j_s_face, j_s_int, -1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                        bc%data_vb_south, bc%data_eta_south, bt_vbt)
+            if (has_n .and. allocated(bc%data_eta_north)) &
+               call bsn_obc_file_v_impl(nx, ny, j_n_face, j_n_int, 1.0_wp, G, use_ff, bt_H_ref, bt_eta, &
+                                        bc%data_vb_north, bc%data_eta_north, bt_vbt)
          end if
          ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
          ! an owner-routed exchange, BEFORE the accumulators, so they sum
@@ -2525,6 +2543,50 @@ contains
       end do
       !$acc end kernels
    end subroutine bsn_obc_ib_v_impl
+
+   subroutine bsn_obc_file_u_impl(nx, ny, i_face, i_int, sgn, G, use_ff, bt_H_ref, bt_eta, u_ext, eta_ext, bt_ubt)
+      !! `[ocean.obc_data]` on a west or east edge: the radiation of Pass 2b is linear in the exterior state, so
+      !! that of a velocity `u_ext` and a sea level `eta_ext` is added to that of an exterior at rest. Both are 0
+      !! on land, where `D_int` is the floor.
+      integer, intent(in) :: nx, ny, i_face, i_int
+         !! The edge face and its cell inside.
+      real(wp), intent(in) :: sgn
+         !! Outward normal: -1 west, +1 east.
+      real(wp), intent(in) :: G
+      logical, intent(in) :: use_ff
+         !! The half-characteristic form takes half of the exterior state.
+      real(wp), intent(in) :: bt_H_ref(nx, ny), bt_eta(nx, ny), u_ext(ny), eta_ext(ny)
+      real(wp), intent(inout) :: bt_ubt(nx + 1, ny)
+      integer :: j
+      real(wp) :: D_int, part
+
+      part = merge(0.5_wp, 1.0_wp, use_ff)
+      !$acc kernels async(1) present(bt_ubt, bt_eta, bt_H_ref, u_ext, eta_ext)
+      do concurrent(j=1:ny) local(D_int)
+         D_int = max(bt_H_ref(i_int, j) + bt_eta(i_int, j), 1.0e-6_wp)
+         bt_ubt(i_face, j) = bt_ubt(i_face, j) + part*(u_ext(j) - sgn*sqrt(G/D_int)*eta_ext(j))
+      end do
+      !$acc end kernels
+   end subroutine bsn_obc_file_u_impl
+
+   subroutine bsn_obc_file_v_impl(nx, ny, j_face, j_int, sgn, G, use_ff, bt_H_ref, bt_eta, v_ext, eta_ext, bt_vbt)
+      !! `bsn_obc_file_u_impl` on a south (`sgn = -1`) or north (`+1`) edge.
+      integer, intent(in) :: nx, ny, j_face, j_int
+      real(wp), intent(in) :: sgn, G
+      logical, intent(in) :: use_ff
+      real(wp), intent(in) :: bt_H_ref(nx, ny), bt_eta(nx, ny), v_ext(nx), eta_ext(nx)
+      real(wp), intent(inout) :: bt_vbt(nx, ny + 1)
+      integer :: i
+      real(wp) :: D_int, part
+
+      part = merge(0.5_wp, 1.0_wp, use_ff)
+      !$acc kernels async(1) present(bt_vbt, bt_eta, bt_H_ref, v_ext, eta_ext)
+      do concurrent(i=1:nx) local(D_int)
+         D_int = max(bt_H_ref(i, j_int) + bt_eta(i, j_int), 1.0e-6_wp)
+         bt_vbt(i, j_face) = bt_vbt(i, j_face) + part*(v_ext(i) - sgn*sqrt(G/D_int)*eta_ext(i))
+      end do
+      !$acc end kernels
+   end subroutine bsn_obc_file_v_impl
 
    subroutine bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, tide_on, &
                               wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, bt_ubt, &

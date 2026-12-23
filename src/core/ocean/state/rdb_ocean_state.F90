@@ -667,7 +667,7 @@ contains
       call this%tides%init(grid)
       call this%p_surf%init(grid)
       if (this%ice%enable) call this%ice%init(grid)
-      call this%obc%init(grid)
+      call this%obc%init()
       if (this%use_multilayer) then
          call ocean_bc_state_init(this%bc, grid, nz_ml=this%multilayer%nz_ml, &
                                   n_tracers=size(this%multilayer%tracers))
@@ -1160,6 +1160,7 @@ contains
       call profiler_stop("ed_ice")
       call profiler_start("ed_bc", nvtx_only=.true.)
       call ocean_bc_state_enter_data(state%bc)
+      call state%obc%enter_data()
       call profiler_stop("ed_bc")
       ! Gated like the closures above: a disabled sponge has unallocated arrays and must not be
       ! mapped.
@@ -1199,6 +1200,7 @@ contains
       if (state%sponge%enable) call state%sponge%exit_data()
       call profiler_stop("xd_sponge")
       call profiler_start("xd_bc", nvtx_only=.true.)
+      call state%obc%exit_data()
       call ocean_bc_state_exit_data(state%bc)
       call profiler_stop("xd_bc")
       call profiler_start("xd_ice", nvtx_only=.true.)

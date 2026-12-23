@@ -19,8 +19,8 @@ contains
       !!is read before it is recomputed, so it must persist).
       !!Excluded: `Q_heat`/`Q_salt` views (unless the surface flux is on), RK saves, barotropic
       !!accumulators, `bt_H_ref` and `metrics%z_draft` (rebuilt from the input at configure),
-      !!per-stage `mass_flux_*`, and the unused `ocean_obc_t` scaffold (`update self` on its
-      !!host-only buffers crashes on GPU). A slot joins with `reg%register_2d`/`_3d`/`_scalar`;
+      !!per-stage `mass_flux_*`, and the `ocean_obc_t` lines and the `data_*` arrays of `bc`
+      !!(rebuilt from the edge files at the top of every step). A slot joins with `reg%register_2d`/`_3d`/`_scalar`;
       !!entries are required on read unless `optional=.true.`. Read runs before
       !!`ocean_state_enter_data`; same-decomposition resume only.
       type(ocean_state_t), intent(in), target :: state

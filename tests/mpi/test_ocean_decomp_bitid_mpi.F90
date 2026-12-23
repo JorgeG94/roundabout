@@ -69,7 +69,7 @@ program test_ocean_decomp_bitid_mpi
                              ICE_ERR_FATAL_MASK, ICE_ERR_NONFINITE, ICE_ERR_TSN_RANGE, ICE_ERR_ITD_SHIFT_RANGE
 #ifndef RDB_NO_NETCDF
    use rdb_io_netcdf, only: nc_create_file, nc_close, nc_def_dim, nc_def_var_2d, &
-                            nc_def_var_3d, nc_enddef, nc_put_var_2d, rdb_def_var_1d, &
+                            nc_def_var_3d, nc_def_var_4d, nc_enddef, nc_put_var_2d, rdb_def_var_1d, &
                             rdb_put_var_1d, output_rank_filename, ensure_directory_exists, &
                             nc_put_att
    use netcdf, only: nf90_put_var
@@ -126,6 +126,9 @@ program test_ocean_decomp_bitid_mpi
    character(len=*), parameter :: DUST_FOLD = "bitid_dust_fold.nc"
       !! The same climatology on the 30 x 24 tripolar cap of `wl_full_fold` / `wl_ice_fw`.
    character(len=*), parameter :: FAST_FILE = "bitid_fast.nc", FAST_FOLD = "bitid_fast_fold.nc"
+   character(len=*), parameter :: SEA_W_FILE = "bitid_sea_w.nc", SEA_E_FILE = "bitid_sea_e.nc", &
+                                  SEA_N_FILE = "bitid_sea_n.nc"
+      !! The larger model's ocean at the open edges of the `obc_data*` cases.
    character(len=*), parameter :: EDGE_W_FILE = "bitid_edge_w.nc", EDGE_N_FILE = "bitid_edge_n.nc", &
                                   EDGE_FOLD_FILE = "bitid_edge_fold.nc"
       !! Ice beyond the open edges of the `cice_ice_obc_file*` and `cice_ice_fold_obc_file` cases.
@@ -275,7 +278,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(274) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(277) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -348,6 +351,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_obc", "cice_ice_obc_led", "cice_ice_obc_fast", &
                                                  "cice_ice_fw_mass_obc", "cice_ice_fold_obc_led", &
                                                  "cice_ice_obc_file_led", "cice_ice_fold_obc_file", &
+                                                 "obc_data", "obc_data_orlanski", "obc_data_periodic", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
@@ -430,7 +434,7 @@ program test_ocean_decomp_bitid_mpi
           index(base, "bulk_flux") == 1 .or. index(base, "cice_ice_bulk") == 1 .or. &
           index(base, "cice_ice_fast") == 1 .or. index(base, "cice_ice_fold_fast") == 1 .or. &
           base == "cice_ice_obc_fast" .or. index(base, "cice_ice_obc_file") == 1 .or. &
-          base == "cice_ice_fold_obc_file" .or. &
+          base == "cice_ice_fold_obc_file" .or. index(base, "obc_data") == 1 .or. &
           index(base, "cavity_file") == 1 .or. index(base, "cavity_bulk") == 1 .or. &
           (index(base, "cavity_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
@@ -2445,6 +2449,31 @@ contains
                "west_tidal_amp = [0.5]"//NL// &
                "west_tidal_phase = [0.0]"//NL// &
                "west_tidal_omega = [1.4051890e-4]"//NL
+      case ("obc_data", "obc_data_orlanski", "obc_data_periodic")
+         ! The ocean of a larger model, uneven along the edges and in time, over a seamount whose foot meets
+         ! them: tidal west, open east and north; with radiating layers; north alone on a periodic channel.
+         nml = common// &
+               "[ocean.data]"//NL//"max_fields = 20"//NL// &
+               "[grid]"//NL//"nx = "//trim(snx)//NL//"ny = "//trim(sny)//NL//"nghost = 3"//NL// &
+               "dx = 10000.0"//NL//"dy = 10000.0"//NL// &
+               "[physics]"//NL//"coriolis_f = 1.0e-4"//NL//"wind_stress_x = 0.05"//NL// &
+               "[vcoord]"//NL//'vcoord_type = "zstar_sigma"'//NL// &
+               "[ocean.topo]"//NL//'topo_config = "seamount"'//NL//"max_depth = 2000.0"//NL// &
+               "edge_depth = 200.0"//NL//"slope_scale = 40000.0"//NL// &
+               "[ocean.obc_data]"//NL//"ssh_offset = 0.1"//NL//'north_file = "'//SEA_N_FILE//'"'//NL
+         if (label /= "obc_data_periodic") &
+            nml = nml//'west_file = "'//SEA_W_FILE//'"'//NL//'east_file = "'//SEA_E_FILE//'"'//NL
+         nml = nml//"[ocean.bc]"//NL//'south = "wall"'//NL//'north = "open"'//NL
+         if (label == "obc_data_periodic") then
+            nml = nml//'west = "periodic"'//NL//'east = "periodic"'//NL
+         else
+            nml = nml//'west = "tidal"'//NL//'east = "open"'//NL// &
+                  "west_n_tidal = 1"//NL//"west_tidal_amp = [0.5]"//NL//"west_tidal_phase = [0.0]"//NL// &
+                  "west_tidal_omega = [1.4051890e-4]"//NL
+         end if
+         if (label == "obc_data_orlanski") &
+            nml = nml//'radiation_scheme = "orlanski"'//NL//'flather_form = "full"'//NL// &
+                  "nudge_tau_in = 7200.0"//NL//"nudge_tau_out = 864000.0"//NL
       case ("obc_clamped_xy")
          ! Clamped constant inflow on one x edge and one y edge, walls on the
          ! others: every edge is a fusable mode (wall zero or clamp), so the
@@ -6406,7 +6435,7 @@ contains
       character(len=*), intent(in) :: label
       auto_must_stay_zero = index(label, "wetdry_") == 1 .or. &
                             index(label, "cavity_") == 1 .or. index(label, "dtbt_reset") == 1 .or. &
-                            label == "chapman_obc" .or. &
+                            label == "chapman_obc" .or. index(label, "obc_data") == 1 .or. &
                             label == "obc_sponge_east" .or. label == "obc_radiation_sponge" .or. &
                             label == "periodic_sponge"
    end function auto_must_stay_zero
@@ -7568,6 +7597,9 @@ contains
       call write_edge_file(EDGE_W_FILE, 1, NY_G)
       call write_edge_file(EDGE_N_FILE, NX_G, 1)
       call write_edge_file(EDGE_FOLD_FILE, 30, 1)
+      call write_sea_file(SEA_W_FILE, "u", 1, NY_G)
+      call write_sea_file(SEA_E_FILE, "u", 1, NY_G)
+      call write_sea_file(SEA_N_FILE, "v", NX_G, 1)
       call write_fast_file(FAST_FILE, NX_G, NY_G, reshape([12, 15, 8, 11, 14, 14, 3, 4, 5, 6, 10, 10, 1, 1, 14, 14], [4, 4]))
       call write_fast_file(FAST_FOLD, 30, 24, reshape([14, 17, 23, 24, 5, 6, 24, 24, 9, 11, 12, 13, 24, 26, 19, 21], [4, 4]))
       call write_sss_target(SSS_FOLD, 30, 24)
@@ -7648,6 +7680,49 @@ contains
       call rdb_put_var_1d(ncid, v(5), [0.0_wp, 14400.0_wp, 32400.0_wp, 1.0e7_wp])
       call nc_close(ncid)
    end subroutine write_edge_file
+
+   subroutine write_sea_file(path, vel, n1, n2)
+      !! `path`: the ocean along an edge of `n1 x n2` cells for `[ocean.obc_data]` on 6 levels, uneven along the edge,
+      !! with depth and in time (records at 0, 4 h, 9 h and far off); the velocity `vel` changes sign with depth.
+      character(len=*), intent(in) :: path, vel
+      integer, intent(in) :: n1, n2
+      real(wp), parameter :: ZS(6) = [0.0_wp, 25.0_wp, 100.0_wp, 400.0_wp, 900.0_wp, 1600.0_wp]
+      real(wp) :: f(n1, n2, 6, 4, 3), eta(n1, n2, 4), p
+      integer :: ncid, dx_, dy_, dz_, dt_, v(6), ierr, i, j, k, m
+
+      do m = 1, 4
+         do j = 1, n2
+            do i = 1, n1
+               p = 0.1_wp*real(modulo(3*max(i, j) + 2*m, 10), wp)
+               eta(i, j, m) = 0.2_wp*p - 0.1_wp
+               do k = 1, 6
+                  f(i, j, k, m, 1) = 19.0_wp - 0.01_wp*min(ZS(k), 1500.0_wp) + p
+                  f(i, j, k, m, 2) = 34.8_wp + 0.1_wp*p + 1.0e-4_wp*ZS(k)
+                  f(i, j, k, m, 3) = 0.08_wp*(p - 0.4_wp) + 0.05_wp - 2.0e-4_wp*min(ZS(k), 500.0_wp)
+               end do
+            end do
+         end do
+      end do
+      call nc_create_file(path, ncid)
+      call nc_def_dim(ncid, "x", n1, dx_)
+      call nc_def_dim(ncid, "y", n2, dy_)
+      call nc_def_dim(ncid, "depth", 6, dz_)
+      call nc_def_dim(ncid, "time", 4, dt_)
+      call nc_def_var_4d(ncid, "temp", [dx_, dy_, dz_, dt_], v(1))
+      call nc_def_var_4d(ncid, "salt", [dx_, dy_, dz_, dt_], v(2))
+      call nc_def_var_4d(ncid, vel, [dx_, dy_, dz_, dt_], v(3))
+      call nc_def_var_3d(ncid, "ssh", [dx_, dy_, dt_], v(4))
+      call rdb_def_var_1d(ncid, "depth", dz_, v(5))
+      call rdb_def_var_1d(ncid, "time", dt_, v(6))
+      call nc_enddef(ncid)
+      do m = 1, 3
+         ierr = nf90_put_var(ncid, v(m), f(:, :, :, :, m))
+      end do
+      ierr = nf90_put_var(ncid, v(4), eta)
+      call rdb_put_var_1d(ncid, v(5), ZS)
+      call rdb_put_var_1d(ncid, v(6), [0.0_wp, 14400.0_wp, 32400.0_wp, 1.0e7_wp])
+      call nc_close(ncid)
+   end subroutine write_sea_file
 
    subroutine write_fast_file(path, nx, ny, box)
       !! `path`: landfast input on an nx x ny grid, cells `box(:, b) = [i0, i1, j0, j1]`. `berg_lambda(x, y, time)`,

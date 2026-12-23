@@ -671,20 +671,7 @@ contains
       if (present(ierr)) then
          if (ierr /= OCEAN_STATUS_OK) return
       end if
-      nx_file = 0
-      ny_file = 0
-      if (present(whole_line)) then
-         if (whole_line) then
-            i0 = 1
-            j0 = 1
-            if (edge == DATA_EDGE_SOUTH .or. edge == DATA_EDGE_NORTH) nx = grid%nx_global
-            if (edge == DATA_EDGE_WEST .or. edge == DATA_EDGE_EAST) ny = grid%ny_global
-            di0 = 1
-            dj0 = 1
-            nx_file = nx
-            ny_file = ny
-         end if
-      end if
+      call whole_line_geometry(grid, edge, whole_line, i0, j0, nx, ny, di0, dj0, nx_file, ny_file)
       call register_common(this, file, var, .false., i0, j0, nx, ny, 1, &
                            di0, dj0, dest_n1, dest_n2, 1, &
                            time_mode, cycle_period, t_offset, t_scale, scale, add_offset, oor, id, &
@@ -694,7 +681,7 @@ contains
    subroutine ocean_data_input_register_segment_3d(this, file, var, grid, edge, nz_src, &
                                                    dest_n1, dest_n2, dest_n3, id, time_mode, &
                                                    cycle_period, t_offset, t_scale, &
-                                                   scale, add_offset, oor, ierr)
+                                                   scale, add_offset, oor, whole_line, start_date, ierr)
       !! 3-D twin of `register_segment_2d`.
       class(ocean_data_input_t), intent(inout) :: this
       character(len=*), intent(in) :: file, var
@@ -704,19 +691,45 @@ contains
       character(len=*), intent(in), optional :: time_mode
       real(wp), intent(in), optional :: cycle_period, t_offset, t_scale, scale, add_offset
       integer, intent(in), optional :: oor
+      logical, intent(in), optional :: whole_line
+      character(len=*), intent(in), optional :: start_date
       integer, intent(out), optional :: ierr
 
-      integer :: i0, j0, nx, ny, di0, dj0
+      integer :: i0, j0, nx, ny, di0, dj0, nx_file, ny_file
 
       call segment_geometry(grid, edge, i0, j0, nx, ny, di0, dj0, ierr=ierr)
       if (present(ierr)) then
          if (ierr /= OCEAN_STATUS_OK) return
       end if
+      call whole_line_geometry(grid, edge, whole_line, i0, j0, nx, ny, di0, dj0, nx_file, ny_file)
       call register_common(this, file, var, .true., i0, j0, nx, ny, nz_src, &
                            di0, dj0, dest_n1, dest_n2, dest_n3, &
                            time_mode, cycle_period, t_offset, t_scale, scale, add_offset, oor, id, &
-                           edge=edge, ierr=ierr)
+                           edge=edge, nx_file=nx_file, ny_file=ny_file, start_date=start_date, ierr=ierr)
    end subroutine ocean_data_input_register_segment_3d
+
+   pure subroutine whole_line_geometry(grid, edge, whole_line, i0, j0, nx, ny, di0, dj0, nx_file, ny_file)
+      !! Replace the slab of `segment_geometry` by the whole edge of the global grid under `whole_line`, which the
+      !! file must then match exactly (`nx_file`, `ny_file`; 0: not checked).
+      type(hgrid_t), intent(in) :: grid
+      integer, intent(in) :: edge
+      logical, intent(in), optional :: whole_line
+      integer, intent(inout) :: i0, j0, nx, ny, di0, dj0
+      integer, intent(out) :: nx_file, ny_file
+
+      nx_file = 0
+      ny_file = 0
+      if (.not. present(whole_line)) return
+      if (.not. whole_line) return
+      i0 = 1
+      j0 = 1
+      if (edge == DATA_EDGE_SOUTH .or. edge == DATA_EDGE_NORTH) nx = grid%nx_global
+      if (edge == DATA_EDGE_WEST .or. edge == DATA_EDGE_EAST) ny = grid%ny_global
+      di0 = 1
+      dj0 = 1
+      nx_file = nx
+      ny_file = ny
+   end subroutine whole_line_geometry
 
    subroutine ocean_data_input_register_2d_filelist(this, files, var, grid, dest_n1, dest_n2, &
                                                     dest_i0, dest_j0, start_date, id, &

@@ -951,6 +951,60 @@ contains
                             "(tools/ice_edge_to_model.f90)"))
    end subroutine add_ice_obc_edge
 
+   module subroutine register_ocean_obc_data(cfg, schema)
+      !! `[ocean.obc_data]` (the ocean of a larger model at the open edges). The pairing with `[ocean.bc]` is
+      !! checked in `validate_config`.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+      character(len=:), pointer :: ps
+      real(wp), pointer :: pr
+
+      g%name = "ocean_obc_data"
+      g%doc = "Temperature, salinity, velocity and sea level of a larger model at the 'open' and 'tidal' edges, "// &
+              "read from files (each variable of an edge takes one of the [ocean.data] max_fields)."
+      ps => cfg%ocean%obc_data%west_file
+      call g%add(nml_string("west_file", ps, "NetCDF file of the ocean along the west edge "// &
+                            "(tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]"))
+      ps => cfg%ocean%obc_data%east_file
+      call g%add(nml_string("east_file", ps, "NetCDF file of the ocean along the east edge "// &
+                            "(tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]"))
+      ps => cfg%ocean%obc_data%south_file
+      call g%add(nml_string("south_file", ps, "NetCDF file of the ocean along the south edge "// &
+                            "(tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]"))
+      ps => cfg%ocean%obc_data%north_file
+      call g%add(nml_string("north_file", ps, "NetCDF file of the ocean along the north edge "// &
+                            "(tools/ocean_edge_to_model.f90); empty = the constants of [ocean.bc]"))
+      ps => cfg%ocean%obc_data%var_temp
+      call g%add(nml_string("var_temp", ps, "Variable of the edge files: temperature, in degC, of the kind the model carries; "// &
+                            "empty = not in the files, <edge>_inflow_T"))
+      ps => cfg%ocean%obc_data%var_salt
+      call g%add(nml_string("var_salt", ps, "Variable of the edge files: salinity, in g/kg; empty = not in the files, "// &
+                            "<edge>_inflow_S"))
+      ps => cfg%ocean%obc_data%var_u
+      call g%add(nml_string("var_u", ps, "Variable of the edge files: velocity across a west or east edge, in m/s, "// &
+                            "positive along +x of the model grid; empty = not in the files"))
+      ps => cfg%ocean%obc_data%var_v
+      call g%add(nml_string("var_v", ps, "Variable of the edge files: velocity across a south or north edge, in m/s, "// &
+                            "positive along +y of the model grid; empty = not in the files"))
+      ps => cfg%ocean%obc_data%var_ssh
+      call g%add(nml_string("var_ssh", ps, "Variable of the edge files: sea level, in m, without the inverse barometer; "// &
+                            "empty = not in the files"))
+      ps => cfg%ocean%obc_data%var_depth
+      call g%add(nml_string("var_depth", ps, "Variable of the edge files: depth of the levels, in m, positive down and "// &
+                            "increasing (a coordinate variable)"))
+      pr => cfg%ocean%obc_data%ssh_offset
+      call g%add(nml_real("ssh_offset", pr, "Added to the sea level of the files; the resting sea level of the "// &
+                          "model is 0, that of a global model is not", units="m"))
+      ps => cfg%ocean%obc_data%time_mode
+      call g%add(nml_enum("time_mode", ps, "Time-axis mode of the edge files; the records are read at their dates "// &
+                          "with [time] start_date and dated units, else the axis counts from model time 0", &
+                          allowed=[character(len=8) :: "linear", "cyclic", "static"]))
+      pr => cfg%ocean%obc_data%cycle_period
+      call g%add(nml_real("cycle_period", pr, "Period of time_mode='cyclic'; must be > 0 then", units="s"))
+      call schema%add_group(g)
+   end subroutine register_ocean_obc_data
+
    module subroutine register_ocean_ice_ic(cfg, schema)
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
       !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs

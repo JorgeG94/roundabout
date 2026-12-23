@@ -1807,6 +1807,86 @@ contains
             has_error = .true.
          end if
       end block
+      ! The ocean of a larger model at the open edges.
+      block
+         character(len=5), parameter :: OD_EDGE(4) = [character(len=5) :: "west", "east", "south", "north"]
+         character(len=16) :: od_bc(4)
+         logical :: od_file(4), od_vel(4)
+         real(wp) :: od_ext(4)
+         integer :: od_k
+         associate (od => cfg%ocean%obc_data, bcc => cfg%ocean%bc)
+            od_bc = [character(len=16) :: adjustl(bcc%west), adjustl(bcc%east), adjustl(bcc%south), adjustl(bcc%north)]
+            od_file = [len_trim(od%west_file), len_trim(od%east_file), len_trim(od%south_file), &
+                       len_trim(od%north_file)] > 0
+            od_vel = od_file .and. [len_trim(od%var_u), len_trim(od%var_u), len_trim(od%var_v), len_trim(od%var_v)] > 0
+            od_ext = [bcc%west_ext_u, bcc%east_ext_u, bcc%south_ext_v, bcc%north_ext_v]
+            do od_k = 1, 4
+               if (.not. od_file(od_k)) cycle
+               if (od_bc(od_k) /= "open" .and. od_bc(od_k) /= "tidal") then
+                  call logger%error("[ocean.obc_data] "//trim(OD_EDGE(od_k))//"_file needs [ocean.bc] "// &
+                                    trim(OD_EDGE(od_k))//" = 'open' or 'tidal'")
+                  has_error = .true.
+               end if
+               if (od_vel(od_k) .and. od_ext(od_k) /= 0.0_wp) then
+                  call logger%error("[ocean.obc_data] "//trim(OD_EDGE(od_k))//"_file has a velocity and [ocean.bc] "// &
+                                    trim(OD_EDGE(od_k))//merge("_ext_u", "_ext_v", od_k <= 2)//" sets one too")
+                  has_error = .true.
+               end if
+            end do
+            if (any(od_file)) then
+               if (len_trim(od%var_temp) + len_trim(od%var_salt) + len_trim(od%var_ssh) == 0 .and. &
+                   any(od_file .and. .not. od_vel)) then
+                  call logger%error("[ocean.obc_data] every variable name is empty: nothing would be read")
+                  has_error = .true.
+               end if
+               if (len_trim(od%var_depth) == 0 .and. &
+                   (len_trim(od%var_temp) + len_trim(od%var_salt) > 0 .or. any(od_vel))) then
+                  call logger%error("[ocean.obc_data] var_depth is needed: temperature, salinity and velocity are "// &
+                                    "on depth levels")
+                  has_error = .true.
+               end if
+               if (od%time_mode == "cyclic" .and. .not. od%cycle_period > 0.0_wp) then
+                  call logger%error("[ocean.obc_data] time_mode='cyclic' needs cycle_period > 0")
+                  has_error = .true.
+               end if
+               if (any(od_vel) .and. bcc%radiation_scheme == "orlanski" .and. .not. bcc%nudge_tau_in > 0.0_wp) then
+                  call logger%error("[ocean.obc_data] a velocity from a file with [ocean.bc] radiation_scheme="// &
+                                    "'orlanski' needs nudge_tau_in > 0 (the time the layers that flow in take to it)")
+                  has_error = .true.
+               end if
+               if (any(od_vel) .and. bcc%radiation_scheme /= "orlanski" .and. &
+                   (bcc%nudge_tau_in > 0.0_wp .or. bcc%nudge_tau_out > 0.0_wp)) then
+                  call logger%error("[ocean.obc_data] a velocity from a file with [ocean.bc] nudge_tau_in/out needs "// &
+                                    "radiation_scheme='orlanski' ('anomaly' takes the layers that flow in from the file)")
+                  has_error = .true.
+               end if
+               if (bcc%res_lscale_in > 0.0_wp .or. bcc%res_lscale_out > 0.0_wp) then
+                  call logger%error("[ocean.obc_data] is not supported with [ocean.bc] res_lscale_in/out (the "// &
+                                    "reservoirs relax to the constants)")
+                  has_error = .true.
+               end if
+               if (cfg%ocean%wetdry%enable) then
+                  call logger%error("[ocean.obc_data] is not supported with [ocean.wetdry] enable (unproven in the "// &
+                                    "wet/dry fast loop)")
+                  has_error = .true.
+               end if
+               if (cfg%ocean%bt%bt_halo > 0) then
+                  call logger%error("[ocean.obc_data] is mutually exclusive with [ocean.bt] bt_halo > 0 (the "// &
+                                    "wide-halo clones carry no copy of the edge data)")
+                  has_error = .true.
+               end if
+               if (cfg%ocean%bt%inhalo_march) then
+                  call logger%error("[ocean.obc_data] is not supported with [ocean.bt] inhalo_march (unproven "// &
+                                    "without the per-substep exchange)")
+                  has_error = .true.
+               end if
+               if (od%ssh_offset /= 0.0_wp .and. len_trim(od%var_ssh) == 0) then
+                  call logger%error("[ocean.obc_data] ssh_offset without var_ssh would be silently inert")
+                  has_error = .true.
+               end if
+            end if
+         end associate
+      end block
       ! Grounded ice: a per-cell cap on the load that reaches `p_surf`.
       if (.not. (cfg%ocean%psurf%ice_load_min_column >= 0.0_wp)) then
          call logger%error("[ocean.psurf] ice_load_min_column must be >= 0")
@@ -4908,7 +4988,7 @@ contains
       !! NOT covered by a passing bitwise `bth*` / `bthx*` case of
       !! `test_ocean_decomp_bitid_mpi` resolves AUTO to 0.  Reports whether ANY
       !! exclusion is active and names the first one (for the AUTO resolution
-      !! log).  When none is active, `reason` is "".  The first six also
+      !! log).  When none is active, `reason` is "".  The first seven also
       !! refuse an EXPLICIT `bt_halo > 0` in `validate_config`; the rest are
       !! only "unproven", so an explicit width is honoured there.
       use rdb_ocean_boundary_types, only: ocean_bc_type_from_string, OBC_WALL, OBC_OPEN, OBC_TIDAL, &
@@ -4932,6 +5012,9 @@ contains
          reason = "cavity_dyn enable"
       else if (cfg%ocean%psurf%rigid_ice) then
          reason = "[ocean.psurf] rigid_ice"
+      else if (len_trim(cfg%ocean%obc_data%west_file) + len_trim(cfg%ocean%obc_data%east_file) + &
+               len_trim(cfg%ocean%obc_data%south_file) + len_trim(cfg%ocean%obc_data%north_file) > 0) then
+         reason = "[ocean.obc_data] edge files"
       else if (cfg%ocean%bt%inhalo_march) then
          reason = "inhalo_march"
       else if (bt_dtbt_is_set(cfg%ocean%bt) .and. cfg%ocean%bt%dtbt_reset_period >= 0.0_wp) then
