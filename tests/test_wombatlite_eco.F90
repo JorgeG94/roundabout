@@ -1262,16 +1262,16 @@ contains
       type(config_t) :: base, cfg
       character(len=:), allocatable :: nml
       character(len=*), parameter :: REASON(10) = [character(len=64) :: &
-                                                  "sources = true requires enable = true", &
-                                                  "split_scheme = 'pred_corr'", &
-                                                  "requires the split-explicit solver", &
-                                                  "enable_thermodynamics = true", &
-                                                  "requires the shortwave component", &
-                                                  "is refused with an ice-shelf cavity", &
-                                                  "requires a boundary-layer depth", &
-                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
-                                                  "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
-                                                  "is refused with dynamic wetting and drying"]
+                                                   "sources = true requires enable = true", &
+                                                   "split_scheme = 'pred_corr'", &
+                                                   "requires the split-explicit solver", &
+                                                   "enable_thermodynamics = true", &
+                                                   "requires the shortwave component", &
+                                                   "is refused with an ice-shelf cavity", &
+                                                   "requires a boundary-layer depth", &
+                                                   "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
+                                                   "needs ic_uniform_dic > 0 and ic_uniform_alk > 0", &
+                                                   "is refused with dynamic wetting and drying"]
       integer :: ierr, n, ic
       logical :: found
 
