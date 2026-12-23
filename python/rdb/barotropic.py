@@ -51,7 +51,7 @@ class BarotropicSolver:
 
     `scheme` also defaults to the model's own default, `"pred_corr"`. Set
     `scheme="ssp_rk2"` for the configurations `pred_corr` refuses, such as
-    `WetDry`.
+    the `eulerian_z` vertical coordinate.
     """
 
     def __init__(self, n_inner=0, auto=False, cfl_safety=0.65,

@@ -1182,8 +1182,7 @@ STABILITY_CASES = [
 # Every case above runs the DEFAULT, `"pred_corr"` -- the MOM6
 # predictor-corrector. `"ssp_rk2"`, the two-stage SSP average, is the
 # EXPERIMENTAL alternative: still shipped, still supported, and the only
-# scheme wired through `eulerian_z`, dynamic wet/dry and
-# `dt_tracer_advect_ratio > 1`, which is why six inputs pin it. It is
+# scheme wired through `eulerian_z`, which is why some inputs pin it. It is
 # labelled experimental for ONE measured reason -- it manufactures internal
 # gravity waves out of a stratified REST state, four decades above the
 # default (see `resting_stratified_channel`) -- and it must stay under test

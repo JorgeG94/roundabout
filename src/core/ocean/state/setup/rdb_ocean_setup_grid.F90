@@ -1031,6 +1031,9 @@ contains
       ny_w = grid%ny_total
       associate (bt_work => ocean_state%dyn%bt_work)
          allocate (bt_work%wd_wet_dyn(nx_w, ny_w), source=1.0_wp)
+         if (trim(cfg%ocean%bt%split_scheme) == "pred_corr") then
+            allocate (bt_work%wd_wet_n(nx_w, ny_w), source=1.0_wp)
+         end if
          allocate (bt_work%wd_theta(nx_w, ny_w), source=1.0_wp)
          allocate (bt_work%wd_flux_x(nx_w + 1, ny_w), source=0.0_wp)
          allocate (bt_work%wd_flux_y(nx_w, ny_w + 1), source=0.0_wp)

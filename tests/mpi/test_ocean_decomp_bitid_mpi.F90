@@ -454,8 +454,8 @@ program test_ocean_decomp_bitid_mpi
           (index(base, "icecav_") == 1 .and. index(base, "_fold") > 0) .or. &
           base == "file_readers_zstar") cycle
 #endif
-      ! Dynamic wet/dry and eulerian_z refuse pred_corr (validate_config): ssp_rk2 only.
-      if (.not. is_wetdry_case(base) .and. base(1:4) /= "eulz") &
+      ! eulerian_z refuses pred_corr (validate_config): ssp_rk2 only.
+      if (base(1:4) /= "eulz") &
          call run_case(base, trim(SCHEMES(1)))
       ! diabatic_first = .false. is refused under ssp_rk2 (validate_config).
       ! (drain_ratio_h3 pins it too.)
@@ -2211,7 +2211,7 @@ contains
          ! by a constant wind so the front sloshes through a ~3-cell radius and
          ! the wet/dry hysteresis flips both ways on both sides of each seam.
          ! Same text as tests/test_ocean_wetdry_engine.F90 (which asserts the
-         ! flips on one rank).  ssp_rk2 only; `ppm_limit_pos` is the
+         ! flips on one rank).  `ppm_limit_pos` is the
          ! positivity limiter the wet/dry continuity needs.  There is no bottom
          ! drag, so a stronger wind drives the thin surface layer past the console's
          ! CFL panic threshold within the 96 steps.
@@ -2345,7 +2345,7 @@ contains
          ! beside the east edge, one on the i-seam), under an M2-like TIDAL east
          ! edge: the shoreline and the shoals wet and dry with the tide, the
          ! open edge is split by py > 1 and the front reaches the corner where
-         ! the j seam meets it.  Sigma, ssp_rk2.
+         ! the j seam meets it.  Sigma.
          nml = common// &
                "[grid]"//NL// &
                "nx = "//trim(snx)//NL// &

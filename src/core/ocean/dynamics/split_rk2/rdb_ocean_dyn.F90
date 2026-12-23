@@ -211,8 +211,8 @@ module rdb_ocean_dyn
       !! **The DEFAULT** (`[ocean.bt] split_scheme = "pred_corr"`).
       !!
       !! Neutrally stable to `omega*dt = 2` (no resting-state growth).  Refused
-      !! fail-loud by `validate_config` outside its v1 envelope (`eulerian_z`,
-      !! wet/dry, `dt_tracer_advect_ratio > 1`); those must pin `ssp_rk2`.
+      !! fail-loud by `validate_config` for `eulerian_z`, which must pin
+      !! `ssp_rk2`.
       !!
       !! Dead spellings `"mom6_pc"` and `"split_rk2"` also fail loud, naming
       !! `pred_corr` (`nml_enum`'s `retired` list).
@@ -2711,27 +2711,36 @@ contains
       end do
    end subroutine mlv_closed_impl
 
-   pure subroutine mask_time_mean_velocities(metrics, ms)
+   pure subroutine mask_time_mean_velocities(metrics, ms, bt_work)
       !! Apply the land contract of `mask_layer_velocities` — static
       !! `wet_u`/`wet_v`, times the z-level `open_u`/`open_v` when
       !! `zfixed_closed_faces` is on — to the `pred_corr` time-mean
-      !! velocities `u_av`/`v_av`.  Called once, on the step-0 seed: the
+      !! velocities `u_av`/`v_av`.  Called on the step-0 seed: the
       !! renormaliser's `u_cor`, their only other writer, never writes a
       !! masked face, so what the seed leaves there is what every later
-      !! step reads.  (Wet/dry is refused under `pred_corr`, so its
-      !! dynamic mask has no branch here.)  All-wet, knob off ⇒ products
-      !! with exactly 1, i.e. byte-identical.
+      !! step reads.  With `bt_work` and wet/dry on, the moving `wd_open_u/v`
+      !! composes too, so that run calls this after every continuity solve.
       type(ocean_metrics_t), intent(in) :: metrics
       type(multilayer_state_t), intent(inout) :: ms
+      type(barotropic_workstate_t), intent(in), optional :: bt_work
       integer :: nz, nx_face, ny_uface, nx_vface, ny_face
+      logical :: wd_on
 
+      wd_on = .false.
+      if (present(bt_work)) wd_on = bt_work%wetdry_enable
       nz = ms%nz_ml
       nx_face = size(ms%u_av_layer, 1)
       ny_uface = size(ms%u_av_layer, 2)
       nx_vface = size(ms%v_av_layer, 1)
       ny_face = size(ms%v_av_layer, 2)
-      call mlv_wet_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, metrics%wet_v, &
-                        ms%u_av_layer, ms%v_av_layer)
+      if (wd_on) then
+         call mlv_wetdry_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, &
+                              metrics%wet_v, bt_work%wd_open_u, bt_work%wd_open_v, &
+                              ms%u_av_layer, ms%v_av_layer)
+      else
+         call mlv_wet_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%wet_u, metrics%wet_v, &
+                           ms%u_av_layer, ms%v_av_layer)
+      end if
       if (metrics%use_closed_faces) then
          call mlv_closed_impl(nx_face, ny_uface, nx_vface, ny_face, nz, metrics%open_u, &
                               metrics%open_v, ms%u_av_layer, ms%v_av_layer)
@@ -4581,6 +4590,14 @@ contains
       ! and the corrector's is the whole step (weight 1).
       chain_weight = 0.5_wp
       if (is_pc) chain_weight = merge(0.0_wp, 1.0_wp, is_pred)
+      ! Wet/dry hysteresis: both pred_corr solves start from the step-n state, the mask included.
+      if (is_pc .and. allocated(dyn%bt_work%wd_wet_n)) then
+         if (is_pred) then
+            call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_dyn, dyn%bt_work%wd_wet_n)
+         else
+            call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_n, dyn%bt_work%wd_wet_dyn)
+         end if
+      end if
 
       call probe_dS(grid, ms, "entry", stage_id, step_id)
 
@@ -5461,6 +5478,11 @@ contains
                                    dt, therm_dt, therm_active, is_lagrangian, &
                                    h_min_floor, chain_weight, is_pred, &
                                    stage_id, step_id, bc=bc, mle=mle)
+         ! The renormaliser skips a face whose upwind column is empty, which would keep that
+         ! face's old `u_av`; a blocked face carries no mean velocity.
+         if (dyn%bt_work%wetdry_enable) then
+            call mask_time_mean_velocities(metrics, ms, bt_work=dyn%bt_work)
+         end if
       end if
 
       ! ---- 10. Stage-end seam reconciliation (tripolar only) ----
