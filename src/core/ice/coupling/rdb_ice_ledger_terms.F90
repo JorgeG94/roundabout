@@ -388,7 +388,7 @@ contains
       character(len=64) :: tag
       character(len=7), parameter :: CLIPNAME(ICE_LT_NCLIP) = &
                                      [character(len=7) :: "n", "area", "vice", "vsno", "eice", "esno", &
-                                      "obcvice", "obcvsno", "obceice", "obcesno"]
+                                                           "obcvice", "obcvsno", "obceice", "obcesno"]
 
       if (.not. this%is_init) return
       do s = 1, ICE_LT_NSTAGE

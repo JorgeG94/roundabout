@@ -280,23 +280,27 @@ contains
          je = grid%nghost + grid%ny_phys
          if (edge_open(bc%west, bc%has_west)) then
             call band_copy_x(c%nx, c%ny, nz, 1, is - 1, is, fld)
-            if (bc%west%ice_mode == ICE_EDGE_PRESCRIBED) &
+            if (bc%west%ice_mode == ICE_EDGE_PRESCRIBED) then
                call band_column(c%nx, c%ny, nz, 1, is - 1, 1, c%ny, EDGE_W, col, hm, fld)
+            end if
          end if
          if (edge_open(bc%east, bc%has_east)) then
             call band_copy_x(c%nx, c%ny, nz, ie + 1, c%nx, ie, fld)
-            if (bc%east%ice_mode == ICE_EDGE_PRESCRIBED) &
+            if (bc%east%ice_mode == ICE_EDGE_PRESCRIBED) then
                call band_column(c%nx, c%ny, nz, ie + 1, c%nx, 1, c%ny, EDGE_E, col, hm, fld)
+            end if
          end if
          if (edge_open(bc%south, bc%has_south)) then
             call band_copy_y(c%nx, c%ny, nz, 1, js - 1, js, fld)
-            if (bc%south%ice_mode == ICE_EDGE_PRESCRIBED) &
+            if (bc%south%ice_mode == ICE_EDGE_PRESCRIBED) then
                call band_column(c%nx, c%ny, nz, 1, c%nx, 1, js - 1, EDGE_S, col, hm, fld)
+            end if
          end if
          if (edge_open(bc%north, bc%has_north)) then
             call band_copy_y(c%nx, c%ny, nz, je + 1, c%ny, je, fld)
-            if (bc%north%ice_mode == ICE_EDGE_PRESCRIBED) &
+            if (bc%north%ice_mode == ICE_EDGE_PRESCRIBED) then
                call band_column(c%nx, c%ny, nz, 1, c%nx, je + 1, c%ny, EDGE_N, col, hm, fld)
+            end if
          end if
       end subroutine fill_field
 
@@ -376,14 +380,18 @@ contains
       ie = grid%nghost + grid%nx_phys
       js = grid%nghost + 1
       je = grid%nghost + grid%ny_phys
-      if (bc%has_west .and. bc%west%ice_inflow) &
+      if (bc%has_west .and. bc%west%ice_inflow) then
          call inflow_x(nx, ny, js, je, is, is + 1, drag, epm, imask, tau_a_x, tau_a_y, uocnE, u)
-      if (bc%has_east .and. bc%east%ice_inflow) &
+      end if
+      if (bc%has_east .and. bc%east%ice_inflow) then
          call inflow_x(nx, ny, js, je, ie + 1, ie, drag, epm, imask, tau_a_x, tau_a_y, uocnE, u)
-      if (bc%has_south .and. bc%south%ice_inflow) &
+      end if
+      if (bc%has_south .and. bc%south%ice_inflow) then
          call inflow_y(nx, ny, is, ie, js, js + 1, drag, npm, imask, tau_a_x, tau_a_y, vocnN, v)
-      if (bc%has_north .and. bc%north%ice_inflow) &
+      end if
+      if (bc%has_north .and. bc%north%ice_inflow) then
          call inflow_y(nx, ny, is, ie, je + 1, je, drag, npm, imask, tau_a_x, tau_a_y, vocnN, v)
+      end if
    end subroutine ice_obc_inflow_faces
 
    subroutine ice_obc_ghost_faces(grid, bc, u, v)

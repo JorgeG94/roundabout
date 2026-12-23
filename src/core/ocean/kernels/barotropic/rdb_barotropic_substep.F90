@@ -1621,12 +1621,14 @@ contains
          ! (bit-identical).
          !$acc end kernels
          if (ib_on) then
-            if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) &
+            if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) then
                call bsn_obc_ib_u_impl(nx, ny, i_w_face, i_w_int, i_w_int + 1, -1.0_wp, G, dt_inner, use_ff, &
                                       idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
-            if (has_e .and. (bc_e == OBC_OPEN .or. bc_e == OBC_TIDAL)) &
+            end if
+            if (has_e .and. (bc_e == OBC_OPEN .or. bc_e == OBC_TIDAL)) then
                call bsn_obc_ib_u_impl(nx, ny, i_e_face, i_e_int, i_e_int - 1, 1.0_wp, G, dt_inner, use_ff, &
                                       idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
+            end if
          end if
          ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
          ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
@@ -1857,12 +1859,14 @@ contains
 
          !$acc end kernels
          if (ib_on) then
-            if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) &
+            if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) then
                call bsn_obc_ib_v_impl(nx, ny, j_s_face, j_s_int, j_s_int + 1, -1.0_wp, G, dt_inner, use_ff, &
                                       idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
-            if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) &
+            end if
+            if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) then
                call bsn_obc_ib_v_impl(nx, ny, j_n_face, j_n_int, j_n_int - 1, 1.0_wp, G, dt_inner, use_ff, &
                                       idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+            end if
          end if
          ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
          ! an owner-routed exchange, BEFORE the accumulators, so they sum
@@ -2473,7 +2477,7 @@ contains
    end subroutine bsn_pass1_bct_impl
 
    subroutine bsn_obc_ib_u_impl(nx, ny, i_face, i_int, i_in2, sgn, G, dt_inner, use_ff, idx_cu, bt_H_ref, &
-                                     bt_eta, eta_ib, ib_ref, bt_ubt)
+                                bt_eta, eta_ib, ib_ref, bt_ubt)
       !! `[ocean.psurf] obc_inverse_barometer` on a west or east edge: the radiation of Pass 2b is linear in the
       !! sea level at the edge, so that of `eta - (eta_ib - ib_ref)` is that of `eta` less the same form of `eta_ib - ib_ref`.
       integer, intent(in) :: nx, ny, i_face, i_int, i_in2
@@ -2502,7 +2506,7 @@ contains
    end subroutine bsn_obc_ib_u_impl
 
    subroutine bsn_obc_ib_v_impl(nx, ny, j_face, j_int, j_in2, sgn, G, dt_inner, use_ff, idy_cv, bt_H_ref, &
-                                     bt_eta, eta_ib, ib_ref, bt_vbt)
+                                bt_eta, eta_ib, ib_ref, bt_vbt)
       !! `bsn_obc_ib_u_impl` on a south (`sgn = -1`) or north (`+1`) edge.
       integer, intent(in) :: nx, ny, j_face, j_int, j_in2
       real(wp), intent(in) :: sgn, G, dt_inner, ib_ref
