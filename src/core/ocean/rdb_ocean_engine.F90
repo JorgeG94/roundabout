@@ -105,7 +105,7 @@ module rdb_ocean_engine
    use rdb_ocean_data_forcing, only: ocean_data_forcing_configure, ocean_data_forcing_apply, &
                                      ocean_data_forcing_register_sss
    use rdb_ocean_data_input, only: ocean_data_input_update_all
-   use rdb_ocean_diag_netcdf, only: open_stream, close_stream
+   use rdb_ocean_diag_netcdf, only: open_stream, close_stream, diag_file_has_frames
    use rdb_ocean_obc_input, only: ocean_obc_input_configure, ocean_obc_input_apply
    use rdb_ocean_sw_chl, only: sw_chl_configure, sw_chl_apply
    use rdb_wombatlite, only: ocean_wombatlite_gas_inputs
@@ -143,7 +143,8 @@ module rdb_ocean_engine
    use rdb_ice_thermo_driver, only: ice_thermo_driver_step
    use rdb_ice_transport, only: ice_transport_step
    use rdb_ocean_ic_inject, only: staged_tracer_t, ocean_ic_apply_staged
-   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_SHAPE
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_SETUP, OCEAN_STATUS_ERR_BAD_SHAPE, &
+                               OCEAN_STATUS_ERR_IO
    use rdb_profiler, only: profiler_start, profiler_stop
    implicit none
    private
@@ -691,8 +692,13 @@ contains
 #ifndef RDB_NO_NETCDF
       engine%state%atm%enable = cfg%ocean%atm_forcing%enable
 #endif
-      call engine_configure_diag(cfg, engine%state, mrank, engine%decomp, ierr=ierr, &
-                                 open_stream_file=.not. no_output)
+      if (did_restart) then
+         call engine_configure_diag(cfg, engine%state, mrank, engine%decomp, ierr=ierr, &
+                                    open_stream_file=.not. no_output, resume_step=step_restart_local)
+      else
+         call engine_configure_diag(cfg, engine%state, mrank, engine%decomp, ierr=ierr, &
+                                    open_stream_file=.not. no_output)
+      end if
       if (setup_failed(ierr)) return
 
       ! Surface heat/salt/p_surf/sw-penetration/restore seeding — 2D
@@ -1878,11 +1884,16 @@ contains
       if (present(ierr)) bad = (ierr /= OCEAN_STATUS_OK)
    end function setup_failed
 
-   subroutine engine_configure_diag(cfg, state, mpi_rank, decomp, ierr, open_stream_file)
+   subroutine engine_configure_diag(cfg, state, mpi_rank, decomp, ierr, open_stream_file, resume_step)
       !! Register diagnostics and optionally open the per-rank NetCDF
       !! stream. No-op when diagnostics are disabled. With
       !! `open_stream_file = .false.`, validate selections without
       !! creating output. Setup errors are returned through optional `ierr`.
+      !!
+      !! A cold start writes `<filename>_rank_NNNNNN.nc`, replacing a file of that name. A warm restart
+      !! writes `<filename>_from_step<SSSSSSSS>_rank_NNNNNN.nc`: the step comes from the checkpoint, so
+      !! all ranks agree without communication. If that file already holds frames (a second resume
+      !! from the same checkpoint) setup is refused with `OCEAN_STATUS_ERR_IO` and the file is kept.
       type(config_t), intent(in) :: cfg
       type(ocean_state_t), intent(inout) :: state
       integer, intent(in) :: mpi_rank
@@ -1890,6 +1901,8 @@ contains
       integer, intent(out), optional :: ierr
       logical, intent(in), optional :: open_stream_file
          !! Default `.true.`.
+      integer, intent(in), optional :: resume_step
+         !! Outer step of the checkpoint this run resumes from. Absent on a cold start.
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. cfg%ocean%diag%enabled) return
@@ -1900,6 +1913,7 @@ contains
 #else
       block
          character(len=512) :: rank_filename
+         character(len=32) :: segment_tag
          logical :: multi_rank_diag
 
          call set_diag_remap_method(parse_diag_remap_scheme(cfg%ocean%diag%diag_remap_scheme))
@@ -1944,8 +1958,27 @@ contains
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=cfg%ocean%diag%dt_out, &
                                    default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid))
+
+         segment_tag = ""
+         if (present(resume_step)) write (segment_tag, "(A,I0.8)") "_from_step", resume_step
+         rank_filename = output_rank_filename(trim(cfg%output_dir), &
+                                              trim(cfg%ocean%diag%filename)//trim(segment_tag), mpi_rank)
+         if (present(resume_step)) then
+            if (diag_file_has_frames(trim(rank_filename))) then
+               call fail("[ocean.diag] "//trim(rank_filename)//" already holds output: an earlier run "// &
+                         "resumed from this checkpoint. Refusing to overwrite its output. Move or delete that "// &
+                         "segment's files, or change [ocean.diag] filename or [output] output_dir.", &
+                         ierr, OCEAN_STATUS_ERR_IO)
+               return
+            end if
+         end if
+
          if (present(open_stream_file)) then
             if (.not. open_stream_file) return
+         end if
+         if (present(resume_step) .and. mpi_rank == 0) then
+            call logger%info("Diagnostics of this resumed run go to "//trim(rank_filename)// &
+                             "; averaging windows start empty at the checkpoint")
          end if
 
          ! P7 F1: a fresh checkout's default `output_dir = "./output"`
@@ -1959,8 +1992,6 @@ contains
          ! the underlying `nf90_create` failure message.
          call ensure_directory_exists(trim(cfg%output_dir))
 
-         rank_filename = output_rank_filename(trim(cfg%output_dir), &
-                                              trim(cfg%ocean%diag%filename), mpi_rank)
          multi_rank_diag = decomp%px*decomp%py > 1
          if (multi_rank_diag) then
             if (cfg%compress_output) then

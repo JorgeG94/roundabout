@@ -119,7 +119,9 @@ not before) and a time-op test.
   density targets reuse the RHO `invert_density_targets_l` bracket+Newton solve.
 - **MPI I/O-server hand-off is pending.** The current writer emits one
   `output_rank_NNNNNN.nc` per process with no gather -- merge offline with
-  `tools/merge_output.py`. The manager has the design hooks; a gathering
+  `tools/merge_output.py`. A warm restart opens a new file,
+  `<filename>_from_step<step>_rank_NNNNNN.nc` (`engine_configure_diag`), and the
+  accumulation windows restart empty. The manager has the design hooks; a gathering
   I/O-server path is a separate, unscheduled piece of work.
 
 ## Source pointers

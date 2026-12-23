@@ -966,7 +966,7 @@ regenerated from the live schema and is the authority for them.
 | `compress_level` | 1 | Deflate level (1–9) |
 | `use_io_server` | `false` | Dedicated I/O rank per node. **Not supported on the ocean path** — the driver warns and the diag manager writes serial per-rank NetCDF. |
 | `bathymetry_file` | `""` | NetCDF bathymetry file (empty = formula / flat) |
-| `restart_file` | `""` | Warm start from restart file |
+| `restart_file` | `""` | Warm start from restart file. The resumed run writes its diagnostics to new files, `<filename>_from_step<step>_rank_NNNNNN.nc`; mean, max and min windows restart empty |
 
 Snapshot output itself is driven by the diagnostics manager
 (`[ocean.diag]`: `enabled`, `filename`, `dt_out`, the `diags`

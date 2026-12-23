@@ -107,7 +107,7 @@ File output, I/O server, forcing/restart/gauge files.
 | `compress_level` | `1` |  | Deflate level (1=fast, 9=max) |
 | `use_io_server` | `false` |  | Dedicate one MPI rank per node as I/O server |
 | `bathymetry_file` | `""` |  | NetCDF bathymetry file (empty = flat) |
-| `restart_file` | `""` |  | Restart file for warm start (empty = cold) |
+| `restart_file` | `""` |  | Restart file for warm start (empty = cold). Diagnostic mean/max/min windows restart empty: checkpoint on an output boundary to keep the first one whole |
 
 ### [boundary]
 
@@ -1490,7 +1490,7 @@ Ocean diag-manager output controls.
 | Knob | Default | Units | Description |
 |------|---------|-------|-------------|
 | `enabled` | `true` |  | Enable the per-step diag-manager hook |
-| `filename` | `"ocean_diag"` |  | Output file basename (per-rank suffix appended) |
+| `filename` | `"ocean_diag"` |  | Output file basename (per-rank suffix appended; a warm restart also appends _from_step<step> and never overwrites an earlier file) |
 | `dt_out` | `3600.0` |  | Diag-fire cadence (in time_unit) |
 | `vgrid` | `"layer"` |  | Default output vertical grid for layer-shaped diags |
 | `z_levels` | `[-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]` | m | Output z-levels when vgrid=z_fixed (positive down) |

@@ -12,7 +12,9 @@ module rdb_ocean_diag_netcdf
     !! After `open_stream`, the diag manager emits a slice on every cadence-fire via the
     !! `emit_post_fire` pointer bound here.
    use, intrinsic :: iso_fortran_env, only: int32, real32
-   use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync
+   use netcdf, only: nf90_put_var, nf90_unlimited, nf90_global, nf90_sync, &
+                     nf90_open, nf90_close, nf90_nowrite, nf90_noerr, nf90_inquire, &
+                     nf90_inquire_dimension, nf90_max_name
    use pic_logger, only: logger => global_logger
    use rdb_constants, only: wp
    use rdb_io_netcdf, only: nc_check, nc_create_file, nc_close, &
@@ -30,6 +32,7 @@ module rdb_ocean_diag_netcdf
 
    public :: open_stream, close_stream
    public :: diag_xtype_from_name
+   public :: diag_file_has_frames
 
 contains
 
@@ -55,6 +58,31 @@ contains
          xtype = NC_WP
       end select
    end function diag_xtype_from_name
+
+   function diag_file_has_frames(filename) result(has_frames)
+      !! `.true.` when `filename` exists and holds at least one record of any diagnostic, or cannot
+      !! be read (never judged empty). `.false.` when it is absent or a stream closed before its
+      !! first fire, as a setup refused after `open_stream` leaves behind.
+      character(len=*), intent(in) :: filename
+      logical :: has_frames
+      character(len=nf90_max_name) :: dim_name
+      integer :: ncid, ndims, dimid, dim_len, discard
+
+      inquire (file=filename, exist=has_frames)
+      if (.not. has_frames) return
+      if (nf90_open(filename, nf90_nowrite, ncid) /= nf90_noerr) return
+      if (nf90_inquire(ncid, nDimensions=ndims) == nf90_noerr) then
+         has_frames = .false.
+         do dimid = 1, ndims
+            if (nf90_inquire_dimension(ncid, dimid, name=dim_name, len=dim_len) /= nf90_noerr) then
+               has_frames = .true.
+            else if (index(dim_name, "time_") == 1 .and. dim_len > 0) then
+               has_frames = .true.
+            end if
+         end do
+      end if
+      discard = nf90_close(ncid)
+   end function diag_file_has_frames
 
    subroutine open_stream(diag, filename, deflate_level, &
                           px, py, i_start, j_start, &

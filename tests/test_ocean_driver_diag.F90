@@ -11,9 +11,18 @@
 !! cadence.  Zero-forcing, uniform IC → no flow → kernels touch state
 !! but the test is structural (variable existence + frame counts), not
 !! a physics check.
+!!
+!! `resume_keeps_earlier_segment` runs the production engine path instead: a warm restart in the
+!! same `output_dir` must leave the first segment's file alone.
 module test_ocean_driver_diag
    use rdb_constants, only: wp
-   use rdb_config, only: config_t
+   use rdb_config, only: config_t, read_config_from_toml_string
+   use rdb_comm_env, only: comm_env_init, comm_env_setup_roles
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_enter_data, &
+                               engine_step, engine_step_ice, engine_step_finalize, &
+                               engine_exit_data, engine_teardown
+   use rdb_ocean_state, only: ocean_state_restart_write
+   use rdb_ocean_status, only: OCEAN_STATUS_OK, OCEAN_STATUS_ERR_IO
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: metrics_fill_cartesian, metrics_finalize
    use rdb_ocean_state, only: ocean_state_t, ocean_state_enter_data, &
@@ -22,10 +31,10 @@ module test_ocean_driver_diag
    use rdb_ocean_dyn, only: ocean_dyn_step
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t
    use rdb_ocean_diag_fills, only: register_default_diags
-   use rdb_ocean_diag_netcdf, only: open_stream, close_stream
+   use rdb_ocean_diag_netcdf, only: open_stream, close_stream, diag_file_has_frames
    use rdb_io_netcdf, only: nc_check, nc_open_read, nc_close, nc_get_dim_len, &
                             nc_get_varid
-   use netcdf, only: nf90_inq_varid, NF90_NOERR
+   use netcdf, only: nf90_inq_varid, nf90_get_var, NF90_NOERR
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
    private
@@ -45,7 +54,8 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("driver_emits_default_diag_set", test_emits_default_set), &
-                  new_unittest("driver_emits_expected_frame_count", test_frame_count) &
+                  new_unittest("driver_emits_expected_frame_count", test_frame_count), &
+                  new_unittest("resume_keeps_earlier_segment", test_resume_segments) &
                   ]
    end subroutine collect_ocean_driver_diag_tests
 
@@ -205,5 +215,122 @@ contains
       call state%destroy()
       call cleanup_file(FN)
    end subroutine test_frame_count
+
+   subroutine run_segment(nml, t_end, restart_file, checkpoint, ierr)
+      !! One run of the driver's sequence to `t_end`. Blank `restart_file` = cold start, blank
+      !! `checkpoint` = no checkpoint at the end. `t_end = 0` stops after a validate-only setup.
+      character(len=*), intent(in) :: nml, restart_file, checkpoint
+      real(wp), intent(in) :: t_end
+      integer, intent(out) :: ierr
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      real(wp) :: t
+      integer :: step
+
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (ierr /= OCEAN_STATUS_OK) return
+      call engine_setup(engine, cfg, ierr, restart_file=restart_file, t_restart=t, &
+                        step_restart=step, validate_only=t_end <= 0.0_wp)
+      if (ierr /= OCEAN_STATUS_OK) return
+      if (t_end > 0.0_wp) then
+         call engine_enter_data(engine, cfg)
+         do while (t < t_end)
+            call engine_step(engine, DT, t, ierr=ierr)
+            call engine_step_ice(engine, cfg, DT, t, ierr=ierr)
+            call engine_step_finalize(engine, DT, t, ierr=ierr)
+            t = t + DT
+            step = step + 1
+         end do
+         if (len_trim(checkpoint) > 0) then
+            call ocean_state_restart_write(engine%state, engine%grid, engine%decomp, checkpoint, &
+                                           t, step, ierr=ierr)
+         end if
+         call engine_exit_data(engine)
+      end if
+      call engine_teardown(engine)
+   end subroutine run_segment
+
+   subroutine check_frame_times(error, filename, want)
+      !! `time_SSH` of `filename` holds exactly the stamps `want` (s).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), intent(in) :: filename
+      real(wp), intent(in) :: want(:)
+      real(wp), allocatable :: got(:)
+      integer :: ncid, varid, n, ios
+      logical :: exists
+
+      inquire (file=filename, exist=exists)
+      call check(error, exists, "missing file "//filename)
+      if (allocated(error)) return
+      call nc_open_read(filename, ncid)
+      call nc_get_dim_len(ncid, "time_SSH", n)
+      allocate (got(n))
+      call nc_get_varid(ncid, "time_SSH", varid)
+      ios = nf90_get_var(ncid, varid, got)
+      call nc_close(ncid)
+      call check(error, ios == NF90_NOERR .and. n == size(want), "wrong frame count in "//filename)
+      if (allocated(error)) return
+      call check(error, all(abs(got - want) < 1.0e-6_wp), "wrong frame times in "//filename)
+   end subroutine check_frame_times
+
+   subroutine test_resume_segments(error)
+      !! Four steps, a checkpoint at step 4, then a resume in the same `output_dir`: the first file
+      !! keeps its frames and the second, named after step 4, holds only the later ones. A second
+      !! resume from that checkpoint is refused and changes nothing.
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+      character(len=*), parameter :: CKPT = "test_diag_resume_ckpt.nc"
+      character(len=*), parameter :: SEG1 = "test_diag_resume_rank_000000.nc"
+      character(len=*), parameter :: SEG2 = "test_diag_resume_from_step00000004_rank_000000.nc"
+      character(len=*), parameter :: NML = "[grid]"//NL//"nx = 6"//NL//"ny = 4"//NL//"dx = 1000.0"//NL// &
+                                     "dy = 1000.0"//NL//"nghost = 2"//NL//"[time]"//NL//"dt_fixed = 100.0"//NL// &
+                                     "t_end = 800.0"//NL//"[nonhydrostatic]"//NL//"nz_layers = 4"//NL// &
+                                     "[ocean.topo]"//NL//"max_depth = 100.0"//NL//"[ocean.diag]"//NL// &
+                                     'filename = "test_diag_resume"'//NL//"dt_out = 200.0"//NL// &
+                                     'diags = "SSH:instant"'//NL//"[output]"//NL//'output_dir = "."'//NL
+      integer :: ierr
+      logical :: exists
+
+      call comm_env_init()
+      call comm_env_setup_roles(.false.)
+      call cleanup_file(SEG1)
+      call cleanup_file(SEG2)
+      checks: block
+         call run_segment(NML, 4*DT, "", CKPT, ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "first segment failed")
+         if (allocated(error)) exit checks
+         call run_segment(NML, 0.0_wp, CKPT, "", ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "validate-only refused a first resume")
+         if (allocated(error)) exit checks
+         inquire (file=SEG2, exist=exists)
+         call check(error,.not. exists, "validate-only created the resumed segment's file")
+         if (allocated(error)) exit checks
+         ! A resume that stops before its first output leaves a file without frames: not in the way.
+         call run_segment(NML, 5*DT, CKPT, "", ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "short resume failed")
+         if (allocated(error)) exit checks
+         inquire (file=SEG2, exist=exists)
+         call check(error, exists .and. .not. diag_file_has_frames(SEG2), "short resume should leave an empty stream")
+         if (allocated(error)) exit checks
+         call run_segment(NML, 8*DT, CKPT, "", ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "resumed segment failed")
+         if (allocated(error)) exit checks
+         call check_frame_times(error, SEG1, [200.0_wp, 400.0_wp])
+         if (allocated(error)) exit checks
+         call check_frame_times(error, SEG2, [600.0_wp, 800.0_wp])
+         if (allocated(error)) exit checks
+
+         call run_segment(NML, 8*DT, CKPT, "", ierr)
+         call check(error, ierr == OCEAN_STATUS_ERR_IO, "a second resume must be refused")
+         if (allocated(error)) exit checks
+         call run_segment(NML, 0.0_wp, CKPT, "", ierr)
+         call check(error, ierr == OCEAN_STATUS_ERR_IO, "validate-only must refuse a second resume")
+         if (allocated(error)) exit checks
+         call check_frame_times(error, SEG2, [600.0_wp, 800.0_wp])
+      end block checks
+      call cleanup_file(CKPT)
+      call cleanup_file(SEG1)
+      call cleanup_file(SEG2)
+   end subroutine test_resume_segments
 
 end module test_ocean_driver_diag
