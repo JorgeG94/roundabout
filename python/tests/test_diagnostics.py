@@ -115,6 +115,35 @@ def test_diagnostics_selected_reflects_live_registration(tmp_path):
         assert "vorticity_z" not in selected
 
 
+def test_repeated_field_is_reachable_by_output_name(tmp_path):
+    """`:as=` gives a second output of a field its own name, in the file
+    and in memory; the mean and the snapshot are separate buffers."""
+    toml = _diag_toml(str(tmp_path / "output")).replace(
+        "[output]", 'diags = "SSH:300s SSH:600s:mean:as=SSH_mean"\n[output]')
+    with rdb.Model(toml) as m:
+        assert {"SSH", "SSH_mean"} <= set(m.diagnostics.selected)
+        m.step(2)
+        assert m.diagnostic("SSH")._gen == 2
+        assert m.diagnostic("SSH_mean")._gen == 1
+
+
+def test_repeated_output_name_raises_typed_error(tmp_path):
+    toml = _diag_toml(str(tmp_path / "output")).replace(
+        "[output]", 'diags = "SSH:300s SSH:600s"\n[output]')
+    with pytest.raises(rdb.RdbError, match="refused"):
+        rdb.Model(toml)
+
+
+def test_diagnostics_names_check_output_names():
+    ok = "vmo:density:mean vmo:z:mean:as=Vmo_z SST:as=tos KE:off"
+    assert rdb.Diagnostics(ok).names == ok
+    for bad in ("KE KE:1d", "KE:off KE:as=q", "KE:off:as=q", "KE:as=q u:as=q",
+                "KE:as=", "KE:as=1a", "KE:as=a-b", "KE:as=time_q", "KE:as=x",
+                "KE:as=" + "a" * 64, "KE:as=a:as=b"):
+        with pytest.raises(ValueError):
+            rdb.Diagnostics(bad)
+
+
 # ---- 3. the curated Diagnostics() off switch -----------------------------
 
 def test_diagnostics_enabled_false_suppresses_output(tmp_path):

@@ -1982,7 +1982,9 @@ contains
                                             abs(cfg%ocean%restore%piston_s) > 0.0_wp
          call apply_diag_selection(state, trim(cfg%ocean%diag%diags), &
                                    dt_out=dt_default, &
-                                   default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid))
+                                   default_coord=diag_vgrid_from_name(cfg%ocean%diag%vgrid), &
+                                   ierr=ierr)
+         if (setup_failed(ierr)) return
 
          segment_tag = ""
          if (present(resume_step)) write (segment_tag, "(A,I0.8)") "_from_step", resume_step

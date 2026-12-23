@@ -974,6 +974,31 @@ Snapshot output itself is driven by the diagnostics manager
 (`name[:off][:<int>s/m/h/d or :monthly][:op]`), per-diag output vcoord remap, `output_precision`).
 Per-rank files merge offline via `tools/merge_output.py`.
 
+**One field, several outputs.** A field may appear more than once in `diags`,
+with a different cadence, time operator or output grid, when each repeat has
+its own output name, `:as=<name>`:
+
+```toml
+diags = "vmo:density:mean  vmo:z:mean:as=vmo_z  SST:1d  SST:30d:as=SST_month"
+```
+
+- The first entry of a field keeps the field name unless it has `as=`. Every
+  later one needs `as=`. The output name is the name in the file (`vmo_z`,
+  `time_vmo_z`, `z_vmo_z`), in the console, in the C API and in Python;
+  units and long name stay the field's.
+- Entries replace the default output of their field. `temperature:30d:as=t_m`
+  writes only `t_m`; write `temperature temperature:30d:as=t_m` for both.
+- `:off` drops a field altogether, so it is the field's only entry and takes no
+  `as=`.
+- An output name is a letter followed by letters, digits or underscores, at
+  most 63 characters, and its case is kept. `x`, `y`, `time_...`, `z_...` and
+  the names of other diagnostics are not allowed.
+- Anything else is refused at setup, and by `rdb --validate-only`, with the entry
+  and the fix.
+- Each entry has its own fill, remap and buffers. A repeat costs what a second
+  diagnostic does: for a mean, a fill at every step and an accumulator the size
+  of the output.
+
 **Sea-ice diagnostics, CICE names** (canonical set, default on when
 `[ocean.ice] enable`; the thickness-tendency rates also need
 `[ocean.thermo] enable_thermodynamics`): `aice` (area fraction), `hi`

@@ -9112,7 +9112,7 @@ class OceanDiag(Group):
 
     diags = Str(
         'diags',
-        doc="Unified diag list modifying the default set: name[:off][:cadence][:op] (e.g. 'vorticity_z:1d  KE:off  temperature:6h:mean'); cadence <int>s/m/h/d or monthly; default empty = canonical set",
+        doc="Unified diag list modifying the default set: name[:off][:cadence][:op][:coord][:as=output_name] (e.g. 'vorticity_z:1d  KE:off  vmo:density:mean  vmo:z:mean:as=vmo_z'); cadence <int>s/m/h/d or monthly; default empty = canonical set",
         units='',
         required=False,
         default='',

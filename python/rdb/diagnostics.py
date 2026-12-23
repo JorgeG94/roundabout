@@ -13,6 +13,12 @@ worse default than "off unless asked for").
 
 from __future__ import annotations
 
+import re
+
+#: Mirrors `parse_alias_attr` (rdb_ocean_diag.F90): a letter, then letters, digits and underscores, at most
+#: 63 characters, and none of the output file's own dimension names.
+_ALIAS_RE = re.compile(r"(?!(?:x|y|time_.*|z_.*)$)[A-Za-z][A-Za-z0-9_]{0,62}", re.ASCII)
+
 _TIME_OPS = {"instant", "mean", "max", "min", "integral"}
 _COORDS = {"layer", "z", "zstar", "z*", "sigma", "density", "rho"}
 _CADENCE_UNITS = frozenset("smhd")
@@ -67,6 +73,13 @@ def _validate_token(token: str) -> str:
         if attr == "":
             continue
         low = attr.lower()
+        if low.startswith("as="):
+            if not _ALIAS_RE.fullmatch(attr[3:]):
+                raise ValueError(
+                    f"output name {attr[3:]!r} in spec token {token!r} must "
+                    f"be a letter followed by letters, digits or underscores "
+                    f"(63 at most), and not 'x', 'y', 'time_...' or 'z_...'")
+            continue
         if low == "off" or low in _TIME_OPS or low in _COORDS:
             continue
         if low == "monthly" or _is_cadence(low):
@@ -74,13 +87,52 @@ def _validate_token(token: str) -> str:
         raise ValueError(
             f"unknown diagnostic attribute {attr!r} in spec token "
             f"{token!r}; valid: off | instant|mean|max|min|integral | "
-            f"layer|z|zstar|sigma|density|rho | <int>s/m/h/d | monthly")
+            f"layer|z|zstar|sigma|density|rho | <int>s/m/h/d | monthly | as=<name>")
     return token
+
+
+def _check_repeats(tokens) -> None:
+    """Mirror the list rules of `diag_spec_conflict`
+    (`rdb_ocean_diag_derived.F90`): a repeated field needs `as=`, `:off`
+    stands alone, an output name is used once. The one rule left to
+    `create()` is that an output name may not be another diagnostic's.
+    """
+    fields, outputs = {}, {}
+    for token in tokens:
+        name, *attrs = token.split(":")
+        off = any(a.lower() == "off" for a in attrs)
+        aliases = [a[3:] for a in attrs if a.lower().startswith("as=")]
+        if len(aliases) > 1 or (off and aliases):
+            raise ValueError(
+                f"spec token {token!r}: give one 'as=' at most, and none "
+                f"with ':off'")
+        if name in fields:
+            first, first_off = fields[name]
+            if off or first_off:
+                raise ValueError(
+                    f"{first!r} and {token!r} name the same field, and "
+                    f"':off' drops a field altogether; remove one of them")
+            if not aliases:
+                raise ValueError(
+                    f"{token!r} repeats the field of {first!r} and needs its "
+                    f"own output name, e.g. '{token}:as={name}_2'")
+        else:
+            fields[name] = (token, off)
+        if off:
+            continue
+        out = aliases[0] if aliases else name
+        if out in outputs:
+            raise ValueError(
+                f"{outputs[out]!r} and {token!r} both write {out!r}; choose "
+                f"another 'as=' name")
+        outputs[out] = token
 
 
 def _tokens(names) -> str:
     toks = names.split() if isinstance(names, str) else [str(n) for n in names]
-    return " ".join(_validate_token(t) for t in toks)
+    toks = [_validate_token(t) for t in toks]
+    _check_repeats(toks)
+    return " ".join(toks)
 
 
 class Diagnostics:
@@ -115,6 +167,9 @@ class Diagnostics:
       token is validated against the SAME grammar
       ``parse_one_spec_token`` (`rdb_ocean_diag.F90`) enforces, so a
       typo raises ``ValueError`` here rather than aborting `create()`.
+      A field may appear several times with its own output name:
+      ``["vmo:density:mean", "vmo:z:mean:as=vmo_z"]``. That name is
+      what ``model.diagnostic(name)`` takes.
     - ``every=`` -- global output cadence in seconds, ``dt_out``.
     - ``vgrid=`` -- default output vertical grid for layered
       diagnostics: one of ``"layer"``/``"z_fixed"``/``"sigma"``/

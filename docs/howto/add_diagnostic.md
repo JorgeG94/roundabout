@@ -56,6 +56,10 @@ as `do concurrent`. (See `fill_ke` / `fill_ke_impl` — the template to copy.)
    `output_vgrid=DIAG_VGRID_DENSITY, remap=remap_layer_to_density` (or
    `remap_layer_to_density_extensive`); `z_out` then carries monotone target
    densities and the manager threads `rho_out` to the remap automatically.
+   A canonical diagnostic goes through `register_one_canonical`, which registers
+   it once per `diags` entry that names it (`:as=`, one field with several
+   outputs). So a fill may run several times in one step: it must only read the
+   state, never reset it.
 5. **Nothing else.** `ocean_diag_step` and the NetCDF emit are generic over the
    registry — no step/emit edits.
 
