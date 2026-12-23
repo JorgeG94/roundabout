@@ -4986,30 +4986,17 @@ contains
          call rss_f_bt_fast_impl(nx_face, ny_uface, nx_vface, ny_face, dyn%bt_work%F_bt_u, &
                                  dyn%bt_work%F_bt_v, dyn%bt_work%F_bt_u_fast, dyn%bt_work%F_bt_v_fast)
       end if
-      ! Subtract the fast-loop Coriolis + advection evaluated at the stage-entry bt
-      ! state: the Coriolis analogue of the PGF projection subtraction above (MOM6
-      ! `Cor_ref_u/v`).  Without it the barotropic Coriolis is integrated twice, which
-      ! pumps a wall-trapped barotropic mode on shelf rims.  `bt_ubt/bt_vbt` still hold
-      ! the stage-entry state here.
-      !
-      ! Skipped under wet/dry (v1 composition deferral): the reference uses ungated
-      ! velocities, but the substep's live terms are zeroed at dry faces by `wd_open_u/v`,
-      ! so subtracting an ungated reference there drives `h_layer` negative.  Wet/dry
-      ! runs keep the pre-fix forcing (see test_ocean_wetdry_driver).
-      if (.not. dyn%bt_work%wetdry_enable) then
-         ! Reference velocity first.  Under `ssp_rk2` this is a copy of
-         ! the stage-entry `bt_ubt/bt_vbt` the reference used to read
-         ! directly (bit-identical); under `pred_corr` it is the depth
-         ! mean of `u_av/v_av` — the velocity step 2 actually evaluated
-         ! `cor%pv_flux_*` on — under the same weights the forcing
-         ! depth-mean above used.  Without this the uncancelled
-         ! `f × (v̄_av − v̄^n)` forces every substep and pumps the basin's
-         ! gravest Poincaré seiche (see `set_cor_ref_velocity`).
-         call set_cor_ref_velocity(grid, dyn%bt_work, ms, is_pc, metrics, n_inner)
-         call subtract_fast_cor_ref(grid, metrics, dyn%bt_work, cor%f_corner, &
-                                    bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, &
-                                    has_w_drv, has_e_drv, has_s_drv, has_n_drv)
-      end if
+      ! Subtract the fast-loop Coriolis + advection of the reference velocity (MOM6
+      ! `Cor_ref_u/v`); without it the barotropic Coriolis is integrated twice.  Wet/dry
+      ! included: the slow terms and the reference read the same velocities, so they cancel
+      ! at a blocked face too, and the `wd_open_u/v` gate acts on the updated velocity.
+      ! Reference: the stage-entry `bt_ubt/bt_vbt` under `ssp_rk2`, the depth mean of
+      ! `u_av/v_av` (what step 2 evaluated `cor%pv_flux_*` on) under `pred_corr`; a
+      ! mismatch forces every substep and pumps the gravest Poincare seiche.
+      call set_cor_ref_velocity(grid, dyn%bt_work, ms, is_pc, metrics, n_inner)
+      call subtract_fast_cor_ref(grid, metrics, dyn%bt_work, cor%f_corner, &
+                                 bc_w_drv, bc_e_drv, bc_s_drv, bc_n_drv, &
+                                 has_w_drv, has_e_drv, has_s_drv, has_n_drv)
       call profiler_stop("ocean_F_slow_assembly")
 
       ! ---- 4. Run barotropic substep ----

@@ -59,7 +59,8 @@ contains
       type(unittest_type), allocatable, intent(out) :: testsuite(:)
       testsuite = [ &
                   new_unittest("wetdry_shoal_engine_front_crosses_seams", test_shoal), &
-                  new_unittest("wetdry_open_edge_shallow_column_refused", test_open_edge_depth) &
+                  new_unittest("wetdry_open_edge_shallow_column_refused", test_open_edge_depth), &
+                  new_unittest("wetdry_coriolis_counted_once", test_inertial_rotation) &
                   ]
    end subroutine collect_ocean_wetdry_engine_tests
 
@@ -108,8 +109,8 @@ contains
             "dy = 4000.0"//NL// &
             "[physics]"//NL// &
             "coriolis_f = 1.0e-4"//NL// &
-            "wind_stress_x = 0.05"//NL// &
-            "wind_stress_y = 0.05"//NL// &
+            "wind_stress_x = 0.015"//NL// &
+            "wind_stress_y = 0.015"//NL// &
             "[vcoord]"//NL// &
             'vcoord_type = "sigma"'//NL// &
             "[ocean.topo]"//NL// &
@@ -178,6 +179,89 @@ contains
       call setup_only(nml_wall, ierr)
       call check(error, ierr == OCEAN_STATUS_OK, "wall edges over the shallow bed were refused")
    end subroutine test_open_edge_depth
+
+   subroutine test_inertial_rotation(error)
+      !! A uniform current on a doubly periodic f-plane turns clockwise at `f`
+      !! (f > 0), wet/dry on or off.  The bed is flat and 10 m deep, so nothing
+      !! dries: the test isolates the barotropic Coriolis reference
+      !! (`subtract_fast_cor_ref`).  Without it the fast loop integrates the
+      !! Coriolis term twice and the current turns at 2f.
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: ANGLE_RTOL = 0.01_wp
+         !! Relative error of the angle after one hour (measured 0.3 %).
+
+      call ensure_comm()
+      call check_rotation("ssp_rk2", .false., ANGLE_RTOL, error)
+      if (allocated(error)) return
+      call check_rotation("ssp_rk2", .true., ANGLE_RTOL, error)
+   end subroutine test_inertial_rotation
+
+   subroutine check_rotation(scheme, wetdry, rtol, error)
+      !! Run the inertial case for one hour and compare the turning angle with `f*t`.
+      character(len=*), intent(in) :: scheme
+      logical, intent(in) :: wetdry
+      real(wp), intent(in) :: rtol
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      character(len=:), allocatable :: nml, label
+      character(len=120) :: msg
+      character(len=*), parameter :: NL = new_line("a")
+      integer, parameter :: N_ROT = 12
+      real(wp), parameter :: DT_ROT = 300.0_wp
+      real(wp), parameter :: F_ROT = 1.0e-4_wp
+      real(wp), parameter :: U0 = 0.01_wp
+      integer :: ierr, n, ic, jc
+      real(wp) :: t, um, vm, angle, exact
+
+      nml = replace_text(shoal_nml(), 'west = "wall"', 'west = "periodic"')
+      nml = replace_text(nml, 'east = "wall"', 'east = "periodic"')
+      nml = replace_text(nml, 'south = "wall"', 'south = "periodic"')
+      nml = replace_text(nml, 'north = "wall"', 'north = "periodic"')
+      nml = replace_text(nml, "wind_stress_x = 0.015", "wind_stress_x = 0.0")
+      nml = replace_text(nml, "wind_stress_y = 0.015", "wind_stress_y = 0.0")
+      nml = replace_text(nml, "dt_fixed = 900.0", "dt_fixed = 300.0")
+      nml = replace_text(nml, 'topo_config = "seamount"'//NL//"max_depth = 2.0", &
+                         'topo_config = "flat"'//NL//"max_depth = 10.0")
+      nml = replace_text(nml, 'split_scheme = "ssp_rk2"', 'split_scheme = "'//scheme//'"')
+      nml = nml//"[ocean.bdrag]"//NL//"cd = 0.0"//NL
+      if (.not. wetdry) nml = replace_text(nml, "enable = true", "enable = false")
+      label = scheme//merge(" wet/dry on ", " wet/dry off", wetdry)
+
+      call read_config_from_toml_string(nml, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, label//": inertial case refused")
+      if (allocated(error)) return
+      call engine_setup(engine, cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, label//": engine_setup failed")
+      if (allocated(error)) return
+      engine%state%multilayer%u_face_x_layer = U0
+      call engine_enter_data(engine, cfg)
+
+      t = 0.0_wp
+      do n = 1, N_ROT
+         call engine_step(engine, DT_ROT, t, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DT_ROT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         t = t + DT_ROT
+      end do
+      !$acc update self(engine%state%multilayer%u_face_x_layer)
+      !$acc update self(engine%state%multilayer%v_face_y_layer)
+      ic = engine%grid%nghost + NX_G/2
+      jc = engine%grid%nghost + NY_G/2
+      um = sum(engine%state%multilayer%u_face_x_layer(ic, jc, :))
+      vm = sum(engine%state%multilayer%v_face_y_layer(ic, jc, :))
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+
+      call check(error, ierr == OCEAN_STATUS_OK, label//": inertial run failed")
+      if (allocated(error)) return
+      angle = -atan2(vm, um)
+      exact = F_ROT*DT_ROT*real(N_ROT, wp)
+      write (msg, '(a,f8.5,a,f8.5)') label//": turned ", angle, " rad, expected ", exact
+      print '(a)', "wetdry_rotation: "//trim(msg)
+      call check(error, abs(angle - exact) <= rtol*exact, trim(msg))
+   end subroutine check_rotation
 
    function replace_text(txt, old, new) result(out)
       character(len=*), intent(in) :: txt, old, new
