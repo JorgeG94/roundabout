@@ -26,6 +26,7 @@ module rdb_ocean_epbl
    use rdb_constants, only: wp, GRAVITY, H_DIV_EPS, H_VANISHED
    use rdb_grid, only: hgrid_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_surface_stress, only: ocean_surface_stress_t
    use rdb_ocean_surface_flux, only: ocean_surface_flux_t, &
                                      sw_transmission, sw_pe_cost_shape
@@ -840,7 +841,7 @@ contains
    ! Main compute
    ! =================================================================
 
-   pure subroutine epbl_compute(grid, this, ms, ss, dt, sf)
+   subroutine epbl_compute(grid, this, ms, ss, dt, sf)
       !! Run EPBL over the domain: fill `this%kd_int` (interface diffusivity) and `this%mld`.
       !! Call at thermo cadence with the thermo dt.  Outer shim: dereferences the
       !! tracer-registry `c` arrays + the 2D Q_heat/Q_salt forcing fields on the host
@@ -888,25 +889,28 @@ contains
       end if
    end subroutine epbl_compute
 
-   pure subroutine epbl_compute_runoff(grid, this, ms, ss, dt, sf, sw_ctke_active, river_active, &
-                                       runoff, nx, ny)
+   subroutine epbl_compute_runoff(grid, this, ms, ss, dt, sf, sw_ctke_active, river_active, &
+                                  runoff, nx, ny)
       !! `epbl_compute`'s two kernel calls (shortwave-ledger source branch), with the runoff
       !! actual already chosen by the caller (`sf%runoff` when river mixing is on, else an
       !! unread placeholder).
       type(hgrid_t), intent(in) :: grid
       type(ocean_epbl_t), intent(inout) :: this
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       type(ocean_surface_stress_t), intent(in) :: ss
       real(wp), intent(in) :: dt
       type(ocean_surface_flux_t), intent(in) :: sf
       logical, intent(in) :: sw_ctke_active, river_active
       integer, intent(in) :: nx, ny
       real(wp), intent(in) :: runoff(nx, ny)
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
+
+      call density_salinity(ms, s_rho)
 
       if (sw_ctke_active .and. sf%sw_from_qsw) then
          call epbl_column_kernel(grid, this, ms, &
                                  ms%tracers(ms%idx_temperature)%c, &
-                                 ms%tracers(ms%idx_salinity)%c, &
+                                 s_rho, &
                                  ss, dt, &
                                  sf%Q_heat, 1.0_wp/(this%rho0*sf%cp), &
                                  sf%Q_salt, 1.0_wp/this%rho0, &
@@ -917,7 +921,7 @@ contains
       else
          call epbl_column_kernel(grid, this, ms, &
                                  ms%tracers(ms%idx_temperature)%c, &
-                                 ms%tracers(ms%idx_salinity)%c, &
+                                 s_rho, &
                                  ss, dt, &
                                  sf%Q_heat, 1.0_wp/(this%rho0*sf%cp), &
                                  sf%Q_salt, 1.0_wp/this%rho0, &

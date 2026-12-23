@@ -154,6 +154,7 @@ program rdb_tests
                                               collect_ocean_surface_forcing_type_tests
    use test_ocean_frazil, only: ocean_frazil_collect => collect_ocean_frazil_tests
    use test_ice_frazil_suspended, only: ice_frazil_suspended_collect => collect_ice_frazil_suspended_tests
+   use test_ocean_density_salinity, only: ocean_density_salinity_collect => collect_ocean_density_salinity_tests
    use test_ocean_ice_enthalpy, only: ocean_ice_enthalpy_collect => collect_ocean_ice_enthalpy_tests
    use test_ocean_ice_melt_potential, only: ocean_ice_melt_potential_collect => collect_ocean_ice_melt_potential_tests
    use test_ocean_ice_column, only: ocean_ice_column_collect => collect_ocean_ice_column_tests
@@ -585,6 +586,7 @@ program rdb_tests
                 new_testsuite("ocean_surface_forcing_type", ocean_surface_forcing_type_collect), &
                 new_testsuite("ocean_frazil", ocean_frazil_collect), &
                 new_testsuite("ice_frazil_suspended", ice_frazil_suspended_collect), &
+                new_testsuite("ocean_density_salinity", ocean_density_salinity_collect), &
                 new_testsuite("ocean_ice_enthalpy", ocean_ice_enthalpy_collect), &
                 new_testsuite("ocean_ice_melt_potential", ocean_ice_melt_potential_collect), &
                 new_testsuite("ocean_ice_column", ocean_ice_column_collect), &

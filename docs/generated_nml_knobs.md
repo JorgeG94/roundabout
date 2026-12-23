@@ -823,6 +823,7 @@ Suspended frazil ice: crystals as a rising, growing and melting tracer, instead 
 | `rise_velocity` | `-1.0` | m/s | Crystal rise speed (0 to 1); -1 = from radius (Morse and Richard 2009) |
 | `seed` | `1.0e-9` | kg/kg | Crystal mass fraction assumed present in supercooled water (0 < seed <= 1e-3) |
 | `pressure_dependent` | `true` |  | Freezing point at the layer's pressure instead of the surface value |
+| `buoyancy` | `true` |  | Suspended crystals lighten the water (pressure force, stratification, mixing); false = passive crystals |
 
 ### [ocean.ice_ic]
 

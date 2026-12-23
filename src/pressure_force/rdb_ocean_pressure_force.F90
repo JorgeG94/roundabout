@@ -29,6 +29,7 @@ module rdb_ocean_pressure_force
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_scratch_3d, only: scratch_3d_buffer_t, &
                              scratch_3d_buffer_enter_data_impl, &
                              scratch_3d_buffer_exit_data_impl
@@ -568,14 +569,15 @@ contains
        !! accelerations; finally (4) the grounded-layer gate.
        !!
        !! `ms%rho_layer` must be up to date (call the EOS kernel first). FV_WRIGHT needs
-       !! `EOS_VARIANT_WRIGHT_97` for a good Picard seed.
+       !! `EOS_VARIANT_WRIGHT_97` for a good Picard seed. The branches that evaluate the EOS read
+       !! `density_salinity`, as `rho_layer` does.
       type(hgrid_t), intent(in) :: grid
       type(ocean_metrics_t), intent(in) :: metrics
          !! Curvilinear horizontal metrics. The u-face gradient divides by
          !! `idxCu(i,j)`, the v-face by `idyCv(i,j)`. On uniform Cartesian
          !! `idxCu == 1/dx` bitwise (byte-identical to scalar inv_dx/inv_dy).
       type(ocean_pressure_force_t), intent(inout) :: pgf
-      type(multilayer_state_t), intent(in) :: ms
+      type(multilayer_state_t), intent(in), target :: ms
       type(eos_t), intent(in), optional :: eos
          !! EOS handle — REQUIRED when `pgf%reconstruct_for_pressure` is
          !! on (the in-layer Boole quadrature evaluates the EOS at each
@@ -588,6 +590,7 @@ contains
       real(wp) :: inv_rho0, g_over_rho0
       real(wp) :: vtol
       logical :: exact_face
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       nx = grid%nx_total
       ny = grid%ny_total
@@ -642,8 +645,9 @@ contains
             ! In-layer PLM/PPM reconstruction: build per-layer Boole
             ! `dpa`/`intz_dpa` from a monotone sub-layer T/S profile, then
             ! reuse the unchanged FV_MOM6 face assembly.
+            call density_salinity(ms, s_rho)
             call compute_fv_mom6_reconstruct_impl(ms%h_layer, &
-                                                  ms%tracers(ms%idx_salinity)%c, &
+                                                  s_rho, &
                                                   ms%tracers(ms%idx_temperature)%c, &
                                                   pgf%b, eos, &
                                                   fld_pool(fo(7)), fld_pool(fo(8)), &
@@ -661,8 +665,9 @@ contains
          else if (use_insitu_pcm(pgf, ms, eos)) then
             ! Constant-by-layer T/S, density at the in-situ pressure
             ! (MOM6 `int_density_dz_generic_pcm`).  See `insitu_density`.
+            call density_salinity(ms, s_rho)
             call compute_fv_mom6_insitu_pcm_impl(ms%h_layer, &
-                                                 ms%tracers(ms%idx_salinity)%c, &
+                                                 s_rho, &
                                                  ms%tracers(ms%idx_temperature)%c, &
                                                  pgf%b, fld_pool(fo(5)), fld_pool(fo(6)), &
                                                  pgf%e_face%data, pgf%pa%data, &
@@ -702,9 +707,10 @@ contains
          ! per layer with a single Picard step.
          if (pgf%variant == OPGF_VARIANT_FV_WRIGHT) then
             if (ms%idx_salinity > 0 .and. ms%idx_temperature > 0) then
+               call density_salinity(ms, s_rho)
                call eos_wright_pgf_column_sweep_impl( &
                   ms%h_layer, &
-                  ms%tracers(ms%idx_salinity)%c, &
+                  s_rho, &
                   ms%tracers(ms%idx_temperature)%c, &
                   ms%rho_layer, &
                   ms%p_top, &

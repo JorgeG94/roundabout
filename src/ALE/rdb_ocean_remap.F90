@@ -33,6 +33,7 @@ module rdb_ocean_remap
    use rdb_remap_column, only: remap_column, REMAP_NSLOT, REMAP_CLOSE_RTOL
 #endif
    use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_tracer, only: TRACER_BUDGET_HEAT, TRACER_BUDGET_SALT
    use rdb_ocean_vcoord, only: ocean_vcoord_t, VCOORD_EULERIAN_Z, VCOORD_LAGRANGIAN, &
                                VCOORD_RHO, VCOORD_HYCOM, REMAP_WS_NCOL, REMAP_WS_NSLOT, &
@@ -129,7 +130,7 @@ contains
       !! below the split driver in the dependency tree.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vcoord_t), intent(inout) :: vcoord
-      type(multilayer_state_t), intent(inout) :: ms
+      type(multilayer_state_t), intent(inout), target :: ms
       ! assumed-shape-ok: outer-driver allocatable; grid%nx_total available; deferred.
       real(wp), intent(inout) :: bt_eta(:, :)
          !! Free-surface anomaly η at cell centres (m).  Updated to
@@ -152,6 +153,7 @@ contains
       integer :: t, m, nx, ny, nz
       real(wp) :: wtd
       logical :: do_tfilter, use_stream
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       ! Eulerian-z and Lagrangian/isopycnal both skip remap: the former
       ! holds h at H·dsig via vert-advection cancellation, the latter
@@ -178,10 +180,10 @@ contains
       if ((vcoord%coord_type == VCOORD_RHO .or. vcoord%coord_type == VCOORD_HYCOM) &
           .and. present(eos) .and. allocated(ms%tracers) &
           .and. ms%idx_temperature > 0 .and. ms%idx_salinity > 0) then
+         call density_salinity(ms, s_rho)
          call build_ts_concentration(nx, ny, nz, vcoord%remap_h_old, &
                                      ms%tracers(ms%idx_temperature)%c, &
-                                     ms%tracers(ms%idx_salinity)%c, &
-                                     vcoord%remap_conc_t, vcoord%remap_conc_s)
+                                     s_rho, vcoord%remap_conc_t, vcoord%remap_conc_s)
          ! HYCOM = RHO inversion + z*-floor/monotonize deltas (hybrid=.true.);
          ! pure RHO passes hybrid=.false. (bit-identical to RHO-only kernel).
          call vcoord%compute_target_h_rho(vcoord%remap_h_ref, bt_eta, &
@@ -1250,7 +1252,7 @@ contains
       !! absent or τ=0 (default) ⇒ filter skipped, bit-identical.
       type(hgrid_t), intent(in) :: grid
       type(ocean_vcoord_t), intent(inout) :: vcoord
-      type(multilayer_state_t), intent(inout) :: ms
+      type(multilayer_state_t), intent(inout), target :: ms
       ! assumed-shape-ok: outer-driver allocatable; grid%nx_total available; deferred.
       real(wp), intent(inout) :: bt_eta(:, :)
       real(wp), intent(in) :: bt_H_ref(:, :)  ! assumed-shape-ok: outer-driver allocatable; grid%nx_total available; deferred
@@ -1261,6 +1263,7 @@ contains
       integer :: t, m, nx, ny, nz
       real(wp) :: wtd
       logical :: do_tfilter, conserve_ke, bnd_extrap, nonunif, use_stream
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
 
       ! Eulerian-z and Lagrangian/isopycnal both skip remap: the former
       ! holds h at H·dsig via vert-advection cancellation, the latter
@@ -1291,10 +1294,10 @@ contains
       if ((vcoord%coord_type == VCOORD_RHO .or. vcoord%coord_type == VCOORD_HYCOM) &
           .and. present(eos) .and. allocated(ms%tracers) &
           .and. ms%idx_temperature > 0 .and. ms%idx_salinity > 0) then
+         call density_salinity(ms, s_rho)
          call build_ts_concentration(nx, ny, nz, vcoord%remap_h_old, &
                                      ms%tracers(ms%idx_temperature)%c, &
-                                     ms%tracers(ms%idx_salinity)%c, &
-                                     vcoord%remap_conc_t, vcoord%remap_conc_s)
+                                     s_rho, vcoord%remap_conc_t, vcoord%remap_conc_s)
          ! HYCOM = RHO inversion + z*-floor/monotonize deltas (hybrid=.true.);
          ! pure RHO passes hybrid=.false. (bit-identical to RHO-only kernel).
          call vcoord%compute_target_h_rho(vcoord%remap_h_ref, bt_eta, &

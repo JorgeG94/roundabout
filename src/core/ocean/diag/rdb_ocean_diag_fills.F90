@@ -18,6 +18,8 @@ module rdb_ocean_diag_fills
 #endif
    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan
    use rdb_ocean_state, only: ocean_state_t
+   use rdb_multilayer_state, only: multilayer_state_t
+   use rdb_ocean_density_salinity, only: density_salinity
    use rdb_ocean_kappa_shear, only: KC_CALLS, KC_ACTIVE, KC_ITERS_SUM, KC_ITERS_MAX, KC_SUB_SUM, KC_TRIALS, &
                                     KC_CAP_INNER, KC_CAP_SUB, KC_RIMIN, KC_NSRC, KC_NWEAK
    use rdb_ocean_diag, only: ocean_diag_t, DIAG_OP_INSTANT, DIAG_OP_MEAN, &
@@ -2737,8 +2739,8 @@ contains
    subroutine remap_layer_to_density(state_handle, z_out, layer_buf, output_buf, is_extensive)
       !! Conservative layer→DENSITY-space remap (`DIAG_VGRID_DENSITY`).
       !! `z_out(:)` = monotone-increasing target potential DENSITIES (kg/m³).
-      !! Per column: layer potential density via device EOS at the diag
-      !! reference pressure, invert the profile to target-interface depths
+      !! Per column: layer potential density via device EOS (`density_salinity`, as
+      !! `rho_layer`) at the diag reference pressure, invert the profile to target-interface depths
       !! (`invert_density_targets_l`), then remap.  Lightest target → surface.
       !! `is_extensive=.false.` ⇒ INTENSIVE (weighted average); `.true.` ⇒
       !! EXTENSIVE (column integral redistributed across bins, Σ preserved).
@@ -2748,33 +2750,43 @@ contains
       real(wp), intent(in) :: layer_buf(:, :, :)
       real(wp), intent(inout) :: output_buf(:, :, :)
       logical, intent(in) :: is_extensive
-      integer :: it, is_, nwork, nlev, nblk
-      real(wp) :: pref
       select type (state => state_handle)
       class is (ocean_state_t)
-         it = state%multilayer%idx_temperature
-         is_ = state%multilayer%idx_salinity
-         pref = state%vcoord%rho_ref_pressure
-         if (it <= 0 .or. is_ <= 0) then
-            call fill_zero_impl(output_buf)
-            return
-         end if
-         call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
-                                        max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
-         call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
-                                          size(layer_buf, 3), size(z_out), &
-                                          size(state%multilayer%h_layer, 1), &
-                                          size(state%multilayer%h_layer, 2), &
-                                          size(state%multilayer%h_layer, 3), &
-                                          size(output_buf, 1), size(output_buf, 2), &
-                                          size(output_buf, 3), state%multilayer%h_layer, &
-                                          state%multilayer%tracers(it)%c, &
-                                          state%multilayer%tracers(is_)%c, &
-                                          state%eos, pref, z_out, &
-                                          layer_buf, output_buf, is_extensive, &
-                                          diag_remap_method, nwork, nlev, nblk, col_pool)
+         call remap_state_to_density(state%multilayer, state%eos, state%vcoord%rho_ref_pressure, z_out, &
+                                     layer_buf, output_buf, is_extensive)
       end select
    end subroutine remap_layer_to_density
+
+   subroutine remap_state_to_density(ms, eos, pref, z_out, layer_buf, output_buf, is_extensive)
+      !! Host shim of `remap_layer_to_density`: `ms` is a target dummy (`density_salinity`), which the
+      !! `diag_remap_proc` interface does not offer.
+      type(multilayer_state_t), intent(in), target :: ms
+      type(eos_t), intent(in) :: eos
+      real(wp), intent(in) :: pref
+      real(wp), intent(in) :: z_out(:)
+      real(wp), intent(in) :: layer_buf(:, :, :)
+      real(wp), intent(inout) :: output_buf(:, :, :)
+      logical, intent(in) :: is_extensive
+      integer :: nwork, nlev, nblk
+      real(wp), pointer, contiguous :: s_rho(:, :, :)
+
+      if (ms%idx_temperature <= 0 .or. ms%idx_salinity <= 0) then
+         call fill_zero_impl(output_buf)
+         return
+      end if
+      call diag_col_workspace_ensure(size(layer_buf, 1)*size(layer_buf, 2), &
+                                     max(size(layer_buf, 3), size(z_out)), nwork, nlev, nblk)
+      call density_salinity(ms, s_rho)
+      call remap_layer_to_density_impl(size(layer_buf, 1), size(layer_buf, 2), &
+                                       size(layer_buf, 3), size(z_out), &
+                                       size(ms%h_layer, 1), size(ms%h_layer, 2), size(ms%h_layer, 3), &
+                                       size(output_buf, 1), size(output_buf, 2), &
+                                       size(output_buf, 3), ms%h_layer, &
+                                       ms%tracers(ms%idx_temperature)%c, s_rho, &
+                                       eos, pref, z_out, &
+                                       layer_buf, output_buf, is_extensive, &
+                                       diag_remap_method, nwork, nlev, nblk, col_pool)
+   end subroutine remap_state_to_density
 
    pure subroutine remap_layer_to_density_impl(nx, ny, nz, n_bin, hx, hy, hz, ox, oy, oz, &
                                                h_layer, hT, hS, eos, rho_ref_p, &

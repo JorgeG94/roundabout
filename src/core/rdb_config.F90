@@ -856,6 +856,8 @@ module rdb_config
          !! Crystal mass fraction assumed present in any supercooled layer (nuclei); in (0, 1e-3].
       logical :: pressure_dependent = .true.
          !! Freezing point at the layer's pressure (about -7.5e-4 K per metre) instead of the surface value.
+      logical :: buoyancy = .true.
+         !! Suspended crystals lighten the water (`rdb_ocean_density_salinity`); false = passive crystals.
    end type ocean_ice_frazil_config_t
 
    type :: ocean_ice_ic_config_t

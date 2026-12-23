@@ -22,6 +22,7 @@ module rdb_ocean_state
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
    use rdb_wombatlite, only: ocean_wombatlite_register, ocean_wombatlite_seed
+   use rdb_ocean_density_salinity, only: density_salinity_bytes
    use rdb_ice_frazil_suspended, only: ice_frazil_suspended_t, ice_frazil_suspended_register
    use rdb_ocean_dyn, only: ocean_dyn_t
    use rdb_continuity, only: continuity_t
@@ -1048,7 +1049,7 @@ contains
                + this%meke%bytes() &
                + this%ice%bytes() &
                + this%icec%bytes() &
-               + this%ice_frazil%bytes() &
+               + this%ice_frazil%bytes() + density_salinity_bytes(this%multilayer) &
                + this%ice_cgrid%bytes() &
                + this%tides%bytes() &
                + this%p_surf%bytes() &
