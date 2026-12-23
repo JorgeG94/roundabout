@@ -567,19 +567,27 @@ contains
       real(wp), intent(in) :: a(:, :, :)
       integer, intent(in) :: k
       real(wp), allocatable :: b(:, :, :)
+      real(wp), allocatable :: t(:, :, :)
       integer :: l
 
+      ! Allocate, then assign through `b(:, :, :)`: nvfortran 26.9 gives a reversed section assigned
+      ! to an allocatable by reallocation an extent of 0.
       select case (k)
       case (1)
          b = a
       case (2)
-         b = a(size(a, 1):1:-1, :, :)
+         allocate (b(size(a, 1), size(a, 2), size(a, 3)))
+         b(:, :, :) = a(size(a, 1):1:-1, :, :)
       case default
-         allocate (b(size(a, 2), size(a, 1), size(a, 3)))
+         allocate (t(size(a, 2), size(a, 1), size(a, 3)), b(size(a, 2), size(a, 1), size(a, 3)))
          do l = 1, size(a, 3)
-            b(:, :, l) = transpose(a(:, :, l))
+            t(:, :, l) = transpose(a(:, :, l))
          end do
-         if (k == 4) b = b(size(b, 1):1:-1, :, :)
+         if (k == 4) then
+            b(:, :, :) = t(size(t, 1):1:-1, :, :)
+         else
+            b(:, :, :) = t
+         end if
       end select
    end function along
 
