@@ -1105,6 +1105,11 @@ Its header lists each one with the abort it removes, where that abort hit and th
 the fix: the bed-shortwave floor (day 104), closed z* faces (day 544), the salinity floor
 (day 685), rigid sea ice and grounded ice (year 4).
 
+**Ten-year climatology: `om3_1deg_75L_climatology.toml`.** The settings of `om3_1deg_75L.toml`
+with calendar-month means of the fields an evaluation needs, daily SSH, SST and ice
+concentration, and one checkpoint on 1 January 1963. Its header lists the output, says how to
+resume and what to match before comparing with ACCESS-OM3. Not run yet.
+
 ### 9.1 Two-year run with real forcing (2026-12-13)
 
 Run and reported by the `rdb-dynamo` session, 2026-12-13, on one GH200, at `beta`
