@@ -1787,12 +1787,12 @@ contains
             end if
             if (ps_other) then
                call logger%error("[ocean.psurf] obc_inverse_barometer=true is not supported with 'chapman' or "// &
-                                 "'nested' edges (their target already follows the loaded sea level)")
+                                 "'nested' edges (it is built for the per-cell radiation of 'open' and 'tidal')")
                has_error = .true.
             end if
          else if (cfg%ocean%psurf%ice_load .and. ice_scheme_is_cice(cfg) .and. ps_other) then
-            call logger%error("[ocean.psurf] ice_load=true is not supported with 'chapman' or 'nested' edges: "// &
-                              "their target would follow the weight of the ice")
+            call logger%error("[ocean.psurf] ice_load=true is not supported with 'chapman' or 'nested' edges "// &
+                              "(no inverse barometer is built for them; use 'open' or 'tidal')")
             has_error = .true.
          else if (cfg%ocean%psurf%ice_load .and. ice_scheme_is_cice(cfg) .and. ps_open) then
             call logger%error("[ocean.psurf] ice_load=true with an open edge needs obc_inverse_barometer=true: "// &
