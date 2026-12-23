@@ -2212,7 +2212,9 @@ contains
          ! the wet/dry hysteresis flips both ways on both sides of each seam.
          ! Same text as tests/test_ocean_wetdry_engine.F90 (which asserts the
          ! flips on one rank).  ssp_rk2 only; `ppm_limit_pos` is the
-         ! positivity limiter the wet/dry continuity needs.
+         ! positivity limiter the wet/dry continuity needs.  There is no bottom
+         ! drag, so a stronger wind drives the thin surface layer past the console's
+         ! CFL panic threshold within the 96 steps.
          nml = common// &
                "[grid]"//NL// &
                "nx = "//trim(snx)//NL// &
@@ -2222,8 +2224,8 @@ contains
                "dy = 4000.0"//NL// &
                "[physics]"//NL// &
                "coriolis_f = 1.0e-4"//NL// &
-               "wind_stress_x = 0.05"//NL// &
-               "wind_stress_y = 0.05"//NL// &
+               "wind_stress_x = 0.015"//NL// &
+               "wind_stress_y = 0.015"//NL// &
                "[vcoord]"//NL// &
                'vcoord_type = "sigma"'//NL// &
                "[ocean.topo]"//NL// &
