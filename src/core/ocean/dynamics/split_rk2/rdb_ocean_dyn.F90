@@ -779,7 +779,7 @@ contains
             !$acc enter data copyin(dyn%bt_eta_start, dyn%bt_ubt_start, dyn%bt_vbt_start)
          end if
       end if
-      if (any(table%stage(:)%extrapolate) .and. .not. allocated(dyn%ab_cor_u1)) then
+      if (any(table%stage%extrapolate) .and. .not. allocated(dyn%ab_cor_u1)) then
          allocate (dyn%ab_cor_u1(nx + 1, ny, nz), dyn%ab_cor_u2(nx + 1, ny, nz), source=0.0_wp)
          allocate (dyn%ab_cor_v1(nx, ny + 1, nz), dyn%ab_cor_v2(nx, ny + 1, nz), source=0.0_wp)
          allocate (dyn%ab_ref_u1(nx + 1, ny), dyn%ab_ref_u2(nx + 1, ny), source=0.0_wp)
@@ -3413,17 +3413,7 @@ contains
                               vd%bbl_thick_u, vd%bbl_thick_v, cor%f_corner, &
                               metrics%areaT, metrics%areaCu, metrics%areaCv)
       do stage = 1, table%n_stages
-         ! Wet/dry hysteresis: a stage whose result is discarded (`restore_start`, the `pred_corr`
-         ! predictor) and the stage after it both start from the step-n state, the mask included.
-         if (allocated(dyn%bt_work%wd_wet_n)) then
-            if (table%stage(stage)%restore_start) then
-               call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_dyn, dyn%bt_work%wd_wet_n)
-            else if (stage > 1) then
-               if (table%stage(stage - 1)%restore_start) then
-                  call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_n, dyn%bt_work%wd_wet_dyn)
-               end if
-            end if
-         end if
+         call wd_stage_mask_restart(grid, dyn, table, stage)
          if (psurf_on .and. pgf%p_top_in_bc) then
             ! The load reaches the slow PGF too (`ms%p_top` in the FV_MOM6
             ! top BC), so its depth mean is already in `F_bt`: hand the
@@ -3471,10 +3461,7 @@ contains
          ! stage-2 entry then re-derives the barotropic state from the
          ! restored layers (derive_bt_from_layers), so the corrector's
          ! btstep also starts from the step-entry state, as MOM6's does.
-         if (table%stage(stage)%restore_start) then
-            call restore_state(ms)
-         end if
-         if (table%stage(stage)%extrapolate) dyn%ab_n_old = min(dyn%ab_n_old + 1.0_wp, 2.0_wp)
+         call end_split_stage(table%stage(stage), dyn, ms)
       end do
 
       ! pred_corr takes no average: the corrector's single full-dt update IS
@@ -3642,11 +3629,7 @@ contains
          ! bit-identity default).
          call ocean_apply_ale_remap_step(grid, vcoord, ms, dyn%bt_work%bt_eta, dyn%bt_work%bt_H_ref, &
                                          method=vcoord%remap_method, eos=eos, dt=dyn%therm_dt(dt))
-         ! The stored tendencies of `ab3` belong to the layers just remapped.
-         if (allocated(dyn%ab_cor_u1)) then
-            call ocean_remap_face_tendencies(grid, vcoord, ms%nz_ml, vcoord%remap_method, dyn%ab_cor_u1, dyn%ab_cor_v1)
-            call ocean_remap_face_tendencies(grid, vcoord, ms%nz_ml, vcoord%remap_method, dyn%ab_cor_u2, dyn%ab_cor_v2)
-         end if
+         call remap_ab3_history(grid, vcoord, ms%nz_ml, dyn)
          call check_remap_preconditions_or_die(grid, vcoord, ms%nz_ml, &
                                                dyn%outer_step_count + 1)
          call profiler_stop("ocean_ale_remap")
@@ -5719,7 +5702,8 @@ contains
    subroutine restore_density_tracers(ms)
       !! Put the start-of-step temperature and salinity back.
       type(multilayer_state_t), intent(inout) :: ms
-      integer :: n, it, idx(2)
+      integer :: n, it
+      integer :: idx(2)
 
       if (.not. allocated(ms%tracers)) return
       idx = [ms%idx_temperature, ms%idx_salinity]
@@ -5750,6 +5734,54 @@ contains
          call refresh_tracer_ghosts(grid, ms, bc=bc)
       end if
    end subroutine fill_start_ghosts
+
+   subroutine wd_stage_mask_restart(grid, dyn, table, stage)
+      !! Wet/dry hysteresis across the outer stages: a stage whose result is
+      !! discarded (`restore_start`, the `pred_corr` predictor) and the stage
+      !! after it both start from the step-n wet mask.  The first saves the
+      !! running mask `wd_wet_dyn` into `wd_wet_n`, the second restores it.
+      !! A no-op without dynamic wetting and drying.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_dyn_t), intent(inout) :: dyn
+      type(split_step_table_t), intent(in) :: table
+      integer, intent(in) :: stage
+         !! 1-based index of the stage about to run.
+
+      if (.not. allocated(dyn%bt_work%wd_wet_n)) return
+      if (table%stage(stage)%restore_start) then
+         call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_dyn, dyn%bt_work%wd_wet_n)
+      else if (stage > 1) then
+         if (table%stage(stage - 1)%restore_start) then
+            call dyn_copy_2d_impl(grid%nx_total, grid%ny_total, dyn%bt_work%wd_wet_n, dyn%bt_work%wd_wet_dyn)
+         end if
+      end if
+   end subroutine wd_stage_mask_restart
+
+   subroutine end_split_stage(row, dyn, ms)
+      !! Close one outer stage: discard its result when the stage table says
+      !! so (`restore_start`), and count one more stored `ab3` time level
+      !! (at most two) after a stage that extrapolates.
+      type(split_stage_t), intent(in) :: row
+      type(ocean_dyn_t), intent(inout) :: dyn
+      type(multilayer_state_t), intent(inout) :: ms
+
+      if (row%restore_start) call restore_state(ms)
+      if (row%extrapolate) dyn%ab_n_old = min(dyn%ab_n_old + 1.0_wp, 2.0_wp)
+   end subroutine end_split_stage
+
+   subroutine remap_ab3_history(grid, vcoord, nz, dyn)
+      !! Move the stored `ab3` Coriolis and advection tendencies onto the
+      !! layers the ALE remap just produced.  A no-op unless `ab3` allocated them.
+      type(hgrid_t), intent(in) :: grid
+      type(ocean_vcoord_t), intent(inout) :: vcoord
+      integer, intent(in) :: nz
+         !! Number of layers.
+      type(ocean_dyn_t), intent(inout) :: dyn
+
+      if (.not. allocated(dyn%ab_cor_u1)) return
+      call ocean_remap_face_tendencies(grid, vcoord, nz, vcoord%remap_method, dyn%ab_cor_u1, dyn%ab_cor_v1)
+      call ocean_remap_face_tendencies(grid, vcoord, nz, vcoord%remap_method, dyn%ab_cor_u2, dyn%ab_cor_v2)
+   end subroutine remap_ab3_history
 
    subroutine refresh_tracer_ghosts(grid, ms, bc)
       !! Re-fill every tracer's ghost band from its owners: the halo

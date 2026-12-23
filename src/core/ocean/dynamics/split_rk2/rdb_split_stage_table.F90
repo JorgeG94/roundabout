@@ -157,9 +157,9 @@ contains
          table%n_stages = 2
          table%seed_time_means = .true.
          table%budget_weight = ocean_budget_stage_weight(.true.)
-         table%stage(:)%reads_time_means = .true.
-         table%stage(:)%needs_visc_rem = .true.
-         table%stage(:)%continuity_last = .true.
+         table%stage%reads_time_means = .true.
+         table%stage%needs_visc_rem = .true.
+         table%stage%continuity_last = .true.
          ! Predictor: provisional velocity at `pc_be*dt`, thickness only, and
          ! only the time means survive it.  The viscous tendency is the last
          ! corrector's (MOM6 `diffu(u[n-1])`).
@@ -177,13 +177,13 @@ contains
          table%n_stages = 2
          table%average_with_start = .true.
          table%budget_weight = ocean_budget_stage_weight(.false.)
-         table%stage(:)%budget_weight = table%budget_weight
+         table%stage%budget_weight = table%budget_weight
          table%stage(1)%refresh_vmix = .true.
       case (SPLIT_SCHEME_RK3)
          table%n_stages = 3
          table%n_inner_multiple = 6
          table%from_start = .true.
-         table%stage(:)%from_start = .true.
+         table%stage%from_start = .true.
          table%stage(1)%at_start = .true.
          table%stage(1)%dt_frac = 1.0_wp/3.0_wp
          table%stage(1)%n_inner_div = 3
@@ -194,7 +194,7 @@ contains
          table%stage(1:2)%budget_weight = 0.0_wp
          table%stage(1:2)%tracers = .false.
          table%stage(1:2)%relax_tracers = .false.
-         table%stage(:)%carry_density = .true.
+         table%stage%carry_density = .true.
          ! Viscosity is forward in time: once, from the start-of-step state.
          table%stage(2:3)%compute_hvisc = .false.
          table%stage(1)%refresh_vmix = .true.

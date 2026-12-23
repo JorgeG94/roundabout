@@ -3652,7 +3652,7 @@ contains
 
          if (present(drains)) then
             if (drains) call blend_drained_edges_x(nx, ny, nz, dt, iareaT, h_before, c, mass_flux_x, &
-                                                     Tr_face_left_x, Tr_face_right_x)
+                                                   Tr_face_left_x, Tr_face_right_x)
          end if
 
          do concurrent(k=1:nz, j=1:ny, i=1:nx + 1) local(mass_x, Tr_face)
@@ -3867,7 +3867,7 @@ contains
 
          if (present(drains)) then
             if (drains) call blend_drained_edges_y(nx, ny, nz, dt, iareaT, h_before, c, mass_flux_y, &
-                                                     Tr_face_left_y, Tr_face_right_y)
+                                                   Tr_face_left_y, Tr_face_right_y)
          end if
 
          do concurrent(k=1:nz, j=1:ny + 1, i=1:nx) local(mass_y, Tr_face)
