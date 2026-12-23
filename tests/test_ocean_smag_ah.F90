@@ -25,7 +25,7 @@ module test_ocean_smag_ah
    use rdb_ocean_horizontal_viscosity, only: ocean_horizontal_viscosity_t, &
                                              ocean_horizontal_viscosity_compute_tendencies
    use rdb_config, only: config_t, read_config_from_toml_string, validate_config
-   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_teardown
+   use rdb_ocean_engine, only: ocean_engine_t, engine_setup, engine_teardown, engine_enter_data, engine_exit_data
    use rdb_ocean_status, only: OCEAN_STATUS_OK
    use testdrive, only: error_type, check, new_unittest, unittest_type
    implicit none
@@ -385,6 +385,7 @@ contains
          call engine_setup(engine, cfg, ierr)
          call check(error, ierr == OCEAN_STATUS_OK, what//": engine_setup must succeed")
          if (allocated(error)) exit checks
+         call engine_enter_data(engine, cfg)
 
          call ocean_lateral_mix_compute(engine%grid, engine%state%metrics, &
                                         engine%state%lateral_mix, engine%state%multilayer)
@@ -395,6 +396,7 @@ contains
          call check(error, maxval(abs(engine%state%lateral_mix%nu4_face_y - want)) < 1.0e-9_wp, &
                     what//": nu4_face_y at rest must equal the floor")
       end block checks
+      if (engine%device_mapped) call engine_exit_data(engine)
       call engine_teardown(engine)
    end subroutine expect_floor
 
