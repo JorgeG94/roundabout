@@ -5,7 +5,7 @@ module test_config
    use rdb_config, only: config_t, read_config, read_config_from_toml_string, &
                          resolve_bt_halo, bt_halo_auto_exclusion, &
                          BT_HALO_AUTO_SENTINEL, BT_HALO_AUTO_WIDTH, BT_HALO_AUTO_MIN_NINNER, BT_HALO_AUTO_LADDER, &
-                         diag_density_levels_ok, MAX_OCEAN_DIAG_Z_LEVELS, &
+                         diag_density_levels_ok, diag_requests_z, MAX_OCEAN_DIAG_Z_LEVELS, &
                          ice_hlim_count, ice_hlim_spec_is_valid, MAX_ICE_HLIM_VALS, &
                          validate_config, atm_forcing_prereq_code, &
                          ATM_PREREQ_OK, ATM_PREREQ_START_DATE, ATM_PREREQ_COMPONENTS, &
@@ -75,6 +75,7 @@ contains
                   new_unittest("kshear_load_balance_combos_refused", test_kshear_load_balance_refused), &
                   new_unittest("tidal_edge_bt_halo_refused", test_tidal_edge_bt_halo_refused), &
                   new_unittest("periodic_y_needs_uniform_grid", test_periodic_y_needs_uniform_grid), &
+                  new_unittest("diag_requests_z", test_diag_requests_z), &
                   new_unittest("diag_density_requires_rho_levels", test_diag_density_requires_rho_levels), &
                   new_unittest("ice_hlim_count_leading_run", test_ice_hlim_count_leading_run), &
                   new_unittest("ice_hlim_spec_validity", test_ice_hlim_spec_validity), &
@@ -1690,6 +1691,18 @@ contains
       call check(error, abs(cfg%cfl - 0.45_wp) < 1.0e-15_wp, &
                  "cfl keeps its default on the empty document")
    end subroutine test_missing_file
+
+   subroutine test_diag_requests_z(error)
+      !! `:z` output without `z_levels` passed the configure check and then segfaulted: the predicate
+      !! `validate_config` refuses on must see `:z` in any position, and must not see `:zstar` or `:z*`.
+      type(error_type), allocatable, intent(out) :: error
+
+      call check(error, diag_requests_z("vmo:z") .and. diag_requests_z("SSH vmo:Z:mean:as=vmo_z") .and. &
+                 diag_requests_z("vmo:mean:z,umo"), "':z' must be seen in any position")
+      if (allocated(error)) return
+      call check(error,.not. (diag_requests_z("") .or. diag_requests_z("temperature:zstar u:z*:mean zoo:mean")), &
+                 "':zstar', ':z*' and names must not count as ':z'")
+   end subroutine test_diag_requests_z
 
    subroutine test_diag_density_requires_rho_levels(error)
       !! PR-9 §9.5 / §5B guard.  Density bins have no auto-fill (unlike
