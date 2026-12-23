@@ -68,6 +68,16 @@ contains
                              "g*(rho_i*vice + rho_s*vsno) (CICE-port ice only; "// &
                              "REQUIRED by freshwater='mass' with sea ice, refused "// &
                              "without it; requires enable=true)"))
+      pl => cfg%ocean%psurf%obc_inverse_barometer
+      call g%add(nml_logical("obc_inverse_barometer", pl, &
+                             "Open edges: the exterior sea level of an 'open' or 'tidal' edge "// &
+                             "stands at the inverse barometer of the load at the edge "// &
+                             "(required by ice_load with an open edge and moving ice; requires "// &
+                             "enable=true and a load; refused with tides, wetdry, 'chapman' and 'nested' edges)"))
+      pr => cfg%ocean%psurf%obc_p_ref
+      call g%add(nml_real("obc_p_ref", pr, &
+                          "Sea-level pressure at which an open edge under obc_inverse_barometer with atm_load "// &
+                          "stands at its prescribed level (the mean over the ocean)", units="Pa"))
       pl => cfg%ocean%psurf%atm_load
       call g%add(nml_logical("atm_load", pl, &
                              "Add the bulk forcing's sea-level pressure (p_surf_atm = psl) "// &

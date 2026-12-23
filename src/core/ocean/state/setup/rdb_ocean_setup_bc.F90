@@ -318,6 +318,9 @@ contains
          case default   ! "legacy" or anything else
             bc%use_full_flather = .false.
          end select
+         bc%inverse_barometer = cfg%ocean%psurf%enable .and. cfg%ocean%psurf%obc_inverse_barometer
+         ! what `p_surf` holds besides the anomaly the edge must see: the atmosphere's mean, or the uniform seed
+         bc%ib_p_ref = merge(cfg%ocean%psurf%obc_p_ref, cfg%ocean%psurf%p_surf_const, cfg%ocean%psurf%atm_load)
          bc%ext_u_west = bc_cfg%west_ext_u
          bc%ext_u_east = bc_cfg%east_ext_u
          bc%ext_v_south = bc_cfg%south_ext_v

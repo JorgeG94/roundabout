@@ -9,6 +9,8 @@
 !!   * `ledger_outflow`       ice blown out: the ledger closes with the ice that left booked as its own term.
 !!   * `ledger_inflow`        prescribed ice blown into ice-free water: the four edges mirror each other.
 !!   * `landfast_edge`        cells held by icebergs at the edge close it for the ice.
+!!   * `load_at_rest`         heavy ice on a resting ocean between open edges: the inverse barometer at the edges
+!!                            keeps it at rest, without it water pours in.
 !!   * `restart`              a checkpoint resumes bit for bit.
 module test_ice_obc
    use, intrinsic :: iso_fortran_env, only: int64
@@ -52,6 +54,11 @@ module test_ice_obc
       character(len=8) :: advection = "remap"
       real(wp) :: conc = 0.6_wp, taux = 0.1_wp, tauy = 0.0_wp, f0 = 0.0_wp
       logical :: ledger = .false.
+      logical :: load = .false.
+         !! Real fresh-water mass with the weight of the ice, `obc_inverse_barometer` on.
+      real(wp) :: p_const = 0.0_wp
+         !! `[ocean.psurf] p_surf_const`.
+      character(len=6) :: flather = "legacy"
    end type case_t
 
 contains
@@ -66,6 +73,7 @@ contains
                   new_unittest("ledger_outflow", test_outflow), &
                   new_unittest("ledger_inflow", test_inflow), &
                   new_unittest("landfast_edge", test_landfast), &
+                  new_unittest("load_at_rest", test_load), &
                   new_unittest("restart", test_restart) &
                   ]
    end subroutine collect_ice_obc_tests
@@ -117,6 +125,7 @@ contains
             "[ocean.topo]"//NL//'topo_config = "flat"'//NL//"max_depth = 100.0"//NL// &
             "[ocean.thermo]"//NL//"enable_thermodynamics = true"//NL// &
             "[ocean.forcing]"//NL//"enable_components = true"//NL// &
+            'freshwater = "'//merge("mass", "none", c%load)//'"'//NL// &
             "[ocean.vmix]"//NL//"dt_therm_ratio = 2"//NL// &
             "[ocean.ice]"//NL//"enable = true"//NL//'scheme = "cice"'//NL//"ncat = 5"//NL//"nilyr = 4"//NL// &
             "hfreeze = 10.0"//NL//"dynamics = true"//NL//"transport = true"//NL
@@ -129,8 +138,11 @@ contains
             "uni_uas = "//num(wind(c%taux))//NL//"uni_vas = "//num(wind(c%tauy))//NL// &
             "[ocean.bc]"//NL//'west = "'//trim(c%west)//'"'//NL//'east = "'//trim(c%east)//'"'//NL// &
             'south = "'//trim(c%south)//'"'//NL//'north = "'//trim(c%north)//'"'//NL// &
+            'flather_form = "'//trim(c%flather)//'"'//NL// &
             "[output]"//NL//"output_to_file = false"//NL
       if (allocated(c%obc)) nml = nml//"[ocean.ice_obc]"//NL//c%obc
+      if (c%load) nml = nml//"[ocean.psurf]"//NL//"enable = true"//NL//"ice_load = true"//NL// &
+                        "obc_inverse_barometer = true"//NL//"p_surf_const = "//num(c%p_const)//NL
       if (allocated(c%more)) nml = nml//c%more
    end function nml_of
 
@@ -667,6 +679,55 @@ contains
       if (e /= nf90_noerr) error stop "test_ice_obc: cannot write the input file"
       e = nf90_close(nc)
    end subroutine write_bergs
+
+   subroutine test_load(error)
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: e(6)
+      type(config_t) :: cfg
+      type(case_t) :: c
+      real(wp) :: umax(6), t
+      integer :: k, ng
+      logical :: ok
+
+      do k = 1, 6
+         ! 1 to 4: the two radiation forms on each pair of edges; 5, 6: 1 and 2 with the edges at the unloaded level
+         c = case_t()
+         c%load = .true.
+         c%conc = 0.95_wp
+         c%taux = 0.0_wp
+         if (mod(k, 2) == 1) then
+            c%west = "open"
+            c%east = "tidal"
+            c%obc = 'west = "zero_gradient"'//NL//'east = "zero_gradient"'//NL
+         else
+            c%south = "open"
+            c%north = "tidal"
+            c%obc = 'south = "zero_gradient"'//NL//'north = "zero_gradient"'//NL
+         end if
+         if (k == 3 .or. k == 4) c%flather = "full"
+         ! a uniform pressure under the ice moves nothing: the edges see the load above it
+         c%p_const = merge(101325.0_wp, 0.0_wp, k == 3 .or. k == 4)
+         call make_engine(e(k), cfg, nml_of(c), ok)
+         call check(error, ok, "setup")
+         if (allocated(error)) return
+         if (k > 4) e(k)%state%bc%inverse_barometer = .false.
+         t = 0.0_wp
+         call advance(e(k), cfg, t, 6, ok)
+         call check(error, ok, "steps")
+         if (allocated(error)) return
+         associate (ms => e(k)%state%multilayer)
+            !$acc update self(ms%u_face_x_layer, ms%v_face_y_layer)
+            ng = e(k)%grid%nghost
+            umax(k) = max(maxval(abs(ms%u_face_x_layer(ng + 1:ng + c%nx + 1, ng + 1:ng + c%ny, :))), &
+                          maxval(abs(ms%v_face_y_layer(ng + 1:ng + c%nx, ng + 1:ng + c%ny + 1, :))))
+         end associate
+         call finish_engine(e(k))
+      end do
+      write (*, "(a,6es12.4)") "  largest current, with and without the inverse barometer:", umax
+      call check(error, all(umax(1:4) < 1.0e-3_wp), "the loaded ocean stays at rest")
+      if (allocated(error)) return
+      call check(error, all(umax(5:6) > 50.0_wp*umax(1:2)), "without it the edges pour water in under the ice")
+   end subroutine test_load
 
    ! ------------------------------------------------------------------
    ! restart

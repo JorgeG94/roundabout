@@ -1748,6 +1748,58 @@ contains
             has_error = .true.
          end if
       end if
+      ! Open edges under a load: the exterior sea level follows the load at the edge.
+      block
+         character(len=16) :: ps_edge(4)
+         logical :: ps_open, ps_other
+         ps_edge = [character(len=16) :: adjustl(cfg%ocean%bc%west), adjustl(cfg%ocean%bc%east), &
+                    adjustl(cfg%ocean%bc%south), adjustl(cfg%ocean%bc%north)]
+         ps_open = any(ps_edge == "open") .or. any(ps_edge == "tidal")
+         ps_other = any(ps_edge == "chapman") .or. any(ps_edge == "nested")
+         if (cfg%ocean%psurf%obc_inverse_barometer) then
+            if (.not. cfg%ocean%psurf%enable) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true requires enable=true")
+               has_error = .true.
+            end if
+            if (.not. (cfg%ocean%psurf%ice_load .or. cfg%ocean%psurf%atm_load)) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true requires ice_load or atm_load "// &
+                                 "(a uniform pressure moves no water: it would be silently inert)")
+               has_error = .true.
+            end if
+            if (.not. (cfg%ocean%psurf%obc_p_ref >= 0.0_wp)) then
+               call logger%error("[ocean.psurf] obc_p_ref must be >= 0")
+               has_error = .true.
+            end if
+            if (.not. ps_open) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true requires an 'open' or 'tidal' edge "// &
+                                 "(it would be silently inert)")
+               has_error = .true.
+            end if
+            if (cfg%ocean%tides%enable) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true is not supported with [ocean.tides] "// &
+                                 "enable (the equilibrium tide shares the seam the edge reads)")
+               has_error = .true.
+            end if
+            if (cfg%ocean%wetdry%enable) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true is not supported with [ocean.wetdry] "// &
+                                 "enable (unproven in the wet/dry fast loop)")
+               has_error = .true.
+            end if
+            if (ps_other) then
+               call logger%error("[ocean.psurf] obc_inverse_barometer=true is not supported with 'chapman' or "// &
+                                 "'nested' edges (their target already follows the loaded sea level)")
+               has_error = .true.
+            end if
+         else if (cfg%ocean%psurf%ice_load .and. ice_scheme_is_cice(cfg) .and. ps_other) then
+            call logger%error("[ocean.psurf] ice_load=true is not supported with 'chapman' or 'nested' edges: "// &
+                              "their target would follow the weight of the ice")
+            has_error = .true.
+         else if (cfg%ocean%psurf%ice_load .and. ice_scheme_is_cice(cfg) .and. ps_open) then
+            call logger%error("[ocean.psurf] ice_load=true with an open edge needs obc_inverse_barometer=true: "// &
+                              "the edge would pour water in under the weight of the ice")
+            has_error = .true.
+         end if
+      end block
       ! Grounded ice: a per-cell cap on the load that reaches `p_surf`.
       if (.not. (cfg%ocean%psurf%ice_load_min_column >= 0.0_wp)) then
          call logger%error("[ocean.psurf] ice_load_min_column must be >= 0")

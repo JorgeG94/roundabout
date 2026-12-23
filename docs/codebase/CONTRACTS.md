@@ -182,7 +182,9 @@ module header of `src/parameterizations/vertical/rdb_ocean_surface_fw_mass.F90`:
   came from -- in-stage: hand-off of ice step `kN-1`, delivered `kN`; deferred: hand-off of ice step `kN-2`, delivered
   `kN-1`). `sf%p_surf` is the ONE assembled total, a full overwrite over the whole array (ghosts included) by
   `ocean_surface_flux_assemble_p_surf`: `(p_surf_seed | p_surf_atm [atm_load]) + p_ice_load [ice_load]`, at the top of
-  `engine_step` and again after every load refresh; every part is seam-valid first (`p_surf_atm`, written by the bulk
+  `engine_step` and again after every load refresh. Under `[ocean.psurf] obc_inverse_barometer` the assembly at the top of
+  `engine_step` (not the later ones) is followed by `p_surf_open_edges`: land at the reference pressure, the ghosts beyond
+  open edges as copies of the edge cell. Every part is seam-valid first (`p_surf_atm`, written by the bulk
   forcing on owned cells only, is exchanged under `atm_load`). `ice_load` alone never adds the atmosphere. Restart state
   `sf_p_ice_load`/`sf_p_ice_valid`. `ice_dyn_c_step` adds `p_surf/(rho0 g)` to the ssh its tilt reads (after the time-mean shift `bt_tilt_shift`, `[ocean.ice_dyn] tilt_ssh`).
   `ice_load_balance_ic` (cold start only, `engine_ice_load_start`) thins every layer of a column by the displaced water

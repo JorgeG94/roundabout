@@ -272,7 +272,7 @@ program test_ocean_decomp_bitid_mpi
    type(comm_t) :: comm
    character(len=16), parameter :: SCHEMES(2) = [character(len=16) :: "pred_corr", "ssp_rk2"]
    character(len=*), parameter :: BULK_CDYN = "bulk_flux_ice_cdyn"
-   character(len=24), parameter :: CASES(273) = [character(len=24) :: &
+   character(len=24), parameter :: CASES(274) = [character(len=24) :: &
                                                  "island_basin", "weno7_pv", "periodic_channel_zstar", &
                                                  "visc_rem_zstar", "periodic_sponge", "open_obc", "obc_clamped_xy", &
                                                  "obc_flather_ns", "spherical", "obc_radiation_sponge", &
@@ -344,7 +344,7 @@ program test_ocean_decomp_bitid_mpi
                                                  "cice_ice_fold_fast", "cice_ice_fold_fastmap", &
                                                  "cice_ice_fold_fastforce", &
                                                  "cice_ice_obc", "cice_ice_obc_led", "cice_ice_obc_fast", &
-                                                 "cice_ice_fold_obc_led", &
+                                                 "cice_ice_fw_mass_obc", "cice_ice_fold_obc_led", &
                                                  "sea_ice+w2", "sea_ice+w4", &
                                                  "sea_ice_transport+w2", "sea_ice_transport+w4", &
                                                  "sea_ice_transport+w8", "sea_ice_fold+w2", "sea_ice_fold+w4", &
@@ -3525,7 +3525,7 @@ contains
                 "max_depth = 1000.0"//NL// &
                 "slope_scale = 0.15"//NL
       end if
-      if (index(lbl, "cice_ice_obc") == 1) then
+      if (index(lbl, "cice_ice_obc") == 1 .or. lbl == "cice_ice_fw_mass_obc") then
          ! moving ice across open edges on all four sides, prescribed on two of them: the rank that owns an edge fills
          ! the ghosts beyond it, corners and the rows past a seam included
          bc = "[ocean.bc]"//NL// &
@@ -3733,6 +3733,7 @@ contains
                            "arctic_edge = 59.0"//NL)
       end if
       if (lbl == "cice_ice_fw_mass" .or. lbl == "cice_ice_fw_mass_fold" .or. lbl == "cice_ice_fwm_rigid" .or. &
+          lbl == "cice_ice_fw_mass_obc" .or. &
           lbl == "cice_ice_fwm_rigid_fold") then
          ! Real fresh-water mass with the sea ice's weight on the surface pressure (`freshwater = 'mass'`,
          ! `[ocean.psurf] ice_load`): the ice's water leaves and enters the layers as volume (`seaice_melt` ->
@@ -3746,6 +3747,10 @@ contains
                            "[ocean.psurf]"//NL// &
                            "enable = true"//NL// &
                            "ice_load = true"//NL)
+      end if
+      if (lbl == "cice_ice_fw_mass_obc") then
+         ! the open edges read the ice's weight: the barotropic radiation acts on `eta - eta_ib`
+         call replace_once(nml, "ice_load = true"//NL, "ice_load = true"//NL//"obc_inverse_barometer = true"//NL)
       end if
       if (lbl == "cice_ice_fwm_rigid" .or. lbl == "cice_ice_fwm_rigid_fold") then
          ! Rigid sea ice (`rigid_ice`: the dynamic surface pressure of the barotropic substeps reads eta and its

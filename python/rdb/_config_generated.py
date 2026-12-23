@@ -2326,6 +2326,22 @@ class OceanPsurf(Group):
         default=False,
     )
 
+    obc_inverse_barometer = Bool(
+        'obc_inverse_barometer',
+        doc="Open edges: the exterior sea level of an 'open' or 'tidal' edge stands at the inverse barometer of the load at the edge (required by ice_load with an open edge and moving ice; requires enable=true and a load; refused with tides, wetdry, 'chapman' and 'nested' edges)",
+        units='',
+        required=False,
+        default=False,
+    )
+
+    obc_p_ref = Real(
+        'obc_p_ref',
+        doc='Sea-level pressure at which an open edge under obc_inverse_barometer with atm_load stands at its prescribed level (the mean over the ocean)',
+        units='Pa',
+        required=False,
+        default=101325.0,
+    )
+
     atm_load = Bool(
         'atm_load',
         doc="Add the bulk forcing's sea-level pressure (p_surf_atm = psl) to p_surf: the atmosphere's inverse barometer, seam ghosts exchanged every step (requires enable=true and [ocean.bulk_flux] enable). Off: p_surf stays the p_surf_const seed",
@@ -9417,4 +9433,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 72
-N_KNOBS = 1032
+N_KNOBS = 1034

@@ -250,6 +250,13 @@ module rdb_ocean_boundary_types
       logical  :: use_full_flather = .false.
          !! .false. = legacy (default, bit-identical); .true. = full Flather
          !! (Flather 1976 half-characteristic form with exterior velocity).
+      logical  :: inverse_barometer = .false.
+         !! `[ocean.psurf] obc_inverse_barometer`: the exterior sea level of the open edges stands at the inverse
+         !! barometer of the load at the edge, so the barotropic radiation acts on `eta - (eta_ib - ib_ref)`.
+      real(wp) :: ib_p_ref = 0.0_wp
+         !! The surface pressure [Pa] under which the exterior sea level is the target of the edge.
+      real(wp) :: ib_ref = 0.0_wp
+         !! Its `-p/(rho0 g_bt)` [m]; written by `p_surf_open_edges`.
       real(wp) :: ext_u_west = 0.0_wp  !! Exterior barotropic u, west  (m/s).
       real(wp) :: ext_u_east = 0.0_wp  !! Exterior barotropic u, east  (m/s).
       real(wp) :: ext_v_south = 0.0_wp  !! Exterior barotropic v, south (m/s).

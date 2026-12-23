@@ -790,6 +790,8 @@ contains
       integer :: gi0, gj0, gnx, gny, jg, jl
          !! Chapman: global offset + extent of the decomposed domain.
       ! Full-Flather (§4, v2): pre-cached scalars for the interior DC.
+      logical  :: ib_on
+         !! The open edges radiate `eta - eta_forcing` (`bc%inverse_barometer`).
       logical  :: use_ff       !! .true. = full-Flather form, .false. = legacy.
       real(wp) :: ext_u_w, ext_u_e, ext_v_s, ext_v_n  !! Exterior velocities.
       logical  :: use_nodal_bc
@@ -934,6 +936,7 @@ contains
       eta_target_n = 0.0_wp
       ! Full-Flather: default to legacy (bit-identical when bc absent).
       use_ff = .false.
+      ib_on = .false.
       ext_u_w = 0.0_wp
       ext_u_e = 0.0_wp
       ext_v_s = 0.0_wp
@@ -974,6 +977,7 @@ contains
          clamped_v_n = bc%north%clamped_v
          ! Full-Flather exterior velocities (§4, v2).
          use_ff = bc%use_full_flather
+         ib_on = tide_on .and. bc%inverse_barometer
          ext_u_w = bc%ext_u_west
          ext_u_e = bc%ext_u_east
          ext_v_s = bc%ext_v_south
@@ -1616,6 +1620,14 @@ contains
          ! catch it. Gated on a real decomposition; single-rank keeps the async(1) queue un-drained
          ! (bit-identical).
          !$acc end kernels
+         if (ib_on) then
+            if (has_w .and. (bc_w == OBC_OPEN .or. bc_w == OBC_TIDAL)) &
+               call bsn_obc_ib_u_impl(nx, ny, i_w_face, i_w_int, i_w_int + 1, -1.0_wp, G, dt_inner, use_ff, &
+                                      idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
+            if (has_e .and. (bc_e == OBC_OPEN .or. bc_e == OBC_TIDAL)) &
+               call bsn_obc_ib_u_impl(nx, ny, i_e_face, i_e_int, i_e_int - 1, 1.0_wp, G, dt_inner, use_ff, &
+                                      idx_cu, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_ubt)
+         end if
          ! Mid-substep u seam exchange (D4 mirror of the periodic u ghost-wrap
          ! above).  Absorbed at bt_halo>0: the 2-cell/substep stencil budget
          ! already covers Pass 2c's u_at_v consumption inside the wide band.
@@ -1844,6 +1856,14 @@ contains
          end if
 
          !$acc end kernels
+         if (ib_on) then
+            if (has_s .and. (bc_s == OBC_OPEN .or. bc_s == OBC_TIDAL)) &
+               call bsn_obc_ib_v_impl(nx, ny, j_s_face, j_s_int, j_s_int + 1, -1.0_wp, G, dt_inner, use_ff, &
+                                      idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+            if (has_n .and. (bc_n == OBC_OPEN .or. bc_n == OBC_TIDAL)) &
+               call bsn_obc_ib_v_impl(nx, ny, j_n_face, j_n_int, j_n_int - 1, 1.0_wp, G, dt_inner, use_ff, &
+                                      idy_cv, bt_H_ref, bt_eta, eta_forcing, bc%ib_ref, bt_vbt)
+         end if
          ! `bt_late` (px > 1): the vbt fold + fold-line projection (B3) as
          ! an owner-routed exchange, BEFORE the accumulators, so they sum
          ! the projected fold-line v exactly as the serial run does.  The
@@ -2451,6 +2471,60 @@ contains
       end do
       !$acc end kernels
    end subroutine bsn_pass1_bct_impl
+
+   subroutine bsn_obc_ib_u_impl(nx, ny, i_face, i_int, i_in2, sgn, G, dt_inner, use_ff, idx_cu, bt_H_ref, &
+                                     bt_eta, eta_ib, ib_ref, bt_ubt)
+      !! `[ocean.psurf] obc_inverse_barometer` on a west or east edge: the radiation of Pass 2b is linear in the
+      !! sea level at the edge, so that of `eta - (eta_ib - ib_ref)` is that of `eta` less the same form of `eta_ib - ib_ref`.
+      integer, intent(in) :: nx, ny, i_face, i_int, i_in2
+         !! The edge face, its cell inside, and the next cell inside.
+      real(wp), intent(in) :: sgn
+         !! Outward normal: -1 west, +1 east.
+      real(wp), intent(in) :: G, dt_inner, ib_ref
+      logical, intent(in) :: use_ff
+      real(wp), intent(in) :: idx_cu(nx + 1, ny), bt_H_ref(nx, ny), bt_eta(nx, ny), eta_ib(nx, ny)
+      real(wp), intent(inout) :: bt_ubt(nx + 1, ny)
+      integer :: j
+      real(wp) :: D_int, cfl, ib_in
+
+      !$acc kernels async(1) present(bt_ubt, bt_eta, eta_ib, bt_H_ref, idx_cu)
+      do concurrent(j=1:ny) local(D_int, cfl, ib_in)
+         D_int = max(bt_H_ref(i_int, j) + bt_eta(i_int, j), 1.0e-6_wp)
+         if (use_ff) then
+            cfl = min(dt_inner*sqrt(G*D_int)*idx_cu(i_face, j), 1.0_wp)
+            ib_in = 0.5_wp*((eta_ib(i_int, j) - ib_ref) + (0.5_wp - cfl)*(eta_ib(i_int, j) - eta_ib(i_in2, j)))
+         else
+            ib_in = eta_ib(i_int, j) - ib_ref
+         end if
+         bt_ubt(i_face, j) = bt_ubt(i_face, j) - sgn*sqrt(G/D_int)*ib_in
+      end do
+      !$acc end kernels
+   end subroutine bsn_obc_ib_u_impl
+
+   subroutine bsn_obc_ib_v_impl(nx, ny, j_face, j_int, j_in2, sgn, G, dt_inner, use_ff, idy_cv, bt_H_ref, &
+                                     bt_eta, eta_ib, ib_ref, bt_vbt)
+      !! `bsn_obc_ib_u_impl` on a south (`sgn = -1`) or north (`+1`) edge.
+      integer, intent(in) :: nx, ny, j_face, j_int, j_in2
+      real(wp), intent(in) :: sgn, G, dt_inner, ib_ref
+      logical, intent(in) :: use_ff
+      real(wp), intent(in) :: idy_cv(nx, ny + 1), bt_H_ref(nx, ny), bt_eta(nx, ny), eta_ib(nx, ny)
+      real(wp), intent(inout) :: bt_vbt(nx, ny + 1)
+      integer :: i
+      real(wp) :: D_int, cfl, ib_in
+
+      !$acc kernels async(1) present(bt_vbt, bt_eta, eta_ib, bt_H_ref, idy_cv)
+      do concurrent(i=1:nx) local(D_int, cfl, ib_in)
+         D_int = max(bt_H_ref(i, j_int) + bt_eta(i, j_int), 1.0e-6_wp)
+         if (use_ff) then
+            cfl = min(dt_inner*sqrt(G*D_int)*idy_cv(i, j_face), 1.0_wp)
+            ib_in = 0.5_wp*((eta_ib(i, j_int) - ib_ref) + (0.5_wp - cfl)*(eta_ib(i, j_int) - eta_ib(i, j_in2)))
+         else
+            ib_in = eta_ib(i, j_int) - ib_ref
+         end if
+         bt_vbt(i, j_face) = bt_vbt(i, j_face) - sgn*sqrt(G/D_int)*ib_in
+      end do
+      !$acc end kernels
+   end subroutine bsn_obc_ib_v_impl
 
    subroutine bsn_pass2b_impl(nx, ny, jlo_c, jhi_c, i_w_face, i_e_face, bebt, w_nl, G, dt_inner, tide_on, &
                               wd_on, wd_dry_k, uzw, uze, ucw, uce, clamped_u_w, clamped_u_e, bt_ubt, &
