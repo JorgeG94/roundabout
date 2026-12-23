@@ -739,7 +739,8 @@ contains
          engine%state%ice%vsno = 0.0_wp
          engine%state%ice%vice = v0*(1.0_wp + merge(-OFFSET, OFFSET, arm == 1))
          !$acc update device(engine%state%ice%aice, engine%state%ice%vice, engine%state%ice%vsno)
-         call ice_dyn_c_face_fraction(engine%grid, engine%state%ice_cgrid, engine%state%ice)
+         call ice_dyn_c_face_fraction(engine%grid, engine%state%bc, engine%state%ice_cgrid, &
+                                      engine%state%ice)
          !$acc update self(engine%state%ice%dync%w%aiE, engine%state%ice%dync%w%aiN)
          ! open faces only: E(i, j) is x-face i+1, N(i, j) is y-face j+1
          lo = min(minval(engine%state%ice%dync%w%aiE(is:ie - 1, js:je)), &

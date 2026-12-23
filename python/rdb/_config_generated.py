@@ -4822,6 +4822,177 @@ class OceanIceFrazil(Group):
     )
 
 
+class OceanIceObc(Group):
+    """`[ocean.ice_obc]` -- Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' only)."""
+
+    _group = 'ocean_ice_obc'
+    _table = 'ocean.ice_obc'
+
+    west = Enum(
+        'west',
+        doc='Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+    )
+
+    west_conc = Real(
+        'west_conc',
+        doc="west='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    west_h_ice = Real(
+        'west_h_ice',
+        doc="west='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    west_h_snow = Real(
+        'west_h_snow',
+        doc="west='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    west_t_ice = Real(
+        'west_t_ice',
+        doc="west='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    east = Enum(
+        'east',
+        doc='Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+    )
+
+    east_conc = Real(
+        'east_conc',
+        doc="east='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    east_h_ice = Real(
+        'east_h_ice',
+        doc="east='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    east_h_snow = Real(
+        'east_h_snow',
+        doc="east='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    east_t_ice = Real(
+        'east_t_ice',
+        doc="east='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    south = Enum(
+        'south',
+        doc='Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+    )
+
+    south_conc = Real(
+        'south_conc',
+        doc="south='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    south_h_ice = Real(
+        'south_h_ice',
+        doc="south='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    south_h_snow = Real(
+        'south_h_snow',
+        doc="south='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    south_t_ice = Real(
+        'south_t_ice',
+        doc="south='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+    north = Enum(
+        'north',
+        doc='Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it',
+        units='',
+        required=False,
+        default='unset',
+        allowed=('unset', 'closed', 'zero_gradient', 'prescribed'),
+    )
+
+    north_conc = Real(
+        'north_conc',
+        doc="north='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y)",
+        units='',
+        required=False,
+        default=0.0,
+    )
+
+    north_h_ice = Real(
+        'north_h_ice',
+        doc="north='prescribed': its thickness; must be > 0",
+        units='m',
+        required=False,
+        default=1.0,
+    )
+
+    north_h_snow = Real(
+        'north_h_snow',
+        doc="north='prescribed': the snow on it; must be >= 0",
+        units='m',
+        required=False,
+        default=0.0,
+    )
+
+    north_t_ice = Real(
+        'north_t_ice',
+        doc="north='prescribed': its surface temperature (linear to the freezing point below)",
+        units='degC',
+        required=False,
+        default=-10.0,
+    )
+
+
 class OceanIceIc(Group):
     """`[ocean.ice_ic]` -- Sea-ice analytic initial-condition path (PR 24)."""
 
@@ -9213,6 +9384,7 @@ GENERATED_GROUPS = {
     'ocean_ice_dyn': OceanIceDyn,
     'ocean_ice_fast': OceanIceFast,
     'ocean_ice_frazil': OceanIceFrazil,
+    'ocean_ice_obc': OceanIceObc,
     'ocean_ice_ic': OceanIceIc,
     'ocean_restore': OceanRestore,
     'ocean_geothermal': OceanGeothermal,
@@ -9244,5 +9416,5 @@ GENERATED_GROUPS = {
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 71
-N_KNOBS = 1012
+N_GROUPS = 72
+N_KNOBS = 1032

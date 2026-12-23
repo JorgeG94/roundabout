@@ -22,7 +22,7 @@ module rdb_ice_dyn_c_state
    !! state (optional): a file without them resumes with `lambda = 0`. Allocated ONLY when latched, so
    !! allocation status separates "absent" from "zero".
    !!
-   !! Open ocean boundaries are land for the ice (wall or periodic edges only). Ice strength is Hibler
+   !! An open ocean boundary is land for the ice unless `[ocean.ice_obc]` opens it. Ice strength is Hibler
    !! (1979) on the aggregates (`kstrength = 0`), since this state has no category arrays for Rothrock.
    use, intrinsic :: iso_fortran_env, only: int32, int64
    use rdb_constants, only: wp

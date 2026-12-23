@@ -41,6 +41,7 @@ module rdb_config
              ocean_ice_thermo_config_t, ocean_ice_sw_config_t, &
              ocean_ice_ridge_config_t, ocean_ice_atm_config_t, ocean_ice_dyn_config_t, &
              ocean_ice_fast_config_t, &
+             ocean_ice_obc_config_t, ocean_ice_obc_edge_config_t, &
              ocean_restore_config_t, &
              ocean_geothermal_config_t, &
              ocean_sponge_config_t, &
@@ -859,6 +860,29 @@ module rdb_config
       logical :: buoyancy = .true.
          !! Suspended crystals lighten the water (`rdb_ocean_density_salinity`); false = passive crystals.
    end type ocean_ice_frazil_config_t
+
+   type :: ocean_ice_obc_edge_config_t
+      !! What the sea ice does at one open edge of the ocean (`[ocean.ice_obc] <edge>*`).
+      character(len=16) :: mode = "unset"
+         !! `"unset"`: moving ice is refused while the ocean edge is open. `"closed"`: the edge is
+         !! land for the ice. `"zero_gradient"`: the ice beyond the edge is a copy of the edge cell.
+         !! `"prescribed"`: it is the constant column below.
+      real(wp) :: conc = 0.0_wp
+         !! `"prescribed"`: concentration beyond the edge; in [0, 1]. It enters ice-free water with the free
+         !! drift under the OCEAN's wind stress (bulk forcing, else `[physics] wind_stress_x/y`).
+      real(wp) :: h_ice = 1.0_wp
+         !! Its thickness [m]; > 0.
+      real(wp) :: h_snow = 0.0_wp
+         !! The snow on it [m]; >= 0.
+      real(wp) :: t_ice = -10.0_wp
+         !! Its surface temperature [degC]; linear to the freezing point below, as `[ocean.ice_ic]`.
+   end type ocean_ice_obc_edge_config_t
+
+   type :: ocean_ice_obc_config_t
+      !! `[ocean.ice_obc]`: moving sea ice at the open edges of the ocean (`rdb_ice_obc`).
+      !! `scheme="cice"` only.
+      type(ocean_ice_obc_edge_config_t) :: west, east, south, north
+   end type ocean_ice_obc_config_t
 
    type :: ocean_ice_ic_config_t
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path (PR
@@ -3895,6 +3919,8 @@ module rdb_config
          !! Landfast ice (`[ocean.ice_fast]`).  Default off => byte-identical.
       type(ocean_ice_frazil_config_t) :: ice_frazil
          !! Suspended frazil ice (`[ocean.ice_frazil]`).  Default off => byte-identical.
+      type(ocean_ice_obc_config_t)    :: ice_obc
+         !! Sea ice at open edges (`[ocean.ice_obc]`).  Default unset => byte-identical.
       type(ocean_ice_ic_config_t)     :: ice_ic
          !! Sea-ice initial-condition config (`[ocean.ice_ic]`, PR 24).
          !! Default `conc_config="zero"` ⇒ byte-identical.
@@ -4924,6 +4950,12 @@ module rdb_config
          type(config_t), target, intent(in) :: cfg
          type(nml_schema_t), intent(inout) :: schema
       end subroutine register_ocean_ice_frazil
+
+      module subroutine register_ocean_ice_obc(cfg, schema)
+         implicit none
+         type(config_t), target, intent(in) :: cfg
+         type(nml_schema_t), intent(inout) :: schema
+      end subroutine register_ocean_ice_obc
 
       module subroutine register_ocean_ice_ic(cfg, schema)
             !! See submodule [[rdb_config_register_forcing]].

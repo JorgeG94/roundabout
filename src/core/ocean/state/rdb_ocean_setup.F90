@@ -57,7 +57,7 @@ module rdb_ocean_setup
                                        ocean_bc_validate_periodic, &
                                        ocean_bc_validate_fold, &
                                        OBC_WALL, OBC_PERIODIC, OBC_OPEN, OBC_TIDAL, &
-                                       OBC_CHAPMAN, OBC_NESTED, OBC_CLAMPED, OBC_SPONGE, &
+                                       OBC_CHAPMAN, OBC_NESTED, OBC_CLAMPED, OBC_SPONGE, ICE_EDGE_PRESCRIBED, &
                                        OBC_TRIPOLAR_FOLD, ocean_bc_outer_face_tag, &
                                        OBC_MAX_TIDAL_CONSTITUENTS, &
                                        ocean_bc_face_tag_t, &
@@ -95,6 +95,7 @@ module rdb_ocean_setup
    use rdb_ocean_fold, only: fold_north_corner
    use rdb_ocean_tides, only: tides_configure_astronomy, tides_build_struct
    use rdb_ocean_p_surf, only: p_surf_configure
+   use rdb_ice_obc, only: ice_edge_mode_from_name
    use rdb_ocean_tide_astro, only: tide_name_index, days_since_1900, &
                                    parse_date_string, TIDES_CATALOG_SIZE, &
                                    equilibrium_arguments, nodal_fu, TIDE_NAME

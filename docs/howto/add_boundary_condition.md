@@ -66,6 +66,9 @@ per-layer apply, and the config.
    reservoirs.
 4. `rdb_continuity.F90` — decide whether FOO is closed to mass flux (the
    `OBC_WALL` zeroing) and whether the renormalisation may skip it.
+   Decide the same for moving sea ice: `check_ice_edge` in
+   `src/core/ice/cice/rdb_ice_config.F90` lists the edge types the ice may cross
+   (`[ocean.ice_obc]`), and refuses the others.
 5. `rdb_config.F90` — add any new `[ocean.bc]` keys: declare them on
    `ocean_bc_config_t` and register them in `register_ocean_bc`
    (`src/core/config/rdb_config_register_forcing.F90`) per

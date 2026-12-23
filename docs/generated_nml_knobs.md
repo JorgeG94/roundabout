@@ -825,6 +825,33 @@ Suspended frazil ice: crystals as a rising, growing and melting tracer, instead 
 | `pressure_dependent` | `true` |  | Freezing point at the layer's pressure instead of the surface value |
 | `buoyancy` | `true` |  | Suspended crystals lighten the water (pressure force, stratification, mixing); false = passive crystals |
 
+### [ocean.ice_obc]
+
+Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' only).
+
+| Knob | Default | Units | Description |
+|------|---------|-------|-------------|
+| `west` | `"unset"` |  | Sea ice at the west edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of west_conc and the keys after it |
+| `west_conc` | `0.0` |  | west='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `west_h_ice` | `1.0` | m | west='prescribed': its thickness; must be > 0 |
+| `west_h_snow` | `0.0` | m | west='prescribed': the snow on it; must be >= 0 |
+| `west_t_ice` | `-10.0` | degC | west='prescribed': its surface temperature (linear to the freezing point below) |
+| `east` | `"unset"` |  | Sea ice at the east edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of east_conc and the keys after it |
+| `east_conc` | `0.0` |  | east='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `east_h_ice` | `1.0` | m | east='prescribed': its thickness; must be > 0 |
+| `east_h_snow` | `0.0` | m | east='prescribed': the snow on it; must be >= 0 |
+| `east_t_ice` | `-10.0` | degC | east='prescribed': its surface temperature (linear to the freezing point below) |
+| `south` | `"unset"` |  | Sea ice at the south edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of south_conc and the keys after it |
+| `south_conc` | `0.0` |  | south='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `south_h_ice` | `1.0` | m | south='prescribed': its thickness; must be > 0 |
+| `south_h_snow` | `0.0` | m | south='prescribed': the snow on it; must be >= 0 |
+| `south_t_ice` | `-10.0` | degC | south='prescribed': its surface temperature (linear to the freezing point below) |
+| `north` | `"unset"` |  | Sea ice at the north edge, needed when the ocean edge is open: closed = land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = it is the column of north_conc and the keys after it |
+| `north_conc` | `0.0` |  | north='prescribed': ice concentration beyond the edge; in [0, 1]. It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or [physics] wind_stress_x/y) |
+| `north_h_ice` | `1.0` | m | north='prescribed': its thickness; must be > 0 |
+| `north_h_snow` | `0.0` | m | north='prescribed': the snow on it; must be >= 0 |
+| `north_t_ice` | `-10.0` | degC | north='prescribed': its surface temperature (linear to the freezing point below) |
+
 ### [ocean.ice_ic]
 
 Sea-ice analytic initial-condition path (PR 24).

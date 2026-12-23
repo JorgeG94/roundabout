@@ -918,6 +918,48 @@ contains
       call schema%add_group(g)
    end subroutine register_ocean_ice_frazil
 
+   module subroutine register_ocean_ice_obc(cfg, schema)
+      !! `[ocean.ice_obc]` (sea ice at open edges): the same five keys for each edge. Ranges and the
+      !! pairing with `[ocean.bc]` are checked by `ice_config_check`, which names the reason.
+      type(config_t), target, intent(in) :: cfg
+      type(nml_schema_t), intent(inout) :: schema
+      type(nml_group_t) :: g
+
+      g%name = "ocean_ice_obc"
+      g%doc = "Moving sea ice at the open edges of the ocean, one mode per edge (scheme='cice' only)."
+      call add_ice_obc_edge(g, "west", cfg%ocean%ice_obc%west)
+      call add_ice_obc_edge(g, "east", cfg%ocean%ice_obc%east)
+      call add_ice_obc_edge(g, "south", cfg%ocean%ice_obc%south)
+      call add_ice_obc_edge(g, "north", cfg%ocean%ice_obc%north)
+      call schema%add_group(g)
+   end subroutine register_ocean_ice_obc
+
+   subroutine add_ice_obc_edge(g, edge, e)
+      !! The five keys of one edge: `<edge>`, `<edge>_conc`, `<edge>_h_ice`, `<edge>_h_snow`, `<edge>_t_ice`.
+      type(nml_group_t), intent(inout) :: g
+      character(len=*), intent(in) :: edge
+      type(ocean_ice_obc_edge_config_t), target, intent(in) :: e
+      character(len=:), pointer :: ps
+      real(wp), pointer :: pr
+
+      ps => e%mode
+      call g%add(nml_enum(edge, ps, "Sea ice at the "//edge//" edge, needed when the ocean edge is open: closed = "// &
+                          "land for the ice, zero_gradient = the ice beyond is a copy of the edge cell, prescribed = "// &
+                          "it is the column of "//edge//"_conc and the keys after it", &
+                          allowed=[character(len=16) :: "unset", "closed", "zero_gradient", "prescribed"]))
+      pr => e%conc
+      call g%add(nml_real(edge//"_conc", pr, edge//"='prescribed': ice concentration beyond the edge; in [0, 1]. "// &
+                          "It enters ice-free water with the ocean's wind stress ([ocean.bulk_flux] or "// &
+                          "[physics] wind_stress_x/y)"))
+      pr => e%h_ice
+      call g%add(nml_real(edge//"_h_ice", pr, edge//"='prescribed': its thickness; must be > 0", units="m"))
+      pr => e%h_snow
+      call g%add(nml_real(edge//"_h_snow", pr, edge//"='prescribed': the snow on it; must be >= 0", units="m"))
+      pr => e%t_ice
+      call g%add(nml_real(edge//"_t_ice", pr, edge//"='prescribed': its surface temperature (linear to the "// &
+                          "freezing point below)", units="degC"))
+   end subroutine add_ice_obc_edge
+
    module subroutine register_ocean_ice_ic(cfg, schema)
       !! `[ocean.ice_ic]`: sea-ice ANALYTIC initial-condition path. Default `conc_config="zero"`
       !! is byte-identical. `"file"` is deliberately NOT in the `allowed=` list (file-backed ICs

@@ -28,7 +28,7 @@ module rdb_ice_cgrid_metrics
    use rdb_constants, only: wp
    use rdb_grid, only: hgrid_t
    use rdb_ocean_metrics, only: ocean_metrics_t
-   use rdb_ocean_boundary_types, only: ocean_bc_state_t
+   use rdb_ocean_boundary_types, only: ocean_bc_state_t, ICE_EDGE_CLOSED
    use rdb_ocean_periodic, only: ocean_periodic_wrap_centre_2d, &
                                  ocean_periodic_wrap_face_x_2d, &
                                  ocean_periodic_wrap_face_y_2d
@@ -126,8 +126,9 @@ contains
       !! and BEFORE `enter_data`. Re-initialising is refused (`exit_data` and `destroy` first).
       !! `nghost < 2` is refused (the ring-1 strain stencil needs it): `ierr = 1` if present, else `error stop`.
       !! Masks: the T-mask ghost band is pinned to LAND on a physical non-periodic, non-fold edge (`bc%has_*`;
-      !! an MPI seam follows `wet_T`): `epm = wet_u*Tm(i,j)*Tm(i+1,j)`, `npm` likewise, `uvm = wet_q*(4 Tm)`.
-      !! Ghosts at wall or open edges are never written by the ice, so those faces read closed.
+      !! an MPI seam follows `wet_T`) unless `[ocean.ice_obc]` opens that edge for the ice (`ice_mode`), where it
+      !! follows `wet_T` (a land ghost closes the edge face): `epm = wet_u*Tm(i,j)*Tm(i+1,j)`, `npm` likewise,
+      !! `uvm = wet_q*(4 Tm)`. Ghosts at a pinned edge are never written by the ice, so those faces read closed.
       !! `uarea` is the ocean's `areaBu` product; the upstream doubling of the fold-row corner area is NOT reproduced.
       class(ice_cgrid_metrics_t), intent(inout) :: this
       type(hgrid_t), intent(in) :: grid
@@ -167,10 +168,11 @@ contains
       allocate (this%epm(nx, ny), this%npm(nx, ny), this%uvm(nx, ny))
 
       ! T mask with the physical-edge ghost band pinned to land.
-      land_w = bc%has_west .and. .not. bc%periodic_x
-      land_e = bc%has_east .and. .not. bc%periodic_x
-      land_s = bc%has_south .and. .not. bc%periodic_y
-      land_n = bc%has_north .and. .not. bc%periodic_y .and. .not. bc%north_fold
+      land_w = bc%has_west .and. .not. bc%periodic_x .and. bc%west%ice_mode == ICE_EDGE_CLOSED
+      land_e = bc%has_east .and. .not. bc%periodic_x .and. bc%east%ice_mode == ICE_EDGE_CLOSED
+      land_s = bc%has_south .and. .not. bc%periodic_y .and. bc%south%ice_mode == ICE_EDGE_CLOSED
+      land_n = bc%has_north .and. .not. bc%periodic_y .and. .not. bc%north_fold .and. &
+               bc%north%ice_mode == ICE_EDGE_CLOSED
       allocate (tm(nx, ny))
       call ice_open_mask_fill(metrics, tm)
       ! the physical-edge ghost bands, each in a loop of its own (never an in-loop edge guard)
