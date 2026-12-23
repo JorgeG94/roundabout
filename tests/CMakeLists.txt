@@ -1554,6 +1554,24 @@ if(RDB_ENABLE_NETCDF)
                                               "OMP_NUM_THREADS=1")
 endif()
 
+# tools/ocean_edge_to_model.f90 self-test: a coarse synthetic ocean -> the line
+# of an open edge. Host Fortran + NetCDF only.
+if(RDB_ENABLE_NETCDF)
+  add_executable(ocean_edge_to_model
+                 "${PROJECT_SOURCE_DIR}/tools/ocean_edge_to_model.f90")
+  target_link_libraries(ocean_edge_to_model PRIVATE netCDF::netcdff)
+  set_target_properties(
+    ocean_edge_to_model PROPERTIES Fortran_MODULE_DIRECTORY
+                                 ${CMAKE_CURRENT_BINARY_DIR}/ocean_edge_mod)
+  add_test(
+    NAME rdb_ocean_edge_to_model_selftest
+    COMMAND ocean_edge_to_model --selftest
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tmp_local_artifacts)
+  set_tests_properties(
+    rdb_ocean_edge_to_model_selftest PROPERTIES LABELS "ocean" ENVIRONMENT
+                                              "OMP_NUM_THREADS=1")
+endif()
+
 if(Python3_EXECUTABLE)
   # tools/ice_bergs_to_model.py unit tests (standard library only).
   add_test(
