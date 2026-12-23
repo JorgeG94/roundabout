@@ -448,40 +448,40 @@ contains
                             fill=fill_hfsso, is_layered=.false., &
                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_SENSIBLE)
       CATALOG(N_BASE + 10) = derived_entry_t( &
-                            name="hfsnthermds", &
-                            long_name="latent_heat_to_melt_frozen_precipitation", &
-                            units="W m-2", &
-                            standard_name="heat_flux_into_sea_water_due_to_snow_thermodynamics", &
-                            fill=fill_hfsnthermds, is_layered=.false., &
-                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_SNOW)
+                             name="hfsnthermds", &
+                             long_name="latent_heat_to_melt_frozen_precipitation", &
+                             units="W m-2", &
+                             standard_name="heat_flux_into_sea_water_due_to_snow_thermodynamics", &
+                             fill=fill_hfsnthermds, is_layered=.false., &
+                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_SNOW)
       CATALOG(N_BASE + 11) = derived_entry_t( &
-                            name="hfibthermds", &
-                            long_name="latent_heat_to_melt_frozen_runoff", &
-                            units="W m-2", &
-                            standard_name="heat_flux_into_sea_water_due_to_iceberg_thermodynamics", &
-                            fill=fill_hfibthermds, is_layered=.false., &
-                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_RUNOFF)
+                             name="hfibthermds", &
+                             long_name="latent_heat_to_melt_frozen_runoff", &
+                             units="W m-2", &
+                             standard_name="heat_flux_into_sea_water_due_to_iceberg_thermodynamics", &
+                             fill=fill_hfibthermds, is_layered=.false., &
+                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_FUSION_RUNOFF)
       CATALOG(N_BASE + 12) = derived_entry_t( &
-                            name="seaice_melt_heat", &
-                            long_name="sea_ice_to_ocean_heat_flux_without_shortwave_and_frazil", &
-                            units="W m-2", &
-                            standard_name="snow_ice_melt_heat_flux", &
-                            fill=fill_seaice_melt_heat, is_layered=.false., &
-                            requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_HEAT)
+                             name="seaice_melt_heat", &
+                             long_name="sea_ice_to_ocean_heat_flux_without_shortwave_and_frazil", &
+                             units="W m-2", &
+                             standard_name="snow_ice_melt_heat_flux", &
+                             fill=fill_seaice_melt_heat, is_layered=.false., &
+                             requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_HEAT)
       CATALOG(N_BASE + 13) = derived_entry_t( &
-                            name="heat_added", &
-                            long_name="prescribed_heat_flux_constant_plus_data_override", &
-                            units="W m-2", &
-                            standard_name="ocean_prescribed_heat_flux", &
-                            fill=fill_heat_added, is_layered=.false., &
-                            requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_HEAT_ADDED)
+                             name="heat_added", &
+                             long_name="prescribed_heat_flux_constant_plus_data_override", &
+                             units="W m-2", &
+                             standard_name="ocean_prescribed_heat_flux", &
+                             fill=fill_heat_added, is_layered=.false., &
+                             requires=DERIVED_REQ_FLUX_COMPONENTS, flux_slot=SFD_HEAT_ADDED)
       CATALOG(N_BASE + 14) = derived_entry_t( &
-                            name="salt_flux_ice", &
-                            long_name="sea_ice_to_ocean_salt_flux_as_handed_to_the_ocean", &
-                            units="kg m-2 s-1", &
-                            standard_name="ocean_salt_flux_due_to_sea_ice", &
-                            fill=fill_salt_flux_ice, is_layered=.false., &
-                            requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_SALT)
+                             name="salt_flux_ice", &
+                             long_name="sea_ice_to_ocean_salt_flux_as_handed_to_the_ocean", &
+                             units="kg m-2 s-1", &
+                             standard_name="ocean_salt_flux_due_to_sea_ice", &
+                             fill=fill_salt_flux_ice, is_layered=.false., &
+                             requires=DERIVED_REQ_ICE_COMPONENTS, flux_slot=SFD_ICE_SALT)
    end subroutine add_surface_flux_entries
 
    function derived_catalog_size() result(n)
