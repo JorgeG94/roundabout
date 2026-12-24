@@ -171,14 +171,17 @@ contains
       if (present(dt)) b%cfg%dt_fixed = dt
       call atm_slab_init(b%cfg, b%grid, b%slab)
       if (present(shelf_i)) then
-         ! Host fields only: `atm_slab_configure` reads them once.
-         if (allocated(b%metrics%cover_frac)) deallocate (b%metrics%cover_frac)
+         ! `make_cartesian_metrics` mapped a 1x1 placeholder: unmap it before it is replaced.
+         !$acc exit data delete(b%metrics%cover_frac)
+         deallocate (b%metrics%cover_frac)
          allocate (b%metrics%cover_frac(nx, ny), source=0.0_wp)
          b%metrics%cover_frac(NG + shelf_i, :) = 1.0_wp
+         !$acc enter data copyin(b%metrics%cover_frac)
          b%metrics%use_cavity = .true.
       end if
       call atm_slab_configure(b%grid, b%metrics, b%bc, 1, b%slab)
-      !$acc enter data copyin(b)
+      ! Slot by slot: `b%metrics` is already mapped by its maker, so mapping all of `b` would overlap it.
+      !$acc enter data copyin(b%atm, b%sf, b%slab)
       !$acc enter data copyin(b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
       call b%sf%enter_data()
       call b%slab%enter_data()
@@ -190,7 +193,7 @@ contains
       call b%sf%exit_data()
       call b%sf%destroy()
       !$acc exit data delete(b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
-      !$acc exit data delete(b)
+      !$acc exit data delete(b%atm, b%sf, b%slab)
       deallocate (b%atm%tas, b%atm%huss, b%atm%psl, b%atm%uas, b%atm%vas)
       call ocean_halo_destroy()
       b%metrics%use_cavity = .false.
