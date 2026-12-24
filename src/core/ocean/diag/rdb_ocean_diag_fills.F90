@@ -146,7 +146,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 136
+   integer, parameter :: N_CANONICAL_DIAGS = 137
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -181,7 +181,7 @@ module rdb_ocean_diag_fills
                                     "fast_map", "fast_open", &
                                     "frazil_conc", "supercooling", "frazil_inv", "frazil_rise", &
                                     "aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", &
-                                    "aslab_evap"]
+                                    "aslab_evap", "aslab_cond"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -2069,6 +2069,16 @@ contains
       end select
    end subroutine fill_aslab_evap
 
+   subroutine fill_aslab_cond(state_handle, buf)
+      !! Water that condensed in the slab (kg/m^2/s).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%cond, buf)
+      end select
+   end subroutine fill_aslab_cond
+
    subroutine register_slab_diag(state, specs, dcoord, dtout, name, units, fill, long_name)
       !! Register one slab-atmosphere diagnostic, only when named in `diags` (opt-in).
       type(ocean_state_t), intent(inout), target :: state
@@ -3784,6 +3794,8 @@ contains
                                  "upward_sensible_heat_received_by_the_slab_atmosphere")
          call register_slab_diag(state, specs, dcoord, dtout, "aslab_evap", "kg m-2 s-1", fill_aslab_evap, &
                                  "upward_water_vapour_received_by_the_slab_atmosphere")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_cond", "kg m-2 s-1", fill_aslab_cond, &
+                                 "water_condensed_in_the_slab_atmosphere")
       end if
 #endif
    end subroutine register_default_diags
@@ -3969,7 +3981,8 @@ contains
       case ("atm_tas", "atm_huss", "atm_uas", "atm_vas", "atm_psl", &
             "atm_rlds", "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz")
          hint = "[ocean.atm_forcing] enable"
-      case ("aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", "aslab_evap")
+      case ("aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", "aslab_evap", &
+            "aslab_cond")
          hint = "[ocean.atm_slab] enable"
       case ("frazil_conc", "supercooling", "frazil_inv", "frazil_rise")
          hint = "[ocean.ice_frazil] enable"

@@ -1847,6 +1847,10 @@ contains
       call g%add(nml_real("wind_max", pr, &
                           "Largest wind speed the advection sub-steps are sized for; a "// &
                           "stronger wind stops the run", units="m/s", min=1.0_wp))
+      pl => cfg%ocean%atm_slab%condensation
+      call g%add(nml_logical("condensation", pl, &
+                             "Remove humidity above saturation and warm the slab by its "// &
+                             "latent heat (the water is not added to the precipitation)"))
 
       call schema%add_group(g)
    end subroutine register_ocean_atm_slab

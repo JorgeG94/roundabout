@@ -8963,6 +8963,14 @@ class OceanAtmSlab(Group):
         vmin=1.0,
     )
 
+    condensation = Bool(
+        'condensation',
+        doc='Remove humidity above saturation and warm the slab by its latent heat (the water is not added to the precipitation)',
+        units='',
+        required=False,
+        default=True,
+    )
+
 
 class OceanBulkFlux(Group):
     """`[ocean.bulk_flux]` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
@@ -9727,4 +9735,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 74
-N_KNOBS = 1065
+N_KNOBS = 1066

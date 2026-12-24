@@ -16,6 +16,7 @@
 !!   advection_budget: in a periodic box advection moves heat and water only; fluxes still close.
 !!   wind_across_the_fold: the face wind on the fold line is the mean of both sides, the mirror cell reversed.
 !!   wind_verdict: a wind above `wind_max`, or not finite, returns an error and leaves the slab alone.
+!!   condensation: no humidity above saturation, `cp dT = L_v dq`, and dry air untouched to the bit.
 !!   inactive_cells: land and shelf-covered cells hold the reference.
 !!   gather_ice_engine: `H`, `E` = minus (ocean + CICE) fluxes, cell by cell.
 !!   diagnostics: `aslab_*` register only when named, and copy the slab fields.
@@ -98,6 +99,7 @@ contains
                   new_unittest("atm_slab_advection_budget", test_advection_budget), &
                   new_unittest("atm_slab_wind_across_the_fold", test_wind_fold), &
                   new_unittest("atm_slab_wind_verdict", test_wind_verdict), &
+                  new_unittest("atm_slab_condensation", test_condensation), &
                   new_unittest("atm_slab_inactive_cells", test_inactive_cells), &
                   new_unittest("atm_slab_gather_ice_engine", test_gather_ice_engine), &
                   new_unittest("atm_slab_diagnostics", test_diagnostics), &
@@ -109,7 +111,7 @@ contains
    ! Kernel bed
    ! =================================================================
 
-   subroutine make_bed(b, relax_time, height, land_i, shelf_i, dims, dx, dt, periodic, fold)
+   subroutine make_bed(b, relax_time, height, land_i, shelf_i, dims, dx, dt, periodic, fold, condense)
       !! A configured slab, its atmosphere (290 K, 8 g/kg, no wind) and flux slot, all mapped. With `dims` the
       !! slab is advected.
       type(bed_t), intent(inout) :: b
@@ -124,6 +126,8 @@ contains
          !! Both directions; default walls.
       logical, intent(in), optional :: fold
          !! Periodic in x with the tripolar fold in the north.
+      logical, intent(in), optional :: condense
+         !! Default off.
       real(wp), allocatable :: wet(:, :)
       type(decomp_t) :: decomp
       real(wp) :: cell
@@ -162,6 +166,8 @@ contains
       b%cfg%ocean%atm_slab%height = height
       b%cfg%ocean%atm_slab%advection = present(dims)
       b%cfg%ocean%atm_slab%wind_max = 40.0_wp
+      b%cfg%ocean%atm_slab%condensation = .false.
+      if (present(condense)) b%cfg%ocean%atm_slab%condensation = condense
       if (present(dt)) b%cfg%dt_fixed = dt
       call atm_slab_init(b%cfg, b%grid, b%slab)
       if (present(shelf_i)) then
@@ -763,6 +769,60 @@ contains
       call free_bed(b)
    end subroutine test_wind_verdict
 
+   subroutine test_condensation(error)
+      !! Air of 265 to 305 K, dry to 60 % supersaturated, one step without fluxes. `q_s` is written out here
+      !! (`640380/rho exp(-5107.4/T)`, no salinity factor).
+      type(error_type), allocatable, intent(out) :: error
+      real(wp), parameter :: H = 500.0_wp, DT = 900.0_wp, LV = 2.5e6_wp
+      type(bed_t) :: b
+      real(wp) :: t(NXP, NYP), q(NXP, NYP), one(NXP, NYP), t1, q1, qs, qs1, mass
+      integer :: i, j
+
+      checks: block
+         call make_bed(b, 1.0e30_wp, H, dims=[NXP, NYP], dx=1.0e4_wp, dt=DT, condense=.true.)
+         one = 1.0_wp
+         do j = 1, NYP
+            do i = 1, NXP
+               t(i, j) = 257.0_wp + 8.0_wp*real(i, wp)
+               ! the density of the moist air differs from the dry one by less than 3 %
+               q(i, j) = (0.4_wp + 0.24_wp*real(j, wp))*640380.0_wp/rho_of(t(i, j), 0.0_wp)*exp(-5107.4_wp/t(i, j))
+            end do
+         end do
+         call put_air(b, t, q, 0.0_wp*one, 0.0_wp*one)
+         call atm_slab_publish(b%grid, b%atm, b%slab)
+         call atm_slab_advance(b%grid, b%metrics, b%bc, b%atm, b%sf, DT, b%slab)
+         !$acc update self(b%slab%temp, b%slab%humi, b%slab%cond)
+         do j = 1, NYP
+            do i = 1, NXP
+               t1 = b%slab%temp(NG + i, NG + j)
+               q1 = b%slab%humi(NG + i, NG + j)
+               qs = 640380.0_wp/rho_of(t(i, j), q(i, j))*exp(-5107.4_wp/t(i, j))
+               qs1 = 640380.0_wp/rho_of(t1, q1)*exp(-5107.4_wp/t1)
+               mass = rho_of(t(i, j), q(i, j))*H
+               if (q(i, j) > qs) then
+                  call check(error, q1 < q(i, j) .and. q1 <= qs1*(1.0_wp + 0.61_wp*(q(i, j) - q1)), &
+                             "supersaturated air must come down to saturation")
+                  if (allocated(error)) exit checks
+                  call check(error, q1 > 0.93_wp*qs1, "one linearised step must not dry the air far below saturation")
+                  if (allocated(error)) exit checks
+                  call check(error, abs(BULK_CP_AIR*(t1 - t(i, j)) - LV*(q(i, j) - q1)) < 1.0e-9_wp, &
+                             "the heat released must be L_v times the water removed")
+                  if (allocated(error)) exit checks
+                  call check(error, abs(b%slab%cond(NG + i, NG + j) - mass*(q(i, j) - q1)/DT) < 1.0e-15_wp, &
+                             "the condensation rate must be the water removed")
+               else
+                  call check(error, t1 == t(i, j) .and. q1 == q(i, j) .and. b%slab%cond(NG + i, NG + j) == 0.0_wp, &
+                             "unsaturated air must be left alone")
+               end if
+               if (allocated(error)) exit checks
+            end do
+         end do
+         call check(error, count(b%slab%cond > 0.0_wp) > NXP .and. count(b%slab%cond > 0.0_wp) < NXP*NYP, &
+                    "the case must hold both saturated and unsaturated cells")
+      end block checks
+      call free_bed(b)
+   end subroutine test_condensation
+
    subroutine test_inactive_cells(error)
       type(error_type), allocatable, intent(out) :: error
       type(bed_t) :: b
@@ -1019,7 +1079,7 @@ contains
 
    subroutine test_diagnostics(error)
       type(error_type), allocatable, intent(out) :: error
-      character(len=*), parameter :: SPEC = "aslab_t,aslab_q,aslab_dt,aslab_dq,aslab_qrelax,aslab_shf,aslab_evap"
+      character(len=*), parameter :: SPEC = "aslab_t,aslab_q,aslab_dt,aslab_dq,aslab_qrelax,aslab_shf,aslab_evap,aslab_cond"
       type(ocean_engine_t), target :: eng
       type(config_t) :: cfg
       real(wp), allocatable :: buf(:, :, :), want(:, :)
@@ -1045,7 +1105,7 @@ contains
          d = eng%grid%nghost + eng%grid%ny_phys
          !$acc enter data copyin(buf)
          associate (sl => eng%state%atm_slab)
-            !$acc update self(sl%temp, sl%humi, sl%temp_ref, sl%humi_ref, sl%relax_heat, sl%shf, sl%evap)
+            !$acc update self(sl%temp, sl%humi, sl%temp_ref, sl%humi_ref, sl%relax_heat, sl%shf, sl%evap, sl%cond)
             seen = 0
             do i = n0 + 1, eng%state%diag%nvars
                select case (trim(eng%state%diag%vars(i)%name))
@@ -1063,19 +1123,25 @@ contains
                   want = sl%shf
                case ("aslab_evap")
                   want = sl%evap
+               case ("aslab_cond")
+                  want = sl%cond
                case default
                   cycle
                end select
                seen = seen + 1
                call eng%state%diag%vars(i)%fill(eng%state, buf)
                !$acc update self(buf)
-               call check(error, same_bits(buf(a:b, c:d, 1), want(a:b, c:d)) .and. any(abs(want(a:b, c:d)) > 0.0_wp), &
+               call check(error, same_bits(buf(a:b, c:d, 1), want(a:b, c:d)), &
                           "wrong values in "//trim(eng%state%diag%vars(i)%name))
+               if (allocated(error)) exit checks
+               ! (this atmosphere is dry: nothing condenses)
+               call check(error, any(abs(want(a:b, c:d)) > 0.0_wp) .or. trim(eng%state%diag%vars(i)%name) == "aslab_cond", &
+                          "all zero in "//trim(eng%state%diag%vars(i)%name))
                if (allocated(error)) exit checks
             end do
          end associate
          !$acc exit data delete(buf)
-         call check(error, seen == 7, "seven slab diagnostics must register when named")
+         call check(error, seen == 8, "eight slab diagnostics must register when named")
          if (allocated(error)) exit checks
          call drop_engine(eng)
       end block checks

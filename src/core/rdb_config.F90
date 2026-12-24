@@ -3788,6 +3788,9 @@ module rdb_config
       real(wp) :: wind_max = 60.0_wp
          !! Largest wind speed (m/s) the advection sub-steps are sized for.  A
          !! stronger wind on any cell stops the run.
+      logical :: condensation = .true.
+         !! Remove humidity above saturation and warm the slab by its latent
+         !! heat.  The water is a diagnostic; it is not added to the rain.
    end type ocean_atm_slab_config_t
 
    type :: ocean_diag_config_t
