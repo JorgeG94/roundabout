@@ -126,6 +126,18 @@ contains
 
       call register_wombatlite(state, reg)
 
+#ifndef RDB_NO_NETCDF
+      ! --- Slab atmosphere: its temperature and humidity are carried state. Optional: a file written
+      !     without the slab leaves `atm_slab_valid` 0 and the slab starts from the file atmosphere. ---
+      if (state%atm_slab%enable) then
+         call reg%register_2d("atm_slab_temp", state%atm_slab%temp, 0, &
+                              size(state%atm_slab%temp, 1), size(state%atm_slab%temp, 2), optional=.true.)
+         call reg%register_2d("atm_slab_humi", state%atm_slab%humi, 0, &
+                              size(state%atm_slab%humi, 1), size(state%atm_slab%humi, 2), optional=.true.)
+         call reg%register_scalar("atm_slab_valid", state%atm_slab%valid, optional=.true.)
+      end if
+#endif
+
       ! --- CICE-port ice state (v2 tags, `ice_state_version`): only when the
       !     slot is live, i.e. `scheme = "cice"`; never under "sis2". ---
       if (state%ice%cice%is_init) call ice_cice_register_restart(state%ice%cice, reg)

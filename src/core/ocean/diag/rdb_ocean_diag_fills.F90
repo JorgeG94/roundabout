@@ -146,7 +146,7 @@ module rdb_ocean_diag_fills
    real(wp), allocatable, save :: diag_remap_dzn(:, :, :)
       !! Target cell thickness, clipped to the column (`(nx,ny,nz_out)`).
 
-   integer, parameter :: N_CANONICAL_DIAGS = 129
+   integer, parameter :: N_CANONICAL_DIAGS = 136
    real(wp), parameter :: CM_DAY_PER_M_S = 8.64e6_wp
       !! Unit conversion for the CICE thickness-rate diagnostics: m/s -> cm/day
       !! (86400 s/day x 100 cm/m). CICE writes every thickness-tendency field
@@ -179,7 +179,9 @@ module rdb_ocean_diag_fills
                                     "caco3", "dic", "alk", "fe", "pchl", &
                                     "fast_ind", "fast_prod", "fast_taux", "fast_tauy", "fast_hold", "fast_hi", &
                                     "fast_map", "fast_open", &
-                                    "frazil_conc", "supercooling", "frazil_inv", "frazil_rise"]
+                                    "frazil_conc", "supercooling", "frazil_inv", "frazil_rise", &
+                                    "aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", &
+                                    "aslab_evap"]
        !! New names are APPENDED: the C-ABI catalog indices of the existing ones never move. The
        !! single source of truth for `is_canonical_diag_name` AND the discoverability getters
        !! (`canonical_diag_catalog_size`/`_name`, wrapped by the C ABI as `rdb_ocean_canonical_*`).
@@ -1994,6 +1996,105 @@ contains
       end select
    end subroutine fill_fw_passdown
 
+#ifndef RDB_NO_NETCDF
+   subroutine fill_aslab_t(state_handle, buf)
+      !! Slab air temperature (K) at the end of the step.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%temp, buf)
+      end select
+   end subroutine fill_aslab_t
+
+   subroutine fill_aslab_q(state_handle, buf)
+      !! Slab specific humidity (1) at the end of the step.
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%humi, buf)
+      end select
+   end subroutine fill_aslab_q
+
+   subroutine fill_aslab_dt(state_handle, buf)
+      !! Slab temperature minus the file `tas` of the step (K).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_diff_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, &
+                                 state%atm_slab%temp, state%atm_slab%temp_ref, buf)
+      end select
+   end subroutine fill_aslab_dt
+
+   subroutine fill_aslab_dq(state_handle, buf)
+      !! Slab humidity minus the file `huss` of the step (1).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_diff_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, &
+                                 state%atm_slab%humi, state%atm_slab%humi_ref, buf)
+      end select
+   end subroutine fill_aslab_dq
+
+   subroutine fill_aslab_qrelax(state_handle, buf)
+      !! Heat the relaxation added to the slab over the step (W/m^2).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%relax_heat, buf)
+      end select
+   end subroutine fill_aslab_qrelax
+
+   subroutine fill_aslab_shf(state_handle, buf)
+      !! Sensible heat the slab received (W/m^2, + upward).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%shf, buf)
+      end select
+   end subroutine fill_aslab_shf
+
+   subroutine fill_aslab_evap(state_handle, buf)
+      !! Water vapour the slab received (kg/m^2/s, + upward).
+      class(*), intent(in) :: state_handle
+      real(wp), intent(inout) :: buf(:, :, :)
+      select type (state => state_handle)
+      class is (ocean_state_t)
+         call fill_atm_field_impl(state%atm_slab%nx_total, state%atm_slab%ny_total, state%atm_slab%evap, buf)
+      end select
+   end subroutine fill_aslab_evap
+
+   subroutine register_slab_diag(state, specs, dcoord, dtout, name, units, fill, long_name)
+      !! Register one slab-atmosphere diagnostic, only when named in `diags` (opt-in).
+      type(ocean_state_t), intent(inout), target :: state
+      type(diag_spec_t), intent(in), optional :: specs(:)
+      integer, intent(in) :: dcoord
+      real(wp), intent(in) :: dtout
+      character(len=*), intent(in) :: name, units, long_name
+      procedure(diag_fill_proc) :: fill
+      if (.not. spec_requested(specs, name)) return
+      call register_one_canonical(state, specs, dcoord, dtout, name, units, fill, 1, DIAG_OP_MEAN, long_name)
+   end subroutine register_slab_diag
+#endif
+
+   pure subroutine fill_atm_diff_impl(nx, ny, a, b, buf)
+      !! `buf = a - b` into the `k=1` plane (the slab air minus its file reference).
+      integer, intent(in) :: nx, ny
+      real(wp), intent(in) :: a(nx, ny), b(nx, ny)
+      real(wp), intent(inout) :: buf(:, :, :)  ! assumed-shape-ok: diag fill, cadence-bounded
+      integer :: i, j, nxl, nyl
+      nxl = min(nx, size(buf, 1))
+      nyl = min(ny, size(buf, 2))
+      do concurrent(j=1:nyl, i=1:nxl)
+         buf(i, j, 1) = a(i, j) - b(i, j)
+      end do
+   end subroutine fill_atm_diff_impl
+
    pure subroutine fill_atm_field_impl(nx, ny, src, buf)
       !! Shared device kernel for the ten `atm_*` diagnostics: a plain
       !! elementwise copy into the `k=1` plane of `buf`. Explicit-shape
@@ -3668,6 +3769,22 @@ contains
                                      fill_atm_cosz, 1, DIAG_OP_MEAN, &
                                      "cosine_of_solar_zenith_angle")
       end if
+      if (state%atm_slab%enable) then
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_t", "K", fill_aslab_t, &
+                                 "slab_atmosphere_air_temperature")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_q", "1", fill_aslab_q, &
+                                 "slab_atmosphere_specific_humidity")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_dt", "K", fill_aslab_dt, &
+                                 "slab_atmosphere_air_temperature_minus_file_tas")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_dq", "1", fill_aslab_dq, &
+                                 "slab_atmosphere_specific_humidity_minus_file_huss")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_qrelax", "W m-2", fill_aslab_qrelax, &
+                                 "heat_added_to_the_slab_atmosphere_by_relaxation")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_shf", "W m-2", fill_aslab_shf, &
+                                 "upward_sensible_heat_received_by_the_slab_atmosphere")
+         call register_slab_diag(state, specs, dcoord, dtout, "aslab_evap", "kg m-2 s-1", fill_aslab_evap, &
+                                 "upward_water_vapour_received_by_the_slab_atmosphere")
+      end if
 #endif
    end subroutine register_default_diags
 
@@ -3852,6 +3969,8 @@ contains
       case ("atm_tas", "atm_huss", "atm_uas", "atm_vas", "atm_psl", &
             "atm_rlds", "atm_rsds", "atm_prra", "atm_prsn", "atm_cosz")
          hint = "[ocean.atm_forcing] enable"
+      case ("aslab_t", "aslab_q", "aslab_dt", "aslab_dq", "aslab_qrelax", "aslab_shf", "aslab_evap")
+         hint = "[ocean.atm_slab] enable"
       case ("frazil_conc", "supercooling", "frazil_inv", "frazil_rise")
          hint = "[ocean.ice_frazil] enable"
       case ("net_fw", "evap", "lprec", "fprec", "fw_passdown")

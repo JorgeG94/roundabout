@@ -93,6 +93,9 @@ contains
                   new_unittest("engine_freshwater_none_is_knob_absent", test_engine_fw_none_is_absent), &
                   new_unittest("engine_freshwater_virtual_composition_sis2", test_engine_fw_composition), &
                   new_unittest("restart_engine_bit_exact_cice_bulk_freshwater", test_engine_bit_exact_cice_fw), &
+                  new_unittest("restart_engine_bit_exact_atm_slab", test_engine_bit_exact_atm_slab), &
+                  new_unittest("restart_engine_bit_exact_cice_atm_slab", test_engine_bit_exact_cice_atm_slab), &
+                  new_unittest("restart_engine_atm_slab_from_older_file", test_engine_atm_slab_older_file), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ratio1", test_engine_bit_exact_fw_mass_r1), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ssp_rk2", test_engine_bit_exact_fw_mass_ssp), &
                   new_unittest("restart_engine_bit_exact_fw_mass_ratio2", test_engine_bit_exact_fw_mass_r2), &
@@ -161,7 +164,7 @@ contains
       end if
    end subroutine ensure_comm
 
-   function case_nml(label) result(nml)
+   recursive function case_nml(label) result(nml)
       !! The input of one variant (see the module docstring).
       character(len=*), intent(in) :: label
       character(len=:), allocatable :: nml
@@ -192,6 +195,17 @@ contains
       end if
       if (label == "wl_dust_def") then
          nml = wl_dust_nml(4, .false.)
+         return
+      end if
+      if (label == "fw_mass_atm_slab" .or. label == "cice_atm_slab") then
+         ! The slab atmosphere on a ratio-2 case: its fluxes are per step while the interval means are open.
+         if (label == "cice_atm_slab") then
+            nml = case_nml("cice_bulk_fw")
+         else
+            ! 70 N: the synthetic air is 250 to 285 K there (it is far colder at the base case's 60 N).
+            nml = swap(case_nml("fw_mass_r2"), "lat_south = 60.0", "lat_south = 70.0")
+         end if
+         nml = nml//"[ocean.atm_slab]"//NL//"enable = true"//NL//"height = 200.0"//NL
          return
       end if
       select case (label)
@@ -2318,6 +2332,63 @@ contains
       call run_round_trip(error, label, n_write, 4, n_ice)
       call remove_synth_atm("rsw_cice_atm.nc", "rsw_cice_atm.txt")
    end subroutine fw_mass_round_trip
+
+   subroutine test_engine_bit_exact_atm_slab(error)
+      !! The slab atmosphere without ice, `dt_therm_ratio = 2`, checkpoint mid interval: its temperature and
+      !! humidity come out of the checkpoint and the resumed run is the straight one bit for bit.
+      type(error_type), allocatable, intent(out) :: error
+      call fw_mass_round_trip(error, "fw_mass_atm_slab", 3)
+   end subroutine test_engine_bit_exact_atm_slab
+
+   subroutine test_engine_bit_exact_cice_atm_slab(error)
+      !! The same over the CICE-port ice.
+      type(error_type), allocatable, intent(out) :: error
+      call fw_mass_round_trip(error, "cice_atm_slab", 3)
+   end subroutine test_engine_bit_exact_cice_atm_slab
+
+   subroutine test_engine_atm_slab_older_file(error)
+      !! A checkpoint written without the slab resumes, and the slab starts cold: after the first publish it
+      !! holds the file temperature, which one step shows as `temp_ref` = the published `tas`.
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t), target :: ea, eb
+      type(config_t) :: cfg_a, cfg_b
+      real(wp) :: t_a, t_b
+      integer :: step_b, ierr, g
+      logical :: ok
+
+      call write_synth_atm("mixed", "rsw_cice_atm.nc", "rsw_cice_atm.txt")
+      checks: block
+         call make_engine(ea, cfg_a, swap(case_nml("fw_mass_r2"), "lat_south = 60.0", "lat_south = 70.0"), ok)
+         call check(error, ok, "engine A (no slab) setup failed")
+         if (allocated(error)) exit checks
+         t_a = 0.0_wp
+         call advance(ea, cfg_a, t_a, 2, ok)
+         call check(error, ok, "engine A failed before the checkpoint")
+         if (allocated(error)) exit checks
+         call ocean_state_restart_write(ea%state, ea%grid, ea%decomp, FN, t_a, 2, ierr=ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "checkpoint write failed")
+         if (allocated(error)) exit checks
+         call engine_exit_data(ea)
+         call engine_teardown(ea)
+         call make_engine(eb, cfg_b, case_nml("fw_mass_atm_slab"), ok, restart_file=FN, t0=t_b, step0=step_b)
+         call check(error, ok, "a checkpoint without the slab must resume with it")
+         if (allocated(error)) exit checks
+         call check(error, eb%state%atm_slab%valid == 0.0_wp, "the slab must start cold from such a file")
+         if (allocated(error)) exit checks
+         call engine_step(eb, DT, t_b, ierr=ierr)
+         !$acc update self(eb%state%atm_slab%temp_ref, eb%state%atm%tas)
+         g = eb%grid%nghost
+         call check(error, all(eb%state%atm_slab%temp_ref(g + 1:g + 12, g + 1:g + 10) == &
+                               eb%state%atm%tas(g + 1:g + 12, g + 1:g + 10)) .and. &
+                    eb%state%atm%tas(g + 1, g + 1) > 200.0_wp, &
+                    "the first published temperature must be the file one")
+         if (allocated(error)) exit checks
+         call engine_exit_data(eb)
+         call engine_teardown(eb)
+      end block checks
+      call delete_file(FN)
+      call remove_synth_atm("rsw_cice_atm.nc", "rsw_cice_atm.txt")
+   end subroutine test_engine_atm_slab_older_file
 
    subroutine test_engine_bit_exact_fw_mass_r1(error)
       type(error_type), allocatable, intent(out) :: error

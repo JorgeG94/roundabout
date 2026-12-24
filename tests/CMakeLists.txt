@@ -213,6 +213,7 @@ set(RDB_TESTS
     "test_ocean_data_forcing|test_ocean_data_forcing|collect_ocean_data_forcing_tests|ocean_data_forcing|ocean"
     "test_ocean_atm_state|test_ocean_atm_state|collect_ocean_atm_state_tests|ocean_atm_state|ocean"
     "test_ocean_bulk_forcing|test_ocean_bulk_forcing|collect_ocean_bulk_forcing_tests|ocean_bulk_forcing|ocean"
+    "test_ocean_atm_slab|test_ocean_atm_slab|collect_ocean_atm_slab_tests|ocean_atm_slab|ocean"
     "test_ocean_epbl|test_ocean_epbl|collect_ocean_epbl_tests|ocean_epbl|ocean"
     "test_ocean_wave_speed|test_ocean_wave_speed|collect_ocean_wave_speed_tests|ocean_wave_speed|ocean"
     "test_ocean_foxkemper|test_ocean_foxkemper|collect_ocean_foxkemper_tests|ocean_foxkemper|ocean"
@@ -548,6 +549,7 @@ set(NETCDF_TESTS
     test_ocean_sss_restore
     test_ocean_sw_chl
     test_ocean_atm_state
+    test_ocean_atm_slab
     test_ocean_driver_diag
     test_ocean_restart
     test_ocean_restart_engine
@@ -609,6 +611,7 @@ set(NETCDF_REQUIRED_TESTS
     test_ocean_sss_restore
     test_ocean_sw_chl
     test_ocean_atm_state
+    test_ocean_atm_slab
     test_ocean_bulk_forcing
     test_ocean_driver_diag
     test_ocean_restart
@@ -799,8 +802,9 @@ foreach(row ${RDB_TESTS})
      OR test_name STREQUAL "test_cice_closure"
      OR test_name STREQUAL "test_ocean_surface_freshwater"
      OR test_name STREQUAL "test_ocean_cavity_file_forcing"
+     OR test_name STREQUAL "test_ocean_atm_slab"
      OR test_name STREQUAL "test_ocean_restart_engine")
-    # the synthetic prescribed atmosphere shared by the two engine tests
+    # the synthetic prescribed atmosphere shared by the engine tests
     target_sources(${test_name}
                    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test_cice_synth_atm.F90)
   endif()
