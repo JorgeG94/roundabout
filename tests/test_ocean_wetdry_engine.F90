@@ -61,7 +61,9 @@ contains
                   new_unittest("wetdry_shoal_engine_front_crosses_seams", test_shoal), &
                   new_unittest("wetdry_shoal_engine_pred_corr", test_shoal_pred_corr), &
                   new_unittest("wetdry_open_edge_shallow_column_refused", test_open_edge_depth), &
-                  new_unittest("wetdry_coriolis_counted_once", test_inertial_rotation) &
+                  new_unittest("wetdry_coriolis_counted_once", test_inertial_rotation), &
+                  new_unittest("wetdry_heat_full_depth", test_heat_full_depth), &
+                  new_unittest("wetdry_heat_full_depth_refusals", test_heat_refusals) &
                   ]
    end subroutine collect_ocean_wetdry_engine_tests
 
@@ -267,6 +269,118 @@ contains
       print '(a)', "wetdry_rotation: "//trim(msg)
       call check(error, abs(angle - exact) <= rtol*exact, trim(msg))
    end subroutine check_rotation
+
+   function heated_flat_nml(scheme, extra) result(nml)
+      !! A closed, flat, unforced 0.5 m basin under a steady 200 W/m2; `extra` goes into `[ocean.wetdry]`.
+      character(len=*), intent(in) :: scheme, extra
+      character(len=:), allocatable :: nml
+      character(len=*), parameter :: NL = new_line("a")
+
+      nml = replace_text(shoal_nml(), "wind_stress_x = 0.015", "wind_stress_x = 0.0")
+      nml = replace_text(nml, "wind_stress_y = 0.015", "wind_stress_y = 0.0")
+      nml = replace_text(nml, 'topo_config = "seamount"'//NL//"max_depth = 2.0", &
+                         'topo_config = "flat"'//NL//"max_depth = 0.5")
+      nml = replace_text(nml, "T_init_surface = 20.0"//NL//"T_init_bottom = 4.0"//NL, "")
+      nml = replace_text(nml, 'split_scheme = "ssp_rk2"', 'split_scheme = "'//scheme//'"')
+      nml = replace_text(nml, "enable = true", "enable = true"//NL//extra)
+      nml = nml//"[ocean.thermo]"//NL//"q_heat = 200.0"//NL
+   end function heated_flat_nml
+
+   subroutine test_heat_full_depth(error)
+      !! `heat_full_depth` through the engine: half a metre of water with the ramp at 1 m
+      !! must warm at half the unscaled rate, under both split schemes and with the
+      !! thermodynamics deferred to the interval end (`diabatic_first = false`).
+      type(error_type), allocatable, intent(out) :: error
+      character(len=*), parameter :: NL = new_line("a")
+
+      call ensure_comm()
+      call check_heating("ssp_rk2", "", "", 1.0_wp, error)
+      if (allocated(error)) return
+      call check_heating("ssp_rk2", "heat_full_depth = 1.0", "", 0.5_wp, error)
+      if (allocated(error)) return
+      call check_heating("pred_corr", "heat_full_depth = 1.0", "", 0.5_wp, error)
+      if (allocated(error)) return
+      call check_heating("pred_corr", "heat_full_depth = 1.0", "[ocean.vmix]"//NL// &
+                         "diabatic_first = false"//NL//"dt_therm_ratio = 2"//NL, 0.5_wp, error)
+   end subroutine test_heat_full_depth
+
+   subroutine check_heating(scheme, extra, tail, frac, error)
+      !! Heat the basin for 12 steps and compare its warming with `frac Q t/(rho0 cp D)`.
+      character(len=*), intent(in) :: scheme, extra, tail
+      real(wp), intent(in) :: frac
+      type(error_type), allocatable, intent(out) :: error
+      type(ocean_engine_t) :: engine
+      type(config_t) :: cfg
+      character(len=120) :: msg
+      integer, parameter :: N_HEAT = 12
+      real(wp), parameter :: DEPTH = 0.5_wp, Q = 200.0_wp
+      integer :: ierr, n, ic, jc, idx
+      real(wp) :: t, warm, want
+
+      call read_config_from_toml_string(heated_flat_nml(scheme, extra)//tail, cfg, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, scheme//": heated basin refused")
+      if (allocated(error)) return
+      call engine_setup(engine, cfg, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, scheme//": engine_setup failed")
+      if (allocated(error)) return
+      idx = engine%state%multilayer%idx_temperature
+      ic = engine%grid%nghost + NX_G/2
+      jc = engine%grid%nghost + NY_G/2
+      warm = -sum(engine%state%multilayer%tracers(idx)%c(ic, jc, :))
+      call engine_enter_data(engine, cfg)
+      t = 0.0_wp
+      do n = 1, N_HEAT
+         call engine_step(engine, DT, t, ierr=ierr)
+         if (ierr == OCEAN_STATUS_OK) call engine_step_finalize(engine, DT, t, ierr=ierr)
+         if (ierr /= OCEAN_STATUS_OK) exit
+         t = t + DT
+      end do
+      associate (temp => engine%state%multilayer%tracers(idx)%c)
+         !$acc update self(temp)
+      end associate
+      warm = (warm + sum(engine%state%multilayer%tracers(idx)%c(ic, jc, :)))/ &
+             real(engine%state%multilayer%nz_ml, wp)
+      want = frac*Q*DT*real(N_HEAT, wp)/ &
+             (engine%state%surface_flux%rho0*engine%state%surface_flux%cp*DEPTH)
+      call engine_exit_data(engine)
+      call engine_teardown(engine)
+
+      call check(error, ierr == OCEAN_STATUS_OK, scheme//": heated run failed")
+      if (allocated(error)) return
+      write (msg, '(a,f9.5,a,f9.5)') scheme//" ["//extra//"]: warmed ", warm, " K, expected ", want
+      print '(a)', "wetdry_heating: "//trim(msg)
+      call check(error, abs(warm - want) <= 1.0e-6_wp*want, trim(msg))
+   end subroutine check_heating
+
+   subroutine test_heat_refusals(error)
+      !! `heat_full_depth` is refused at or below `dry_depth`, with wet/dry off and with sea ice.
+      type(error_type), allocatable, intent(out) :: error
+      type(config_t) :: base, cfg
+      integer :: ierr, k
+
+      call ensure_comm()
+      call read_config_from_toml_string(heated_flat_nml("pred_corr", "heat_full_depth = 1.0"), base, ierr=ierr)
+      if (ierr == OCEAN_STATUS_OK) call validate_config(base, ierr)
+      call check(error, ierr == OCEAN_STATUS_OK, "heat_full_depth baseline refused")
+      if (allocated(error)) return
+      do k = 1, 3
+         cfg = base
+         select case (k)
+         case (1); cfg%ocean%wetdry%heat_full_depth = cfg%ocean%wetdry%dry_depth
+         case (2); cfg%ocean%wetdry%enable = .false.
+         case (3); cfg%ocean%ice%enable = .true.
+         end select
+         call validate_config(cfg, ierr)
+         call check(error, ierr /= OCEAN_STATUS_OK, "heat_full_depth outside its envelope was accepted")
+         if (allocated(error)) return
+         ! Control: the same input without the knob is accepted, so the knob caused the refusal.
+         cfg%ocean%wetdry%heat_full_depth = 0.0_wp
+         call validate_config(cfg, ierr)
+         call check(error, ierr == OCEAN_STATUS_OK, "the control without heat_full_depth was refused")
+         if (allocated(error)) return
+      end do
+   end subroutine test_heat_refusals
 
    function replace_text(txt, old, new) result(out)
       character(len=*), intent(in) :: txt, old, new

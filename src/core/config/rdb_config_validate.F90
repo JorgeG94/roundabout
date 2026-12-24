@@ -3386,6 +3386,24 @@ contains
          end block
       end if
       ! ---- Dynamic wetting/drying v1 scope ----
+      if (cfg%ocean%wetdry%heat_full_depth > 0.0_wp) then
+         if (.not. cfg%ocean%wetdry%enable) then
+            call logger%error("[ocean.wetdry] heat_full_depth > 0 requires enable=true "// &
+                              "(it would be silently ignored)")
+            has_error = .true.
+         else if (cfg%ocean%wetdry%heat_full_depth <= cfg%ocean%wetdry%dry_depth) then
+            call logger%error("[ocean.wetdry] heat_full_depth must exceed dry_depth: a "// &
+                              "column below dry_depth takes no surface heat, so the ramp "// &
+                              "would never act")
+            has_error = .true.
+         end if
+         if (cfg%ocean%ice%enable) then
+            call logger%error("[ocean.wetdry] heat_full_depth > 0 is refused with sea ice "// &
+                              "([ocean.ice] enable=true): the ice-ocean heat exchange rides the "// &
+                              "same flux, and scaling it would lose heat the ice already counted")
+            has_error = .true.
+         end if
+      end if
       ! Every restriction fails loud: silently running wet/dry outside its
       ! validated envelope is the coastal ZSTAR_FULL salt-leak foot-gun class.
       if (cfg%ocean%wetdry%enable) then

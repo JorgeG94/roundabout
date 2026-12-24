@@ -1027,6 +1027,7 @@ contains
 
       ocean_state%dyn%bt_work%wd_dry_depth = cfg%ocean%wetdry%dry_depth
       ocean_state%dyn%bt_work%wd_rewet_depth = cfg%ocean%wetdry%rewet_depth
+      ocean_state%dyn%bt_work%wd_heat_full_depth = cfg%ocean%wetdry%heat_full_depth
       nx_w = grid%nx_total
       ny_w = grid%ny_total
       associate (bt_work => ocean_state%dyn%bt_work)

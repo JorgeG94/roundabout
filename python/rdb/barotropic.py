@@ -119,15 +119,18 @@ class PorousBarriers:
 
 
 class WetDry:
-    """``WetDry(dry_depth=0.05, rewet_depth=0.1, land_margin=5.0)`` ->
-    `[ocean.wetdry] enable=true` Single-rank."""
+    """``WetDry(dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
+    heat_full_depth=0.0)`` -> `[ocean.wetdry] enable=true` Single-rank."""
 
-    def __init__(self, dry_depth=0.05, rewet_depth=0.1, land_margin=5.0):
+    def __init__(self, dry_depth=0.05, rewet_depth=0.1, land_margin=5.0,
+                 heat_full_depth=0.0):
         self.dry_depth, self.rewet_depth = dry_depth, rewet_depth
         self.land_margin = land_margin
+        self.heat_full_depth = heat_full_depth
 
     def apply(self, config):
         config.ocean_wetdry.enable = True
         config.ocean_wetdry.dry_depth = float(self.dry_depth)
         config.ocean_wetdry.rewet_depth = float(self.rewet_depth)
         config.ocean_wetdry.land_margin = float(self.land_margin)
+        config.ocean_wetdry.heat_full_depth = float(self.heat_full_depth)

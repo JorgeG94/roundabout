@@ -398,6 +398,8 @@ module rdb_barotropic_workstate
          !! Total-depth dry threshold (m); cells with `D < wd_dry_depth` are dynamically dry.
          !! From `[ocean.wetdry] dry_depth`.
       real(wp) :: wd_rewet_depth = 0.10_wp
+      real(wp) :: wd_heat_full_depth = 0.0_wp
+         !! `[ocean.wetdry] heat_full_depth` (m); 0 = no ramp on the surface heat flux.
          !! Hysteresis re-wet threshold (m), > `wd_dry_depth`.  From
          !! `[ocean.wetdry] rewet_depth`.
       real(wp), allocatable :: bt_tilt_shift(:, :)

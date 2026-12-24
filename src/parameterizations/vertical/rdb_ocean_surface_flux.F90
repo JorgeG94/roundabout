@@ -1015,7 +1015,7 @@ contains
       allocate (this%p_surf(nx, ny), source=0.0_wp)
    end subroutine ocean_surfflux_alloc_components
 
-   subroutine ocean_surface_flux_apply_tracers(grid, sf, ms, dt, active, wet_dyn)
+   subroutine ocean_surface_flux_apply_tracers(grid, sf, ms, dt, active, wet_dyn, heat_full_depth)
       !! Add the surface heat and salt fluxes to the top tracer layer, in `c` space
       !! (concentration·thickness):
       !!   d(hT_top)/dt = Q_heat(i,j) / (rho_0 · cp)   and   d(hS_top)/dt = Q_salt(i,j) / rho_0
@@ -1041,8 +1041,12 @@ contains
          !! enter a dynamically dry column (heating a mm-scale residual
          !! sliver blows its temperature up).  Absent ⇒ the original
          !! static-mask path, byte-identical.
+      real(wp), intent(in), optional :: heat_full_depth
+         !! With `wet_dyn`: total depth (m) below which the heat flux ramps down
+         !! linearly (`[ocean.wetdry] heat_full_depth`).  Absent or 0 ⇒ no ramp.
 
       integer :: nx, ny, nz, idx_T, idx_S, idx_ps
+      real(wp) :: d_full
 
       if (present(active)) then
          if (.not. active) return
@@ -1068,7 +1072,15 @@ contains
       ! The division Q(i,j)/(rho0*cp) [or Q(i,j)/rho0] is applied as
       ! the inv_scale multiplier inside the kernel.
       if (present(wet_dyn)) then
-         if (idx_T > 0 .and. sf%has_heat) then
+         d_full = 0.0_wp
+         if (present(heat_full_depth)) d_full = heat_full_depth
+         if (idx_T > 0 .and. sf%has_heat .and. d_full > 0.0_wp) then
+            call apply_surface_heat_ramp_impl(ms%tracers(idx_T)%c, ms%h_layer, &
+                                              ms%heat_budget_surface, &
+                                              ms%wet_mask, wet_dyn, sf%Q_heat, &
+                                              dt/(sf%rho0*sf%cp), 1.0_wp/d_full, &
+                                              ms%k_top, nz, nx, ny)
+         else if (idx_T > 0 .and. sf%has_heat) then
             call apply_surface_src_2d_dyn_impl(ms%tracers(idx_T)%c, ms%h_layer, &
                                                ms%heat_budget_surface, &
                                                ms%wet_mask, wet_dyn, sf%Q_heat, &
@@ -1222,6 +1234,41 @@ contains
                             rdb_conc_accepted_source(h_layer(i, j, kt), cell)
       end do
    end subroutine apply_surface_src_2d_dyn_impl
+
+   pure subroutine apply_surface_heat_ramp_impl(c, h_layer, budget, wet_mask, wet_dyn, &
+                                                Q_field, inv_scale, inv_full_depth, &
+                                                k_top, nz, nx, ny)
+      !! `apply_surface_src_2d_dyn_impl` with the flux scaled by `min(1, D/D_full)`, `D` the
+      !! total depth.  The column-mean rate `Q/(rho0 cp D)` is then capped at its value for a
+      !! column of depth `D_full`, for heating and cooling alike.  The budget takes the scaled
+      !! deposit, so the heat ledger closes on what entered the water.
+      integer, intent(in)    :: nz, nx, ny
+      real(wp), intent(inout) :: c(nx, ny, nz)
+      real(wp), intent(in)    :: h_layer(nx, ny, nz)
+      real(wp), intent(inout) :: budget(nx, ny, nz)
+      real(wp), intent(in)    :: wet_mask(nx, ny)
+      real(wp), intent(in)    :: wet_dyn(nx, ny)
+      real(wp), intent(in)    :: Q_field(nx, ny)
+      real(wp), intent(in)    :: inv_scale
+      real(wp), intent(in)    :: inv_full_depth
+         !! `1/D_full` (1/m).
+      integer, intent(in)    :: k_top(nx, ny)
+         !! See `apply_surface_src_2d_impl`.
+      integer :: i, j, k, kt
+      real(wp) :: cell, depth
+      do concurrent(j=1:ny, i=1:nx) local(cell, depth, k, kt)
+         depth = 0.0_wp
+         do k = 1, nz
+            depth = depth + h_layer(i, j, k)
+         end do
+         kt = rdb_vl_first_live(nx, ny, nz, h_layer, i, j, k_top(i, j))
+         cell = inv_scale*Q_field(i, j)*wet_mask(i, j)*wet_dyn(i, j)* &
+                min(1.0_wp, depth*inv_full_depth)
+         c(i, j, kt) = rdb_conc_add_source(c(i, j, kt), h_layer(i, j, kt), cell)
+         budget(i, j, kt) = budget(i, j, kt) + &
+                            rdb_conc_accepted_source(h_layer(i, j, kt), cell)
+      end do
+   end subroutine apply_surface_heat_ramp_impl
 
    pure subroutine apply_surface_src_2d_nobudget_impl(c, h_layer, wet_mask, Q_field, &
                                                       inv_scale, k_top, nz, nx, ny)

@@ -574,6 +574,12 @@ contains
       call g%add(nml_real("land_margin", pr, &
                           "Static-land headroom above rest MSL (intertidal cutoff)", &
                           units="m", min=0.0_wp))
+      pr => cfg%ocean%wetdry%heat_full_depth
+      call g%add(nml_real("heat_full_depth", pr, &
+                          "Below this total depth the surface heat flux ramps down linearly to zero, so "// &
+                          "thin water warms or cools no faster than a column of this depth (0 = off; "// &
+                          "must exceed dry_depth; refused with sea ice)", &
+                          units="m", min=0.0_wp))
       call schema%add_group(g)
    end subroutine register_ocean_wetdry
 

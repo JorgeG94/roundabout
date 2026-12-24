@@ -135,6 +135,14 @@ It runs under both outer schemes. Keep the default ``pred_corr`` when tides
 or surge matter, because ``ssp_rk2`` drains energy from them;
 see :ref:`the warning <ssp_rk2_energy>`.
 
+A prescribed surface heat flux enters any wet column in full, so a few
+centimetres of water can heat or cool by tens of degrees in a day. Set
+``heat_full_depth`` (metres, default 0, off) to scale the heat flux by
+:math:`\min(1, D / D_\mathrm{full})`, with :math:`D` the total depth. A thin
+column then warms or cools no faster than one of depth
+:math:`D_\mathrm{full}`. The rest of the heat is dropped, because the model
+has no sediment to store it. The option is refused with sea ice.
+
 
 Porous barriers
 ===============

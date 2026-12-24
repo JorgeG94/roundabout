@@ -6613,6 +6613,16 @@ class OceanWetdry(Group):
         vmin=0.0,
     )
 
+    heat_full_depth = Real(
+        'heat_full_depth',
+        doc='Below this total depth the surface heat flux ramps down linearly to zero, so thin water warms or cools no faster than a column of this depth (0 = off; must exceed dry_depth; refused with sea ice)',
+        units='m',
+        required=False,
+        default=0.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
 
 class OceanPgf(Group):
     """`[ocean.pgf]` -- Pressure-gradient-force kernel selector + knobs."""
@@ -9645,4 +9655,4 @@ GENERATED_GROUPS = {
 }
 
 N_GROUPS = 73
-N_KNOBS = 1057
+N_KNOBS = 1058
