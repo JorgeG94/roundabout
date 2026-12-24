@@ -74,6 +74,7 @@ module rdb_ocean_state
    use rdb_wombatlite_diags, only: N_WL_DIAG, WL_NDG, WLD_PCO2, WLD_DIC_CSURF, wl_diag_scan
    use rdb_wombatlite_types, only: ocean_wombatlite_t, wl_params_default
 #ifndef RDB_NO_NETCDF
+   use rdb_atm_slab, only: atm_slab_t
    use rdb_atm_state, only: atm_state_t
    use rdb_ocean_bulk_forcing, only: bulk_forcing_t
    use rdb_ocean_data_forcing, only: ocean_data_forcing_t
@@ -345,6 +346,9 @@ module rdb_ocean_state
          !! arrays (the nine fields + regrid weights + window/scratch buffers), so it carries
          !! terms in `ocean_state_enter_data`/`exit_data`/`bytes`/`destroy`. Default off
          !! (`[ocean.atm_forcing] enable`) => unallocated.
+      type(atm_slab_t) :: atm_slab
+         !! Slab atmosphere: prognostic air temperature and humidity that replace `atm%tas`/`huss`
+         !! each step. Default off (`[ocean.atm_slab] enable`) => unallocated.
       type(bulk_forcing_t) :: bulk_forcing
          !! Ocean consumer of `atm`: persistent cell-centred stress scratch (`taux_c`/`tauy_c`)
          !! + the open-water fraction that weights every component when sea ice is enabled.
@@ -1068,7 +1072,8 @@ contains
                + this%sponge%bytes() &
                + this%wombatlite%bytes()
 #ifndef RDB_NO_NETCDF
-      nbytes = nbytes + this%data_input%bytes() + this%atm%bytes() + this%bulk_forcing%bytes()
+      nbytes = nbytes + this%data_input%bytes() + this%atm%bytes() + this%bulk_forcing%bytes() &
+               + this%atm_slab%bytes()
 #endif
       if (this%use_multilayer) nbytes = nbytes + this%multilayer%bytes()
    end function ocean_state_bytes
@@ -1200,6 +1205,9 @@ contains
       call profiler_start("ed_atm", nvtx_only=.true.)
       call state%atm%enter_data()
       call profiler_stop("ed_atm")
+      call profiler_start("ed_atm_slab", nvtx_only=.true.)
+      call state%atm_slab%enter_data()
+      call profiler_stop("ed_atm_slab")
       call profiler_start("ed_bulk_forcing", nvtx_only=.true.)
       call state%bulk_forcing%enter_data()
       call profiler_stop("ed_bulk_forcing")
@@ -1215,6 +1223,9 @@ contains
       call profiler_start("xd_bulk_forcing", nvtx_only=.true.)
       call state%bulk_forcing%exit_data()
       call profiler_stop("xd_bulk_forcing")
+      call profiler_start("xd_atm_slab", nvtx_only=.true.)
+      call state%atm_slab%exit_data()
+      call profiler_stop("xd_atm_slab")
       call profiler_start("xd_atm", nvtx_only=.true.)
       call state%atm%exit_data()
       call profiler_stop("xd_atm")
@@ -1341,6 +1352,7 @@ contains
       call this%restart%destroy()
 #ifndef RDB_NO_NETCDF
       call this%bulk_forcing%destroy()
+      call this%atm_slab%destroy()
       call this%atm%destroy()
       call this%data_input%destroy()
 #endif

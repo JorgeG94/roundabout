@@ -100,6 +100,7 @@ module rdb_ocean_engine
    use rdb_state, only: register_default_tracers
    use rdb_vcoord, only: parse_remap_method
 #ifndef RDB_NO_NETCDF
+   use rdb_atm_slab, only: atm_slab_init, atm_slab_configure, atm_slab_publish, atm_slab_advance
    use rdb_atm_state, only: atm_state_configure, atm_state_update
    use rdb_ice_fast_input, only: ice_fast_input_configure, ice_fast_input_apply
    use rdb_ice_obc_input, only: ice_obc_input_configure, ice_obc_input_apply
@@ -650,6 +651,11 @@ contains
                                               size(engine%state%multilayer%h_layer, 3))
       end if
 
+#ifndef RDB_NO_NETCDF
+      ! Slab atmosphere: allocated before the restart read (its two fields are restart state).
+      call atm_slab_init(cfg, engine%grid, engine%state%atm_slab)
+#endif
+
       ! Warm restart (optional — absent/blank restart_file => cold start,
       ! matching the API/bench callers today). NetCDF-only: filename
       ! resolution needs `output_rank_filename`.
@@ -1143,6 +1149,11 @@ contains
       if (allocated(engine%state%ice%ice_mask)) then
          call ice_open_mask_fill(engine%state%metrics, engine%state%ice%ice_mask)
       end if
+
+#ifndef RDB_NO_NETCDF
+      ! Slab atmosphere: the cells it evolves on, from the final `wet_T` and shelf cover.
+      call atm_slab_configure(engine%grid, engine%state%metrics, engine%state%atm_slab)
+#endif
 
       ! D9.2: the C-grid metric set of the CICE EVP slot needs the FINAL
       ! metrics (land mask applied) and the edge flags, and must exist before
@@ -2294,6 +2305,9 @@ contains
       ! the thermo interval the flux is applied to.
       call atm_state_update(engine%state%atm, engine%state%data_input, &
                             engine%state%metrics, t, dt)
+      ! Slab atmosphere: takes the file tas/huss as its reference and puts its own in their place, before
+      ! any consumer reads them. No-op unless `[ocean.atm_slab] enable`.
+      call atm_slab_publish(engine%grid, engine%state%atm, engine%state%atm_slab)
       ! Chlorophyll -> per-band opacities (no-op unless sw_scheme="manizza05").
       call sw_chl_apply(engine%state%sw_chl, engine%state%data_input, engine%grid, &
                         engine%state%multilayer%wet_mask, engine%state%surface_flux, &
@@ -2499,6 +2513,28 @@ contains
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
    end subroutine engine_ice_load_start
 
+   subroutine engine_advance_atm_slab(engine, dt)
+      !! Give the slab atmosphere this step's surface fluxes, once the ice has taken its share. Called at
+      !! the end of `engine_step_ice` on every path that allows the slab (no sea ice, or the CICE port;
+      !! `validate_config` refuses it with the SIS2 ice). No-op unless `[ocean.atm_slab] enable`.
+      type(ocean_engine_t), intent(inout), target :: engine
+      real(wp), intent(in) :: dt
+
+#ifndef RDB_NO_NETCDF
+      if (.not. engine%state%atm_slab%enable) return
+      call profiler_start("atm_slab")
+      if (engine%state%ice%enable) then
+         call atm_slab_advance(engine%grid, engine%state%atm, engine%state%surface_flux, dt, &
+                               engine%state%atm_slab, ice_fsens=engine%state%icec%flux%fsens, &
+                               ice_evap=engine%state%icec%flux%evap)
+      else
+         call atm_slab_advance(engine%grid, engine%state%atm, engine%state%surface_flux, dt, &
+                               engine%state%atm_slab)
+      end if
+      call profiler_stop("atm_slab")
+#endif
+   end subroutine engine_advance_atm_slab
+
    subroutine engine_step_ice(engine, cfg, dt, t, ierr)
       !! Run sea-ice physics when enabled. The CICE-port step runs each
       !! outer step; SIS2 dynamics and stress coupling run per step when
@@ -2524,7 +2560,10 @@ contains
          !! Where SIS2 ice may exist (`ice_select_mask`).
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
-      if (.not. engine%state%ice%enable) return
+      if (.not. engine%state%ice%enable) then
+         call engine_advance_atm_slab(engine, dt)
+         return
+      end if
 
       ! Scheme select.  The CICE-port ice steps EVERY outer step (the ice step is the outer
       ! step) and owns its own frazil spend, melt potential, dynamics, transport and hand-off:
@@ -2558,6 +2597,7 @@ contains
          call ice_cice_step(dt, engine%state%dyn%is_thermo_step(), engine%state%dyn%outer_step_count)
          call profiler_stop("ice_cice")
          call engine_refresh_temperature_ghosts(engine)
+         call engine_advance_atm_slab(engine, dt)
          return
       end if
 

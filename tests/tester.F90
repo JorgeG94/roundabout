@@ -126,6 +126,7 @@ program rdb_tests
    use test_ocean_data_input, only: ocean_data_input_collect => collect_ocean_data_input_tests
    use test_ocean_data_forcing, only: ocean_data_forcing_collect => collect_ocean_data_forcing_tests
    use test_ocean_atm_state, only: ocean_atm_state_collect => collect_ocean_atm_state_tests
+   use test_ocean_atm_slab, only: ocean_atm_slab_collect => collect_ocean_atm_slab_tests
    use test_ocean_bulk_forcing, only: ocean_bulk_forcing_collect => collect_ocean_bulk_forcing_tests
    use test_ocean_cavity_draft_file, only: ocean_cavity_draft_file_collect => &
                                            collect_ocean_cavity_draft_file_tests
@@ -574,6 +575,7 @@ program rdb_tests
                 new_testsuite("ocean_data_input", ocean_data_input_collect), &
                 new_testsuite("ocean_data_forcing", ocean_data_forcing_collect), &
                 new_testsuite("ocean_atm_state", ocean_atm_state_collect), &
+                new_testsuite("ocean_atm_slab", ocean_atm_slab_collect), &
                 new_testsuite("ocean_bulk_forcing", ocean_bulk_forcing_collect), &
 #endif
                 new_testsuite("ocean_barotropic_substep", ocean_barotropic_substep_collect), &

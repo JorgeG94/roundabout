@@ -8911,6 +8911,41 @@ class OceanAtmForcing(Group):
     )
 
 
+class OceanAtmSlab(Group):
+    """`[ocean.atm_slab]` -- One well-mixed layer of air with prognostic temperature and humidity, replacing the file tas/huss in the bulk fluxes."""
+
+    _group = 'ocean_atm_slab'
+    _table = 'ocean.atm_slab'
+
+    enable = Bool(
+        'enable',
+        doc='Master switch (needs [ocean.atm_forcing] and [ocean.bulk_flux]; no SIS2 ice)',
+        units='',
+        required=False,
+        default=False,
+    )
+
+    height = Real(
+        'height',
+        doc='Constant height of the air layer',
+        units='m',
+        required=False,
+        default=500.0,
+        has_min=True,
+        vmin=1.0,
+    )
+
+    relax_time = Real(
+        'relax_time',
+        doc='Relaxation time towards the file tas/huss; 0 holds the slab at the file values (the prescribed atmosphere)',
+        units='s',
+        required=False,
+        default=21600.0,
+        has_min=True,
+        vmin=0.0,
+    )
+
+
 class OceanBulkFlux(Group):
     """`[ocean.bulk_flux]` -- Monin-Obukhov bulk-flux kernel (Large & Yeager 2004/2009)."""
 
@@ -9667,10 +9702,11 @@ GENERATED_GROUPS = {
     'ocean_data': OceanData,
     'ocean_dataovr': OceanDataovr,
     'ocean_atm_forcing': OceanAtmForcing,
+    'ocean_atm_slab': OceanAtmSlab,
     'ocean_bulk_flux': OceanBulkFlux,
     'ocean_diag': OceanDiag,
     'ocean_bc': OceanBc,
 }
 
-N_GROUPS = 73
-N_KNOBS = 1060
+N_GROUPS = 74
+N_KNOBS = 1063
