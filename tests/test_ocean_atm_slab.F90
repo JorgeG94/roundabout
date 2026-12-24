@@ -69,16 +69,16 @@ module test_ocean_atm_slab
       type(config_t) :: cfg
    end type bed_t
 
+   type :: field_t
+      real(wp), allocatable :: a(:, :, :)
+   end type field_t
+
    type :: fields_t
       !! Copies of every restart-registry field of an engine.
       integer :: n = 0
       character(len=32) :: tag(200) = ""
       type(field_t), allocatable :: f(:)
    end type fields_t
-
-   type :: field_t
-      real(wp), allocatable :: a(:, :, :)
-   end type field_t
 
 contains
 
