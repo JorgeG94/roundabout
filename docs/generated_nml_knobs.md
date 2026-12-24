@@ -1481,6 +1481,8 @@ One well-mixed layer of air with prognostic temperature and humidity, replacing 
 | `enable` | `false` |  | Master switch (needs [ocean.atm_forcing] and [ocean.bulk_flux]; no SIS2 ice) |
 | `height` | `500.0` | m | Constant height of the air layer |
 | `relax_time` | `21600.0` | s | Relaxation time towards the file tas/huss; 0 holds the slab at the file values (the prescribed atmosphere) |
+| `advection` | `true` |  | Carry the slab temperature and humidity with the file 10 m wind |
+| `wind_max` | `60.0` | m/s | Largest wind speed the advection sub-steps are sized for; a stronger wind stops the run |
 
 ### [ocean.bulk_flux]
 

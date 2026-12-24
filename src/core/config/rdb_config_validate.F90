@@ -4645,6 +4645,16 @@ contains
          call logger%error("[ocean.atm_slab] relax_time must be finite and >= 0")
          has_error = .true.
       end if
+      if (cfg%ocean%atm_slab%advection) then
+         if (.not. (cfg%ocean%atm_slab%wind_max >= 1.0_wp .and. cfg%ocean%atm_slab%wind_max <= 500.0_wp)) then
+            call logger%error("[ocean.atm_slab] wind_max must be between 1 and 500 m/s")
+            has_error = .true.
+         end if
+         if (cfg%nghost < 2) then
+            call logger%error("[ocean.atm_slab] advection=true needs [grid] nghost >= 2")
+            has_error = .true.
+         end if
+      end if
    end subroutine atm_slab_validate
 
    subroutine wombatlite_validate(cfg, has_error)

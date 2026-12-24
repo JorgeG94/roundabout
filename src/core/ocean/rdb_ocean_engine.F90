@@ -1151,8 +1151,8 @@ contains
       end if
 
 #ifndef RDB_NO_NETCDF
-      ! Slab atmosphere: the cells it evolves on, from the final `wet_T` and shelf cover.
-      call atm_slab_configure(engine%grid, engine%state%metrics, engine%state%atm_slab)
+      ! Slab atmosphere: the cells it evolves on, from the final `wet_T` and shelf cover, and its sub-steps.
+      call atm_slab_configure(engine%grid, engine%state%metrics, engine%state%bc, rank, engine%state%atm_slab)
 #endif
 
       ! D9.2: the C-grid metric set of the CICE EVP slot needs the FINAL
@@ -2513,23 +2513,26 @@ contains
       call ocean_surface_flux_assemble_p_surf(engine%state%surface_flux)
    end subroutine engine_ice_load_start
 
-   subroutine engine_advance_atm_slab(engine, dt)
+   subroutine engine_advance_atm_slab(engine, dt, ierr)
       !! Give the slab atmosphere this step's surface fluxes, once the ice has taken its share. Called at
       !! the end of `engine_step_ice` on every path that allows the slab (no sea ice, or the CICE port;
       !! `validate_config` refuses it with the SIS2 ice). No-op unless `[ocean.atm_slab] enable`.
       type(ocean_engine_t), intent(inout), target :: engine
       real(wp), intent(in) :: dt
+      integer, intent(inout), optional :: ierr
+         !! Set, on every rank, when the wind exceeds `[ocean.atm_slab] wind_max`; absent: `error stop`.
 
 #ifndef RDB_NO_NETCDF
       if (.not. engine%state%atm_slab%enable) return
       call profiler_start("atm_slab")
       if (engine%state%ice%enable) then
-         call atm_slab_advance(engine%grid, engine%state%atm, engine%state%surface_flux, dt, &
-                               engine%state%atm_slab, ice_fsens=engine%state%icec%flux%fsens, &
-                               ice_evap=engine%state%icec%flux%evap)
+         call atm_slab_advance(engine%grid, engine%state%metrics, engine%state%bc, engine%state%atm, &
+                               engine%state%surface_flux, dt, engine%state%atm_slab, &
+                               ice_fsens=engine%state%icec%flux%fsens, &
+                               ice_evap=engine%state%icec%flux%evap, ierr=ierr)
       else
-         call atm_slab_advance(engine%grid, engine%state%atm, engine%state%surface_flux, dt, &
-                               engine%state%atm_slab)
+         call atm_slab_advance(engine%grid, engine%state%metrics, engine%state%bc, engine%state%atm, &
+                               engine%state%surface_flux, dt, engine%state%atm_slab, ierr=ierr)
       end if
       call profiler_stop("atm_slab")
 #endif
@@ -2548,10 +2551,9 @@ contains
       real(wp), intent(in) :: t
          !! Unused; present for signature symmetry.
       integer, intent(out), optional :: ierr
-         !! Present for signature symmetry; no failure path in this
-         !! routine sets it today — `ice_transport_step`'s
-         !! conservation/positivity check still `error stop`s,
-         !! matching the pre-existing driver behaviour verbatim.
+         !! Set by the slab atmosphere only (`engine_advance_atm_slab`);
+         !! `ice_transport_step`'s conservation/positivity check still
+         !! `error stop`s, matching the pre-existing driver behaviour verbatim.
 
       logical :: ice_ok
       integer :: ice_n_trunc
@@ -2561,7 +2563,7 @@ contains
 
       if (present(ierr)) ierr = OCEAN_STATUS_OK
       if (.not. engine%state%ice%enable) then
-         call engine_advance_atm_slab(engine, dt)
+         call engine_advance_atm_slab(engine, dt, ierr)
          return
       end if
 
@@ -2597,7 +2599,7 @@ contains
          call ice_cice_step(dt, engine%state%dyn%is_thermo_step(), engine%state%dyn%outer_step_count)
          call profiler_stop("ice_cice")
          call engine_refresh_temperature_ghosts(engine)
-         call engine_advance_atm_slab(engine, dt)
+         call engine_advance_atm_slab(engine, dt, ierr)
          return
       end if
 

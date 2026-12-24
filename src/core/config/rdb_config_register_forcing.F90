@@ -1840,6 +1840,13 @@ contains
                           "Relaxation time towards the file tas/huss; 0 holds the "// &
                           "slab at the file values (the prescribed atmosphere)", &
                           units="s", min=0.0_wp))
+      pl => cfg%ocean%atm_slab%advection
+      call g%add(nml_logical("advection", pl, &
+                             "Carry the slab temperature and humidity with the file 10 m wind"))
+      pr => cfg%ocean%atm_slab%wind_max
+      call g%add(nml_real("wind_max", pr, &
+                          "Largest wind speed the advection sub-steps are sized for; a "// &
+                          "stronger wind stops the run", units="m/s", min=1.0_wp))
 
       call schema%add_group(g)
    end subroutine register_ocean_atm_slab

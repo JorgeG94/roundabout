@@ -3783,6 +3783,11 @@ module rdb_config
       real(wp) :: relax_time = 21600.0_wp
          !! Relaxation time (s) towards the file `tas`/`huss`.  0 holds the
          !! slab at the file values: the prescribed atmosphere, bit for bit.
+      logical :: advection = .true.
+         !! Carry the slab with the file 10 m wind.  Needs `nghost >= 2`.
+      real(wp) :: wind_max = 60.0_wp
+         !! Largest wind speed (m/s) the advection sub-steps are sized for.  A
+         !! stronger wind on any cell stops the run.
    end type ocean_atm_slab_config_t
 
    type :: ocean_diag_config_t
